@@ -18,6 +18,17 @@ import { checkDependencyRecords, collectDependencyRecords, imagePinRecord, lockf
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 
+test('production recipes and configurable Claude installs reject stale releases', async () => {
+  const inventory = await collectDependencyRecords({ root: repositoryRoot });
+  const codex = inventory.find(record => record.location === 'src/native-codex/recipe.json#version');
+  const claude = inventory.filter(record => record.name === '@anthropic-ai/claude-code' && record.location.includes('Dockerfile'));
+  assert.equal(codex.name, '@openai/codex');
+  assert.equal(claude.length, 3);
+  const result = await checkDependencyRecords([codex, ...claude], { resolveNpmLatest: async () => '99.0.0' });
+  assert.equal(result.stale.length, 4);
+  assert.deepEqual(result.errors, []);
+});
+
 const lockfile = packages => ({ lockfileVersion: 3, packages: { '': { name: 'fixture' }, ...packages } });
 
 test('a transitive lockfile entry behind what npm update would pick is stale', () => {

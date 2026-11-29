@@ -10,9 +10,10 @@ for (const dockerfile of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']
     const excluded = content.match(/^ENV HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE=["']?([^\s"']+)/mu)?.[1];
     const env = { HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE: excluded };
     assert.deepEqual(listAgenticCliUpdateTargets(env, { only: ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen'] }), [], 'launch-time freshness checks must preserve the attested CLI versions');
-    assert.match(content, /bun install --backend=copyfile -g opencode-ai@1\.19\.5\b/u);
-    assert.match(content, /bun install --backend=copyfile -g @google\/gemini-cli@0\.65\.0\b/u);
-    assert.match(content, /bun install --backend=copyfile -g @qwen-code\/qwen-code@0\.27\.0\b/u);
+    assert.ok(content.includes('bun install --backend=copyfile -g "opencode-ai@${OPENCODE_VERSION}"'));
+    assert.ok(content.includes('src/native-gemini/recipe/manifest.json'));
+    assert.ok(content.includes('bun install --backend=copyfile -g "@google/gemini-cli@${gemini_version}"'));
+    assert.ok(content.includes('bun install --backend=copyfile -g "@qwen-code/qwen-code@${QWEN_CODE_VERSION}"'));
     assert.deepEqual(
       listAgenticCliUpdateTargets(env).map(target => target.id),
       AGENTIC_CLI_TARGETS.filter(target => !['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen'].includes(target.id)).map(target => target.id),

@@ -12,9 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { peerMemoryArgs, prepareMountedNativeRuntime } from './mounted-native-runtime.lib.mjs';
-
-const PINNED = '2.1.319 (Claude Code)';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './mounted-native-runtime.lib.mjs';
 const OAUTH_ORIGINS = new Set(['platform.claude.com:443', 'api.anthropic.com:443']);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -190,7 +188,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     assert.equal(admitted.mode, 'shared');
     assert.equal(rootEnv.CLAUDE_SECURESTORAGE_CONFIG_DIR, authority);
     const version = (await execute(binary, ['--version'], { env: rootEnv, maxBuffer: 4096, signal: AbortSignal.timeout(15_000) })).stdout.trim();
-    if (!experimental) assert.equal(version, PINNED, 'Installed Claude differs from the pinned runtime.');
+    if (!experimental) assertMountedClaudeVersion(version);
 
     const command = await prepareMountedNativeRuntime(binary, runtime, 'claude');
     let runtimeMount;

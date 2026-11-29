@@ -69,9 +69,7 @@ export { waitForCI, waitForBranchCI };
  */
 export async function checkReadyLabelExists(owner, repo, verbose = false) {
   try {
-    // Issue #4193: no `2>/dev/null || echo ""`: it turned a spent rate limit
-    // into "label missing" before the retry around `exec` could wait for the
-    // reset. A real 404 still throws and lands in the catch below.
+    // Issue #4193: stderr stays visible so the retry waits out rate limits; a 404 throws into the catch.
     const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels/${READY_LABEL.name}`);
     if (stdout.trim()) {
       const label = JSON.parse(stdout.trim());
@@ -746,8 +744,7 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
  */
 export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false) {
   try {
-    // Issue #4193: no `2>/dev/null || echo "[]"`, so the retry around `exec`
-    // sees (and waits out) a rate limit; other failures still return [] below.
+    // Issue #4193: stderr stays visible so the retry waits out rate limits; failures return [] below.
     const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate`);
     const annotations = JSON.parse(stdout.trim() || '[]');
 

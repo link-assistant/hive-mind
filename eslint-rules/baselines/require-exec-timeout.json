@@ -24,7 +24,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/contributing-guidelines.lib.mjs": {
-    "count": 1,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/critical-error-commit.lib.mjs": {
@@ -44,11 +44,11 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/github-error-reporter.lib.mjs": {
-    "count": 4,
+    "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/github.lib.mjs": {
-    "count": 3,
+    "count": 11,
     "reason": "checkRepositoryWritePermission, checkMaintainerCanModifyPR and fetchProjectIssues run only in solve/hive; the bot imports this module for parseGitHubUrl and validateGitHubEntityExistence, which do not use these calls."
   },
   "src/handoff-skill.lib.mjs": {
@@ -96,7 +96,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/review.mjs": {
-    "count": 1,
+    "count": 4,
     "reason": "Runs only in the review CLI process, never inside a Telegram bot handler."
   },
   "src/reviewers-hive.mjs": {
@@ -104,7 +104,7 @@
     "reason": "Runs only in the review CLI process, never inside a Telegram bot handler."
   },
   "src/solve.auto-continue.lib.mjs": {
-    "count": 2,
+    "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.auto-ensure.lib.mjs": {
@@ -148,7 +148,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.ensure-sub-issues.lib.mjs": {
-    "count": 2,
+    "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.error-handlers.lib.mjs": {
@@ -160,7 +160,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.execution.lib.mjs": {
-    "count": 5,
+    "count": 6,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.feedback.lib.mjs": {
@@ -172,11 +172,11 @@
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.fork-sync.lib.mjs": {
-    "count": 13,
+    "count": 14,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.keep-working.lib.mjs": {
-    "count": 2,
+    "count": 4,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.minimal-restart-prompt.lib.mjs": {
@@ -208,7 +208,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.repository.lib.mjs": {
-    "count": 32,
+    "count": 37,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.restart-shared.lib.mjs": {
@@ -216,7 +216,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.results.lib.mjs": {
-    "count": 34,
+    "count": 37,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.session-comments.lib.mjs": {

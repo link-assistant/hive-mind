@@ -13,10 +13,10 @@ const zen = ids => ({ data: ids.map(id => ({ id })) });
 
 function mockUpstreams({ codexCatalogue = codex, zenCatalogue = zen(OPENCODE_ZEN_FREE_MODELS), qwenSource = qwen, geminiSource = gemini } = {}) {
   return async url => {
-    if (url.endsWith('/models.json')) return Response.json({ models: codexCatalogue });
-    if (url === 'https://opencode.ai/zen/v1/models') return Response.json(zenCatalogue);
-    if (url.endsWith('/models.ts')) return new Response(geminiSource);
-    if (url.includes('/providers/presets/')) return new Response(qwenSource);
+    if (url.endsWith('/models.json')) return globalThis.Response.json({ models: codexCatalogue });
+    if (url === 'https://opencode.ai/zen/v1/models') return globalThis.Response.json(zenCatalogue);
+    if (url.endsWith('/models.ts')) return new globalThis.Response(geminiSource);
+    if (url.includes('/providers/presets/')) return new globalThis.Response(qwenSource);
     assert.fail(`Unexpected catalogue request ${url}`);
   };
 }

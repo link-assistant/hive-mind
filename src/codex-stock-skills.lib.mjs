@@ -2,8 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import nativeRecipe from './native-codex/recipe.json' with { type: 'json' };
+import { createRequire } from 'node:module';
 
+const require = createRequire(import.meta.url);
+const nativeRecipe = require('./native-codex/recipe.json');
 // hive-sync-ok: read the bundled manifests at module startup, before serving requests.
 const bundled = JSON.parse(fs.readFileSync(new URL(`./codex-stock-skills-${nativeRecipe.version}.json`, import.meta.url), 'utf8'));
 // An upgraded CLI rematerializes a pristine previous system tree on first start.

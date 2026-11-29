@@ -2,6 +2,7 @@
 /** Required packaged-image stock gate. No auth, inference, repair or downloads. */
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,7 +12,9 @@ import { probeCodexStock } from './codex-runtime-probe.lib.mjs';
 import { runAgentConfigAudit } from './agent-config-audit.lib.mjs';
 import { verifyNativeGeminiCommand } from './native-gemini-command.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './native-codex-command.lib.mjs';
-import geminiRecipe from './native-gemini/recipe/manifest.json' with { type: 'json' };
+
+const require = createRequire(import.meta.url);
+const geminiRecipe = require('./native-gemini/recipe/manifest.json');
 
 export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath, env = {} }) {
   for (const [command, expected] of [

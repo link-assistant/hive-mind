@@ -1,6 +1,8 @@
+import { createRequire } from 'node:module';
 import { CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, codexModels } from '../src/models/catalog.mjs';
-import codexRecipe from '../src/native-codex/recipe.json' with { type: 'json' };
 
+const require = createRequire(import.meta.url);
+const codexRecipe = require('../src/native-codex/recipe.json');
 const raw = 'https://raw.githubusercontent.com';
 const catalogueFile = 'src/models/catalog.mjs';
 const qwenPresets = ['alibaba-coding-plan', 'alibaba-token-plan', 'qwencloud-standard'];

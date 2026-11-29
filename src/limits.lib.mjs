@@ -333,7 +333,7 @@ function hasPositiveCreditBalance(credits) {
 export async function getGitHubRateLimits(verbose = false) {
   try {
     // #1756: route through execGhWithRetry for transient 5xx; skip rate-limit retry budget (this is the endpoint we'd consult to know about rate limits).
-    const { stdout } = await execGhWithRetry('gh api rate_limit 2>/dev/null', { label: 'gh api rate_limit', maxAttempts: 1 });
+    const { stdout } = await execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1 });
     const data = JSON.parse(stdout);
     if (verbose) {
       console.log('[VERBOSE] /limits GitHub rate limit response:', JSON.stringify(data, null, 2));

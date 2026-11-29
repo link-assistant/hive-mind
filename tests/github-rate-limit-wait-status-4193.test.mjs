@@ -191,6 +191,47 @@ await test('ghRetry (shared budget, src/lib.mjs) reports its wait too', async ()
     assert.deepEqual(events, ['waiting', 'resumed']);
   }));
 
+// A `$` stub in command-stream's shape: `$(options)` returns a tag, a non-zero
+// exit resolves `{ code, stdout, stderr }` instead of rejecting.
+const stubDollar = replies => {
+  const commands = [];
+  const tag = (strings, ...values) => {
+    if (!Array.isArray(strings)) return tag; // `$(QUIET_PROBE)`
+    commands.push(strings.reduce((text, part, i) => text + part + (i < values.length ? values[i] : ''), ''));
+    return Promise.resolve(replies[Math.min(commands.length - 1, replies.length - 1)]);
+  };
+  return { tag, commands };
+};
+
+await test('a quiet `$` fork probe waits out a rate limit instead of reading it as "no fork"', async () =>
+  withShortWaits(async () => {
+    const { wrapDollarWithGhRetry } = await import('../src/github-rate-limit.lib.mjs');
+    const limited = { code: 1, stdout: '', stderr: `X-RateLimit-Reset: ${pastReset()}\nGraphQL: API rate limit already exceeded for user ID 1.` };
+    const found = { code: 0, stdout: '{"name":"r"}', stderr: '' };
+    const raw = stubDollar([limited, found]);
+    const $ = wrapDollarWithGhRetry(raw.tag, { log: () => {} });
+    const events = [];
+    const result = await withGitHubRateLimitWaitObserver(
+      event => events.push(event.phase),
+      () => $({ mirror: false, capture: true })`gh repo view ${'me/r'} --json name`
+    );
+    assert.equal(result.code, 0, 'the probe answered after the reset');
+    assert.equal(raw.commands.length, 2);
+    assert.deepEqual(events, ['waiting', 'resumed']);
+  }));
+
+await test('root cause: with `2>/dev/null` the same rate limit is a silent "no fork"', async () =>
+  withShortWaits(async () => {
+    const { wrapDollarWithGhRetry } = await import('../src/github-rate-limit.lib.mjs');
+    // What the shell leaves of the reply above once stderr goes to /dev/null.
+    const raw = stubDollar([{ code: 1, stdout: '', stderr: '' }]);
+    const $ = wrapDollarWithGhRetry(raw.tag, { log: () => {} });
+    // gh-stderr-ok: reproduces the pre-fix call against a stub `$`
+    const result = await $`gh repo view ${'me/r'} --json name 2>/dev/null`;
+    assert.equal(result.code, 1);
+    assert.equal(raw.commands.length, 1, 'nothing to recognise, so nothing waits and the caller sees "missing"');
+  }));
+
 console.log('\n📋 Telegram wait message\n');
 
 const deadline = new Date('2026-11-29T16:25:30Z');

@@ -455,7 +455,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
     const expectedForkName = argv.prefixForkNameWithOwnerName ? prefixedForkName : standardForkName;
     const alternateForkName = argv.prefixForkNameWithOwnerName ? standardForkName : prefixedForkName;
 
-    let forkCheckResult = await $`gh repo view ${expectedForkName} --json name 2>/dev/null`;
+    let forkCheckResult = await $(QUIET_PROBE)`gh repo view ${expectedForkName} --json name`;
     if (forkCheckResult.code === 0) {
       existingForkName = expectedForkName;
     } else if (!argv.prefixForkNameWithOwnerName) {
@@ -463,14 +463,14 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       // When the option is enabled, we ONLY want to use/create the prefixed fork
       // This prevents falling back to an existing standard fork which would cause
       // Compare API 404 errors since branches are in different fork repositories
-      forkCheckResult = await $`gh repo view ${alternateForkName} --json name 2>/dev/null`;
+      forkCheckResult = await $(QUIET_PROBE)`gh repo view ${alternateForkName} --json name`;
       if (forkCheckResult.code === 0) {
         existingForkName = alternateForkName;
       }
     } else {
       // Check if alternate (standard) fork exists when prefix option is enabled
       // If it does, warn user since we won't be using it
-      const standardForkCheck = await $`gh repo view ${alternateForkName} --json name 2>/dev/null`;
+      const standardForkCheck = await $(QUIET_PROBE)`gh repo view ${alternateForkName} --json name`;
       if (standardForkCheck.code === 0) {
         await log(`${formatAligned('ℹ️', 'Note:', `Standard fork ${alternateForkName} exists but won't be used`)}`);
         await log(`   Creating prefixed fork ${expectedForkName} instead (--prefix-fork-name-with-owner-name enabled)`);
@@ -788,7 +788,7 @@ Thank you!`;
 
           // Check if fork was created by another worker even if error message doesn't explicitly say so
           await log(`${formatAligned('🔍', 'Checking:', 'If fork exists after failed creation attempt...')}`);
-          const checkResult = await $`gh repo view ${actualForkName} --json name 2>/dev/null`;
+          const checkResult = await $(QUIET_PROBE)`gh repo view ${actualForkName} --json name`;
           if (checkResult.code === 0) {
             // Fork exists now (created by another worker during our attempt)
             await log(`${formatAligned('✅', 'Fork found:', 'Created by another concurrent worker')}`);
@@ -824,7 +824,7 @@ Thank you!`;
             await new Promise(resolve => setTimeout(resolve, delay));
           }
 
-          const verifyResult = await $`gh repo view ${actualForkName} --json name 2>/dev/null`;
+          const verifyResult = await $(QUIET_PROBE)`gh repo view ${actualForkName} --json name`;
           if (verifyResult.code === 0) {
             forkVerified = true;
             await log(`${formatAligned('✅', 'Fork verified:', `${actualForkName} is accessible`)}`);
@@ -872,12 +872,12 @@ Thank you!`;
 
     // Verify the fork exists and is accessible - try expected name first, then alternate
     await log(`${formatAligned('🔍', 'Verifying fork:', 'Checking accessibility...')}`);
-    let forkCheckResult = await $`gh repo view ${expectedForkName} --json name 2>/dev/null`;
+    let forkCheckResult = await $(QUIET_PROBE)`gh repo view ${expectedForkName} --json name`;
     let actualForkName = expectedForkName;
     if (forkCheckResult.code !== 0 && alternateForkName && !argv.prefixForkNameWithOwnerName) {
       // Only try alternate name if --prefix-fork-name-with-owner-name is off AND we're guessing
       // (forkRepoName authoritative → alternateForkName is null and no fallback is attempted).
-      forkCheckResult = await $`gh repo view ${alternateForkName} --json name 2>/dev/null`;
+      forkCheckResult = await $(QUIET_PROBE)`gh repo view ${alternateForkName} --json name`;
       if (forkCheckResult.code === 0) {
         actualForkName = alternateForkName;
       }
@@ -1161,7 +1161,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
 
     await log(`${formatAligned('🔍', 'Trying common names:', possibleNames.join(', '))}`);
     for (const candidateName of possibleNames) {
-      const checkResult = await $`gh repo view ${prForkOwner}/${candidateName} --json name 2>/dev/null`;
+      const checkResult = await $(QUIET_PROBE)`gh repo view ${prForkOwner}/${candidateName} --json name`;
       if (checkResult.code === 0) {
         prForkRepoName = candidateName;
         await log(`${formatAligned('✅', 'Found fork:', `${prForkOwner}/${prForkRepoName}`)}`);

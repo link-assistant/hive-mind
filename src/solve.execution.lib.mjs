@@ -99,7 +99,7 @@ export const setupRepository = async (argv, owner, repo) => {
     const forkFullName = `${currentUser}/${forkRepoName}`;
 
     // Check if fork already exists
-    const forkCheckResult = await $`gh repo view ${forkFullName} --json name 2>/dev/null`;
+    const forkCheckResult = await $(QUIET_PROBE)`gh repo view ${forkFullName} --json name`;
 
     if (forkCheckResult.code === 0) {
       // Fork exists
@@ -144,7 +144,7 @@ export const setupRepository = async (argv, owner, repo) => {
           await log(`${formatAligned('⏳', 'Verifying fork:', `Attempt ${attempt}/${maxRetries} (waiting ${delay / 1000}s)...`)}`);
           await new Promise(resolve => setTimeout(resolve, delay));
 
-          const reCheckResult = await $`gh repo view ${forkFullName} --json name 2>/dev/null`;
+          const reCheckResult = await $(QUIET_PROBE)`gh repo view ${forkFullName} --json name`;
           if (reCheckResult.code === 0) {
             forkVerified = true;
             await log(`${formatAligned('✅', 'Fork verified:', 'Successfully confirmed fork exists')}`);

@@ -69,7 +69,10 @@ export { waitForCI, waitForBranchCI };
  */
 export async function checkReadyLabelExists(owner, repo, verbose = false) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels/${READY_LABEL.name} 2>/dev/null || echo ""`);
+    // Issue #4193: no `2>/dev/null || echo ""`: it turned a spent rate limit
+    // into "label missing" before the retry around `exec` could wait for the
+    // reset. A real 404 still throws and lands in the catch below.
+    const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels/${READY_LABEL.name}`);
     if (stdout.trim()) {
       const label = JSON.parse(stdout.trim());
       // Check if the response is an error (404 Not Found returns JSON with "message" field)
@@ -743,7 +746,9 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
  */
 export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate 2>/dev/null || echo "[]"`);
+    // Issue #4193: no `2>/dev/null || echo "[]"`, so the retry around `exec`
+    // sees (and waits out) a rate limit; other failures still return [] below.
+    const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate`);
     const annotations = JSON.parse(stdout.trim() || '[]');
 
     if (verbose) {

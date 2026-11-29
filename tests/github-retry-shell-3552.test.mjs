@@ -21,6 +21,7 @@ const detectUnretried = source => findUnretriedShellOperations(source.split('\n'
 
 test('bare GitHub operations in shell are reported, whatever wraps the line', () => {
   assert.deepEqual(detectUnretried('gh release upload "$tag" a.tgz --clobber'), ['1:gh release upload']);
+  // gh-stderr-ok: shell fixture text for the checker, never executed
   assert.deepEqual(detectUnretried('set -e\nif ! gh release view "$tag" >/dev/null 2>&1; then'), ['2:gh release view']);
   assert.deepEqual(detectUnretried('BRANCHES=$(gh api "repos/$o/$r/branches" --jq .[].name)'), ['1:gh api repos/$o/$r/branches']);
   assert.deepEqual(detectUnretried('cd "$dir" && git push origin HEAD:main'), ['1:git push']);

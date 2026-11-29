@@ -6,6 +6,7 @@ import noUnderscorePassthroughWrapper from './eslint-rules/no-underscore-passthr
 import noLeakedTimers from './eslint-rules/no-leaked-timers.mjs';
 import noLeakedStreams from './eslint-rules/no-leaked-streams.mjs';
 import noDirectGhExec from './eslint-rules/no-direct-gh-exec.mjs';
+import noHiddenGhErrors from './eslint-rules/no-hidden-gh-errors.mjs';
 import noUnretriedGitNetwork from './eslint-rules/no-unretried-git-network.mjs';
 import requireSanitizedOutput from './eslint-rules/require-sanitized-output.mjs';
 import noUnsafeTelegramSend from './eslint-rules/no-unsafe-telegram-send.mjs';
@@ -62,6 +63,8 @@ const ghRateLimitPlugin = {
     'no-direct-gh-exec': noDirectGhExec,
     // Issue #2168: the git half of the same requirement.
     'no-unretried-git-network': noUnretriedGitNetwork,
+    // Issue #4193: the retry loop can only wait out a rate limit it can see.
+    'no-hidden-gh-errors': noHiddenGhErrors,
   },
 };
 
@@ -188,6 +191,10 @@ export default [
       // (retryGitHubOperation, ghWithRateLimitRetry, execGhWithRetry, ...).
       // A deliberate single shot needs `// github-retry-ok: <reason>`.
       'gh-rate-limit/no-direct-gh-exec': 'error',
+      // Issue #4193: no `2>/dev/null` / `|| echo` on a gh command: it hides the
+      // rate-limit text the retry loop needs, so nothing waits for the reset.
+      // A deliberate exception needs `// gh-stderr-ok: <reason>`.
+      'gh-rate-limit/no-hidden-gh-errors': 'error',
       'output-sanitization/require-sanitized-output': 'error',
       // Enforce max 1500 lines per file to match CI workflow check.
       // Counts blank lines and comments (skipBlankLines/skipComments=false) so

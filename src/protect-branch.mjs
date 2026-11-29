@@ -21,6 +21,7 @@ const use = await ensureUseM();
 // Use command-stream for consistent $ behavior across runtimes
 const { $: __rawDollar$ } = await use('command-stream');
 import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+import { QUIET_PROBE } from './quiet-probe.lib.mjs';
 const $ = wrapDollarWithGhRetry(__rawDollar$);
 // Parse command line arguments
 const args = process.argv.slice(2);
@@ -136,9 +137,12 @@ EOF`;
 
   // Verify the protection status
   console.log('\n📊 Verifying protection status...');
-  const statusResult = await $`gh api repos/${owner}/${repo}/branches/${branchName}/protection --silent 2>/dev/null || echo "not-protected"`;
+  // Issue #4193: no `2>/dev/null || echo "not-protected"`. That hid gh's
+  // stderr, so a spent rate limit read as "not protected" instead of being
+  // waited for by the retry wrapper around `$`.
+  const statusResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/branches/${branchName}/protection --silent`;
 
-  if (statusResult.stdout.toString().trim() === 'not-protected') {
+  if (statusResult.code !== 0) {
     console.log('⚠️  Branch protection not fully active (may require admin rights or paid plan)');
     console.log('\n💡 Alternative: Configure protection manually in repository settings:');
     console.log(`   https://github.com/${owner}/${repo}/settings/branches`);

@@ -117,11 +117,11 @@ export const CLAUDE_FAMILIES = listClaudeFamilies(Object.values(claudeModels));
 const anthropicLatestAliases = Object.fromEntries(['opus', 'sonnet', 'haiku', 'fable'].map(family => [family, `anthropic/${claudeModels[family]}`]));
 const GOOGLE_LATEST_PRO_MODEL = 'google/gemini-3.1-pro-preview';
 
-// Issue #2591: free models the live OpenCode Zen catalogue serves
-// (https://opencode.ai/zen/v1/models, 2026-10-10). big-pickle is also
-// OpenCode's own default when no provider key is configured.
-const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'nemotron-3-ultra-free', 'nemotron-3.5-lightning-free', 'ling-3.1-flash-free', 'mimo-v2.6-flash-free', 'step-5-preview-free', 'exo-free'];
-const opencodeZenFreeAliases = Object.fromEntries(OPENCODE_ZEN_FREE_MODELS.map(model => [model, `opencode/${model}`]));
+// OpenCode Zen advertises its free models at https://opencode.ai/zen/v1/models.
+// big-pickle is also OpenCode's own default when no provider key is configured.
+export const OPENCODE_ZEN_FREE_MODELS = ['beam-free', 'big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free'];
+const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free'];
+const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, ...OPENCODE_ZEN_RETIRED_FREE_MODELS].map(model => [model, `opencode/${model}`]));
 
 // Agent models (OpenCode API and Kilo Gateway via agent CLI)
 // Issue #1300: Updated free models to match agent PR #191
@@ -172,7 +172,7 @@ export const agentModels = {
 
 // Accepted for pinned configurations, but OpenCode Zen no longer serves them
 // for free (models.dev marks them deprecated), so the listing hides them.
-export const AGENT_LEGACY_MODELS = ['grok', 'grok-code', 'grok-code-fast-1', 'minimax-m2.5-free', 'qwen3.6-plus-free', 'kimi-k2.5-free', 'glm-4.7-free', 'minimax-m2.1-free'];
+export const AGENT_LEGACY_MODELS = ['grok', 'grok-code', 'grok-code-fast-1', 'minimax-m2.5-free', 'qwen3.6-plus-free', 'kimi-k2.5-free', 'glm-4.7-free', 'minimax-m2.1-free', ...OPENCODE_ZEN_RETIRED_FREE_MODELS];
 
 // OpenCode models (OpenCode API)
 export const opencodeModels = {
@@ -190,13 +190,12 @@ export const opencodeModels = {
 
 // Accepted for pinned configurations, but OpenCode deletes deprecated models
 // (gpt-4, grok-code) from its catalogue, so the listing hides them (issue #2591).
-export const OPENCODE_LEGACY_MODELS = ['gpt4', 'grok', 'grok-code', 'grok-code-fast-1'];
+export const OPENCODE_LEGACY_MODELS = ['gpt4', 'grok', 'grok-code', 'grok-code-fast-1', ...OPENCODE_ZEN_RETIRED_FREE_MODELS];
 
 // Codex models (OpenAI API)
 export const codexModels = {
   ...formalAiNativeModelAliases,
-  // GPT-6 Sol is the current default, Luna is the smaller tier, and Reserve is
-  // exposed by the Codex CLI catalogue (Issue #2290).
+  // GPT-6.2 Sol is the current default. Preserve older IDs for pinned configurations.
   'gpt-6.2-sol': 'gpt-6.2-sol',
   'gpt-6.1-sol': 'gpt-6.1-sol',
   'gpt-6.1-terra': 'gpt-6.1-terra',
@@ -279,12 +278,11 @@ const getCodexModelVariants = () => {
 export const CODEX_MODEL_VARIANTS = getCodexModelVariants();
 
 // Qwen Code models
-// Issue #2591: models Qwen Code 0.25.0 offers through its built-in providers
-// (Coding Plan, Token Plan, Model Studio) plus `coder-model`, the Qwen OAuth
+// Qwen family models Qwen Code offers through its built-in providers
+// (Coding Plan, Token Plan, QwenCloud) plus `coder-model`, the Qwen OAuth
 // server alias. Qwen Code sends -m verbatim, so the `max`/`plus`/`flash`
 // "latest" aliases are derived from these IDs.
-// Evidence: docs/case-studies/issue-2591/data/cli-model-catalogues/qwen-0.25.0.txt
-export const QWEN_CURRENT_MODELS = ['coder-model', 'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus', 'qwen3.5-plus', 'qwen3.8-flash', 'qwen3.6-flash', 'qwen3-coder-plus', 'qwen3-coder-next'];
+export const QWEN_CURRENT_MODELS = ['coder-model', 'qwen4-max', 'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus', 'qwen3.5-plus', 'qwen3.8-flash', 'qwen3.6-flash', 'qwen3-coder-plus', 'qwen3-coder-next'];
 // Still accepted for pinned configurations, but no current Qwen Code provider lists them.
 export const QWEN_LEGACY_MODELS = ['qwen3-coder', 'qwen3-coder-flash', 'qwen3.6-coder-plus'];
 

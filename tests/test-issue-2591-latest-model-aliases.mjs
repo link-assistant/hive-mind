@@ -174,7 +174,7 @@ await test('Gemini rolling aliases reach Gemini CLI unpinned (CLI 0.63.0 resolve
 });
 
 await test('Qwen gets max/plus/flash latest aliases and the coder-model OAuth alias', async () => {
-  assert.equal(mapModelForTool('qwen', 'max'), 'qwen3.8-max');
+  assert.equal(mapModelForTool('qwen', 'max'), 'qwen4-max');
   assert.equal(mapModelForTool('qwen', 'qwen-plus'), 'qwen3.7-plus');
   assert.equal(mapModelForTool('qwen', 'flash'), 'qwen3.8-flash');
   assert.equal(validateModelName('coder-model', 'qwen').valid, true);
@@ -204,7 +204,9 @@ await test('opencode defaults to a model OpenCode still serves and hides depreca
   assert.equal(mapModelForTool('opencode', defaultModels.opencode), 'opencode/big-pickle');
   assert.equal(validateModelName(defaultModels.opencode, 'opencode').valid, true);
   const names = getAvailableModelNames('opencode');
-  for (const current of ['big-pickle', 'nemotron-3-ultra-free', 'sonnet', 'opus', 'haiku', 'gemini']) assert.ok(names.includes(current), current);
+  for (const current of ['big-pickle', 'deepseek-v4.1-flash-free', 'sonnet', 'opus', 'haiku', 'gemini']) assert.ok(names.includes(current), current);
+  assert.ok(!names.includes('nemotron-3-ultra-free'));
+  assert.equal(validateModelName('nemotron-3-ultra-free', 'opencode').mappedModel, 'opencode/nemotron-3-ultra-free');
   for (const obsolete of ['gpt4', 'grok', 'grok-code', 'grok-code-fast-1']) assert.ok(!names.includes(obsolete), obsolete);
   assert.equal(validateModelName('grok-code-fast-1', 'opencode').mappedModel, 'opencode/grok-code');
 });

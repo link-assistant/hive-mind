@@ -334,7 +334,7 @@ Hive Mind 默认将 `CLAUDE_CODE_PROMPT_CACHE_TTL`（主对话）和 `CLAUDE_COD
 
 #### 求解队列阈值
 
-Telegram 求解队列的 RAM、CPU、磁盘、GitHub API 以及 Claude 和 Codex 的 5 小时与每周用量阈值默认为 **61.8%**。单独的环境变量使用 `0.618` 这样的比例值，`HIVE_MIND_QUEUE_CONFIG` 则使用 `61.8%` 这样的百分比，并优先于对应的单独设置。详见[队列阈值配置表](CONFIGURATION.md#solve-queue-thresholds)。
+Telegram 求解队列的 RAM、CPU、磁盘、GitHub API 以及 Claude 和 Codex 的 5 小时用量阈值默认为 **61.8%**。每周阈值取决于订阅月费，100、200 和 500 美元的方案分别对应 93%、97% 和 99%。月费未知时使用 97%。单独的环境变量使用 `0.618` 这样的比例值，`HIVE_MIND_QUEUE_CONFIG` 则使用 `61.8%` 这样的百分比，并优先于对应的单独设置。详见[队列阈值配置表](CONFIGURATION.md#solve-queue-thresholds)。
 
 ### 13.1. 机器人实例状态、状态查询与排空
 

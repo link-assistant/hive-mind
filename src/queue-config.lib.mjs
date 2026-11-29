@@ -59,6 +59,7 @@ export const THRESHOLD_STRATEGIES = Object.freeze(['reject', 'enqueue', 'dequeue
 // Reciprocal of the golden ratio rounded to the policy's one-decimal percent.
 // Keep 61.8% itself on the throttled side of the boundary (issue #4190).
 const DEFAULT_QUEUE_THRESHOLD = 0.618;
+const DEFAULT_WEEKLY_THRESHOLD = 0.97;
 
 /**
  * Validate a threshold strategy value
@@ -94,7 +95,7 @@ function normalizeMetricName(name) {
  *   (ram (61.8% enqueue))
  *   (cpu (61.8% enqueue))
  *   (claude-5-hour (61.8% dequeue-one-at-a-time))
- *   (claude-weekly (61.8% dequeue-one-at-a-time))
+ *   (claude-weekly (97% dequeue-one-at-a-time))
  *   (github-api (61.8% enqueue))
  * )
  * ```
@@ -245,14 +246,34 @@ function getThresholdConfig(linoKey, envVarThreshold, envVarStrategy, defaultStr
   };
 }
 
+function getWeeklyThresholdOverride(metric, prefix) {
+  const structured = linoConfig[metric];
+  const value = structured?.value ?? parseNumberEnv(`${prefix}_THRESHOLD`, null, { scope: 'queue-config', fallbackDescription: 'based on subscription size' });
+  const strategy = structured?.strategy ?? validateStrategy(getenv(`${prefix}_STRATEGY`, ''), 'dequeue-one-at-a-time');
+  return { value, strategy };
+}
+
+const weeklyOverrides = {
+  claude: getWeeklyThresholdOverride('claudeWeekly', 'HIVE_MIND_CLAUDE_WEEKLY'),
+  codex: getWeeklyThresholdOverride('codexWeekly', 'HIVE_MIND_CODEX_WEEKLY'),
+};
+
+export function resolveWeeklyQueueThreshold(tool, monthlyUsd) {
+  const { value, strategy } = weeklyOverrides[tool];
+  // Reserve about $6.50 of nominal plan capacity. Bound the weekly reserve
+  // to 1–10 percentage points so small plans can also use most of the allowance.
+  const reservePercent = Number.isFinite(monthlyUsd) && monthlyUsd > 0 ? Math.max(1, Math.min(10, Math.round(650 / monthlyUsd))) : null;
+  return { value: value ?? (reservePercent === null ? DEFAULT_WEEKLY_THRESHOLD : (100 - reservePercent) / 100), strategy };
+}
+
 const thresholds = {
   ram: getThresholdConfig('ram', 'HIVE_MIND_RAM_THRESHOLD', 'HIVE_MIND_RAM_STRATEGY', 'enqueue'),
   cpu: getThresholdConfig('cpu', 'HIVE_MIND_CPU_THRESHOLD', 'HIVE_MIND_CPU_STRATEGY', 'enqueue'),
   disk: getThresholdConfig('disk', 'HIVE_MIND_DISK_THRESHOLD', 'HIVE_MIND_DISK_STRATEGY', 'enqueue'),
   claude5Hour: getThresholdConfig('claude5Hour', 'HIVE_MIND_CLAUDE_5_HOUR_SESSION_THRESHOLD', 'HIVE_MIND_CLAUDE_5_HOUR_SESSION_STRATEGY', 'dequeue-one-at-a-time'),
-  claudeWeekly: getThresholdConfig('claudeWeekly', 'HIVE_MIND_CLAUDE_WEEKLY_THRESHOLD', 'HIVE_MIND_CLAUDE_WEEKLY_STRATEGY', 'dequeue-one-at-a-time'),
+  claudeWeekly: resolveWeeklyQueueThreshold('claude'),
   codex5Hour: getThresholdConfig('codex5Hour', 'HIVE_MIND_CODEX_5_HOUR_SESSION_THRESHOLD', 'HIVE_MIND_CODEX_5_HOUR_SESSION_STRATEGY', 'dequeue-one-at-a-time'),
-  codexWeekly: getThresholdConfig('codexWeekly', 'HIVE_MIND_CODEX_WEEKLY_THRESHOLD', 'HIVE_MIND_CODEX_WEEKLY_STRATEGY', 'dequeue-one-at-a-time'),
+  codexWeekly: resolveWeeklyQueueThreshold('codex'),
   githubApi: getThresholdConfig('githubApi', 'HIVE_MIND_GITHUB_API_THRESHOLD', 'HIVE_MIND_GITHUB_API_STRATEGY', 'enqueue'),
 };
 
@@ -273,7 +294,7 @@ const thresholds = {
  */
 export const QUEUE_CONFIG = {
   // Threshold configurations with value and strategy
-  // Priority: HIVE_MIND_QUEUE_CONFIG > individual env vars > defaults
+  // Weekly entries use the fallback until a provider reports the plan size.
   thresholds,
 
   // Legacy flat threshold values for backward compatibility

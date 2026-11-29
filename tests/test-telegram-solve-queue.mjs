@@ -84,8 +84,9 @@ runTest('QUEUE_CONFIG has required properties (ratio format)', () => {
 // Test 2: Check default thresholds match requirements (ratio format)
 runTest('Default thresholds match requirements (ratio format)', () => {
   for (const [key, value] of Object.entries(QUEUE_CONFIG)) {
-    if (key.endsWith('_THRESHOLD') && value !== 0.618) {
-      throw new Error(`${key} should be 0.618, got ${value}`);
+    const expected = key.endsWith('_WEEKLY_THRESHOLD') ? 0.97 : 0.618;
+    if (key.endsWith('_THRESHOLD') && value !== expected) {
+      throw new Error(`${key} should be ${expected}, got ${value}`);
     }
   }
   if (QUEUE_CONFIG.MIN_START_INTERVAL_MS !== 600000) {

@@ -64,7 +64,7 @@ test('QUEUE_CONFIG thresholds are valid ratios (0.0 - 1.0)', () => {
 
 test('QUEUE_CONFIG has expected default values', () => {
   for (const [key, value] of Object.entries(QUEUE_CONFIG)) {
-    if (key.endsWith('_THRESHOLD')) assert.equal(value, 0.618, key);
+    if (key.endsWith('_THRESHOLD')) assert.equal(value, key.endsWith('_WEEKLY_THRESHOLD') ? 0.97 : 0.618, key);
   }
   // Issue #2015: startup pacing is global and needs enough time for metrics to settle.
   assert.equal(QUEUE_CONFIG.MIN_START_INTERVAL_MS, 600000, 'MIN_START_INTERVAL_MS should be 10 minutes');
@@ -100,7 +100,7 @@ test('DISPLAY_THRESHOLDS values are percentages (0 - 100)', () => {
 
 test('DISPLAY_THRESHOLDS has expected default values', () => {
   for (const [key, value] of Object.entries(DISPLAY_THRESHOLDS)) {
-    assert.equal(value, 61.8, key);
+    assert.equal(value, key.endsWith('_WEEKLY') ? 97 : 61.8, key);
   }
 });
 

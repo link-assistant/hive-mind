@@ -187,11 +187,19 @@ await test('handles failed snapshot with error', () => {
   assert.match(out, /Claude limits: auth failed/);
 });
 
-await test('handles N/A percentages', () => {
+await test('omits missing five-hour data from snapshots and deltas', () => {
   const snap = { toolKey: 'claude', success: true, usage: { currentSession: {}, allModels: {} } };
   const out = formatLimitsSnapshotBlock(snap);
-  assert.match(out, /5h session: N\/A/);
+  assert.doesNotMatch(out, /5h session/);
   assert.match(out, /7d all models: N\/A/);
+  for (const toolKey of ['claude', 'codex']) {
+    const weeklyOnly = { ...snap, toolKey };
+    assert.doesNotMatch(formatLimitsSnapshotBlock(weeklyOnly), /5h session/);
+    assert.doesNotMatch(formatLimitsDeltaBlock(weeklyOnly, weeklyOnly), /5h session/);
+    const withSession = { ...weeklyOnly, usage: { currentSession: { percentage: 0 } } };
+    assert.match(formatLimitsSnapshotBlock(withSession), /5h session: 0%/);
+    assert.match(formatLimitsDeltaBlock(weeklyOnly, withSession), /5h session: N\/A → 0%/);
+  }
 });
 
 await test('returns empty string for null snapshot', () => {

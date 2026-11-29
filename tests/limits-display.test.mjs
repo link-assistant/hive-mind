@@ -169,7 +169,7 @@ test('getProgressBar threshold marker replaces one block', () => {
 test('DISPLAY_THRESHOLDS constants are defined', () => {
   assert.equal(Object.keys(DISPLAY_THRESHOLDS).length, 8);
   for (const [key, value] of Object.entries(DISPLAY_THRESHOLDS)) {
-    assert.equal(value, 61.8, key);
+    assert.equal(value, key.endsWith('_WEEKLY') ? 97 : 61.8, key);
   }
 });
 
@@ -466,8 +466,8 @@ test('formatUsageMessage handles null percentages', () => {
 
   const message = formatUsageMessage(usage);
 
-  // Should show N/A for null values
-  assert.ok(message.includes('N/A'), 'Should show N/A for null percentages');
+  assert.doesNotMatch(message, /5 hour session/);
+  assert.ok(message.includes('N/A'), 'Should show N/A for unavailable weekly usage');
 });
 
 test('formatUsageMessage includes optional system info', () => {

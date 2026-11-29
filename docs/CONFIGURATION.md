@@ -338,7 +338,9 @@ During the watch phase, every GitHub probe of a check has a 10-minute deadline. 
 
 #### Solve queue thresholds
 
-The Telegram solve queue uses **61.8%** of measured capacity as the default admission threshold. At or above the threshold, RAM, CPU, disk, and GitHub API checks queue further work when the respective check applies. Claude and Codex limits allow one task for the affected tool at a time.
+The Telegram solve queue defaults to **61.8%** for RAM, CPU, disk, GitHub API, and the Claude and Codex five-hour windows. At or above a provider threshold, the default strategy allows one task for the affected tool at a time. `/limits` and task snapshots omit the five-hour window when there is no measured usage for it.
+
+Claude and Codex weekly thresholds track the monthly USD list price of the detected plan. The defaults are **93%** for $100, **97%** for $200, and **99%** for $500. For other prices, subtract `round(650 / monthly price)` percentage points from 100%, with the reserve bounded to 1–10 points. A $20 plan therefore starts running one task at a time at 90%. An unknown plan size falls back to 97%. The price scales the percentage reserve. Actual usage is measured against the provider's weekly quota.
 
 | Environment variable                        | Links Notation key | Default strategy        |
 | ------------------------------------------- | ------------------ | ----------------------- |

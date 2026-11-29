@@ -20,6 +20,7 @@ import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from
 import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedRelativeTime, formatLocalizedResetTime, localizeCompactDuration, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
 import { getSelectedRouterLimits } from './limits-router.lib.mjs';
+import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
 export { getProgressBar } from './progress-bar.lib.mjs';
 import { getProgressBar } from './progress-bar.lib.mjs';
@@ -34,7 +35,7 @@ dayjs.extend(utc);
 // Import cache TTL configuration
 import { cacheTtl } from './config.lib.mjs';
 export { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
-import { DISPLAY_THRESHOLDS, thresholdToPercent } from './queue-config.lib.mjs';
+import { DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
 
 const execAsync = promisify(exec);
 /**
@@ -817,9 +818,13 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
         resetsAt: data.seven_day_sonnet?.resets_at ?? null,
       },
     };
+    const { rateLimitTier: credentialTier, subscriptionType: credentialPlanType } = credentials.claudeAiOauth;
+    const subscriptionMonthlyUsd = getClaudeMonthlyPlanUsd({ rateLimitTier: data.rate_limit_tier, planType: data.plan_type, credentialTier, credentialPlanType, hasSessionWindow: data.five_hour != null, weeklyPercentage: usage.allModels.percentage });
+    if (verbose) console.log('[VERBOSE] /limits Claude monthly plan size:', subscriptionMonthlyUsd ?? 'unknown');
     return {
       success: true,
       usage,
+      subscriptionMonthlyUsd,
     };
   } catch (error) {
     if (verbose) {
@@ -881,7 +886,9 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     // Private task configuration cannot redirect a canonical bearer credential.
     const resolvedBaseUrl = (baseUrl || (selectedCodexAuthHome() ? CODEX_USAGE_API_DEFAULT_BASE_URL : await getCodexUsageBaseUrl(undefined, verbose))).replace(/\/+$/, '');
     const usageEndpoint = `${resolvedBaseUrl}/wham/usage`;
-    const tokenPayload = decodeJwtPayload(accessToken);
+    const planFromToken = token => decodeJwtPayload(token)?.['https://api.openai.com/auth']?.chatgpt_plan_type;
+    const accessPlan = planFromToken(accessToken);
+    const idPlan = planFromToken(auth.tokens.id_token);
     const requestHeaders = {
       Accept: 'application/json',
       Authorization: `Bearer ${accessToken}`,
@@ -891,7 +898,6 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       console.log('[VERBOSE] /limits fetching Codex usage from API...');
       console.log(`[VERBOSE] /limits Codex API request: GET ${usageEndpoint}`);
       console.log('[VERBOSE] /limits Codex auth mode:', auth.auth_mode || 'unknown');
-      console.log('[VERBOSE] /limits Codex plan type:', tokenPayload?.['https://api.openai.com/auth']?.chatgpt_plan_type || 'unknown');
       console.log('[VERBOSE] /limits Codex API authentication: bearer credential present');
     }
 
@@ -934,9 +940,11 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     }
     const data = await response.json();
     if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);
 
     if (verbose) {
       console.log('[VERBOSE] /limits Codex usage windows:', JSON.stringify({ primary: Boolean(data.rate_limit?.primary_window), secondary: Boolean(data.rate_limit?.secondary_window), additional: Array.isArray(data.additional_rate_limits) ? data.additional_rate_limits.length : 0 }));
+      console.log('[VERBOSE] /limits Codex monthly plan size:', subscriptionMonthlyUsd ?? 'unknown');
     }
     const usage = {
       ...mapCodexRateLimitWindows(data?.rate_limit),
@@ -959,7 +967,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     return {
       success: true,
       usage,
-      planType: data?.plan_type || tokenPayload?.['https://api.openai.com/auth']?.chatgpt_plan_type || null,
+      planType: data?.plan_type || accessPlan || idPlan || null,
+      subscriptionMonthlyUsd,
       credits: data?.credits || null,
       additionalRateLimits,
       raw: data,
@@ -1011,7 +1020,7 @@ export function calculateTimePassedPercentage(resetsAt, periodHours) {
  * @param {Object} memory - Optional memory info from getMemoryInfo
  * @param {string|null} claudeError - Optional error message to show in Claude sections (e.g., auth expired)
  * @param {string[]} extraSections - Optional extra sections to append inside the code block (e.g. queue status)
- * @param {Object|string} options - Optional locale options
+ * @param {Object|string} options - Locale and optional subscription metadata, including subscriptionMonthlyUsd from the usage result
  * @returns {string} Formatted message wrapped in a single code block
  * @see https://github.com/link-assistant/hive-mind/issues/1242
  */
@@ -1080,10 +1089,11 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
     claudeSections.push(useShortClaudeLabels ? `${claudeError}\n` : `${lt('claude_limits', {}, { locale })}\n${claudeError}\n`);
   } else {
     const hasSonnetOnly = hasLimitPercentage(usage?.sonnetOnly);
-    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels ? lt('five_hour_limit_session', {}, { locale }) : lt('claude_5_hour_session', {}, { locale }), usage?.currentSession, 5, DISPLAY_THRESHOLDS.CLAUDE_5_HOUR_SESSION, { locale }));
-    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, DISPLAY_THRESHOLDS.CLAUDE_WEEKLY, { locale }));
+    const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('claude', options?.subscriptionMonthlyUsd).value);
+    if (hasLimitPercentage(usage?.currentSession)) claudeSections.push(formatLimitWindowSection(useShortClaudeLabels ? lt('five_hour_limit_session', {}, { locale }) : lt('claude_5_hour_session', {}, { locale }), usage.currentSession, 5, DISPLAY_THRESHOLDS.CLAUDE_5_HOUR_SESSION, { locale }));
+    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale }));
     if (hasSonnetOnly || !useShortClaudeLabels) {
-      claudeSections.push(formatLimitWindowSection(lt('current_week_sonnet_only', {}, { locale }), usage?.sonnetOnly, 168, DISPLAY_THRESHOLDS.CLAUDE_WEEKLY, { locale }));
+      claudeSections.push(formatLimitWindowSection(lt('current_week_sonnet_only', {}, { locale }), usage?.sonnetOnly, 168, weeklyThreshold, { locale }));
     }
     if (!useShortClaudeLabels) {
       const subscriptionLines = formatSubscriptionLines(subscription, { locale });
@@ -1141,7 +1151,8 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
     section += `${lt('plan', {}, { locale })}: ${planType}\n`;
   }
   const sessionSection = formatLimitWindowSection(useTitledLayout ? lt('five_hour_limit_session', {}, { locale }) : lt('codex_5_hour_session', {}, { locale }), usage?.currentSession, 5, DISPLAY_THRESHOLDS.CODEX_5_HOUR_SESSION, { locale });
-  const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, DISPLAY_THRESHOLDS.CODEX_WEEKLY, { locale });
+  const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('codex', codexLimits?.subscriptionMonthlyUsd).value);
+  const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale });
 
   section += [sessionSection, weeklySection].filter((_, index) => (index === 0 ? hasLimitPercentage(usage?.currentSession) : hasLimitPercentage(usage?.allModels))).join('\n');
   const visibleAdditionalRateLimits = additionalRateLimits.filter(limit => hasPositivePercentage(limit.allModels?.percentage));

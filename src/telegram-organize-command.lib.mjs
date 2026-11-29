@@ -5,6 +5,7 @@ import { parseCommandArgs } from './telegram-solve-command.lib.mjs';
 import { safeEditMessageText as defaultSafeEditMessageText, safeReply as defaultSafeReply } from './telegram-safe-reply.lib.mjs';
 import { sanitizeForPublication } from './token-sanitization.lib.mjs';
 import { escapeMarkdown } from './telegram-markdown.lib.mjs';
+import { createGitHubLimitStatusReporter } from './telegram-github-limit-status.lib.mjs';
 
 export const ORGANIZE_COMMAND_NAMES = Object.freeze(['organize']);
 const GITHUB_URL_PATTERN = /https?:\/\/(?:www\.)?github\.com\/[^\s<>()]+/gi;
@@ -102,20 +103,26 @@ export function registerOrganizeCommand(bot, options) {
     let status;
     try {
       status = await safeReply(ctx, `${parsed.dryRun ? '🔎 Planning organization' : '🗂 Organizing'} ${escapeMarkdown(parsed.repository.fullName)}…`, { reply_to_message_id: ctx.message.message_id });
-      const result = await organizeRepository({
-        repositoryUrl: parsed.repository.url,
-        dryRun: parsed.dryRun,
-        operatorInstructions: parsed.operatorInstructions,
-        tool: parsed.tool,
-        model: parsed.model,
-        think: parsed.think,
-        requestedBy: { telegramUserId: ctx.from?.id || null, username: ctx.from?.username || null, chatId: ctx.chat?.id || null, topicId: ctx.message?.message_thread_id || null },
-        progress: async update => {
-          VERBOSE && console.log(`[VERBOSE] /organize: ${update.message}`);
-        },
-        // PR #4083 feedback: print the full classifier prompts in the bot log (local only, never in the audit or chat).
-        log: async message => console.log(await sanitizeForPublication(message)),
-      });
+      // Issue #4193: a wait for GitHub API limits shows in the status message
+      // (and "continuing" once the limits reset) until the summary replaces it.
+      const limitStatus = status ? createGitHubLimitStatusReporter({ ctx, subject: parsed.repository.fullName, existingMessage: status, verbose: VERBOSE, safeEditMessageText: (_telegram, _chatId, _messageId, _inlineId, text) => safeEditMessageText(ctx, status, text) }) : null;
+      const runOrganize = fn => (limitStatus ? limitStatus.run(fn) : fn());
+      const result = await runOrganize(() =>
+        organizeRepository({
+          repositoryUrl: parsed.repository.url,
+          dryRun: parsed.dryRun,
+          operatorInstructions: parsed.operatorInstructions,
+          tool: parsed.tool,
+          model: parsed.model,
+          think: parsed.think,
+          requestedBy: { telegramUserId: ctx.from?.id || null, username: ctx.from?.username || null, chatId: ctx.chat?.id || null, topicId: ctx.message?.message_thread_id || null },
+          progress: async update => {
+            VERBOSE && console.log(`[VERBOSE] /organize: ${update.message}`);
+          },
+          // PR #4083 feedback: print the full classifier prompts in the bot log (local only, never in the audit or chat).
+          log: async message => console.log(await sanitizeForPublication(message)),
+        })
+      );
       const summary = await formatOrganizationSummary(result);
       await safeEditMessageText(ctx, status, summary);
     } catch (error) {

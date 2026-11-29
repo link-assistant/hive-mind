@@ -15,6 +15,7 @@ import { parseTelegramCommandPrefix } from './telegram-command-text.lib.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from './telegram-isolation.lib.mjs';
 import { moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from './telegram-solve-command.lib.mjs';
 import { formatStartingWorkSessionMessage } from './work-session-formatting.lib.mjs';
+import { createGitHubLimitStatusReporter } from './telegram-github-limit-status.lib.mjs';
 
 /** Issue #2326: show the offending URL part under a caret in a monospace block. */
 export function formatTaskUrlError(parsedIssue, url) {
@@ -247,11 +248,15 @@ export function registerTaskCommands(bot, options) {
         // Issue #3413: like /fix, merge the open Dependabot pull requests first
         // unless the last of --merge-dependabot-prs/--no-merge-dependabot-prs opts out.
         const reportingOptions = generatedIssueMode.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { reportDependenciesIssues: resolveFixDependencyReporting(built.args), mergeDependabotPrs: resolveMergeDependabotPrs(built.args), dependabotWaitTimeoutMs: resolveDependabotWaitTimeoutMs(built.args) } : {};
-        const createdIssue = await createIssueFn({
-          repository: built.repository,
-          ...reportingOptions,
-          log: message => VERBOSE && console.log(`[VERBOSE] ${message}`),
-        });
+        // Issue #4193: a wait for GitHub API limits shows in the status message.
+        const limitStatus = createGitHubLimitStatusReporter({ ctx, subject: built.repository.fullName, existingMessage: statusMessage, locale: resolveLocale?.(ctx) ?? null, verbose: VERBOSE });
+        const createdIssue = await limitStatus.run(() =>
+          createIssueFn({
+            repository: built.repository,
+            ...reportingOptions,
+            log: message => VERBOSE && console.log(`[VERBOSE] ${message}`),
+          })
+        );
         const followUp = `${generatedIssueMode.followUp}${reportingOptions.reportDependenciesIssues === false ? ' --no-report-dependencies-issues' : ''}`;
         await editTelegramMessage(ctx, statusMessage, `${createdIssue.reused ? 'Reused open GitHub issue' : 'Created GitHub issue'}:\n${createdIssue.url}\n\nReply to this message with ${followUp} to continue ${generatedIssueMode.followUpDescription}.`);
       } catch (error) {
@@ -280,11 +285,15 @@ export function registerTaskCommands(bot, options) {
       });
 
       try {
-        const createdIssue = await createTaskIssueFn({
-          repository: creation.repository,
-          title: creation.title,
-          body: creation.issueText,
-        });
+        // Issue #4193: a wait for GitHub API limits shows in the status message.
+        const limitStatus = createGitHubLimitStatusReporter({ ctx, subject: creation.repository.fullName, existingMessage: statusMessage, locale: resolveLocale?.(ctx) ?? null, verbose: VERBOSE });
+        const createdIssue = await limitStatus.run(() =>
+          createTaskIssueFn({
+            repository: creation.repository,
+            title: creation.title,
+            body: creation.issueText,
+          })
+        );
         await editTelegramMessage(ctx, statusMessage, `Created GitHub issue:\n${createdIssue.url}\n\nReply to this message with /solve to start a solution.`);
       } catch (error) {
         await editTelegramMessage(ctx, statusMessage, `Error creating GitHub issue:\n${error.message || String(error)}`);

@@ -3,6 +3,7 @@
 /** @hive-mind-test-suite default */
 
 import assert from 'node:assert/strict';
+import { notifyGitHubRateLimitWait } from '../src/github-rate-limit-wait-observer.lib.mjs';
 import { parseOrganizeRequest, registerOrganizeCommand } from '../src/telegram-organize-command.lib.mjs';
 
 let passed = 0;
@@ -154,6 +155,38 @@ await test('forwarded commands are ignored but replies are valid input', async (
   const replied = harness();
   await replied.handleOrganizeCommand(ctx({ text: '/organize', replyText: repoUrl }));
   assert.equal(replied.calls.runs.length, 1);
+});
+
+// Issue #4193: a GitHub API limit wait during the run shows in the status
+// message instead of leaving "Organizing…" on screen with no explanation.
+await test('a GitHub limit wait during the run is shown in the status message', async () => {
+  const reset = new Date(Date.now() + 30 * 60_000);
+  const deadline = new Date(reset.getTime() + 10 * 60_000);
+  const { calls, handleOrganizeCommand } = harness({
+    organizeRepository: async options => {
+      calls.runs.push(options);
+      const details = { label: 'gh issue list', reset, deadline, waitMs: deadline - Date.now(), attempt: 1, maxAttempts: 3 };
+      await notifyGitHubRateLimitWait({ ...details, phase: 'waiting' });
+      await notifyGitHubRateLimitWait({ ...details, phase: 'resumed' });
+      return {
+        repository: { url: repoUrl, fullName: 'octo-org/project' },
+        dryRun: options.dryRun,
+        counts: { scanned: 0, changed: 0, unchanged: 0, stale: 0, errors: 0 },
+        entries: [],
+        unsupported: [],
+        verification: { ok: true, errors: [] },
+      };
+    },
+  });
+  await handleOrganizeCommand(ctx());
+  assert.equal(calls.replies.length, 1);
+  assert.equal(calls.edits.length, 3, JSON.stringify(calls.edits));
+  assert.ok(calls.edits.every(edit => edit.message.message_id === 11));
+  assert.match(calls.edits[0].text, /GitHub API/);
+  assert.match(calls.edits[0].text, /octo-org\/project/);
+  assert.match(calls.edits[0].text, /gh issue list/);
+  assert.match(calls.edits[1].text, /GitHub API/);
+  assert.doesNotMatch(calls.edits[2].text, /GitHub API/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

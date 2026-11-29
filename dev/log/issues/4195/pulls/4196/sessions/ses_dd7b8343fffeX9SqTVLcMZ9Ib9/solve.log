@@ -3637,3 +3637,58 @@ remote:
 [2026-11-29T17:09:55.474Z] [INFO]    Solve resume mode:   "/home/box/.nvm/versions/node/v26.13.1/bin/node" "/home/box/.bun/bin/solve" "https://github.com/link-assistant/hive-mind/issues/4195" --resume "ses_dd7b8343fffeX9SqTVLcMZ9Ib9" --tool "agent" --model "formal-ai" --working-directory "/tmp/gh-issue-solver-1795972081198"
 [2026-11-29T17:09:55.475Z] [INFO] 
 [2026-11-29T17:09:55.476Z] [INFO] 🔍 Development log finalize: issue #4195, PR #4196, branch issue-4195-da3c5527ece2, session ses_dd7b8343fffeX9SqTVLcMZ9Ib9, log slice from byte 0
+[2026-11-29T17:09:56.603Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4195/pulls/4196/sessions/ses_dd7b8343fffeX9SqTVLcMZ9Ib9 (log bytes 0-469918)
+[2026-11-29T17:09:56.603Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4195/pulls/4196
+[2026-11-29T17:09:57.650Z] [STDOUT] [issue-4195-da3c5527ece2 f847d7bb9] Add development log for issue #4195 PR #4196
+ 2 files changed, 3659 insertions(+)
+ create mode 100644 dev/log/issues/4195/pulls/4196/sessions/ses_dd7b8343fffeX9SqTVLcMZ9Ib9/metadata.json
+ create mode 100644 dev/log/issues/4195/pulls/4196/sessions/ses_dd7b8343fffeX9SqTVLcMZ9Ib9/solve.log
+[2026-11-29T17:09:57.651Z] [INFO] ✅ Development log committed
+[2026-11-29T17:09:59.532Z] [STDERR] To https://github.com/link-assistant/hive-mind.git
+   07720143d..f847d7bb9  issue-4195-da3c5527ece2 -> issue-4195-da3c5527ece2
+[2026-11-29T17:09:59.536Z] [INFO] ✅ Development log pushed
+[2026-11-29T17:09:59.537Z] [INFO] 🔍 Checking if AI created any comments during session (--auto-attach-solution-summary)...
+[2026-11-29T17:09:59.935Z] [INFO] 🔎 /user is not readable with this token; using its GraphQL identity 'github-actions[bot]'
+[2026-11-29T17:09:59.936Z] [INFO] 🔎 Checking comments by 'github-actions[bot]' after session start 2026-11-29T17:08:39.154Z (PR #4196, issue #4195)
+[2026-11-29T17:10:00.211Z] [INFO]    📨 PR conversation comments after session start by 'github-actions[bot]' (excluding tool-generated): 0
+[2026-11-29T17:10:00.509Z] [INFO]    📝 PR review (inline) comments after session start by 'github-actions[bot]': 0
+[2026-11-29T17:10:01.047Z] [INFO]    📝 PR reviews after session start by 'github-actions[bot]': 0
+[2026-11-29T17:10:01.296Z] [INFO]    📨 Issue comments after session start by 'github-actions[bot]' (excluding tool-generated): 0
+[2026-11-29T17:10:01.297Z] [INFO] 📝 No AI comments detected, attaching working session summary...
+[2026-11-29T17:10:02.577Z] [INFO] ✅ Working session summary attached to pr #4196 (id=7259475605)
+[2026-11-29T17:10:02.589Z] [INFO] 
+[2026-11-29T17:10:02.589Z] [INFO] 🔍 Searching for created pull requests or comments...
+[2026-11-29T17:10:02.720Z] [INFO]   ℹ️  Integration token cannot read the authenticated user; matching comments written by the app
+[2026-11-29T17:10:02.721Z] [INFO] 
+[2026-11-29T17:10:02.721Z] [INFO] 🔍 Checking for pull requests from branch issue-4195-da3c5527ece2...
+[2026-11-29T17:10:02.982Z] [INFO]   ✅ Found pull request #4196: "[WIP] Development-log publication rewrites tracked evidence and force-stages ignored files"
+[2026-11-29T17:10:04.069Z] [INFO]   📝 Removing [WIP] prefix from PR title...
+[2026-11-29T17:10:05.567Z] [STDOUT] https://github.com/link-assistant/hive-mind/pull/4196
+[2026-11-29T17:10:05.571Z] [INFO]   ✅ Updated PR title to: "Development-log publication rewrites tracked evidence and force-stages ignored files"
+[2026-11-29T17:10:05.572Z] [INFO]   📝 Updating PR description to remove placeholder text...
+[2026-11-29T17:10:06.285Z] [WARNING]   ⚠️  PR #4196 has an empty diff - the description will say so instead of claiming changes
+[2026-11-29T17:10:06.492Z] [STDOUT] Development-log publication rewrites tracked evidence and force-stages ignored files
+[2026-11-29T17:10:06.496Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-11-29T17:10:08.001Z] [STDOUT] https://github.com/link-assistant/hive-mind/pull/4196
+[2026-11-29T17:10:08.005Z] [INFO]   ✅ Updated PR description with solution summary
+[2026-11-29T17:10:09.531Z] [WARNING]   ⚠️  PR #4196 keeps its draft status: no changes were produced by this session
+[2026-11-29T17:10:10.998Z] [INFO]   💬 Posted: No changes were produced by this session comment (id=7259477415)
+[2026-11-29T17:10:11.077Z] [INFO] 
+[2026-11-29T17:10:11.077Z] [INFO] 📎 Uploading solution draft log to Pull Request...
+[2026-11-29T17:10:11.079Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"uploading-log","since":"2026-11-29T17:10:11.078Z","at":"2026-11-29T17:10:11.078Z"}
+[2026-11-29T17:10:11.080Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-11-29T17:10:11.116Z] [INFO] 📈 Resource usage (log upload start, 463KB log):
+[2026-11-29T17:10:11.116Z] [INFO]    CPU load: 0.99 1.61 1.01 (4 CPUs)
+[2026-11-29T17:10:11.116Z] [INFO]    Memory: 14.3 GB available / 15.6 GB total (1.3 GB used)
+[2026-11-29T17:10:11.116Z] [INFO]    Process RSS: 170 MB, V8 heap: 56 MB used of 4.1 GB limit (1.3%)
+[2026-11-29T17:10:11.116Z] [INFO]    Disk (/): 74.7 GB available / 144.3 GB total (48.2% used)
+[2026-11-29T17:10:11.116Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 2 MB
+[2026-11-29T17:10:11.116Z] [INFO]    Container memory (cgroup v2): 2.8 GB used of no limit of its own, peak 3.0 GB; processes killed by the OOM killer so far: 0
+[2026-11-29T17:10:11.116Z] [INFO] 📈 [RESOURCES] phase=log_upload_start ts=2026-11-29T17%3A10%3A11.086Z load1=0.99 load5=1.61 load15=1.01 cpuCount=4 memTotalBytes=16760320000 memAvailableBytes=15342989312 memUsedBytes=1417330688 processRssBytes=178126848 processHeapUsedBytes=58250048 processHeapTotalBytes=66658304 processExternalBytes=6299781 processHeapLimitBytes=4395630592 processHeapUsedPercent=1.3251806943471194 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=80199979008 diskUsedBytes=74677432320 diskUsedPercent=48.211900667136234 mem=14.3%20GB%20available%20%2F%2015.6%20GB%20total heap=56%20MB%20used%20of%204.1%20GB%20limit%20(1.3%25) disk=74.7%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1579676 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=2955890688 cgroupMemPeakBytes=3191033856 cgroupOomEvents=0 cgroupOomKills=0
+[2026-11-29T17:10:11.119Z] [STDERR] [use-m] use('https') loading (alias https-v-latest)
+[2026-11-29T17:10:11.120Z] [STDERR] [use-m] use('https') loaded in 1ms
+[2026-11-29T17:10:11.541Z] [INFO]   🤖 Model info fetched for comment
+[2026-11-29T17:10:11.546Z] [INFO]   ⏭️  Log is 463KB — skipping inline comment construction, the log goes straight to gh-upload-log
+[2026-11-29T17:10:11.552Z] [INFO]   📁 Log file too large for inline comment (463KB), using gh-upload-log
+[2026-11-29T17:10:11.555Z] [INFO]   📎 Uploading log using gh-upload-log...
+[2026-11-29T17:10:11.803Z] [INFO]   🔍 Repository visibility: public, log upload will be public

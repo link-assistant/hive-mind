@@ -22,7 +22,7 @@
 ARG FORMAL_AI_VERSION=0.357.6
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.6
-ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.9.2-cli
+ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.1-cli
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder
 ARG FORMAL_AI_VERSION

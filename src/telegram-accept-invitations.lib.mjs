@@ -19,9 +19,10 @@
 
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
-import { ghWithRateLimitRetry, isReadOnlyGhCommand } from './github-rate-limit.lib.mjs';
+import { ghWithRateLimitRetry, isRateLimitError, isReadOnlyGhCommand } from './github-rate-limit.lib.mjs';
 import { githubLimits } from './config.lib.mjs';
 import { safeReply, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
+import { createGitHubLimitStatusReporter } from './telegram-github-limit-status.lib.mjs';
 
 const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
@@ -185,16 +186,36 @@ export function registerAcceptInvitesCommand(bot, options) {
       }
     };
 
+    // Issue #4193: a spent GitHub quota is waited out; the status message says so.
+    const limitStatus = createGitHubLimitStatusReporter({ ctx, subject: 'GitHub invitations', existingMessage: fetchingMessage, verbose: VERBOSE });
+    await limitStatus.run(() => acceptAllInvitations(ctx, fetchingMessage, state, updateMessage));
+  }
+
+  // A list that cannot be read (for example, a token without the needed scope)
+  // is reported and treated as empty, as before; a rate limit that outlasted
+  // every wait fails the command instead of claiming there are no invitations.
+  async function listPending(path, label, state) {
     try {
-      // Fetch repository invitations
-      const { stdout: repoInvJson } = await exec('gh api /user/repository_invitations --paginate 2>/dev/null || echo "[]"');
-      const repoInvitations = JSON.parse(repoInvJson.trim() || '[]');
+      const { stdout } = await exec(`gh api ${path} --paginate`);
+      return JSON.parse(stdout.trim() || '[]');
+    } catch (error) {
+      if (isRateLimitError(error)) throw error;
+      state.errors.push(`${label}: ${error.message}`);
+      VERBOSE && console.log(`[VERBOSE] /accept_invites: could not list ${path}: ${error.message}`);
+      return [];
+    }
+  }
+
+  async function acceptAllInvitations(ctx, fetchingMessage, state, updateMessage) {
+    try {
+      // Fetch repository invitations. Issue #4193: no `2>/dev/null || echo "[]"`:
+      // that turned a rate-limit error into "no invitations" instead of a wait.
+      const repoInvitations = await listPending('/user/repository_invitations', '📦 repository invitations', state);
       state.totalRepos = repoInvitations.length;
       VERBOSE && console.log(`[VERBOSE] Found ${repoInvitations.length} pending repo invitations`);
 
       // Fetch organization invitations
-      const { stdout: orgMemJson } = await exec('gh api /user/memberships/orgs --paginate 2>/dev/null || echo "[]"');
-      const orgMemberships = JSON.parse(orgMemJson.trim() || '[]');
+      const orgMemberships = await listPending('/user/memberships/orgs', '🏢 organization invitations', state);
       const pendingOrgs = orgMemberships.filter(m => m.state === 'pending');
       state.totalOrgs = pendingOrgs.length;
       VERBOSE && console.log(`[VERBOSE] Found ${pendingOrgs.length} pending org invitations`);

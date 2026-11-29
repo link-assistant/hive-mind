@@ -23,11 +23,15 @@ import { exec as execCb } from 'node:child_process';
 import { limitReset, retryLimits } from './config.lib.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';
+import { sleepThroughGitHubRateLimitWait } from './github-rate-limit-wait-observer.lib.mjs';
 
 const exec = promisify(execCb);
 
 const GITHUB_RATE_LIMIT_USAGE_RESOURCES = ['core', 'graphql', 'search'];
-const RATE_LIMIT_PATTERNS = ['api rate limit exceeded', 'rate limit exceeded', 'you have exceeded a secondary rate limit', 'secondary rate limit', 'abuse detection', 'was submitted too quickly'];
+// Issue #4193: GitHub's GraphQL API words a spent quota as "API rate limit
+// already exceeded for user ID ..." and tags it `"type": "RATE_LIMITED"`;
+// neither contains "rate limit exceeded", so such failures were not waited out.
+const RATE_LIMIT_PATTERNS = ['api rate limit exceeded', 'rate limit exceeded', 'rate limit already exceeded', 'you have exceeded a secondary rate limit', 'secondary rate limit', 'abuse detection', 'was submitted too quickly', '"type":"rate_limited"', '"type": "rate_limited"'];
 
 const githubRateLimitLogging = {
   enabled: false,
@@ -381,7 +385,8 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
         const waitMinutes = Math.round(waitMs / 60_000);
         const resetSummary = reset ? `reset at ${reset.toISOString()}` : 'reset time unknown (using buffer + jitter only)';
         await Promise.resolve(log(`⏳ ${label}: GitHub API rate limit hit (attempt ${attempt}/${maxAttempts}). Waiting ${waitMinutes} min (${resetSummary}; buffer ${Math.round(bufferMs / 60_000)} min + jitter ${Math.round(jitterMs / 1000)}s) until ${deadline.toISOString()}.`));
-        await sleepWithCountdown(waitMs, log);
+        // Issue #4193: let the command that started this operation tell its user.
+        await sleepThroughGitHubRateLimitWait({ label, reset, deadline, waitMs, attempt, maxAttempts }, ms => sleepWithCountdown(ms, log));
       },
     },
     log: (message, { kind, threw, diagnostics } = {}) => {

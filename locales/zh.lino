@@ -763,6 +763,28 @@ zh
       no
         open
           issues "ℹ️ *无需执行任何操作*\n\n`{{repository}}` 没有开放的议题。未启动工作会话。"
+    github
+      limit
+        wait """
+          ⏳ *正在等待 GitHub API 限额重置*
+
+          处理 {{subject}} 时已达到 GitHub API 速率限制（{{operation}}，第 {{attempt}}/{{maxAttempts}} 次尝试）。
+          {{resetLine}}
+          命令将在约 {{deadline}} 自动继续（约 {{minutes}} 分钟后）。
+
+          您的命令已保留，无需重新发送。命令继续时，此消息会更新。
+        """
+        resumed """
+          🔄 *GitHub API 限额已重置*
+
+          继续处理 {{subject}}...
+        """
+        finished "✅ {{subject}} 的 GitHub 检查已完成；命令的回复见下方。"
+        reset
+          known "GitHub 将在 {{resetAt}} 重置限额。"
+          unknown "GitHub 未报告限额重置时间，因此使用安全的等待时间。"
+        subject
+          default "该任务"
     fix
       waiting_for_ci "⏳ 正在等待 {{branch}} 分支上的 CI/CD 完成..."
       waiting_for_ci_default_branch "⏳ 正在等待默认分支上的 CI/CD 完成..."

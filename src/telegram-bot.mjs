@@ -215,6 +215,8 @@ const { preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue } = await
 const { repositoryModeSelectionFromArgv } = await import('./solve.repository-mode.lib.mjs');
 const { validateTelegramGitHubUrl } = await import('./telegram-url-validation.lib.mjs');
 const { describeInvalidBatchLink, planSolveTargets, runSolveBatch, SOLVE_REJECT_SCOPE } = await import('./telegram-solve-batch.lib.mjs'); // #4067
+const { runWithGitHubLimitStatus, getGitHubLimitStatus, replyAfterGitHubChecks, runAfterGitHubChecks } = await import('./telegram-github-limit-status.lib.mjs'); // #4193
+(await import('./github-rate-limit-wait-observer.lib.mjs')).configureGitHubRateLimitWaitObserverDebug({ enabled: VERBOSE });
 const { executeStartScreen: executeStartScreenCommand, buildExecuteAndUpdateMessage } = await import('./telegram-command-execution.lib.mjs');
 const chatStopModule = await import('./telegram-start-stop-command.lib.mjs');
 const { DEFAULT_STOP_REASON } = chatStopModule;
@@ -626,7 +628,7 @@ async function handleSolveCommand(ctx) {
     urls: batchUrls,
     locale: solveLocale,
     launch: (args, reject) => launchSolveTarget(ctx, args, { ...launchOptions, reject, respectBlockers, relations }),
-    reply: text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }),
+    reply: text => replyAfterGitHubChecks(ctx, text, { reply_to_message_id: ctx.message.message_id }),
     validateLink: link => describeInvalidBatchLink(link, { parseGitHubUrl, validateUrl: url => validateTelegramGitHubUrl(url, { locale: solveLocale }), locale: solveLocale }),
     isStopped: () => isChatStopped(chatId),
     log: line => VERBOSE && console.log(`[VERBOSE] ${line}`),
@@ -639,7 +641,7 @@ async function handleSolveCommand(ctx) {
 async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, solveShowLimits, solveCommandName, dependsOn = null, respectBlockers = false, relations = null, reject = null }) {
   const fail = async (text, scope = SOLVE_REJECT_SCOPE.TARGET, summary = null) => {
     if (reject) return reject(text, { scope, summary });
-    await safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id });
+    await replyAfterGitHubChecks(ctx, text, { reply_to_message_id: ctx.message.message_id }); // #4193: replaces a wait message
     return { started: false };
   };
   const OPTIONS = SOLVE_REJECT_SCOPE.OPTIONS;
@@ -663,6 +665,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
   // Issue #2194: the link needed repair, so show what we understood before we act on it.
   if (validation.recoveryNotice) await safeReply(ctx, validation.recoveryNotice, { reply_to_message_id: ctx.message.message_id });
+  getGitHubLimitStatus(ctx)?.setSubject(validation.parsed?.canonical || validation.normalizedUrl); // #4193: named in a wait message
   userArgs = moveArgumentToFront(userArgs, validation.normalizedUrl, cleanNonPrintableChars);
   // Issue #2166: hand the spawned session the same canonical URL that is shown
   // in the chat, so the echo and the actual work can never disagree.
@@ -727,7 +730,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
   // Issue #2266: answer an empty repository directly. The CLI repeats the
   // check for direct use and races; preflight errors fall through to it.
-  const repositoryPreflight = await preflightRepositoryTarget({ ctx, parsed: validation.parsed, locale: solveLocale, selection: repositoryModeSelectionFromArgv(parsedSolveArgs), onError: error => VERBOSE && console.log(`[VERBOSE] Repository no-work preflight failed; continuing with /solve: ${error.message || error}`) });
+  const repositoryPreflight = await preflightRepositoryTarget({ ctx, parsed: validation.parsed, locale: solveLocale, selection: repositoryModeSelectionFromArgv(parsedSolveArgs), reply: replyAfterGitHubChecks, onError: error => VERBOSE && console.log(`[VERBOSE] Repository no-work preflight failed; continuing with /solve: ${error.message || error}`) });
   if (repositoryPreflight.repliedNoWork) return { started: false };
   // Issue #3108: a repository with a single open issue is solved as that issue.
   const singleIssueRedirect = repositoryPreflight.singleIssue && redirectRepositoryArgsToSingleIssue({ args, parsed: validation.parsed, singleIssue: repositoryPreflight.singleIssue });
@@ -798,16 +801,17 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     if (solveShowLimits) ({ infoBlock, limitsAtStart: solveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: solveTool, verbose: VERBOSE, limitsLib, commandLabel: '/solve', locale: solveLocale }));
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
     if (waitTargets.length === 0 && check.canStart && check.startReserved) {
-      const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: solveLocale }), { reply_to_message_id: ctx.message.message_id });
+      // #4193: a wait message for GitHub limits, if one is showing, becomes this answer.
+      const startingMessage = await replyAfterGitHubChecks(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: solveLocale }), { reply_to_message_id: ctx.message.message_id });
       solveQueue.log(`Starting directly: ${normalizedUrl}`);
-      await executeAndUpdateMessage(ctx, startingMessage, 'solve', argsWithLocale, infoBlock, effectiveSolveIsolation, solveTool, solveUrlContext, { showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale, commandAlias: solveCommandName });
+      await runAfterGitHubChecks(() => executeAndUpdateMessage(ctx, startingMessage, 'solve', argsWithLocale, infoBlock, effectiveSolveIsolation, solveTool, solveUrlContext, { showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale, commandAlias: solveCommandName }));
     } else {
       ensureQueueExecuteCallback(solveQueue);
       const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
       const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
-      const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
+      const queueItem = runAfterGitHubChecks(() => (waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions)));
       const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
-      const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
+      const queuedMessage = await replyAfterGitHubChecks(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
       queueItem.messageInfo = {
         chatId: queuedMessage.chat.id,
         messageId: queuedMessage.message_id,
@@ -822,7 +826,9 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
 }
 
-const detachedSolveCommand = detach(handleSolveCommand);
+// Issue #4193: the GitHub pre-checks of /solve wait for spent API limits to
+// reset; the reporter shows that wait in the chat instead of staying silent.
+const detachedSolveCommand = detach(ctx => runWithGitHubLimitStatus(ctx, handleSolveCommand, { locale: resolveLocaleFromTelegramCtx(ctx), verbose: VERBOSE }));
 bot.command(
   [...SOLVE_COMMAND_NAMES, ...AFTER_COMMAND_NAMES].map(command => new RegExp(`^${command}$`, 'i')), // #4069: /after, /enqueue
   detachedSolveCommand

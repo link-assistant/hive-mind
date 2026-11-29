@@ -605,6 +605,7 @@ export const ghRetry = async (fn, options = {}) => {
  */
 const sharedBudgetRateLimit = async label => {
   const { isRateLimitError, parseRateLimitReset, fetchNextRateLimitReset, computeRateLimitWait } = await import('./github-rate-limit.lib.mjs');
+  const { sleepThroughGitHubRateLimitWait } = await import('./github-rate-limit-wait-observer.lib.mjs');
   return {
     isRateLimited: isRateLimitError,
     wait: async (failure, attempt, maxAttempts) => {
@@ -612,7 +613,8 @@ const sharedBudgetRateLimit = async label => {
       const { waitMs, deadline, bufferMs, jitterMs } = computeRateLimitWait(reset);
       const resetSummary = reset ? `reset at ${reset.toISOString()}` : 'reset time unknown';
       await log(`⏳ ${label}: GitHub API rate limit hit (attempt ${attempt}/${maxAttempts}). Waiting ${Math.round(waitMs / 60000)} min (${resetSummary}; buffer ${Math.round(bufferMs / 60000)} min + jitter ${Math.round(jitterMs / 1000)}s) until ${deadline.toISOString()}.`, { level: 'warn' });
-      await sleep(waitMs);
+      // Issue #4193: let the command that started this operation tell its user.
+      await sleepThroughGitHubRateLimitWait({ label, reset, deadline, waitMs, attempt, maxAttempts }, sleep);
     },
   };
 };

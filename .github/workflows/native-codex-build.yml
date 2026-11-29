@@ -42,7 +42,14 @@ jobs:
         with:
           node-version: 24.x
       - name: Read the native release recipe
-        run: node -e 'const recipe = require("./src/native-codex/recipe.json"); for (const [key, value] of Object.entries({ CODEX_PROBE_VERSION: recipe.version, CODEX_UPSTREAM_REPOSITORY: recipe.upstreamRepository, CODEX_UPSTREAM_COMMIT: recipe.upstreamCommit, CODEX_RUST_TOOLCHAIN: recipe.rustToolchain })) console.log(`${key}=${value}`)' >> "$GITHUB_ENV"
+        run: |
+          node <<'NODE' >> "$GITHUB_ENV"
+          const recipe = require('./src/native-codex/recipe.json');
+          console.log(`CODEX_PROBE_VERSION=${recipe.version}`);
+          console.log(`CODEX_UPSTREAM_REPOSITORY=${recipe.upstreamRepository}`);
+          console.log(`CODEX_UPSTREAM_COMMIT=${recipe.upstreamCommit}`);
+          console.log(`CODEX_RUST_TOOLCHAIN=${recipe.rustToolchain}`);
+          NODE
       - name: Test build input and executable admission
         run: python3 experiments/issue-3785/test_native_codex_build.py
       - name: Install the pinned compiler and native build prerequisites

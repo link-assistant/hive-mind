@@ -245,7 +245,7 @@ export const primaryModelNames = {
   claude: ['opus', 'sonnet', 'haiku', 'opusplan', 'fable', 'mythos', 'best', FORMAL_AI_MODEL_ALIAS],
   opencode: ['big-pickle', 'sonnet', 'opus', 'haiku', 'gemini', 'gpt4o', FORMAL_AI_MODEL_ALIAS],
   codex: [...listCodexModelNames(), FORMAL_AI_MODEL_ALIAS],
-  agent: ['nemotron-3-super-free', 'big-pickle', 'gpt-5-nano', 'nemotron-3-ultra-free', 'nemotron-3.5-lightning-free', 'ling-3.1-flash-free', 'glm-5-free', 'deepseek-r1-free', FORMAL_AI_MODEL_ALIAS],
+  agent: [defaultModels.agent, 'big-pickle', 'gpt-5-nano', FORMAL_AI_MODEL_ALIAS],
   qwen: ['qwen3-coder-plus', 'coder-model', 'max', 'plus', 'flash', FORMAL_AI_MODEL_ALIAS],
   gemini: ['flash', 'pro', 'flash-lite', 'auto', FORMAL_AI_MODEL_ALIAS],
 };
@@ -1099,6 +1099,7 @@ export const defaultFallbackModels = {
     // the Mythos class entirely, so a capacity failure keeps the same model family
     // (Issue #2202).
     'claude-fable-5-1': 'fable-5',
+    'claude-fable-5-2': 'fable-5-1',
     // Claude Mythos 5 (limited availability) falls back to the generally available
     // Mythos-class model, Claude Fable 5 (Issue #1875).
     'claude-mythos-5': 'fable',

@@ -36,10 +36,10 @@ Hive Mind एक **सामान्यवादी AI** (मिनी-AGI) ह
 
 **लागत**: Hive Mind दो $200/माह सदस्यताओं को पूर्ण-फीचर वाले लगभग "unlimited" विकल्पों के रूप में समर्थन देता है:
 
-| सदस्यता                                                       | `--tool` के साथ    | डिफ़ॉल्ट मॉडल | किसके लिए बेहतर है                                |
-| ------------------------------------------------------------ | ----------------- | ----------- | ---------------------------------------------- |
-| **Anthropic Claude MAX** (~$200/माह, अक्सर 50% छूट = $400 मूल्य) | `claude` (डिफ़ॉल्ट) | Opus        | उच्चतम रचनात्मकता, मजबूत सामान्य कोड रीजनिंग        |
-| **OpenAI ChatGPT Pro** ($200/माह, Codex शामिल)               | `codex`           | `gpt-6-sol` | भरोसेमंद deterministic refactors और तेज iteration |
+| सदस्यता                                                       | `--tool` के साथ    | डिफ़ॉल्ट मॉडल   | किसके लिए बेहतर है                                |
+| ------------------------------------------------------------ | ----------------- | ------------- | ---------------------------------------------- |
+| **Anthropic Claude MAX** (~$200/माह, अक्सर 50% छूट = $400 मूल्य) | `claude` (डिफ़ॉल्ट) | Opus          | उच्चतम रचनात्मकता, मजबूत सामान्य कोड रीजनिंग        |
+| **OpenAI ChatGPT Pro** ($200/माह, Codex शामिल)               | `codex`           | `gpt-6.2-sol` | भरोसेमंद deterministic refactors और तेज iteration |
 
 दोनों टूल एक ही hive में साथ उपयोग किए जा सकते हैं। Worker अलग-अलग टूल समानांतर चला सकते हैं, और `/codex` या `/solve --tool codex` कार्यों को ChatGPT Pro पर भेजता है जबकि डिफ़ॉल्ट Claude MAX पर जाता है। किसी एक को चुनना आवश्यक नहीं है: किसी भी एक सदस्यता से संचालन संभव है, और दोनों का उपयोग per-tool/model concurrency mode (#1474) खोलता है।
 
@@ -413,24 +413,15 @@ Aliases:
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5
 /opencode https://github.com/owner/repo/issues/123 --model big-pickle
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
 /gemini https://github.com/owner/repo/issues/123 --model flash
 /qwen https://github.com/owner/repo/issues/123 --model qwen3-coder-plus
 /gemini https://github.com/owner/repo/issues/123 --model flash
 
 Free Models (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model gpt-5-nano
-
-Free Models via Kilo Gateway (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-4.5-air-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/deepseek-r1-free
+/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
 
 # किसी भी समर्थित agentic CLI को Formal AI के माध्यम से route करें
-/solve https://github.com/owner/repo/issues/123 --tool agent --model formal-ai
 /solve https://github.com/owner/repo/issues/123 --tool codex --model formal-ai
 /solve https://github.com/owner/repo/issues/123 --tool claude --model formal-ai
 ```

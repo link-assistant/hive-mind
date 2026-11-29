@@ -117,8 +117,8 @@ await test('a model missing from the installed Codex catalogue is flagged', asyn
 await test('Claude rolling aliases match Claude Code 2.1.296', async () => {
   assert.equal(claudeModels.opus, 'claude-opus-5-5');
   assert.equal(claudeModels.sonnet, 'claude-sonnet-5-5');
-  assert.equal(claudeModels.fable, 'claude-fable-5-1');
-  assert.equal(claudeModels.best, 'claude-fable-5-1');
+  assert.equal(claudeModels.fable, 'claude-fable-5-2');
+  assert.equal(claudeModels.best, claudeModels.opus);
   // Direct runs still hand the rolling alias to Claude Code.
   assert.equal(mapClaudeModelToId('sonnet', { preserveRollingAlias: true }), 'sonnet');
 });
@@ -193,7 +193,7 @@ await test('agent and opencode premium aliases follow the newest Claude and Gemi
   assert.equal(mapModelForTool('opencode', 'gemini'), 'google/gemini-3.1-pro-preview');
   assert.equal(mapModelForTool('agent', 'nemotron-3-ultra-free'), 'opencode/nemotron-3-ultra-free');
   const names = getAvailableModelNames('agent');
-  for (const obsolete of ['grok-code', 'minimax-m2.5-free', 'kimi-k2.5-free']) assert.ok(!names.includes(obsolete), obsolete);
+  for (const obsolete of ['grok-code', 'minimax-m2.5-free', 'kimi-k2.5-free', 'nemotron-3-super-free', 'glm-5-free']) assert.ok(!names.includes(obsolete), obsolete);
   assert.equal(validateModelName('grok-code', 'agent').valid, true);
 });
 

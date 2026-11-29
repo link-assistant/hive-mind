@@ -7,7 +7,7 @@
 >
 > - [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) - 上游免费模型列表（权威来源）
 > - [Issue #2591](https://github.com/link-assistant/hive-mind/issues/2591) - 免费模型已与实时 OpenCode Zen 目录（`https://opencode.ai/zen/v1/models`，2026-10-10）核对：新增免费模型，`minimax-m2.5-free` 和 `grok-code` 从列表中隐藏（仍可使用）
-> - [Issue #2625](https://github.com/link-assistant/hive-mind/issues/2625) - OpenCode Zen 已下线 nemotron-3-super-free，其免费层现在对 OpenCode 以外的客户端返回 `FreeTierError`（HTTP 403）；默认模型改为在 Kilo Gateway 上以 `nvidia/nemotron-3-super-120b-a12b:free` 运行同一模型，并由 Hive Mind 提供 Agent 缺少的提供商条目（[agent#327](https://github.com/link-assistant/agent/issues/327)）
+> - [Issue #2625](https://github.com/link-assistant/hive-mind/issues/2625) - OpenCode Zen 已下线 nemotron-3-super-free，其免费层现在对 OpenCode 以外的客户端返回 `FreeTierError`（HTTP 403）；旧默认模型曾在 Kilo Gateway 上以 `nvidia/nemotron-3-super-120b-a12b:free` 运行同一模型，并由 Hive Mind 提供 Agent 缺少的提供商条目（[agent#327](https://github.com/link-assistant/agent/issues/327)）
 > - [Agent PR #243](https://github.com/link-assistant/agent/pull/243) - 上游：将已弃用的 qwen3.6-plus-free 替换为 nemotron-3-super-free 作为默认模型
 > - [Agent PR #234](https://github.com/link-assistant/agent/pull/234) - 上游：qwen3.6-plus-free 作为默认模型，添加 nemotron-3-super-free
 > - [Agent PR #209](https://github.com/link-assistant/agent/pull/209) - 上游免费模型更新（minimax-m2.5-free 作为默认模型）
@@ -17,26 +17,21 @@
 
 Hive-mind 支持来自两个提供商的免费模型：
 
-1. **OpenCode Zen** - 9 个免费模型，使用 `opencode/` 前缀（列表每周变化；`opencode models` 显示当前列表）
-2. **Kilo Gateway** - 6 个免费模型，使用 `kilo/` 前缀（Issue #1282）
+1. **OpenCode Zen** – 运行 `opencode models` 查看当前目录。
+2. **Kilo Gateway** – 为 Agent 使用下文所列的免费默认模型。
 
 ---
 
-## OpenCode Zen 免费模型
+## Kilo Gateway 默认模型
 
-### 1. kilo/nemotron-3-super-free **默认模型**
+- `--tool agent` 的默认模型为 `kilo/nemotron-3.5-lightning-free`.
+- Kilo Gateway ID — `nvidia/nemotron-3.5-lightning:free`
+- 上下文窗口 — 1,000,000
+- 最大输出 — 65,536
 
-- **短别名**：`nemotron-3-super-free`
-- **提供商**：Kilo Gateway（`nvidia/nemotron-3-super-120b-a12b:free`，Issue #2625）
-- **状态**：完全支持（自 Issue #1563 起为 `--tool agent` 的默认模型）
-- **功能**：推理、工具调用、混合 Mamba-Transformer 架构
-- **上下文窗口**：约 262,144 个 token
-- **输出限制**：262,144 个 token
-- **费用**：免费（无输入/输出收费）
-- **知识截止日期**：2025 年 1 月
-- **发布日期**：2026 年 3 月
-- **开放权重**：是
-- **备注**：NVIDIA 混合 Mamba-Transformer MoE，强大的推理能力
+下文中的旧模型列表仅供参考。请在提供商的实时目录中确认当前可用性。 [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
+
+## OpenCode Zen 历史模型列表
 
 ### 2. opencode/minimax-m2.5-free
 
@@ -106,7 +101,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ---
 
-## Kilo Gateway 免费模型
+## Kilo Gateway 历史模型列表
 
 [Kilo Gateway](https://kilo.ai) 通过兼容 OpenAI 的 API 提供对 500+ AI 模型的访问。以下免费模型无需 API 密钥配置即可使用。
 
@@ -202,69 +197,37 @@ Hive-mind 支持来自两个提供商的免费模型：
 ### 命令行用法
 
 ```bash
-# OpenCode Zen 模型（不带前缀的短别名）
-solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-hive https://github.com/owner/repo --tool agent --model minimax-m2.5-free
-
-# OpenCode Zen 模型（完整模型 ID）
-solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-hive https://github.com/owner/repo --tool agent --model opencode/big-pickle
-
-# Kilo Gateway 模型（完整模型 ID）
-solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-hive https://github.com/owner/repo --tool agent --model kilo/deepseek-r1-free
-
-# Kilo 独家模型（不带 kilo/ 前缀的短别名）
-solve https://github.com/owner/repo/issues/123 --tool agent --model glm-5-free
-hive https://github.com/owner/repo --tool agent --model deepseek-r1-free
+solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
+hive https://github.com/owner/repo --tool agent --model kilo/nemotron-3.5-lightning-free
+solve https://github.com/owner/repo/issues/123 --tool opencode --model big-pickle
+solve https://github.com/owner/repo/issues/123 --tool opencode --model opencode/big-pickle
 ```
 
 ### Telegram Bot 用法
 
 ```bash
-# OpenCode Zen 模型（短别名）
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
-
-# Kilo Gateway 模型（完整模型 ID）
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/hive https://github.com/owner/repo --tool agent --model kilo/glm-4.5-air-free
-
-# Kilo 独家模型（不带 kilo/ 前缀的短别名）
-/solve https://github.com/owner/repo/issues/123 --tool agent --model glm-5-free
-/hive https://github.com/owner/repo --tool agent --model glm-4.5-air-free
-
-# 默认模型（通过 Kilo Gateway 的 nemotron-3-super-free）：
 /solve https://github.com/owner/repo/issues/123 --tool agent
-/agent https://github.com/owner/repo/issues/123
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
+/opencode https://github.com/owner/repo/issues/123 --model big-pickle
 ```
 
 ### 直接使用 Agent CLI
 
 ```bash
-# Kilo Gateway 上的默认模型（Issue #2625）：Hive Mind 会自动提供此 provider 条目；
-# 直接调用 Agent 0.26.11 时需要它
-LINK_ASSISTANT_AGENT_CONFIG_CONTENT='{"provider":{"kilo":{"models":{"nemotron-3-super-free":{"id":"nvidia/nemotron-3-super-120b-a12b:free"}}}}}' \
-  agent --model kilo/nemotron-3-super-free <<< "Your prompt here"
-
-# OpenCode Zen 模型
-echo "Your prompt here" | agent --model opencode/minimax-m2.5-free
-
-# Kilo Gateway 模型
-echo "Your prompt here" | agent --model kilo/glm-5-free
-echo "Your prompt here" | agent --model kilo/deepseek-r1-free
+# 直接调用 Agent 时请传入内联提供商配置。
+LINK_ASSISTANT_AGENT_CONFIG_CONTENT='{"provider":{"kilo":{"models":{"nemotron-3.5-lightning-free":{"id":"nvidia/nemotron-3.5-lightning:free"}}}}}' \
+  agent --model kilo/nemotron-3.5-lightning-free <<< "Your prompt here"
 ```
 
 ---
 
-## 模型选择指南
+## 历史模型选择指南
 
 ### 按不同使用场景
 
 **旗舰免费模型**：
 
-- `kilo/nemotron-3-super-free` - NVIDIA 混合 Mamba-Transformer，强大的推理能力（Kilo，默认）
+- `kilo/nemotron-3.5-lightning-free` — 上下文窗口 1,000,000
 - `kilo/glm-5-free` - Z.AI 旗舰，在许多任务上媲美 Opus 4.5（Kilo）
 
 **通用与推理**：
@@ -277,7 +240,7 @@ echo "Your prompt here" | agent --model kilo/deepseek-r1-free
 **大上下文任务**：
 
 - `opencode/gpt-5-nano` - 超大上下文（约 400,000 个 token）
-- `kilo/nemotron-3-super-free` - 大上下文（约 262,144 个 token）
+- `kilo/nemotron-3.5-lightning-free` — 上下文窗口 1,000,000
 - `kilo/giga-potato-free` - 大上下文（256,000 个 token）
 - `opencode/minimax-m2.5-free` - 大上下文（204,800 个 token）
 
@@ -289,7 +252,7 @@ echo "Your prompt here" | agent --model kilo/deepseek-r1-free
 
 ---
 
-## 提供商比较
+## 历史提供商比较
 
 | 功能          | OpenCode Zen                            | Kilo Gateway             |
 | ------------- | --------------------------------------- | ------------------------ |

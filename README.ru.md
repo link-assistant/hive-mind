@@ -39,7 +39,7 @@ Hive Mind — это **универсальный ИИ** (мини-AGI), спо�
 | Подписка                                                          | Используется с `--tool` | Модель по умолчанию | Лучше всего подходит для                                   |
 | ----------------------------------------------------------------- | ----------------------- | ------------------- | ---------------------------------------------------------- |
 | **Anthropic Claude MAX** (~$200 в месяц, часто скидка 50% = $400) | `claude` (по умолчанию) | Opus                | Максимальная креативность и сильное общее кодовое мышление |
-| **OpenAI ChatGPT Pro** ($200 в месяц, включает Codex)             | `codex`                 | `gpt-6-sol`         | Надёжные детерминированные рефакторинги и быстрые итерации |
+| **OpenAI ChatGPT Pro** ($200 в месяц, включает Codex)             | `codex`                 | `gpt-6.2-sol`       | Надёжные детерминированные рефакторинги и быстрые итерации |
 
 Оба инструмента можно сочетать в одном hive. Воркеры могут параллельно запускать разные инструменты, а `/codex` или `/solve --tool codex` направляет задачи в ChatGPT Pro, тогда как маршрут по умолчанию идёт в Claude MAX. Выбирать только один вариант не требуется: любой одной подписки достаточно для работы, а использование обеих открывает режим параллелизма по инструментам/моделям (#1474).
 
@@ -414,24 +414,15 @@ Aliases:
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5
 /opencode https://github.com/owner/repo/issues/123 --model big-pickle
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
 /gemini https://github.com/owner/repo/issues/123 --model flash
 /qwen https://github.com/owner/repo/issues/123 --model qwen3-coder-plus
 /gemini https://github.com/owner/repo/issues/123 --model flash
 
 Free Models (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model gpt-5-nano
-
-Free Models via Kilo Gateway (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-4.5-air-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/deepseek-r1-free
+/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
 
 # Маршрутизация любого поддерживаемого агентного CLI через Formal AI
-/solve https://github.com/owner/repo/issues/123 --tool agent --model formal-ai
 /solve https://github.com/owner/repo/issues/123 --tool codex --model formal-ai
 /solve https://github.com/owner/repo/issues/123 --tool claude --model formal-ai
 ```

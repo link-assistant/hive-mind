@@ -54,7 +54,7 @@ const pins = new Map();
 
 for (const dockerfile of DOCKERFILES) {
   const source = read(dockerfile);
-  const baseVersion = source.match(/^FROM ghcr\.io\/link-foundation\/box(?:-dind)?:(\S+)$/m)?.[1];
+  const baseVersion = source.match(/^ARG HIVE_MIND_BOX_IMAGE=ghcr\.io\/link-foundation\/box(?:-dind)?:(\S+)$/m)?.[1];
   const nodeVersion = source.match(/^ARG HIVE_MIND_NODE_VERSION=(\S+)$/m)?.[1];
   const bunVersion = source.match(/^ARG HIVE_MIND_BUN_VERSION=(\S+)$/m)?.[1];
   pins.set(dockerfile, { nodeVersion, bunVersion, source });

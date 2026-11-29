@@ -14,6 +14,8 @@ import { verifyGeneratedWorkflow } from './e2e-workflow.lib.mjs';
 import { detectWorkflowPushRejection, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult } from './e2e-matrix-harness.lib.mjs';
 import { gh, ghApi, ghJson, ghList } from './github-actions.lib.mjs';
 import { collectGeneratedEvidence } from './e2e-generated-evidence.lib.mjs';
+import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
+import { agentModels } from '../src/models/catalog.mjs';
 
 const env = process.env;
 env.FORMAL_AI_INSTALL_GRANT ||= 'workspace';
@@ -90,7 +92,8 @@ try {
   const { repository, number: issueNumber } = parseIssue(issueUrl);
   evidence.issueUrl = issueUrl;
   evidence.resources = resource || null;
-  const modelKeys = model === 'formal-ai' || model === 'nemotron-3-super-free' ? [] : tool === 'claude' ? ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'] : ['OPENAI_API_KEY'];
+  const usesFreeKilo = tool === 'agent' && Object.hasOwn(AGENT_PROVIDER_MODEL_OVERLAYS, agentModels[model]);
+  const modelKeys = model === 'formal-ai' || usesFreeKilo ? [] : tool === 'claude' ? ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'] : ['OPENAI_API_KEY'];
   const dockerArgv = buildDockerArgv({ solveArgv: buildE2eSolveArgv({ issueUrl, tool, model, baseBranch, logDir: '/home/box/logs' }), solveCommand: '/opt/hive-e2e/src/solve.mjs', image, hostLogDir, forwardEnv: ['GH_TOKEN', ...modelKeys, 'FORMAL_AI_INSTALL_GRANT', 'GITHUB_ACTIONS'] });
   console.log(`$ docker ${dockerArgv.join(' ')}`);
   if (dryRun) process.exit(0);

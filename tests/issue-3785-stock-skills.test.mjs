@@ -52,9 +52,11 @@ test('an empty stock directory is not a pristine CLI baseline', async t => {
 for (const dockerfile of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
   test(`${dockerfile} pins the CLI version used to generate the stock baseline`, async () => {
     const content = await readFile(new URL(`../${dockerfile}`, import.meta.url), 'utf8');
-    const version = CODEX_STOCK_SKILLS.cliVersion.replace('codex-cli ', '');
-    assert.ok(content.includes(`bun install --backend=copyfile -g @openai/codex@${version}`));
-    assert.match(content, /bash \/tmp\/claude-code-install\.sh 2\.1\.319(?:\s|$)/);
+    const recipe = JSON.parse(await readFile(new URL('../src/native-codex/recipe.json', import.meta.url), 'utf8'));
+    assert.equal(CODEX_STOCK_SKILLS.cliVersion, `codex-cli ${recipe.version}`);
+    assert.ok(content.includes('require("/tmp/hive-mind-source/src/native-codex/recipe.json").version'));
+    assert.ok(content.includes('bun install --backend=copyfile -g "@openai/codex@${codex_version}"'));
+    assert.ok(content.includes('bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}"'));
   });
 }
 
@@ -143,7 +145,7 @@ for (const missing of [false, true]) {
     const code = `#!${process.execPath}
 import fs from 'node:fs';
 import readline from 'node:readline';
-if (process.argv.includes('--version')) { console.log('codex-cli 0.164.0'); process.exit(0); }
+if (process.argv.includes('--version')) { console.log('codex-cli 0.172.0'); process.exit(0); }
 readline.createInterface({input: process.stdin}).on('line', line => {
   const message = JSON.parse(line);
   if (message.method === 'skills/list') {

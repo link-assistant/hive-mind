@@ -25,7 +25,7 @@ for (const filePath of dockerfiles) {
   // pipeline repair. Pin the current multi-arch release from GHCR, box's
   // registry of record, rather than leaving the image on the affected 2.7.0
   // release after the upstream blocker has closed.
-  assertIncludes(content, 'FROM ghcr.io/link-foundation/box:2.10.6', filePath);
+  assertIncludes(content, 'ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.6', filePath);
   assertExcludes(content, 'FROM konard/box:', filePath);
   assertIncludes(content, 'Keep this in lockstep with the DinD base-image release.', filePath);
   assertIncludes(content, 'USER box', filePath);
@@ -66,8 +66,8 @@ const dockerPrBuild = await read('scripts/docker-pr-build.sh');
 // naming a registry, so the pin can move between registries (issue #2187)
 // without the reporting step silently printing an empty version.
 assertIncludes(releaseWorkflow, 'bash scripts/docker-pr-build.sh', '.github/workflows/release.yml');
-assertIncludes(dockerPrBuild, "sed -n 's|^FROM \\(.*/box:[^[:space:]]*\\).*|\\1|p' Dockerfile", 'scripts/docker-pr-build.sh');
-assertIncludes(dockerPrBuild, "sed -n 's|^FROM \\(.*/box-dind:[^[:space:]]*\\).*|\\1|p' Dockerfile.dind", 'scripts/docker-pr-build.sh');
+assertIncludes(dockerPrBuild, "sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile", 'scripts/docker-pr-build.sh');
+assertIncludes(dockerPrBuild, "sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile.dind", 'scripts/docker-pr-build.sh');
 assertExcludes(releaseWorkflow, 'konard/sandbox', '.github/workflows/release.yml');
 assertExcludes(releaseWorkflow, 'SANDBOX_VERSION', '.github/workflows/release.yml');
 

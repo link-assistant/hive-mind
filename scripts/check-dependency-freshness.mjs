@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { checkDependencyRecords, collectDependencyRecords, formatFreshnessReport, freshnessEnforcement, issuesClosedBy, lockfileLagRecords } from './dependency-freshness.lib.mjs';
+import { checkBundledModelCatalogues } from './model-catalogue-freshness.lib.mjs';
 
 const run = promisify(execFile);
 const npmOptions = { maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60 * 1000 };
@@ -54,7 +55,13 @@ console.log(`Dependency freshness: ${result.current.length}/${records.length} de
 for (const record of result.current) {
   if (record.minimumNode && record.location.startsWith('package.json#')) console.log(`NODE COMPATIBILITY ${record.location}: ${record.name} ${record.latest} supports Node ${record.minimumNode}`);
 }
-for (const record of result.exceptions) console.log(`EXCEPTION ${record.location}: ${record.name}: ${record.exception}`);
+for (const record of result.exceptions) console.log(`EXCEPTION ${record.location}: ${record.name} ${record.current} -> ${record.latest ?? 'unknown'}: ${record.exception}`);
+const resolved = [...result.current, ...result.stale, ...result.exceptions];
+const latest = name => resolved.find(record => record.kind === 'npm' && record.name === name)?.latest;
+const catalogues = await checkBundledModelCatalogues({ geminiVersion: latest('@google/gemini-cli'), qwenVersion: latest('@qwen-code/qwen-code') });
+console.log(`Model catalogue freshness: checked ${catalogues.checked} public sources`);
+result.stale.push(...catalogues.stale);
+result.errors.push(...catalogues.errors);
 const report = formatFreshnessReport({ stale: result.stale, errors: result.errors, mode: freshnessEnforcement(process.env.GITHUB_EVENT_NAME) });
 for (const line of report.lines) (report.exitCode ? console.error : console.log)(line);
 if (report.summary && process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, report.summary);

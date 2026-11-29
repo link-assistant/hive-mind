@@ -24,7 +24,7 @@ const expected = {
   box: '2.10.6',
   bun: '1.4.5',
   eslint: '10.16.0',
-  formalAi: '0.357.4',
+  formalAi: '0.357.6',
   jscpd: '5.4.3',
   jscpdThreshold: 12,
   lintStaged: '17.6.3',
@@ -39,14 +39,14 @@ const expected = {
 const regularDockerfiles = ['Dockerfile', 'coolify/Dockerfile'];
 for (const file of regularDockerfiles) {
   const source = read(file);
-  assert.match(source, new RegExp(`^FROM ghcr\\.io/link-foundation/box:${escapeRegExp(expected.box)}$`, 'm'), `${file} should pin Box ${expected.box}`);
+  assert.match(source, new RegExp(`^ARG HIVE_MIND_BOX_IMAGE=ghcr\\.io/link-foundation/box:${escapeRegExp(expected.box)}$`, 'm'), `${file} should pin Box ${expected.box}`);
   assert.match(source, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(expected.formalAi)}$`, 'm'), `${file} should pin Formal AI ${expected.formalAi}`);
   assert.match(source, new RegExp(`^ARG HIVE_MIND_NODE_VERSION=${escapeRegExp(expected.node)}$`, 'm'), `${file} should pin current Node.js ${expected.node}`);
   assert.match(source, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegExp(expected.bun)}$`, 'm'), `${file} should pin current Bun ${expected.bun}`);
 }
 
 const dindDockerfile = read('Dockerfile.dind');
-assert.match(dindDockerfile, new RegExp(`^FROM ghcr\\.io/link-foundation/box-dind:${escapeRegExp(expected.box)}$`, 'm'), `Dockerfile.dind should pin Box ${expected.box}`);
+assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BOX_IMAGE=ghcr\\.io/link-foundation/box-dind:${escapeRegExp(expected.box)}$`, 'm'), `Dockerfile.dind should pin Box ${expected.box}`);
 assert.match(dindDockerfile, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(expected.formalAi)}$`, 'm'), `Dockerfile.dind should pin Formal AI ${expected.formalAi}`);
 assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_NODE_VERSION=${escapeRegExp(expected.node)}$`, 'm'), `Dockerfile.dind should pin current Node.js ${expected.node}`);
 assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegExp(expected.bun)}$`, 'm'), `Dockerfile.dind should pin current Bun ${expected.bun}`);
@@ -54,13 +54,12 @@ assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegE
 const formalAiDockerfile = read('Dockerfile.formal-ai');
 assert.match(formalAiDockerfile, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(expected.formalAi)}$`, 'm'), `Dockerfile.formal-ai should pin Formal AI ${expected.formalAi}`);
 
-for (const file of ['Dockerfile', 'Dockerfile.dind']) {
-  const source = read(file);
-  assert.match(source, new RegExp(`bun install --backend=copyfile -g @link-assistant/agent@${escapeRegExp(expected.agent)}(?:\\s|$)`), `${file} should pin Agent ${expected.agent}`);
-}
-
 for (const file of [...regularDockerfiles, 'Dockerfile.dind', 'Dockerfile.e2e']) {
-  assert.match(read(file), new RegExp(`bun install [^\\n]*start-command@${escapeRegExp(expected.startCommand)}(?:\\s|$)`), `${file} should pin start-command ${expected.startCommand}`);
+  const source = read(file);
+  assert.match(source, new RegExp(`^ARG AGENT_CLI_VERSION=${escapeRegExp(expected.agent)}$`, 'm'), `${file} should pin Agent ${expected.agent}`);
+  assert.match(source, new RegExp(`^ARG START_COMMAND_VERSION=${escapeRegExp(expected.startCommand)}$`, 'm'), `${file} should pin start-command ${expected.startCommand}`);
+  assert.ok(source.includes('"@link-assistant/agent@${AGENT_CLI_VERSION}"'));
+  assert.ok(source.includes('"start-command@${START_COMMAND_VERSION}"'));
 }
 
 const formalAiVersionSource = read('src/formal-ai-version.lib.mjs');

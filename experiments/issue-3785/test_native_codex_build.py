@@ -49,7 +49,7 @@ class NativeBuildAdmission(unittest.TestCase):
 
     def test_exact_native_release_inputs(self):
         recipe, digest = BUILD.load_recipe(self.recipe, self.inputs)
-        self.assertEqual(recipe["version"], "0.164.0")
+        self.assertEqual(recipe["version"], "0.172.0")
         self.assertEqual(len(digest), 64)
         inventory = json.loads((ROOT / "src/native-codex/source-files.json").read_text())
         self.assertEqual(BUILD.source_digest(inventory), recipe["sourceInventorySha256"])
@@ -93,6 +93,8 @@ class NativeBuildAdmission(unittest.TestCase):
             "RUSTFLAGS": "unexpected compiler arguments",
             "CARGO_ENCODED_RUSTFLAGS": "unexpected encoded arguments",
             "CARGO_PROFILE_RELEASE_OPT_LEVEL": "0",
+            "CARGO_PROFILE_RELEASE_LTO": "false",
+            "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16",
             "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER": "other-linker",
             "CARGO_BUILD_RUSTFLAGS": "unexpected build arguments",
             "RUSTY_V8_ARCHIVE": "unverified-v8.a",
@@ -100,6 +102,8 @@ class NativeBuildAdmission(unittest.TestCase):
             "V8_FROM_SOURCE": "1",
         })
         self.assertEqual(env["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "2")
+        self.assertEqual(env["CARGO_PROFILE_RELEASE_LTO"], "thin")
+        self.assertEqual(env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"], "4")
         self.assertNotIn("RUSTFLAGS", env)
         self.assertNotIn("CARGO_ENCODED_RUSTFLAGS", env)
         self.assertNotIn("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER", env)
@@ -130,6 +134,8 @@ class NativeBuildAdmission(unittest.TestCase):
             "PATH": "/usr/bin", "CARGO_HOME": str(self.root / "cargo-cache"),
             **overrides,
         })
+        self.assertEqual(set(env["LIBSQLITE3_FLAGS"].split()),
+                         {"SQLITE_ENABLE_FILESTAT", "SQLITE_ENABLE_WALSTAT"})
         for name in overrides:
             if name in recipe["cargoEnvironment"]:
                 self.assertEqual(env[name], recipe["cargoEnvironment"][name])
@@ -333,7 +339,7 @@ class NativeCompilerOutput(unittest.TestCase):
 
     def test_oversize_compiler_output_is_refused_before_execution(self):
         self.recipe["maxBinaryBytes"] = 63
-        with self.assertRaisesRegex(ValueError, "size"):
+        with self.assertRaisesRegex(ValueError, r"codex compiler output size .*: 64 bytes \(limit 63\)"):
             self.build()
         self.assertEqual(self.executed, [])
 

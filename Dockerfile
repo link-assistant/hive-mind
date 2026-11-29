@@ -19,9 +19,12 @@
 #
 # Build: docker build -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.357.4
+ARG FORMAL_AI_VERSION=0.357.6
+ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
+ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.6
+ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.1-cli
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
-FROM rust:1.100-slim-bookworm AS formal-ai-builder
+FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder
 ARG FORMAL_AI_VERSION
 # Formal AI 0.333.0-0.338.0 reached OpenSSL (formal-ai -> web-search ->
 # web-capture -> reqwest with default features -> native-tls -> openssl-sys), so
@@ -43,8 +46,8 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 # Issue #4143: link-cli (`clink`) keeps the binary doublets copy of the bot
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
-FROM rust:1.100-slim-bookworm AS link-cli-builder
-ARG LINK_CLI_VERSION=3.3.3
+FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
+ARG LINK_CLI_VERSION=3.5.0
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
@@ -54,10 +57,11 @@ RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 # of record, as the reproducible source for this pin. Box #129 also adds file
 # for validating downloaded attachments. Box 2.10.5 enables Docker live
 # restore in the nested DinD daemon (box#131).
-FROM ghcr.io/link-foundation/box:2.10.6
+FROM ${HIVE_MIND_DOCKER_CLI_IMAGE} AS docker-client
+FROM ${HIVE_MIND_BOX_IMAGE}
 # Host-socket task isolation needs an explicitly installed client even when
 # its daemon runs outside this image.
-COPY --from=docker:29.9.2-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
 RUN docker --version
 ARG HIVE_MIND_VERSION=latest
 ARG HIVE_MIND_INSTALL_SOURCE=false
@@ -260,24 +264,37 @@ RUN mkdir -p /home/box/.local/bin && \
 # Install Claude Code through Anthropic's native installer. Bun blocks the
 # @anthropic-ai/claude-code postinstall that links the native binary (issue #1633).
 ENV DISABLE_AUTOUPDATER=1
+ARG CLAUDE_CODE_VERSION=2.1.332
+ARG QWEN_CODE_VERSION=0.29.0
+ARG OPENCODE_VERSION=1.19.6
+ARG AGENT_CLI_VERSION=0.27.2
+ARG START_COMMAND_VERSION=0.45.0
+ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
+    HIVE_MIND_QWEN_CODE_VERSION="${QWEN_CODE_VERSION}" \
+    HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
+    HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
 # Keep the content-attested runtimes pinned through Hive Mind's idle updater too.
 ENV HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE=claude,codex,agent,opencode,gemini,qwen
 RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
-    bash /tmp/claude-code-install.sh 2.1.319 && \
+    bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
     rm /tmp/claude-code-install.sh && \
-    test "$(claude --version)" = '2.1.319 (Claude Code)'
+    test "$(claude --version)" = "${CLAUDE_CODE_VERSION} (Claude Code)"
 
 # Install AI coding assistant CLIs
-# Native storage probes and clean-runtime manifests attest these exact versions.
-# Upgrade them together with the storage adapters and their lifecycle evidence.
+# The Codex and Gemini build recipes select the exact upstream versions for
+# their byte-verified adapters.
 # Copy package bytes independently of Bun's cache for native runtime admission.
-RUN bun install --backend=copyfile -g @openai/codex@0.164.0 # https://github.com/link-assistant/hive-mind/issues/4027
-RUN test "$(codex --version)" = 'codex-cli 0.164.0'
-RUN bun install --backend=copyfile -g @qwen-code/qwen-code@0.27.0 # https://github.com/link-assistant/hive-mind/issues/4027
-RUN bun install --backend=copyfile -g @google/gemini-cli@0.65.0 # https://github.com/link-assistant/hive-mind/issues/4027
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
+    bun install --backend=copyfile -g "@openai/codex@${codex_version}" && \
+    test "$(codex --version)" = "codex-cli ${codex_version}"
+RUN bun install --backend=copyfile -g "@qwen-code/qwen-code@${QWEN_CODE_VERSION}"
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
+    bun install --backend=copyfile -g "@google/gemini-cli@${gemini_version}"
 RUN bun install --backend=copyfile -g @github/copilot
-RUN bun install --backend=copyfile -g opencode-ai@1.19.5 # https://github.com/link-assistant/hive-mind/issues/4027
-RUN test "$(opencode --version)" = '1.19.5'
+RUN bun install --backend=copyfile -g "opencode-ai@${OPENCODE_VERSION}"
+RUN test "$(opencode --version)" = "${OPENCODE_VERSION}"
 
 # Agent must search without executing binaries from its shared data directory.
 # Use the architecture-matched executable supplied by the pinned Codex package.
@@ -291,7 +308,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
 # The Box base image includes screen. For tmux/docker isolation, ensure they are
 # available in the base image or install them separately.
-# start-command is pinned to 0.45.0: 0.29.1 fixed detached docker
+# START_COMMAND_VERSION selects the tested launcher. Version 0.29.1 fixed detached docker
 # `--status`/`--list` reporting a terminal status (`executed`) with the `-1`
 # sentinel while the container is still running (link-foundation/start#136,
 # link-assistant/hive-mind#1939); 0.29.2 (start#138 / start PR #139) records the
@@ -360,7 +377,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # START_EXECUTION_ID/START_SESSION_NAME/START_ATTEMPT, adds aliases and
 # continuation chains; start#229-#231). Hive Mind passes `--session`, not
 # `--session-id`, so the refusal does not affect its launches.
-# `@link-assistant/agent` is pinned to current 0.27.2. Version 0.26.1 stopped the
+# `AGENT_CLI_VERSION` selects the tested Agent release. Version 0.26.1 stopped the
 # unbounded snapshot leak of issue #2186. Up to 0.26.0 `Snapshot.track()` built a
 # standalone git object store per project — keyed on the worktree's root commit,
 # with no `objects/info/alternates` and no garbage collection — so a harness that
@@ -384,8 +401,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
       test "$(hive --version)" = "${HIVE_MIND_VERSION}"; \
     fi && \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
-    bun install --backend=copyfile -g @link-assistant/agent@0.27.2 && \
-    bun install --backend=copyfile -g start-command@0.45.0 && \
+    bun install --backend=copyfile -g "@link-assistant/agent@${AGENT_CLI_VERSION}" && \
+    bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bun install --backend=copyfile -g gh-setup-git-identity && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \

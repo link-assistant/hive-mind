@@ -2,6 +2,7 @@
 /** Required packaged-image stock gate. No auth, inference, repair or downloads. */
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,12 +13,15 @@ import { runAgentConfigAudit } from './agent-config-audit.lib.mjs';
 import { verifyNativeGeminiCommand } from './native-gemini-command.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './native-codex-command.lib.mjs';
 
-export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath }) {
+const require = createRequire(import.meta.url);
+const geminiRecipe = require('./native-gemini/recipe/manifest.json');
+
+export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath, env = {} }) {
   for (const [command, expected] of [
-    [agentCommand, '0.27.2'],
-    [opencodeCommand, '1.19.5'],
-    [geminiCommand, '0.65.0'],
-    [qwenCommand, '0.27.0'],
+    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.27.2'],
+    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '1.19.6'],
+    [geminiCommand, geminiRecipe.version],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.29.0'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     assert.equal(stdout.trim(), expected, 'Installed data-storage CLI version differs from the pinned runtime.');
@@ -66,7 +70,7 @@ async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 
     reportPhase('native Gemini command admission');
     await verifyNativeGeminiCommand({ command: geminiCommand, searchPath });
     reportPhase('data-storage runtime probes');
-    await verifyToolDataRuntimeVersions({ homeDir: home, cwd, agentCommand, opencodeCommand, geminiCommand, qwenCommand, searchPath });
+    await verifyToolDataRuntimeVersions({ homeDir: home, cwd, agentCommand, opencodeCommand, geminiCommand, qwenCommand, searchPath, env });
     reportPhase('global configuration recheck');
     await runAgentConfigAudit({ ...auditOptions, codexStockManifest: codexRuntime?.stock ? stock : undefined });
   }, searchPath);

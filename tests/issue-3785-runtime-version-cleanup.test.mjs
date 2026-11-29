@@ -58,9 +58,9 @@ helper.once('message', () => {
     );
     const commands = { homeDir, cwd, agentCommand };
     for (const [name, version] of [
-      ['opencode', '1.19.5'],
+      ['opencode', '1.19.6'],
       ['gemini', '0.65.0'],
-      ['qwen', '0.27.0'],
+      ['qwen', '0.29.0'],
       ['rg', 'ripgrep 15.1.0'],
     ]) {
       const command = path.join(root, name);

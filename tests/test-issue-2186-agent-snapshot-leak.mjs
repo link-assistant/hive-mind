@@ -116,12 +116,11 @@ console.log('\n3. Image pins match the runtime floor\n');
 const imagePins = new Set();
 for (const file of ['Dockerfile', 'Dockerfile.dind']) {
   const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
-  const installs = [...text.matchAll(/bun install --backend=copyfile -g @link-assistant\/agent(@[^\s\\]+)?/g)].map(match => match[1]);
-  check(installs.length > 0, `${file} installs the Agent CLI`);
-  const exact = installs.every(pin => /^@\d+\.\d+\.\d+$/.test(pin ?? ''));
-  check(exact, `${file} pins an exact @link-assistant/agent version (found ${JSON.stringify(installs)})`);
-  for (const pin of installs) imagePins.add(pin?.slice(1));
-  check(exact && installs.every(pin => asNumber(pin.slice(1)) >= asNumber(MIN_AGENT_SNAPSHOT_HYGIENE_VERSION)), `${file} pins an Agent CLI at or above the ${MIN_AGENT_SNAPSHOT_HYGIENE_VERSION} snapshot floor (found ${JSON.stringify(installs)})`);
+  check(text.includes('bun install --backend=copyfile -g "@link-assistant/agent@${AGENT_CLI_VERSION}"'), `${file} installs the configured Agent CLI`);
+  const pin = text.match(/^ARG AGENT_CLI_VERSION=(\d+\.\d+\.\d+)$/m)?.[1];
+  check(Boolean(pin), `${file} pins an exact @link-assistant/agent version`);
+  imagePins.add(pin);
+  check(pin && asNumber(pin) >= asNumber(MIN_AGENT_SNAPSHOT_HYGIENE_VERSION), `${file} pins an Agent CLI at or above the ${MIN_AGENT_SNAPSHOT_HYGIENE_VERSION} snapshot floor (found ${pin})`);
 }
 check(imagePins.size === 1, `Dockerfile and Dockerfile.dind pin the same Agent CLI (found ${JSON.stringify([...imagePins])})`);
 

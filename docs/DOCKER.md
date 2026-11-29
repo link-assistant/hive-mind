@@ -52,6 +52,19 @@ docker build -t hive-mind:local .
 docker run -it hive-mind:local
 ```
 
+The plain, DinD and Coolify Dockerfiles accept `--build-arg` overrides for the
+Box base (`HIVE_MIND_BOX_IMAGE`), Rust builder (`HIVE_MIND_RUST_BUILDER_IMAGE`),
+and the Claude, Qwen, OpenCode, Agent and start-command versions
+(`CLAUDE_CODE_VERSION`, `QWEN_CODE_VERSION`, `OPENCODE_VERSION`,
+`AGENT_CLI_VERSION`, `START_COMMAND_VERSION`). The plain and Coolify builds also
+accept `HIVE_MIND_DOCKER_CLI_IMAGE`. Codex and Gemini use the exact upstream
+versions specified by their native build recipes. Update and verify the
+corresponding adapter before changing either recipe.
+
+The PR dependency freshness check verifies the default pins and the public
+bundled Codex, Gemini, Qwen and OpenCode Zen model lists. Account-specific
+model availability is discovered at runtime.
+
 ### Option 3: Docker-in-Docker Image
 
 Use `konard/hive-mind-dind:latest` when the agent must run Docker commands,
@@ -534,7 +547,7 @@ Hive Mind creates the session directories on the host before launching a task. T
 
 For Claude, `CLAUDE_CONFIG_DIR` selects the host source of `projects/` and `sessions/`; otherwise their source is `~/.claude`. The task receives these two directories under its private `/home/box/.claude`, without mounting the operator's configuration root or changing its settings. A missing selected history directory blocks mount selection even when conventional history exists. Preparation refuses linked or unsafe selected storage. Dedicated credential-parent selection remains independent, and this projection does not establish complete Claude history or default authentication migration.
 
-The root Telegram bot and every `solve`/`hive` start audit the known global Claude/Codex configuration surfaces before tool connection checks. Repair is enabled by default. Disable repair with `--no-agent-config-auto-repair` or `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0`; remaining findings or repair failures still block execution. Dry-run/command-preparation inspection does not repair state. Installed Codex stock runtime files are checked against a pristine 0.164.0 content manifest. Both images pin Codex 0.164.0 and Claude 2.1.319; CLI upgrades require a reviewed stock manifest. Changed, incomplete or linked stock content blocks admission before repair. Complete alternate/managed discovery and packaged-image lifecycle/deployment validation remain open.
+The root Telegram bot and every `solve`/`hive` start audit the known global Claude/Codex configuration surfaces before tool connection checks. Repair is enabled by default. Disable repair with `--no-agent-config-auto-repair` or `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0`; remaining findings or repair failures still block execution. Dry-run/command-preparation inspection does not repair state. Installed Codex stock runtime files are checked against a pristine 0.172.0 content manifest. Both images pin Codex 0.172.0 and Claude 2.1.332; CLI upgrades require a reviewed stock manifest. Changed, incomplete or linked stock content blocks admission before repair. Complete alternate/managed discovery and packaged-image lifecycle/deployment validation remain open.
 
 TOML repairs preserve unrelated setting values, normalize formatting and remove comments. Clean configuration is left unchanged.
 

@@ -128,7 +128,7 @@ function formatClaudeSnapshotCompact(snapshot, options = {}) {
   if (!snapshot.success) return snapshot.failureKind === 'temporary' ? describeLimitsFailure(snapshot, { locale }) : `${lt('claude_limits', {}, { locale })}: ${snapshot.error || lt('unavailable', {}, { locale })}`;
   const usage = snapshot.usage || {};
   const lines = [];
-  lines.push(`${lt('five_hour_session', {}, { locale })}: ${formatPercentage(usage.currentSession?.percentage, locale)}`);
+  if (pct(usage.currentSession?.percentage) !== null) lines.push(`${lt('five_hour_session', {}, { locale })}: ${formatPercentage(usage.currentSession.percentage, locale)}`);
   lines.push(`${lt('seven_day_all_models', {}, { locale })}: ${formatPercentage(usage.allModels?.percentage, locale)}`);
   if (usage.sonnetOnly && usage.sonnetOnly.percentage !== null && usage.sonnetOnly.percentage !== undefined) {
     lines.push(`${lt('seven_day_sonnet_only', {}, { locale })}: ${formatPercentage(usage.sonnetOnly.percentage, locale)}`);
@@ -142,7 +142,7 @@ function formatCodexSnapshotCompact(snapshot, options = {}) {
   if (!snapshot.success) return snapshot.failureKind === 'temporary' ? describeLimitsFailure(snapshot, { locale }) : `${lt('codex_limits', {}, { locale })}: ${snapshot.error || lt('unavailable', {}, { locale })}`;
   const usage = snapshot.usage || {};
   const lines = [];
-  lines.push(`${lt('five_hour_session', {}, { locale })}: ${formatPercentage(usage.currentSession?.percentage, locale)}`);
+  if (pct(usage.currentSession?.percentage) !== null) lines.push(`${lt('five_hour_session', {}, { locale })}: ${formatPercentage(usage.currentSession.percentage, locale)}`);
   lines.push(`${lt('weekly', {}, { locale })}: ${formatPercentage(usage.allModels?.percentage, locale)}`);
   return lines.join('\n');
 }
@@ -202,8 +202,11 @@ export function formatLimitsDeltaBlock(startSnapshot, endSnapshot, options = {})
     const startUsage = startSnapshot.usage || {};
     const endUsage = endSnapshot.usage || {};
 
-    const sessionLabel = lt('five_hour_session', {}, { locale });
-    lines.push(`${sessionLabel}: ${formatPercentage(startUsage.currentSession?.percentage, locale)} → ${formatPercentage(endUsage.currentSession?.percentage, locale)} (${formatDeltaValue(deltaFor(startUsage.currentSession?.percentage, endUsage.currentSession?.percentage), locale)})`);
+    const startSession = startUsage.currentSession?.percentage;
+    const endSession = endUsage.currentSession?.percentage;
+    if (pct(startSession) !== null || pct(endSession) !== null) {
+      lines.push(`${lt('five_hour_session', {}, { locale })}: ${formatPercentage(startSession, locale)} → ${formatPercentage(endSession, locale)} (${formatDeltaValue(deltaFor(startSession, endSession), locale)})`);
+    }
 
     const allModelsLabel = startSnapshot.toolKey === 'codex' ? lt('weekly', {}, { locale }) : lt('seven_day_all_models', {}, { locale });
     lines.push(`${allModelsLabel}: ${formatPercentage(startUsage.allModels?.percentage, locale)} → ${formatPercentage(endUsage.allModels?.percentage, locale)} (${formatDeltaValue(deltaFor(startUsage.allModels?.percentage, endUsage.allModels?.percentage), locale)})`);

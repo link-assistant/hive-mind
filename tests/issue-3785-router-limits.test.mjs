@@ -41,6 +41,7 @@ test('explicit Router limits use its provider-neutral API and shared metadata re
     const metadata = await getCachedCodexSubscription(false, options);
     assert.equal(limits.success, true);
     assert.equal(limits.usage.currentSession.percentage, 12);
+    assert.equal(limits.subscriptionMonthlyUsd, 200);
     assert.equal(metadata.subscription.source, 'router');
     assert.equal(metadata.subscription.planType, 'pro');
     assert.deepEqual(requests, [{ path: '/api/usage/openai', authorized: true }]);
@@ -101,6 +102,7 @@ test('Router Claude uses the same authority for usage, entitlement and paid expi
     assert.equal(result.usage.currentSession.percentage, 7);
     assert.equal(result.usage.allModels.percentage, 18);
     assert.equal(result.usage.sonnetOnly.percentage, 21);
+    assert.equal(result.subscriptionMonthlyUsd, 100);
     assert.equal(metadata.subscription.endsAt, subscriptionEnd);
     assert.deepEqual(requests, [{ path: '/api/usage/anthropic', authorized: true }]);
   });

@@ -63,12 +63,13 @@ export function parseIntegerEnv(envVar, defaultValue, { scope = 'config' } = {})
 /**
  * Read a finite decimal environment variable.
  *
+ * @template {number|null} T
  * @param {string} envVar
- * @param {number} defaultValue
- * @param {{scope?: string}} [options]
- * @returns {number}
+ * @param {T} defaultValue
+ * @param {{scope?: string, fallbackDescription?: string}} [options]
+ * @returns {number|T}
  */
-export function parseNumberEnv(envVar, defaultValue, { scope = 'config' } = {}) {
+export function parseNumberEnv(envVar, defaultValue, { scope = 'config', fallbackDescription = defaultValue } = {}) {
   const rawValue = readExplicitEnv(envVar);
   if (rawValue === null) return defaultValue;
 
@@ -76,7 +77,7 @@ export function parseNumberEnv(envVar, defaultValue, { scope = 'config' } = {}) 
   const isDecimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized);
   const parsed = Number(normalized);
   if (!isDecimal || !Number.isFinite(parsed)) {
-    warnInvalid(envVar, rawValue, 'number', defaultValue, scope);
+    warnInvalid(envVar, rawValue, 'number', fallbackDescription, scope);
     return defaultValue;
   }
 

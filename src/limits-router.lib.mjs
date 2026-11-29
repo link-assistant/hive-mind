@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { isRouterEnabled, resolveRouterBaseUrl } from './router-isolation.lib.mjs';
 import { formatLocalizedResetTime } from './limits-i18n.lib.mjs';
+import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
 
 const cached = new Map();
@@ -50,11 +51,13 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
       const record = data.subscriptions.find(item => item?.provider === provider);
       if (!record || record.state !== 'available') return unavailable('the selected backend could not verify current usage.');
       if (!Array.isArray(record.windows)) return unavailable('invalid usage window data.');
+      const usage = mapUsage(tool, record);
       return {
         success: true,
         source: 'router',
-        usage: mapUsage(tool, record),
+        usage,
         planType: record.plan || null,
+        subscriptionMonthlyUsd: tool === 'claude' ? getClaudeMonthlyPlanUsd({ planType: record.plan, rateLimitTier: record.rate_limit_tier, hasSessionWindow: record.windows.some(window => window.name === 'five_hour'), weeklyPercentage: usage.allModels.percentage }) : getCodexMonthlyPlanUsd(record.plan),
         subscription: { source: 'router', planType: record.plan || null, status: record.status || null, endsAt: record.subscription_end || null, trialEndsAt: record.trial_end || null },
         credits: record.credits || null,
         additionalRateLimits: (record.additional_limits || []).map(limit => ({

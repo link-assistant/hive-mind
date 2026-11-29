@@ -17,17 +17,18 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import { classifyCodexRateLimitWindows } from './codex-rate-limit-windows.lib.mjs';
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. execGhWithRetry adds transient-network retry (#1756).
-import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedRelativeTime, formatLocalizedResetTime, localizeCompactDuration, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
+import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
 import { getSelectedRouterLimits } from './limits-router.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './limits-window-format.lib.mjs';
 export { getProgressBar } from './progress-bar.lib.mjs';
 import { getProgressBar } from './progress-bar.lib.mjs';
 import { formatTelegramLimitsSection } from './telegram-limits-section.lib.mjs';
 import { getTelegramRateLimits } from './telegram-rate-limit.lib.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.lib.mjs';
-export { parseRetryAfterMs };
+export { calculateTimePassedPercentage, parseRetryAfterMs };
 export { getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo };
 // Initialize dayjs plugins
 dayjs.extend(utc);
@@ -243,9 +244,6 @@ export function formatRetryAfterMessage(retryAfter) {
 function formatResetTime(isoDate, includeTimezone = true, options = {}) {
   return formatLocalizedResetTime(isoDate, includeTimezone, options);
 }
-function formatRelativeTime(isoDate, options = {}) {
-  return formatLocalizedRelativeTime(isoDate, options);
-}
 /**
  * Format current time in UTC using dayjs
  *
@@ -298,17 +296,6 @@ function getDisplayCpuCoresUsed(loadAvg5, cpuCount) {
   return formatRoundedNumber(boundedLoad);
 }
 
-function hasLimitPercentage(window) {
-  return window?.percentage !== null && window?.percentage !== undefined;
-}
-function getLocalizedResetTime(window, options = {}) {
-  if (!window) return null;
-  return formatResetTime(window.resetsAt, true, options) || window.resetTime || null;
-}
-
-function getLocalizedRelativeReset(window, options = {}, fallbackRelative = null) {
-  return formatRelativeTime(window?.resetsAt, options) || localizeCompactDuration(fallbackRelative, options);
-}
 function formatCodeBlock(content) {
   const text = Array.isArray(content) ? content.join('\n') : String(content ?? '');
   return '```\n' + (text.endsWith('\n') ? text : `${text}\n`) + '```';
@@ -324,37 +311,6 @@ function formatPlainTitledCodeSection(section) {
   if (!body) return formatCodeBlock(title);
   return `${title}\n\n${formatCodeBlock(body)}`;
 }
-function formatThresholdProgress(percentage, threshold, locale, displayedPercentage = Math.floor(percentage * 10) / 10) {
-  const bar = getProgressBar(percentage, threshold);
-  const suffix = percentage >= threshold ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
-  return `${bar} ${displayedPercentage}%${suffix}\n`;
-}
-
-function formatLimitWindowSection(label, window, periodHours, threshold, options = {}) {
-  const locale = resolveLimitLocale(options);
-  let section = `${label}\n`;
-  if (hasLimitPercentage(window)) {
-    const timePassed = calculateTimePassedPercentage(window.resetsAt, periodHours);
-    if (timePassed !== null) {
-      section += `${getProgressBar(timePassed)} ${timePassed}% ${lt('passed', {}, { locale })}\n`;
-    }
-
-    const percentage = Number(window.percentage);
-    const wholePercent = Math.floor(percentage);
-    // Keep a fractional value visible when flooring would hide a threshold crossing.
-    const displayedPercentage = wholePercent < threshold && percentage >= threshold ? percentage : wholePercent;
-    section += formatThresholdProgress(percentage, threshold, locale, displayedPercentage);
-    const resetTime = getLocalizedResetTime(window, { locale });
-    if (resetTime) {
-      const relativeTime = getLocalizedRelativeReset(window, { locale });
-      section += relativeTime ? `${formatLimitResetsIn(relativeTime, resetTime, { locale })}\n` : `${formatLimitResetsAt(resetTime, { locale })}\n`;
-    }
-  } else {
-    section += `${lt('na', {}, { locale })}\n`;
-  }
-  return section;
-}
-
 function hasPositivePercentage(value) {
   if (value === null || value === undefined) return false;
   const numeric = Number(value);
@@ -982,30 +938,6 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       success: false,
       error: 'Failed to get Codex usage limits. Check connectivity and the provider response format.',
     };
-  }
-}
-
-/**
- * Calculate the percentage of time that has passed in a period
- * @param {string} resetsAt - ISO date string when the period resets
- * @param {number} periodHours - Total duration of the period in hours (5 for session, 168 for week)
- * @returns {number|null} Percentage of time passed (0-100) or null if unable to calculate
- */
-export function calculateTimePassedPercentage(resetsAt, periodHours) {
-  if (!resetsAt) return null;
-  try {
-    const now = new Date();
-    const resetTime = new Date(resetsAt);
-    const periodMs = periodHours * 60 * 60 * 1000; // Convert hours to milliseconds
-
-    // Calculate when the period started
-    const startTime = new Date(resetTime.getTime() - periodMs);
-    // Calculate time passed and total duration
-    const timePassed = now.getTime() - startTime.getTime();
-    const percentage = Math.max(0, Math.min(100, (timePassed / periodMs) * 100));
-    return Math.round(percentage);
-  } catch {
-    return null;
   }
 }
 

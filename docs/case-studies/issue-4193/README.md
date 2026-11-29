@@ -23,6 +23,9 @@
 | 2026-11-29 20:18 | `e3baa146a`: the wait observer, the Telegram status reporter, the GraphQL wording and the `/solve`, `/merge` and `/accept_invites` wiring.                                                                                                                                                                     |
 | 2026-11-29 20:29 | `f694f5f86`: `gh` calls stop discarding stderr. Adds the `gh-rate-limit/no-hidden-gh-errors` lint rule.                                                                                                                                                                                                        |
 | 2026-11-29 20:33 | `febf1b884`: `/task` (issue creation) and `/organize` show waits in their status message.                                                                                                                                                                                                                      |
+| 2026-11-29 20:42 | `2f259fecf`: CI's `detect-changes` freshness gate failed on pins already stale on `main`. This commit refreshes them: link-cli 3.5.2, agent-commander ^0.15.0, and `npm update` of the lockfile.                                                                                                               |
+| 2026-11-29 21:08 | `10d95d14e`, `42830b515`: Prettier fixes for the case-study data and for `README.md`, whose table was mis-padded on `main` after 1f9b785da.                                                                                                                                                                    |
+| 2026-11-29 21:48 | `a50a4cf5b`, `847291650`: the `test-suites` job showed that `$(QUIET_PROBE)` hid untimed calls from `hive/require-exec-timeout` (see RC3). The rule now reads it.                                                                                                                                              |
 
 ### Sequence before the fix, `/solve <issue-url>` with the quota spent
 
@@ -84,6 +87,15 @@ The retry loops recognise a spent quota by reading the failure text (`isRateLimi
 A rate-limited call then looked like "no fork", "no invitations", "label missing" or "branch not protected". Nothing waited, and the caller acted on a wrong answer: it created a duplicate fork, skipped invitations, or reported an unprotected branch. `tests/github-rate-limit-wait-status-4193.test.mjs` keeps a paired test: with `2>/dev/null` the rate limit becomes a silent "no fork", and with `$(QUIET_PROBE)` the same reply is waited out. `experiments/issue-4193-quiet-probe-stderr.mjs` shows that `QUIET_PROBE` keeps stderr out of the log yet still captures it.
 
 **Fix:** every such site now either uses `$(QUIET_PROBE)` / `quietProbe($)` or `exec` (both capture stderr) and checks the exit code in JavaScript. The new lint rule keeps it that way.
+
+**Side finding (from CI):**
+
+- `hive/require-exec-timeout` accepts any options object passed as a variable, because it cannot read it.
+- `$(QUIET_PROBE)` passes such a variable, so the rule never saw those calls. Replacing `2>/dev/null` with `$(QUIET_PROBE)` made 12 untimed `gh` calls disappear from the rule's counts, and the exact-baseline test (`tests/lint-enforcement-3278.test.mjs`) failed.
+- The same blind spot already hid the `$(QUIET_PROBE)` calls on `main`. One of them, the branch listing in `github-entity-validation.lib.mjs`, sits next to probes that #3278 had already bounded.
+- `QUIET_PROBE` is a frozen constant without a `signal`, so the rule now reads it as "no timeout". The baselines record the true counts.
+- The branch listing now uses `GH_QUERY_TIMEOUT_MS` like its neighbours. A timeout bounds each attempt; the rate-limit waits happen between attempts, so the timeout never cuts them short.
+- `experiments/issue-4193-quiet-probe-signal.mjs` shows `{ ...QUIET_PROBE, signal }` still captures output and ends a stalled command.
 
 ### RC4: commands with their own status message did not show the wait
 

@@ -123,7 +123,7 @@ export const checkForExistingComment = async (owner, repo, prNumber, commentSign
   try {
     // Fetch every PR comment page so long threads don't scope deduplication to
     // a stale first-page session-ending marker.
-    const result = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq '[.[].body]' 2>/dev/null`;
+    const result = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq '[.[].body]'`;
     if (result.code === 0 && result.stdout?.toString()) {
       const rawOutput = result.stdout.toString().trim();
       if (!rawOutput) return false;

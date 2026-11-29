@@ -763,6 +763,28 @@ en
       no
         open
           issues "ℹ️ *Nothing to do*\n\n`{{repository}}` has no open issues. No work session was started."
+    github
+      limit
+        wait """
+          ⏳ *Waiting for GitHub API limits to reset*
+
+          The GitHub API rate limit was reached while working on {{subject}} ({{operation}}, attempt {{attempt}}/{{maxAttempts}}).
+          {{resetLine}}
+          The command continues automatically at about {{deadline}} (in ~{{minutes}} min).
+
+          Your command is kept, so there is no need to send it again. This message will change once it continues.
+        """
+        resumed """
+          🔄 *GitHub API limits reset*
+
+          Continuing with {{subject}}...
+        """
+        finished "✅ GitHub checks for {{subject}} are finished; the answer to the command is below."
+        reset
+          known "GitHub resets the limit at {{resetAt}}."
+          unknown "GitHub did not report when the limit resets, so a safe wait is used."
+        subject
+          default "the task"
     fix
       waiting_for_ci "⏳ Waiting for CI/CD on {{branch}} branch to finish..."
       waiting_for_ci_default_branch "⏳ Waiting for CI/CD on the default branch to finish..."

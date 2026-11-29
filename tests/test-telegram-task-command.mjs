@@ -6,6 +6,7 @@
 
 import assert from 'assert/strict';
 import { applyTaskCommandDefaults, buildTaskCiCdCommandArgs, buildTaskCommandArgs, findTaskIssueUrl, getTaskCommandNameFromText, getTaskToolFromArgs, registerTaskCommands } from '../src/telegram-task-command.lib.mjs';
+import { notifyGitHubRateLimitWait } from '../src/github-rate-limit-wait-observer.lib.mjs';
 import { buildTaskIssueTitle, parseTaskIssueCreationInput, resolveTaskIssueCreationInput, stripTaskCommandPrefix } from '../src/task.issue-creation.lib.mjs';
 
 let passed = 0;
@@ -411,6 +412,58 @@ await test('non-forwarded /task still creates an issue (regression guard)', asyn
   const { handleTaskCommand, calls } = buildTaskHarness();
   await handleTaskCommand(buildTaskCtx({ text: `/task ${repoUrl}\n${issueText}` }));
   assert.equal(calls.createdIssues.length, 1);
+});
+
+// Issue #4193: a GitHub API limit wait while the issue is being created shows in
+// the status message, and the created-issue answer replaces it afterwards.
+await test('task issue creation shows a GitHub limit wait in its status message', async () => {
+  const bot = { command() {} };
+  const edits = [];
+  const reset = new Date(Date.now() + 30 * 60_000);
+  const deadline = new Date(reset.getTime() + 10 * 60_000);
+  const { handleTaskCommand } = registerTaskCommands(bot, {
+    VERBOSE: false,
+    taskEnabled: true,
+    addBreadcrumb: async () => {},
+    isOldMessage: () => false,
+    isGroupChat: () => true,
+    isTopicAuthorized: () => true,
+    buildAuthErrorMessage: () => 'not authorized',
+    isChatStopped: () => false,
+    getStoppedChatRejectMessage: () => 'stopped',
+    safeReply: async () => {
+      throw new Error('safeReply should not be used for valid issue creation');
+    },
+    executeAndUpdateMessage: async () => {
+      throw new Error('split task execution should not run for issue creation');
+    },
+    createTaskIssue: async () => {
+      const details = { label: 'gh issue create', reset, deadline, waitMs: deadline - Date.now(), attempt: 1, maxAttempts: 3 };
+      await notifyGitHubRateLimitWait({ ...details, phase: 'waiting' });
+      await notifyGitHubRateLimitWait({ ...details, phase: 'resumed' });
+      return { url: 'https://github.com/link-assistant/hive-mind/issues/1735' };
+    },
+  });
+  const ctx = {
+    chat: { id: 100, type: 'group' },
+    from: { id: 200, username: 'tester' },
+    message: { message_id: 300, text: `/task ${repoUrl}\n${issueText}` },
+    reply: async () => ({ chat: { id: 100 }, message_id: 301 }),
+    telegram: {
+      editMessageText: async (chatId, messageId, inlineMessageId, text) => {
+        edits.push({ chatId, messageId, text });
+      },
+    },
+  };
+
+  await handleTaskCommand(ctx);
+
+  assert.equal(edits.length, 3, JSON.stringify(edits));
+  assert.ok(edits.every(edit => edit.messageId === 301));
+  assert.match(edits[0].text, /GitHub API/);
+  assert.match(edits[0].text, /link-assistant\/hive-mind/);
+  assert.match(edits[1].text, /GitHub API/);
+  assert.match(edits[2].text, /issues\/1735/);
 });
 
 console.log(`\nTotal: ${passed + failed}, Passed: ${passed}, Failed: ${failed}`);

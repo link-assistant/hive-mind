@@ -763,6 +763,28 @@ hi
       no
         open
           issues "ℹ️ *कुछ करने की आवश्यकता नहीं*\n\n`{{repository}}` में कोई open issue नहीं है। कोई work session शुरू नहीं किया गया।"
+    github
+      limit
+        wait """
+          ⏳ *GitHub API सीमाओं के रीसेट होने की प्रतीक्षा*
+
+          {{subject}} पर काम करते समय GitHub API दर सीमा पूरी हो गई ({{operation}}, प्रयास {{attempt}}/{{maxAttempts}})।
+          {{resetLine}}
+          कमांड लगभग {{deadline}} पर अपने-आप जारी रहेगा (~{{minutes}} मिनट में)।
+
+          आपका कमांड सहेजा गया है, इसे दोबारा भेजने की ज़रूरत नहीं है। कमांड जारी होने पर यह संदेश बदल जाएगा।
+        """
+        resumed """
+          🔄 *GitHub API सीमाएँ रीसेट हो गईं*
+
+          {{subject}} पर काम जारी है...
+        """
+        finished "✅ {{subject}} के लिए GitHub जाँच पूरी हो गई; कमांड का उत्तर नीचे है।"
+        reset
+          known "GitHub सीमा को {{resetAt}} पर रीसेट करेगा।"
+          unknown "GitHub ने सीमा रीसेट का समय नहीं बताया, इसलिए सुरक्षित प्रतीक्षा का उपयोग किया जा रहा है।"
+        subject
+          default "कार्य"
     fix
       waiting_for_ci "⏳ {{branch}} ब्रांच पर CI/CD पूरा होने की प्रतीक्षा..."
       waiting_for_ci_default_branch "⏳ डिफ़ॉल्ट ब्रांच पर CI/CD पूरा होने की प्रतीक्षा..."

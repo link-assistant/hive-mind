@@ -22,7 +22,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
 
   if (prNumber) {
     try {
-      const prCheckResult = await $`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRepositoryOwner,headRefName,headRepository 2>/dev/null`;
+      const prCheckResult = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRepositoryOwner,headRefName,headRepository`;
       if (prCheckResult.code === 0) {
         const prData = JSON.parse(prCheckResult.stdout.toString());
         if (prData.headRepositoryOwner && prData.headRepositoryOwner.login !== owner) {
@@ -39,7 +39,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
 
           // Check if the branch exists in the fork
           try {
-            const branchCheckResult = await $`gh api repos/${forkRepoFullName}/git/ref/heads/${branchName} 2>/dev/null`;
+            const branchCheckResult = await quietProbe($)`gh api repos/${forkRepoFullName}/git/ref/heads/${branchName}`;
             if (branchCheckResult.code === 0) {
               branchExistsInFork = true;
             }
@@ -74,7 +74,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
         // Determine fork name based on --prefix-fork-name-with-owner-name option
         const userForkRepoName = argv && argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
         const userForkRepo = `${currentUser}/${userForkRepoName}`;
-        const forkCheckResult = await $`gh repo view ${userForkRepo} --json parent 2>/dev/null`;
+        const forkCheckResult = await quietProbe($)`gh repo view ${userForkRepo} --json parent`;
         if (forkCheckResult.code === 0) {
           const forkData = JSON.parse(forkCheckResult.stdout.toString());
           if (forkData.parent && forkData.parent.owner && forkData.parent.owner.login === owner) {
@@ -86,7 +86,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
             // Check if the branch exists in user's fork
             if (!branchExistsInFork) {
               try {
-                const branchCheckResult = await $`gh api repos/${userForkRepo}/git/ref/heads/${branchName} 2>/dev/null`;
+                const branchCheckResult = await quietProbe($)`gh api repos/${userForkRepo}/git/ref/heads/${branchName}`;
                 if (branchCheckResult.code === 0) {
                   branchExistsInFork = true;
                   forkOwner = currentUser;

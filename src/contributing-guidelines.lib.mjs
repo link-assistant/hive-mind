@@ -51,7 +51,7 @@ export async function detectContributingGuidelines(owner, repo) {
       // commands, so `.raw()` threw a TypeError that the `catch` below
       // swallowed - every repository looked as if it had no contributing
       // guidelines. The command-stream result fields are read directly instead.
-      const checkResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/contents/${path} 2>/dev/null`;
+      const checkResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/contents/${path}`;
       const checkText = checkResult.stdout?.toString() ? checkResult.stdout.toString().trim() : '';
       if (checkResult.code === 0 && checkText) {
         result.found = true;
@@ -80,7 +80,7 @@ export async function detectContributingGuidelines(owner, repo) {
   if (!result.found) {
     try {
       // Issue #2135: `mirror: false`, and the same `.raw()` fix as above.
-      const readme = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/readme 2>/dev/null`;
+      const readme = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/readme`;
       const readmeText = readme.stdout?.toString() ? readme.stdout.toString().trim() : '';
       if (readme.code === 0 && readmeText) {
         const readmeData = JSON.parse(readmeText);

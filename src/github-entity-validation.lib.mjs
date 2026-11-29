@@ -123,7 +123,8 @@ export async function buildMissingBaseBranchErrorMessage({ owner, repo, baseBran
   try {
     // Issue #2135: `mirror: false`. Only the closest name is reported (below),
     // yet the raw answer is every branch in the repository.
-    const listResult = await ghCmdRetry(() => $(QUIET_PROBE)`gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`, { retryTruncatedReply: true, label: `list branches ${owner}/${repo}` });
+    // Issue #4193: bounded like the other probes here (the rule now sees `$(QUIET_PROBE)`).
+    const listResult = await ghCmdRetry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`, { retryTruncatedReply: true, label: `list branches ${owner}/${repo}` });
     if (listResult.code === 0) {
       const branches = listResult.stdout
         .toString()

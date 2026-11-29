@@ -443,7 +443,7 @@ Proceed.
             if (userResult.code === 0) {
               currentUser = userResult.stdout.toString().trim();
               const userForkName = `${currentUser}/${forkRepoName}`;
-              const forkCheckResult = await $`gh repo view ${userForkName} --json parent 2>/dev/null`;
+              const forkCheckResult = await quietProbe($)`gh repo view ${userForkName} --json parent`;
               if (forkCheckResult.code === 0) {
                 const forkData = JSON.parse(forkCheckResult.stdout.toString());
                 if (forkData.parent && forkData.parent.owner && forkData.parent.owner.login === owner) {
@@ -581,13 +581,14 @@ Proceed.
           await log(`   Current user: ${currentUser}`, { verbose: true });
 
           // Check if user has push access (is a collaborator or owner)
-          // IMPORTANT: We need to completely suppress the JSON error output.
+          // `exec` captures stderr, so nothing is printed; it is not sent to
+          // /dev/null because the retry needs it to see a rate limit (#4193).
           // Issue #1756: route through execGhWithRetry so transient 5xx
           // (504) and rate-limit responses are retried instead of being
           // mistaken for "user is not a collaborator".
           try {
             // This will throw if user doesn't have access, but won't print anything
-            await execGhWithRetry(`gh api repos/${owner}/${repo}/collaborators/${currentUser} 2>/dev/null`, {
+            await execGhWithRetry(`gh api repos/${owner}/${repo}/collaborators/${currentUser}`, {
               execOptions: { encoding: 'utf8', env: process.env },
               label: `gh api collaborators (${owner}/${repo}/${currentUser})`,
               log: msg => log(msg, { level: 'warn' }),

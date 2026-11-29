@@ -69,7 +69,8 @@ export { waitForCI, waitForBranchCI };
  */
 export async function checkReadyLabelExists(owner, repo, verbose = false) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels/${READY_LABEL.name} 2>/dev/null || echo ""`);
+    // Issue #4193: stderr stays visible so the retry waits out rate limits; a 404 throws into the catch.
+    const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels/${READY_LABEL.name}`);
     if (stdout.trim()) {
       const label = JSON.parse(stdout.trim());
       // Check if the response is an error (404 Not Found returns JSON with "message" field)
@@ -743,7 +744,8 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
  */
 export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate 2>/dev/null || echo "[]"`);
+    // Issue #4193: stderr stays visible so the retry waits out rate limits; failures return [] below.
+    const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate`);
     const annotations = JSON.parse(stdout.trim() || '[]');
 
     if (verbose) {

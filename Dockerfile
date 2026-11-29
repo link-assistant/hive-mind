@@ -44,7 +44,7 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM rust:1.100-slim-bookworm AS link-cli-builder
-ARG LINK_CLI_VERSION=3.5.0
+ARG LINK_CLI_VERSION=3.5.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base

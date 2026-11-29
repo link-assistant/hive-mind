@@ -20,6 +20,7 @@
 
 import { checkLabelPermissions, ensureReadyLabel } from './github-merge.lib.mjs';
 import { safeReply, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
+import { createGitHubLimitStatusReporter } from './telegram-github-limit-status.lib.mjs';
 import { TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from './telegram-rate-limit.lib.mjs';
 import { extractMergeTargetUrlFromText, parseMergeTargetUrl } from './github-merge-targets.lib.mjs';
 import { createMergeQueueProcessor, MergeStatus, MERGE_QUEUE_CONFIG } from './telegram-merge-queue.lib.mjs';
@@ -324,16 +325,20 @@ export function registerMergeCommand(bot, options) {
       reply_to_message_id: ctx.message.message_id,
     });
 
+    // Issue #4193: the setup below waits out a spent GitHub quota; show that
+    // wait in the status message rather than leaving it at "Initializing".
+    const limitStatus = createGitHubLimitStatusReporter({ ctx, subject: `${owner}/${repo}`, existingMessage: statusMessage, verbose: VERBOSE });
+
     try {
       // Check permissions
-      const permCheck = await checkLabelPermissions(owner, repo, VERBOSE);
+      const permCheck = await limitStatus.run(() => checkLabelPermissions(owner, repo, VERBOSE));
       if (!permCheck.canManageLabels) {
         await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `No permission to manage repository ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease ensure you have write access to this repository\\.`, { parse_mode: 'MarkdownV2' });
         return;
       }
 
       // Ensure ready label exists
-      const labelResult = await ensureReadyLabel(owner, repo, VERBOSE);
+      const labelResult = await limitStatus.run(() => ensureReadyLabel(owner, repo, VERBOSE));
       if (!labelResult.success) {
         await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `Failed to setup 'ready' label: ${escapeMarkdownV2(labelResult.error)}`, {
           parse_mode: 'MarkdownV2',
@@ -417,7 +422,7 @@ export function registerMergeCommand(bot, options) {
       });
 
       // Initialize the processor
-      const initResult = await processor.initialize();
+      const initResult = await limitStatus.run(() => processor.initialize());
 
       if (!initResult.success) {
         const userMessage = formatUserError(new Error(initResult.error), VERBOSE);

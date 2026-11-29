@@ -95,6 +95,8 @@ function hasTimeout(fn, args) {
 
 // Functions that return `$` bound to options without a signal (src/quiet-probe.lib.mjs).
 const DOLLAR_BINDERS = new Set(['quietProbe']);
+// Shared options objects known to carry no signal (src/quiet-probe.lib.mjs).
+const KNOWN_UNBOUNDED_OPTIONS = new Set(['QUIET_PROBE']);
 const MAX_ALIAS_DEPTH = 4;
 
 /** The node a local `const name = …` binds, or null. */
@@ -133,6 +135,8 @@ function dollarTag(tag, sourceCode, depth = 0) {
 /** 'signal', 'timeout' (ignored by command-stream), 'none', or null when the options cannot be read. */
 function dollarBound(options) {
   if (!options) return 'none';
+  // `$(QUIET_PROBE)`: src/quiet-probe.lib.mjs freezes it without a signal (issue #4193).
+  if (options.type === 'Identifier' && KNOWN_UNBOUNDED_OPTIONS.has(options.name)) return 'none';
   if (options.type !== 'ObjectExpression') return null;
   const names = options.properties.map(propertyName);
   if (names.includes('signal')) return 'signal';

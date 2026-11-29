@@ -1,0 +1,40 @@
+2026-11-14 b92915e77 fix(native-experiment): treat the upstream revocation race in the usage reproduction as inconclusive (F11)
+2026-10-21 74cfa4e9c Merge pull request #3571 from link-assistant/issue-3570-e9ebcaf8355f
+2026-10-20 33e182788 fix(codex): cross-check the rollout rate_limits and error events on a non-zero exit (#3570)
+2026-10-20 832cf3179 fix(claude): cross-check transcript, rate_limit_event and debug 429 headers for a usage limit (#3570)
+2026-10-20 3bc7ebcdf fix(retry): tool-env-gh-auth loads the rate-limit policy lazily, so the isolation runner imports stay offline (#3552)
+2026-10-20 2b89094d2 fix(retry): shell scripts and workflow steps run GitHub operations through the shared retry CLI, enforced by a checker (#3552)
+2026-10-20 c28dd409b fix(retry): one shared retry loop for every GitHub operation, retrying resolved command-stream failures (#3552)
+2026-10-15 03ad1c7e4 test(hive): stub the merged-PR sweeper in the offline #2685 hive fixture (#3356)
+2026-10-14 e04d4af2d fix(github): bound gh calls with a timeout (#3206)
+2026-10-07 b7fbf5e76 fix(attach-logs): do not retry a token that cannot create gists
+2026-10-07 fcd5a3af4 docs(case-study): issue #2571 Telegram limits, restraint and log findings
+2026-10-07 d08b33ae0 fix(limits): cache usage-API 429s and auth failures, honour Retry-After, share in-flight requests (#2571)
+2026-10-07 929458563 fix(telegram): low-priority /top and /merge refreshes, no error replies into throttled chats, escape /stop user name (#2571)
+2026-10-07 ec7f6fd75 fix(queue): edit waiting cards only for news, at low priority, and stop on throttle (#2571)
+2026-09-12 6189e9a8f Disable non-essential auxiliary model calls by default, keep summarization (issue #2236)
+2026-09-09 55e797c58 feat(2233): decide and run a Formal AI draft attempt
+2026-09-05 8275de7bc fix(solve): throttle and retry sub-issue attachment against secondary rate limits (issue #2212)
+2026-09-03 c1f6a41d9 fix(2192): authenticate git downloads instead of failing repository setup
+2026-08-22 e0100587f refactor(solve): extract mode/fork resolution into solve.mode.lib.mjs
+2026-08-22 85ec86135 feat(lint): add gh-rate-limit/no-unretried-git-network rule (#2168)
+2026-08-22 a6696dec0 feat(retry): retry transient git network commands like gh commands (#2168)
+2026-08-21 5faf61964 fix(telegram): protect every per-update context, not just bot.telegram (#2166)
+2026-08-10 68f075c37 docs(2146): record the start #156 delivery and its blocked js release
+2026-08-02 a6c5ef9ad fix(2130): stop mirroring read-only probe payloads into the attached log
+2026-06-16 70e1542bf fix(retry): treat session/weekly "usage limit" 429s as account limits, not transient throttles (#1935)
+2026-06-14 dfa3e2635 Merge pull request #1925 from link-assistant/issue-1924-471a536ad330
+2026-06-13 24fb17ed3 fix(retry): auto-resume on server-side 429 rate-limit errors (#1924)
+2026-06-10 3b9b1ea71 fix(solve): keep solve.mjs under line limit and satisfy gh-exec lint rule
+2026-05-27 a3eab0444 fix(solve): degrade gracefully on transient compare-API 500 (#1829)
+2026-05-13 46422f135 fix(limits): bump Claude Usage API cache TTL 10 → 13 minutes (#1798)
+2026-05-12 e1c57a611 Merge pull request #1011 from link-assistant/issue-1002-dc5776677b6c
+2026-05-12 c93053202 Merge origin/main and centralize rate-limit logging
+2026-05-07 aea35ef85 feat(telegram): add experimental --show-limits virtual option (#594)
+2026-05-05 364512f57 Retry transient 5xx/network errors across all gh exec sites
+2026-04-29 bb0af8cb6 fix(ci): synchronize ESLint max-lines with check-file-line-limits.sh (#1730)
+2026-04-29 6356f3a4e Merge pull request #1727 from link-assistant/issue-1726-9b306a085c09
+2026-04-29 d6d05a02b chore(changeset): add changeset for issue #1726 rate-limit safeguards
+2026-04-29 f1a912e5f docs(case-study): add issue-1726 case study and reproduction logs
+2026-04-29 e3063fffb chore(rate-limit): add marker imports to gh-API callee files (#1726)
+2026-04-29 82fcd726b feat(rate-limit): wrap \$ at every entry point with wrapDollarWithGhRetry (#1726)

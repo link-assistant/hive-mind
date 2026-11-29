@@ -551,7 +551,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
         const forkRepo = `${currentUser}/${forkRepoName}`;
 
         // Check if fork exists
-        const forkCheckResult = await $`gh repo view ${forkRepo} --json name 2>/dev/null`;
+        const forkCheckResult = await $(QUIET_PROBE)`gh repo view ${forkRepo} --json name`;
         if (forkCheckResult.code === 0) {
           await log(`🔍 Fork mode: Checking for existing branches in ${forkRepo}...`);
 

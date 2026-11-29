@@ -188,10 +188,10 @@ for (const { name, tool, auth, plan, fiveHour, monthlyUsd, threshold } of [
     const request = t.mock.method(globalThis, 'fetch', async url => {
       if (tool === 'claude') {
         assert.match(String(url), /\/api\/oauth\/usage$/);
-        return Response.json({ five_hour: fiveHour, seven_day: { utilization: percentage }, plan_type: plan });
+        return globalThis.Response.json({ five_hour: fiveHour, seven_day: { utilization: percentage }, plan_type: plan });
       }
       assert.match(String(url), /\/wham\/usage$/);
-      return Response.json({ rate_limit: { primary_window: { used_percent: percentage, limit_window_seconds: 604800 } }, plan_type: plan });
+      return globalThis.Response.json({ rate_limit: { primary_window: { used_percent: percentage, limit_window_seconds: 604800 } }, plan_type: plan });
     });
 
     for (percentage of [61.8, threshold - 0.01, threshold]) {

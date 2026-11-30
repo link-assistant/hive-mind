@@ -135,6 +135,7 @@ test('the initial push cannot overwrite or fast-forward a branch published durin
   const push = () => pushInitialIssueBranch({ $, tempDir: work, branchName: canonical, existingBranch: false });
   assert.equal((await push()).pushResult.code, 0);
   assert.equal(git(work, 'rev-parse', '--abbrev-ref', '@{upstream}'), `origin/${canonical}`);
+  assert.equal((await push()).branchClaimed, true, 'Git can report an up-to-date push when the other writer published the same commit');
   git(work, 'commit', '--allow-empty', '-m', 'Concurrent session');
   const conflict = await push();
   assert.equal(conflict.branchClaimed, true);

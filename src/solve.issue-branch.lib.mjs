@@ -159,8 +159,9 @@ export async function pushInitialIssueBranch({ $, tempDir, branchName, existingB
   const ref = `refs/heads/${branchName}`;
   // An empty expected ref makes the push create-only, even when a competing
   // writer's commit would permit an ordinary fast-forward.
-  const pushResult = await git`git push -u ${`--force-with-lease=${ref}:`} origin ${`HEAD:${ref}`} 2>&1`;
-  if (pushResult.code === 0) return { pushResult, branchClaimed: false };
+  const pushResult = await git`git push --porcelain -u ${`--force-with-lease=${ref}:`} origin ${`HEAD:${ref}`} 2>&1`;
+  // Git can report success without checking the lease if the remote already has the same commit.
+  if (pushResult.code === 0) return { pushResult, branchClaimed: /^=\t/m.test(pushResult.stdout.toString()) };
   const current = await $({ cwd: tempDir, ...QUIET_PROBE, signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) })`git ls-remote --exit-code --heads origin ${ref}`;
   return { pushResult, branchClaimed: current.code === 0 };
 }

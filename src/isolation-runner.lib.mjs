@@ -17,7 +17,6 @@ import { promisify } from 'node:util';
 import { describeChildExit } from './child-exit.lib.mjs';
 import { lookup as lookupHost } from 'node:dns/promises';
 import os from 'node:os';
-import path from 'node:path';
 import { isExecutingSessionStatus, isTerminalSessionStatus } from './session-status.lib.mjs';
 import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormalAiTaskEnv, FORMAL_AI_SIDECAR_WARNING_ENV, releaseFormalAiSidecarForTask } from './formal-ai-isolation.lib.mjs';
 // The image references live in their own module so the Formal AI sidecar can
@@ -69,7 +68,9 @@ export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_A
 // Valid isolation backends
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 import { DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
+import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './isolation-runner.git-config.lib.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
+export { resolveHostGitIdentityPaths };
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
 // daemon fails them (each is already handled as a failed query) instead of
 // leaving the awaiting monitor or command waiting forever.
@@ -92,11 +93,13 @@ function normalizeTool(tool) {
 function buildDockerStartGatePath(sessionId) {
   return sessionId ? `/tmp/hive-mind-disk-baseline-${sessionId}` : null;
 }
-function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false } = {}) {
+function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, globalGitConfig = null } = {}) {
+  const gitStartup = globalGitConfig ? `rm -f -- ${shellQuote(CONTAINER_LEGACY_GIT_CONFIG)} && (test -e ${shellQuote(globalGitConfig)} || (umask 077 && touch ${shellQuote(globalGitConfig)})) && ` : '';
+  const launch = `${gitStartup}exec ${taskCommand}`;
   const gatePath = buildDockerStartGatePath(sessionId);
-  if (!gatePath) return taskCommand;
-  if (failClosed) return `gate=${shellQuote(gatePath)}; while [ ! -e "$gate" ]; do sleep 0.1; done; rm -f "$gate"; exec ${taskCommand}`;
-  return `gate=${shellQuote(gatePath)}; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; rm -f "$gate"; exec ${taskCommand}`;
+  if (!gatePath) return launch;
+  if (failClosed) return `gate=${shellQuote(gatePath)}; while [ ! -e "$gate" ]; do sleep 0.1; done; rm -f "$gate"; ${launch}`;
+  return `gate=${shellQuote(gatePath)}; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; rm -f "$gate"; ${launch}`;
 }
 function shouldRunPrivilegedDockerIsolation(image, env = process.env) {
   return String(env.HIVE_MIND_IMAGE_VARIANT || '').toLowerCase() === 'dind' || String(image || '').includes('hive-mind-dind');
@@ -217,13 +220,14 @@ export async function buildDockerIsolationStartArgs(command, args = [], options 
     startArgs.push('-e', `${name}=${value}`);
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
-  const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity });
+  const gitConfig = options.gitConfig ?? (await planDockerGitConfig({ env, homeDir, exists }));
+  if (gitConfig.global) startArgs.push('-e', `GIT_CONFIG_GLOBAL=${gitConfig.global}`);
+  const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (nativeAuth) for (const [name, value] of Object.entries(nativeAuth.env)) startArgs.push('-e', `${name}=${value}`);
   // Issue #2164 (R13): a routed task also loses the ability to destroy remote
   // history by accident. The hook lives on the host and is mounted read-only, so
   // the task cannot edit the rule it is being held to; git is pointed at it with
-  // GIT_CONFIG_* rather than `git config --global`, because the container's
-  // ~/.gitconfig is the operator's own file. This is one layer of three (see
+  // GIT_CONFIG_* so the hook stays scoped to this task. This is one layer of three (see
   // git-push-guard.lib.mjs) and `--no-verify` still gets past it.
   if (routerWired) {
     // One `GIT_CONFIG_COUNT` covers both the hook and the router's git
@@ -249,8 +253,8 @@ export async function buildDockerIsolationStartArgs(command, args = [], options 
   }
   for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--mount', mount);
   const taskCommand = buildShellCommand(command, args);
-  const failClosedStartGate = hasContainerResourceLimits(options.containerResourceLimits);
-  startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate }));
+  const failClosedStartGate = Boolean(gitConfig.copy) || hasContainerResourceLimits(options.containerResourceLimits);
+  startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));
   return startArgs;
 }
 export async function buildStartCommandArgs(command, args = [], options = {}) {
@@ -455,9 +459,11 @@ export async function executeWithIsolation(command, args, options = {}) {
       log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null,
     });
   }
+  let gitConfig;
   let startCommandArgs;
   try {
-    startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+    if (backend === 'docker') gitConfig = await planDockerGitConfig({ env: effectiveOptions.env, homeDir: effectiveOptions.homeDir, exists: effectiveOptions.existsSync });
+    startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources, gitConfig });
   } catch (error) {
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
@@ -469,14 +475,13 @@ export async function executeWithIsolation(command, args, options = {}) {
     if (backend === 'docker') {
       const env = effectiveOptions.env || process.env;
       const image = getDockerIsolationImage({ env });
-      const mounts = await getDockerIsolationAuthMounts({ tool: effectiveOptions.tool, env, homeDir: effectiveOptions.homeDir || os.homedir(), existsSync: effectiveOptions.existsSync || pathExists, useRouter: Boolean(router) });
+      const mounts = await getDockerIsolationAuthMounts({ tool: effectiveOptions.tool, env, homeDir: effectiveOptions.homeDir || os.homedir(), existsSync: effectiveOptions.existsSync || pathExists, useRouter: Boolean(router), gitConfig });
       console.log('[VERBOSE] isolation-runner: Docker isolation backend: native ($ --isolated docker)');
       console.log(`[VERBOSE] isolation-runner: Docker isolation image: ${image}`);
       console.log(`[VERBOSE] isolation-runner: Docker isolation privileged: ${shouldRunPrivilegedDockerIsolation(image, env)}`);
       console.log(`[VERBOSE] isolation-runner: Docker isolation pull: ${imageProvenance?.pulled ? 'refreshed from the registry' : `local copy reused (${imageProvenance?.reason || 'start-command default'})`}; digest ${imageProvenance?.digest || 'unknown'}`);
       console.log(`[VERBOSE] isolation-runner: Docker isolation mounts: ${mounts.map(m => m.target).join(', ') || '(none)'}`);
-      const gitIdentityMounted = mounts.some(m => m.target === path.join(DOCKER_CONTAINER_HOME, '.gitconfig') || m.target === path.join(DOCKER_CONTAINER_HOME, '.config', 'git'));
-      console.log(`[VERBOSE] isolation-runner: Docker isolation git identity propagated: ${gitIdentityMounted ? 'yes' : 'no (host ~/.gitconfig missing — child may fail with "Git identity not configured", issue #1939)'}`);
+      console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copy?.source ? 'private copy' : gitConfig.copy ? 'empty override' : 'image defaults'}`);
     }
   }
   const result = await runStartCommand(binPath, startCommandArgs);
@@ -488,17 +493,26 @@ export async function executeWithIsolation(command, args, options = {}) {
   let containerFilesystemStartBytes = null;
   let resolvedContainerResourceLimits = null;
   let resourceLimitError = null;
-  let resourceLimitCleanupError = null;
+  let startupCleanupError = null;
+  let gitConfigError = null;
   let formalAiAttachError = null;
   let routerAttachError = null;
   if (result.success && backend === 'docker') {
     try {
-      containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
+      if (gitConfig.copy) {
+        try {
+          await copyDockerGitConfig(sessionId, gitConfig.copy, effectiveOptions.env);
+        } catch (error) {
+          if (verbose) console.log(`[VERBOSE] isolation-runner: Git config copy failed: ${error.code || error.name}`);
+          gitConfigError = 'Its global Git config could not be copied. Verify that the host config is readable and the task home is writable.';
+        }
+      }
+      if (!gitConfigError) containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
       // `$ --isolated docker` has already created and started the container, but
       // the command itself is still waiting behind Hive Mind's start gate. This
       // is the one point at which `docker update` can apply CPU/RAM limits before
       // user code runs. The resolved disk limit is handed to the monitor below.
-      if (containerResourceLimitsConfigured) {
+      if (!gitConfigError && containerResourceLimitsConfigured) {
         const resourceLimitResult = await applyDockerContainerResourceLimits(sessionId, containerResourceLimits);
         resolvedContainerResourceLimits = resourceLimitResult.resolved;
         resourceLimitError = resourceLimitResult.error;
@@ -511,22 +525,23 @@ export async function executeWithIsolation(command, args, options = {}) {
       // start#156), but it implements that with this very create → connect →
       // start sequence, and doing it here keeps the attach fail-closed on any
       // installed version instead of silently one-network on older parsers.
-      if (!resourceLimitError) {
+      if (!gitConfigError && !resourceLimitError) {
         formalAiAttachError = await attachFormalAiTaskContainer({ sidecar, sessionId, verbose });
         routerAttachError = await attachRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });
       }
     } finally {
-      const finalization = await finalizeDockerContainerStartGate(sessionId, { resourceLimitError, verbose });
-      resourceLimitCleanupError = finalization.error;
+      const finalization = await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError, requireRelease: Boolean(gitConfig.copy), verbose });
+      startupCleanupError = finalization.error;
+      if (gitConfig.copy && !gitConfigError && !resourceLimitError && !finalization.released) gitConfigError = 'Docker could not release the task start gate after installing its global Git config.';
     }
   }
-  if (router && (!result.success || resourceLimitError || formalAiAttachError || routerAttachError)) {
+  if (router && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError)) {
     // Fail closed for the same reason the acquire does: a task that cannot
     // reach the router must not be left running with no route to a model.
     if (routerAttachError) await removeDockerContainer(sessionId, verbose);
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
   }
-  if (sidecar && (!result.success || resourceLimitError || formalAiAttachError)) {
+  if (sidecar && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError)) {
     // Fail closed: without the internal network the task cannot reach Formal
     // AI, and issue #2146 forbids falling back to another model.
     if (formalAiAttachError) await removeDockerContainer(sessionId, verbose);
@@ -539,8 +554,12 @@ export async function executeWithIsolation(command, args, options = {}) {
     if (sidecar) await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
     return failLaunch(`The task container could not be joined to the router (internal network, CA trust or api.github.com interception), so it was stopped rather than run without a route to any model (issue #2164): ${routerAttachError}`, { output: result.output });
   }
+  if (gitConfigError) {
+    const cleanupDetail = startupCleanupError ? ` Container cleanup also failed: ${startupCleanupError}` : '';
+    return failLaunch(`The task command was blocked. ${gitConfigError}${cleanupDetail}`, { output: result.output });
+  }
   if (resourceLimitError) {
-    const cleanupDetail = resourceLimitCleanupError ? ` Container cleanup also failed: ${resourceLimitCleanupError}` : '';
+    const cleanupDetail = startupCleanupError ? ` Container cleanup also failed: ${startupCleanupError}` : '';
     return failLaunch(`The task container was stopped before its command ran because its resource limits could not be applied: ${resourceLimitError}.${cleanupDetail}`, { output: result.output });
   }
   // Issue #1939: capture the freshly-launched docker session's reported status
@@ -888,11 +907,11 @@ export async function removeDockerContainer(containerName, verbose = false, { fo
     };
   }
 }
-/** Finish the pre-command gate without opening it after a resource update failure.
- * Removing (or killing) the gated container prevents an unlimited task launch. */
-export async function finalizeDockerContainerStartGate(containerName, { resourceLimitError = null, verbose = false, releaseGate = releaseDockerContainerStartGate, removeContainer = removeDockerContainer, killContainer = killDockerContainer } = {}) {
-  if (!resourceLimitError) {
-    return { released: await releaseGate(containerName, verbose), removed: false, killed: false, error: null };
+/** Finish the pre-command gate and remove the gated container on setup failure. */
+export async function finalizeDockerContainerStartGate(containerName, { resourceLimitError = null, startupError = resourceLimitError, requireRelease = false, verbose = false, releaseGate = releaseDockerContainerStartGate, removeContainer = removeDockerContainer, killContainer = killDockerContainer } = {}) {
+  if (!startupError) {
+    const released = await releaseGate(containerName, verbose);
+    if (released || !requireRelease) return { released, removed: false, killed: false, error: null };
   }
   const removal = await removeContainer(containerName, verbose);
   if (removal?.success) return { released: false, removed: true, killed: false, error: null };
@@ -1083,19 +1102,7 @@ export async function preflightDockerIsolation(options = {}) {
   for (const w of result.warnings) warn(`⚠️ ${w}`);
   return result;
 }
-/**
- * Host paths that, when present, propagate a git identity into a docker-isolated
- * container via getDockerIsolationAuthMounts. Honors the same env vars git reads
- * for an alternate global config (GIT_CONFIG_GLOBAL) and the XDG base dir, then
- * the conventional `~/.gitconfig` and `~/.config/git`. See issue #1939.
- */
-export function resolveHostGitIdentityPaths({ env = process.env, homeDir = os.homedir() } = {}) {
-  return [env.GIT_CONFIG_GLOBAL || path.join(homeDir, '.gitconfig'), env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, 'git') : path.join(homeDir, '.config', 'git')];
-}
-/**
- * True when the host exposes a git identity that getDockerIsolationAuthMounts can
- * mount into an isolated container. See issue #1939.
- */
+/** True when the host has a global Git config to provide to an isolated task. */
 export async function hostHasMountableGitIdentity({ env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists } = {}) {
   const present = await Promise.all(resolveHostGitIdentityPaths({ env, homeDir }).map(p => exists(p)));
   return present.some(Boolean);
@@ -1103,9 +1110,8 @@ export async function hostHasMountableGitIdentity({ env = process.env, homeDir =
 /**
  * Startup git-identity preflight for `--isolation docker`.
  *
- * A docker-isolated child container starts from a clean image and inherits the
- * host's git identity ONLY through the mounted `~/.gitconfig`
- * (getDockerIsolationAuthMounts). If the host has no git identity to mount, the
+ * A docker-isolated child container inherits its host's global Git config.
+ * If the host has no identity to provide, the
  * child `solve` aborts with "Git identity not configured" even though gh is
  * authenticated — the exact failure in issue #1939.
  *
@@ -1133,7 +1139,7 @@ export async function ensureHostGitIdentityForIsolation(options = {}) {
   const result = { present: false, repaired: false, warnings: [] };
   if (await hostHasMountableGitIdentity({ env, homeDir, existsSync: exists })) {
     result.present = true;
-    info('✅ Host git identity present — docker-isolated tasks inherit it via the mounted ~/.gitconfig (issue #1939).');
+    info('✅ Host Git config is available to Docker-isolated tasks.');
     return result;
   }
   // No mountable identity. Try to derive one from the authenticated gh account
@@ -1153,10 +1159,10 @@ export async function ensureHostGitIdentityForIsolation(options = {}) {
   if (repairOutcome?.success && (await hostHasMountableGitIdentity({ env, homeDir, existsSync: exists }))) {
     result.present = true;
     result.repaired = true;
-    info('✅ Host git identity was missing; derived it from the authenticated gh account via gh-setup-git-identity so docker-isolated tasks can mount it (issue #1939).');
+    info('✅ Derived the host Git identity from the authenticated gh account for Docker-isolated tasks.');
     return result;
   }
-  result.warnings.push(`No host git identity (~/.gitconfig) to mount into docker-isolated containers, so isolated 'solve' tasks will fail with "Git identity not configured" even though gh is authenticated (issue #1939). ` + `Configure one on the bot host: run 'gh-setup-git-identity' (derives it from the authenticated gh account), set 'git config --global user.name/.email', or pass '--auto-gh-configuration-repair' to solve.` + (repairOutcome?.error ? ` Auto-repair attempt failed: ${repairOutcome.error}` : ''));
+  result.warnings.push(`No host Git config is available to Docker-isolated containers. An isolated 'solve' task may fail with "Git identity not configured". ` + `Configure an identity on the bot host with 'gh-setup-git-identity' or 'git config --global user.name/.email', or pass '--auto-gh-configuration-repair' to solve.` + (repairOutcome?.error ? ` Auto-repair attempt failed: ${repairOutcome.error}` : ''));
   for (const w of result.warnings) warn(`⚠️ ${w}`);
   return result;
 }

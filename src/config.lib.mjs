@@ -69,11 +69,6 @@ export const timeouts = {
   streamActivityMs: parseIntWithDefault('HIVE_MIND_STREAM_ACTIVITY_MS', 3600000),
 };
 
-// Auto-continue configurations
-export const autoContinue = {
-  ageThresholdHours: parseIntWithDefault('HIVE_MIND_AUTO_CONTINUE_AGE_HOURS', 24),
-};
-
 // Auto-resume on limit reset configurations
 // See: https://github.com/link-assistant/hive-mind/issues/1152
 // See: https://github.com/link-assistant/hive-mind/issues/1236
@@ -994,7 +989,7 @@ export const mergeQueue = {
 // Helper function to validate configuration values
 export function validateConfig() {
   // Ensure all numeric values are valid
-  const numericConfigs = [...Object.values(timeouts), ...Object.values(githubLimits), ...Object.values(systemLimits), ...Object.values(retryLimits).filter(v => typeof v === 'number'), ...Object.values(textProcessing), display.labelWidth, autoContinue.ageThresholdHours];
+  const numericConfigs = [...Object.values(timeouts), ...Object.values(githubLimits), ...Object.values(systemLimits), ...Object.values(retryLimits).filter(v => typeof v === 'number'), ...Object.values(textProcessing), display.labelWidth];
 
   for (const value of numericConfigs) {
     if (isNaN(value) || value < 0) {
@@ -1023,7 +1018,6 @@ export function validateConfig() {
 export function getAllConfigurations() {
   return {
     timeouts,
-    autoContinue,
     githubLimits,
     systemLimits,
     retryLimits,

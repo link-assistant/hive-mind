@@ -64,9 +64,9 @@ async function solveFixture(scenario, target, ...options) {
 for (const { scenario, target, options, branch } of [
   { scenario: 'existing', target: '/issues/16', options: ['--dry-run', '--verbose'], branch: 'issue-16-abcd1234' },
   { scenario: 'pull', target: '/pull/17', options: ['--only-prepare-command', '--watch', '--base-branch', 'release', '--auto-merge-default-branch-to-pull-request-branch'], branch: 'issue-16-abcd1234' },
-  { scenario: 'new', target: '/issues/16', options: ['--dry-run', '--no-auto-continue'], branch: 'issue-16-[a-f0-9]{12}' },
+  { scenario: 'new', target: '/issues/16', options: ['--dry-run', '--no-auto-continue'], branch: 'issue-16' },
   { scenario: 'orphan', target: '/issues/16', options: ['--only-prepare-command'], branch: 'issue-16-abcd1234' },
-  { scenario: 'fork', target: '/issues/16', options: ['--dry-run', '--fork', '--no-auto-continue'], branch: 'issue-16-[a-f0-9]{12}' },
+  { scenario: 'fork', target: '/issues/16', options: ['--dry-run', '--fork', '--no-auto-continue'], branch: 'issue-16' },
   { scenario: 'fork-pull', target: '/pull/17', options: ['--only-prepare-command', '--fork', '--allow-to-push-to-contributors-pull-requests-as-maintainer'], branch: 'contributor-work' },
 ]) {
   test(`solve prepares the ${scenario} target without writing to GitHub`, { timeout: 35_000 }, async () => {

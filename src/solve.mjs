@@ -17,7 +17,6 @@ const { initializeSentry, addBreadcrumb, reportError, closeSentry } = sentryLib;
 const { yargs, hideBin } = await initializeConfig(use);
 const path = (await use('path')).default;
 const fs = (await use('fs')).promises;
-const crypto = (await use('crypto')).default;
 const memoryCheck = await import('./memory-check.mjs');
 const lib = await import('./lib.mjs');
 const { log, setLogFile, getLogFile, getAbsoluteLogPath, cleanErrorMessage, formatAligned, formatToolExecutionFailure, extractToolErrorCore, getVersionInfo, logSolveStartup, setupVerboseLogInterceptor, setupStdioLogInterceptor } = lib;
@@ -355,7 +354,8 @@ const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess
 // so this file stays under the 1350-line early-warning threshold (issue #1593).
 const solveMode = await import('./solve.mode.lib.mjs');
 const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, handleMaintainerForkAccess, reportError, cleanErrorMessage });
-const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
+const { issueNumber, forkOwner, forkRepoName } = resolvedMode;
+let { prBranch, mergeStateStatus, prState, isContinueMode, newBranch } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
 // Issues #1212, #1462: Store issueNumber globally for error handlers (attach failure logs to issue when no PR exists)
@@ -378,7 +378,7 @@ const finalizeDevelopmentLog = createDevelopmentLogFinalizer({
 });
 let phase = 'repository setup';
 try {
-  const { forkedRepo } = await setupRepositoryAndClone({
+  const { forkedRepo, repoToClone } = await setupRepositoryAndClone({
     argv,
     owner,
     repo,
@@ -408,6 +408,7 @@ try {
     onCloneStatus: result => (cloneStatus = result), // issue #4063: a dirty fresh clone is reported to the AI, not fatal
   });
   phase = 'branch setup';
+  if (isIssueUrl && !prBranch && !newBranch) ({ isContinueMode, prBranch, newBranch, prNumber, mergeStateStatus, prState } = await solveMode.resolveDeferredIssueBranch({ argv, issueNumber, owner, repo, headRepository: repoToClone, processAutoContinueForIssue, safeExit, githubLib, cleanupContext }));
   branchName = await createOrCheckoutBranch({
     isContinueMode,
     prBranch,
@@ -418,7 +419,7 @@ try {
     log,
     formatAligned,
     $,
-    crypto,
+    newBranch,
     owner,
     repo,
     prNumber,
@@ -498,6 +499,7 @@ try {
     fs,
   });
   let claudeCommitHash = null;
+  if (autoPrResult?.occupiedPr || autoPrResult?.retiredPr || autoPrResult?.branchClaimed) await solveMode.exitForOccupiedIssueBranch({ safeExit, branch: branchName, pullRequest: autoPrResult.occupiedPr, retired: autoPrResult.retiredPr });
   if (autoPrResult) {
     prUrl = autoPrResult.prUrl;
     if (autoPrResult.prNumber) {

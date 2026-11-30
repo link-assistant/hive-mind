@@ -60,9 +60,9 @@ Set `HIVE_MIND_DEADLINE_AT_MS` to an absolute Unix timestamp in milliseconds whe
 
 ### 2. Auto-Continue Settings
 
-| Environment Variable                | Default | Description                                     |
-| ----------------------------------- | ------- | ----------------------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24      | Minimum age of PRs before auto-continue (hours) |
+The solver resumes an open pull request for the issue or reuses an issue branch with no pull requests. Fresh work starts on `issue-N`. If that branch has a closed or merged pull request, fresh work uses `issue-N-<12 hex characters>`. With `--no-auto-continue`, the solver skips an occupied issue and still recovers orphan branches.
+
+The branch-ref cache lives in `~/.hive-mind/issue-refs` by default or in `$HIVE_MIND_STATE_DIR/issue-refs` when set. Each lookup revalidates the cache with GitHub.
 
 ### 2.2. Limit Reset Settings
 
@@ -839,9 +839,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # Reduce GitHub API delay for faster operations
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# Increase auto-continue threshold to 48 hours
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # Use custom temporary directory
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -860,9 +857,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # Run with increased limits
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# Run with custom auto-continue settings (--auto-continue is enabled by default)
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### Configuration File (Optional)
@@ -873,7 +867,6 @@ You can create a `.env` file in your project root:
 # .env file
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

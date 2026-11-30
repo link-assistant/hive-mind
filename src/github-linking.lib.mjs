@@ -18,6 +18,8 @@
  * - KEYWORD https://github.com/OWNER/REPO/issues/ISSUE-NUMBER
  */
 
+import { extractIssueBranchNumber } from './issue-branch-name.lib.mjs';
+
 /**
  * Get all valid GitHub linking keywords
  * @returns {string[]} Array of valid linking keywords
@@ -153,9 +155,9 @@ export function extractLinkedIssueNumber(prBody, owner = null, repo = null) {
   return extractClosingIssueReferences(prBody).find(reference => !reference.owner || !owner || !repo || (reference.owner.toLowerCase() === owner.toLowerCase() && reference.repo.toLowerCase() === repo.toLowerCase()))?.number || null;
 }
 
-/** Issue number encoded in our `issue-<N>-<hash>` branch convention, or null. */
+/** Issue number encoded in a canonical or suffixed issue branch, or null. */
 export function extractBranchIssueNumber(branch) {
-  return branch?.match(/^issue-([1-9]\d*)-/)?.[1] || null;
+  return extractIssueBranchNumber(branch);
 }
 
 /** Issue/PR numbers the text mentions in a repository other than owner/repo ("Unblocks other/project#320"). */

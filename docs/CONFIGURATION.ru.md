@@ -59,9 +59,9 @@
 
 ### 2. Параметры автопродолжения
 
-| Переменная окружения                | По умолчанию | Описание                                                |
-| ----------------------------------- | ------------ | ------------------------------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24           | Минимальный возраст PR перед автопродолжением (в часах) |
+Решатель продолжает работу над открытым запросом на слияние для задачи или повторно использует ветку без запросов. Новая работа начинается в ветке `issue-N`. Если запрос для этой ветки закрыт или слит, для новой работы используется `issue-N-<12 шестнадцатеричных цифр>`. С флагом `--no-auto-continue` решатель пропускает задачи с открытым запросом и по-прежнему использует ветки без запросов.
+
+Кэш ссылок на ветки находится в `~/.hive-mind/issue-refs` или в `$HIVE_MIND_STATE_DIR/issue-refs`, если задана эта переменная. При каждом поиске кэш проверяется через GitHub.
 
 ### 2.2. Параметры сброса лимитов
 
@@ -795,9 +795,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # Уменьшить задержку GitHub API для более быстрых операций
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# Увеличить порог автопродолжения до 48 часов
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # Использовать кастомную временную директорию
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -816,9 +813,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # Запуск с увеличенными лимитами
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# Запуск с кастомными настройками автопродолжения (--auto-continue включён по умолчанию)
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### Файл конфигурации (необязательно)
@@ -829,7 +823,6 @@ HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/
 # файл .env
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

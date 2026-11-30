@@ -31,7 +31,7 @@ import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { parseIntegerEnv } from '../src/env-config.lib.mjs';
-import { EXIT_CODE_SOLVE_NO_CHANGES } from '../src/solve.exit-codes.lib.mjs';
+import { EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED, EXIT_CODE_SOLVE_NO_CHANGES } from '../src/solve.exit-codes.lib.mjs';
 import { buildDockerArgv, buildGitIdentityEnv, buildRunContextEnv, buildSolveArgv, createdDraftPullRequestNumber, decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE, FORMAL_AI_BINARY_CONTAINER_PATH, formatDecisionOutputs, formatWorkflowAnnotation, isAttemptPullRequest, isIssuePullRequestHead, keepPullRequestAsDraftArgs, labelDraftPullRequest, readIssueEvent } from './formal-ai-draft.lib.mjs';
 import { pullDraftImage, resolveDraftImages } from './formal-ai-draft-image.lib.mjs';
 import { binaryDigest, draftRunLinks, publishDraftOutcome, readDraftSessionLog, saveDraftOutcome } from './formal-ai-draft-evidence.lib.mjs';
@@ -237,6 +237,10 @@ const processResult = await new Promise(resolve => {
 });
 if (!processResult.started) await fail('Could not start Docker for the Formal AI draft', 'docker_spawn_failed', processResult);
 const status = processResult.exitCode ?? 1;
+if (status === EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED) {
+  reportDecision({ run: false, code: DRAFT_DECISION_CODES.occupied, reason: `Another session claimed the branch for #${issue.number} during setup` });
+  process.exit(0);
+}
 
 // --- The failure policy ---------------------------------------------------
 //

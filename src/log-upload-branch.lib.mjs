@@ -1,3 +1,4 @@
+import { extractIssueBranchNumber } from './issue-branch-name.lib.mjs';
 import { collectAndCommitDevelopmentLogArtifacts } from './development-log.lib.mjs';
 import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
 
@@ -26,7 +27,7 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
     enabled: true,
     repositoryPath,
     logFile,
-    issueNumber: branch.match(/^issue-(\d+)-/)?.[1] || null,
+    issueNumber: extractIssueBranchNumber(branch),
     prNumber,
     branchName: branch,
     sessionId,

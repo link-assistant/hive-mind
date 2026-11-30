@@ -71,7 +71,7 @@ test('solve.mjs builds the continue-mode PR URL through the non-throwing helper'
 test('auto-continue resumes a branch with no pull request and the solve.mjs guard survives it', async () => {
   const binDir = mkdtempSync(join(tmpdir(), 'hive-mind-2170-gh-'));
   const ghPath = join(binDir, 'gh');
-  writeFileSync(ghPath, ['#!/bin/sh', 'case "$*" in', '  *branches*) echo "master"; echo "issue-179-a1e31889c902"; exit 0 ;;', '  *) echo "[]"; exit 0 ;;', 'esac', ''].join('\n'));
+  writeFileSync(ghPath, ['#!/bin/sh', 'case "$*" in', `  *matching-refs*) printf 'HTTP/2.0 200 OK\\n\\n[%s]\\n' '{"ref":"refs/heads/issue-179-a1e31889c902"}' ;;`, 'esac', ''].join('\n'));
   chmodSync(ghPath, 0o755);
 
   const previousPath = process.env.PATH;

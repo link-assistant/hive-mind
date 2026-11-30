@@ -5,6 +5,7 @@
  *   0 - finished, and this run made progress (or its pull request was merged);
  *   5 - finished without changes: no new commit, no file change and no comment
  *       by this run (issue #3211, see session-changes.lib.mjs);
+ *   6 - the issue branch is occupied by another session;
  *   any other non-zero code - failed.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/3211
@@ -12,6 +13,9 @@
 
 /** `solve` exit code: the run finished, but changed nothing. */
 export const EXIT_CODE_SOLVE_NO_CHANGES = 5;
+
+/** Another session already occupies the issue branch. */
+export const EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED = 6;
 
 /**
  * The code `solve` actually exits with when it finished without changes.

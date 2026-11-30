@@ -199,7 +199,7 @@ await runTest('checkGitIdentity - real git (integration)', async () => {
 console.log('\n\u{1F527} repairGitIdentity Tests\n');
 
 // Create mock exec function for repair testing
-const createRepairMockExec = (whichSuccess, repairSuccess, identityAfterRepair) => {
+const createRepairMockExec = (whichSuccess, repairSuccess, identityAfterRepair, verifyError) => {
   let repairCalled = false;
   return async (cmd, _options) => {
     // Handle 'which gh-setup-git-identity'
@@ -215,7 +215,12 @@ const createRepairMockExec = (whichSuccess, repairSuccess, identityAfterRepair) 
       if (!repairSuccess) {
         throw new Error('repair failed');
       }
+      if (repairSuccess instanceof Error) throw repairSuccess;
       return { stdout: 'Git identity configured successfully', stderr: '' };
+    }
+    if (cmd === 'gh-setup-git-identity --verify') {
+      if (verifyError) throw verifyError;
+      return { stdout: 'Git identity verified', stderr: '' };
     }
     // Handle git config checks after repair
     if (cmd === 'git config user.name') {
@@ -268,6 +273,26 @@ await runTest('repairGitIdentity - repair command fails', async () => {
 
   assert(result.success === false, 'Should fail');
   assert(result.error.includes('Failed to repair'), 'Error should mention failure');
+});
+
+for (const [stream, message] of [
+  ['stderr', 'error: could not write config file /home/box/.gitconfig: Device or resource busy'],
+  ['stdout', 'error: could not write config file /home/box/.gitconfig: Resource busy'],
+]) {
+  await runTest(`repairGitIdentity - diagnoses a file mount reported on ${stream}`, async () => {
+    const error = Object.assign(new Error('repair failed'), { [stream]: message });
+    const result = await repairGitIdentity(createRepairMockExec(true, error, null));
+    assert(result.success === false, 'Should fail');
+    assert(result.error.includes('single-file bind mount'), 'Error should explain the mount failure');
+    assert(result.error.includes('GIT_CONFIG_GLOBAL'), 'Error should explain how to use a directory mount');
+  });
+}
+
+await runTest('repairGitIdentity - verification rejects a shadowed identity after repair', async () => {
+  const mockExec = createRepairMockExec(true, true, { name: 'Repaired User', email: 'repaired@example.com' }, Object.assign(new Error('Identity mismatch remains in /home/box/.gitconfig'), { code: 1 }));
+  const result = await repairGitIdentity(mockExec);
+  assert(result.success === false, 'Should fail');
+  assert(result.error.includes('verification failed'), 'Error should identify the verification failure');
 });
 
 // Test: repairGitIdentity - repair completes but identity still invalid

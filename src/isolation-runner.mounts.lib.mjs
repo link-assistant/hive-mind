@@ -8,8 +8,9 @@ import { prepareStorageDirectory } from './storage-directory.lib.mjs';
 import { nativeAuthDockerProjection } from './native-auth-docker.lib.mjs';
 import { resolveClaudeConfigDirectory } from './claude-paths.lib.mjs';
 import { ensureClaudeAuthAuthority } from './claude-auth-authority.lib.mjs';
+import { DOCKER_CONTAINER_HOME, pathExists, planDockerGitConfig } from './isolation-runner.git-config.lib.mjs';
 
-export const DOCKER_CONTAINER_HOME = '/home/box';
+export { DOCKER_CONTAINER_HOME, pathExists };
 function normalizeTool(tool) {
   return String(tool || 'claude')
     .trim()
@@ -37,12 +38,6 @@ function admitNativeStorageProjection(tool, env, useRouter) {
   }
 }
 
-/** Whether a host path exists, without blocking the bot's event loop on a stat (issue #3278). */
-export const pathExists = target =>
-  fs.promises.access(target).then(
-    () => true,
-    () => false
-  );
 async function maybeAddMount(mounts, source, target, exists) {
   if (!source) return;
   if (!(await exists(source))) return;
@@ -87,8 +82,7 @@ function isSuppressedPath(relativePath, suppressed) {
  * Build host auth mounts for a Docker-isolated task.
  *
  * GitHub auth is mounted for every task because solve/hive/task need gh. Git
- * identity (`~/.gitconfig` and the XDG `~/.config/git` directory) is mounted for
- * every task too: it is tool-agnostic and `solve` aborts early with "Git
+ * identity is supplied to every task too: it is tool-agnostic and `solve` aborts early with "Git
  * identity not configured" when `user.name`/`user.email` are absent, so a child
  * container that authenticates with gh but inherits no git identity still cannot
  * commit. See issue #1939. Tool credentials are deliberately scoped: Codex
@@ -99,11 +93,11 @@ function isSuppressedPath(relativePath, suppressed) {
  * Issue #2164 (EXPERIMENTAL): with `useRouter` the vendor credential mounts are
  * withheld entirely, so the task never holds the subscription — it reaches the
  * `hive-mind-router` sidecar with its own scoped token instead. Git identity is
- * still mounted, because it carries no secret and `solve` aborts without it
+ * still supplied because `solve` aborts without it
  * (issue #1939). The gh config is only withheld when `ghRouted` says gh has
  * somewhere else to go; otherwise the task would lose GitHub access entirely.
  */
-export async function getDockerIsolationAuthMounts({ tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity } = {}) {
+export async function getDockerIsolationAuthMounts({ tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig } = {}) {
   const mounts = [];
   const normalizedTool = normalizeTool(tool);
   admitNativeStorageProjection(normalizedTool, env, useRouter);
@@ -113,9 +107,8 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
   if (!isSuppressedPath(path.join('.config', 'gh'), suppressed)) {
     await maybeAddMount(mounts, env.GH_CONFIG_DIR || path.join(homeDir, '.config', 'gh'), path.join(DOCKER_CONTAINER_HOME, '.config', 'gh'), exists);
   }
-  // Git identity (tool-agnostic, required for commits). Honor the same env vars git itself reads for an alternate global config location (GIT_CONFIG_GLOBAL) and the XDG base dir, falling back to the conventional `~/.gitconfig` and `~/.config/git`. Missing host paths are skipped, so a container image that already bakes a git identity is left untouched. See issue #1939.
-  await maybeAddMount(mounts, env.GIT_CONFIG_GLOBAL || path.join(homeDir, '.gitconfig'), path.join(DOCKER_CONTAINER_HOME, '.gitconfig'), exists);
-  await maybeAddMount(mounts, env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, 'git') : path.join(homeDir, '.config', 'git'), path.join(DOCKER_CONTAINER_HOME, '.config', 'git'), exists);
+  const { mount: gitMount } = gitConfig ?? (await planDockerGitConfig({ env, homeDir, exists }));
+  if (gitMount) mounts.push(gitMount);
   for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
     if (isSuppressedPath(entry.relativePath, suppressed)) continue;
     if (nativeAuth && entry.role === 'auth') continue;

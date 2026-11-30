@@ -1,0 +1,113 @@
+/** With Docker and start-command on PATH: node experiments/issue-4200-docker-git-config.mjs */
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { executeWithIsolation } from '../src/isolation-runner.lib.mjs';
+
+const run = promisify(execFile);
+const docker = async args => (await run('docker', args)).stdout.trim();
+const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-git-config-smoke-'));
+const image = `hive-git-config-smoke:${randomUUID()}`;
+const containers = [];
+const config = name => `[user]\n  name = ${name}\n  email = task@example.invalid\n`;
+const makeHome = async name => {
+  const homeDir = path.join(fixture, name);
+  await fs.mkdir(homeDir);
+  return homeDir;
+};
+
+try {
+  await fs.writeFile(
+    path.join(fixture, 'Dockerfile'),
+    `FROM alpine:3.23
+RUN apk add --no-cache git github-cli nodejs
+RUN adduser -D -u ${process.getuid() || 1001} -h /home/box box
+ENV HOME=/home/box
+WORKDIR /home/box
+USER box
+RUN git config --global user.name stale-image-account`
+  );
+  await docker(['build', '--quiet', '--tag', image, fixture]);
+  process.env.START_TEMP_ROOT = fixture;
+  process.env.START_APP_FOLDER = path.join(fixture, 'start');
+
+  const legacyHome = await makeHome('legacy');
+  const legacy = path.join(legacyHome, '.gitconfig');
+  await fs.writeFile(legacy, config('legacy-account'), { mode: 0o600 });
+  await assert.rejects(docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--mount', `type=bind,source=${legacy},target=/home/box/.gitconfig`, image, 'git', 'config', '--global', 'user.name', 'x']), error => error.code === 4 && /resource busy/iu.test(error.stderr), 'the old single-file bind fails when Git replaces its config');
+
+  const managedHome = await makeHome('managed');
+  const managedGit = path.join(managedHome, '.config/git/config');
+  const stale = path.join(managedHome, '.gitconfig');
+  await fs.mkdir(path.dirname(managedGit), { recursive: true });
+  await fs.writeFile(managedGit, config('managed-account'));
+  await fs.writeFile(stale, config('stale-host-account'));
+
+  const custom = path.join(fixture, 'custom gitconfig');
+  await fs.writeFile(custom, config('override-account'), { mode: 0o600 });
+
+  for (const [expected, homeDir, override] of [
+    ['legacy-account', legacyHome, undefined],
+    ['override-account', managedHome, custom],
+    ['managed-account', managedHome, managedGit],
+  ]) {
+    const sessionId = randomUUID();
+    containers.push(sessionId);
+    const env = { PATH: process.env.PATH, HIVE_MIND_DOCKER_ISOLATION_IMAGE: image, ...(override ? { GIT_CONFIG_GLOBAL: override } : {}) };
+    const result = await executeWithIsolation(
+      'sh',
+      [
+        '-ec',
+        `
+          test "$(git config --global user.name)" = "$1"
+          test "$(env -u GIT_CONFIG_GLOBAL git config --global user.name)" = "$1"
+          if [ -n "$GIT_CONFIG_GLOBAL" ]; then test ! -e "$HOME/.gitconfig"; fi
+          git config --global user.name x
+          test "$(env -u GIT_CONFIG_GLOBAL git config --global user.name)" = x
+          git config --global --unset user.name
+          ! git config --global --get user.name
+          GH_TOKEN=synthetic-fixture-token gh auth setup-git --hostname github.com
+          git config --global --get-all credential.https://github.com.helper | grep -F 'gh auth git-credential'
+          echo task-git-config-ok
+        `,
+        'git-config-smoke',
+        expected,
+      ],
+      { backend: 'docker', tool: 'gemini', sessionId, homeDir, env }
+    );
+    assert.equal(result.success, true, result.error);
+    const code = await docker(['wait', sessionId]);
+    const output = await docker(['logs', sessionId]);
+    assert.equal(code, '0', output);
+    assert.match(output, /task-git-config-ok/u);
+  }
+
+  const blockedSession = randomUUID();
+  containers.push(blockedSession);
+  const blocked = await executeWithIsolation('sh', ['-c', 'echo task-ran'], {
+    backend: 'docker',
+    tool: 'gemini',
+    sessionId: blockedSession,
+    homeDir: managedHome,
+    env: { PATH: process.env.PATH, HIVE_MIND_DOCKER_ISOLATION_IMAGE: image, GIT_CONFIG_GLOBAL: legacyHome },
+  });
+  assert.equal(blocked.success, false);
+  assert.match(blocked.error, /global Git config could not be copied/u);
+  await assert.rejects(docker(['container', 'inspect', blockedSession]), /no such container/iu);
+
+  assert.equal(await fs.readFile(legacy, 'utf8'), config('legacy-account'));
+  assert.equal(await fs.readFile(custom, 'utf8'), config('override-account'));
+  assert.equal(await fs.readFile(stale, 'utf8'), config('stale-host-account'));
+  const persisted = await fs.readFile(managedGit, 'utf8');
+  assert.doesNotMatch(persisted, /name\s*=/u);
+  assert.match(persisted, /gh auth git-credential/u);
+  console.log('Docker Git config smoke passed for a legacy file, a custom override, and a managed directory.');
+} finally {
+  for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});
+  await docker(['image', 'rm', image]).catch(() => {});
+  await fs.rm(fixture, { recursive: true, force: true });
+}

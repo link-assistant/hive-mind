@@ -386,7 +386,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
     bun install --backend=copyfile -g @link-assistant/agent@0.27.2 && \
     bun install --backend=copyfile -g start-command@0.45.0 && \
-    bun install --backend=copyfile -g gh-setup-git-identity && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \
@@ -482,5 +482,8 @@ RUN mkdir -p /home/box/.claude && \
 
 # Required installed-package baseline: no provider access or development source.
 RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs"
+
+# Managed deployments use the XDG config for Git with and without the override.
+RUN rm -f /home/box/.gitconfig
 
 CMD ["/bin/bash"]

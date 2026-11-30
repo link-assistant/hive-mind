@@ -318,18 +318,28 @@ export const repairGitIdentity = async (execFunc = execAsync) => {
       return result;
     }
 
-    // Run gh-setup-git-identity --repair
-    await execFunc('gh-setup-git-identity --repair', {
-      encoding: 'utf8',
-      env: process.env,
-    });
+    const options = { encoding: 'utf8', env: process.env };
+    const isBusyConfig = ({ stdout, stderr, message }) => /\b(?:device or )?resource busy\b/iu.test([stdout, stderr, message].join('\n'));
+    const mountError = 'Git could not replace its global config because the file is busy. If it is a single-file bind mount, mount the containing directory and set GIT_CONFIG_GLOBAL to the file inside it.';
+    let repair;
+    try {
+      repair = await execFunc('gh-setup-git-identity --repair', options);
+    } catch (error) {
+      result.error = isBusyConfig(error) ? mountError : `Failed to repair git identity: ${error.message}`;
+      return result;
+    }
 
     // Check if the repair was successful by validating git identity
     const identityCheck = await checkGitIdentity(execFunc);
-    if (identityCheck.isValid) {
+    if (!identityCheck.isValid) {
+      result.error = isBusyConfig(repair) ? mountError : `Repair command completed but identity is still invalid: ${identityCheck.error}`;
+      return result;
+    }
+    try {
+      await execFunc('gh-setup-git-identity --verify', options);
       result.success = true;
-    } else {
-      result.error = `Repair command completed but identity is still invalid: ${identityCheck.error}`;
+    } catch (error) {
+      result.error = isBusyConfig(error) ? mountError : `Git identity verification failed after repair: ${error.message}`;
     }
   } catch (error) {
     result.error = `Failed to repair git identity: ${error.message}`;

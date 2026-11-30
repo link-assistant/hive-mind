@@ -104,6 +104,11 @@ if [ ! -w /home/box ]; then
   exit 1
 fi
 
+if [ -e "$HOME/.gitconfig" ] || [ -L "$HOME/.gitconfig" ]; then
+  echo "ERROR: Image ~/.gitconfig can shadow the managed XDG Git config"
+  exit 1
+fi
+
 # Verify box user is in the box group
 if id -nG box | grep -qw box; then
   echo "box user is in box group: OK"

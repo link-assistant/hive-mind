@@ -1,0 +1,158 @@
+[
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-26T22:10:25Z",
+    "updated_at": "2026-11-26T22:10:25Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4027,
+      "title": "Track the AI CLI versions pinned for the native storage adapters (Codex, Qwen Code, Gemini CLI, OpenCode)",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4027",
+      "pull_request_url": null
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-26T22:10:40Z",
+    "updated_at": "2026-11-26T22:10:40Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4165,
+      "title": "Task session provenance reports stale task image digest after retag",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4165",
+      "pull_request_url": null
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-26T22:10:40Z",
+    "updated_at": "2026-11-26T22:10:40Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4162,
+      "title": "Hive Mind 2.50.0 bundles outdated Codex 0.164.0, so gpt-6.2-sol is unavailable",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4162",
+      "pull_request_url": null
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-26T22:12:08Z",
+    "updated_at": "2026-11-26T22:12:08Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4168,
+      "title": "Docker task image disables agentic CLI updater for every AI CLI, so tasks keep baked versions",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4168",
+      "pull_request_url": null
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-26T22:16:31Z",
+    "updated_at": "2026-11-26T22:16:31Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4170,
+      "title": "verify-agent-runtime hard-pins Claude 2.1.319 and Codex 0.164.0, so installing latest tools fails",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/pull/4170",
+      "pull_request_url": "https://github.com/link-assistant/hive-mind/pull/4170"
+    }
+  },
+  {
+    "event": "referenced",
+    "created_at": "2026-11-26T22:18:47Z",
+    "updated_at": null,
+    "commit_id": "bab152ee5518261579b2281185599af9ea802753",
+    "commit_url": "https://api.github.com/repos/link-assistant/hive-mind/commits/bab152ee5518261579b2281185599af9ea802753",
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "referenced",
+    "created_at": "2026-11-26T22:19:13Z",
+    "updated_at": null,
+    "commit_id": "fceb417153c3f6f27efee3916e6d9986947658bc",
+    "commit_url": "https://api.github.com/repos/link-assistant/hive-mind/commits/fceb417153c3f6f27efee3916e6d9986947658bc",
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "referenced",
+    "created_at": "2026-11-26T22:19:20Z",
+    "updated_at": null,
+    "commit_id": "b9be290dcfcdec99731dbedcbd4ba3c99120e760",
+    "commit_url": "https://api.github.com/repos/link-assistant/hive-mind/commits/b9be290dcfcdec99731dbedcbd4ba3c99120e760",
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-27T18:37:48Z",
+    "updated_at": "2026-11-27T18:37:48Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4184,
+      "title": "fix(runtime): verify current Claude Code and opt-in stock Codex",
+      "state": "closed",
+      "html_url": "https://github.com/link-assistant/hive-mind/pull/4184",
+      "pull_request_url": "https://github.com/link-assistant/hive-mind/pull/4184"
+    }
+  },
+  {
+    "event": "closed",
+    "created_at": "2026-11-27T21:21:32Z",
+    "updated_at": null,
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-29T20:07:26Z",
+    "updated_at": "2026-11-29T20:07:26Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4198,
+      "title": "Codex: share one auth.json across bot and all tasks via a symlinked auth directory on stock latest Codex (≥0.167), keep skills/plugins/MCP per task, drop the native 0.164 build (fixes interactive `codex` \"no complete local package\")",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4198",
+      "pull_request_url": null
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-30T04:33:25Z",
+    "updated_at": "2026-11-30T04:33:25Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4205,
+      "title": "In 2.50.0 (and may be above) we have regression on how branch names are handled",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4205",
+      "pull_request_url": null
+    }
+  }
+]

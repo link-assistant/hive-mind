@@ -1,0 +1,22 @@
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5860551Z STALE coolify/Dockerfile:48: link-cli 3.5.0 -> 3.5.2 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5861192Z STALE Dockerfile:22: formal-ai 0.357.6 -> 0.357.7 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5861827Z STALE Dockerfile:41: formal-ai 0.357.6 -> 0.357.7 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5862456Z STALE Dockerfile:47: link-cli 3.5.0 -> 3.5.2 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5862881Z STALE Dockerfile:48: link-cli 3.5.0 -> 3.5.2 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5863382Z STALE Dockerfile.dind:32: formal-ai 0.357.6 -> 0.357.7 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5863810Z STALE Dockerfile.dind:51: formal-ai 0.357.6 -> 0.357.7 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5864478Z STALE Dockerfile.dind:57: link-cli 3.5.0 -> 3.5.2 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5864862Z STALE Dockerfile.dind:58: link-cli 3.5.0 -> 3.5.2 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5865291Z STALE Dockerfile.formal-ai:28: formal-ai 0.357.6 -> 0.357.7 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5865970Z STALE Dockerfile.formal-ai:7: formal-ai 0.357.6 -> 0.357.7 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5866497Z STALE package-lock.json#agent-commander: agent-commander 0.13.0 -> 0.15.0 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5867316Z STALE package.json#dependencies: agent-commander ^0.13.0 -> 0.15.0 (exact)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5867829Z STALE package-lock.json#glob: glob 14.0.6 -> 14.0.7 (npm update)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5868304Z STALE package-lock.json#lru-cache: lru-cache 11.5.3 -> 11.5.4 (npm update)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5868952Z STALE package-lock.json#package-manager-detector: package-manager-detector 1.9.0 -> 1.10.0 (npm update)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5869611Z STALE package-lock.json#path-scurry: path-scurry 3.0.1 -> 3.0.3 (npm update)
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5870070Z Dependency freshness failed: 20 stale, 0 unresolved.
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5870618Z EXCEPTION Dockerfile:276: @qwen-code/qwen-code: https://github.com/link-assistant/hive-mind/issues/4027
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5871565Z EXCEPTION Dockerfile:277: @google/gemini-cli: https://github.com/link-assistant/hive-mind/issues/4027
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5872296Z EXCEPTION Dockerfile:279: opencode-ai: https://github.com/link-assistant/hive-mind/issues/4027
+detect-changes	Verify dependency freshness and detect changes	2026-11-30T04:36:22.5873009Z EXCEPTION Dockerfile.dind:291: @openai/codex: https://github.com/link-assistant/hive-mind/issues/4027

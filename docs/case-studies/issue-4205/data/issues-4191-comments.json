@@ -1,0 +1,32 @@
+[
+  {
+    "id": 7238716444,
+    "created_at": "2026-11-28T11:41:18Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4191#issuecomment-7238716444",
+    "body": "<!-- hive-mind:working-session-summary -->\n## Working session summary\n\nNot completed: https://github.com/link-assistant/hive-mind/issues/4190. The session stopped at `EvidenceCollected` and changed no repository file.\n\nNo repository file was read.\n\nRequirements not yet verified (6):\n1. Use (1/golden ratio) for all limits by default\n3. We should put all queue limits to https://en.wikipedia.org/wiki/Golden_ratio by default, meaning 50% goes to 61.8%, and 65% goes to 61.8%.\n4. So we have balanced default settings, which are actually safe.\n5. Double check all other close values, where it may be useful.\n6. We need to collect data related about the issue to this repository, make sure we compile that data to `./docs/case-studies/issue-{id}` folder, and use it to do …\n7. Please plan and execute everything in this single pull request, you have unlimited time and context, as context auto-compacts and you can continue indefinitely,…\n\nThe machine record of this session (`repository-work-item-evidence/v1`) is kept in the trace, not in this answer.\n\n> ⚠️ This pull request still contains no changes - nothing was implemented yet.\n\n---\n*This summary was automatically extracted from the AI working session output.*",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "id": 7238718397,
+    "created_at": "2026-11-28T11:41:29Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4191#issuecomment-7238718397",
+    "body": "⚠️ **No changes were produced by this session**\n\nThe pull request has an empty diff against its base branch (only the solver placeholder file is present), so it was not marked ready for review. Check the session log for why, then rerun the solver or continue manually.",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "id": 7238722145,
+    "created_at": "2026-11-28T11:41:49Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4191#issuecomment-7238722145",
+    "body": "## 🤖 Solution Draft Log\nThis log file contains the complete execution trace of the AI solution draft process.\n\n### 💰 **Cost estimation:**\n- Model: formal-ai\n- Provider: Link.Assistant\n- Public pricing estimate: $0.00 (Free model)\n\n### 📊 **Context and tokens usage:**\n- 122.7K / 40261.3M (0%) input tokens, 1.4K / 8.2K (18%) output tokens\n\nTotal: 179.4K input tokens, 1.4K output tokens\n\n### 🤖 **Models used:**\n- Tool: Agent CLI\n- Requested: `formal-ai` (`formalai/formal-ai`)\n- Thinking level: off (disabled)\n- **Model: formalai/formal-ai** (`formalai/formal-ai`)\n\n### 📎 **Log file uploaded as Repository** (817KB)\n- [View complete solution draft log](https://github.com/link-assistant/hive-mind/blob/8c8c72e6a73a84b0ae45029a5e7e59942bbd4545/dev/log/issues/4190/pulls/4191/sessions/ses_dde0bc421ffeWiS0Q4z7OcwXcA/solve.log)\n\n---\n*Now working session is ended, feel free to review and add any feedback on the solution draft.*",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  }
+]

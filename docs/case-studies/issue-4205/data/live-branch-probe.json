@@ -1,0 +1,66 @@
+[
+  {
+    "issueNumber": 4169,
+    "branches": ["issue-4169-4f2bc757f192", "issue-4169-c2c37c380986"],
+    "revalidated": ["issue-4169-4f2bc757f192", "issue-4169-c2c37c380986"],
+    "selection": {
+      "branch": "issue-4169-c2c37c380986",
+      "pullRequest": {
+        "branch": "issue-4169-c2c37c380986",
+        "number": 4170,
+        "repository": "link-assistant/hive-mind",
+        "state": "open",
+        "url": "https://github.com/link-assistant/hive-mind/pull/4170"
+      }
+    },
+    "requests": [
+      {
+        "endpoint": "repos/link-assistant/hive-mind/git/matching-refs/heads/issue-4169",
+        "conditional": false,
+        "status": 200
+      },
+      {
+        "endpoint": "repos/link-assistant/hive-mind/git/matching-refs/heads/issue-4169",
+        "conditional": true,
+        "status": 304
+      },
+      {
+        "endpoint": "repos/link-assistant/hive-mind/pulls?state=open&per_page=100",
+        "conditional": false,
+        "status": null
+      }
+    ]
+  },
+  {
+    "issueNumber": 4190,
+    "branches": ["issue-4190-00cc13cbf87e", "issue-4190-f888f114474e"],
+    "revalidated": ["issue-4190-00cc13cbf87e", "issue-4190-f888f114474e"],
+    "selection": {
+      "branch": "issue-4190-f888f114474e",
+      "pullRequest": {
+        "branch": "issue-4190-f888f114474e",
+        "number": 4191,
+        "repository": "link-assistant/hive-mind",
+        "state": "open",
+        "url": "https://github.com/link-assistant/hive-mind/pull/4191"
+      }
+    },
+    "requests": [
+      {
+        "endpoint": "repos/link-assistant/hive-mind/git/matching-refs/heads/issue-4190",
+        "conditional": false,
+        "status": 200
+      },
+      {
+        "endpoint": "repos/link-assistant/hive-mind/git/matching-refs/heads/issue-4190",
+        "conditional": true,
+        "status": 304
+      },
+      {
+        "endpoint": "repos/link-assistant/hive-mind/pulls?state=open&per_page=100",
+        "conditional": false,
+        "status": null
+      }
+    ]
+  }
+]

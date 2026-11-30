@@ -22,7 +22,7 @@ solve <issue-url> \
   --log-dir /home/box/logs
 ```
 
-After pulling the image, the workflow skips the attempt with `issue-has-open-pull-request` if an open PR has an `issue-<number>-*` head branch. If a PR appears after that check, `--no-auto-continue` keeps the draft session on its own branch. The workflow checks the PR that `solve` reports creating before applying the `formal-ai-draft` label, restoring draft status, or dispatching checks.
+After pulling the image, the workflow skips an issue with an open PR on `issue-N` or a suffixed issue head. The solver reuses a branch with no PR, starts on `issue-N` for fresh work, and chooses a 12-hex suffix after a closed or merged PR retires that head. With `--no-auto-continue`, a PR or branch claimed during setup produces the same `issue-has-open-pull-request` decision. The workflow verifies the PR reported by `solve` before labeling it, restoring draft status, or dispatching checks.
 
 That is Hive Mind's own path, so the drafts are a continuous, unfaked measurement of whether `solve --model formal-ai` is getting better at real tasks in the repository that owns `solve`.
 
@@ -66,9 +66,9 @@ This is the part to read before touching a draft.
 1. **A failed draft stays open and red.** It is not fixed. It is not reverted. It waits for a later run to succeed. Red is the measurement; making it green by hand destroys the measurement.
 2. **A draft is never hand-corrected and merged.** The workflow puts the pull request back into draft after the session (solve marks it ready-for-review at session end, per [#2123](https://github.com/link-assistant/hive-mind/issues/2123)/[#2182](https://github.com/link-assistant/hive-mind/issues/2182)), and GitHub refuses to merge a draft. If a draft happens to contain the right change, the right response is to note that in the issue and let a normal run produce a normal pull request — not to adopt the draft branch.
 3. **A poor draft is closed, and the defect is filed against the meta algorithm.** Not patched on the branch. The question to answer in the new issue is "why did the algorithm produce this", not "how do I make this diff correct". Link the closed draft and its session log from the new issue.
-4. **No human commit ever lands on a draft branch.** A human commit makes the branch unusable as evidence: it can no longer be said what the model produced. If a branch needs a human commit, it needs to be a different branch.
+4. **No human commit ever lands on a draft branch.** A human commit makes the branch unusable as evidence: it can no longer be said what the model produced. If the draft needs human-authored changes, close it first so a later run can select a fresh branch.
 
-A draft is identifiable by the `formal-ai-draft` label (the workflow creates it the first time it is missing) and by its branch name, `issue-<number>-<suffix>`.
+The `formal-ai-draft` label identifies a workflow draft. The workflow creates the label on first use.
 
 ## Setup
 

@@ -1,0 +1,34 @@
+[
+  {
+    "sha": "2c6f7136a8a264dbf10fe564dfe5a54bd1dc2b32",
+    "parents": ["eca1468be17b3cb91b876ca6807f128c8e7af1d9"],
+    "author": "2026-11-27T18:37:36Z",
+    "committer": "2026-11-27T18:37:36Z",
+    "subject": "Initial commit with task details",
+    "files": null
+  },
+  {
+    "sha": "ecfecfffdb014301fdd432b73f26c0e1bc9beb5e",
+    "parents": ["2c6f7136a8a264dbf10fe564dfe5a54bd1dc2b32"],
+    "author": "2026-11-27T18:52:50Z",
+    "committer": "2026-11-27T18:52:50Z",
+    "subject": "fix(runtime): verify current Claude Code and opt-in stock Codex",
+    "files": null
+  },
+  {
+    "sha": "1fef7e9471c4d3ed82f269c1efbe22d4eb673769",
+    "parents": ["ecfecfffdb014301fdd432b73f26c0e1bc9beb5e"],
+    "author": "2026-11-27T18:52:50Z",
+    "committer": "2026-11-27T18:52:50Z",
+    "subject": "chore(deps): refresh pins required by the PR freshness gate",
+    "files": null
+  },
+  {
+    "sha": "df062f8d08efba17b1c04dcde9887066f090bfad",
+    "parents": ["1fef7e9471c4d3ed82f269c1efbe22d4eb673769"],
+    "author": "2026-11-27T18:59:13Z",
+    "committer": "2026-11-27T18:59:13Z",
+    "subject": "fix(runtime): honor the stock override in direct verifier calls",
+    "files": null
+  }
+]

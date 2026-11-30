@@ -1,0 +1,58 @@
+{
+  "conclusion": "success",
+  "createdAt": "2026-11-28T11:31:43Z",
+  "headSha": "8d068faa9115de3331350d6499f6542328e1cfe7",
+  "jobs": [
+    {
+      "completedAt": "2026-11-28T11:42:26Z",
+      "conclusion": "success",
+      "databaseId": 140964538686,
+      "name": "Formal AI draft",
+      "startedAt": "2026-11-28T11:32:11Z",
+      "status": "completed",
+      "steps": [
+        { "completedAt": "2026-11-28T11:32:13Z", "conclusion": "success", "name": "Set up job", "number": 1, "startedAt": "2026-11-28T11:32:12Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:32:13Z", "conclusion": "success", "name": "Record the draft retry deadline", "number": 2, "startedAt": "2026-11-28T11:32:13Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:32:35Z", "conclusion": "success", "name": "Checkout repository", "number": 3, "startedAt": "2026-11-28T11:32:13Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:32:38Z", "conclusion": "success", "name": "Setup Node.js", "number": 4, "startedAt": "2026-11-28T11:32:35Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:32:45Z", "conclusion": "success", "name": "Install automation dependencies", "number": 5, "startedAt": "2026-11-28T11:32:38Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:32:46Z", "conclusion": "success", "name": "Resolve GitHub credentials", "number": 6, "startedAt": "2026-11-28T11:32:45Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:32:48Z", "conclusion": "success", "name": "Decide whether to attempt a draft", "number": 7, "startedAt": "2026-11-28T11:32:46Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:34:21Z", "conclusion": "success", "name": "Free disk space for the hive-mind image", "number": 8, "startedAt": "2026-11-28T11:32:48Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:34:21Z", "conclusion": "skipped", "name": "Download the caller's Formal AI binary", "number": 9, "startedAt": "2026-11-28T11:34:21Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:07Z", "conclusion": "success", "name": "Open the Formal AI draft", "number": 10, "startedAt": "2026-11-28T11:34:21Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:14Z", "conclusion": "success", "name": "Dispatch checks on the draft head", "number": 11, "startedAt": "2026-11-28T11:42:07Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:21Z", "conclusion": "success", "name": "Stage sanitized draft evidence", "number": 12, "startedAt": "2026-11-28T11:42:14Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:23Z", "conclusion": "success", "name": "Upload the session log", "number": 13, "startedAt": "2026-11-28T11:42:21Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:23Z", "conclusion": "success", "name": "Publish draft outcome with the Actions artifact receipt", "number": 14, "startedAt": "2026-11-28T11:42:23Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:23Z", "conclusion": "success", "name": "Post Resolve GitHub credentials", "number": 26, "startedAt": "2026-11-28T11:42:23Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:23Z", "conclusion": "success", "name": "Post Setup Node.js", "number": 27, "startedAt": "2026-11-28T11:42:23Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:24Z", "conclusion": "success", "name": "Post Checkout repository", "number": 28, "startedAt": "2026-11-28T11:42:23Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:42:24Z", "conclusion": "success", "name": "Complete job", "number": 29, "startedAt": "2026-11-28T11:42:24Z", "status": "completed" }
+      ],
+      "url": "https://github.com/link-assistant/hive-mind/actions/runs/46140305840/job/140964538686"
+    },
+    { "completedAt": "2026-11-28T11:31:43Z", "conclusion": "skipped", "databaseId": 140964539675, "name": "health", "startedAt": "2026-11-28T11:31:43Z", "status": "completed", "steps": [], "url": "https://github.com/link-assistant/hive-mind/actions/runs/46140305840/job/140964539675" },
+    {
+      "completedAt": "2026-11-28T13:52:51Z",
+      "conclusion": "success",
+      "databaseId": 140967118012,
+      "name": "report-checks",
+      "startedAt": "2026-11-28T11:53:23Z",
+      "status": "completed",
+      "steps": [
+        { "completedAt": "2026-11-28T11:53:24Z", "conclusion": "success", "name": "Set up job", "number": 1, "startedAt": "2026-11-28T11:53:23Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:53:45Z", "conclusion": "success", "name": "Run actions/checkout@v7", "number": 2, "startedAt": "2026-11-28T11:53:24Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:53:46Z", "conclusion": "success", "name": "Run actions/setup-node@v7", "number": 3, "startedAt": "2026-11-28T11:53:45Z", "status": "completed" },
+        { "completedAt": "2026-11-28T11:53:52Z", "conclusion": "success", "name": "Install automation dependencies", "number": 4, "startedAt": "2026-11-28T11:53:46Z", "status": "completed" },
+        { "completedAt": "2026-11-28T13:52:49Z", "conclusion": "success", "name": "Report the dispatched checks on the draft head", "number": 5, "startedAt": "2026-11-28T11:53:52Z", "status": "completed" },
+        { "completedAt": "2026-11-28T13:52:49Z", "conclusion": "success", "name": "Post Run actions/setup-node@v7", "number": 9, "startedAt": "2026-11-28T13:52:49Z", "status": "completed" },
+        { "completedAt": "2026-11-28T13:52:49Z", "conclusion": "success", "name": "Post Run actions/checkout@v7", "number": 10, "startedAt": "2026-11-28T13:52:49Z", "status": "completed" },
+        { "completedAt": "2026-11-28T13:52:49Z", "conclusion": "success", "name": "Complete job", "number": 11, "startedAt": "2026-11-28T13:52:49Z", "status": "completed" }
+      ],
+      "url": "https://github.com/link-assistant/hive-mind/actions/runs/46140305840/job/140967118012"
+    }
+  ],
+  "url": "https://github.com/link-assistant/hive-mind/actions/runs/46140305840",
+  "workflowName": "Formal AI Draft"
+}

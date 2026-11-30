@@ -208,7 +208,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'auto-continue': {
     type: 'boolean',
-    description: 'Continue with existing PR when issue URL is provided (instead of creating new PR)',
+    description: 'Continue with an existing open PR when an issue URL is provided. Disable to skip occupied issues.',
     default: true,
   },
   'auto-resume-on-limit-reset': {

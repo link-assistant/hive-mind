@@ -1,0 +1,14 @@
+{
+  "base": { "ref": "main" },
+  "body": "Fixes #4169\n\n## Summary\n\n- Verify Claude Code by its CLI response format so newer releases can pass the runtime gate.\n- Add `HIVE_MIND_ALLOW_STOCK_CODEX=1` for operator-installed `@openai/codex`. Verify the selected package version, app-server handshake, system skill catalog, and stock skill hashes in a disposable home.\n- Keep packaged Codex tied to its attested native artifact and matching stock manifest. Document how to regenerate the manifest when upgrading the native adapter.\n- Refresh dependency pins in a separate commit so GitHub Actions can reach the test jobs.\n\n## Reproduction and verification\n\nOn a clean Hive Mind installation, select Claude Code 2.1.332 and stock Codex 0.172.0 on `PATH`, then run:\n\n```sh\nclaude --version\ncodex --version\nHIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs\n```\n\nThe 2.50.0 verifier refuses these releases. The updated verifier passed against both reported versions with the other image CLIs set to their pinned releases. Running without the override refused the stock executable during Codex command admission. The verifier also passed with the attested native Codex 0.164.0 and the manifest generator reproduced its bundled JSON byte for byte.\n\n```sh\nnode --test --test-concurrency=1 tests/issue-4169-stock-runtime.test.mjs tests/issue-4057-codex-repository-skills.test.mjs tests/issue-3785-{native-codex-command,runtime-env,runtime-catalog,runtime-process-cleanup,runtime-version-cleanup,data-runtime-versions,stock-skills,native-codex-runtime,effective-config-audit,scoped-codex-config}.test.mjs\n```\n\nThe 106 focused tests cover direct verifier calls, changed version labels, capability discovery, persisted stock file contents, operator opt-in, native storage selectors, and task-scoped system skill policy. The probes use disposable homes and perform no inference.\n",
+  "closed_at": "2026-11-27T21:21:29Z",
+  "created_at": "2026-11-27T18:37:47Z",
+  "draft": false,
+  "head": { "ref": "issue-4169-4f2bc757f192", "sha": "df062f8d08efba17b1c04dcde9887066f090bfad" },
+  "html_url": "https://github.com/link-assistant/hive-mind/pull/4184",
+  "merged_at": "2026-11-27T21:21:29Z",
+  "number": 4184,
+  "state": "closed",
+  "title": "fix(runtime): verify current Claude Code and opt-in stock Codex",
+  "user": { "login": "konard" }
+}

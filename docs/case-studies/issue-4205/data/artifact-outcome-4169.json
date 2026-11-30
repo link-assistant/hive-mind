@@ -1,0 +1,57 @@
+{
+  "schema": "hive-mind/formal-ai-draft-outcome/v1",
+  "primary": {
+    "code": "no_requested_implementation",
+    "stage": "execution",
+    "message": "No requested implementation was produced"
+  },
+  "task": {
+    "target": "https://github.com/link-assistant/hive-mind/issues/4169",
+    "requestedEffect": "repository_change",
+    "acceptance": "rejected",
+    "attemptKind": "first_attempt",
+    "change": null,
+    "usefulChange": false
+  },
+  "solver": {
+    "terminalState": null,
+    "source": "session-receipt"
+  },
+  "process": {
+    "started": true,
+    "exitCode": 5,
+    "signal": null
+  },
+  "runtime": {
+    "tool": "agent",
+    "model": "formal-ai",
+    "image": "konard/hive-mind:2.50.0",
+    "solveVersion": "2.50.0",
+    "backendVersion": "0.356.11",
+    "formalAiWrapperVersion": "0.356.11",
+    "toolVersion": "0.27.2",
+    "workflowVersion": "2.50.0",
+    "sourceSha": "eca1468be17b3cb91b876ca6807f128c8e7af1d9",
+    "formalAiSourceSha": null,
+    "imageDigest": "sha256:9bf0eae86064eeaf77defc7bb8401aff435ca312eda71b1c693d0e28935e7688",
+    "binarySha256": null
+  },
+  "infrastructure": {
+    "status": "available"
+  },
+  "evidence": {
+    "optional": {
+      "status": "recovered",
+      "httpStatus": 403,
+      "failedDestinations": ["external", "gist", "repository"]
+    },
+    "actions": {
+      "status": "unconfirmed",
+      "url": null
+    }
+  },
+  "links": {
+    "run": "https://github.com/link-assistant/hive-mind/actions/runs/45903027409",
+    "job": "https://github.com/link-assistant/hive-mind/actions/runs/45903027409/job/140193101036"
+  }
+}

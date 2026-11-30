@@ -4,18 +4,18 @@
  * GitHub links every PR whose description closes an issue, so a sub-issue is
  * also linked to its parent's plan PR (router#724 -> #721 on `issue-720-*` and
  * #749 on `issue-724-*`). Kill-recovery notices, completion links and log
- * attachments must use the session's own PR: the one on branch `issue-<n>-*`,
- * never one whose branch belongs to another issue.
+ * attachments use the PR on the session's own canonical or suffixed issue head.
  */
-const ISSUE_BRANCH_RE = /^issue-(\d+)-/i;
+import { extractIssueBranchNumber } from './issue-branch-name.lib.mjs';
+
 const PULL_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([0-9]+)/g;
 // `📍 PR URL: <url>` (new PR) and `PR URL: <url>` (continue mode) from solve.
 const LABELED_PULL_URL_RE = /PR URL:\s+(https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+)/g;
 
 /** Issue number encoded in a solve branch name, or null for any other branch. */
 export function branchIssueNumber(branch) {
-  const match = ISSUE_BRANCH_RE.exec(String(branch || ''));
-  return match ? Number(match[1]) : null;
+  const issue = extractIssueBranchNumber(branch);
+  return issue ? Number(issue) : null;
 }
 
 /**

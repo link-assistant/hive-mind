@@ -1,0 +1,66 @@
+[
+  {
+    "sha": "329c03df579fec9280334d0ccc9b60c28b4a6cec",
+    "parents": ["0c70286b991d699a1822184df9344559d4ea50b7"],
+    "author": "2026-11-28T15:59:18Z",
+    "committer": "2026-11-28T15:59:18Z",
+    "subject": "Initial commit with task details",
+    "files": null
+  },
+  {
+    "sha": "e454ff0233cc336437767cd7b9069ea257297a4b",
+    "parents": ["329c03df579fec9280334d0ccc9b60c28b4a6cec"],
+    "author": "2026-11-28T16:10:46Z",
+    "committer": "2026-11-28T16:10:46Z",
+    "subject": "fix(queue): use 61.8% for all default admission thresholds",
+    "files": null
+  },
+  {
+    "sha": "1e0248c9c09dd4d3a81544ef42ae676b7217d719",
+    "parents": ["e454ff0233cc336437767cd7b9069ea257297a4b"],
+    "author": "2026-11-28T16:11:19Z",
+    "committer": "2026-11-28T16:11:19Z",
+    "subject": "chore(deps): refresh Formal AI bootstrap to 0.357.5",
+    "files": null
+  },
+  {
+    "sha": "effda31c96f08dd21e93ee51f6404a6125bc9c9f",
+    "parents": ["1e0248c9c09dd4d3a81544ef42ae676b7217d719", "2760d493b7100a535544e2f7ac2304415c39452d"],
+    "author": "2026-11-29T01:25:27Z",
+    "committer": "2026-11-29T01:25:27Z",
+    "subject": "Merge remote-tracking branch 'origin/main' into issue-4190-00cc13cbf87e",
+    "files": null
+  },
+  {
+    "sha": "430913c84c6520b4e82b46a89ffddb1971c3987c",
+    "parents": ["effda31c96f08dd21e93ee51f6404a6125bc9c9f"],
+    "author": "2026-11-29T01:36:11Z",
+    "committer": "2026-11-29T01:36:11Z",
+    "subject": "Set weekly queue thresholds by provider subscription size",
+    "files": null
+  },
+  {
+    "sha": "2974d370c072d35c02171c629f17b6943acc5e23",
+    "parents": ["430913c84c6520b4e82b46a89ffddb1971c3987c"],
+    "author": "2026-11-29T01:36:11Z",
+    "committer": "2026-11-29T01:36:11Z",
+    "subject": "Refresh dependency pins required by PR freshness checks",
+    "files": null
+  },
+  {
+    "sha": "78c60d59f9ee848c3d955bcdbefc42aecfe73aec",
+    "parents": ["2974d370c072d35c02171c629f17b6943acc5e23"],
+    "author": "2026-11-29T01:36:41Z",
+    "committer": "2026-11-29T01:36:41Z",
+    "subject": "Use the explicit Node Response global in queue fixtures",
+    "files": null
+  },
+  {
+    "sha": "84f5ce44aff4d0674c26592fab972cc55205acc5",
+    "parents": ["78c60d59f9ee848c3d955bcdbefc42aecfe73aec"],
+    "author": "2026-11-29T01:56:27Z",
+    "committer": "2026-11-29T01:56:27Z",
+    "subject": "Extract quota window formatting from the limits module",
+    "files": null
+  }
+]

@@ -124,7 +124,7 @@ const QUIETED_PROBES = [
   ['src/solve.results.lib.mjs', 'gh pr list'],
   ['src/solve.repository.lib.mjs', 'forks --paginate'],
   ['src/github-entity-validation.lib.mjs', 'branches --paginate'],
-  ['src/solve.auto-continue.lib.mjs', 'branches'],
+  ['src/solve.issue-branch.lib.mjs', 'git/matching-refs/heads/'],
   ['src/bidirectional-interactive.lib.mjs', '--paginate --slurp'],
   ['src/solve.progress-monitoring.lib.mjs', 'gh pr view'],
   ['src/solve.minimal-restart-prompt.lib.mjs', 'git diff'],

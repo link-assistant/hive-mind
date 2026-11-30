@@ -57,6 +57,20 @@ if [ "$1" = api ]; then
     *' --jq .head.sha'*) printf '%s\n' '123abc' ;;
     *'last.commit.author.date'*) printf '%s\n' '2026-01-02T12:00:00Z' ;;
     *'/contents/'*) exit 1 ;;
+    *'/pulls?state=open&'*)
+      if [ "$SOLVE_FIXTURE_CASE" = existing ]; then
+        printf '%s\n' '{"number":17,"branch":"issue-16-abcd1234","state":"open","repository":"fixture/repo"}'
+      fi
+      ;;
+    *'/pulls?state=all&'*) ;;
+    *'/git/matching-refs/heads/issue-16'*)
+      printf 'HTTP/2.0 200 OK\n\n'
+      if [ "$SOLVE_FIXTURE_CASE" = orphan ]; then
+        printf '%s\n' '[{"ref":"refs/heads/issue-16-abcd1234"}]'
+      else
+        printf '%s\n' '[]'
+      fi
+      ;;
     *'/git/ref/heads/'*) printf '%s\n' '{"ref":"refs/heads/release"}' ;;
     *'/branches/release --jq .name'*) printf '%s\n' 'release' ;;
     *'/branches'*)

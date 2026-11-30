@@ -103,10 +103,6 @@
     "count": 1,
     "reason": "Runs only in the review CLI process, never inside a Telegram bot handler."
   },
-  "src/solve.auto-continue.lib.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
   "src/solve.auto-ensure.lib.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
@@ -132,7 +128,7 @@
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.auto-pr.lib.mjs": {
-    "count": 22,
+    "count": 21,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/solve.branch-divergence.lib.mjs": {

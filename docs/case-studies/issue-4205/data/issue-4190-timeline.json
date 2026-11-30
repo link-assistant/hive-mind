@@ -1,0 +1,110 @@
+[
+  {
+    "event": "labeled",
+    "created_at": "2026-11-28T11:31:41Z",
+    "updated_at": null,
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "labeled",
+    "created_at": "2026-11-28T11:31:41Z",
+    "updated_at": null,
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "issue_type_added",
+    "created_at": "2026-11-28T11:31:42Z",
+    "updated_at": null,
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-28T11:39:34Z",
+    "updated_at": "2026-11-28T11:39:34Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4191,
+      "title": "Use (1/golden ratio) for all limits by default",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/pull/4191",
+      "pull_request_url": "https://github.com/link-assistant/hive-mind/pull/4191"
+    }
+  },
+  {
+    "event": "referenced",
+    "created_at": "2026-11-28T11:41:15Z",
+    "updated_at": null,
+    "commit_id": "0d3d6bd76decdfe465fce1d8fc60415499106781",
+    "commit_url": "https://api.github.com/repos/link-assistant/hive-mind/commits/0d3d6bd76decdfe465fce1d8fc60415499106781",
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "referenced",
+    "created_at": "2026-11-28T11:41:49Z",
+    "updated_at": null,
+    "commit_id": "8c8c72e6a73a84b0ae45029a5e7e59942bbd4545",
+    "commit_url": "https://api.github.com/repos/link-assistant/hive-mind/commits/8c8c72e6a73a84b0ae45029a5e7e59942bbd4545",
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "referenced",
+    "created_at": "2026-11-28T11:42:02Z",
+    "updated_at": null,
+    "commit_id": "32df83dea571944db9d0b90ba81a7c4e3c46cd62",
+    "commit_url": "https://api.github.com/repos/link-assistant/hive-mind/commits/32df83dea571944db9d0b90ba81a7c4e3c46cd62",
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-28T15:59:29Z",
+    "updated_at": "2026-11-28T15:59:29Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4192,
+      "title": "fix(queue): set golden-ratio and subscription-based admission thresholds",
+      "state": "closed",
+      "html_url": "https://github.com/link-assistant/hive-mind/pull/4192",
+      "pull_request_url": "https://github.com/link-assistant/hive-mind/pull/4192"
+    }
+  },
+  {
+    "event": "closed",
+    "created_at": "2026-11-29T12:04:40Z",
+    "updated_at": null,
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": null
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-11-30T04:33:25Z",
+    "updated_at": "2026-11-30T04:33:25Z",
+    "commit_id": null,
+    "commit_url": null,
+    "number": null,
+    "source": {
+      "number": 4205,
+      "title": "In 2.50.0 (and may be above) we have regression on how branch names are handled",
+      "state": "open",
+      "html_url": "https://github.com/link-assistant/hive-mind/issues/4205",
+      "pull_request_url": null
+    }
+  }
+]

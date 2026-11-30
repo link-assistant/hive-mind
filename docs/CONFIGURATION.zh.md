@@ -59,9 +59,9 @@ Hive Mind 应用程序支持通过环境变量和命令行选项进行广泛配�
 
 ### 2. 自动继续设置
 
-| 环境变量                            | 默认值 | 描述                             |
-| ----------------------------------- | ------ | -------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24     | 自动继续前 PR 的最小时间（小时） |
+求解器会继续处理该议题的开放拉取请求，或复用没有拉取请求的议题分支。新工作从 `issue-N` 开始。如果该分支已有关闭或合并的拉取请求，新工作将使用 `issue-N-<12 位十六进制字符>`。使用 `--no-auto-continue` 会跳过已有开放拉取请求的议题，仍会恢复没有拉取请求的分支。
+
+分支引用缓存默认位于 `~/.hive-mind/issue-refs`。设置时使用 `$HIVE_MIND_STATE_DIR/issue-refs`。每次查询均通过 GitHub 重新验证缓存。
 
 ### 2.2. 限额重置设置
 
@@ -786,9 +786,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # 减少 GitHub API 延迟以加快操作速度
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# 将自动继续阈值增加到 48 小时
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # 使用自定义临时目录
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -807,9 +804,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # 使用增加的限制运行
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# 使用自定义自动继续设置运行（--auto-continue 默认已启用）
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### 配置文件（可选）
@@ -820,7 +814,6 @@ HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/
 # .env 文件
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

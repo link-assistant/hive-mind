@@ -3,6 +3,7 @@
  * Handles automatic creation of draft pull requests with initial commits
  */
 
+import { randomUUID } from 'node:crypto';
 import { closingIssueNumbersContain, parseClosingIssueNumbers } from './pr-issue-linking.lib.mjs';
 import { classifyIssueLinkStatus, buildNonDefaultBranchExplanation } from './github-issue-auto-close.lib.mjs'; // Issue #1895: explain non-default-base-branch linking failures instead of the misleading "add Fixes #N" advice.
 import { handleRejectedPushForAutoPr, synchronizeExistingIssueBranchBeforeAutoPrCreation } from './solve.branch-divergence.lib.mjs';
@@ -12,11 +13,12 @@ import { waitForCompareApiReady, verifyBranchOnGitHub } from './solve.auto-pr-pu
 
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry, isTransientCompareApiError } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. Issue #1756: execGhWithRetry retries on transient 5xx (504) too. Issue #1829: isTransientCompareApiError lets the compare-API readiness gate degrade gracefully on transient diff-render failures.
 import { isIntegrationForbidden } from './github-identity.lib.mjs';
-import { quietProbe } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
+import { QUIET_PROBE, quietProbe } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 import { stagePlaceholderFileOrExplain, explainNothingStagedAndThrow } from './solve.auto-pr-placeholder.lib.mjs'; // Issue #1825: handles the seed placeholder when the target repo gitignores it.
 import { sanitizeForPublication, writeSanitizedPublicationFile } from './token-sanitization.lib.mjs';
 import { markPullRequestCreatedByThisRun } from './pr-draft-state.lib.mjs'; // Issue #2312: a draft this run created is never left behind.
-import { isPullRequestAlreadyExistsError, findExistingPullRequestUrl } from './github-pr-idempotency.lib.mjs'; // Issue #2168: a retried `gh pr create` must not fail because the first (5xx'd) attempt already created the PR.
+import { isPullRequestAlreadyExistsError } from './github-pr-idempotency.lib.mjs';
+import { checkIssueBranchBeforeOpeningPullRequest, listOpenIssuePullRequests, pushInitialIssueBranch } from './solve.issue-branch.lib.mjs';
 import { isPrepareOnly } from './formal-ai.lib.mjs';
 
 export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNumber, owner, repo, defaultBranch, forkedRepo, isContinueMode, prNumber, log, formatAligned, $, reportError, path, fs }) {
@@ -45,9 +47,14 @@ export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNum
   // Use argv['issue-url'] (named positional) with fallback to argv._[0] (raw positional)
   // This handles both yargs command mode (argv['issue-url']) and direct positional mode (argv._[0])
   const issueUrl = argv['issue-url'] || argv._[0];
+  const repository = `${owner}/${repo}`;
+  const headRepository = forkedRepo || repository;
+  const checkBranch = () => checkIssueBranchBeforeOpeningPullRequest({ $, repository, headRepository, branch: branchName });
 
   try {
-    await synchronizeExistingIssueBranchBeforeAutoPrCreation({
+    const conflict = await checkBranch();
+    if (conflict) return conflict;
+    const branchState = await synchronizeExistingIssueBranchBeforeAutoPrCreation({
       tempDir,
       branchName,
       isContinueMode,
@@ -56,6 +63,7 @@ export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNum
       formatAligned,
       $,
     });
+    if (isContinueMode && !branchState?.remoteSha) throw new Error(`Could not confirm the current remote tip of ${branchName}`);
 
     // Determine which file to create based on CLI flags
     let useClaudeFile = argv.claudeFile !== false;
@@ -366,13 +374,13 @@ Proceed.
       // Push the branch
       await log(formatAligned('📤', 'Pushing branch:', 'To remote repository...'));
 
-      // Always use regular push - never force push, rebase, or reset
-      // History must be preserved at all times
+      // Publish against the exact remote state seen before preparing the commit.
       if (argv.verbose) {
-        await log(`   Push command: git push -u origin ${branchName}`);
+        await log(`   Publishing ${branchName} with ${branchState ? `expected remote tip ${branchState.remoteSha}` : 'an empty lease'}`);
       }
 
-      const pushResult = await $({ cwd: tempDir })`git push -u origin ${branchName} 2>&1`;
+      const { pushResult, branchClaimed } = await pushInitialIssueBranch({ $, tempDir, branchName, expectedHead: branchState?.remoteSha });
+      if (branchClaimed) return { branchClaimed };
 
       if (argv.verbose) {
         await log(`   Push exit code: ${pushResult.code}`);
@@ -782,14 +790,15 @@ ${prBody}`,
         let prTitleFile = null;
         try {
           // Write PR body to temp file to avoid shell escaping issues
-          prBodyFile = `/tmp/pr-body-${Date.now()}.md`;
-          await writeSanitizedPublicationFile(prBodyFile, prBody);
+          const attemptMarker = `<!-- hive-mind-pr-attempt: ${randomUUID()} -->`;
+          prBodyFile = `/tmp/pr-body-${randomUUID()}.md`;
+          await writeSanitizedPublicationFile(prBodyFile, `${prBody}\n\n${attemptMarker}\n`);
 
           // Write PR title to temp file to avoid shell escaping issues with quotes/apostrophes
           // This solves the issue where titles containing apostrophes (e.g., "don't") would cause
           // "Unterminated quoted string" errors
           const prTitle = await sanitizeForPublication(`[WIP] ${issueTitle}`);
-          prTitleFile = `/tmp/pr-title-${Date.now()}.txt`;
+          prTitleFile = `/tmp/pr-title-${randomUUID()}.txt`;
           await writeSanitizedPublicationFile(prTitleFile, prTitle);
 
           // Build command with optional assignee and handle forks
@@ -820,39 +829,34 @@ ${prBody}`,
 
           const prCreateExecOptions = { encoding: 'utf8', cwd: tempDir, env: process.env };
           const prCreateRetryLogger = msg => log(msg, { level: 'warn' });
-          const prHeadRef = argv.fork && forkedRepo ? `${forkedRepo.split('/')[0]}:${branchName}` : branchName;
-
-          // Issue #2168: `execGhWithRetry` now retries GitHub 5xx / GraphQL
-          // internal errors. A mutation that GitHub committed but failed to
-          // acknowledge would make the retry report "a pull request already
-          // exists" — which is success, not failure. Resolve the existing PR
-          // instead of aborting the session.
+          const findAttemptPullRequest = async conflict => {
+            if (!conflict?.occupiedPr) return conflict;
+            const existing = conflict.occupiedPr;
+            // A 5xx may hide a successful mutation. The attempt marker proves
+            // whether this run created the PR or another writer owns it.
+            const body = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh api repos/${repository}/pulls/${existing.number} --jq .body`;
+            return body.code === 0 && body.stdout.toString().includes(attemptMarker) ? { stdout: existing.url, stderr: '' } : conflict;
+          };
           const runPrCreate = async (cmd, label) => {
+            const [occupying] = await listOpenIssuePullRequests({ $, repository, issueNumber });
+            if (occupying) return { occupiedPr: occupying };
+            const conflict = await checkBranch();
+            if (conflict) return conflict;
             try {
-              const result = await execGhWithRetry(cmd, {
-                execOptions: prCreateExecOptions,
-                label,
-                log: prCreateRetryLogger,
-              });
+              const result = await execGhWithRetry(cmd, { execOptions: prCreateExecOptions, label, log: prCreateRetryLogger });
               return { stdout: result.stdout, stderr: result.stderr?.toString() || '' };
             } catch (error) {
               if (!isPullRequestAlreadyExistsError(error)) throw error;
-              await log(`   ${label}: GitHub reports a pull request already exists for ${prHeadRef} — treating the retried creation as already applied.`, { level: 'warn' });
-              const existingUrl = await findExistingPullRequestUrl({
-                owner,
-                repo,
-                headRef: prHeadRef,
-                execGh: (lookupCommand, lookupOptions) => execGhWithRetry(lookupCommand, { execOptions: prCreateExecOptions, log: prCreateRetryLogger, ...lookupOptions }),
-                log: msg => log(msg),
-              });
-              if (!existingUrl) throw error;
-              return { stdout: existingUrl, stderr: '' };
+              const recovered = await findAttemptPullRequest(await checkBranch());
+              if (!recovered) throw error;
+              return recovered;
             }
           };
 
           // Try to create PR with assignee first (if specified)
           try {
             const result = await runPrCreate(command, 'gh pr create');
+            if (result.occupiedPr || result.retiredPr) return result;
             output = result.stdout;
             prCreateStderr = result.stderr;
           } catch (firstError) {
@@ -881,6 +885,7 @@ ${prBody}`,
 
               // Retry without assignee - if this fails, let the error propagate to outer catch
               const retryResult = await runPrCreate(command, 'gh pr create (no assignee)');
+              if (retryResult.occupiedPr || retryResult.retiredPr) return retryResult;
               output = retryResult.stdout;
               prCreateStderr = retryResult.stderr;
             } else {
@@ -904,13 +909,9 @@ ${prBody}`,
             await log('⚠️ Warning: PR created but no URL returned', { level: 'warning' });
             await log(`   Output: ${output}`, { verbose: true });
 
-            // Try to get the PR URL using gh pr list
-            await log('   Attempting to find PR using gh pr list...', { verbose: true });
-            const prListResult = await $`cd ${tempDir} && gh pr list --head ${branchName} --json url --jq '.[0].url'`;
-            if (prListResult.code === 0 && prListResult.stdout.toString().trim()) {
-              prUrl = prListResult.stdout.toString().trim();
-              await log(`   Found PR URL: ${prUrl}`, { verbose: true });
-            }
+            const recovered = await findAttemptPullRequest(await checkBranch());
+            if (recovered?.occupiedPr || recovered?.retiredPr) return recovered;
+            if (recovered) prUrl = recovered.stdout;
           }
 
           // Extract PR number from URL

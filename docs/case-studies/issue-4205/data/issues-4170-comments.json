@@ -1,0 +1,32 @@
+[
+  {
+    "id": 7204562548,
+    "created_at": "2026-11-26T22:18:49Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4170#issuecomment-7204562548",
+    "body": "<!-- hive-mind:working-session-summary -->\n## Working session summary\n\nNot completed: https://github.com/link-assistant/hive-mind/issues/4169. The session stopped at `EvidenceCollected` and changed no repository file.\n\nFiles read: `src/verify-agent-runtime.mjs`, `src/codex-stock-skills-0.164.0.json`.\n\nNarrowest open gap: `NoChangeRecipe`.\n\nWork still open (4):\n- `bind-requirements-to-source`\n- `change-recipe-unavailable:src/verify-agent-runtime.mjs`\n- `change-recipe-unavailable:src/codex-stock-skills-0.164.0.json`\n- `verify-artifact-and-requirements`\n\nRequirements not yet verified (15):\n1. verify-agent-runtime hard-pins Claude 2.1.319 and Codex 0.164.0, so installing latest tools fails\n2. Hive Mind 2.50.0 runtime verification hard-codes exact CLI versions. Installing the latest tools makes `node src/verify-agent-runtime.mjs` fail before any task …\n3. On the live DooD bot after installing latest:\n5. Calling `verifyAgentRuntime()` directly shows the exact assertion:\n7. Source:\n8. `src/verify-agent-runtime.mjs:228` hard-codes `[claudeCommand, '2.1.319 (Claude Code)']`.\n9. `src/verify-agent-runtime.mjs:229` compares Codex against `CODEX_STOCK_SKILLS.cliVersion`.\n10. `src/codex-stock-skills-0.164.0.json` sets `\"cliVersion\": \"codex-cli 0.164.0\"`.\nand 7 more.\n\nThe machine record of this session (`repository-work-item-evidence/v1`) is kept in the trace, not in this answer.\n\n> ⚠️ This pull request still contains no changes - nothing was implemented yet.\n\n---\n*This summary was automatically extracted from the AI working session output.*",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "id": 7204565247,
+    "created_at": "2026-11-26T22:19:00Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4170#issuecomment-7204565247",
+    "body": "⚠️ **Finished without changes**\n\nThis run made no commit, changed no file and posted no comment. Reason: the session produced no change: no new commit, no file change and no comment.\n\nNothing new is here to review, so it was not marked ready for review.\nCheck the session log for what the session did, then rerun the solver or continue manually.",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "id": 7204568359,
+    "created_at": "2026-11-26T22:19:13Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4170#issuecomment-7204568359",
+    "body": "## 🤖 Solution Draft Log\nThis log file contains the complete execution trace of the AI solution draft process.\n\n### 💰 **Cost estimation:**\n- Model: formal-ai\n- Provider: Link.Assistant\n- Public pricing estimate: $0.00 (Free model)\n\n### 📊 **Context and tokens usage:**\n- 49.9K / 42016.8M (0%) input tokens, 2.0K / 8.2K (24%) output tokens\n\nTotal: 151.3K input tokens, 2.0K output tokens\n\n### 🤖 **Models used:**\n- Tool: Agent CLI\n- Requested: `formal-ai` (`formalai/formal-ai`)\n- Thinking level: off (disabled)\n- **Model: formalai/formal-ai** (`formalai/formal-ai`)\n\n### 📎 **Log file uploaded as Repository** (801KB)\n- [View complete solution draft log](https://github.com/link-assistant/hive-mind/blob/fceb417153c3f6f27efee3916e6d9986947658bc/dev/log/issues/4169/pulls/4170/sessions/ses_de6115f1dffeuq5WmDaBXU5xo7/solve.log)\n\n---\n*Now working session is ended, feel free to review and add any feedback on the solution draft.*",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  }
+]

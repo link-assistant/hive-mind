@@ -22,7 +22,7 @@ solve <issue-url> \
   --log-dir /home/box/logs
 ```
 
-拉取镜像后，如果已有开放的 PR 使用 `issue-<number>-*` 分支，工作流会以 `issue-has-open-pull-request` 跳过尝试。如果在检查后才出现 PR，`--no-auto-continue` 会让草稿会话使用自己的分支。工作流会先验证 `solve` 报告创建的 PR，再添加 `formal-ai-draft` 标签、恢复草稿状态或触发检查。
+拉取镜像后，如果已有开放 PR 使用 `issue-N` 或带后缀的议题分支，工作流会跳过该议题。求解器会复用没有 PR 的分支，新工作从 `issue-N` 开始。如果该分支的 PR 已关闭或合并，求解器会使用 12 位十六进制后缀。使用 `--no-auto-continue` 时，如果其他会话在准备期间创建了 PR 或占用了分支，工作流也会给出 `issue-has-open-pull-request` 决定。工作流会先验证 `solve` 报告创建的 PR，再添加标签、恢复草稿状态或触发检查。
 
 这正是 Hive Mind 自己的路径，因此这些草稿是一项持续且无法伪造的测量：`solve --model formal-ai` 在拥有 `solve` 的这个仓库的真实任务上，是否正在变好。
 
@@ -66,9 +66,9 @@ Formal-AI-Pull-Request: https://github.com/link-assistant/hive-mind/pull/<n>
 1. **失败的草稿保持开启且保持红色。** 不去修它，也不去回滚它。它等待后来的某次运行成功。红色本身就是测量结果；用手把它变绿就毁掉了这次测量。
 2. **草稿绝不被人工修正后合并。** 会话结束后工作流会把 pull request 重新置为草稿（solve 在会话末尾会把它标记为 ready-for-review，见 [#2123](https://github.com/link-assistant/hive-mind/issues/2123)/[#2182](https://github.com/link-assistant/hive-mind/issues/2182)），而 GitHub 拒绝合并草稿。如果某个草稿恰好包含正确的改动，正确的做法是在 issue 中记下这一点，并让一次正常的运行产出一个正常的 pull request——而不是采纳这条草稿分支。
 3. **糟糕的草稿被关闭，缺陷记在元算法头上。** 不在分支上打补丁。新 issue 里要回答的问题是"算法为什么会产出这个"，而不是"我怎么把这个 diff 改对"。在新 issue 中链接已关闭的草稿及其会话日志。
-4. **草稿分支上永远不会落下人类提交。** 人类提交会让这条分支不再能作为证据：再也说不清模型究竟产出了什么。如果一条分支需要人类提交，那它就该是另一条分支。
+4. 如果草稿需要人工修改，请先关闭它，后续运行即可选择新分支。
 
-草稿可通过 `formal-ai-draft` 标签（若该标签不存在，工作流会在首次使用时创建）以及分支名 `issue-<number>-<suffix>` 识别。
+`formal-ai-draft` 标签标识工作流草稿。工作流会在首次使用时创建这个标签。
 
 ## 设置
 

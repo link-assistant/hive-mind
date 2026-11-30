@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { DRAFT_STEP, evaluateDraftHealth, findRepeatedFailure, isExecutedAttempt } from '../scripts/formal-ai-draft-health.lib.mjs';
 import { DRAFT_DECISION_CODES, createdDraftPullRequestNumber, isAttemptPullRequest } from '../scripts/formal-ai-draft.lib.mjs';
 import { parseDraftOutcome } from '../scripts/formal-ai-draft-outcome.lib.mjs';
+import { EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED } from '../src/solve.exit-codes.lib.mjs';
 
 const script = fileURLToPath(new URL('../scripts/formal-ai-draft.mjs', import.meta.url));
 const repository = 'link-assistant/hive-mind';
@@ -74,7 +75,7 @@ if (tool === 'docker' && args[0] === 'run') {
 }
 
 test('an issue with an open PR at the end of the image pull skips Docker and GitHub mutations', { timeout: 30_000 }, () => {
-  const result = runDraft({ before: [pullRequest(80)] });
+  const result = runDraft({ before: [pullRequest(79, 'issue-40720-other'), pullRequest(80, 'issue-4072')] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.deepEqual(
     result.calls.map(call => call.slice(0, 2)),
@@ -87,6 +88,21 @@ test('an issue with an open PR at the end of the image pull skips Docker and Git
   assert.match(result.output, /^should_run=false$/m);
   assert.match(result.output, /^decision_code=issue-has-open-pull-request$/m);
   assert.match(result.stdout, /::notice title=Formal AI draft decision::issue-has-open-pull-request/u);
+  assert.doesNotMatch(result.output, /head_branch|pull_request_number/);
+});
+
+test('an issue claimed after the CI census is skipped without finalizing the other session’s PR', { timeout: 30_000 }, () => {
+  const result = runDraft({ after: [pullRequest(81, 'issue-4072')], status: EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(
+    result.calls.map(call => call.slice(0, 2)),
+    [
+      ['docker', 'pull'],
+      ['gh', 'api'],
+      ['docker', 'run'],
+    ]
+  );
+  assert.match(result.output, /^decision_code=issue-has-open-pull-request$/m);
   assert.doesNotMatch(result.output, /head_branch|pull_request_number/);
 });
 
@@ -107,7 +123,7 @@ test('a concurrent PR that the failed attempt did not create gets no finalizatio
 test('only the PR created by solve is drafted and labelled, even on failure with another new PR', { timeout: 30_000 }, () => {
   const result = runDraft({
     before: [pullRequest(80, 'issue-40720-other')],
-    after: [pullRequest(81, 'issue-4072-draft'), pullRequest(82)],
+    after: [pullRequest(81, 'issue-4072'), pullRequest(82)],
     created: 81,
     status: 5,
   });
@@ -131,7 +147,7 @@ test('only the PR created by solve is drafted and labelled, even on failure with
   );
   assert.ok(result.calls[4].includes('--undo'));
   assert.ok(result.calls[5].includes('formal-ai-draft'));
-  assert.match(result.output, /^head_branch=issue-4072-draft\npull_request_number=81$/m);
+  assert.match(result.output, /^head_branch=issue-4072\npull_request_number=81$/m);
 });
 
 test('a successful process with a diagnostics-only PR receives no implementation credit', { timeout: 30_000 }, () => {

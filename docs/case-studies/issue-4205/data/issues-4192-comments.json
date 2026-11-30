@@ -1,0 +1,82 @@
+[
+  {
+    "id": 7243803759,
+    "created_at": "2026-11-28T18:27:25Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7243803759",
+    "body": "<!-- hive-mind:working-session-summary -->\n## Working session summary\n\nAll eight solve queue admission thresholds now default to **61.8%**. Queue decisions, waiting messages, and `/limits` agree at the threshold. The PR is ready for review, and the case study documents the trade-offs and nearby settings. [PR #4192](https://github.com/link-assistant/hive-mind/pull/4192) · [Case study](https://github.com/link-assistant/hive-mind/blob/issue-4190-00cc13cbf87e/docs/case-studies/issue-4190/README.md)\n\nAll 25 applicable CI checks passed, including 862 test files, eight new regression cases, and both native builds. CI skipped the opt-in PR Docker build. A separate commit updated Formal AI to `0.357.5` to clear the inherited dependency freshness failure. No automated review findings appeared. [CI run](https://github.com/link-assistant/hive-mind/actions/runs/46163838722)\n\n---\n*This summary was automatically extracted from the AI working session output.*",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7243811440,
+    "created_at": "2026-11-28T18:28:02Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7243811440",
+    "body": "## 🤖 Solution Draft Log\nThis log file contains the complete execution trace of the AI solution draft process.\n\n### 💰 **Cost estimation:**\n- Model: GPT-6.2 Sol\n- Provider: OpenAI\n- Public pricing estimate: $6.273289\n\n### 📊 **Context and tokens usage:**\n- 291.9K input tokens across requests (cumulative, larger than the 272K context window, so not one request's context), 47.2K / 128K (37%) output tokens\n\nTotal: (291.9K + 22.0M cached) input tokens, 47.2K output tokens, $6.273289 cost\n\n### 🤖 **Models used:**\n- Tool: OpenAI Codex\n- Requested: `gpt-6.2-sol`\n- Thinking level: xhigh (~31999 tokens)\n- **Model: GPT-6.2 Sol** (`gpt-6.2-sol`)\n\n### 📎 **Log file uploaded as Gist** (1654KB)\n- [View complete solution draft log](https://gist.githubusercontent.com/konard/3aa4ec3eed033af76a0556279cb05536/raw/4b52136773624ecdde3529bf0a8f50dcb4a6b15c/tmp-hive-mind-log-upload-eRFaqX-sanitized.log.txt)\n\n---\n*This AI session has ended. Monitoring of this pull request continues. Feel free to review and add feedback while checks are running.*",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7243843259,
+    "created_at": "2026-11-28T18:30:34Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7243843259",
+    "body": "## ✅ Ready to merge\n\nThis pull request is now ready to be merged:\n- All CI checks have passed\n- No merge conflicts\n- No uncommitted changes",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7247903343,
+    "created_at": "2026-11-29T00:08:27Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7247903343",
+    "body": "We have made a mistake.\r\n\r\n```\r\n(claude-weekly (97% dequeue-one-at-a-time))\r\n```\r\n\r\nThat should not be set by default to golden ratio, as weekly limit is hard to spend.\r\n\r\n97% should be for all $200 subscription.\r\n93% should be for all $100 subscriptions, and 99% should be for all $500 subscriptions. For claude and codex tools, double check to detect subscription sizes directly and indirectly, for example at the moment only Claude Ultra plan can have missing 5 hours limits.\r\n\r\nWe also should calculate in similar manner for other sizes of weekly limits.\r\n\r\n```\r\n5 hour session\r\nN/A\r\n```\r\n\r\nAlso no need to show it like this, it takes space, we can just hide it, if not present.\r\n\r\n\r\nGolden ratio does not effect weekly limit, as it is planned to use 100% of them usually.\r\n",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7248754748,
+    "created_at": "2026-11-29T01:23:48Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7248754748",
+    "body": "🤖 **AI Work Session Started**\n\nStarted at 2026-11-29T01:23:45.569Z. Please wait for it to finish before giving feedback.\n\n_Runtime: solve `v2.50.0` · tool `codex` · model `gpt-6.2-sol` · task image `konard/hive-mind-dind:2.50.0@sha256:39bda1084d8f7e24e6f1f758c32f40113f68d385759aa862c36b72e9b7570bb6`_",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7250308398,
+    "created_at": "2026-11-29T03:52:10Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7250308398",
+    "body": "<!-- hive-mind:working-session-summary -->\n## Working session summary\n\n[PR #4192](https://github.com/link-assistant/hive-mind/pull/4192) is ready for review and linked to close #4190.\n\nQueue defaults are now **61.8%** for RAM, CPU, disk, GitHub API usage, and Claude and Codex five-hour windows. Weekly thresholds are **93% at $100/month**, **97% at $200/month**, and **99% at $500/month**. Other plan sizes scale by price, with a 97% fallback when the tier is unknown. Telegram hides unavailable five-hour rows and still shows real 0% readings. [Case study](https://github.com/link-assistant/hive-mind/blob/issue-4190-00cc13cbf87e/docs/case-studies/issue-4190/README.md)\n\nAll **26 applicable CI checks passed** on `84f5ce44a`, including 862 source test files and installed npm runtime checks on x64 and ARM64. CI skipped the opt-in Docker image build. No automated review findings appeared. Verification took about 2 hours 27 minutes. [CI results](https://github.com/link-assistant/hive-mind/actions/runs/46213464249)\n\n---\n*This summary was automatically extracted from the AI working session output.*",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7250313777,
+    "created_at": "2026-11-29T03:52:40Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7250313777",
+    "body": "## 🤖 Solution Draft Log\nThis log file contains the complete execution trace of the AI solution draft process.\n\n### 💰 **Cost estimation:**\n- Model: GPT-6.2 Sol\n- Provider: OpenAI\n- Public pricing estimate: $8.002193\n\n### 📊 **Context and tokens usage:**\n- 293.9K input tokens across requests (cumulative, larger than the 272K context window, so not one request's context), 64.0K / 128K (50%) output tokens\n\nTotal: (293.9K + 29.3M cached) input tokens, 64.0K output tokens, $8.002193 cost\n\n### 🤖 **Models used:**\n- Tool: OpenAI Codex\n- Requested: `gpt-6.2-sol`\n- Thinking level: xhigh (~31999 tokens)\n- **Model: GPT-6.2 Sol** (`gpt-6.2-sol`)\n\n### 📎 **Log file uploaded as Gist** (1304KB)\n- [View complete solution draft log](https://gist.githubusercontent.com/konard/826c063fbbf8e4e70d4bba402e630663/raw/5f83a42ab355db8d1e7f8ae1ce07087738674c9b/tmp-hive-mind-log-upload-Ojbt8l-sanitized.log.txt)\n\n---\n*This AI session has ended. Monitoring of this pull request continues. Feel free to review and add feedback while checks are running.*",
+    "user": {
+      "login": "konard"
+    }
+  },
+  {
+    "id": 7250338496,
+    "created_at": "2026-11-29T03:55:08Z",
+    "submitted_at": null,
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4192#issuecomment-7250338496",
+    "body": "## ✅ Ready to merge\n\nThis pull request is now ready to be merged:\n- All CI checks have passed\n- No merge conflicts\n- No uncommitted changes",
+    "user": {
+      "login": "konard"
+    }
+  }
+]

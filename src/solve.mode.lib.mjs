@@ -1,11 +1,14 @@
 import { isPrepareOnly } from './formal-ai.lib.mjs';
+import { exitForOccupiedIssueBranch } from './solve.issue-branch.lib.mjs';
+
+export { exitForOccupiedIssueBranch };
 
 /**
  * Resolve which mode solve.mjs is running in and collect the pull request /
  * issue facts that mode implies.
  *
  * Three entry shapes converge here:
- *   - `--auto-continue` on an issue URL, which may find an existing pull
+ *   - an issue URL, which may find an existing pull
  *     request (or just a branch left behind by an earlier run);
  *   - a pull request URL, whose head branch and linked issue are read from the
  *     API;
@@ -38,8 +41,8 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
   let forkOwner = null;
   let forkRepoName = null;
   let isContinueMode = false;
-  // Auto-continue logic: check for existing PRs if --auto-continue is enabled
-  const autoContinueResult = await processAutoContinueForIssue(argv, isIssueUrl, urlNumber, owner, repo);
+  const autoContinueResult = await processAutoContinueForIssue(argv, isIssueUrl, urlNumber, owner, repo, { upstreamOnly: skipForkForPrivateUpstream });
+  if (autoContinueResult.occupiedPr) await exitForOccupiedIssueBranch({ safeExit, pullRequest: autoContinueResult.occupiedPr });
   if (autoContinueResult.isContinueMode) {
     isContinueMode = true;
     prNumber = autoContinueResult.prNumber;
@@ -47,8 +50,6 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
     issueNumber = autoContinueResult.issueNumber;
     // Only check PR details if we have a PR number
     if (prNumber) {
-      // Store PR info globally for error handlers
-      global.createdPR = { number: prNumber };
       // Check if PR is from a fork and get fork owner, merge status, and PR state
       if (argv.verbose) {
         await log('   Checking if PR is from a fork...', { verbose: true });
@@ -95,6 +96,8 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
           await log(`   Warning: Could not check fork status: ${forkCheckError.message}`, { verbose: true });
         }
       }
+      await ensureSelectedPullRequestOpen({ prState, prNumber, prBranch, safeExit });
+      global.createdPR = { number: prNumber };
     } else {
       // We have a branch but no PR - we'll use the existing branch and create a PR later
       await log(`🔄 Using existing branch: ${prBranch} (no pull request yet)`);
@@ -192,5 +195,22 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
     issueNumber = urlNumber;
     await log(`📝 Issue mode: Working with issue #${issueNumber}`);
   }
-  return { issueNumber, prNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode };
+  return { issueNumber, prNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode, newBranch: autoContinueResult.newBranch };
+}
+
+async function ensureSelectedPullRequestOpen({ prState, prNumber, prBranch, safeExit }) {
+  if (prState === 'CLOSED' || prState === 'MERGED') await exitForOccupiedIssueBranch({ safeExit, retired: { number: prNumber }, branch: prBranch });
+}
+
+export async function resolveDeferredIssueBranch({ argv, issueNumber, owner, repo, headRepository, processAutoContinueForIssue, safeExit, githubLib, cleanupContext }) {
+  const selected = await processAutoContinueForIssue(argv, true, issueNumber, owner, repo, { headRepository });
+  if (selected.occupiedPr) await exitForOccupiedIssueBranch({ safeExit, pullRequest: selected.occupiedPr });
+  const { prNumber, prBranch } = selected;
+  if (!prNumber) return selected;
+  const details = await githubLib.ghPrView({ prNumber, owner, repo, jsonFields: 'mergeStateStatus,state' });
+  const { mergeStateStatus, state: prState } = details.data || {};
+  await ensureSelectedPullRequestOpen({ prState, prNumber, prBranch, safeExit });
+  cleanupContext.prNumber = prNumber;
+  global.createdPR = { number: prNumber };
+  return { ...selected, mergeStateStatus, prState };
 }

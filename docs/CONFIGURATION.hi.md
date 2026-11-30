@@ -59,9 +59,9 @@ Hive Mind एप्लिकेशन environment variables और command-line 
 
 ### 2. Auto-Continue सेटिंग्स
 
-| Environment Variable                | डिफ़ॉल्ट | विवरण                                       |
-| ----------------------------------- | ------ | ------------------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24     | auto-continue से पहले PRs की न्यूनतम आयु (घंटों में) |
+सॉल्वर समस्या के खुले पुल अनुरोध को जारी रखता है या बिना पुल अनुरोध वाली शाखा का पुनः उपयोग करता है। नया कार्य `issue-N` पर शुरू होता है। यदि उस शाखा का पुल अनुरोध बंद या मर्ज हो चुका है, तो नया कार्य `issue-N-<12 हेक्स अंक>` पर शुरू होता है। `--no-auto-continue` खुले पुल अनुरोध वाली समस्या को छोड़ता है और बिना पुल अनुरोध वाली शाखा को फिर भी उपयोग करता है।
+
+शाखा संदर्भ कैश डिफ़ॉल्ट रूप से `~/.hive-mind/issue-refs` में रहता है। कॉन्फ़िगर करने पर यह `$HIVE_MIND_STATE_DIR/issue-refs` में रहता है। हर खोज GitHub पर कैश की फिर से पुष्टि करती है।
 
 ### 2.2. Limit Reset सेटिंग्स
 
@@ -792,9 +792,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # तेज़ operations के लिए GitHub API delay कम करें
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# auto-continue threshold 48 घंटे तक बढ़ाएं
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # custom temporary directory उपयोग करें
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -813,9 +810,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # बढ़ी हुई सीमाओं के साथ चलाएं
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# custom auto-continue सेटिंग्स के साथ चलाएं (--auto-continue डिफ़ॉल्ट रूप से सक्षम है)
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### कॉन्फ़िगरेशन फ़ाइल (वैकल्पिक)
@@ -826,7 +820,6 @@ HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/
 # .env file
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

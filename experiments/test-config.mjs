@@ -2,7 +2,7 @@
 
 // Test script to validate the updated configuration module works correctly
 
-import { timeouts, autoContinue, githubLimits, systemLimits, retryLimits, filePaths, textProcessing, display, sentry, externalUrls, modelConfig, version, validateConfig, getAllConfigurations } from '../src/config.lib.mjs';
+import { timeouts, githubLimits, systemLimits, retryLimits, filePaths, textProcessing, display, sentry, externalUrls, modelConfig, version, validateConfig, getAllConfigurations } from '../src/config.lib.mjs';
 
 console.log('Testing updated configuration module with getenv and camelCase...\n');
 
@@ -10,7 +10,6 @@ console.log('Testing updated configuration module with getenv and camelCase...\n
 console.log('1. Testing camelCase property access:');
 console.log(`   timeouts.claudeCli: ${timeouts.claudeCli}ms (${timeouts.claudeCli / 1000}s)`);
 console.log(`   timeouts.githubApiDelay: ${timeouts.githubApiDelay}ms`);
-console.log(`   autoContinue.ageThresholdHours: ${autoContinue.ageThresholdHours} hours`);
 console.log(`   githubLimits.commentMaxSize: ${githubLimits.commentMaxSize} bytes`);
 console.log(`   filePaths.tempDir: ${filePaths.tempDir}`);
 console.log(`   sentry.dsn: ${sentry.dsn.substring(0, 30)}...`);
@@ -56,7 +55,6 @@ console.log(
         commentMaxSize: allConfigs.githubLimits.commentMaxSize,
         fileMaxSize: allConfigs.githubLimits.fileMaxSize,
       },
-      autoContinue: allConfigs.autoContinue,
       sentry: {
         tracesSampleRateDev: allConfigs.sentry.tracesSampleRateDev,
         tracesSampleRateProd: allConfigs.sentry.tracesSampleRateProd,

@@ -1,10 +1,12 @@
 /** With Docker and start-command on PATH: node experiments/issue-4200-docker-git-config.mjs */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { log } from 'node:console';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { promisify } from 'node:util';
 import { executeWithIsolation } from '../src/isolation-runner.lib.mjs';
 
@@ -105,7 +107,7 @@ RUN git config --global user.name stale-image-account`
   const persisted = await fs.readFile(managedGit, 'utf8');
   assert.doesNotMatch(persisted, /name\s*=/u);
   assert.match(persisted, /gh auth git-credential/u);
-  console.log('Docker Git config smoke passed for a legacy file, a custom override, and a managed directory.');
+  log('Docker Git config smoke passed for a legacy file, a custom override, and a managed directory.');
 } finally {
   for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});
   await docker(['image', 'rm', image]).catch(() => {});

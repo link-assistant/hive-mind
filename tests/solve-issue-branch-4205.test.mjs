@@ -132,7 +132,7 @@ test('the initial push cannot overwrite or fast-forward a branch published durin
   git(work, 'config', 'user.name', 'Test');
   git(work, 'commit', '--allow-empty', '-m', 'First session');
   const first = git(work, 'rev-parse', 'HEAD');
-  const push = () => pushInitialIssueBranch({ $, tempDir: work, branchName: canonical, existingBranch: false });
+  const push = expectedHead => pushInitialIssueBranch({ $, tempDir: work, branchName: canonical, expectedHead });
   assert.equal((await push()).pushResult.code, 0);
   assert.equal(git(work, 'rev-parse', '--abbrev-ref', '@{upstream}'), `origin/${canonical}`);
   assert.equal((await push()).branchClaimed, true, 'Git can report an up-to-date push when the other writer published the same commit');
@@ -141,4 +141,20 @@ test('the initial push cannot overwrite or fast-forward a branch published durin
   assert.equal(conflict.branchClaimed, true);
   assert.notEqual(conflict.pushResult.code, 0);
   assert.equal(git(remote, 'rev-parse', canonical), first);
+
+  const orphanUpdate = await push(first);
+  const second = git(work, 'rev-parse', 'HEAD');
+  assert.equal(orphanUpdate.pushResult.code, 0, 'a known orphan can be fast-forwarded');
+  assert.equal(git(remote, 'rev-parse', canonical), second);
+  git(work, 'commit', '--allow-empty', '-m', 'Another concurrent session');
+  const third = git(work, 'rev-parse', 'HEAD');
+  assert.equal((await push(first)).branchClaimed, true, 'a stale lease on an orphan cannot advance it');
+  assert.equal(git(remote, 'rev-parse', canonical), second);
+
+  git(work, 'checkout', '--detach', first);
+  await assert.rejects(push(second), /would not fast-forward/);
+  assert.equal(git(remote, 'rev-parse', canonical), second);
+  git(work, 'checkout', '--detach', third);
+  git(work, 'push', 'origin', '--delete', canonical);
+  assert.equal((await push(second)).branchClaimed, true, 'a removed orphan must be rediscovered before publication');
 });

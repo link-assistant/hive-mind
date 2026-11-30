@@ -9,7 +9,7 @@ import { QUIET_PROBE } from './quiet-probe.lib.mjs';
 import { EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED } from './solve.exit-codes.lib.mjs';
 
 export async function exitForOccupiedIssueBranch({ safeExit, pullRequest, branch, retired }) {
-  const reason = retired ? `Pull request #${retired.number} for ${branch} closed during setup. Retry to select a branch.` : pullRequest ? `Issue branch is occupied by open pull request #${pullRequest.number} (${pullRequest.url})` : `Another session published ${branch}. Retry to reuse the branch or its pull request.`;
+  const reason = retired ? `Pull request #${retired.number} for ${branch} closed during setup. Retry to select a branch.` : pullRequest ? `Issue branch is occupied by open pull request #${pullRequest.number} (${pullRequest.url})` : `The remote state of ${branch} changed during setup. Retry to select its branch or pull request.`;
   // The exit hook can publish logs even before a tool session has started.
   setActiveDevelopmentLogFinalizer(null);
   await safeExit(retired ? 1 : EXIT_CODE_SOLVE_ISSUE_BRANCH_OCCUPIED, reason, { skipPreExit: true, warning: !retired });
@@ -153,15 +153,18 @@ export async function checkIssueBranchBeforeOpeningPullRequest({ $, repository, 
   return open ? { occupiedPr: open } : history.length ? { retiredPr: history[0] } : null;
 }
 
-export async function pushInitialIssueBranch({ $, tempDir, branchName, existingBranch }) {
+export async function pushInitialIssueBranch({ $, tempDir, branchName, expectedHead = '' }) {
   const git = $({ cwd: tempDir, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) });
-  if (existingBranch) return { pushResult: await git`git push -u origin ${branchName} 2>&1`, branchClaimed: false };
+  if (expectedHead) {
+    const ancestor = await git`git merge-base --is-ancestor ${expectedHead} HEAD`;
+    if (ancestor.code !== 0) throw new Error(`The bootstrap commit would not fast-forward ${branchName}`);
+  }
   const ref = `refs/heads/${branchName}`;
-  // An empty expected ref makes the push create-only, even when a competing
-  // writer's commit would permit an ordinary fast-forward.
-  const pushResult = await git`git push --porcelain -u ${`--force-with-lease=${ref}:`} origin ${`HEAD:${ref}`} 2>&1`;
+  // The lease protects a new ref or the exact orphan tip inspected before seeding it.
+  const pushResult = await git`git push --porcelain -u ${`--force-with-lease=${ref}:${expectedHead}`} origin ${`HEAD:${ref}`} 2>&1`;
   // Git can report success without checking the lease if the remote already has the same commit.
   if (pushResult.code === 0) return { pushResult, branchClaimed: /^=\t/m.test(pushResult.stdout.toString()) };
   const current = await $({ cwd: tempDir, ...QUIET_PROBE, signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) })`git ls-remote --exit-code --heads origin ${ref}`;
-  return { pushResult, branchClaimed: current.code === 0 };
+  const currentHead = current.code === 0 ? current.stdout.toString().split('\t')[0] : '';
+  return { pushResult, branchClaimed: [0, 2].includes(current.code) && currentHead !== expectedHead };
 }

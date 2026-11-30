@@ -54,7 +54,7 @@ export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNum
   try {
     const conflict = await checkBranch();
     if (conflict) return conflict;
-    await synchronizeExistingIssueBranchBeforeAutoPrCreation({
+    const branchState = await synchronizeExistingIssueBranchBeforeAutoPrCreation({
       tempDir,
       branchName,
       isContinueMode,
@@ -63,6 +63,7 @@ export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNum
       formatAligned,
       $,
     });
+    if (isContinueMode && !branchState?.remoteSha) throw new Error(`Could not confirm the current remote tip of ${branchName}`);
 
     // Determine which file to create based on CLI flags
     let useClaudeFile = argv.claudeFile !== false;
@@ -373,13 +374,12 @@ Proceed.
       // Push the branch
       await log(formatAligned('📤', 'Pushing branch:', 'To remote repository...'));
 
-      // Fresh branches use an empty lease to protect a same-name ref created during setup.
-      // History must be preserved at all times
+      // Publish against the exact remote state seen before preparing the commit.
       if (argv.verbose) {
-        await log(`   Push command: git push -u origin ${branchName}`);
+        await log(`   Publishing ${branchName} with ${branchState ? `expected remote tip ${branchState.remoteSha}` : 'an empty lease'}`);
       }
 
-      const { pushResult, branchClaimed } = await pushInitialIssueBranch({ $, tempDir, branchName, existingBranch: isContinueMode });
+      const { pushResult, branchClaimed } = await pushInitialIssueBranch({ $, tempDir, branchName, expectedHead: branchState?.remoteSha });
       if (branchClaimed) return { branchClaimed };
 
       if (argv.verbose) {

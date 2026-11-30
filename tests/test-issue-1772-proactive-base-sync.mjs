@@ -49,12 +49,6 @@ function write(path, contents) {
   writeFileSync(path, contents, 'utf8');
 }
 
-function makeIssueIdProvider(suffix) {
-  return {
-    randomBytes: () => Buffer.from(suffix, 'hex'),
-  };
-}
-
 const customBaseBranch = 'feat/custom-base';
 
 const tempRoot = mkdtempSync(join(tmpdir(), 'hive-issue-1772-proactive-'));
@@ -99,12 +93,11 @@ try {
       log: async message => logLines.push(String(message)),
       formatAligned: (icon, label, value) => `${icon} ${label} ${value}`,
       $: createDollar(),
-      crypto: makeIssueIdProvider('aaaaaaaaaaaa'),
       owner: 'owner',
       repo: 'repo',
     });
 
-    assert.strictEqual(branchName, 'issue-100-aaaaaaaaaaaa');
+    assert.strictEqual(branchName, 'issue-100');
     assert.strictEqual(run('git branch --show-current', workDir).trim(), branchName);
 
     const joinedLogs = logLines.join('\n');
@@ -149,12 +142,11 @@ try {
       log: async message => logLines.push(String(message)),
       formatAligned: (icon, label, value) => `${icon} ${label} ${value}`,
       $: createDollar(),
-      crypto: makeIssueIdProvider('bbbbbbbbbbbb'),
       owner: 'owner',
       repo: 'repo',
     });
 
-    assert.strictEqual(branchName, 'issue-200-bbbbbbbbbbbb');
+    assert.strictEqual(branchName, 'issue-200');
     const joinedLogs = logLines.join('\n');
     assert(!joinedLogs.includes('Syncing base branch:'), 'should NOT proactively sync when baseBranch equals defaultBranch');
     console.log('PASS scenario 2: baseBranch == defaultBranch is a no-op');
@@ -203,7 +195,7 @@ try {
       log: async message => logLines.push(String(message)),
       formatAligned: (icon, label, value) => `${icon} ${label} ${value}`,
       $: createDollar(),
-      crypto: makeIssueIdProvider('cccccccccccc'),
+      newBranch: 'issue-300-cccccccccccc',
       owner: 'owner',
       repo: 'repo',
     });

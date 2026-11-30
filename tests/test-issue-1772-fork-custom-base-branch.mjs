@@ -5,7 +5,7 @@
  *
  * In fork mode a custom base branch can exist in upstream but be absent from
  * the user's fork. Branch creation must copy that custom base branch to the
- * fork before creating issue-<n>-<id>, otherwise later PR creation still cannot
+ * fork before creating the issue branch, otherwise later PR creation still cannot
  * compare against origin/<baseBranch>.
  */
 
@@ -17,7 +17,6 @@ import { join } from 'path';
 import { createOrCheckoutBranch } from '../src/solve.branch.lib.mjs';
 
 const customBaseBranch = 'feat/lefine-quote-description';
-const issueBranchSuffix = 'b16c6ee6a912';
 
 function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
@@ -112,14 +111,11 @@ try {
     log: async message => logLines.push(String(message)),
     formatAligned: (icon, label, value) => `${icon} ${label} ${value}`,
     $: createDollar(),
-    crypto: {
-      randomBytes: () => Buffer.from(issueBranchSuffix, 'hex'),
-    },
     owner: 'lefinepro',
     repo: 'kefine',
   });
 
-  assert.strictEqual(branchName, `issue-56-${issueBranchSuffix}`);
+  assert.strictEqual(branchName, 'issue-56');
   assert.strictEqual(run('git branch --show-current', workDir).trim(), branchName);
   assert.strictEqual(run('git rev-parse HEAD', workDir).trim(), upstreamFeatureHead);
 

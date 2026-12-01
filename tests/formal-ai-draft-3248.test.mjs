@@ -297,7 +297,7 @@ test('the workflow is reusable and still opens a draft for every new issue here'
 
   const draft = job('draft');
   assert.match(draft, /repository: \$\{\{ inputs\.hive_mind_repository \|\| github\.repository \}\}/, "a caller runs Hive Mind's scripts, not its own checkout");
-  assert.match(draft, /if: \$\{\{ inputs\.formal_ai_binary_artifact != '' \}\}\n\s+uses: actions\/download-artifact@v\d+/, "the caller's binary artifact is downloaded");
+  assert.match(draft, /if: \$\{\{ inputs\.formal_ai_binary_artifact != '' \}\}\n\s+uses: \.\/\.github\/actions\/download-artifact/, "the caller's binary artifact is downloaded");
   assert.match(draft, /FORMAL_AI_DRAFT_IMAGE: \$\{\{ inputs\.image \|\| vars\.FORMAL_AI_DRAFT_IMAGE \}\}/);
   assert.match(draft, /FORMAL_AI_DRAFT_BINARY: /, 'the binary path reaches the script');
   assert.doesNotMatch(workflowText, /konard\/hive-mind:latest/, 'the workflow no longer pins :latest; the script picks the versioned image');

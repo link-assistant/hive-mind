@@ -688,7 +688,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-digests-*
@@ -813,7 +813,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-dind-digests-*
@@ -1053,7 +1053,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-instant-digests-*
@@ -1178,7 +1178,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-dind-instant-digests-*

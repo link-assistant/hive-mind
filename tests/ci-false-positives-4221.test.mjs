@@ -16,6 +16,10 @@
  *      `^22.22.2 || ^24.15.0 || >=26.0.0` engines range.
  * F6 - the scheduled CodeQL run saved a TRAP cache key the push run of the
  *      same commit already owned, and warned "Failed to save".
+ * F7 - actions/download-artifact@v8 extracts through unzip-stream, which
+ *      printed DEP0005 "Buffer() is deprecated" on every download. Every
+ *      download now goes through .github/actions/download-artifact, which keeps
+ *      the digest check and extracts with scripts/extract-artifacts.py.
  * F8 - one failed gh-upload-log attempt was logged with ❌ although the log
  *      was then preserved on the pull request branch.
  *
@@ -25,7 +29,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,6 +196,63 @@ test('F6: only the first push run of a commit saves the CodeQL TRAP cache', () =
   const workflow = read('.github/workflows/security.yml');
   assert.match(workflow, /schedule:/, 'the scheduled run that collided still exists');
   assert.match(workflow, /trap-caching: \$\{\{ github\.event_name == 'pull_request' \|\| \(github\.event_name == 'push' && github\.run_attempt == '1'\) \}\}/);
+});
+
+const workflowFiles = () => [...readdirSync(join(repoRoot, '.github/workflows')).map(file => `.github/workflows/${file}`), ...readdirSync(join(repoRoot, '.github/actions')).map(dir => `.github/actions/${dir}/action.yml`)].filter(file => /\.ya?ml$/.test(file) && existsSync(join(repoRoot, file)));
+
+test('F7: no workflow extracts artifacts with the deprecated v8 extractor', () => {
+  const wrapper = '.github/actions/download-artifact/action.yml';
+  const direct = workflowFiles().filter(file => file !== wrapper && /uses: actions\/download-artifact@/.test(read(file)));
+  assert.deepEqual(direct, [], 'download through ./.github/actions/download-artifact');
+  const action = read(wrapper);
+  assert.match(action, /uses: actions\/download-artifact@v8/);
+  assert.match(action, /skip-decompress: true/);
+  assert.match(action, /digest-mismatch: error/);
+  assert.match(action, /merge-multiple: false/, 'raw ZIPs keep one directory per artifact');
+  assert.match(action, /NODE_OPTIONS: --throw-deprecation/, 'a new deprecation fails instead of printing a warning');
+  assert.match(action, /scripts\/extract-artifacts\.py/);
+});
+
+/** Writes `{ 'raw/a/a.zip': { member: content } }` ZIPs with Python's zipfile. */
+const zips = (root, archives) => execFileSync('python3', ['-I', '-c', 'import json, sys, zipfile\nfor path, members in json.loads(sys.argv[2]).items():\n    with zipfile.ZipFile(sys.argv[1] + "/" + path, "w") as z:\n        [z.writestr(name, data) for name, data in members.items()]', root, JSON.stringify(archives)]);
+const extract = (raw, destination, ...args) => execFileSync('python3', ['-I', join(repoRoot, 'scripts/extract-artifacts.py'), raw, destination, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const files = dir =>
+  execFileSync('find', [dir, '-type', 'f'], { encoding: 'utf8' })
+    .trim()
+    .split('\n')
+    .map(file => file.slice(dir.length + 1))
+    .sort();
+
+test('F7: the extractor keeps the v8 layout and refuses unsafe archives', () => {
+  const root = mkdtempSync(join(tmpdir(), 'extract-artifacts-4221-'));
+  try {
+    mkdirSync(join(root, 'raw/hive-mind-digests-amd64'), { recursive: true });
+    mkdirSync(join(root, 'raw/hive-mind-digests-arm64'), { recursive: true });
+    zips(root, { 'raw/hive-mind-digests-amd64/a.zip': { abc: '' }, 'raw/hive-mind-digests-arm64/b.zip': { def: '', 'nested/x.txt': 'x' } });
+    extract(join(root, 'raw'), join(root, 'merged'), '--merge-multiple');
+    assert.deepEqual(files(join(root, 'merged')), ['abc', 'def', 'nested/x.txt'], 'merge-multiple: digests share one directory');
+    extract(join(root, 'raw'), join(root, 'split'));
+    assert.deepEqual(files(join(root, 'split')), ['hive-mind-digests-amd64/abc', 'hive-mind-digests-arm64/def', 'hive-mind-digests-arm64/nested/x.txt']);
+
+    // A single matched artifact is saved directly in the raw directory.
+    mkdirSync(join(root, 'single'));
+    zips(root, { 'single/native-codex-npm-package.zip': { 'package.tgz': 'tgz' } });
+    extract(join(root, 'single'), join(root, 'package'));
+    assert.deepEqual(files(join(root, 'package')), ['package.tgz']);
+
+    mkdirSync(join(root, 'evil'));
+    zips(root, { 'evil/evil.zip': { '../escape': 'x' } });
+    assert.throws(() => extract(join(root, 'evil'), join(root, 'evil-out')), /Unsafe artifact member/);
+    assert.equal(existsSync(join(root, 'escape')), false);
+
+    mkdirSync(join(root, 'clash/one'), { recursive: true });
+    mkdirSync(join(root, 'clash/two'), { recursive: true });
+    zips(root, { 'clash/one/1.zip': { same: '1' }, 'clash/two/2.zip': { same: '2' } });
+    assert.throws(() => extract(join(root, 'clash'), join(root, 'clash-out'), '--merge-multiple'), /Duplicate artifact destination/);
+    assert.equal(existsSync(join(root, 'clash-out/same')), false, 'nothing is written before every member is checked');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('F8: a failed gh-upload-log attempt is a warning, not an error', () => {

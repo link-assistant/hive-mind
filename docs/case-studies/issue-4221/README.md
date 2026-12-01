@@ -9,7 +9,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 
 | #   | Requirement (issue text)                                                                 | Where it is addressed                                                                           |
 | --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F11 below                                                                           |
+| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F13 below                                                                           |
 | R2  | Compare the CI/CD file tree with the js, python, rust and cpp templates; reuse what fits | [Template comparison](#template-comparison)                                                     |
 | R3  | Report the shared defects to the templates and upstream, with repro, workaround and fix  | [Template comparison](#template-comparison), [Upstream](#upstream)                              |
 | R4  | Follow `docs/CI-CD-BEST-PRACTICES.md`                                                    | A regression test for every fix; principles 1, 8, 15 and 17 extended in 4 languages             |

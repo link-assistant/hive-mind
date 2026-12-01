@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// in CI because it relies on temp git repos and assertions about commit-behind
-// counts that don't hold in the GitHub Actions sandbox. Tracked under issue
-// #1758 follow-up; opt in via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Test suite for PR creation with existing branches
  * Tests the fix for issue #683
@@ -197,6 +192,11 @@ function testPushStrategy() {
     // Simulate remote having additional commits (another contributor)
     const anotherClone = mkdtempSync(join(tmpdir(), 'another-'));
     exec(`git clone ${remoteDir} .`, { cwd: anotherClone });
+    // Issue #4221: CI runners have no global git identity, so without these the
+    // "Remote commit" below silently failed (exec() swallows errors) and the
+    // branch was never 1 commit behind.
+    exec('git config user.email "test@example.com"', { cwd: anotherClone });
+    exec('git config user.name "Test User"', { cwd: anotherClone });
     exec(`git checkout ${branchName}`, { cwd: anotherClone });
     writeFileSync(join(anotherClone, 'remote-change.txt'), 'Remote change\n');
     exec('git add .', { cwd: anotherClone });

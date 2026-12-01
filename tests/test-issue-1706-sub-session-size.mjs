@@ -185,9 +185,12 @@ console.log('\n=== getClaudeEnv integration ===\n');
 // getClaudeEnv starts from process.env, so values exported by the parent shell
 // (e.g. when this test runs inside a Claude Code session) would otherwise show
 // up in the result. Clear them so the assertions only see what getClaudeEnv sets.
+// tests/sub-session-size-diagnostics.test.mjs sets
+// HIVE_MIND_TEST_KEEP_INHERITED_CLAUDE_ENV=1 to keep them, so that it can check
+// that the resulting failures never print the inherited values (CodeQL alert 228).
 const SUB_SESSION_ENV_KEYS = ['CLAUDE_CODE_DISABLE_1M_CONTEXT', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'];
 const savedSubSessionEnv = Object.fromEntries(SUB_SESSION_ENV_KEYS.map(key => [key, process.env[key]]));
-for (const key of SUB_SESSION_ENV_KEYS) delete process.env[key];
+if (process.env.HIVE_MIND_TEST_KEEP_INHERITED_CLAUDE_ENV !== '1') for (const key of SUB_SESSION_ENV_KEYS) delete process.env[key];
 
 {
   const env = getClaudeEnv({

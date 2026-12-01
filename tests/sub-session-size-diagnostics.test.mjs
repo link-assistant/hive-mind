@@ -24,7 +24,8 @@ test('sub-session assertion failures retain test names without environment value
     const entry = new URL('./test-issue-1706-sub-session-size.mjs', import.meta.url).href;
     const child = spawnSync(process.execPath, ['--input-type=module', '--eval', String.raw`globalThis.use = name => import(name.replace(/@\d[^/]*$/, '')); await import(${JSON.stringify(entry)});`], {
       cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: { HOME: home, ...sentinels },
+      // Issue #4221: the 1706 test clears inherited values unless asked to keep them.
+      env: { HOME: home, HIVE_MIND_TEST_KEEP_INHERITED_CLAUDE_ENV: '1', ...sentinels },
       encoding: 'utf8',
       timeout: 10000,
       maxBuffer: 128 * 1024,

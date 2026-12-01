@@ -288,3 +288,59 @@ test('F8: a failed gh-upload-log attempt is a warning, not an error', () => {
   // The final outcome, after every fallback, is still reported as an error.
   assert.match(read('src/github.lib.mjs'), /❌ gh-upload-log failed'/);
 });
+
+/** Four README siblings at `initial`, then `steps` of [file, content] commits; returns every head. */
+const readmeFixture = (...steps) => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'ci-false-positives-4221-sync-'));
+  git(repoDir, ['init', '-q', '--initial-branch=main']);
+  git(repoDir, ['config', 'user.email', 'test@example.com']);
+  git(repoDir, ['config', 'user.name', 'Test User']);
+  for (const suffix of ['', '.zh', '.hi', '.ru']) writeFileSync(join(repoDir, `README${suffix}.md`), `# fixture${suffix}\n\nv1\n`);
+  git(repoDir, ['add', '.']);
+  git(repoDir, ['commit', '-q', '-m', 'initial']);
+  const heads = [git(repoDir, ['rev-parse', 'HEAD'])];
+  for (const [file, content] of steps) heads.push(commit(repoDir, file, content, `edit ${file}`));
+  return { repoDir, heads };
+};
+
+const languageSync = (repoDir, base, head) => {
+  const env = { ...process.env, GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_SHA: base, GITHUB_HEAD_SHA: head };
+  delete env.DOCS_LANGUAGE_SYNC_CHANGED_FILES;
+  try {
+    return { status: 0, stdout: execFileSync('node', [join(repoRoot, 'tests/test-docs-language-sync.mjs')], { cwd: repoDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
+  } catch (error) {
+    return { status: error.status, stdout: `${error.stdout}` };
+  }
+};
+
+test('F12: translations that catch up with an English edit already on the base pass the language-sync check', () => {
+  // main: README.md edited on the web (base); the PR then updates only the three translations.
+  const { repoDir, heads } = readmeFixture(['README.md', '# fixture\n\nv2\n'], ['README.zh.md', '# fixture.zh\n\nv2\n'], ['README.hi.md', '# fixture.hi\n\nv2\n'], ['README.ru.md', '# fixture.ru\n\nv2\n']);
+  try {
+    const result = languageSync(repoDir, heads[1], heads[4]);
+    assert.equal(result.status, 0, result.stdout);
+    assert.match(result.stdout, /README\.zh\.md, README\.hi\.md, README\.ru\.md catch up with README\.md, which changed at the base after them/);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('F12: a translation-only content change with no English edit ahead still fails the language-sync check', () => {
+  const { repoDir, heads } = readmeFixture(['README.zh.md', '# fixture.zh\n\nv2\n']);
+  try {
+    const result = languageSync(repoDir, heads[0], heads[1]);
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.match(result.stdout, /README changed only README\.zh\.md; also update README\.md, README\.hi\.md, README\.ru\.md/);
+    assert.doesNotMatch(result.stdout, /catch up with/);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('zizmor ignores self-repository only where the local download-artifact action is referenced', () => {
+  const config = read('.github/zizmor.yml');
+  const ignored = /self-repository:\n\s+ignore:\n((?:\s+- .+\n)+)/.exec(config)[1];
+  for (const entry of ['native-codex-build.yml', 'action.yml:6']) assert.ok(ignored.includes(`- ${entry}`), `${entry} must be in the self-repository ignore list`);
+  assert.match(read('.github/workflows/native-codex-build.yml'), /uses: \.\/\.github\/actions\/download-artifact/);
+  assert.match(read('.github/actions/assemble-native-codex/action.yml').split('\n')[5], /uses: \.\/\.github\/actions\/download-artifact/);
+});

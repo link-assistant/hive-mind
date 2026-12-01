@@ -85,6 +85,7 @@ jobs:
       docker-changed: ${{ steps.changes.outputs.docker }}
       any-code-changed: ${{ steps.changes.outputs.code }}
       helm-changed: ${{ steps.changes.outputs.helm }}
+      compare-base: ${{ steps.changes.outputs.compare-base }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -391,7 +392,9 @@ jobs:
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GITHUB_BEFORE_SHA: ${{ github.event.before }}
+          # Issue #4221: the range detect-changes verified, widened back to the
+          # last green head when the previous push did not pass.
+          GITHUB_BEFORE_SHA: ${{ needs.detect-changes.outputs.compare-base || github.event.before }}
           GITHUB_AFTER_SHA: ${{ github.event.after }}
         run: |
           node tests/docs-validation.mjs

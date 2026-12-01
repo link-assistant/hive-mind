@@ -35,6 +35,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | 2026-12-01 18:38 | Issue #4221 is opened; PR #4223 follows.                                                                                                                                                                               |
 | 2026-12-01 18:45 | Formal AI Draft 46717115654 for #4221 (installation token) reports `No pending invitation found` after both listings failed (F16) and echoes raw JSON probes into the log (F15).                                       |
 | 2026-12-01 18:48 | The same run's gh-upload-log fails on `Failed to fetch authenticated GitHub username` before the branch fallback publishes the log (F14).                                                                              |
+| 2026-12-01 21:32 | Checks and release 46745941209 on this pull request fails `detect-changes`: `Dependency freshness failed: 12 stale` after Sentry 11.22.0 is published (F4 recurrence).                                                 |
 
 ## Findings, root causes and fixes
 
@@ -107,6 +108,14 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
   `coolify/Dockerfile:47`.
 - **Fix** (e680c42ac). Node 26.14.0, formal-ai 0.358.1, link-cli 3.5.2 and agent
   0.27.4 in every Dockerfile, in the runtime version sources and in their tests.
+- **Recurrence on this pull request.** `ci-logs/run-46745941209-failed.log.gz`
+  line 38: `Dependency freshness failed: 12 stale, 0 unresolved`, caused by
+  Sentry 11.22.0 being published while CI was running. On a pull request the
+  gate blocks instead of warning; this is by design (#2264, and the Dependabot
+  cooldown is turned off in `.github/zizmor.yml`). The fix bumps
+  `@sentry/node` and `@sentry/profiling-node` to `^11.22.0` in `package.json`,
+  `package-lock.json` (with their `@sentry/*` dependencies) and
+  `tests/test-issue-2187-current-dependency-pins.mjs`.
 
 ### F5. False positive: the freshness gate rejected a valid engines range
 

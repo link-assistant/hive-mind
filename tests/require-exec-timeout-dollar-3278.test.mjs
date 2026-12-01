@@ -25,6 +25,8 @@ ruleTester.run('require-exec-timeout ($)', requireExecTimeout, {
   valid: [
     { code: 'await $({ signal: AbortSignal.timeout(30_000) })`gh api user`;', filename },
     { code: 'await $({ mirror: false, signal: controller.signal })`git -C ${dir} fetch origin`;', filename },
+    // Issue #4221: the quiet options plus a signal are bounded.
+    { code: 'await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh pr view ${n}`;', filename },
     // Other commands are not checked.
     { code: 'await $`ls -la ${dir}`;', filename },
     { code: 'await $({ cwd })`npm test`;', filename },
@@ -69,6 +71,9 @@ ruleTester.run('require-exec-timeout ($)', requireExecTimeout, {
     // A `$` under another name is followed: quietProbe($) binds no signal.
     { code: 'const probe = quietProbe($);\nawait probe`gh api user`;', filename, errors: [violation] },
     { code: 'await quietProbe($)`gh api user`;', filename, errors: [violation] },
+    // Issue #4221: QUIET_PROBE holds no signal, although it is passed as a variable.
+    { code: "import { QUIET_PROBE } from './quiet-probe.lib.mjs';\nawait $(QUIET_PROBE)`gh api repos/${owner}/${repo}`;", filename, errors: [violation] },
+    { code: "const { $: rawDollar$ } = await use('command-stream');\nawait rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`;", filename, errors: [violation] },
     { code: 'const git = $({ cwd: tempDir });\nawait git`git status`;', filename, errors: [violation] },
     // Issue #3552: command-stream's `$` imported under another name, e.g. the unwrapped executor beside a retrying `$`.
     { code: "const { $: rawDollar$ } = await use('command-stream');\nawait rawDollar$`gh api repos/${owner}/${repo}`;", filename, errors: [violation] },

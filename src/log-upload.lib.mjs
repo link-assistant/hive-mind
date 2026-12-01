@@ -482,9 +482,12 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
     if (uploadResult.code === 0) {
       const parsed = parseGhUploadLogOutput(output);
       if (parsed.url) return { ok: true, parsed, output, attempts: attempt };
-      await log(`  ❌ gh-upload-log exited 0 but printed no log URL (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
+      await log(`  ⚠️  gh-upload-log exited 0 but printed no log URL (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
     } else {
-      await log(`  ❌ gh-upload-log failed (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
+      // Issue #4221: one attempt is not the outcome. A retry, the split upload or
+      // the pull-request-branch fallback follows, and the caller logs ❌ only
+      // when all of them fail, so a run that preserved its log showed no error.
+      await log(`  ⚠️  gh-upload-log failed (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
     }
     const refusal = uploadResult.code !== 0 ? detectGhUploadLogSanitizerRefusal(output) : null;
     if (refusal) {
@@ -616,7 +619,7 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
         result.attempts += partUpload.attempts;
         if (!partUpload.ok) {
           result.failureReason = summarizeUploadFailure(partUpload.output);
-          await log(`  ❌ Uploading the log as parts stopped at ${partLabel}`);
+          await log(`  ⚠️  Uploading the log as parts stopped at ${partLabel}`);
           return await fallback();
         }
         const part = { success: false, ...partUpload.parsed };

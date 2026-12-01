@@ -49,13 +49,10 @@ permissions:
 #   version bump back to main. Cancelling it in between leaves the registry ahead
 #   of the repository — the same split-brain state as issues #2082/F4 and #2082/F5,
 #   reached by a different route. A newer release waits; it is never lost.
-# - Other branches: CANCEL. Nothing is published from a PR run, so a superseded
-#   run is only spending runners.
-# This is the inverse of the original policy, which cancelled on main and queued
-# everywhere else. See tests/ci-workflow-cancellation-2082.test.mjs.
-#
-# IMPORTANT: jobs must use !cancelled() rather than always() in `if:`, or they keep
-# running after a cancellation and defeat the policy above. Enforced by the same test.
+# - Other branches: CANCEL. Nothing is published from a PR run, so a superseded run
+#   is only spending runners. (The original policy was the inverse: cancel on main.)
+# IMPORTANT: jobs must use !cancelled() rather than always() in `if:`, or they keep running
+# after a cancellation and defeat the policy above. Both enforced by tests/ci-workflow-cancellation-2082.test.mjs.
 # See: docs/case-studies/issue-1274/README.md and docs/case-studies/issue-1278/README.md
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -392,8 +389,7 @@ jobs:
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # Issue #4221: the range detect-changes verified, widened back to the
-          # last green head when the previous push did not pass.
+          # Issue #4221: detect-changes' range, widened to the last green head after a failed push.
           GITHUB_BEFORE_SHA: ${{ needs.detect-changes.outputs.compare-base || github.event.before }}
           GITHUB_AFTER_SHA: ${{ github.event.after }}
         run: |

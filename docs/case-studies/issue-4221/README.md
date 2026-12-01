@@ -9,7 +9,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 
 | #   | Requirement (issue text)                                                                 | Where it is addressed                                                                           |
 | --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F16 below                                                                           |
+| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F17 below                                                                           |
 | R2  | Compare the CI/CD file tree with the js, python, rust and cpp templates; reuse what fits | [Template comparison](#template-comparison)                                                     |
 | R3  | Report the shared defects to the templates and upstream, with repro, workaround and fix  | [Template comparison](#template-comparison), [Upstream](#upstream)                              |
 | R4  | Follow `docs/CI-CD-BEST-PRACTICES.md`                                                    | A regression test for every fix; principles 1, 8, 15 and 17 extended in 4 languages             |
@@ -31,6 +31,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | 2026-12-01 05:40 | Dependabot Health 46584560342 fails: `#4105 7 unfinished "Dependabot is rebasing this PR" banners` (F9).                                                                                                               |
 | 2026-12-01       | GHSA-ghv9-86vm-4v8m (cross-spawn < 7.1.2) is published; `npm audit` turns red on the `cross-spawn@7.0.6` that `command-stream` pins exactly (F3).                                                                      |
 | 2026-12-01       | Running the freshness gate locally fails on the sanitizer's `engines.node` `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` (F5).                                                                                                |
+| 2026-12-01 18:05 | Formal AI Draft 46709335426 (for #4219) warns `Could not determine token scopes from auth status` (F17).                                                                                                               |
 | 2026-12-01 18:38 | Issue #4221 is opened; PR #4223 follows.                                                                                                                                                                               |
 | 2026-12-01 18:45 | Formal AI Draft 46717115654 for #4221 (installation token) reports `No pending invitation found` after both listings failed (F16) and echoes raw JSON probes into the log (F15).                                       |
 | 2026-12-01 18:48 | The same run's gh-upload-log fails on `Failed to fetch authenticated GitHub username` before the branch fallback publishes the log (F14).                                                                              |
@@ -55,6 +56,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | F14 | False error    | gh-upload-log run under an installation token                  | Fixed                              |
 | F15 | Warning        | Raw JSON from read-only `gh` probes in the attached log        | Fixed                              |
 | F16 | False negative | `No pending invitation found` after both listings failed       | Fixed                              |
+| F17 | Warning        | `Could not determine token scopes` for an installation token   | Fixed                              |
 
 ### F1. True positive: web edits of `README.md` broke `main`
 
@@ -251,6 +253,19 @@ pending invitation found`.
   nothing is pending. Tests cover the skip, the failure message and a match on
   page 2.
 
+### F17. Warning: `Could not determine token scopes` for an installation token
+
+- **Evidence.** `ci-logs/formal-ai-draft-46709335426.log.gz` line 955 and
+  `ci-logs/formal-ai-draft-46717115654.log.gz` line 957: `⚠️  Warning: Could not
+determine token scopes from auth status`, in every Formal AI draft.
+- **Root cause.** `checkGitHubPermissions` reads the `Token scopes:` line of
+  `gh auth status`. Installation tokens (`ghs_`, the Actions `GITHUB_TOKEN`) and
+  fine-grained personal access tokens (`github_pat_`) carry permissions, not
+  OAuth scopes, so gh prints no such line and the check warned on every run.
+- **Fix.** For those tokens the check logs `ℹ️  Token scopes: not applicable …`
+  and continues. Classic tokens without a scopes line still warn. A test runs the
+  check against a fake `gh` for `ghs_`, `github_pat_` and `gho_` tokens.
+
 ### By design (not defects)
 
 - Formal AI drafts that end with `Finished without changes` (exit code 5), as in
@@ -258,6 +273,14 @@ pending invitation found`.
 - E2E Hello World Matrix is `skipped` unless `vars.ENABLE_REAL_GITHUB_E2E` is set.
 - Runs cancelled by `concurrency` because a newer commit arrived (for example
   Security 46252942556).
+- Graph Update 42657181071 (2026-11-09 16:40, `ci-logs/graph-update-pip-42657181071.log.gz`)
+  ends `"status": "skipped", "reason": "missing manifest files"` for
+  `docs/case-studies/issue-3863/raw`: c81723999 had renamed the copied
+  `requirements.txt` that morning, so GitHub's dependency graph no longer finds
+  a manifest there, and no graph run followed. Its `rehash: warning: skipping
+ca-certificates.crt` (line 68) comes from Dependabot's own updater image.
+- `⚠️  SECURITY WARNING: --attach-logs is ENABLED` in Formal AI drafts: the
+  option is chosen on purpose and the warning is the intended reminder.
 
 ## Template comparison
 

@@ -21,6 +21,7 @@ const use = await ensureUseM();
 // Use command-stream for consistent $ behavior across runtimes
 const { $: __rawDollar$ } = await use('command-stream');
 import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const $ = wrapDollarWithGhRetry(__rawDollar$);
 // Parse command line arguments
 const args = process.argv.slice(2);
@@ -52,7 +53,7 @@ try {
   // If branch name not provided, get the default branch
   if (!branchName) {
     console.log('🔍 Detecting default branch...');
-    const defaultBranchResult = await $`gh api repos/${owner}/${repo} --jq .default_branch`;
+    const defaultBranchResult = await quietProbe($)`gh api repos/${owner}/${repo} --jq .default_branch`;
 
     if (defaultBranchResult.code !== 0) {
       console.error('Error: Failed to get repository information');

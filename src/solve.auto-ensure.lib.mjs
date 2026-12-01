@@ -35,6 +35,7 @@ const { executeToolIteration } = restartShared;
 // PR body that the AI rewrote without a closing keyword does not survive past
 // the last requirements-check.
 import * as resultsLib from './solve.results.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const { ensurePullRequestIssueLink } = resultsLib;
 
 const sentryLib = await import('./sentry.lib.mjs');
@@ -69,7 +70,7 @@ export const runAutoEnsureRequirements = async ({ issueUrl, owner, repo, issueNu
   // Get PR merge state status for the iterations
   let currentMergeStateStatus = null;
   try {
-    const prStateResult = await $`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
+    const prStateResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
     if (prStateResult.code === 0) {
       currentMergeStateStatus = prStateResult.stdout.toString().trim();
     }

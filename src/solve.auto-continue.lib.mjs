@@ -50,6 +50,7 @@ const { reportError } = sentryLib;
 // Import configuration
 import { autoContinue, limitReset } from './config.lib.mjs';
 import { formatAutoIterationLimit, hasReachedAutoIterationLimit, normalizeAutoIterationCounter, normalizeAutoIterationLimit } from './auto-iteration-limits.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 // Issue #1574: Interruptible sleep so CTRL+C is never blocked by a lingering timer
 const { interruptibleSleep, parkIfShuttingDown } = await import('./interruptible-sleep.lib.mjs');
@@ -551,7 +552,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
         const forkRepo = `${currentUser}/${forkRepoName}`;
 
         // Check if fork exists
-        const forkCheckResult = await $`gh repo view ${forkRepo} --json name 2>/dev/null`;
+        const forkCheckResult = await quietProbe($)`gh repo view ${forkRepo} --json name 2>/dev/null`;
         if (forkCheckResult.code === 0) {
           await log(`🔍 Fork mode: Checking for existing branches in ${forkRepo}...`);
 
@@ -729,7 +730,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
 
     // Check if there's a PR for this branch (including merged/closed PRs)
     try {
-      const prForBranchResult = await $`gh pr list --repo ${owner}/${repo} --head ${selectedBranch} --state all --json number,state --limit 10`;
+      const prForBranchResult = await quietProbe($)`gh pr list --repo ${owner}/${repo} --head ${selectedBranch} --state all --json number,state --limit 10`;
       if (prForBranchResult.code === 0) {
         const prsForBranch = JSON.parse(prForBranchResult.stdout.toString().trim() || '[]');
         if (prsForBranch.length > 0) {

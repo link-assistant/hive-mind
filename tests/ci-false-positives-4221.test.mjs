@@ -24,6 +24,16 @@
  *      workflows `npm ci` three more; the templates audit every lockfile.
  * F8 - one failed gh-upload-log attempt was logged with ❌ although the log
  *      was then preserved on the pull request branch.
+ * F12 - the language-sync check rejected translations catching up with an
+ *      English edit that was already on the base.
+ * F13 - zizmor's self-repository audit on the new download-artifact call sites.
+ * F14 - with an installation token gh-upload-log can never succeed (no gists,
+ *      no GET /user), yet every Formal AI draft ran it and logged its ❌ and
+ *      stack trace before the branch fallback kept the log.
+ * F15 - every tracked comment echoed GitHub's full JSON reply into the log, and
+ *      50 read-only `gh` probes echoed their raw answers the same way.
+ * F16 - --auto-accept-invite reported "No pending invitation found" after both
+ *      of its lookups had failed (installation token: 403 on /user/...).
  *
  * @see https://github.com/link-assistant/hive-mind/issues/4221
  */
@@ -37,6 +47,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { resolveNpmLatest, satisfiesNodeRange } from '../scripts/dependency-freshness.lib.mjs';
+import { isInstallationToken } from '../src/github-write-access.lib.mjs';
+import { uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
+import { postTrackedComment } from '../src/tool-comments.lib.mjs';
+import { autoAcceptInviteForRepo } from '../src/solve.accept-invite.lib.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(join(repoRoot, path), 'utf8');
@@ -343,4 +357,117 @@ test('zizmor ignores self-repository only where the local download-artifact acti
   for (const entry of ['native-codex-build.yml', 'action.yml:6']) assert.ok(ignored.includes(`- ${entry}`), `${entry} must be in the self-repository ignore list`);
   assert.match(read('.github/workflows/native-codex-build.yml'), /uses: \.\/\.github\/actions\/download-artifact/);
   assert.match(read('.github/actions/assemble-native-codex/action.yml').split('\n')[5], /uses: \.\/\.github\/actions\/download-artifact/);
+});
+
+test('F14: an installation token publishes the log on the branch without running gh-upload-log', async () => {
+  assert.equal(isInstallationToken('ghs_example'), true);
+  assert.equal(isInstallationToken('ghp_example'), false);
+  assert.equal(isInstallationToken('github_pat_example'), false);
+  assert.equal(isInstallationToken(''), false);
+  const dir = mkdtempSync(join(tmpdir(), 'ci-false-positives-4221-upload-'));
+  try {
+    const logFile = join(dir, 'session.log');
+    writeFileSync(logFile, 'line\n'.repeat(100));
+    const upload = installationToken => {
+      const calls = [];
+      const result = uploadLogWithGhUploadLog({
+        logFile,
+        isPublic: true,
+        description: 'log',
+        installationToken,
+        sleep: async () => {},
+        runUpload: async args => {
+          calls.push(args);
+          return { code: 1, stdout: '', stderr: 'X Failed to create gist: HTTP 403: Resource not accessible by integration' };
+        },
+        publishToBranch: async () => ({ success: true, url: 'https://github.com/o/r/blob/sha/solve.log', rawUrl: 'https://github.com/o/r/raw/sha/solve.log', type: 'repository' }),
+      });
+      return result.then(value => ({ value, calls }));
+    };
+    const skipped = await upload(true);
+    assert.equal(skipped.calls.length, 0, 'gh-upload-log is not run with an installation token');
+    assert.equal(skipped.value.success, true);
+    assert.equal(skipped.value.attempts, 0);
+    const tried = await upload(false);
+    assert.equal(tried.calls.length, 1, 'any other token still tries gh-upload-log first');
+    assert.equal(tried.value.success, true);
+    // The caller decides from GH_TOKEN, only when the branch fallback exists.
+    assert.match(read('src/github.lib.mjs'), /publishToBranch: [^\n]+installationToken: isInstallationToken\(\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('F15: posting a tracked comment does not echo the API reply into the log', async () => {
+  const options = [];
+  const $ = opts => {
+    options.push(opts);
+    return async () => ({ code: 0, stdout: JSON.stringify({ id: 42, html_url: 'https://github.com/o/r/pull/1#issuecomment-42' }), stderr: '' });
+  };
+  const result = await postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber: 1, body: 'hello' });
+  assert.equal(result.ok, true);
+  assert.ok(options.length > 0);
+  for (const opts of options) assert.equal(opts.mirror, false);
+});
+
+const READ_PROBE = /(?<![\w)])(\$|rawDollar\$)`gh (api|repo view|issue view|pr view|pr list|issue list|search|run list|run view|release view|label list)\b/;
+
+test('F15: no read-only gh probe mirrors its raw answer into the log', () => {
+  const offenders = [];
+  const walk = dir => {
+    for (const entry of readdirSync(join(repoRoot, dir), { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.mjs')) {
+        read(path)
+          .split('\n')
+          .forEach((line, index) => {
+            if (/^\s*(\/\/|\*)/.test(line) || !READ_PROBE.test(line)) return;
+            // `--silent` and DELETE print nothing; a multi-line call is a write (PUT) here.
+            if (/--silent\b|-X DELETE\b/.test(line) || /gh api \\$/.test(line)) return;
+            offenders.push(`${path}:${index + 1}`);
+          });
+      }
+    }
+  };
+  walk('src');
+  assert.deepEqual(offenders, [], 'bind QUIET_PROBE (`$(QUIET_PROBE)` or `quietProbe($)`) so the answer is captured, not mirrored');
+  // The issue-link repair reads the issue and the pull request as JSON.
+  assert.match(read('src/solve.results.lib.mjs'), /const quiet = quietProbe\(command\);/);
+});
+
+test('F16: --auto-accept-invite skips an installation token instead of claiming nothing is pending', async () => {
+  const lines = [];
+  const log = async line => lines.push(line);
+  const calls = [];
+  const run = async cmd => {
+    calls.push(cmd);
+    throw new Error('HTTP 403: Resource not accessible by integration');
+  };
+  const skipped = await autoAcceptInviteForRepo('o', 'r', log, false, { run, installationToken: true });
+  assert.equal(skipped.skipped, true);
+  assert.equal(calls.length, 0, 'the /user endpoints are not asked');
+  assert.match(lines.join('\n'), /skipped, the GitHub token is an installation token/);
+
+  lines.length = 0;
+  const failed = await autoAcceptInviteForRepo('o', 'r', log, false, { run, installationToken: false });
+  assert.deepEqual(failed.unchecked, ['repository invitations', 'organization memberships']);
+  assert.doesNotMatch(lines.join('\n'), /No pending invitation found/);
+  assert.match(lines.join('\n'), /were not checked/);
+});
+
+test('F16: --auto-accept-invite reads every page of invitations', async () => {
+  const pages = {
+    '/user/repository_invitations': [[{ id: 1, repository: { full_name: 'x/y' } }], [{ id: 2, repository: { full_name: 'O/R' } }]],
+    '/user/memberships/orgs': [[]],
+  };
+  const calls = [];
+  const run = async cmd => {
+    calls.push(cmd);
+    const listed = Object.keys(pages).find(path => cmd === `gh api ${path} --paginate --slurp`);
+    return { stdout: listed ? JSON.stringify(pages[listed]) : '{}' };
+  };
+  const result = await autoAcceptInviteForRepo('o', 'r', async () => {}, false, { run, installationToken: false });
+  assert.equal(result.acceptedRepo, true, 'the invitation on the second page is found');
+  assert.ok(calls.includes('gh api -X PATCH /user/repository_invitations/2'));
 });

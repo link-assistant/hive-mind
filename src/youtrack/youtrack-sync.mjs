@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 import { sanitizeForPublication } from '../token-sanitization.lib.mjs';
+import { quietProbe } from '../quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 /**
  * YouTrack to GitHub Issue Synchronization Module
@@ -28,7 +29,7 @@ export async function findGitHubIssueForYouTrack(youTrackId, owner, repo, $) {
     // Search for both open and closed issues with the YouTrack ID in the title
     // This prevents creating duplicates even if an issue was closed
     // Use --paginate to get all search results (GitHub API returns max 30 per page by default)
-    const searchResult = await $`gh api search/issues --paginate --jq '.items' -X GET -f q="repo:${owner}/${repo} \"${youTrackId}\" in:title is:issue"`;
+    const searchResult = await quietProbe($)`gh api search/issues --paginate --jq '.items' -X GET -f q="repo:${owner}/${repo} \"${youTrackId}\" in:title is:issue"`;
 
     if (searchResult.code !== 0) {
       return null;

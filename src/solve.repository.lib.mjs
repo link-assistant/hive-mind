@@ -44,7 +44,7 @@ const { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTr
 // Get root repository (fork source or self), or null if inaccessible
 export const getRootRepository = async (owner, repo) => {
   try {
-    const result = await lib.ghCmdRetry(() => $`gh api repos/${owner}/${repo} --jq '{fork: .fork, source: .source.full_name}' 2>&1`, { retryTruncatedReply: true, label: `get root repo ${owner}/${repo}` });
+    const result = await lib.ghCmdRetry(() => quietProbe($)`gh api repos/${owner}/${repo} --jq '{fork: .fork, source: .source.full_name}' 2>&1`, { retryTruncatedReply: true, label: `get root repo ${owner}/${repo}` });
     if (result.code !== 0) return null;
 
     const repoInfo = JSON.parse(result.stdout.toString().trim());
@@ -98,7 +98,7 @@ export const validateForkParent = async (forkRepo, expectedUpstream) => {
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const forkInfoResult = await $`gh api repos/${forkRepo} --jq '{fork: .fork, parent: .parent.full_name, source: .source.full_name}'`;
+      const forkInfoResult = await quietProbe($)`gh api repos/${forkRepo} --jq '{fork: .fork, parent: .parent.full_name, source: .source.full_name}'`;
       // Check for network errors in non-zero exit code
       if (forkInfoResult.code !== 0) {
         const errorOutput = (forkInfoResult.stderr?.toString() || '') + (forkInfoResult.stdout?.toString() || '');
@@ -296,7 +296,7 @@ export const tryInitializeEmptyRepository = async (owner, repo) => {
 
     await log(`${formatAligned('', '', 'Creating a simple README.md to make repository forkable')}`);
     // Get repository description to include in README
-    const repoInfoResult = await $`gh api repos/${owner}/${repo} --jq '{description: .description}'`;
+    const repoInfoResult = await quietProbe($)`gh api repos/${owner}/${repo} --jq '{description: .description}'`;
     let description = '';
     if (repoInfoResult.code === 0) {
       try {
@@ -455,7 +455,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
     const expectedForkName = argv.prefixForkNameWithOwnerName ? prefixedForkName : standardForkName;
     const alternateForkName = argv.prefixForkNameWithOwnerName ? standardForkName : prefixedForkName;
 
-    let forkCheckResult = await $`gh repo view ${expectedForkName} --json name 2>/dev/null`;
+    let forkCheckResult = await quietProbe($)`gh repo view ${expectedForkName} --json name 2>/dev/null`;
     if (forkCheckResult.code === 0) {
       existingForkName = expectedForkName;
     } else if (!argv.prefixForkNameWithOwnerName) {
@@ -463,14 +463,14 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       // When the option is enabled, we ONLY want to use/create the prefixed fork
       // This prevents falling back to an existing standard fork which would cause
       // Compare API 404 errors since branches are in different fork repositories
-      forkCheckResult = await $`gh repo view ${alternateForkName} --json name 2>/dev/null`;
+      forkCheckResult = await quietProbe($)`gh repo view ${alternateForkName} --json name 2>/dev/null`;
       if (forkCheckResult.code === 0) {
         existingForkName = alternateForkName;
       }
     } else {
       // Check if alternate (standard) fork exists when prefix option is enabled
       // If it does, warn user since we won't be using it
-      const standardForkCheck = await $`gh repo view ${alternateForkName} --json name 2>/dev/null`;
+      const standardForkCheck = await quietProbe($)`gh repo view ${alternateForkName} --json name 2>/dev/null`;
       if (standardForkCheck.code === 0) {
         await log(`${formatAligned('ℹ️', 'Note:', `Standard fork ${alternateForkName} exists but won't be used`)}`);
         await log(`   Creating prefixed fork ${expectedForkName} instead (--prefix-fork-name-with-owner-name enabled)`);
@@ -525,7 +525,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
         let shouldRunBranchReachabilityCheck = false;
         let likelyDetachedFork = false;
         try {
-          const cmp = await $`gh api repos/${owner}/${repo}/compare/${owner}:HEAD...${existingForkName.split('/')[0]}:HEAD --paginate --jq '.ahead_by' 2>&1`;
+          const cmp = await quietProbe($)`gh api repos/${owner}/${repo}/compare/${owner}:HEAD...${existingForkName.split('/')[0]}:HEAD --paginate --jq '.ahead_by' 2>&1`;
           const aheadBy = parseInt(cmp.stdout.toString().trim(), 10);
           if (cmp.code === 0 && aheadBy === 0) {
             await log(`${formatAligned('✅', 'Default branch:', 'No additional commits in replacement repository')}`);
@@ -788,7 +788,7 @@ Thank you!`;
 
           // Check if fork was created by another worker even if error message doesn't explicitly say so
           await log(`${formatAligned('🔍', 'Checking:', 'If fork exists after failed creation attempt...')}`);
-          const checkResult = await $`gh repo view ${actualForkName} --json name 2>/dev/null`;
+          const checkResult = await quietProbe($)`gh repo view ${actualForkName} --json name 2>/dev/null`;
           if (checkResult.code === 0) {
             // Fork exists now (created by another worker during our attempt)
             await log(`${formatAligned('✅', 'Fork found:', 'Created by another concurrent worker')}`);
@@ -824,7 +824,7 @@ Thank you!`;
             await new Promise(resolve => setTimeout(resolve, delay));
           }
 
-          const verifyResult = await $`gh repo view ${actualForkName} --json name 2>/dev/null`;
+          const verifyResult = await quietProbe($)`gh repo view ${actualForkName} --json name 2>/dev/null`;
           if (verifyResult.code === 0) {
             forkVerified = true;
             await log(`${formatAligned('✅', 'Fork verified:', `${actualForkName} is accessible`)}`);
@@ -872,12 +872,12 @@ Thank you!`;
 
     // Verify the fork exists and is accessible - try expected name first, then alternate
     await log(`${formatAligned('🔍', 'Verifying fork:', 'Checking accessibility...')}`);
-    let forkCheckResult = await $`gh repo view ${expectedForkName} --json name 2>/dev/null`;
+    let forkCheckResult = await quietProbe($)`gh repo view ${expectedForkName} --json name 2>/dev/null`;
     let actualForkName = expectedForkName;
     if (forkCheckResult.code !== 0 && alternateForkName && !argv.prefixForkNameWithOwnerName) {
       // Only try alternate name if --prefix-fork-name-with-owner-name is off AND we're guessing
       // (forkRepoName authoritative → alternateForkName is null and no fallback is attempted).
-      forkCheckResult = await $`gh repo view ${alternateForkName} --json name 2>/dev/null`;
+      forkCheckResult = await quietProbe($)`gh repo view ${alternateForkName} --json name 2>/dev/null`;
       if (forkCheckResult.code === 0) {
         actualForkName = alternateForkName;
       }
@@ -949,6 +949,7 @@ Thank you!`;
 // their own module to keep this file under the line-limit warning threshold.
 // Re-exported so importers keep working.
 import { classifyCloneError, cleanPartialClone } from './solve.clone-errors.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 export { classifyCloneError, cleanPartialClone };
 // Clone repository and set up remotes with retry mechanism
@@ -1161,7 +1162,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
 
     await log(`${formatAligned('🔍', 'Trying common names:', possibleNames.join(', '))}`);
     for (const candidateName of possibleNames) {
-      const checkResult = await $`gh repo view ${prForkOwner}/${candidateName} --json name 2>/dev/null`;
+      const checkResult = await quietProbe($)`gh repo view ${prForkOwner}/${candidateName} --json name 2>/dev/null`;
       if (checkResult.code === 0) {
         prForkRepoName = candidateName;
         await log(`${formatAligned('✅', 'Found fork:', `${prForkOwner}/${prForkRepoName}`)}`);

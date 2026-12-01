@@ -60,6 +60,8 @@ async function complete(body, restart = false, argv = {}) {
     ensurePullRequestIsReady: deps.ensurePullRequestIsReady,
     ensurePullRequestStaysDraftAfterFailure: deps.ensurePullRequestStaysDraftAfterFailure,
     $: f.$,
+    // Issue #4221: the block's gh calls bind the quiet options; the stub accepts them.
+    QUIET_PROBE: { mirror: false, capture: true },
     log: async () => {},
     formatAligned: (...parts) => parts.join(' '),
     reportError: error => {

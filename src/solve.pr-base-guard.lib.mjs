@@ -8,6 +8,7 @@ import { promptText } from './prompt-text.lib.mjs';
  */
 
 import { ghWithRateLimitRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 function normalizeBranchName(value) {
   return String(value || '').trim();
@@ -188,7 +189,7 @@ export async function getPullRequestBaseBranch({ owner, repo, prNumber, $, log }
     throw new Error('Cannot verify pull request base branch without a command runner');
   }
 
-  const result = await ghWithRateLimitRetry(() => $`gh pr view ${prNumber} --repo ${owner}/${repo} --json baseRefName --jq .baseRefName`, {
+  const result = await ghWithRateLimitRetry(() => quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json baseRefName --jq .baseRefName`, {
     label: 'gh pr view baseRefName',
     log,
     retryTruncatedReply: true,
@@ -211,7 +212,7 @@ async function getPullRequestBranchRange({ owner, repo, prNumber, $, log }) {
     throw new Error('Cannot verify pull request branches without a command runner');
   }
 
-  const result = await ghWithRateLimitRetry(() => $`gh pr view ${prNumber} --repo ${owner}/${repo} --json baseRefName,headRefName`, {
+  const result = await ghWithRateLimitRetry(() => quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json baseRefName,headRefName`, {
     label: 'gh pr view baseRefName,headRefName',
     log,
     retryTruncatedReply: true,

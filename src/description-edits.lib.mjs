@@ -22,6 +22,7 @@
 
 import { AI_WORK_SESSION_RESUMED_MARKER, AI_WORK_SESSION_STARTED_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, INTERACTIVE_SESSION_STARTED_MARKER, isToolGeneratedComment, isToolTrackedCommentId } from './tool-comments.lib.mjs';
 import { ghWithRateLimitRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 // The solver may still update the pull request body after its last comment
 // (log upload, "Ready to merge"); allow a few minutes of slack.
@@ -161,7 +162,7 @@ export const parseContentEdits = node => {
 export const fetchContentEdits = async ({ owner, repo, number, $ }) => {
   try {
     // hive-exec-timeout-ok: runs in the solve process (feedback detection), not in a bot handler; like the baselined solve-side gh calls (#3278).
-    const result = await ghWithRateLimitRetry(() => $`gh api graphql -f query=${CONTENT_EDITS_QUERY} -f owner=${owner} -f repo=${repo} -F number=${number}`, { label: 'fetchContentEdits', retryTruncatedReply: true });
+    const result = await ghWithRateLimitRetry(() => quietProbe($)`gh api graphql -f query=${CONTENT_EDITS_QUERY} -f owner=${owner} -f repo=${repo} -F number=${number}`, { label: 'fetchContentEdits', retryTruncatedReply: true });
     if (result.code !== 0) return { ok: false, edits: [], error: (result.stderr?.toString() || '').trim() || `exit code ${result.code}` };
     const node = JSON.parse(result.stdout?.toString() || '{}')?.data?.repository?.issueOrPullRequest;
     if (!node) return { ok: false, edits: [], error: 'no issueOrPullRequest in GraphQL response' };

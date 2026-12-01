@@ -469,7 +469,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       return { ...artifacts, committed: true, pushed: false };
     }
 
-    const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName}`;
+    const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName} 2>&1`;
     if (pushResult.code !== 0) {
       await log?.(`⚠️  Could not push development log commit: ${getCommandOutput(pushResult)}`, { level: 'warning' });
       return { ...artifacts, committed: true, pushed: false };

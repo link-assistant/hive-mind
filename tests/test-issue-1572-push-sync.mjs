@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Unit tests for Issue #1572 fixes:
  * 1. Multi-line log messages get timestamps on each line
@@ -16,13 +12,9 @@
  *   with remote before launching new sessions, causing push failures
  */
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-
-// Use use-m to dynamically import modules.
-const use = await ensureUseM();
-
-const fs = (await use('fs')).promises;
-const path = (await use('path')).default;
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -48,7 +40,6 @@ console.log('\n--- Test: Multi-line log message formatting ---');
 
 {
   const { log, setLogFile } = await import('../src/lib.mjs');
-  const os = (await use('os')).default;
 
   const tempLogFile = path.join(os.tmpdir(), `test-log-1572-${Date.now()}.log`);
   setLogFile(tempLogFile);
@@ -85,11 +76,16 @@ console.log('\n--- Test: git push commands include 2>&1 ---');
 
 {
   const srcDir = path.join(import.meta.dirname, '..', 'src');
-  const files = await fs.readdir(srcDir);
+  const files = await fs.readdir(srcDir, { recursive: true });
   const jsFiles = files.filter(f => f.endsWith('.mjs') || f.endsWith('.js'));
 
   let totalPushCommands = 0;
   let pushCommandsMissing2and1 = [];
+
+  // A git push that is actually executed through command-stream:
+  // $`git push ...` or $({ cwd })`git push ...`. User-facing text that merely
+  // mentions `git push` (recovery hints, JSDoc examples) is not a command.
+  const executedPushPattern = /\$(\([^)]*\))?`git push/;
 
   for (const file of jsFiles) {
     const content = await fs.readFile(path.join(srcDir, file), 'utf8');
@@ -97,11 +93,10 @@ console.log('\n--- Test: git push commands include 2>&1 ---');
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
 
-      // Match template literal git push commands in $() calls
-      // Pattern: `git push ... ` (template literal with git push, executed via $)
-      // Exclude: string variables (= `git push...`), comments, log statements
-      if (line.includes('`git push') && line.includes('$') && !line.includes('//') && !line.includes('log(') && !line.match(/const \w+ = `git push/)) {
+      if (executedPushPattern.test(line)) {
         totalPushCommands++;
         if (!line.includes('2>&1')) {
           pushCommandsMissing2and1.push(`${file}:${i + 1}: ${line.trim()}`);
@@ -123,15 +118,26 @@ console.log('\n--- Test: Auto-restart includes git pull before restart ---');
 {
   const autoMergeContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
 
-  // Find the RESTART TRIGGERED section and check that git pull appears before executeToolIteration
-  const restartTriggeredIdx = autoMergeContent.indexOf('RESTART TRIGGERED');
-  const executeToolIterationIdx = autoMergeContent.indexOf('executeToolIteration({', restartTriggeredIdx);
-  const gitPullIdx = autoMergeContent.indexOf('git pull origin', restartTriggeredIdx);
+  // Issue #1664 (commit 16f341d0e) moved the sync into the restart preflight, so it now
+  // runs before the RESTART TRIGGERED announcement and is skipped when the working tree
+  // has uncommitted/merge state. The restart path starts where the restart instructions
+  // are added to the feedback and ends at the executeToolIteration call.
+  const restartPathStart = autoMergeContent.indexOf('feedbackLines.push(...buildAutoRestartInstructions());');
+  const restartTriggeredIdx = autoMergeContent.indexOf('RESTART TRIGGERED', restartPathStart);
+  const executeToolIterationIdx = autoMergeContent.indexOf('executeToolIteration({', restartPathStart);
+  const syncGuardIdx = autoMergeContent.indexOf('if (shouldSyncBeforeRestart({ hasUncommittedChanges }))', restartPathStart);
+  const gitPullIdx = autoMergeContent.indexOf('git pull origin ${effectiveBranch} 2>&1', restartPathStart);
 
-  assert(restartTriggeredIdx > 0, 'Found RESTART TRIGGERED in auto-merge code');
-  assert(executeToolIterationIdx > 0, 'Found executeToolIteration call after restart trigger');
-  assert(gitPullIdx > 0, 'Found git pull in auto-merge restart path');
-  assert(gitPullIdx < executeToolIterationIdx, 'git pull appears BEFORE executeToolIteration in restart path', `git pull at index ${gitPullIdx}, executeToolIteration at index ${executeToolIterationIdx}`);
+  assert(restartPathStart > 0, 'Found auto-restart path in auto-merge code');
+  assert(restartTriggeredIdx > restartPathStart, 'Found RESTART TRIGGERED in auto-merge restart path');
+  assert(executeToolIterationIdx > restartTriggeredIdx, 'Found executeToolIteration call after restart trigger');
+  assert(gitPullIdx > restartPathStart, 'Found git pull in auto-merge restart path');
+  assert(gitPullIdx > 0 && gitPullIdx < restartTriggeredIdx && gitPullIdx < executeToolIterationIdx, 'git pull appears BEFORE executeToolIteration in restart path', `git pull at index ${gitPullIdx}, executeToolIteration at index ${executeToolIterationIdx}`);
+  assert(syncGuardIdx > restartPathStart && syncGuardIdx < gitPullIdx, 'git pull in restart path is guarded by shouldSyncBeforeRestart', `guard at index ${syncGuardIdx}, git pull at index ${gitPullIdx}`);
+
+  const { shouldSyncBeforeRestart } = await import('../src/auto-iteration-limits.lib.mjs');
+  assert(shouldSyncBeforeRestart({ hasUncommittedChanges: false }) === true, 'Clean working tree is synced before restart');
+  assert(shouldSyncBeforeRestart({ hasUncommittedChanges: true }) === false, 'Uncommitted/merge state is NOT pulled over before restart (Issue #1664)');
 }
 
 // ============================================================
@@ -150,7 +156,7 @@ console.log('\n--- Test: Auto-ensure includes git pull before iterations ---');
   assert(forLoopIdx > 0, 'Found finalize loop in auto-ensure code');
   assert(executeToolIterationIdx > 0, 'Found executeToolIteration call in finalize loop');
   assert(gitPullIdx > 0, 'Found git pull in auto-ensure path');
-  assert(gitPullIdx < executeToolIterationIdx, 'git pull appears BEFORE executeToolIteration in finalize path', `git pull at index ${gitPullIdx}, executeToolIteration at index ${executeToolIterationIdx}`);
+  assert(gitPullIdx > 0 && gitPullIdx < executeToolIterationIdx, 'git pull appears BEFORE executeToolIteration in finalize path', `git pull at index ${gitPullIdx}, executeToolIteration at index ${executeToolIterationIdx}`);
 }
 
 // ============================================================
@@ -169,7 +175,7 @@ console.log('\n--- Test: Cleanup includes git pull before revert ---');
   assert(cleanupFnIdx > 0, 'Found cleanupClaudeFile function');
   assert(gitRevertIdx > 0, 'Found git revert in cleanup');
   assert(gitPullIdx > 0, 'Found git pull in cleanup');
-  assert(gitPullIdx < gitRevertIdx, 'git pull appears BEFORE git revert in cleanup', `git pull at index ${gitPullIdx}, git revert at index ${gitRevertIdx}`);
+  assert(gitPullIdx > 0 && gitPullIdx < gitRevertIdx, 'git pull appears BEFORE git revert in cleanup', `git pull at index ${gitPullIdx}, git revert at index ${gitRevertIdx}`);
 }
 
 // ============================================================

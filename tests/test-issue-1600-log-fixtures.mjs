@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseCodexExecJsonOutput } from '../src/codex.lib.mjs';
@@ -193,7 +189,11 @@ test('previous Agent/OpenCode-style log extracts step_finish tokens, limits, and
     assert.equal(usage.respondedModelId, 'MiniMax-M2.5');
     assert.equal(usage.contextLimit, 204800);
     assert.equal(usage.outputLimit, 32000);
+    // Issue #1741: peakContextUsage keeps the restored per-step prompt
+    // (input + cache write + cache read) for diagnostics, while the displayed
+    // context fill is the largest per-step input + cache write (no cache read).
     assert.equal(usage.peakContextUsage, 20383);
+    assert.equal(usage.contextFillInputTokens, 17714);
   }
 
   const costInfo = buildCostInfoString(null, null, {
@@ -213,7 +213,9 @@ test('previous Agent/OpenCode-style log extracts step_finish tokens, limits, and
       totalCostUSD: 0,
     })
   );
-  assert.match(budgetStats, /20\.4K \/ 204\.8K \(10%\) input tokens/);
+  // Issue #1741: the rendered input figure is the no-cache-read context fill.
+  assert.match(budgetStats, /17\.7K \/ 204\.8K \(9%\) input tokens/);
+  assert.doesNotMatch(budgetStats, /20\.4K/);
   assert.match(budgetStats, /4\.0K \/ 32K \(13%\) output tokens/);
 });
 

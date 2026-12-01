@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Tests for issue #1706: --sub-session-size and --disable-1m-context.
  *
@@ -186,6 +182,13 @@ assertEqual('disable-1m-context type = "boolean"', SOLVE_OPTION_DEFINITIONS['dis
 
 console.log('\n=== getClaudeEnv integration ===\n');
 
+// getClaudeEnv starts from process.env, so values exported by the parent shell
+// (e.g. when this test runs inside a Claude Code session) would otherwise show
+// up in the result. Clear them so the assertions only see what getClaudeEnv sets.
+const SUB_SESSION_ENV_KEYS = ['CLAUDE_CODE_DISABLE_1M_CONTEXT', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'];
+const savedSubSessionEnv = Object.fromEntries(SUB_SESSION_ENV_KEYS.map(key => [key, process.env[key]]));
+for (const key of SUB_SESSION_ENV_KEYS) delete process.env[key];
+
 {
   const env = getClaudeEnv({
     model: 'claude-sonnet-4-6',
@@ -216,6 +219,11 @@ console.log('\n=== getClaudeEnv integration ===\n');
   });
   assertEqual('getClaudeEnv: percent=50 → PCT_OVERRIDE=50', env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, '50');
   assertEqual('getClaudeEnv: percent=50 → AUTO_COMPACT_WINDOW=200000', env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000');
+}
+
+for (const [key, value] of Object.entries(savedSubSessionEnv)) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
 }
 
 console.log('\n================================================================================');

@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Comprehensive tests for Issue #1600: Calculation bugs and format unification
  * Tests based on real PR log data from three referenced PRs:
@@ -799,10 +795,24 @@ test('buildAgentBudgetStats output integrates with buildBudgetStatsString', () =
     totalCostUSD: 3.41978,
   };
 
+  // Issue #1741: the rendered input figure is the context fill
+  // (input + cache write, cache reads excluded), not the restored
+  // peakContextUsage (which includes cache reads). Without an explicit
+  // per-step contextFillInputTokens, buildAgentBudgetStats falls back to the
+  // cumulative input + cache write (98K + 0).
   const budgetData = buildAgentBudgetStats(tokenUsage, pricingInfo);
+  assert.strictEqual(budgetData.modelUsage['claude-opus-4-6'].contextFillInputTokens, 98000);
+  assert.strictEqual(budgetData.modelUsage['claude-opus-4-6'].peakContextUsage, 106300);
   const result = buildBudgetStatsString(budgetData);
-  assert.ok(result.includes('106.3K / 1M'), 'Should show context usage');
+  assert.ok(result.includes('- 98K / 1M (10%) input tokens, 19.7K / 128K (15%) output tokens'), `Should show context fill usage, got: ${result}`);
+  assert.ok(!result.includes('106.3K'), 'Should not render the cache-read-inclusive restored peak');
+  assert.ok(result.includes('(98K + 4.6M cached) input tokens'), 'Total line should keep cache reads');
   assert.ok(result.includes('$3.419780 cost'), 'Should show cost');
+
+  // Agent/OpenCode/Codex/Qwen parsers emit the per-step maximum
+  // contextFillInputTokens; when present it wins over the cumulative fallback.
+  const withFill = buildBudgetStatsString(buildAgentBudgetStats({ ...tokenUsage, contextFillInputTokens: 21300 }, pricingInfo));
+  assert.ok(withFill.includes('- 21.3K / 1M (2%) input tokens'), `Should show explicit context fill, got: ${withFill}`);
 });
 
 // ============================================================

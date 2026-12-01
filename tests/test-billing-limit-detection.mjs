@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// in CI because `getRepoVisibility` makes a real GitHub API call against
-// torvalds/linux, which requires authenticated access in CI. Tracked under
-// issue #1758 follow-up; opt in via
-// `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Billing limit detection and CI/CD status handling tests
  *
@@ -13,11 +7,62 @@
  *
  * Run with: node tests/test-billing-limit-detection.mjs
  *
+ * Every `gh` call made by the functions under test is answered by a fake `gh`
+ * placed first on PATH, so the file never touches the network or needs GitHub
+ * credentials. Unmatched commands answer like GitHub does for a missing
+ * entity: `gh: Not Found (HTTP 404)` with exit code 1.
+ *
  * @see https://github.com/link-assistant/hive-mind/issues/1314
  */
 
 import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { checkForBillingLimitError, getCheckRunAnnotations, getRepoVisibility, BILLING_LIMIT_ERROR_PATTERN, getDetailedCIStatus, rerunWorkflowRun, rerunFailedJobs, getWorkflowRunsForSha } from '../src/github-merge.lib.mjs';
+
+// Fake `gh` on PATH: answers come from `rules` ({ match: RegExp, stdout, stderr, code }),
+// matched in order against the space-joined arguments; every call is recorded.
+const fakeGhDir = mkdtempSync(join(tmpdir(), 'billing-limit-gh-'));
+const fakeGhRules = join(fakeGhDir, 'rules.json');
+const fakeGhCalls = join(fakeGhDir, 'calls.log');
+writeFileSync(
+  join(fakeGhDir, 'gh'),
+  `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2).join(' ');
+fs.appendFileSync(${JSON.stringify(fakeGhCalls)}, args + '\\n');
+const rules = JSON.parse(fs.readFileSync(${JSON.stringify(fakeGhRules)}, 'utf8'));
+const rule = rules.find(r => new RegExp(r.match).test(args));
+if (!rule) {
+  process.stderr.write('gh: Not Found (HTTP 404)\\n');
+  process.exit(1);
+}
+if (rule.stdout) process.stdout.write(rule.stdout);
+if (rule.stderr) process.stderr.write(rule.stderr);
+process.exit(rule.code || 0);
+`
+);
+chmodSync(join(fakeGhDir, 'gh'), 0o755);
+const originalPath = process.env.PATH;
+process.env.PATH = `${fakeGhDir}:${originalPath}`;
+
+function useFakeGh(rules = []) {
+  const serialized = rules.map(({ match, stdout, stderr, code }) => ({
+    match: match.source,
+    stdout: stdout === undefined || typeof stdout === 'string' ? stdout : JSON.stringify(stdout),
+    stderr,
+    code,
+  }));
+  writeFileSync(fakeGhRules, JSON.stringify(serialized));
+  writeFileSync(fakeGhCalls, '');
+}
+
+function fakeGhCallLog() {
+  return readFileSync(fakeGhCalls, 'utf8').split('\n').filter(Boolean);
+}
+
+useFakeGh();
 
 // Test utilities
 let testsPassed = 0;
@@ -86,6 +131,13 @@ await asyncTest('getCheckRunAnnotations returns an array for invalid check run',
   assert.equal(result.length, 0, 'Should return empty array for invalid check run');
 });
 
+await asyncTest('getCheckRunAnnotations returns the annotations GitHub reports', async () => {
+  useFakeGh([{ match: /^api repos\/acme\/app\/check-runs\/42\/annotations --paginate$/, stdout: [{ message: BILLING_LIMIT_ERROR_PATTERN }] }]);
+  const result = await getCheckRunAnnotations('acme', 'app', 42, false);
+  assert.deepEqual(result, [{ message: BILLING_LIMIT_ERROR_PATTERN }]);
+  useFakeGh();
+});
+
 // ============================================================================
 // getRepoVisibility function tests
 // ============================================================================
@@ -111,17 +163,17 @@ await asyncTest('getRepoVisibility defaults to private for nonexistent repo', as
 });
 
 await asyncTest('getRepoVisibility correctly identifies public repos', async () => {
-  // torvalds/linux is a well-known public repo
-  const result = await getRepoVisibility('torvalds', 'linux', false);
-  assert.equal(result.isPrivate, false, 'torvalds/linux should be identified as public');
-  assert.equal(result.visibility, 'public', 'torvalds/linux should have visibility=public');
+  useFakeGh([{ match: /^api repos\/acme\/public-app --jq /, stdout: { isPrivate: false, visibility: 'public' } }]);
+  const result = await getRepoVisibility('acme', 'public-app', false);
+  assert.deepEqual(result, { isPrivate: false, visibility: 'public' });
+  useFakeGh();
 });
 
-await asyncTest('getRepoVisibility correctly identifies link-assistant/hive-mind', async () => {
-  // Our own repo
-  const result = await getRepoVisibility('link-assistant', 'hive-mind', false);
-  assert.ok(typeof result.isPrivate === 'boolean', 'isPrivate should be a boolean');
-  assert.ok(['public', 'private', 'internal', null].includes(result.visibility), `visibility should be valid, got: ${result.visibility}`);
+await asyncTest('getRepoVisibility correctly identifies private repos', async () => {
+  useFakeGh([{ match: /^api repos\/acme\/private-app --jq /, stdout: { isPrivate: true, visibility: 'private' } }]);
+  const result = await getRepoVisibility('acme', 'private-app', false);
+  assert.deepEqual(result, { isPrivate: true, visibility: 'private' });
+  useFakeGh();
 });
 
 // ============================================================================
@@ -149,6 +201,39 @@ await asyncTest('checkForBillingLimitError returns false for nonexistent PR', as
   assert.equal(result.isBillingLimitError, false, 'Should return false for nonexistent PR');
   assert.ok(Array.isArray(result.affectedJobs), 'affectedJobs should be an array');
   assert.equal(result.affectedJobs.length, 0, 'affectedJobs should be empty for nonexistent PR');
+});
+
+// Shape of the unidel2035/btc#1436 incident from the issue #1314 case study:
+// every job failed without a runner or steps, and each carries the billing annotation.
+const billingRules = ({ genuineFailure = false } = {}) => [
+  { match: /^pr view 7 --repo acme\/app --json headRefOid$/, stdout: { headRefOid: 'abc1234def' } },
+  { match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/, stdout: [{ workflow_runs: [{ id: 100 }] }] },
+  {
+    match: /^api repos\/acme\/app\/actions\/runs\/100\/jobs --paginate --slurp$/,
+    stdout: [
+      {
+        jobs: [{ id: 11, name: 'Build', conclusion: 'failure', steps: [], runner_id: 0 }, genuineFailure ? { id: 12, name: 'Unit Tests', conclusion: 'failure', steps: [{ name: 'npm test', conclusion: 'failure' }], runner_id: 7 } : { id: 12, name: 'Unit Tests', conclusion: 'failure', steps: [], runner_id: null }],
+      },
+    ],
+  },
+  { match: /^api repos\/acme\/app\/check-runs\/1[12]\/annotations --paginate$/, stdout: [{ message: `${BILLING_LIMIT_ERROR_PATTERN}. Please check the 'Billing & plans' section in your settings` }] },
+];
+
+await asyncTest('checkForBillingLimitError detects billing-limited jobs from annotations', async () => {
+  useFakeGh(billingRules());
+  const result = await checkForBillingLimitError('acme', 'app', 7, false);
+  assert.deepEqual(result, { isBillingLimitError: true, message: BILLING_LIMIT_ERROR_PATTERN, affectedJobs: ['Build', 'Unit Tests'], allJobsAffected: true });
+  useFakeGh();
+});
+
+await asyncTest('checkForBillingLimitError ignores genuine failures that ran on a runner', async () => {
+  useFakeGh(billingRules({ genuineFailure: true }));
+  const result = await checkForBillingLimitError('acme', 'app', 7, false);
+  assert.deepEqual(result.affectedJobs, ['Build'], 'Only the job that never started is billing-limited');
+  assert.equal(result.isBillingLimitError, true);
+  assert.equal(result.allJobsAffected, false, 'A genuine failure means not all jobs are billing-limited');
+  assert.ok(!fakeGhCallLog().some(call => call.includes('check-runs/12/annotations')), 'Annotations are only fetched for jobs that never started');
+  useFakeGh();
 });
 
 // ============================================================================
@@ -264,7 +349,9 @@ test('getDetailedCIStatus is exported and is a function', () => {
 });
 
 await asyncTest('getDetailedCIStatus returns correct structure for nonexistent PR', async () => {
+  useFakeGh([{ match: /^pr view 99999 /, stderr: "GraphQL: Could not resolve to a Repository with the name 'nonexistent-owner-12345/nonexistent-repo-12345'. (repository)\n", code: 1 }]);
   const result = await getDetailedCIStatus('nonexistent-owner-12345', 'nonexistent-repo-12345', 99999, false);
+  useFakeGh();
   assert.ok(result !== null && result !== undefined, 'Result should not be null/undefined');
   assert.ok('status' in result, 'Result should have status property');
   assert.ok('checks' in result, 'Result should have checks property');
@@ -280,7 +367,19 @@ await asyncTest('getDetailedCIStatus returns correct structure for nonexistent P
   assert.ok('pendingChecks' in result, 'Result should have pendingChecks property');
   assert.ok('queuedChecks' in result, 'Result should have queuedChecks property');
   assert.ok('passedChecks' in result, 'Result should have passedChecks property');
-  assert.equal(result.status, 'unknown', 'Should return unknown for nonexistent PR');
+  // Issue #1931 (commit a8035e9e7): a missing repository/PR is terminal, so
+  // watch/merge loops stop instead of polling an "unknown" status forever.
+  assert.equal(result.status, 'terminal_github_entity_error', 'Should report a terminal GitHub entity error for nonexistent PR');
+  assert.match(result.error, /Could not resolve to a Repository/);
+});
+
+await asyncTest('getDetailedCIStatus returns unknown for non-terminal gh errors', async () => {
+  useFakeGh([{ match: /^pr view 7 /, stderr: 'gh: Bad credentials (HTTP 401)\n', code: 1 }]);
+  const result = await getDetailedCIStatus('acme', 'app', 7, false);
+  useFakeGh();
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.sha, null);
+  assert.deepEqual(result.checks, []);
 });
 
 // ============================================================================
@@ -420,6 +519,23 @@ await asyncTest('rerunWorkflowRun handles nonexistent run gracefully', async () 
   assert.ok('error' in result, 'Result should have error property');
   // Should fail gracefully, not throw
   assert.equal(result.success, false, 'Should return success=false for nonexistent run');
+  assert.match(result.error, /Not Found \(HTTP 404\)/);
+});
+
+await asyncTest('rerunWorkflowRun POSTs a re-run of the whole workflow run', async () => {
+  useFakeGh([{ match: /^api repos\/acme\/app\/actions\/runs\/100\/rerun -X POST$/ }]);
+  const result = await rerunWorkflowRun('acme', 'app', 100, false);
+  assert.deepEqual(result, { success: true, error: null });
+  assert.deepEqual(fakeGhCallLog(), ['api repos/acme/app/actions/runs/100/rerun -X POST']);
+  useFakeGh();
+});
+
+await asyncTest('rerunFailedJobs POSTs a re-run of only the failed jobs', async () => {
+  useFakeGh([{ match: /^api repos\/acme\/app\/actions\/runs\/100\/rerun-failed-jobs -X POST$/ }]);
+  const result = await rerunFailedJobs('acme', 'app', 100, false);
+  assert.deepEqual(result, { success: true, error: null });
+  assert.deepEqual(fakeGhCallLog(), ['api repos/acme/app/actions/runs/100/rerun-failed-jobs -X POST']);
+  useFakeGh();
 });
 
 await asyncTest('rerunFailedJobs handles nonexistent run gracefully', async () => {
@@ -444,6 +560,20 @@ await asyncTest('getWorkflowRunsForSha returns empty array for nonexistent SHA',
   const result = await getWorkflowRunsForSha('nonexistent-owner-12345', 'nonexistent-repo-12345', 'abc123', false);
   assert.ok(Array.isArray(result), 'Should return an array');
   assert.equal(result.length, 0, 'Should return empty array for nonexistent SHA');
+});
+
+await asyncTest('getWorkflowRunsForSha maps every paginated workflow run', async () => {
+  const run = id => ({ id, status: 'completed', conclusion: 'cancelled', name: `CI ${id}`, html_url: `https://github.com/acme/app/actions/runs/${id}`, path: '.github/workflows/ci.yml', event: 'pull_request', check_suite_id: id * 10, created_at: '2026-01-01T00:00:00Z', run_started_at: null, updated_at: null });
+  useFakeGh([{ match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/, stdout: [{ workflow_runs: [run(1)] }, { workflow_runs: [run(2)] }] }]);
+  const result = await getWorkflowRunsForSha('acme', 'app', 'abc1234def', false);
+  useFakeGh();
+  assert.deepEqual(
+    result.map(r => [r.id, r.conclusion, r.checkSuiteId, r.event]),
+    [
+      [1, 'cancelled', 10, 'pull_request'],
+      [2, 'cancelled', 20, 'pull_request'],
+    ]
+  );
 });
 
 // ============================================================================
@@ -706,47 +836,65 @@ test('Complete CI state decision matrix matches expected behavior', () => {
 });
 
 // ============================================================================
-// Integration tests with real data (from case study)
+// getDetailedCIStatus end-to-end categorization (fake gh, real function)
 // ============================================================================
 
-console.log('\n📋 Integration Tests with Real External Data\n');
+console.log('\n📋 getDetailedCIStatus Categorization Tests\n');
 
-await asyncTest('Detect billing limit on unidel2035/btc#1436 (if accessible)', async () => {
-  // This tests against the real PR mentioned in the issue
-  // It may fail if the repo is inaccessible or the PR state has changed
-  try {
-    const result = await checkForBillingLimitError('unidel2035', 'btc', 1436, false);
-    assert.ok('isBillingLimitError' in result, 'Should return result with isBillingLimitError');
-    // We don't assert the actual value because the billing status may have changed
-    console.log(`   Note: Real PR billing status: ${result.isBillingLimitError ? 'BILLING LIMIT' : 'normal'}`);
-    if (result.isBillingLimitError) {
-      console.log(`   Affected jobs: ${result.affectedJobs.join(', ')}`);
-    }
-  } catch {
-    console.log('   Note: Could not access external repo, skipping real data test');
-  }
+const ciStatusRules = (checkRuns, statuses = []) => [
+  { match: /^pr view 7 --repo acme\/app --json headRefOid$/, stdout: { headRefOid: 'abc1234def' } },
+  { match: /^api repos\/acme\/app\/commits\/abc1234def\/check-runs --paginate --slurp$/, stdout: [{ check_runs: checkRuns }] },
+  { match: /^api repos\/acme\/app\/commits\/abc1234def\/status --jq \.statuses$/, stdout: statuses },
+];
+
+await asyncTest('getDetailedCIStatus reports cancelled when checks were cancelled without failures', async () => {
+  useFakeGh(
+    ciStatusRules([
+      { id: 1, name: 'Build', status: 'completed', conclusion: 'success', html_url: 'https://github.com/acme/app/runs/1' },
+      { id: 2, name: 'Unit Tests', status: 'completed', conclusion: 'cancelled', html_url: 'https://github.com/acme/app/runs/2' },
+    ])
+  );
+  const result = await getDetailedCIStatus('acme', 'app', 7, false);
+  useFakeGh();
+  assert.equal(result.status, 'cancelled');
+  assert.equal(result.sha, 'abc1234def');
+  assert.deepEqual(
+    result.cancelledChecks.map(c => c.name),
+    ['Unit Tests']
+  );
+  assert.deepEqual(
+    result.passedChecks.map(c => c.name),
+    ['Build']
+  );
+  assert.equal(result.cancelledChecks[0].html_url, 'https://github.com/acme/app/runs/2');
 });
 
-await asyncTest('getDetailedCIStatus works on link-assistant/hive-mind (if PR exists)', async () => {
-  // Test with our own repo's PR
-  try {
-    const result = await getDetailedCIStatus('link-assistant', 'hive-mind', 1315, false);
-    assert.ok('status' in result, 'Should have status');
-    assert.ok(Array.isArray(result.checks), 'checks should be an array');
-    assert.ok(Array.isArray(result.failedChecks), 'failedChecks should be an array');
-    assert.ok(Array.isArray(result.cancelledChecks), 'cancelledChecks should be an array');
-    assert.ok(Array.isArray(result.staleChecks), 'staleChecks should be an array');
-    assert.ok(Array.isArray(result.pendingChecks), 'pendingChecks should be an array');
-    assert.ok('hasStale' in result, 'Should have hasStale property');
-    console.log(`   Note: PR #1315 CI status: ${result.status} (${result.checks.length} checks)`);
-  } catch {
-    console.log('   Note: Could not access PR, skipping real data test');
-  }
+await asyncTest('getDetailedCIStatus combines check runs and commit statuses', async () => {
+  useFakeGh(ciStatusRules([{ id: 1, name: 'Build', status: 'completed', conclusion: 'success' }], [{ context: 'ci/legacy', state: 'pending', description: 'Waiting', target_url: 'https://ci.example/1' }]));
+  const result = await getDetailedCIStatus('acme', 'app', 7, false);
+  useFakeGh();
+  assert.equal(result.status, 'pending');
+  assert.equal(result.checks.length, 2);
+  assert.deepEqual(
+    result.pendingChecks.map(c => [c.name, c.type, c.html_url]),
+    [['ci/legacy', 'status', 'https://ci.example/1']]
+  );
+});
+
+await asyncTest('getDetailedCIStatus reports no_checks when nothing is registered yet', async () => {
+  useFakeGh(ciStatusRules([]));
+  const result = await getDetailedCIStatus('acme', 'app', 7, false);
+  useFakeGh();
+  assert.equal(result.status, 'no_checks');
+  assert.equal(result.sha, 'abc1234def');
 });
 
 // ============================================================================
 // Summary
 // ============================================================================
+
+process.env.PATH = originalPath;
+rmSync(fakeGhDir, { recursive: true, force: true });
 
 console.log(`\n📊 Results: ${testsPassed} passed, ${testsFailed} failed, ${testsPassed + testsFailed} total\n`);
 process.exit(testsFailed > 0 ? 1 : 0);

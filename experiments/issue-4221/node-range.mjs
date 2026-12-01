@@ -1,3 +1,5 @@
+#!/usr/bin/env node
+/* global console, process */
 // Issue #4221: check the freshness gate's built-in engines-range parser.
 // Usage: node experiments/issue-4221/node-range.mjs
 import { satisfiesNodeRange } from '../../scripts/dependency-freshness.lib.mjs';

@@ -419,7 +419,6 @@ export const resolveNpmLatest = async (name, { minimumNode } = {}, options = {})
   if (!parseVersion(metadata?.version)) throw new Error(`npm returned no semantic latest version for ${name}`);
   if (!minimumNode) return metadata.version;
 
-  const target = parseVersion(minimumNode);
   const supportsNode = release => {
     const range = release.engines?.node;
     if (range === undefined) return true;

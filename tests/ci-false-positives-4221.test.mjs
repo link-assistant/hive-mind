@@ -20,6 +20,8 @@
  *      printed DEP0005 "Buffer() is deprecated" on every download. Every
  *      download now goes through .github/actions/download-artifact, which keeps
  *      the digest check and extracts with scripts/extract-artifacts.py.
+ * F11 - the npm-audit job audited only the root lockfile while experiment
+ *      workflows `npm ci` three more; the templates audit every lockfile.
  * F8 - one failed gh-upload-log attempt was logged with ❌ although the log
  *      was then preserved on the pull request branch.
  *
@@ -253,6 +255,28 @@ test('F7: the extractor keeps the v8 layout and refuses unsafe archives', () => 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('F11: npm-audit covers every committed npm lockfile', () => {
+  const workflow = read('.github/workflows/security.yml');
+  const job = workflow.slice(workflow.indexOf('\n  npm-audit:'), workflow.indexOf('\n  pipeline-status:'));
+  assert.match(job, /npm audit --package-lock-only --audit-level=high --json > npm-audit\.json/, 'the root lockfile keeps its exceptions');
+  const pathspec = /git ls-files -- '([^']+)' ':!:docs\/\*\*'/.exec(job)?.[1];
+  assert.ok(pathspec, 'the nested lockfiles are discovered, not listed by hand');
+  const audited = git(repoRoot, ['ls-files', '--', pathspec, ':!:docs/**']).split('\n');
+  const used = [
+    ...new Set(
+      [
+        ...readdirSync(join(repoRoot, '.github/workflows'))
+          .map(file => read(`.github/workflows/${file}`))
+          .join('\n')
+          .matchAll(/npm ci --prefix (\S+)/g),
+      ].map(match => `${match[1]}/package-lock.json`)
+    ),
+  ];
+  assert.ok(used.length > 0);
+  for (const lockfile of used) assert.ok(audited.includes(lockfile), `${lockfile} is installed by a workflow and must be audited`);
+  assert.match(job, /check-npm-audit\.mjs "\$RUNNER_TEMP\/npm-audit\.json" "\$RUNNER_TEMP\/no-npm-audit-exceptions\.json"/);
 });
 
 test('F8: a failed gh-upload-log attempt is a warning, not an error', () => {

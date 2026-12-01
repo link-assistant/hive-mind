@@ -9,7 +9,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 
 | #   | Requirement (issue text)                                                                 | Where it is addressed                                                                           |
 | --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F17 below                                                                           |
+| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F18 below                                                                           |
 | R2  | Compare the CI/CD file tree with the js, python, rust and cpp templates; reuse what fits | [Template comparison](#template-comparison)                                                     |
 | R3  | Report the shared defects to the templates and upstream, with repro, workaround and fix  | [Template comparison](#template-comparison), [Upstream](#upstream)                              |
 | R4  | Follow `docs/CI-CD-BEST-PRACTICES.md`                                                    | A regression test for every fix; principles 1, 8, 15 and 17 extended in 4 languages             |
@@ -57,6 +57,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | F15 | Warning        | Raw JSON from read-only `gh` probes in the attached log        | Fixed                              |
 | F16 | False negative | `No pending invitation found` after both listings failed       | Fixed                              |
 | F17 | Warning        | `Could not determine token scopes` for an installation token   | Fixed                              |
+| F18 | False negative | 19 tests parked under `needs-triage` never ran in CI           | Fixed                              |
 
 ### F1. True positive: web edits of `README.md` broke `main`
 
@@ -266,6 +267,37 @@ determine token scopes from auth status`, in every Formal AI draft.
   and continues. Classic tokens without a scopes line still warn. A test runs the
   check against a fake `gh` for `ghs_`, `github_pat_` and `gho_` tokens.
 
+### F18. False negative: 19 parked tests never ran in CI
+
+- **Evidence.** f6fabd972 (#1758) moved 19 failing test files into a
+  `needs-triage` suite "for follow-up triage". CI runs only `default`
+  (`scripts/source-test-profile.mjs`) and `github-integration`
+  (`release.yml`), so none of them has run since, and the follow-up never came.
+  Run locally, 6 passed and 13 failed.
+- **Root causes.** No failure was a regression of the code under test:
+  - stale expectations for code that later issues moved or changed on purpose:
+    #1741 (context fill instead of peak), #1728, #1901, #1627, #1209, #1516,
+    #1931 and #2771;
+  - test bugs:
+    - `test-solution-summary` and `test-auto-merge-permissions` never awaited
+      async tests, so those always passed;
+    - `test-merge-changesets-1452` ran in its author's deleted temporary
+      directory;
+    - a second clone in `test-pr-creation-existing-branch` had no git identity;
+    - `test-issue-1706` inherited the session's `CLAUDE_CODE_*` variables;
+  - the live GitHub API in `test-auto-merge-permissions` and
+    `test-billing-limit-detection`.
+    One real gap: the development-log push (#1596) was the only executed
+    `git push` without the `2>&1` that #1572 requires.
+- **Fix.**
+  - Each test now checks the current behaviour, calling the real functions
+    where practical, behind a fake `gh` on `PATH` and with local git
+    identities. All 19 pass with no network, no token and no global git
+    configuration.
+  - The development-log push gets `2>&1`, and the `needs-triage` suite is
+    removed.
+  - A new test fails when a file is only in suites that CI does not run.
+
 ### By design (not defects)
 
 - Formal AI drafts that end with `Finished without changes` (exit code 5), as in
@@ -279,6 +311,8 @@ determine token scopes from auth status`, in every Formal AI draft.
   `requirements.txt` that morning, so GitHub's dependency graph no longer finds
   a manifest there, and no graph run followed. Its `rehash: warning: skipping
 ca-certificates.crt` (line 68) comes from Dependabot's own updater image.
+- `@hive-mind-integration` tests (base-branch existence, screen isolation) need a
+  real GitHub token or `screen`, so they stay opt-in (`--suite integration`).
 - `⚠️  SECURITY WARNING: --attach-logs is ENABLED` in Formal AI drafts: the
   option is chosen on purpose and the warning is the intended reminder.
 

@@ -37,6 +37,8 @@
  * F17 - every Formal AI draft warned "Could not determine token scopes": an
  *      installation token (or a fine-grained PAT) has permissions, not OAuth
  *      scopes, so gh prints no "Token scopes" line.
+ * F18 - 19 tests parked under `needs-triage` (#1758) never ran in CI; any
+ *      suite other than default and github-integration hides a test the same way.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/4221
  */

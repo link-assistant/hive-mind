@@ -40,6 +40,73 @@ const compareParsedVersions = (left, right) => left.major - right.major || left.
 
 const minimumNodeVersion = range => /^>=\s*(\d+\.\d+\.\d+)$/.exec(range)?.[1];
 
+// One npm range comparator, `x`/`*` wildcards allowed: `>=24`, `^22.22.2`, `~1.2`, `24.x`, `=1.0.0`.
+const COMPARATOR = /^(<=|>=|<|>|=|\^|~)?v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+
+/** The [lower, upper) bounds of one comparator, `null` meaning unbounded. */
+const comparatorBounds = comparator => {
+  const match = COMPARATOR.exec(comparator);
+  if (!match) return null;
+  const [, operator = '=', ...rawParts] = match;
+  const parts = rawParts.map(part => (part === undefined || /^[xX*]$/.test(part) ? null : Number(part)));
+  const known = parts.findIndex(part => part === null);
+  const precision = known === -1 ? 3 : known; // how many leading parts are numbers
+  if (parts.slice(precision).some(part => part !== null)) return null; // `1.x.3`
+  const floor = [0, 1, 2].map(index => parts[index] ?? 0);
+  const bump = position => (position < 0 ? null : floor.map((part, index) => (index < position ? part : index === position ? part + 1 : 0)));
+  const asVersion = parts => parts && { major: parts[0], minor: parts[1], patch: parts[2], prerelease: '' };
+  // The first version past every release this comparator's precision covers.
+  const ceiling = asVersion(bump(precision - 1));
+  switch (operator) {
+    case '>=':
+      return { lower: asVersion(floor), upper: null };
+    case '>':
+      return { lower: ceiling ?? asVersion([Infinity, 0, 0]), upper: null };
+    case '<':
+      return { lower: null, upper: asVersion(floor) };
+    case '<=':
+      return { lower: null, upper: ceiling };
+    case '~':
+      return { lower: asVersion(floor), upper: asVersion(bump(Math.min(precision, 2) - 1)) };
+    case '^': {
+      const firstNonZero = floor.findIndex((part, index) => part !== 0 || index >= precision - 1);
+      return { lower: asVersion(floor), upper: asVersion(bump(Math.min(firstNonZero, precision - 1))) };
+    }
+    default:
+      return { lower: asVersion(floor), upper: ceiling };
+  }
+};
+
+/**
+ * Whether `version` satisfies an npm `engines` range.
+ *
+ * Issue #4221: the gate used to accept only `>=X.Y.Z` and threw on anything
+ * else, so a dependency declaring `^22.22.2 || ^24.15.0 || >=26.0.0` failed the
+ * whole freshness check. This covers what engines ranges use — `||` unions,
+ * space-separated intersections, hyphen ranges, ^ ~ < <= > >= = and x-ranges —
+ * without depending on `semver`: the detect-changes job has no node_modules.
+ * Returns null for a range it cannot read, so callers stay fail-closed.
+ */
+export const satisfiesNodeRange = (version, range) => {
+  const target = parseVersion(version);
+  if (!target || typeof range !== 'string') return null;
+  let satisfied = false;
+  for (const alternative of range.split('||')) {
+    const text = alternative.trim().replace(/(<=|>=|<|>|=|\^|~)\s+/g, '$1');
+    const hyphen = /^(\S+)\s+-\s+(\S+)$/.exec(text);
+    const comparators = hyphen ? [`>=${hyphen[1]}`, `<=${hyphen[2]}`] : text === '' ? ['*'] : text.split(/\s+/);
+    let inside = true;
+    for (const comparator of comparators) {
+      const bounds = comparatorBounds(comparator);
+      if (!bounds) return null;
+      if (bounds.lower && compareParsedVersions(target, bounds.lower) < 0) inside = false;
+      if (bounds.upper && compareParsedVersions(target, bounds.upper) >= 0) inside = false;
+    }
+    if (inside) satisfied = true;
+  }
+  return satisfied;
+};
+
 /** Compare a declaration at the precision promised by its update mechanism. */
 export const assessVersionPin = ({ current, latest, policy = 'exact' }) => {
   const currentVersion = parseVersion(current);
@@ -356,9 +423,10 @@ export const resolveNpmLatest = async (name, { minimumNode } = {}, options = {})
   const supportsNode = release => {
     const range = release.engines?.node;
     if (range === undefined) return true;
-    const required = minimumNodeVersion(range);
-    if (!required) throw new Error(`Cannot check ${name}@${release.version} Node range ${range} against ${minimumNode}`);
-    return compareParsedVersions(parseVersion(required), target) <= 0;
+    // The release must run on the oldest Node we support (issue #4221).
+    const supported = satisfiesNodeRange(minimumNode, range);
+    if (supported === null) throw new Error(`Cannot check ${name}@${release.version} Node range ${range} against ${minimumNode}`);
+    return supported;
   };
   if (supportsNode(metadata)) return metadata.version;
 

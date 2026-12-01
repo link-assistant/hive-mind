@@ -34,7 +34,7 @@ export { buildCostInfoString };
 import { execGhWithRetry, wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
 const $ = wrapDollarWithGhRetry(rawDollar$);
 import { QUIET_PROBE } from './quiet-probe.lib.mjs'; // issues #2130, #2135: keep read-only probe payloads out of the attached log
-import { repositoryWriteAccess } from './github-write-access.lib.mjs';
+import { isInstallationToken, repositoryWriteAccess } from './github-write-access.lib.mjs';
 import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl } from './github-url-parser.lib.mjs';
 export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
 // Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See tool-comments.lib.mjs for design.
@@ -160,7 +160,7 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
   try {
     await log('🔍 Checking repository write permissions...');
     // Use GitHub API to check repository permissions (issue #1536: retry on network errors)
-    const permResult = await ghCmdRetry(() => rawDollar$`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
+    const permResult = await ghCmdRetry(() => rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
     if (permResult.code !== 0) {
       // API call failed - might be a private repo or network issue
       const errorOutput = (permResult.stderr?.toString() ? permResult.stderr.toString() : '') + (permResult.stdout?.toString() ? permResult.stdout.toString() : '');
@@ -252,7 +252,7 @@ export const checkMaintainerCanModifyPR = async (owner, repo, prNumber) => {
   try {
     await log('🔍 Checking if maintainer can modify PR...', { verbose: true });
     // Use GitHub API to check PR details including maintainer_can_modify
-    const prResult = await $`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{maintainer_can_modify: .maintainer_can_modify, head: .head}'`;
+    const prResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{maintainer_can_modify: .maintainer_can_modify, head: .head}'`;
     if (prResult.code !== 0) {
       const errorOutput = (prResult.stderr?.toString() ? prResult.stderr.toString() : '') + (prResult.stdout?.toString() ? prResult.stdout.toString() : '');
       await log(`⚠️  Warning: Could not check maintainer_can_modify: ${cleanErrorMessage(errorOutput)}`, {
@@ -736,7 +736,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           isPublic: isPublicRepo,
           description: uploadDescription,
           verbose,
-          ...(targetType === 'pr' && branchRepositoryPath ? { publishToBranch: sanitizedFile => publishLogToPullRequestBranch({ logFile: sanitizedFile, repositoryPath: branchRepositoryPath, owner, repo, prNumber: targetNumber, sessionId, $, log }) } : {}),
+          ...(targetType === 'pr' && branchRepositoryPath ? { publishToBranch: sanitizedFile => publishLogToPullRequestBranch({ logFile: sanitizedFile, repositoryPath: branchRepositoryPath, owner, repo, prNumber: targetNumber, sessionId, $, log }), installationToken: isInstallationToken() } : {}),
           ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
         failureReport.attempts = uploadResult.attempts;

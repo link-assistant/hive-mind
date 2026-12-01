@@ -517,10 +517,11 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
  * @param {boolean} options.isPublic - Whether to make the upload public
  * @param {string} options.description - Description for the upload
  * @param {boolean} [options.verbose=false] - Enable verbose logging
+ * @param {boolean} [options.installationToken=false] - The token cannot create gists (`ghs_`); with `publishToBranch`, skip gh-upload-log
  * @returns {Promise<{success: boolean, url: string|null, rawUrl: string|null, type: 'gist'|'repository'|null, chunks: number, repositoryName?: string|null, repositoryPath?: string|null, parts?: Object[], attempts?: number, failureReason?: string}>}
  *   `parts` is set when the log was published as several parts (issue #2301); `failureReason` when it was not published.
  */
-export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description, verbose = false, runUpload = runGhUploadLogCommand, sleep = defaultSleep, retryDelaysMs = LOG_UPLOAD_RETRY_DELAYS_MS, partRetryDelaysMs = LOG_UPLOAD_PART_RETRY_DELAYS_MS, partSizeBytes = LOG_UPLOAD_PART_SIZE_BYTES, publishToBranch = null, sanitize = sanitizeLogFileToFileBounded, watch = {} }) => {
+export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description, verbose = false, runUpload = runGhUploadLogCommand, sleep = defaultSleep, retryDelaysMs = LOG_UPLOAD_RETRY_DELAYS_MS, partRetryDelaysMs = LOG_UPLOAD_PART_RETRY_DELAYS_MS, partSizeBytes = LOG_UPLOAD_PART_SIZE_BYTES, publishToBranch = null, installationToken = false, sanitize = sanitizeLogFileToFileBounded, watch = {} }) => {
   const result = { success: false, url: null, rawUrl: null, type: null, chunks: 1 };
   let privateTempDirectory = null;
 
@@ -581,6 +582,17 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
       description: sanitizedDescription,
       verbose,
     });
+
+    // Issue #4221: an installation token (the Actions GITHUB_TOKEN or an App
+    // token) cannot create a gist or read GET /user, so gh-upload-log fails on
+    // every such run and prints its own ❌ and stack trace before the branch
+    // fallback preserves the log. Go to that fallback directly.
+    if (installationToken && publishToBranch) {
+      await log('  ℹ️  The GitHub token is an installation token, which cannot create gists or read the authenticated user; publishing the log on the pull request branch instead of running gh-upload-log');
+      result.attempts = 0;
+      result.failureReason = 'an installation token cannot create gists or read the authenticated user';
+      return await fallback();
+    }
 
     const whole = await runUploadWithRetries({ commandArgs, runUpload, sleep, delaysMs: retryDelaysMs, label: 'log', verbose, watch });
     result.attempts = whole.attempts;

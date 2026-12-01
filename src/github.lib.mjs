@@ -98,6 +98,13 @@ export const checkGitHubPermissions = async () => {
     // Parse the auth status output to extract token scopes
     const scopeMatch = authOutput.match(/Token scopes:\s*(.+)/);
     if (!scopeMatch) {
+      // Issue #4221: installation tokens (ghs_, the Actions GITHUB_TOKEN) and
+      // fine-grained PATs carry permissions, not OAuth scopes, so gh prints no
+      // "Token scopes" line. That is expected, not a warning.
+      if (isInstallationToken() || /Token:\s*(ghs_|github_pat_)/.test(authOutput)) {
+        await log('ℹ️  Token scopes: not applicable (installation token or fine-grained token; access comes from its granted permissions)');
+        return true;
+      }
       await log('⚠️  Warning: Could not determine token scopes from auth status', { level: 'warning' });
       return true; // Continue despite not being able to check scopes
     }

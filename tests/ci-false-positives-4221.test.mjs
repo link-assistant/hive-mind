@@ -34,12 +34,15 @@
  *      50 read-only `gh` probes echoed their raw answers the same way.
  * F16 - --auto-accept-invite reported "No pending invitation found" after both
  *      of its lookups had failed (installation token: 403 on /user/...).
+ * F17 - every Formal AI draft warned "Could not determine token scopes": an
+ *      installation token (or a fine-grained PAT) has permissions, not OAuth
+ *      scopes, so gh prints no "Token scopes" line.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/4221
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -470,4 +473,33 @@ test('F16: --auto-accept-invite reads every page of invitations', async () => {
   const result = await autoAcceptInviteForRepo('o', 'r', async () => {}, false, { run, installationToken: false });
   assert.equal(result.acceptedRepo, true, 'the invitation on the second page is found');
   assert.ok(calls.includes('gh api -X PATCH /user/repository_invitations/2'));
+});
+
+// F17: run checkGitHubPermissions against a fake `gh` that prints the auth
+// status of a token without a "Token scopes" line.
+const permissionsCheck = (tokenLine, env) => {
+  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-4221-'));
+  try {
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\nprintf 'github.com\\n  - Active account: true\\n  - Token: ${tokenLine}\\n'\n`, { mode: 0o755 });
+    const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...base } = process.env;
+    // Warnings go to stderr, so both streams are read.
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(join(repoRoot, 'src/github.lib.mjs'))}); console.log('RESULT', await m.checkGitHubPermissions());`], { cwd: bin, env: { ...base, ...env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8', timeout: 60_000 });
+    return `${run.stdout}${run.stderr}`;
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+};
+
+test('F17: no scope warning for installation or fine-grained tokens; classic tokens still warn', { timeout: 120_000 }, () => {
+  const installation = permissionsCheck('ghs_****', { GH_TOKEN: 'ghs_test' });
+  assert.match(installation, /Token scopes: not applicable/);
+  assert.doesNotMatch(installation, /Could not determine token scopes/);
+  assert.match(installation, /RESULT true/);
+
+  const fineGrained = permissionsCheck('github_pat_****', {});
+  assert.match(fineGrained, /Token scopes: not applicable/);
+  assert.doesNotMatch(fineGrained, /Could not determine token scopes/);
+
+  const classic = permissionsCheck('gho_****', {});
+  assert.match(classic, /Could not determine token scopes/, 'a classic token without scopes still warns');
 });

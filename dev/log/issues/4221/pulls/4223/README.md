@@ -22,7 +22,7 @@ Analysis: [`docs/case-studies/issue-4221/README.md`](../../../../../../docs/case
 | 46489682104 | Security (schedule)       | success | `ci-logs/security-46489682104-codeql-js.log.gz` line 5753: `Failed to save: Unable to reserve cache with key codeql-trap-1-2.27.6-javascript-2f080d06…` (F6)                                     |
 |             |                           |         | `ci-logs/security-46489682104-npm-audit.log.gz`: audits only the root lockfile (F11); GHSA-ghv9-86vm-4v8m was published the next day (F3)                                                        |
 | 46584560342 | Dependabot Health         | failure | `ci-logs/dependabot-health-46584560342.log.gz`: `#4105 7 unfinished "Dependabot is rebasing this PR" banners` (F9); `pr-4105.json`: open, `CONFLICTING`                                          |
-| 46717115654 | Formal AI Draft (#4221)   | —       | `ci-logs/formal-ai-draft-46717115654.log.gz` lines 1150–1153: `No pending invitation found` after both listings failed (F16); 1155, 1158, 4580, 4587–4605, 4683: raw probe JSON (F15); 4620–4669: gh-upload-log under an installation token (F14) |
+| 46717115654 | Formal AI Draft (#4221)   | failure | `ci-logs/formal-ai-draft-46717115654.log.gz` lines 1150–1153: `No pending invitation found` after both listings failed (F16); 1155, 1158, 4580, 4587–4605, 4683: raw probe JSON (F15); 4620–4669: gh-upload-log under an installation token (F14); the draft job ends with the by-design exit 5, and `report-checks` waits up to 200 minutes for the dispatched checks |
 
 ## Runs on this pull request
 

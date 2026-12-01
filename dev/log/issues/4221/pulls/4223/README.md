@@ -32,6 +32,7 @@ Analysis: [`docs/case-studies/issue-4221/README.md`](../../../../../../docs/case
 | ----------- | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | 46734275868 | Workflows | failure | `ci-logs/workflows-46734275868-zizmor.log.gz` lines 300–303: `self-repository` on the new download-artifact call sites, exit 12 (F13) |
 | 46745941209 | Checks and release | failure | `ci-logs/run-46745941209-failed.log.gz` line 38: `Dependency freshness failed: 12 stale, 0 unresolved` once Sentry 11.22.0 is published (F4 recurrence) |
+| 46751943198 | Checks and release | failure | `ci-logs/test-suites-143026621242.log.gz`: `Failed test files:` `installation-token-access-2324`, `lint-enforcement-3278` (`src/github.lib.mjs has 1 finding(s), its baseline says 3`, F19) and `sub-session-size-diagnostics` (F18 follow-up) |
 
 `main-runs.json` lists every `main` run from 2026-11-28 14:19 to 2026-12-01 18:38 UTC.
 `check-runs-2f080d060.tsv` lists the check runs of the head commit and `annotations.tsv` their annotations.

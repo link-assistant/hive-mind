@@ -9,7 +9,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 
 | #   | Requirement (issue text)                                                                 | Where it is addressed                                                                           |
 | --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F18 below                                                                           |
+| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F19 below                                                                           |
 | R2  | Compare the CI/CD file tree with the js, python, rust and cpp templates; reuse what fits | [Template comparison](#template-comparison)                                                     |
 | R3  | Report the shared defects to the templates and upstream, with repro, workaround and fix  | [Template comparison](#template-comparison), [Upstream](#upstream)                              |
 | R4  | Follow `docs/CI-CD-BEST-PRACTICES.md`                                                    | A regression test for every fix; principles 1, 8, 15 and 17 extended in 4 languages             |
@@ -36,6 +36,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | 2026-12-01 18:45 | Formal AI Draft 46717115654 for #4221 (installation token) reports `No pending invitation found` after both listings failed (F16) and echoes raw JSON probes into the log (F15).                                       |
 | 2026-12-01 18:48 | The same run's gh-upload-log fails on `Failed to fetch authenticated GitHub username` before the branch fallback publishes the log (F14).                                                                              |
 | 2026-12-01 21:32 | Checks and release 46745941209 on this pull request fails `detect-changes`: `Dependency freshness failed: 12 stale` after Sentry 11.22.0 is published (F4 recurrence).                                                 |
+| 2026-12-01 22:17 | `test-suites` of 46751943198 fails three test files: two that the F18 and F15 changes touched, and `lint-enforcement-3278`, which exposes the `$(QUIET_PROBE)` blind spot of `require-exec-timeout` (F19).             |
 
 ## Findings, root causes and fixes
 
@@ -59,6 +60,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | F16 | False negative | `No pending invitation found` after both listings failed       | Fixed                              |
 | F17 | Warning        | `Could not determine token scopes` for an installation token   | Fixed                              |
 | F18 | False negative | 19 tests parked under `needs-triage` never ran in CI           | Fixed                              |
+| F19 | False negative | `require-exec-timeout` skipped every `$(QUIET_PROBE)` call     | Fixed                              |
 
 ### F1. True positive: web edits of `README.md` broke `main`
 
@@ -306,6 +308,39 @@ determine token scopes from auth status`, in every Formal AI draft.
   - The development-log push gets `2>&1`, and the `needs-triage` suite is
     removed.
   - A new test fails when a file is only in suites that CI does not run.
+- **Follow-up in CI** (`ci-logs/test-suites-143026621242.log.gz`, run
+  46751943198). The first CI run with these tests surfaced three failures:
+  - `sub-session-size-diagnostics` (CodeQL alert 228) needs the 1706 test to
+    fail on inherited values. The 1706 test now keeps them when
+    `HIVE_MIND_TEST_KEEP_INHERITED_CLAUDE_ENV=1`, which the diagnostics test sets.
+  - The access probe of `installation-token-access-2324` stubbed `$` only as
+    a tag, not as `$(options)`, which F15 introduced in
+    `checkRepositoryWritePermission`.
+  - `lint-enforcement-3278` found a stale baseline; see F19.
+
+### F19. False negative: `require-exec-timeout` skipped `$(QUIET_PROBE)` calls
+
+- **Evidence.** `ci-logs/test-suites-143026621242.log.gz`:
+  `require-exec-timeout: src/github.lib.mjs has 1 finding(s), its baseline says 3`
+  after F15 added `QUIET_PROBE` to two unbounded `gh api` calls.
+- **Root cause.** The rule (#3206, #3278) accepts options passed as a variable
+  because it cannot read them. `QUIET_PROBE` is a frozen
+  `{ mirror: false, capture: true }`, with no `signal`. Every `$(QUIET_PROBE)`
+  `gh`/`git` call was therefore unbounded but not reported: 35 calls in 12 files.
+  Four of them run in the Telegram bot: `ghPrView` and `ghIssueView` (the
+  `/solve` pre-check), `detectRepositoryVisibility` (`/log`,
+  `/terminal_watch`) and the branch listing for a missing `--base-branch`.
+- **Fix.**
+  - The rule reads `QUIET_PROBE` as options without a signal.
+  - The four bot-path calls get `{ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) }`.
+    `experiments/issue-4221/command-stream-signal.mjs` shows that command-stream
+    stops the process (`code=143 after 503 ms`), and both callers already
+    handle a non-zero code.
+  - The other 31 calls run only in the solve and review processes. They are
+    counted in `eslint-rules/baselines/require-exec-timeout.json` with their
+    reasons.
+  - `tests/require-exec-timeout-dollar-3278.test.mjs` adds the cases; the
+    two violation cases fail without the rule change.
 
 ### By design (not defects)
 

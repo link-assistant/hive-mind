@@ -39,6 +39,9 @@
  *      scopes, so gh prints no "Token scopes" line.
  * F18 - 19 tests parked under `needs-triage` (#1758) never ran in CI; any
  *      suite other than default and github-integration hides a test the same way.
+ * F19 - hive/require-exec-timeout read `$(QUIET_PROBE)` as unknown options, so
+ *      35 unbounded gh/git calls were never reported (rule cases live in
+ *      tests/require-exec-timeout-dollar-3278.test.mjs).
  *
  * @see https://github.com/link-assistant/hive-mind/issues/4221
  */

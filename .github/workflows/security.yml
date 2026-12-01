@@ -57,6 +57,12 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           config-file: ./.github/codeql/codeql-config.yml
+          # Only the first push run of a main commit saves the TRAP cache, under
+          # a key made of the CodeQL version and commit SHA. Caches are
+          # immutable, so a scheduled, dispatched or re-run analysis of the same
+          # commit warned "Failed to save cache" (issue #4221). Pull requests
+          # keep restoring the cache; they never save it.
+          trap-caching: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.run_attempt == '1') }}
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@v4

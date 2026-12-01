@@ -216,8 +216,8 @@ username` with a stack trace from `uploadAsSharedRepo`; line 4672 falls back to
 - **Fix.** `isInstallationToken()` in `src/github-write-access.lib.mjs` detects
   `ghs_` tokens; `uploadLogWithGhUploadLog` then publishes on the pull request
   branch directly with an ℹ️ line. Other tokens still run gh-upload-log.
-- **Upstream.** gh-upload-log#47 (no target repository for tokens without
-  `/user`) is closed by gh-upload-log#48, which added `--repository OWNER/REPO`.
+- **Upstream.** [gh-upload-log#47](https://github.com/link-foundation/gh-upload-log/issues/47) (no target repository for tokens without
+  `/user`) was resolved by [gh-upload-log#48](https://github.com/link-foundation/gh-upload-log/pull/48), which added `--repository OWNER/REPO`.
   The branch fallback already keeps the log next to the pull request, so no new
   report was filed.
 

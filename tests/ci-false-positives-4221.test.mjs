@@ -503,3 +503,23 @@ test('F17: no scope warning for installation or fine-grained tokens; classic tok
   const classic = permissionsCheck('gho_****', {});
   assert.match(classic, /Could not determine token scopes/, 'a classic token without scopes still warns');
 });
+
+test('F18: every test suite a file declares is run by CI', () => {
+  // The suites CI runs: the pull-request profile runs `default` and release.yml
+  // runs `github-integration`. A file in any other suite never runs in CI, which
+  // is how 19 tests parked under `needs-triage` (#1758) went stale unnoticed.
+  assert.match(read('scripts/source-test-profile.mjs'), /'scripts\/run-tests\.mjs', '--suite', 'default'/);
+  assert.match(read('.github/workflows/release.yml'), /node scripts\/run-tests\.mjs --suite github-integration/);
+  const ciSuites = new Set(['default', 'github-integration']);
+
+  const marker = /(?:^|\n)\s*(?:\*|\/\/)\s*@hive-mind-test-suite\s+([A-Za-z0-9][A-Za-z0-9_,-]*)/g;
+  const outside = [];
+  for (const name of readdirSync(join(repoRoot, 'tests'))) {
+    if (!/\.(mjs|js)$/.test(name)) continue;
+    // A file without a marker is in `default`; one with markers runs in CI when
+    // any of its suites does (`default,pr-essential` runs in `default`).
+    const suites = [...read(`tests/${name}`).matchAll(marker)].flatMap(match => match[1].split(',')).filter(Boolean);
+    if (suites.length > 0 && !suites.some(suite => ciSuites.has(suite))) outside.push(`${name}: ${suites.join(',')}`);
+  }
+  assert.deepEqual(outside, [], 'these tests are only in suites that CI never runs');
+});

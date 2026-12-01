@@ -9,7 +9,7 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 
 | #   | Requirement (issue text)                                                                 | Where it is addressed                                                                           |
 | --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F13 below                                                                           |
+| R1  | Find and fix every false positive, false negative, warning and error in CI/CD            | Findings F1–F16 below                                                                           |
 | R2  | Compare the CI/CD file tree with the js, python, rust and cpp templates; reuse what fits | [Template comparison](#template-comparison)                                                     |
 | R3  | Report the shared defects to the templates and upstream, with repro, workaround and fix  | [Template comparison](#template-comparison), [Upstream](#upstream)                              |
 | R4  | Follow `docs/CI-CD-BEST-PRACTICES.md`                                                    | A regression test for every fix; principles 1, 8, 15 and 17 extended in 4 languages             |
@@ -32,6 +32,8 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | 2026-12-01       | GHSA-ghv9-86vm-4v8m (cross-spawn < 7.1.2) is published; `npm audit` turns red on the `cross-spawn@7.0.6` that `command-stream` pins exactly (F3).                                                                      |
 | 2026-12-01       | Running the freshness gate locally fails on the sanitizer's `engines.node` `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` (F5).                                                                                                |
 | 2026-12-01 18:38 | Issue #4221 is opened; PR #4223 follows.                                                                                                                                                                               |
+| 2026-12-01 18:45 | Formal AI Draft 46717115654 for #4221 (installation token) reports `No pending invitation found` after both listings failed (F16) and echoes raw JSON probes into the log (F15).                                       |
+| 2026-12-01 18:48 | The same run's gh-upload-log fails on `Failed to fetch authenticated GitHub username` before the branch fallback publishes the log (F14).                                                                              |
 
 ## Findings, root causes and fixes
 
@@ -50,6 +52,9 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
 | F11 | False negative | `npm-audit` audits only the root lockfile                      | Fixed                              |
 | F12 | False positive | Language sync rejects translations catching up with `main`     | Fixed                              |
 | F13 | True positive  | zizmor `self-repository` on the new download call sites        | Fixed                              |
+| F14 | False error    | gh-upload-log run under an installation token                  | Fixed                              |
+| F15 | Warning        | Raw JSON from read-only `gh` probes in the attached log        | Fixed                              |
+| F16 | False negative | `No pending invitation found` after both listings failed       | Fixed                              |
 
 ### F1. True positive: web edits of `README.md` broke `main`
 
@@ -197,6 +202,55 @@ Previous round: [issue #4149](../issue-4149/README.md) (PR #4150).
   `$/`) now lists both; each runs after a checkout. zizmor 1.33.1 reports no
   findings locally.
 
+### F14. False error: gh-upload-log under an installation token
+
+- **Evidence.** `ci-logs/formal-ai-draft-46717115654.log.gz` lines 4620–4669
+  (run 46717115654, the Formal AI draft for #4221): `❌ gh-upload-log failed
+(log, attempt 1/3)`, a gist `403`, then `Failed to fetch authenticated GitHub
+username` with a stack trace from `uploadAsSharedRepo`; line 4672 falls back to
+  the pull request branch.
+- **Root cause.** The Formal AI workflow forwards a GitHub App installation token
+  (`ghs_…`). Such a token cannot create gists or read `/user`, so every
+  gh-upload-log strategy is bound to fail; the attempt only adds an error and a
+  stack trace to a run that succeeds.
+- **Fix.** `isInstallationToken()` in `src/github-write-access.lib.mjs` detects
+  `ghs_` tokens; `uploadLogWithGhUploadLog` then publishes on the pull request
+  branch directly with an ℹ️ line. Other tokens still run gh-upload-log.
+- **Upstream.** gh-upload-log#47 (no target repository for tokens without
+  `/user`) is closed by gh-upload-log#48, which added `--repository OWNER/REPO`.
+  The branch fallback already keeps the log next to the pull request, so no new
+  report was filed.
+
+### F15. Warning: raw JSON from read-only probes in the attached log
+
+- **Evidence.** The same log, lines 1155 and 1158
+  (`{"admin":false,"maintain":false,…}`), 4580 and 4683 (the full comment JSON
+  returned by `gh api …/comments`), and 4587–4605 (the issue JSON, the pull
+  request URL and the title echoed by `gh issue view` and `gh pr edit`).
+- **Root cause.** command-stream mirrors stdout by default. #2130 introduced
+  `QUIET_PROBE`/`quietProbe($)` for read-only probes, but about 47 `gh api` and
+  `gh pr|issue view` probes and the tracked-comment POST/PATCH still mirrored.
+- **Fix.** Those probes (in 26 files) run through `quietProbe($)` or
+  `$(QUIET_PROBE)`, and `postTrackedComment` posts with `mirror: false`. A test
+  walks `src/` and fails on a new mirrored read-only `gh` probe.
+  `experiments/issue-4221/quiet-gh-probes.py` is the conversion script.
+
+### F16. False negative: `No pending invitation found` after both listings failed
+
+- **Evidence.** The same log, lines 1150–1153: `Could not fetch repository
+invitations: Unexpected non-whitespace character after JSON at position 199`,
+  the same for organization memberships, then `ℹ️ --auto-accept-invite: No
+pending invitation found`.
+- **Root cause.** `gh api --paginate` prints one JSON document per page, which
+  `JSON.parse` rejects; the error was swallowed and the summary still claimed
+  nothing was pending. Under an installation token the endpoints do not apply at
+  all.
+- **Fix.** `autoAcceptInviteForRepo` skips with an explanation for installation
+  tokens, reads the listings with `--paginate --slurp` and `.flat()`, and says
+  which listing could not be read (⚠️ when both fail) instead of claiming that
+  nothing is pending. Tests cover the skip, the failure message and a match on
+  page 2.
+
 ### By design (not defects)
 
 - Formal AI drafts that end with `Finished without changes` (exit code 5), as in
@@ -233,6 +287,7 @@ templates: none reads an `||` engines range, and none downloads artifacts with
 v8's extractor in a job that treats warnings as defects. The cpp template's red
 scheduled Security (a missing `CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER` secret) is
 a configuration gap for its maintainers, not one of these findings.
+F14–F16 are in the solver, not in CI configuration; the templates do not run it.
 
 ## Upstream
 

@@ -135,6 +135,10 @@ test-db:
   # ...
 ```
 
+#### Push का diff आख़िरी green head से लें
+
+**जो gate सिर्फ़ नवीनतम push का diff देखता है, वह लाल `main` को हरा कर देता है जबकि defect बना रहता है।** Issue #4221 में `README.md` के दो web edits ने lint और translation-sync check को fail किया। अगला push, एक merge, दूसरी फ़ाइलें बदलता था, इसलिए sync check ने सिर्फ़ उसी push की तुलना की और pass हो गया। `push` पर `before..after` range तभी रखें जब `before` का उसी workflow में successful run हो। नहीं तो उसे सबसे नए ऐसे ancestor तक बढ़ाएँ जिसका successful run हो (`GET /repos/{repo}/actions/workflows/{file}/runs?branch=main&event=push&status=success`), और जब कोई green head verify न हो सके तो push range ही रखें, उससे छोटी कभी नहीं। चुने गए base को output (`compare-base`) के रूप में publish करें और diff करने वाले हर check को दें।
+
 ### 2. फ़ाइल आकार सीमाएँ
 
 **प्रति code file अधिकतम 1000-1500 lines लागू करें।**
@@ -308,6 +312,8 @@ Local quality gates टूटे हुए commits को CI तक पहुँ
 5. Secrets detection
 
 यह "shift left" दृष्टिकोण CI की प्रतीक्षा करने के बजाय तुरंत issues पकड़ता है।
+
+Hooks सिर्फ़ वहीं चलते हैं जहाँ किसी ने उन्हें install किया हो। `main` पर web edit उन्हें कभी नहीं चलाता (issue #4221), इसलिए CI को वही checks पूरे tree पर चलाने चाहिए, जैसे `npm run format:check` या `pre-commit run --all-files`।
 
 ### 9. Release Automation
 
@@ -498,6 +504,8 @@ merge-manifest:
 - **Lockfile का उसी रूप में audit करें जैसे वह commit हुआ है** (`--package-lock-only`)। यह वही रिपोर्ट करता है जो एक consumer को मिलेगा, और इसे किसी ऐसे resolution से हरा नहीं किया जा सकता जो केवल इसी runner पर होता है।
 - **Job को schedule पर रखें**, केवल push पर नहीं। Code बदलना बंद हो जाने के बाद प्रकाशित हुई advisory को केवल एक scheduled run ही पकड़ सकता है।
 - **Level स्पष्ट रूप से सेट करें।** Default `low` है, जो सबको job की अनदेखी करना सिखा देता है; कोई flag न होना और जानबूझकर `--audit-level=high` लगाना — ये दो अलग विफलताएँ हैं।
+- **हर उस lockfile का audit करें जिससे install होता है।** सिर्फ़ root lockfile का audit करने वाला job उन nested lockfiles को छोड़ देता है जिन पर workflow `npm ci` चलाता है। उन्हें `git ls-files '*/package-lock.json'` से खोजें, और स्वीकार किए गए advisories हर lockfile के लिए अलग रखें (issue #4221)।
+- **Exact transitive pin को override करें।** `command-stream` `cross-spawn` को ठीक `7.0.6` पर pin करता है, इसलिए `npm audit fix` सिर्फ़ downgrade सुझाता है। एक `overrides` entry (`"cross-spawn": "^7.1.2"`) tree को अभी ठीक कर देती है। Pin की रिपोर्ट upstream में करें ताकि बाद में override हटाया जा सके (link-foundation/command-stream#242)।
 
 ### 16. Build करने से पहले सिद्ध करें कि आप Publish कर सकते हैं
 
@@ -556,6 +564,10 @@ on:
 - **Asynchronous release की प्रतीक्षा सीमा के साथ करें।** Async database pool `close()` लौटने के बाद worker thread पर अपने connections बंद करता है। जिस step को उसके तुरंत बाद "कोई खुला handle नहीं" चाहिए, उसे backoff और deadline के साथ poll करना चाहिए और बताना चाहिए कि वह किस holder की प्रतीक्षा कर रहा था, न कि पहली जांच पर ही विफल होना चाहिए (issue #4055)।
 - **GitHub का कटा हुआ जवाब अस्थायी गड़बड़ी है, पर दोबारा सिर्फ़ पढ़ने वाला कॉल चलाएँ।** जब GitHub किसी HTTP error का body खाली या अधूरा भेजता है, तो `gh` status code के बिना सिर्फ़ `unexpected end of JSON input` छापता है। पढ़ने वाले कॉल (`GET`, `gh pr view`, GraphQL query) के लिए इसे retry करें, लिखने वाले कॉल के लिए नहीं: हो सकता है लिखना पहले ही हो चुका हो (issue #2571)। Polling loop को भी लगातार कुछ असफल polls झेलने चाहिए, पहली असफलता पर पूरा job fail नहीं करना चाहिए (issue #4149)।
 - **Dispatch किया गया run dispatch के जवाब से लें, सूची से नहीं।** Run बनने के बाद भी `gh run list --workflow --branch` कई मिनट तक खाली रह सकता है। `return_run_details: true` के साथ `POST …/actions/workflows/{workflow}/dispatches` `workflow_run_id` और `html_url` लौटाता है। अगर run फिर भी न मिले, तो warning दें: dispatch सफल हुआ है, और नतीजे इकट्ठा करने वाला job उस run की रिपोर्ट करेगा जो कभी शुरू नहीं हुआ (issue #4149)।
+- **Immutable cache key सिर्फ़ एक run लिखे।** CodeQL की TRAP cache key CodeQL version और commit SHA से बनती है, और Actions cache entry को overwrite नहीं किया जा सकता। इसलिए बिना बदले `main` का scheduled या re-run analysis `Failed to save: Unable to reserve cache` की warning देता है। `trap-caching` सिर्फ़ pull requests और किसी commit के पहले push run (`github.run_attempt == '1'`) के लिए चालू करें (issue #4221)।
+- **पूरी version range parse करें, और संदेह में fail करें।** जो freshness gate सिर्फ़ `>=X.Y.Z` समझता था, उसने `^22.22.2 || ^24.15.0 || >=26.0.0` को error बताया। `||`, intersections, hyphen, caret, tilde और x-ranges संभालें, और जो range parse न हो सके उसे unresolved बताएँ, compatible कभी नहीं (issue #4221)।
+- **संभाले गए fallback को warning के रूप में log करें।** जिस upload attempt को बाद का fallback संभाल लेता है, वह error नहीं है। ❌ को उस नतीजे के लिए रखें जब हर fallback fail हो जाए (issue #4221)।
+- **Third-party action की deprecation warnings को log से बाहर रखें।** `actions/download-artifact@v8` `unzip-stream` से extract करता है, जो `Buffer()` call करता है और हर download पर DEP0005 छापता है (actions/download-artifact#484)। `skip-decompress: true` और `digest-mismatch: error` के साथ download करें, action को `NODE_OPTIONS=--throw-deprecation` के साथ चलाएँ ताकि नई warning step को fail करे, और ऐसी script से extract करें जो absolute paths, `..`, links और duplicate names को reject करती है (`.github/actions/download-artifact`)।
 
 ## Quality Enforcement रणनीति
 

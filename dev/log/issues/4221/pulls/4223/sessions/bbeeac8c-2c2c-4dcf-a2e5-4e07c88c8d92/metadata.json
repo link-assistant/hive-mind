@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "collectedAt": "2026-12-02T00:24:44.373Z",
+  "collectedAt": "2026-12-02T01:04:15.768Z",
   "issueNumber": 4221,
   "prNumber": "4223",
   "branchName": "issue-4221-a621ec4ca33f",
@@ -13,7 +13,7 @@
     "solveLog": "./dev/log/issues/4221/pulls/4223/sessions/bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92/solve.log",
     "solveLogRange": {
       "startByte": 0,
-      "endByte": 29739330
+      "endByte": 29829974
     },
     "sessionFiles": [
       "./dev/log/issues/4221/pulls/4223/sessions/bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92/claude-bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92.jsonl"

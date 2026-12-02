@@ -12,7 +12,7 @@
       ...
       - name: Verify selected publishing credential
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates_auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{… }}
 ```
 
 Check-run annotations on successful `Auto Release` jobs on `main`: 137440215986 (run 45090928431), 137029617170 (run 44963789174) and 136703062284 (run 44856758554). Each one shows:
@@ -21,7 +21,7 @@ Check-run annotations on successful `Auto Release` jobs on `main`: 137440215986 
 [failure] Failed to retrieve token from Cargo registry. Status: 400. Error: No Trusted Publishing config found for repository `link-foundation/rust-ai-driven-development-pipeline-template`.
 ```
 
-The next step in the same job logs `PASS: crates.io publish token and crate scope accepted` and `Release preflight: 1 verified, 0 failed, 0 unknown`. The job succeeds and publishes with the token. The error is expected and handled, but it is reported at error severity: a red line and a "failure" annotation on a green run. That is exactly hive-mind F8. Every repository generated from the template inherits it until it configures trusted publishing. No existing issue covers it (searched "crates-io-auth-action", "trusted publishing", "Trusted Publishing config").
+The next step in the same job logs `PASS: cra…ted` and `Release preflight: 1 verified, 0 failed, 0 unknown`. The job succeeds and publishes with the token. The error is expected and handled, but it is reported at error severity: a red line and a "failure" annotation on a green run. That is exactly hive-mind F8. Every repository generated from the template inherits it until it configures trusted publishing. No existing issue covers it (searched "crates-io-auth-action", "trusted publishing", "Trusted Publishing config").
 
 **Minimal reproduction**
 ```bash

@@ -132,7 +132,7 @@ bash scripts/check-required-docs.sh   # exit 0 -> validate-docs green
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: [REDACTED]
       - uses: actions/setup-python@v7.1.0
         with: { python-version: '3.15.2' }
       - run: pipx run pre-commit==<pinned> run --all-files --show-diff-on-failure

@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.51.1
+
+### Patch Changes
+
+- 9a3348b: Fix the CI/CD false positives, false negatives and warnings found in issue #4221. A push to `main` is now diffed from the last green head, so a merge after a failed web edit can no longer turn the language-sync check green. `cross-spawn` is overridden to `^7.1.2` (GHSA-ghv9-86vm-4v8m), and the stale image pins and Sentry (11.22.0) are refreshed. The freshness gate now reads full `engines` ranges. Only the first push run of a commit saves the CodeQL TRAP cache. Artifacts are downloaded without v8's deprecated extractor. Every committed npm lockfile is audited. A gh-upload-log attempt that a retry recovers from is logged as a warning. The language-sync check accepts translations that catch up with an English edit already on the base, and zizmor no longer fails on the new local download-artifact call sites. Under a GitHub App installation token, the solver publishes its log on the pull request branch instead of running gh-upload-log, which needs a user token, and `--auto-accept-invite` skips with an explanation. Invitation listings are paginated correctly, and a failed listing is reported instead of "No pending invitation found". Read-only `gh` probes and tracked comments no longer echo raw JSON into the attached log. The permissions check no longer warns that it cannot determine token scopes for installation and fine-grained tokens, which have permissions instead of scopes. The 19 tests parked under `needs-triage` run in CI again, updated to the current code, and a test fails when a file is only in a suite that CI never runs. The development-log push now captures stderr like every other push. The `require-exec-timeout` lint rule now reports `$(QUIET_PROBE)` calls, which have no signal; the four that run in the Telegram bot get a 60-second bound.
+- e454ff0: Use 61.8% as the Telegram solve queue's default admission threshold for RAM, CPU, disk, GitHub API, and the Claude and Codex five-hour windows. Scale weekly thresholds by subscription size, with 93%, 97%, and 99% on $100, $200, and $500 plans. Hide missing five-hour windows from the limits display and task snapshots. Accept decimal percentages in Links Notation and show the effective thresholds in waiting messages and `/limits`.
+
 ## 2.51.0
 
 ### Minor Changes

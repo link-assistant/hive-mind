@@ -229,7 +229,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
         const tempFile = `/tmp/pr-progress-comment-${prNumber}-${Date.now()}.md`;
         await writeSanitizedPublicationFile(tempFile, progressSection);
         try {
-          await $`gh api repos/${owner}/${repo}/issues/comments/${state.commentId} --method PATCH --field body=@${tempFile}`;
+          await quietProbe($)`gh api repos/${owner}/${repo}/issues/comments/${state.commentId} --method PATCH --field body=@${tempFile}`;
         } finally {
           await fs.unlink(tempFile).catch(() => {});
         }
@@ -252,7 +252,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
           state.commentId = posted.commentId;
         } else {
           // Fallback: find the comment we just created by looking for our marker
-          const commentsResult = await $`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq ${`[.[] | select(.body | contains("${CONFIG.PROGRESS_SECTION_START}")) | .id] | last`}`;
+          const commentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq ${`[.[] | select(.body | contains("${CONFIG.PROGRESS_SECTION_START}")) | .id] | last`}`;
           const commentId = commentsResult.stdout?.toString?.().trim();
           if (commentId && commentId !== 'null') {
             state.commentId = commentId;

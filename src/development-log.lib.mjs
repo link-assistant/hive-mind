@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { sanitizeForPublication } from './token-sanitization.lib.mjs';
 import { findResidualCredentialBlock } from './log-sanitize-stream.lib.mjs';
 import { sanitizeLogFileToFileBounded } from './log-sanitize-worker.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 const sanitizePathSegment = (value, fallback) => {
   const raw = value === null || value === undefined || value === '' ? fallback : String(value);
@@ -67,7 +68,7 @@ export const buildDevelopmentLogPrompt = ({ argv, issueNumber, prNumber, issueTy
 export const fetchIssueType = async ({ owner, repo, issueNumber, $, log }) => {
   if (!owner || !repo || !issueNumber || typeof $ !== 'function') return null;
   try {
-    const result = await $`gh issue view ${issueNumber} --repo ${owner}/${repo} --json issueType`;
+    const result = await quietProbe($)`gh issue view ${issueNumber} --repo ${owner}/${repo} --json issueType`;
     if (result?.code && result.code !== 0) return null;
     const stdout = result?.stdout?.toString?.() ?? String(result?.stdout ?? '');
     if (!stdout.trim()) return null;
@@ -468,7 +469,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       return { ...artifacts, committed: true, pushed: false };
     }
 
-    const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName}`;
+    const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName} 2>&1`;
     if (pushResult.code !== 0) {
       await log?.(`⚠️  Could not push development log commit: ${getCommandOutput(pushResult)}`, { level: 'warning' });
       return { ...artifacts, committed: true, pushed: false };

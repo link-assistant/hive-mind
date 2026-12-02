@@ -38,6 +38,7 @@ const lib = await import('./lib.mjs');
 const { log, cleanErrorMessage } = lib;
 
 import * as restartShared from './solve.restart-shared.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const { executeToolIteration, isApiError, isUsageLimitReached } = restartShared;
 
 const sentryLib = await import('./sentry.lib.mjs');
@@ -204,7 +205,7 @@ export const runEnsureAllSubIssuesAddressed = async ({ issueUrl, owner, repo, is
   // never a reason to skip the check.
   let currentMergeStateStatus = null;
   try {
-    const prStateResult = await $`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
+    const prStateResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
     if (prStateResult.code === 0) {
       currentMergeStateStatus = prStateResult.stdout.toString().trim();
     }

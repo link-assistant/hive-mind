@@ -150,7 +150,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
-      - uses: actions/download-artifact@v8
+      - uses: ./.github/actions/download-artifact
         with:
           pattern: native-codex-runtime-*
           path: ${{ runner.temp }}/native-codex-downloads
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
-      - uses: actions/download-artifact@v8
+      - uses: ./.github/actions/download-artifact
         with:
           name: native-codex-npm-package
           path: ${{ runner.temp }}/native-codex-npm-package

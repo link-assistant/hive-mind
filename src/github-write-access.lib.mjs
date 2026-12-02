@@ -7,7 +7,16 @@
  * GitHub's newer stateless format; never log the token itself.
  */
 export function repositoryWriteAccess(permissions, token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '') {
-  if (token.startsWith('ghs_') || !permissions || typeof permissions !== 'object') return null;
+  if (isInstallationToken(token) || !permissions || typeof permissions !== 'object') return null;
   if (permissions.push === true || permissions.admin === true || permissions.maintain === true) return true;
   return ['push', 'admin', 'maintain'].some(role => permissions[role] === false) ? false : null;
+}
+
+/**
+ * True for a GitHub App installation token (`ghs_`), which includes the Actions
+ * `GITHUB_TOKEN`. Such a token cannot create gists or read `GET /user`
+ * (issues #2625, #4221). Only the prefix is inspected; the token is never logged.
+ */
+export function isInstallationToken(token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '') {
+  return String(token).startsWith('ghs_');
 }

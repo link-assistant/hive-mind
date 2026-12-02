@@ -14,7 +14,11 @@
  *   unavailable, it falls back to GitHub Actions' synthetic merge commit and
  *   compares HEAD^2^..HEAD^2.
  * - For PR opened/reopened events: compares the full PR head against base branch
- * - For pushes: compares HEAD against HEAD^
+ * - For pushes: compares the push range before..after when the previous head
+ *   (`before`) has a successful run of this workflow. When it does not, the
+ *   range widens back to the newest ancestor with a successful push run, so a
+ *   docs-only or unrelated push cannot turn a red main green (issue #4221).
+ *   Without workflow context it compares HEAD against HEAD^.
  * - Uses positive matching to detect code changes (only files matching known
  *   code extensions are considered code), so unknown file types like .gitkeep
  *   are naturally excluded without needing explicit exclusion rules (issue #1528)
@@ -37,6 +41,7 @@
  *   - GITHUB_HEAD_SHA: Head commit SHA for PR
  *   - GITHUB_BEFORE_SHA: Previous PR head SHA for synchronize events
  *   - GITHUB_AFTER_SHA: New PR head SHA for synchronize events
+ *   - GITHUB_REF_NAME: Branch of a push event; used to find its last green head
  *
  * Outputs (written to GITHUB_OUTPUT):
  *   - mjs: 'true' if any .mjs files changed
@@ -46,6 +51,8 @@
  *   - docker: 'true' if image definitions, packaged runtime/dependencies, startup or image verification inputs changed
  *   - code: 'true' if any code files changed (excludes docs, changesets, experiments, data)
  *   - helm: 'true' if any helm/ files changed
+ *   - compare-base: the commit the changed files were diffed from, when known.
+ *     validate-docs reuses it so its language-sync check covers the same range.
  */
 
 import { execSync } from 'child_process';
@@ -150,10 +157,13 @@ function isMergeCommit(ref = 'HEAD') {
  * @param {string} description - Human-readable comparison description
  * @returns {string[]|null} Changed file paths, or null when diff fails
  */
+let compareBase = '';
+
 function diffChangedFiles(fromRef, toRef, description) {
   console.log(`Comparing ${description}: ${fromRef}..${toRef}`);
   try {
     const output = execSync(`git diff --name-only ${fromRef} ${toRef}`, { encoding: 'utf-8' }).trim();
+    compareBase = isSha(fromRef) ? fromRef : exec(`git rev-parse ${fromRef}`);
     return output ? output.split('\n').filter(Boolean) : [];
   } catch (error) {
     console.error(`Error comparing ${description}: ${error.message}`);
@@ -200,7 +210,7 @@ async function previousHeadWasTested(sha) {
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   if (!token || !workflowFile) {
     const missing = [!token && 'a token', !workflowFile && `a workflow file name in "${workflowRef}"`].filter(Boolean).join(' and ');
-    console.log(`Cannot check whether ${sha} was tested (missing ${missing}); using the full PR diff`);
+    console.log(`Cannot check whether ${sha} was tested (missing ${missing}); widening the comparison`);
     return false;
   }
 
@@ -216,7 +226,7 @@ async function previousHeadWasTested(sha) {
       },
     });
     if (!response.ok) {
-      console.log(`Run lookup for ${sha} answered HTTP ${response.status}; using the full PR diff`);
+      console.log(`Run lookup for ${sha} answered HTTP ${response.status}; widening the comparison`);
       return false;
     }
     const body = await response.json();
@@ -227,9 +237,108 @@ async function previousHeadWasTested(sha) {
     console.log(`Successful runs of ${workflowFile} at ${sha}: ${count} (asked ${endpoint})`);
     return count > 0;
   } catch (error) {
-    console.log(`Run lookup for ${sha} failed (${error.message}); using the full PR diff`);
+    console.log(`Run lookup for ${sha} failed (${error.message}); widening the comparison`);
     return false;
   }
+}
+
+/** True when `ancestor` is reachable from `descendant` (fast-forward history). */
+function isAncestor(ancestor, descendant) {
+  try {
+    execSync(`git merge-base --is-ancestor ${ancestor} ${descendant}`, { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the run lookups have what they need: a repository, a workflow file and a token. */
+function hasWorkflowContext() {
+  return Boolean(process.env.GITHUB_REPOSITORY && process.env.GITHUB_WORKFLOW_REF && (process.env.GITHUB_TOKEN || process.env.GH_TOKEN));
+}
+
+/**
+ * The newest head of `branch` with a successful push run of this workflow that
+ * is an ancestor of `afterSha`, or null when none can be verified.
+ *
+ * Issue #4221. Two direct edits to main failed `lint` and `validate-docs`; the
+ * merge pushed right after them compared only HEAD^..HEAD, so the language-sync
+ * check never saw README.md and reported green while the translations were
+ * still out of date. Diffing from the last green head instead keeps every
+ * change that has not yet passed in the range.
+ *
+ * @param {string} afterSha - The pushed head
+ * @returns {Promise<string|null>}
+ */
+async function lastGreenPushAncestor(afterSha) {
+  const branch = process.env.GITHUB_REF_NAME;
+  const workflowFile = process.env.GITHUB_WORKFLOW_REF.split('@')[0].split('/').pop();
+  if (!branch || !workflowFile) {
+    console.log(`Cannot look up the last green head (missing ${!branch ? 'GITHUB_REF_NAME' : 'a workflow file name'})`);
+    return null;
+  }
+  const apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
+  const endpoint = `${apiUrl}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=30`;
+  try {
+    const response = await fetch(endpoint, {
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${process.env.GITHUB_TOKEN || process.env.GH_TOKEN}`,
+        'x-github-api-version': '2022-11-28',
+      },
+    });
+    if (!response.ok) {
+      console.log(`Last green head lookup answered HTTP ${response.status} (asked ${endpoint})`);
+      return null;
+    }
+    const runs = (await response.json())?.workflow_runs;
+    for (const run of Array.isArray(runs) ? runs : []) {
+      const sha = run?.head_sha;
+      if (isSha(sha) && ensureShaAvailable(sha, 'Last green') && isAncestor(sha, afterSha)) {
+        console.log(`Last green ${branch} head with a successful ${workflowFile} push run: ${sha} (asked ${endpoint})`);
+        return sha;
+      }
+    }
+    console.log(`No successful ${workflowFile} push run on ${branch} is an ancestor of ${afterSha} (asked ${endpoint})`);
+    return null;
+  } catch (error) {
+    console.log(`Last green head lookup failed (${error.message})`);
+    return null;
+  }
+}
+
+/**
+ * Files changed by a push, verified the same way as a PR head update.
+ *
+ * Returns null without workflow context (local runs, tests) or without a
+ * usable before SHA (branch creation), so the caller keeps HEAD^..HEAD.
+ *
+ * @returns {Promise<string[]|null>}
+ */
+async function getPushChangedFiles() {
+  if (!hasWorkflowContext()) return null;
+  const beforeSha = process.env.GITHUB_BEFORE_SHA;
+  const afterSha = process.env.GITHUB_AFTER_SHA && ensureShaAvailable(process.env.GITHUB_AFTER_SHA, 'After') ? process.env.GITHUB_AFTER_SHA : exec('git rev-parse HEAD');
+  if (!ensureShaAvailable(beforeSha, 'Before')) return null;
+  const fastForward = isAncestor(beforeSha, afterSha);
+
+  if (fastForward && (await previousHeadWasTested(beforeSha))) {
+    return diffChangedFiles(beforeSha, afterSha, 'push range');
+  }
+
+  const greenSha = await lastGreenPushAncestor(afterSha);
+  if (greenSha) {
+    console.log(`Previous head ${beforeSha} has no successful run of this workflow; comparing from the last green head instead`);
+    return diffChangedFiles(greenSha, afterSha, 'push range since the last green head');
+  }
+
+  // Unverified is not the same as known-untested: keep the push range rather
+  // than something narrower.
+  if (fastForward) {
+    console.log(`Previous head ${beforeSha} is unverified and no green ancestor was found; keeping the push range`);
+    return diffChangedFiles(beforeSha, afterSha, 'push range');
+  }
+  return null;
 }
 
 /**
@@ -336,6 +445,13 @@ async function getChangedFiles() {
     const fullPrFiles = getPullRequestFullChangedFiles();
     if (fullPrFiles) {
       return fullPrFiles;
+    }
+  }
+
+  if (eventName === 'push') {
+    const pushFiles = await getPushChangedFiles();
+    if (pushFiles) {
+      return pushFiles;
     }
   }
 
@@ -452,6 +568,9 @@ async function detectChanges() {
   // Detect helm chart changes
   const helmChanged = changedFiles.some(file => file.startsWith('helm/'));
   setOutput('helm', helmChanged ? 'true' : 'false');
+  // Issue #4221: validate-docs diffs the same range, so a widened push range
+  // also reaches the language-sync check.
+  setOutput('compare-base', compareBase);
 
   // Detect code changes using positive matching (issue #1528):
   // 1. First exclude known non-code directories/types (docs, changesets, experiments, data, markdown)

@@ -35,7 +35,7 @@ export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, b
   let referenceTime;
   try {
     // Get the issue's last update time
-    const issueResult = await $`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .updated_at`;
+    const issueResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .updated_at`;
 
     if (issueResult.code !== 0) {
       throw new Error(`Failed to get issue details: ${issueResult.stderr?.toString() ? issueResult.stderr.toString() : 'Unknown error'}`);
@@ -65,7 +65,7 @@ export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, b
     }
 
     // Get the most recent pull request's timestamp
-    const prsResult = await $`gh pr list --repo ${owner}/${repo} --limit 1 --json createdAt`;
+    const prsResult = await quietProbe($)`gh pr list --repo ${owner}/${repo} --limit 1 --json createdAt`;
 
     if (prsResult.code !== 0) {
       await log(`Warning: Failed to get PRs: ${prsResult.stderr?.toString() ? prsResult.stderr.toString() : 'Unknown error'}`, {
@@ -162,7 +162,7 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
       const forkRepo = forkedRepo.split('/')[1];
 
       // Check if workflows directory exists in the fork
-      const workflowsResult = await $`gh api repos/${forkOwner}/${forkRepo}/contents/.github/workflows --paginate --jq '.[].name' 2>/dev/null`;
+      const workflowsResult = await quietProbe($)`gh api repos/${forkOwner}/${forkRepo}/contents/.github/workflows --paginate --jq '.[].name' 2>/dev/null`;
 
       if (workflowsResult.code === 0) {
         const workflows = workflowsResult.stdout.toString().trim();

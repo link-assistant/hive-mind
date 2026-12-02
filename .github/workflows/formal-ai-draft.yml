@@ -167,7 +167,7 @@ jobs:
 
       - name: Download the caller's Formal AI binary
         if: ${{ inputs.formal_ai_binary_artifact != '' }}
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           name: ${{ inputs.formal_ai_binary_artifact }}
           path: ${{ runner.temp }}/formal-ai-binary

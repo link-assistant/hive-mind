@@ -57,6 +57,12 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           config-file: ./.github/codeql/codeql-config.yml
+          # Only the first push run of a main commit saves the TRAP cache, under
+          # a key made of the CodeQL version and commit SHA. Caches are
+          # immutable, so a scheduled, dispatched or re-run analysis of the same
+          # commit warned "Failed to save cache" (issue #4221). Pull requests
+          # keep restoring the cache; they never save it.
+          trap-caching: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.run_attempt == '1') }}
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@v4
@@ -108,8 +114,10 @@ jobs:
   # CodeQL analyses our source; dependency-review only runs on pull requests and
   # only inspects the dependencies a PR *changes*, so an advisory published for a
   # long-pinned package is invisible to it forever. Ported from the pipeline
-  # template's security.yml, without its workspace matrix -- package-lock.json is
-  # the only lockfile in this repository.
+  # template's security.yml. The templates audit every lockfile; this job
+  # audited only the root one while the experiment workflows `npm ci` three
+  # more (issue #4221), so the second step audits every other committed npm
+  # lockfile, case-study snapshots aside.
   npm-audit:
     name: Audit npm lock
     runs-on: ubuntu-24.04
@@ -136,6 +144,21 @@ jobs:
         run: |
           npm audit --package-lock-only --audit-level=high --json > npm-audit.json || true
           node scripts/check-npm-audit.mjs npm-audit.json
+
+      # The exceptions file belongs to the root lockfile: an advisory accepted
+      # there would read as stale here, so these lockfiles accept none.
+      - name: Audit every other committed npm lockfile
+        run: |
+          echo '[]' > "$RUNNER_TEMP/no-npm-audit-exceptions.json"
+          status=0
+          while IFS= read -r lockfile; do
+            dir=$(dirname "$lockfile")
+            echo "::group::npm audit $dir"
+            (cd "$dir" && npm audit --package-lock-only --audit-level=high --json > "$RUNNER_TEMP/npm-audit.json") || true
+            node scripts/check-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/no-npm-audit-exceptions.json" || status=1
+            echo "::endgroup::"
+          done < <(git ls-files -- '*/package-lock.json' ':!:docs/**')
+          exit "$status"
 
   # GitHub reports a job killed by timeout-minutes as cancelled, which leaves
   # the run grey instead of red. Fail on any failure, and on any cancellation

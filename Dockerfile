@@ -19,7 +19,7 @@
 #
 # Build: docker build -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.357.6
+ARG FORMAL_AI_VERSION=0.358.1
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
 FROM rust:1.100-slim-bookworm AS formal-ai-builder
 ARG FORMAL_AI_VERSION
@@ -44,7 +44,7 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM rust:1.100-slim-bookworm AS link-cli-builder
-ARG LINK_CLI_VERSION=3.5.0
+ARG LINK_CLI_VERSION=3.5.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
@@ -181,7 +181,7 @@ RUN command -v jq >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install jq
 # pointing at browsers the image does not have), then every other version
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
-ARG HIVE_MIND_NODE_VERSION=26.13.1
+ARG HIVE_MIND_NODE_VERSION=26.14.0
 ARG HIVE_MIND_BUN_VERSION=1.4.5
 # Node >= 25 no longer bundles corepack, and the inherited copy is skipped
 # by the scan below, so without this `command -v corepack` finds nothing and every git
@@ -360,7 +360,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # START_EXECUTION_ID/START_SESSION_NAME/START_ATTEMPT, adds aliases and
 # continuation chains; start#229-#231). Hive Mind passes `--session`, not
 # `--session-id`, so the refusal does not affect its launches.
-# `@link-assistant/agent` is pinned to current 0.27.2. Version 0.26.1 stopped the
+# `@link-assistant/agent` is pinned to current 0.27.4. Version 0.26.1 stopped the
 # unbounded snapshot leak of issue #2186. Up to 0.26.0 `Snapshot.track()` built a
 # standalone git object store per project — keyed on the worktree's root commit,
 # with no `objects/info/alternates` and no garbage collection — so a harness that
@@ -384,7 +384,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
       test "$(hive --version)" = "${HIVE_MIND_VERSION}"; \
     fi && \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
-    bun install --backend=copyfile -g @link-assistant/agent@0.27.2 && \
+    bun install --backend=copyfile -g @link-assistant/agent@0.27.4 && \
     bun install --backend=copyfile -g start-command@0.45.0 && \
     bun install --backend=copyfile -g gh-setup-git-identity && \
     bun install --backend=copyfile -g gh-pull-all && \

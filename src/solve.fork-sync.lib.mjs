@@ -24,6 +24,7 @@ const { log, formatAligned } = lib;
 
 // Import exit handler
 import { safeExit } from './exit-handler.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 // Issue #1893: helpers that decide whether the fork's default branch may be
 // pushed and that distinguish a permission-denied rejection from a genuine
@@ -149,7 +150,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
         const currentBranch = currentBranchResult.stdout.toString().trim();
 
         // Get the default branch name from the original repository using GitHub API
-        const repoInfoResult = await $`gh api repos/${owner}/${repo} --jq .default_branch`;
+        const repoInfoResult = await quietProbe($)`gh api repos/${owner}/${repo} --jq .default_branch`;
         if (repoInfoResult.code === 0) {
           const upstreamDefaultBranch = repoInfoResult.stdout.toString().trim();
           await log(`${formatAligned('ℹ️', 'Default branch:', upstreamDefaultBranch)}`);

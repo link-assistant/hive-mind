@@ -133,6 +133,10 @@ test-db:
   # ...
 ```
 
+#### 从最后一个通过的提交开始比较 push
+
+**只比较最新一次 push 差异的检查，会让红色的 `main` 变绿，而缺陷依然存在。** 在 issue #4221 中，两次通过网页编辑 `README.md` 的提交导致 lint 和翻译同步检查失败。下一次 push 是一个合并提交，修改的是其他文件，因此同步检查只比较了这次 push 并通过了。对于 `push`，只有当 `before` 在同一 workflow 中有成功的运行时，才保留 `before..after` 范围。否则，将范围扩大到最近一个有成功运行的祖先提交（`GET /repos/{repo}/actions/workflows/{file}/runs?branch=main&event=push&status=success`）；如果无法验证任何通过的提交，则保留 push 范围，绝不缩小。将选定的基准作为输出（`compare-base`）发布，并传给每个基于差异的检查。
+
 ### 2. 文件大小限制
 
 **每个代码文件强制执行最多 1000-1500 行的限制。**
@@ -306,6 +310,8 @@ changeset-check:
 5. 密钥检测
 
 这种"左移"方法立即捕获问题，而不是等待 CI。
+
+钩子只在安装了它们的地方运行。在 `main` 上的网页编辑永远不会运行它们（issue #4221），因此 CI 必须对整个文件树运行同样的检查，例如 `npm run format:check` 或 `pre-commit run --all-files`。
 
 ### 9. 发布自动化
 
@@ -496,6 +502,8 @@ merge-manifest:
 - **按提交时的原样审计 lockfile**（`--package-lock-only`）。它报告的是使用者实际会得到的内容，也无法靠仅在本 runner 上发生的依赖解析把结果变绿。
 - **把这个 job 放到 schedule 上**，而不只是放在 push 上。只有定时运行才能发现代码停止变动之后才发布的 advisory。
 - **显式设置级别。** 默认值是 `low`，那会让所有人习惯于忽略这个 job；完全不加 flag 与刻意写上 `--audit-level=high` 是两种不同的失败。
+- **审计每一个用于安装的 lockfile。** 只审计根 lockfile 的任务会漏掉 workflow 运行 `npm ci` 的嵌套 lockfile。用 `git ls-files '*/package-lock.json'` 找到它们，并为每个 lockfile 单独记录已接受的安全公告（issue #4221）。
+- **覆盖精确的传递依赖版本锁定。** `command-stream` 将 `cross-spawn` 精确锁定为 `7.0.6`，因此 `npm audit fix` 只能提供降级。一条 `overrides` 记录（`"cross-spawn": "^7.1.2"`）可以立即修复依赖树。向上游报告该锁定，以便日后移除 override（link-foundation/command-stream#242）。
 
 ### 16. 在构建之前先证明你能发布
 
@@ -554,6 +562,10 @@ on:
 - **有界地等待异步释放。** 异步数据库连接池在 `close()` 返回之后才在工作线程上关闭连接。紧接着需要“没有打开的句柄”的步骤必须带退避和截止时间轮询，并指出它在等待哪个持有者，而不是第一次检查就失败（issue #4055）。
 - **GitHub 截断的响应是暂时性故障，但只有读操作可以重试。** 当 GitHub 以空的或被截断的响应体返回 HTTP 错误时，`gh` 只输出 `unexpected end of JSON input`，不显示状态码。对读操作（`GET`、`gh pr view`、GraphQL 查询）重试这一错误，对写操作不要重试：写操作可能已经生效（issue #2571）。轮询循环也应容忍连续几次失败的轮询，而不是第一次失败就让整个作业失败（issue #4149）。
 - **从 dispatch 响应中获取被触发的 run，而不是从列表中查找。** run 创建后，`gh run list --workflow --branch` 可能在几分钟内仍为空。带 `return_run_details: true` 的 `POST …/actions/workflows/{workflow}/dispatches` 会返回 `workflow_run_id` 和 `html_url`。如果仍然找不到 run，就发出警告：dispatch 已成功，收集结果的作业会报告从未开始的 run（issue #4149）。
+- **让一次运行写入不可变的缓存键。** CodeQL 的 TRAP 缓存键由 CodeQL 版本和提交 SHA 组成，而 Actions 缓存条目无法覆盖。因此，对未改变的 `main` 进行的定时分析或重新运行会警告 `Failed to save: Unable to reserve cache`。只为 pull request 和某个提交的第一次 push 运行（`github.run_attempt == '1'`）启用 `trap-caching`（issue #4221）。
+- **完整解析版本范围，无法判断时按失败处理。** 只理解 `>=X.Y.Z` 的新鲜度检查把 `^22.22.2 || ^24.15.0 || >=26.0.0` 报告为错误。应支持 `||`、交集、连字符、caret、tilde 和 x 范围；无法解析的范围应报告为未解决，而不是兼容（issue #4221）。
+- **把已处理的回退记录为警告。** 被后续回退挽救的上传尝试不是错误。❌ 只用于所有回退都失败之后的结果（issue #4221）。
+- **不要让第三方 action 的弃用警告进入日志。** `actions/download-artifact@v8` 通过 `unzip-stream` 解压，它调用 `Buffer()`，每次下载都会打印 DEP0005（actions/download-artifact#484）。使用 `skip-decompress: true` 和 `digest-mismatch: error` 下载，用 `NODE_OPTIONS=--throw-deprecation` 运行该 action，使新的警告导致步骤失败，并用一个拒绝绝对路径、`..`、链接和重复文件名的脚本解压（`.github/actions/download-artifact`）。
 
 ## 质量强制策略
 

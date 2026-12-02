@@ -34,7 +34,11 @@ export { buildCostInfoString };
 import { execGhWithRetry, wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
 const $ = wrapDollarWithGhRetry(rawDollar$);
 import { QUIET_PROBE } from './quiet-probe.lib.mjs'; // issues #2130, #2135: keep read-only probe payloads out of the attached log
-import { repositoryWriteAccess } from './github-write-access.lib.mjs';
+// Issue #4221: ghPrView, ghIssueView and detectRepositoryVisibility also run in the
+// Telegram bot (/solve pre-checks, /log, /terminal_watch), so a stalled request
+// must fail instead of hanging the command (require-exec-timeout, issue #3206).
+const BOT_GH_QUERY_TIMEOUT_MS = 60_000;
+import { isInstallationToken, repositoryWriteAccess } from './github-write-access.lib.mjs';
 import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl } from './github-url-parser.lib.mjs';
 export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
 // Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See tool-comments.lib.mjs for design.
@@ -98,6 +102,13 @@ export const checkGitHubPermissions = async () => {
     // Parse the auth status output to extract token scopes
     const scopeMatch = authOutput.match(/Token scopes:\s*(.+)/);
     if (!scopeMatch) {
+      // Issue #4221: installation tokens (ghs_, the Actions GITHUB_TOKEN) and
+      // fine-grained PATs carry permissions, not OAuth scopes, so gh prints no
+      // "Token scopes" line. That is expected, not a warning.
+      if (isInstallationToken() || /Token:\s*(ghs_|github_pat_)/.test(authOutput)) {
+        await log('ℹ️  Token scopes: not applicable (installation token or fine-grained token; access comes from its granted permissions)');
+        return true;
+      }
       await log('⚠️  Warning: Could not determine token scopes from auth status', { level: 'warning' });
       return true; // Continue despite not being able to check scopes
     }
@@ -160,7 +171,7 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
   try {
     await log('🔍 Checking repository write permissions...');
     // Use GitHub API to check repository permissions (issue #1536: retry on network errors)
-    const permResult = await ghCmdRetry(() => rawDollar$`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
+    const permResult = await ghCmdRetry(() => rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
     if (permResult.code !== 0) {
       // API call failed - might be a private repo or network issue
       const errorOutput = (permResult.stderr?.toString() ? permResult.stderr.toString() : '') + (permResult.stdout?.toString() ? permResult.stdout.toString() : '');
@@ -252,7 +263,7 @@ export const checkMaintainerCanModifyPR = async (owner, repo, prNumber) => {
   try {
     await log('🔍 Checking if maintainer can modify PR...', { verbose: true });
     // Use GitHub API to check PR details including maintainer_can_modify
-    const prResult = await $`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{maintainer_can_modify: .maintainer_can_modify, head: .head}'`;
+    const prResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{maintainer_can_modify: .maintainer_can_modify, head: .head}'`;
     if (prResult.code !== 0) {
       const errorOutput = (prResult.stderr?.toString() ? prResult.stderr.toString() : '') + (prResult.stdout?.toString() ? prResult.stdout.toString() : '');
       await log(`⚠️  Warning: Could not check maintainer_can_modify: ${cleanErrorMessage(errorOutput)}`, {
@@ -736,7 +747,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           isPublic: isPublicRepo,
           description: uploadDescription,
           verbose,
-          ...(targetType === 'pr' && branchRepositoryPath ? { publishToBranch: sanitizedFile => publishLogToPullRequestBranch({ logFile: sanitizedFile, repositoryPath: branchRepositoryPath, owner, repo, prNumber: targetNumber, sessionId, $, log }) } : {}),
+          ...(targetType === 'pr' && branchRepositoryPath ? { publishToBranch: sanitizedFile => publishLogToPullRequestBranch({ logFile: sanitizedFile, repositoryPath: branchRepositoryPath, owner, repo, prNumber: targetNumber, sessionId, $, log }), installationToken: isInstallationToken() } : {}),
           ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
         failureReport.attempts = uploadResult.attempts;
@@ -1097,7 +1108,7 @@ export const batchCheckPullRequestsForIssues = batchCheckPRs;
  */
 export async function ghPrView({ prNumber, owner, repo, jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await $(QUIET_PROBE)`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const prResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = prResult.stdout.toString();
     const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
     const code = prResult.code || 0;
@@ -1137,7 +1148,7 @@ export async function ghPrView({ prNumber, owner, repo, jsonFields = 'headRefNam
  */
 export async function ghIssueView({ issueNumber, owner, repo, jsonFields = 'number,title' }) {
   try {
-    const issueResult = await $(QUIET_PROBE)`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const issueResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = issueResult.stdout.toString();
     const stderr = issueResult.stderr?.toString() ? issueResult.stderr.toString() : '';
     const code = issueResult.code || 0;
@@ -1210,7 +1221,7 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
 export async function detectRepositoryVisibility(owner, repo) {
   try {
     // Issue #1536: retry on transient network errors
-    const visibilityResult = await ghCmdRetry(() => rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
+    const visibilityResult = await ghCmdRetry(() => rawDollar$({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
     if (visibilityResult.code === 0) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';

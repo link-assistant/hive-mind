@@ -18,6 +18,7 @@ import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from './github-rate-limit.lib.mjs';
 import { githubLimits } from './config.lib.mjs';
+import { isInstallationToken } from './github-write-access.lib.mjs';
 
 const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
@@ -42,25 +43,42 @@ const { ghRetry } = lib;
  * @param {string} repo - Repository name
  * @param {Function} log - Logging function
  * @param {boolean} verbose - Whether verbose logging is enabled
- * @returns {Promise<{acceptedRepo: boolean, acceptedOrg: boolean}>} Result of acceptance attempts
+ * @param {object} [deps] - Injectable dependencies (tests).
+ * @param {Function} [deps.run] - Runs a gh command line and resolves `{ stdout }`.
+ * @param {boolean} [deps.installationToken] - Whether the GitHub token is an installation token.
+ * @returns {Promise<{acceptedRepo: boolean, acceptedOrg: boolean, skipped?: boolean, unchecked?: string[]}>} Result of acceptance attempts
  */
-export async function autoAcceptInviteForRepo(owner, repo, log, verbose) {
-  const result = { acceptedRepo: false, acceptedOrg: false };
+export async function autoAcceptInviteForRepo(owner, repo, log, verbose, { run = exec, installationToken = isInstallationToken() } = {}) {
+  const result = { acceptedRepo: false, acceptedOrg: false, unchecked: [] };
   const fullName = `${owner}/${repo}`;
 
+  // Issue #4221: a GitHub App installation token (the Actions GITHUB_TOKEN) is
+  // not a user, so /user/repository_invitations and /user/memberships/orgs
+  // answer 403. The check used to swallow that with `|| echo "[]"`, fail to
+  // parse the error body followed by "[]", and then report "No pending
+  // invitation found" although nothing had been checked.
+  if (installationToken) {
+    await log(`ℹ️  --auto-accept-invite: skipped, the GitHub token is an installation token, which has no user invitations to accept`);
+    return { ...result, skipped: true };
+  }
+
   await log(`🔍 --auto-accept-invite: Checking for pending invitation to ${fullName}...`);
+  // `--slurp` wraps every page in one array, so more than one page still parses.
+  const listAll = async (path, label) => {
+    const { stdout } = await ghRetry(() => run(`gh api ${path} --paginate --slurp`), { label });
+    return JSON.parse(stdout.trim() || '[]').flat();
+  };
 
   // Check for pending repository invitation
   try {
-    const { stdout: repoInvJson } = await ghRetry(() => exec('gh api /user/repository_invitations --paginate 2>/dev/null || echo "[]"'), { label: 'fetch repo invitations' });
-    const repoInvitations = JSON.parse(repoInvJson.trim() || '[]');
+    const repoInvitations = await listAll('/user/repository_invitations', 'fetch repo invitations');
     verbose && (await log(`   Found ${repoInvitations.length} total pending repo invitation(s)`, { verbose: true }));
 
     const matchingInv = repoInvitations.find(inv => inv.repository?.full_name?.toLowerCase() === fullName.toLowerCase());
 
     if (matchingInv) {
       try {
-        await ghRetry(() => exec(`gh api -X PATCH /user/repository_invitations/${matchingInv.id}`), { label: `accept repo invitation for ${fullName}` });
+        await ghRetry(() => run(`gh api -X PATCH /user/repository_invitations/${matchingInv.id}`), { label: `accept repo invitation for ${fullName}` });
         await log(`✅ --auto-accept-invite: Accepted repository invitation for ${fullName}`);
         result.acceptedRepo = true;
       } catch (e) {
@@ -70,13 +88,13 @@ export async function autoAcceptInviteForRepo(owner, repo, log, verbose) {
       verbose && (await log(`   No pending repository invitation found for ${fullName}`, { verbose: true }));
     }
   } catch (e) {
+    result.unchecked.push('repository invitations');
     verbose && (await log(`   Could not fetch repository invitations: ${e.message}`, { verbose: true }));
   }
 
   // Check for pending organization membership
   try {
-    const { stdout: orgMemJson } = await ghRetry(() => exec('gh api /user/memberships/orgs --paginate 2>/dev/null || echo "[]"'), { label: 'fetch org memberships' });
-    const orgMemberships = JSON.parse(orgMemJson.trim() || '[]');
+    const orgMemberships = await listAll('/user/memberships/orgs', 'fetch org memberships');
     const pendingOrgs = orgMemberships.filter(m => m.state === 'pending');
     verbose && (await log(`   Found ${pendingOrgs.length} total pending org invitation(s)`, { verbose: true }));
 
@@ -85,7 +103,7 @@ export async function autoAcceptInviteForRepo(owner, repo, log, verbose) {
     if (matchingOrg) {
       const orgName = matchingOrg.organization.login;
       try {
-        await ghRetry(() => exec(`gh api -X PATCH /user/memberships/orgs/${orgName} -f state=active`), { label: `accept org invitation for ${orgName}` });
+        await ghRetry(() => run(`gh api -X PATCH /user/memberships/orgs/${orgName} -f state=active`), { label: `accept org invitation for ${orgName}` });
         await log(`✅ --auto-accept-invite: Accepted organization invitation for ${orgName}`);
         result.acceptedOrg = true;
       } catch (e) {
@@ -95,10 +113,16 @@ export async function autoAcceptInviteForRepo(owner, repo, log, verbose) {
       verbose && (await log(`   No pending organization invitation found for ${owner}`, { verbose: true }));
     }
   } catch (e) {
+    result.unchecked.push('organization memberships');
     verbose && (await log(`   Could not fetch organization memberships: ${e.message}`, { verbose: true }));
   }
 
-  if (!result.acceptedRepo && !result.acceptedOrg) {
+  if (result.acceptedRepo || result.acceptedOrg) return result;
+  if (result.unchecked.length === 2) {
+    await log(`⚠️  --auto-accept-invite: Could not list ${result.unchecked.join(' or ')}, so pending invitations for ${fullName} were not checked${verbose ? '' : ' (--verbose shows why)'}`, { level: 'warning' });
+  } else if (result.unchecked.length === 1) {
+    await log(`ℹ️  --auto-accept-invite: No pending invitation found for ${fullName} or organization ${owner}; ${result.unchecked[0]} could not be listed${verbose ? '' : ' (--verbose shows why)'}`);
+  } else {
     await log(`ℹ️  --auto-accept-invite: No pending invitation found for ${fullName} or organization ${owner}`);
   }
 

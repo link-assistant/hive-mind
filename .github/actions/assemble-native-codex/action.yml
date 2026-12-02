@@ -3,7 +3,7 @@ description: Admit both platform artifacts from this workflow run before image o
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v8
+    - uses: ./.github/actions/download-artifact
       with:
         pattern: native-codex-runtime-*
         path: ${{ runner.temp }}/native-codex-downloads

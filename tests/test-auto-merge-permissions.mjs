@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// in CI because it expects a particular GitHub API permission response. Tracked
-// under issue #1758 follow-up; opt in via
-// `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Auto-merge permissions and fork-mode guard tests
  *
@@ -16,6 +11,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { checkMergePermissions } from '../src/github-merge.lib.mjs';
 
 // Test utilities
@@ -56,36 +54,75 @@ test('checkMergePermissions is exported and is a function', () => {
   assert.equal(typeof checkMergePermissions, 'function', 'checkMergePermissions should be a function');
 });
 
-test('checkMergePermissions returns correct structure', async () => {
-  // This test verifies the function returns the expected shape even if the API call fails
-  const result = await checkMergePermissions('nonexistent-owner-12345', 'nonexistent-repo-12345', false);
+// Issue #4221: these checks used to call the live GitHub API (torvalds/linux,
+// link-assistant/hive-mind), so they depended on the runner's token. A fake
+// `gh` on PATH now answers `gh api repos/<owner>/<repo> --jq '.permissions'`
+// from FAKE_GH_PERMISSIONS, or fails like a 404 when it is unset.
+const fakeGhDir = mkdtempSync(join(tmpdir(), 'fake-gh-merge-'));
+const fakeGhLog = join(fakeGhDir, 'calls.log');
+writeFileSync(
+  join(fakeGhDir, 'gh'),
+  `#!/bin/sh
+printf '%s\\n' "$*" >> "${fakeGhLog}"
+if [ -z "$FAKE_GH_PERMISSIONS" ]; then
+  echo 'gh: Not Found (HTTP 404)' >&2
+  exit 1
+fi
+printf '%s\\n' "$FAKE_GH_PERMISSIONS"
+`
+);
+chmodSync(join(fakeGhDir, 'gh'), 0o755);
+const originalPath = process.env.PATH;
+process.env.PATH = `${fakeGhDir}${delimiter}${originalPath}`;
+
+async function withPermissions(permissions, fn) {
+  if (permissions === null) delete process.env.FAKE_GH_PERMISSIONS;
+  else process.env.FAKE_GH_PERMISSIONS = JSON.stringify(permissions);
+  try {
+    return await fn();
+  } finally {
+    delete process.env.FAKE_GH_PERMISSIONS;
+  }
+}
+
+await asyncTest('checkMergePermissions returns correct structure', async () => {
+  const result = await withPermissions(null, () => checkMergePermissions('nonexistent-owner-12345', 'nonexistent-repo-12345', false));
   assert.ok(result !== null && result !== undefined, 'Result should not be null/undefined');
   assert.ok('canMerge' in result, 'Result should have canMerge property');
   assert.ok('permission' in result, 'Result should have permission property');
 });
 
+await asyncTest('checkMergePermissions queries the repository permissions', async () => {
+  await withPermissions({ admin: false, maintain: false, push: true }, () => checkMergePermissions('some-owner', 'some-repo', false));
+  const calls = readFileSync(fakeGhLog, 'utf8').trim().split('\n');
+  assert.equal(calls.at(-1), 'api repos/some-owner/some-repo --jq .permissions');
+});
+
 await asyncTest('checkMergePermissions returns false for nonexistent repo', async () => {
-  const result = await checkMergePermissions('nonexistent-owner-12345', 'nonexistent-repo-12345', false);
+  const result = await withPermissions(null, () => checkMergePermissions('nonexistent-owner-12345', 'nonexistent-repo-12345', false));
   assert.equal(result.canMerge, false, 'Should return canMerge=false for nonexistent repo');
   assert.equal(result.permission, null, 'Should return permission=null for nonexistent repo');
 });
 
-await asyncTest('checkMergePermissions returns correct result for link-assistant/hive-mind', async () => {
-  // We should have access to our own repo
-  const result = await checkMergePermissions('link-assistant', 'hive-mind', false);
-  assert.ok(result !== null, 'Result should not be null');
-  assert.ok(typeof result.canMerge === 'boolean', 'canMerge should be a boolean');
-  if (result.permission !== null) {
-    assert.ok(['admin', 'maintain', 'push', 'read'].includes(result.permission), `permission should be one of admin/maintain/push/read, got: ${result.permission}`);
-  }
-});
+for (const [permission, permissions] of [
+  ['admin', { admin: true, maintain: true, push: true, triage: true, pull: true }],
+  ['maintain', { admin: false, maintain: true, push: true, triage: true, pull: true }],
+  ['push', { admin: false, maintain: false, push: true, triage: true, pull: true }],
+]) {
+  await asyncTest(`checkMergePermissions allows merging with ${permission} access`, async () => {
+    const result = await withPermissions(permissions, () => checkMergePermissions('some-owner', 'some-repo', false));
+    assert.deepEqual(result, { canMerge: true, permission });
+  });
+}
 
 await asyncTest('checkMergePermissions returns false for repos without write access', async () => {
-  // torvalds/linux is a public repo where we definitely don't have write access
-  const result = await checkMergePermissions('torvalds', 'linux', false);
+  const result = await withPermissions({ admin: false, maintain: false, push: false, triage: false, pull: true }, () => checkMergePermissions('some-owner', 'some-repo', false));
   assert.equal(result.canMerge, false, 'Should return canMerge=false for read-only repo');
   assert.equal(result.permission, 'read', 'Should return permission=read for read-only repo');
 });
+
+process.env.PATH = originalPath;
+rmSync(fakeGhDir, { recursive: true, force: true });
 
 // ============================================================================
 // Fork mode guard logic tests (unit tests with mocks)

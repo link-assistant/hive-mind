@@ -46,6 +46,7 @@
 
 // rate-limit marker (#1726): callers pass in a `$` already wrapped by wrapDollarWithGhRetry.
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 const noopLog = async () => {};
 
@@ -245,7 +246,7 @@ export const restoreDeliberateDraftsAtRunEnd = async ({ $, log = noopLog, format
  */
 export const getPullRequestDraftState = async ({ owner, repo, prNumber, $, log = noopLog }) => {
   try {
-    const result = await $`gh pr view ${prNumber} --repo ${owner}/${repo} --json isDraft,state`;
+    const result = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json isDraft,state`;
     if (result.code !== 0) {
       const stderr = result.stderr?.toString() ? result.stderr.toString().trim() : '';
       return { ok: false, isDraft: null, state: null, merged: false, error: stderr || `gh exited with code ${result.code}` };

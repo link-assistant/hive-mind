@@ -12,6 +12,7 @@ if (typeof globalThis.use === 'undefined') {
 
 const { $: __rawDollar$ } = await use('command-stream');
 import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const $ = wrapDollarWithGhRetry(__rawDollar$);
 const { QUIET_PROBE } = await import('./quiet-probe.lib.mjs'); // issue #2135: keep large read-only probe payloads out of the attached log
 /**
@@ -250,7 +251,7 @@ export async function buildContributingSection(owner, repo) {
 export async function checkWorkflowApprovalStatus(owner, repo) {
   try {
     // Get workflow runs for the PR
-    const runsResult = await $`gh run list --repo ${owner}/${repo} --json databaseId,status,conclusion,event --limit 5`.trim();
+    const runsResult = await quietProbe($)`gh run list --repo ${owner}/${repo} --json databaseId,status,conclusion,event --limit 5`.trim();
 
     if (runsResult.exitCode !== 0) {
       return { hasApprovalRequired: false, runs: [] };

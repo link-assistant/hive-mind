@@ -20,8 +20,8 @@ const read = relativePath => fs.readFileSync(path.join(repoRoot, relativePath), 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const expected = {
-  agent: '0.27.4',
-  box: '2.10.6',
+  agent: '0.29.0',
+  box: '2.10.7',
   bun: '1.4.5',
   eslint: '10.16.0',
   formalAi: '0.358.1',
@@ -29,10 +29,10 @@ const expected = {
   jscpdThreshold: 12,
   lintStaged: '17.6.3',
   node: '26.14.0',
-  prettier: '3.10.1',
-  sentry: '11.22.0',
+  prettier: '3.10.2',
+  sentry: '11.23.0',
   sentryProfiler: '2.4.6',
-  startCommand: '0.45.0',
+  startCommand: '0.46.0',
   useM: '8.18.2',
 };
 

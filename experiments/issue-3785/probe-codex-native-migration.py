@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from native_network_fixture import environment
-from native_process_group import stop_process_group
+from native_process_group import native_scratch, stop_process_group
 
 
 spec = importlib.util.spec_from_file_location(
@@ -35,7 +35,7 @@ if (!['shared', 'already-shared'].includes(result.status)) process.exit(1);
 
 def migrate(binary, root, canonical, private, identifier, output, diagnostics, limited):
     env = {**environment(1), 'PATH': os.environ['PATH'], 'HOME': str(private),
-           'CODEX_HOME': str(private), 'CODEX_SQLITE_HOME': str(canonical),
+           'CODEX_HOME': str(private), 'TMPDIR': native_scratch(root), 'CODEX_SQLITE_HOME': str(canonical),
            'CODEX_SESSION_INDEX_HOME': str(canonical), 'CODEX_ROLLOUT_HOME': str(canonical),
            'CODEX_ROLLOUT_MAINTENANCE_HOME': str(canonical), 'TOKIO_WORKER_THREADS': '2',
            'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1'}

@@ -11,7 +11,9 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 const command = path.resolve(process.argv[2]);
-const home = await fs.mkdtemp(path.join(os.tmpdir(), 'native-code-mode-'));
+const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-code-mode-'));
+const home = path.join(root, 'home');
+const scratch = path.join(root, 'scratch');
 const marker = `codex-host-ok-${randomUUID()}`;
 const requests = [];
 const call = {
@@ -40,6 +42,8 @@ const server = http.createServer(async (request, response) => {
 });
 
 try {
+  await fs.mkdir(home, { mode: 0o700 });
+  await fs.mkdir(scratch, { mode: 0o700 });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -64,9 +68,10 @@ request_max_retries = 0
 stream_max_retries = 0
 `
   );
-  const running = execute('prlimit', ['--data=1610612736', '--stack=16777216', '--core=0', '--', command, 'exec', '--model', 'gpt-5.5', '--json', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'danger-full-access', 'Run the requested local smoke test.'], { cwd: home, env: { PATH: '/usr/bin:/bin', HOME: home, CODEX_HOME: home }, maxBuffer: 262144, timeout: 30000 });
+  const running = execute('prlimit', ['--data=1610612736', '--stack=16777216', '--core=0', '--', command, 'exec', '--model', 'gpt-5.5', '--json', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'danger-full-access', 'Run the requested local smoke test.'], { cwd: home, env: { PATH: '/usr/bin:/bin', HOME: home, CODEX_HOME: home, TMPDIR: scratch }, maxBuffer: 262144, timeout: 30000 });
   running.child.stdin.end();
   const { stdout, stderr } = await running;
+  assert.doesNotMatch(stderr, /Refusing to create helper binaries under temporary dir/u);
   assert.equal(requests.length, 2, stdout);
   assert.ok(
     requests[0].tools.some(tool => tool.type === 'custom' && tool.name === 'exec'),
@@ -84,5 +89,5 @@ stream_max_retries = 0
 } finally {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
-  await fs.rm(home, { recursive: true, force: true });
+  await fs.rm(root, { recursive: true, force: true });
 }

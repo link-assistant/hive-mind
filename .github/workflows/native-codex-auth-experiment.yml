@@ -238,6 +238,10 @@ jobs:
           wait "$!"
       - name: Build the real native manager before coordination
         run: |
+          mkdir "$RUNNER_TEMP/storage-only-warning-check"
+          cp "$NATIVE_SOURCE/codex-rs/login/src/auth/canonical_auth.rs" "$RUNNER_TEMP/storage-only-warning-check/"
+          cp experiments/issue-3785/native-codex/storage_only_warning_probe.rs "$RUNNER_TEMP/storage-only-warning-check/"
+          prlimit --data=536870912 --stack=16777216 --core=0 -- rustc +1.99.1 --edition 2024 -D warnings --emit metadata "$RUNNER_TEMP/storage-only-warning-check/storage_only_warning_probe.rs" -o "$RUNNER_TEMP/storage-only-warning-check/probe.rmeta"
           cd "$NATIVE_SOURCE/codex-rs"
           cargo +1.99.1 build --locked --profile dev-small -p codex-login --bin hive-canonical-auth-probe > "$RUNNER_TEMP/native-codex-build.log" 2>&1
       - name: Reproduce native cached-read and refresh defects before coordination

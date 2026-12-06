@@ -12,9 +12,10 @@
   },
   "steps": ["adapter", "coordination", "cached_reads", "session_index", "maintenance", "message_history", "refresh_intent", "request_auth", "tui_message_history", "identity_publication", "rollout_paths", "migration_journals", "sqlite_authority", "limits_generation", "sqlite_vfs", "sqlite_startup", "release_warning_cleanup"],
   "inputs": {
-    "apply_adapter.py": "26c6bd319b5b54301d6a890e4131286b927823c15b27c1d2857fac9b40bb6f14",
+    "uncoordinated_auth.py": "cdffd52447877bca86923c7606c77435d4f494873ee9a12f5f85a3ffc47f58f7",
+    "apply_adapter.py": "ecab0fa626e4eea758e8374644005635216baab5fae10c110d575dc725625960",
     "apply_cached_reads.py": "ded6b42dec4a3f119cfaa0edab7f9dd7e0ad6372194e65c1478c912e98ffbb72",
-    "apply_coordination.py": "abac17643689e02c978797afe973c7262b7e7c7a67d3eb42943908f2b0531258",
+    "apply_coordination.py": "cd563c3f95095c1cfc2f44aa4d1fbde5f63da6c1033540956e919c1e10bd0c36",
     "apply_identity_publication.py": "5125508d1e2af09f5f6b826a3b13572c62417ce634744d067dd108b154d88017",
     "apply_limits_generation.py": "c2f9fa5eec92b6303cf6ae35da24042e1f79ba137e30cf0fa11174ae8939bfab",
     "apply_maintenance.py": "5d6e9ca73424c70738b28fe2929c354f146e25986b671e435db69c78b67e6c69",

@@ -48,7 +48,7 @@ permissions:
 # - main (releases): QUEUE. A run on main publishes to npm and then pushes the
 #   version bump back to main. Cancelling it in between leaves the registry ahead
 #   of the repository — the same split-brain state as issues #2082/F4 and #2082/F5,
-#   reached by a different route. A newer release waits; it is never lost.
+#   reached by a different route. GitHub keeps only the newest pending run.
 # - Other branches: CANCEL. Nothing is published from a PR run, so a superseded run
 #   is only spending runners. (The original policy was the inverse: cancel on main.)
 # IMPORTANT: jobs must use !cancelled() rather than always() in `if:`, or they keep running
@@ -574,17 +574,15 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
         run: node scripts/format-github-release.mjs --release-version "${{ steps.publish.outputs.published_version }}" --repository "${{ github.repository }}" --commit-sha "${{ github.sha }}"
-      - name: Post-publish - Upload Source Maps to Sentry
-        if: steps.publish.outputs.published == 'true'
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: |
-          echo "Uploading source maps to Sentry for published packages..."
-          chmod +x scripts/upload-sourcemaps.mjs
-          node scripts/upload-sourcemaps.mjs
-  # Multi-platform builds using native runners (no QEMU). See: docs/case-studies/issue-982/
-  # ARM64 may be slow: actions/runner-images#11790, actions/partner-runner-images#101
-  # See also: docs/case-studies/issue-998/README.md
+  sentry-source-maps:
+    needs: [release, instant-release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' && needs.release.outputs.published == 'true' || needs.instant-release.result == 'success' && needs.instant-release.outputs.published == 'true') }}
+    uses: ./.github/workflows/sentry-source-maps.yml
+    with:
+      version: ${{ needs.release.outputs.published_version || needs.instant-release.outputs.published_version }}
+    secrets:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+  # Build on native runners. See docs/case-studies/issue-982/ and issue-998/.
   docker-publish:
     name: Docker Publish (${{ matrix.platform }})
     needs: [release]
@@ -1336,6 +1334,7 @@ jobs:
       - docker-publish-dind-instant
       - docker-publish-dind-instant-merge
       - helm-release-instant
+      - sentry-source-maps
       - changeset-pr
     steps:
       - uses: actions/checkout@v7

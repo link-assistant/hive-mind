@@ -1,0 +1,42 @@
+name: Sentry Source Maps
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Published npm version to upload source maps for
+        required: true
+        type: string
+    secrets:
+      SENTRY_AUTH_TOKEN:
+        required: false
+permissions:
+  contents: read
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+jobs:
+  upload:
+    name: Upload source maps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          path: release-source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Upload the published version to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_RELEASE_DIR: release-source
+          SENTRY_RELEASE_VERSION: ${{ inputs.version }}
+          HIVE_MIND_CI_VERBOSE: ${{ vars.HIVE_MIND_CI_VERBOSE || 'false' }}
+        run: node scripts/upload-sourcemaps.mjs

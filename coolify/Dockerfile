@@ -47,6 +47,8 @@ FROM rust:1.100-slim-bookworm AS link-cli-builder
 ARG LINK_CLI_VERSION=3.6.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
+FROM ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486 AS jq-distribution
+
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
 # runtimes: Node.js v24.21.0, Bun 1.4.2 and stable Rust 1.98.1. Box PR #120
 # repaired the Docker Hub multi-arch publishing failure reported in box#119;
@@ -139,10 +141,10 @@ SHELL ["/bin/bash", "-c"]
 # Box's runtime does not guarantee this utility (issue #2687).
 RUN command -v file >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install file
 
-# AI tools pipe JSON through jq, and the solver's printed "Raw command" ends in
-# `| jq -c .`. Box's runtime does not guarantee this utility either; without it
-# those commands exit 127 with `jq: command not found` (issue #2846).
-RUN command -v jq >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install jq
+# AI tools and the solver's printed commands need jq (issue #2846).
+# The upstream image ships a static binary for each target architecture.
+COPY --from=jq-distribution /jq /usr/local/bin/jq
+COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 
 # --- Current Node.js and Bun (issue #2187) ---
 # Box bases up to 2.4.0 installed Node.js 20 (`nvm install 20` in box's

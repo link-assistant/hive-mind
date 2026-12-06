@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scope native Codex test and debug code to the builds that use it."""
+"""Scope upstream Codex debug code to the builds that use it."""
 from pathlib import Path
 import sys
 
@@ -12,14 +12,6 @@ def replace(source, old, new):
     return source.replace(old, new, 1)
 
 
-manager = root / 'login/src/auth/manager.rs'
-# The coordination patch leaves the storage wrapper for upstream unit tests.
-# Normal refresh already holds the transaction guard and calls the inner helper.
-manager_source = replace(
-    manager.read_text(),
-    'pub(super) fn persist_tokens(',
-    '#[cfg(test)]\npub(super) fn persist_tokens(',
-)
 server = root / 'app-server/src/lib.rs'
 server_source = replace(
     server.read_text(),
@@ -39,7 +31,6 @@ for name in ('HttpClientFactory', 'OutboundProxyPolicy'):
     line = f'use codex_http_client::{name};'
     cloud_source = replace(cloud_source, line, f'#[cfg(debug_assertions)]\n{line}')
 
-manager.write_text(manager_source)
 server.write_text(server_source)
 cloud.write_text(cloud_source)
-print('Scoped native Codex test and debug code to the builds that use it.')
+print('Scoped upstream Codex debug code to the builds that use it.')

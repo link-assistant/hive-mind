@@ -451,6 +451,7 @@ jobs:
           python3 experiments/issue-3785/native-codex/apply_limits_generation.py "$NATIVE_SOURCE"
           python3 experiments/issue-3785/native-codex/apply_sqlite_vfs.py "$NATIVE_SOURCE"
           python3 experiments/issue-3785/native-codex/apply_sqlite_startup.py "$NATIVE_SOURCE"
+          python3 experiments/issue-3785/native-codex/apply_release_warning_cleanup.py "$NATIVE_SOURCE"
           python3 experiments/issue-3785/native-codex/build_sqlite_startup_tests.py "$NATIVE_SOURCE" > "$RUNNER_TEMP/native-sqlite-startup-function-after.log" 2>&1
           sqlite_source="$(python3 -c 'from pathlib import Path; sources = list((Path.home() / ".cargo/registry/src").glob("*/libsqlite3-sys-0.37.0/sqlite3/sqlite3.c")); assert len(sources) == 1; print(sources[0])')"
           python3 experiments/issue-3785/probe-sqlite-config-lock.py "$NATIVE_SOURCE/codex-rs/core/src/config/canonical_sqlite_authority.rs" --sqlite-include "$(dirname "$sqlite_source")" > "$RUNNER_TEMP/native-sqlite-config-lock.log" 2>&1

@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 PIN = "6aaac694803004a63c6f393d153c96d22521a6b9"
-MANAGER_HASH = "e039c0d763717e14a298439a94c182ee6b0dd39ccc506977127a3817d2349815"
+MANAGER_HASH = "b6d1c65d963e72ae62f788235dcad1433b7ce2b020f30f345b19297297530fe6"
 root = Path(sys.argv[1]).resolve(strict=True)
 if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() != PIN:
     raise SystemExit("Refusing unpinned native source.")

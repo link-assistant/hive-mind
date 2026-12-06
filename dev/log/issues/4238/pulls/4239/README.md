@@ -23,6 +23,8 @@ Issue #4238 opened at 16:01:47 UTC. The [Formal AI Draft triggered by the issue 
 
 The [17:01 UTC branch run](https://github.com/link-assistant/hive-mind/actions/runs/47674823293) failed at line 4125 because `js-yaml` 5.5.1 was already available within the existing allowed range. npm published it at 16:53:54 UTC, after the run was queued. A targeted lockfile refresh moved that dependency from 5.5.0 to 5.5.1. [npm publication metadata](https://registry.npmjs.org/js-yaml)
 
+The [17:15 UTC test job on the earlier ready revision](https://github.com/link-assistant/hive-mind/actions/runs/47673642906/job/146165226916) ran all 883 test files and found three outdated assertions, listed at lines 27719–27722 of `ci-logs/job-146165226916.log.gz`. The current tests verify the release writer group and the npm audit's inherited workflow cancellation policy. The dependency pin test now expects `lint-staged` 17.7.0 in the lockfile and the existing caret range convention in the manifest. GitHub also confirmed that the earlier revision's native check used the old shared group when a new commit canceled it. The current native workflow separates the ready and commit tiers. [Native check annotation](https://github.com/link-assistant/hive-mind/actions/runs/47673642906/job/146160345162)
+
 ## Root causes, alternatives and verification
 
 | Requirement | Finding and solution | Verification and remaining scope |

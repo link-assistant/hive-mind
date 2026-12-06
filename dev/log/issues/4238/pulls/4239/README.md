@@ -39,6 +39,8 @@ The Docker builds in that same run exposed these warnings in `ci-logs/run-467841
 
 The bot-state check installed `clink` into a temporary root and used its absolute path. Cargo advised adding that root's `bin` to `PATH` at line 37402 of run 47651491148. The install now appends that directory to Cargo's own `PATH`. `probe-cargo-install-path.sh` reproduces the warning with an offline test crate and verifies that the check uses the installed executable by its absolute path. [Before](ci-logs/local-cargo-install-path-before.log) · [After](ci-logs/local-cargo-install-path-after.log)
 
+The optimized native build artifacts from the same run each contain four compiler warnings. In `native-release-build.log` the amd64 warnings start at lines 2922, 3424, 3576 and 3584, and the arm64 warnings at 2914, 3416, 3568 and 3576. The credential coordination adapter moved the production refresh call to the existing guarded path, leaving `persist_tokens` in use only from unit tests. The pinned upstream app server mutates its loader overrides only for debug builds, and its cloud-task mock uses two imports only in debug builds. Preparation now scopes these sites to the corresponding build mode. The full prepared source inventory changed in exactly three files. The focused check compiles the prepared fragments in release, debug and test modes before both optimized builds. [amd64 log archive](artifacts/15992598057.zip) · [arm64 log archive](artifacts/15992530438.zip) · [Before](ci-logs/local-native-release-warnings-before.log) · [After](ci-logs/local-native-release-warnings-after.log)
+
 ## Root causes, alternatives and verification
 
 | Requirement | Finding and solution | Verification and remaining scope |

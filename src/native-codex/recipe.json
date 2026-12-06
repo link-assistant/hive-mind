@@ -10,7 +10,7 @@
     "codex": "codex-cli",
     "codex-code-mode-host": "codex-code-mode-host"
   },
-  "steps": ["adapter", "coordination", "cached_reads", "session_index", "maintenance", "message_history", "refresh_intent", "request_auth", "tui_message_history", "identity_publication", "rollout_paths", "migration_journals", "sqlite_authority", "limits_generation", "sqlite_vfs", "sqlite_startup"],
+  "steps": ["adapter", "coordination", "cached_reads", "session_index", "maintenance", "message_history", "refresh_intent", "request_auth", "tui_message_history", "identity_publication", "rollout_paths", "migration_journals", "sqlite_authority", "limits_generation", "sqlite_vfs", "sqlite_startup", "release_warning_cleanup"],
   "inputs": {
     "apply_adapter.py": "26c6bd319b5b54301d6a890e4131286b927823c15b27c1d2857fac9b40bb6f14",
     "apply_cached_reads.py": "fa47213861bf68cb5fcfaebfa14b55f6ccea884ff6d4437f3103ddeb9b4ead99",
@@ -21,6 +21,7 @@
     "apply_message_history.py": "f602ed959aa32f7140cf7cdb39ea507e307c34c8af0571d0b229a3bd67a78836",
     "apply_migration_journals.py": "27a8c1b169d59062fe3fd52997c09cd7db86a9fffb072ecb78ae1cf6d02fd181",
     "apply_refresh_intent.py": "c3bbaec73b0fb251d19e12296d15bf541cadb553032630c197c6510a8efc2166",
+    "apply_release_warning_cleanup.py": "65f22305955054a8cf8d5a347e8b26471e9e79b3e75a1f19f04ec2e237632fb0",
     "apply_request_auth.py": "48f94905fa1186d7f1a2736e85e0932f82a35074a91b29e48feb349608f60f03",
     "apply_rollout_paths.py": "a38f3d6a223369fb5e78cbf5f72a4784a7ce8c049972d2dbb48bf811db6f9771",
     "apply_session_index.py": "d4f645d86581cfca2ded55425b13ddbed2ade1d74dc0ccd19d9197df8e4281f4",
@@ -93,5 +94,5 @@
     "third_party/voice/licenses/zlib.txt": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
     "third_party/wezterm/LICENSE": "331312c214f14dc1455a0e45e3a66f4b70bbc73916cffd525570e8cdb9d63bf4"
   },
-  "sourceInventorySha256": "66e364b56d43a5d89e784d2342271d9d8ccbab6dcf8c5c37ef5a98be548eb2f2"
+  "sourceInventorySha256": "3ae96b42194b0d8691153783bb8204128c925bd348cd6dfcace522fd5b9fe4b5"
 }

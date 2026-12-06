@@ -5,14 +5,19 @@
     "sha256": "3c14b3c5b24ad592a30025619cf06bf03ed97d4e97215fcd2b986f0c0843dd0f"
   },
   "codex-rs/app-server/src/lib.rs": {
-    "bytes": 67930,
+    "bytes": 68016,
     "mode": 420,
-    "sha256": "10b348713465bfb40d6b5a84719f2fe6692056cff7f546b0c3c3273518a5d0e7"
+    "sha256": "b1c519817f763d80c39c2d74e88a128ee423dc9280bab7afcc9213db7be8176f"
   },
   "codex-rs/app-server/src/request_processors/account_processor.rs": {
     "bytes": 64166,
     "mode": 420,
     "sha256": "03a7f87116f0ebcb82ea05ade3ca7311b2ab2756cf0b18647676378ec0003926"
+  },
+  "codex-rs/cloud-tasks/src/lib.rs": {
+    "bytes": 115304,
+    "mode": 420,
+    "sha256": "1fcd37fe50534ce38994d5ebe3af5941ad83b015562f79dbd55596e83c5dfb74"
   },
   "codex-rs/core/src/config/canonical_sqlite_authority.rs": {
     "bytes": 4457,
@@ -55,9 +60,9 @@
     "sha256": "7a0780b1b347fd5a89235f8a43e0e328481723c7bd0ac6b61c16c111577a3b1d"
   },
   "codex-rs/login/src/auth/manager.rs": {
-    "bytes": 142465,
+    "bytes": 142478,
     "mode": 420,
-    "sha256": "38542e94195a33541471fe120a7037b51bada9f66e7e1812c1c957fde5d90b08"
+    "sha256": "a3101fb1470df2532a74eb1dfd7078bb2c77d71791f55e31b56c0664714b18f4"
   },
   "codex-rs/login/src/auth/storage.rs": {
     "bytes": 24171,

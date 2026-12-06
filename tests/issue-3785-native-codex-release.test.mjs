@@ -17,6 +17,7 @@ test('native build and request inputs invalidate image evidence', { timeout: 100
     'experiments/issue-3785/test_native_codex_build.py',
     'experiments/issue-3785/probe-cargo-executable-hardlink.py',
     'experiments/issue-3785/probe-codex-native-platform-flags.py',
+    'experiments/issue-3785/probe-codex-native-release-warnings.py',
     'experiments/issue-3785/probe_native_codex_preparation.py',
     'experiments/issue-3785/probe_native_codex_package.py',
     'experiments/issue-3785/probe-packaged-native-codex.mjs',
@@ -80,6 +81,9 @@ test('the reusable build has one PR caller and preserves both native installed c
   assert.ok(job(workflow, 'installed-runtime').includes('probe-native-code-mode.mjs'));
   assert.ok(workflow.includes('runner: ubuntu-24.04-arm'));
   const flags = workflow.indexOf('probe-codex-native-platform-flags.py');
+  const warningCheck = workflow.indexOf('probe-codex-native-release-warnings.py');
+  const prepare = workflow.indexOf('python3 scripts/build-native-codex.py prepare');
   const build = workflow.indexOf('python3 scripts/build-native-codex.py build');
   assert.ok(flags > 0 && flags < build, 'both native runners must verify directory admission and link refusal before the large build');
+  assert.ok(prepare > 0 && prepare < warningCheck && warningCheck < build, 'both native runners must check the prepared warning sites before the large build');
 });

@@ -19,9 +19,9 @@
 #
 # Build: docker build -f coolify/Dockerfile -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.357.6
+ARG FORMAL_AI_VERSION=0.358.1
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
-ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.6
+ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
 ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.1-cli
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder
@@ -47,7 +47,7 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
-ARG LINK_CLI_VERSION=3.5.0
+ARG LINK_CLI_VERSION=3.6.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
@@ -182,7 +182,7 @@ RUN command -v jq >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install jq
 # pointing at browsers the image does not have), then every other version
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
-ARG HIVE_MIND_NODE_VERSION=26.13.1
+ARG HIVE_MIND_NODE_VERSION=26.14.0
 ARG HIVE_MIND_BUN_VERSION=1.4.5
 RUN set -e && \
     . "$NVM_DIR/nvm.sh" && \
@@ -252,8 +252,8 @@ ENV DISABLE_AUTOUPDATER=1
 ARG CLAUDE_CODE_VERSION=2.1.332
 ARG QWEN_CODE_VERSION=0.29.0
 ARG OPENCODE_VERSION=1.19.6
-ARG AGENT_CLI_VERSION=0.27.2
-ARG START_COMMAND_VERSION=0.45.0
+ARG AGENT_CLI_VERSION=0.29.0
+ARG START_COMMAND_VERSION=0.46.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_QWEN_CODE_VERSION="${QWEN_CODE_VERSION}" \
     HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
@@ -306,7 +306,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
     bun install --backend=copyfile -g "@link-assistant/agent@${AGENT_CLI_VERSION}" && \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
-    bun install --backend=copyfile -g gh-setup-git-identity && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \

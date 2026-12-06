@@ -115,7 +115,7 @@ issue 中的 R13 要求让智能体在物理上失去销毁数据的能力。三
 | 每个启用路由器的任务中的 `pre-push` 钩子           | 删除任何远端 ref，以及任何会丢弃远端已有提交的推送——也就是 `git reset --hard` + `push --force` 的形态 | `git push --no-verify`                    |
 | 经路由器中转的 git 传输                            | ref **删除**与**非快进**更新，由路由器自己以 HTTP 403 拒绝——在任务内部无法绕过                        | 操作者在路由器上为具名 ref 设置的放行规则 |
 
-钩子在宿主机的 `~/.hive-mind/git-hooks`（`HIVE_MIND_GIT_HOOKS_DIR`）中生成，并以**只读**方式挂载进任务，因此任务无法修改约束自己的那条规则。指向它的方式是 `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0=core.hooksPath` 而非 `git config --global`，因为容器里的 `~/.gitconfig` 是从宿主机挂载进来的、属于操作者本人的文件。
+钩子在宿主机的 `~/.hive-mind/git-hooks`（`HIVE_MIND_GIT_HOOKS_DIR`）中生成，并以**只读**方式挂载进任务，因此任务无法修改约束自己的那条规则。`GIT_CONFIG_COUNT` 和 `GIT_CONFIG_KEY_0=core.hooksPath` 会将钩子应用于任务，同时保留操作者的全局 Git 配置。
 
 普通推送、新分支和新标签都不受影响，而且该守卫只存在于启用路由器的任务中。`--allow-fork-divergence-resolution-using-force-push-with-lease` 会把操作者已经给出的强制推送授权带进容器；`HIVE_MIND_ALLOW_DESTRUCTIVE_PUSH=1` 则是手动做同一件事。
 

@@ -77,6 +77,29 @@ function isLayoutOnlyChange(filePath) {
   return normalizeMarkdownLayout(before) === normalizeMarkdownLayout(readFileSync(filePath, 'utf8'));
 }
 
+// Issue #4221: README.md was edited on main through the web editor, so at the
+// comparison base the English copy is already ahead of its translations. A
+// change that brings the lagging siblings up to date must not demand another
+// edit of the copy they catch up to. A sibling counts as ahead when its content
+// at the base differs from its content at the newest commit that touched each
+// changed sibling, i.e. it changed after they were last updated.
+function contentAt(ref, filePath) {
+  const text = git(['show', `${ref}:${filePath}`]);
+  return text === null ? null : normalizeMarkdownLayout(text);
+}
+
+function isAheadAtBase(missingPath, changedPaths) {
+  if (!comparisonBase) return false;
+  const atBase = contentAt(comparisonBase, missingPath);
+  if (atBase === null) return false;
+  return changedPaths.every(changedPath => {
+    const lastUpdate = git(['rev-list', '-1', comparisonBase, '--', changedPath]);
+    if (!lastUpdate) return false;
+    const atLastUpdate = contentAt(lastUpdate, missingPath);
+    return atLastUpdate !== null && atLastUpdate !== atBase;
+  });
+}
+
 function addWorkingTreeChanges(files) {
   const changed = new Set(files);
   for (const args of [
@@ -189,9 +212,12 @@ function checkChangedLanguageGroups(groups) {
   for (const group of groups) {
     const expected = buildExpectedPaths(group);
     const changed = expected.filter(filePath => changedSet.has(filePath));
-    if (changed.length > 0 && changed.length < expected.length) {
-      partialGroups.push({ group, changed, missing: expected.filter(filePath => !changedSet.has(filePath)) });
-    }
+    if (changed.length === 0 || changed.length === expected.length) continue;
+    const unchanged = expected.filter(filePath => !changedSet.has(filePath));
+    const ahead = unchanged.filter(filePath => isAheadAtBase(filePath, changed));
+    if (ahead.length > 0) console.log(`\n  ${changed.join(', ')} catch up with ${ahead.join(', ')}, which changed at the base after them`);
+    const missing = unchanged.filter(filePath => !ahead.includes(filePath));
+    if (missing.length > 0) partialGroups.push({ group, changed, missing });
   }
 
   if (partialGroups.length === 0) return;

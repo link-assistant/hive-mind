@@ -482,9 +482,12 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
     if (uploadResult.code === 0) {
       const parsed = parseGhUploadLogOutput(output);
       if (parsed.url) return { ok: true, parsed, output, attempts: attempt };
-      await log(`  ❌ gh-upload-log exited 0 but printed no log URL (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
+      await log(`  ⚠️  gh-upload-log exited 0 but printed no log URL (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
     } else {
-      await log(`  ❌ gh-upload-log failed (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
+      // Issue #4221: one attempt is not the outcome. A retry, the split upload or
+      // the pull-request-branch fallback follows, and the caller logs ❌ only
+      // when all of them fail, so a run that preserved its log showed no error.
+      await log(`  ⚠️  gh-upload-log failed (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
     }
     const refusal = uploadResult.code !== 0 ? detectGhUploadLogSanitizerRefusal(output) : null;
     if (refusal) {
@@ -514,10 +517,11 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
  * @param {boolean} options.isPublic - Whether to make the upload public
  * @param {string} options.description - Description for the upload
  * @param {boolean} [options.verbose=false] - Enable verbose logging
+ * @param {boolean} [options.installationToken=false] - The token cannot create gists (`ghs_`); with `publishToBranch`, skip gh-upload-log
  * @returns {Promise<{success: boolean, url: string|null, rawUrl: string|null, type: 'gist'|'repository'|null, chunks: number, repositoryName?: string|null, repositoryPath?: string|null, parts?: Object[], attempts?: number, failureReason?: string}>}
  *   `parts` is set when the log was published as several parts (issue #2301); `failureReason` when it was not published.
  */
-export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description, verbose = false, runUpload = runGhUploadLogCommand, sleep = defaultSleep, retryDelaysMs = LOG_UPLOAD_RETRY_DELAYS_MS, partRetryDelaysMs = LOG_UPLOAD_PART_RETRY_DELAYS_MS, partSizeBytes = LOG_UPLOAD_PART_SIZE_BYTES, publishToBranch = null, sanitize = sanitizeLogFileToFileBounded, watch = {} }) => {
+export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description, verbose = false, runUpload = runGhUploadLogCommand, sleep = defaultSleep, retryDelaysMs = LOG_UPLOAD_RETRY_DELAYS_MS, partRetryDelaysMs = LOG_UPLOAD_PART_RETRY_DELAYS_MS, partSizeBytes = LOG_UPLOAD_PART_SIZE_BYTES, publishToBranch = null, installationToken = false, sanitize = sanitizeLogFileToFileBounded, watch = {} }) => {
   const result = { success: false, url: null, rawUrl: null, type: null, chunks: 1 };
   let privateTempDirectory = null;
 
@@ -579,6 +583,17 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
       verbose,
     });
 
+    // Issue #4221: an installation token (the Actions GITHUB_TOKEN or an App
+    // token) cannot create a gist or read GET /user, so gh-upload-log fails on
+    // every such run and prints its own ❌ and stack trace before the branch
+    // fallback preserves the log. Go to that fallback directly.
+    if (installationToken && publishToBranch) {
+      await log('  ℹ️  The GitHub token is an installation token, which cannot create gists or read the authenticated user; publishing the log on the pull request branch instead of running gh-upload-log');
+      result.attempts = 0;
+      result.failureReason = 'an installation token cannot create gists or read the authenticated user';
+      return await fallback();
+    }
+
     const whole = await runUploadWithRetries({ commandArgs, runUpload, sleep, delaysMs: retryDelaysMs, label: 'log', verbose, watch });
     result.attempts = whole.attempts;
     if (whole.ok) {
@@ -616,7 +631,7 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
         result.attempts += partUpload.attempts;
         if (!partUpload.ok) {
           result.failureReason = summarizeUploadFailure(partUpload.output);
-          await log(`  ❌ Uploading the log as parts stopped at ${partLabel}`);
+          await log(`  ⚠️  Uploading the log as parts stopped at ${partLabel}`);
           return await fallback();
         }
         const part = { success: false, ...partUpload.parsed };

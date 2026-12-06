@@ -12,8 +12,8 @@ RUN chmod +x /opt/hive-e2e/src/solve.mjs && \
     ln -sf /opt/hive-e2e/src/solve.mjs /usr/local/bin/solve
 USER box
 # Match the inherited Bun CLI paths and keep every package cache owned by box.
-ARG AGENT_CLI_VERSION=0.27.2
-ARG START_COMMAND_VERSION=0.45.0
+ARG AGENT_CLI_VERSION=0.29.0
+ARG START_COMMAND_VERSION=0.46.0
 ENV HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
 RUN bun install --global "@link-assistant/agent@${AGENT_CLI_VERSION}" "start-command@${START_COMMAND_VERSION}" && agent --version
 RUN npm --prefix /opt/hive-e2e ci --omit=dev --ignore-scripts

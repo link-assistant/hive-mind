@@ -50,7 +50,7 @@ const helper = spawn(process.execPath, [${JSON.stringify(helper)}], {stdio: ['ig
 helper.once('message', () => {
   helper.disconnect(); helper.unref();
   if (${JSON.stringify(outcome)} === 'exit-error') process.exit(7);
-  const output = ${JSON.stringify(outcome)} === 'output-overflow' ? 'x'.repeat(128 * 1024) : '0.27.2';
+  const output = ${JSON.stringify(outcome)} === 'output-overflow' ? 'x'.repeat(128 * 1024) : '0.29.0';
   process.stdout.write(output + '\\n', () => process.exit(0));
 });
 `,

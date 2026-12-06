@@ -49,13 +49,10 @@ permissions:
 #   version bump back to main. Cancelling it in between leaves the registry ahead
 #   of the repository — the same split-brain state as issues #2082/F4 and #2082/F5,
 #   reached by a different route. A newer release waits; it is never lost.
-# - Other branches: CANCEL. Nothing is published from a PR run, so a superseded
-#   run is only spending runners.
-# This is the inverse of the original policy, which cancelled on main and queued
-# everywhere else. See tests/ci-workflow-cancellation-2082.test.mjs.
-#
-# IMPORTANT: jobs must use !cancelled() rather than always() in `if:`, or they keep
-# running after a cancellation and defeat the policy above. Enforced by the same test.
+# - Other branches: CANCEL. Nothing is published from a PR run, so a superseded run
+#   is only spending runners. (The original policy was the inverse: cancel on main.)
+# IMPORTANT: jobs must use !cancelled() rather than always() in `if:`, or they keep running
+# after a cancellation and defeat the policy above. Both enforced by tests/ci-workflow-cancellation-2082.test.mjs.
 # See: docs/case-studies/issue-1274/README.md and docs/case-studies/issue-1278/README.md
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -85,6 +82,7 @@ jobs:
       docker-changed: ${{ steps.changes.outputs.docker }}
       any-code-changed: ${{ steps.changes.outputs.code }}
       helm-changed: ${{ steps.changes.outputs.helm }}
+      compare-base: ${{ steps.changes.outputs.compare-base }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -335,7 +333,7 @@ jobs:
           timeout 10s ./src/hive.mjs --version
       - name: Test telegram-bot.mjs execution
         run: bash scripts/test-telegram-bot-execution.sh
-      - { name: 'Verify Docker task pause, unpause and retained resume', timeout-minutes: 5, run: bash scripts/test-docker-task-pause.sh }
+      - { name: 'Verify Docker task controls and writable Git config', timeout-minutes: 5, run: bash scripts/test-docker-task-pause.sh }
       - name: Test memory-check.mjs execution
         run: |
           ./src/memory-check.mjs --help
@@ -391,7 +389,8 @@ jobs:
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GITHUB_BEFORE_SHA: ${{ github.event.before }}
+          # Issue #4221: detect-changes' range, widened to the last green head after a failed push.
+          GITHUB_BEFORE_SHA: ${{ needs.detect-changes.outputs.compare-base || github.event.before }}
           GITHUB_AFTER_SHA: ${{ github.event.after }}
         run: |
           node tests/docs-validation.mjs
@@ -685,7 +684,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-digests-*
@@ -810,7 +809,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-dind-digests-*
@@ -1050,7 +1049,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-instant-digests-*
@@ -1175,7 +1174,7 @@ jobs:
         uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact
         with:
           path: /tmp/digests
           pattern: hive-mind-dind-instant-digests-*

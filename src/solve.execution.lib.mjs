@@ -31,6 +31,7 @@ const { log, getLogFile, cleanErrorMessage, formatAligned } = lib;
 
 // Import GitHub-related functions
 import * as githubLib from './github.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 // Import Sentry integration
 const sentryLib = await import('./sentry.lib.mjs');
 const { reportError } = sentryLib;
@@ -99,7 +100,7 @@ export const setupRepository = async (argv, owner, repo) => {
     const forkFullName = `${currentUser}/${forkRepoName}`;
 
     // Check if fork already exists
-    const forkCheckResult = await $`gh repo view ${forkFullName} --json name 2>/dev/null`;
+    const forkCheckResult = await quietProbe($)`gh repo view ${forkFullName} --json name 2>/dev/null`;
 
     if (forkCheckResult.code === 0) {
       // Fork exists
@@ -144,7 +145,7 @@ export const setupRepository = async (argv, owner, repo) => {
           await log(`${formatAligned('⏳', 'Verifying fork:', `Attempt ${attempt}/${maxRetries} (waiting ${delay / 1000}s)...`)}`);
           await new Promise(resolve => setTimeout(resolve, delay));
 
-          const reCheckResult = await $`gh repo view ${forkFullName} --json name 2>/dev/null`;
+          const reCheckResult = await quietProbe($)`gh repo view ${forkFullName} --json name 2>/dev/null`;
           if (reCheckResult.code === 0) {
             forkVerified = true;
             await log(`${formatAligned('✅', 'Fork verified:', 'Successfully confirmed fork exists')}`);

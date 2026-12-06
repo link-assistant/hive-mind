@@ -16,7 +16,7 @@ const use = globalThis.use;
 // Use command-stream for consistent $ behavior across runtimes
 const { $: __rawDollar$ } = await use('command-stream');
 const { wrapDollarWithGhRetry } = await import('./github-rate-limit.lib.mjs');
-const { QUIET_PROBE } = await import('./quiet-probe.lib.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
+const { QUIET_PROBE, quietProbe } = await import('./quiet-probe.lib.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
 const $ = wrapDollarWithGhRetry(__rawDollar$);
 const path = (await use('path')).default;
 // Import shared library functions
@@ -135,10 +135,13 @@ export const buildPRNotUpdatedHint = (titleNotUpdated, descriptionNotUpdated) =>
 export const ensurePullRequestIssueLink = async ({ prNumber, issueNumber, owner, repo, argv = {}, command = $, logger = log }) => {
   const { repairRequiredIssueLinks } = await import('./pr-issue-link-repair.lib.mjs');
   // Preserve the existing command-stream injection contract with separate argv.
+  // Issue #4221: quiet, so the issue and pull request JSON it reads is not
+  // copied into the attached log (twice per finished session).
+  const quiet = quietProbe(command);
   const run = args => {
     const strings = ['gh ', ...args.slice(1).map(() => ' '), ''];
     strings.raw = [...strings];
-    return command(strings, ...args);
+    return quiet(strings, ...args);
   };
   return repairRequiredIssueLinks({ prNumber, issueNumber, owner, repo, argv, run, logger });
 };
@@ -743,7 +746,7 @@ export const verifyResults = async (owner, repo, branchName, issueNumber, prNumb
           if (prTitleHasPlaceholder && !argv.autoRestartOnNonUpdatedPullRequestDescription) {
             const updatedTitle = await sanitizeForPublication(pr.title.replace(/^\[WIP\]\s*/, ''));
             await log(`  📝 Removing [WIP] prefix from PR title...`);
-            const titleResult = await $`gh pr edit ${pr.number} --repo ${owner}/${repo} --title ${updatedTitle}`;
+            const titleResult = await $(QUIET_PROBE)`gh pr edit ${pr.number} --repo ${owner}/${repo} --title ${updatedTitle}`;
             if (titleResult.code === 0) {
               await log(`  ✅ Updated PR title to: "${updatedTitle}"`);
             } else {
@@ -765,7 +768,7 @@ export const verifyResults = async (owner, repo, branchName, issueNumber, prNumb
               await log(`  ⚠️  PR #${pr.number} has an empty diff - the description will say so instead of claiming changes`, { level: 'warning' });
             }
             // Get the issue title for context
-            const issueTitleResult = await $`gh issue view ${issueNumber} --repo ${owner}/${repo} --json title --jq .title 2>&1`;
+            const issueTitleResult = await $(QUIET_PROBE)`gh issue view ${issueNumber} --repo ${owner}/${repo} --json title --jq .title 2>&1`;
             const issueTitle = issueTitleResult.code === 0 ? issueTitleResult.stdout.toString().trim() : 'the issue';
 
             // Build new description
@@ -792,7 +795,7 @@ Fixes ${issueRef}
             const tempBodyFile = `/tmp/pr-body-finalize-${pr.number}-${Date.now()}.md`;
             await writeSanitizedPublicationFile(tempBodyFile, newDescription);
             try {
-              const descResult = await $`gh pr edit ${pr.number} --repo ${owner}/${repo} --body-file ${tempBodyFile}`;
+              const descResult = await $(QUIET_PROBE)`gh pr edit ${pr.number} --repo ${owner}/${repo} --body-file ${tempBodyFile}`;
               await fs.unlink(tempBodyFile).catch(() => {});
 
               if (descResult.code === 0) {

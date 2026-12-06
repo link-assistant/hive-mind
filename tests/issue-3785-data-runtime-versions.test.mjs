@@ -17,7 +17,7 @@ for (const [label, opencodeVersion, env, mismatch] of [
     const capture = path.join(root, 'children.jsonl');
     const commands = {};
     for (const [tool, version] of [
-      ['agent', '0.27.2'],
+      ['agent', '0.29.0'],
       ['opencode', opencodeVersion],
       ['gemini', '0.65.0'],
       ['qwen', '0.29.0'],
@@ -50,7 +50,7 @@ for (const search of ['missing', 'broken', 'working']) {
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const commands = {};
     for (const [name, version] of [
-      ['agent', '0.27.2'],
+      ['agent', '0.29.0'],
       ['opencode', '1.19.6'],
       ['gemini', '0.65.0'],
       ['qwen', '0.29.0'],
@@ -72,7 +72,7 @@ for (const changed of ['gemini', 'qwen']) {
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const commands = {};
     for (const [name, version] of [
-      ['agent', '0.27.2'],
+      ['agent', '0.29.0'],
       ['opencode', '1.19.6'],
       ['gemini', '0.65.0'],
       ['qwen', '0.29.0'],

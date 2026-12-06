@@ -17,27 +17,26 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import { classifyCodexRateLimitWindows } from './codex-rate-limit-windows.lib.mjs';
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. execGhWithRetry adds transient-network retry (#1756).
-import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedRelativeTime, formatLocalizedResetTime, localizeCompactDuration, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
+import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
 import { getSelectedRouterLimits } from './limits-router.lib.mjs';
+import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './limits-window-format.lib.mjs';
 export { getProgressBar } from './progress-bar.lib.mjs';
 import { getProgressBar } from './progress-bar.lib.mjs';
 import { formatTelegramLimitsSection } from './telegram-limits-section.lib.mjs';
 import { getTelegramRateLimits } from './telegram-rate-limit.lib.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.lib.mjs';
-export { parseRetryAfterMs };
+export { calculateTimePassedPercentage, parseRetryAfterMs };
 export { getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo };
 // Initialize dayjs plugins
 dayjs.extend(utc);
 
 // Import cache TTL configuration
 import { cacheTtl } from './config.lib.mjs';
-// Import centralized queue thresholds for progress bar visualization
-// This ensures thresholds are consistent between queue logic and display formatting
-// See: https://github.com/link-assistant/hive-mind/issues/1242
 export { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
-import { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
+import { DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
 
 const execAsync = promisify(exec);
 /**
@@ -245,9 +244,6 @@ export function formatRetryAfterMessage(retryAfter) {
 function formatResetTime(isoDate, includeTimezone = true, options = {}) {
   return formatLocalizedResetTime(isoDate, includeTimezone, options);
 }
-function formatRelativeTime(isoDate, options = {}) {
-  return formatLocalizedRelativeTime(isoDate, options);
-}
 /**
  * Format current time in UTC using dayjs
  *
@@ -300,17 +296,6 @@ function getDisplayCpuCoresUsed(loadAvg5, cpuCount) {
   return formatRoundedNumber(boundedLoad);
 }
 
-function hasLimitPercentage(window) {
-  return window?.percentage !== null && window?.percentage !== undefined;
-}
-function getLocalizedResetTime(window, options = {}) {
-  if (!window) return null;
-  return formatResetTime(window.resetsAt, true, options) || window.resetTime || null;
-}
-
-function getLocalizedRelativeReset(window, options = {}, fallbackRelative = null) {
-  return formatRelativeTime(window?.resetsAt, options) || localizeCompactDuration(fallbackRelative, options);
-}
 function formatCodeBlock(content) {
   const text = Array.isArray(content) ? content.join('\n') : String(content ?? '');
   return '```\n' + (text.endsWith('\n') ? text : `${text}\n`) + '```';
@@ -326,30 +311,6 @@ function formatPlainTitledCodeSection(section) {
   if (!body) return formatCodeBlock(title);
   return `${title}\n\n${formatCodeBlock(body)}`;
 }
-function formatLimitWindowSection(label, window, periodHours, threshold, options = {}) {
-  const locale = resolveLimitLocale(options);
-  let section = `${label}\n`;
-  if (hasLimitPercentage(window)) {
-    const timePassed = calculateTimePassedPercentage(window.resetsAt, periodHours);
-    if (timePassed !== null) {
-      section += `${getProgressBar(timePassed)} ${timePassed}% ${lt('passed', {}, { locale })}\n`;
-    }
-
-    const pct = Math.floor(window.percentage);
-    const bar = getProgressBar(pct, threshold);
-    const suffix = pct >= threshold ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
-    section += `${bar} ${pct}%${suffix}\n`;
-    const resetTime = getLocalizedResetTime(window, { locale });
-    if (resetTime) {
-      const relativeTime = getLocalizedRelativeReset(window, { locale });
-      section += relativeTime ? `${formatLimitResetsIn(relativeTime, resetTime, { locale })}\n` : `${formatLimitResetsAt(resetTime, { locale })}\n`;
-    }
-  } else {
-    section += `${lt('na', {}, { locale })}\n`;
-  }
-  return section;
-}
-
 function hasPositivePercentage(value) {
   if (value === null || value === undefined) return false;
   const numeric = Number(value);
@@ -387,7 +348,8 @@ export async function getGitHubRateLimits(verbose = false) {
       };
     }
     // Calculate remaining percentage
-    const usedPercentage = core.limit > 0 ? Math.round((core.used / core.limit) * 100) : 0;
+    const usedRatio = core.limit > 0 ? core.used / core.limit : 0;
+    const usedPercentage = Math.round(usedRatio * 100);
     const remainingPercentage = 100 - usedPercentage;
 
     // Format reset time from Unix timestamp
@@ -417,6 +379,7 @@ export async function getGitHubRateLimits(verbose = false) {
         limit: core.limit,
         used: core.used,
         remaining: core.remaining,
+        usedRatio,
         usedPercentage,
         remainingPercentage,
         resetTimestamp: core.reset,
@@ -485,7 +448,8 @@ export async function getCpuLoadInfo(verbose = false) {
     // Calculate usage percentage based on 5-minute load average vs CPU count
     // Load average of 1.0 per CPU = 100% utilization
     // Using 5m average for consistency with solve queue (see issue #1137)
-    const usagePercentage = Math.min(100, Math.round((loadAvg5 / cpuCount) * 100));
+    const usageRatio = loadAvg5 / cpuCount;
+    const usagePercentage = Math.min(100, Math.round(usageRatio * 100));
     const usedCpuCores = getDisplayCpuCoresUsed(loadAvg5, cpuCount);
 
     if (verbose) {
@@ -498,6 +462,7 @@ export async function getCpuLoadInfo(verbose = false) {
         loadAvg5,
         loadAvg15,
         cpuCount,
+        usageRatio,
         usagePercentage,
         usedCpuCores,
       },
@@ -574,7 +539,8 @@ export async function getMemoryInfo(verbose = false) {
       };
     }
     // Calculate used percentage
-    const usedPercentage = Math.round((usedMB / totalMB) * 100);
+    const usedRatio = usedMB / totalMB;
+    const usedPercentage = Math.round(usedRatio * 100);
 
     if (verbose) {
       console.log(`[VERBOSE] /limits memory: ${usedMB}MB used of ${totalMB}MB total (${usedPercentage}% used)`);
@@ -588,6 +554,7 @@ export async function getMemoryInfo(verbose = false) {
         totalBytes: totalMB * 1024 * 1024,
         usedBytes: usedMB * 1024 * 1024,
         availableBytes: availableMB * 1024 * 1024,
+        usedRatio,
         usedPercentage,
         freePercentage: 100 - usedPercentage,
         totalFormatted: formatBytes(totalMB * 1024 * 1024),
@@ -614,7 +581,7 @@ export async function getMemoryInfo(verbose = false) {
  */
 export async function getDiskSpaceInfo(verbose = false) {
   try {
-    let totalMB, usedMB, availableMB, usedPercentage;
+    let totalMB, usedMB, availableMB;
 
     if (process.platform === 'darwin') {
       // macOS: use df with 1024-byte blocks and parse
@@ -648,7 +615,8 @@ export async function getDiskSpaceInfo(verbose = false) {
     }
 
     // Calculate used percentage (rounded to nearest integer)
-    usedPercentage = Math.round((usedMB / totalMB) * 100);
+    const usedRatio = usedMB / totalMB;
+    const usedPercentage = Math.round(usedRatio * 100);
     // Free percentage is the inverse
     const freePercentage = 100 - usedPercentage;
     if (verbose) {
@@ -664,6 +632,7 @@ export async function getDiskSpaceInfo(verbose = false) {
         totalBytes: totalMB * 1024 * 1024,
         usedBytes: usedMB * 1024 * 1024,
         availableBytes: availableMB * 1024 * 1024,
+        usedRatio,
         usedPercentage,
         freePercentage,
         totalFormatted: formatBytes(totalMB * 1024 * 1024),
@@ -805,9 +774,13 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
         resetsAt: data.seven_day_sonnet?.resets_at ?? null,
       },
     };
+    const { rateLimitTier: credentialTier, subscriptionType: credentialPlanType } = credentials.claudeAiOauth;
+    const subscriptionMonthlyUsd = getClaudeMonthlyPlanUsd({ rateLimitTier: data.rate_limit_tier, planType: data.plan_type, credentialTier, credentialPlanType, hasSessionWindow: data.five_hour != null, weeklyPercentage: usage.allModels.percentage });
+    if (verbose) console.log('[VERBOSE] /limits Claude monthly plan size:', subscriptionMonthlyUsd ?? 'unknown');
     return {
       success: true,
       usage,
+      subscriptionMonthlyUsd,
     };
   } catch (error) {
     if (verbose) {
@@ -869,7 +842,9 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     // Private task configuration cannot redirect a canonical bearer credential.
     const resolvedBaseUrl = (baseUrl || (selectedCodexAuthHome() ? CODEX_USAGE_API_DEFAULT_BASE_URL : await getCodexUsageBaseUrl(undefined, verbose))).replace(/\/+$/, '');
     const usageEndpoint = `${resolvedBaseUrl}/wham/usage`;
-    const tokenPayload = decodeJwtPayload(accessToken);
+    const planFromToken = token => decodeJwtPayload(token)?.['https://api.openai.com/auth']?.chatgpt_plan_type;
+    const accessPlan = planFromToken(accessToken);
+    const idPlan = planFromToken(auth.tokens.id_token);
     const requestHeaders = {
       Accept: 'application/json',
       Authorization: `Bearer ${accessToken}`,
@@ -879,7 +854,6 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       console.log('[VERBOSE] /limits fetching Codex usage from API...');
       console.log(`[VERBOSE] /limits Codex API request: GET ${usageEndpoint}`);
       console.log('[VERBOSE] /limits Codex auth mode:', auth.auth_mode || 'unknown');
-      console.log('[VERBOSE] /limits Codex plan type:', tokenPayload?.['https://api.openai.com/auth']?.chatgpt_plan_type || 'unknown');
       console.log('[VERBOSE] /limits Codex API authentication: bearer credential present');
     }
 
@@ -922,9 +896,11 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     }
     const data = await response.json();
     if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);
 
     if (verbose) {
       console.log('[VERBOSE] /limits Codex usage windows:', JSON.stringify({ primary: Boolean(data.rate_limit?.primary_window), secondary: Boolean(data.rate_limit?.secondary_window), additional: Array.isArray(data.additional_rate_limits) ? data.additional_rate_limits.length : 0 }));
+      console.log('[VERBOSE] /limits Codex monthly plan size:', subscriptionMonthlyUsd ?? 'unknown');
     }
     const usage = {
       ...mapCodexRateLimitWindows(data?.rate_limit),
@@ -947,7 +923,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     return {
       success: true,
       usage,
-      planType: data?.plan_type || tokenPayload?.['https://api.openai.com/auth']?.chatgpt_plan_type || null,
+      planType: data?.plan_type || accessPlan || idPlan || null,
+      subscriptionMonthlyUsd,
       credits: data?.credits || null,
       additionalRateLimits,
       raw: data,
@@ -965,30 +942,6 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
 }
 
 /**
- * Calculate the percentage of time that has passed in a period
- * @param {string} resetsAt - ISO date string when the period resets
- * @param {number} periodHours - Total duration of the period in hours (5 for session, 168 for week)
- * @returns {number|null} Percentage of time passed (0-100) or null if unable to calculate
- */
-export function calculateTimePassedPercentage(resetsAt, periodHours) {
-  if (!resetsAt) return null;
-  try {
-    const now = new Date();
-    const resetTime = new Date(resetsAt);
-    const periodMs = periodHours * 60 * 60 * 1000; // Convert hours to milliseconds
-
-    // Calculate when the period started
-    const startTime = new Date(resetTime.getTime() - periodMs);
-    // Calculate time passed and total duration
-    const timePassed = now.getTime() - startTime.getTime();
-    const percentage = Math.max(0, Math.min(100, (timePassed / periodMs) * 100));
-    return Math.round(percentage);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Format Claude usage data into a Telegram-friendly message
  * Shows threshold markers in progress bars to indicate where queue behavior changes.
  *
@@ -999,7 +952,7 @@ export function calculateTimePassedPercentage(resetsAt, periodHours) {
  * @param {Object} memory - Optional memory info from getMemoryInfo
  * @param {string|null} claudeError - Optional error message to show in Claude sections (e.g., auth expired)
  * @param {string[]} extraSections - Optional extra sections to append inside the code block (e.g. queue status)
- * @param {Object|string} options - Optional locale options
+ * @param {Object|string} options - Locale and optional subscription metadata, including subscriptionMonthlyUsd from the usage result
  * @returns {string} Formatted message wrapped in a single code block
  * @see https://github.com/link-assistant/hive-mind/issues/1242
  */
@@ -1015,11 +968,8 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
 
   if (cpuLoad) {
     let section = `${lt('cpu', {}, { locale })}\n`;
-    const usedBar = getProgressBar(cpuLoad.usagePercentage, DISPLAY_THRESHOLDS.CPU);
-    // Show 'used' label when below threshold, warning emoji when at/above threshold
-    // See: https://github.com/link-assistant/hive-mind/issues/1267
-    const suffix = cpuLoad.usagePercentage >= DISPLAY_THRESHOLDS.CPU ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
-    section += `${usedBar} ${cpuLoad.usagePercentage}%${suffix}\n`;
+    const percentage = cpuLoad.usageRatio === undefined ? cpuLoad.usagePercentage : Math.min(100, thresholdToPercent(cpuLoad.usageRatio));
+    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.CPU, locale);
     // Linux load average is demand, not bounded CPU time. Keep the cores-used
     // display within CPU capacity and show raw load average only when saturated.
     const usedCpuCores = cpuLoad.usedCpuCores ?? getDisplayCpuCoresUsed(cpuLoad.loadAvg5, cpuLoad.cpuCount);
@@ -1032,28 +982,23 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   }
   if (memory) {
     let section = `${lt('ram', {}, { locale })}\n`;
-    const usedBar = getProgressBar(memory.usedPercentage, DISPLAY_THRESHOLDS.RAM);
-    const suffix = memory.usedPercentage >= DISPLAY_THRESHOLDS.RAM ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
-    section += `${usedBar} ${memory.usedPercentage}%${suffix}\n`;
+    const percentage = memory.usedRatio === undefined ? memory.usedPercentage : thresholdToPercent(memory.usedRatio);
+    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.RAM, locale);
     section += `${formatBytesRange(memory.usedBytes, memory.totalBytes, { locale })}\n`;
     sections.push(section);
   }
 
   if (diskSpace) {
     let section = `${lt('disk_space', {}, { locale })}\n`;
-    const usedBar = getProgressBar(diskSpace.usedPercentage, DISPLAY_THRESHOLDS.DISK);
-    const suffix = diskSpace.usedPercentage >= DISPLAY_THRESHOLDS.DISK ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
-    section += `${usedBar} ${diskSpace.usedPercentage}%${suffix}\n`;
+    const percentage = diskSpace.usedRatio === undefined ? diskSpace.usedPercentage : thresholdToPercent(diskSpace.usedRatio);
+    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
     section += `${formatBytesRange(diskSpace.usedBytes, diskSpace.totalBytes, { locale })}\n`;
     sections.push(section);
   }
-  // GitHub API rate limits section (if provided)
-  // Threshold: Blocks parallel claude commands when >= 75%
   if (githubRateLimit) {
     let section = `${lt('github_api', {}, { locale })}\n`;
-    const usedBar = getProgressBar(githubRateLimit.usedPercentage, DISPLAY_THRESHOLDS.GITHUB_API);
-    const suffix = githubRateLimit.usedPercentage >= DISPLAY_THRESHOLDS.GITHUB_API ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
-    section += `${usedBar} ${githubRateLimit.usedPercentage}%${suffix}\n`;
+    const percentage = githubRateLimit.usedRatio === undefined ? githubRateLimit.usedPercentage : thresholdToPercent(githubRateLimit.usedRatio);
+    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.GITHUB_API, locale);
     section += `${githubRateLimit.used}/${githubRateLimit.limit} ${lt('requests', {}, { locale })}\n`;
     const githubResetTime = getLocalizedResetTime(githubRateLimit, { locale });
     const githubRelativeReset = getLocalizedRelativeReset(githubRateLimit, { locale }, githubRateLimit.relativeReset);
@@ -1076,10 +1021,11 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
     claudeSections.push(useShortClaudeLabels ? `${claudeError}\n` : `${lt('claude_limits', {}, { locale })}\n${claudeError}\n`);
   } else {
     const hasSonnetOnly = hasLimitPercentage(usage?.sonnetOnly);
-    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels ? lt('five_hour_limit_session', {}, { locale }) : lt('claude_5_hour_session', {}, { locale }), usage?.currentSession, 5, DISPLAY_THRESHOLDS.CLAUDE_5_HOUR_SESSION, { locale }));
-    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, DISPLAY_THRESHOLDS.CLAUDE_WEEKLY, { locale }));
+    const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('claude', options?.subscriptionMonthlyUsd).value);
+    if (hasLimitPercentage(usage?.currentSession)) claudeSections.push(formatLimitWindowSection(useShortClaudeLabels ? lt('five_hour_limit_session', {}, { locale }) : lt('claude_5_hour_session', {}, { locale }), usage.currentSession, 5, DISPLAY_THRESHOLDS.CLAUDE_5_HOUR_SESSION, { locale }));
+    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale }));
     if (hasSonnetOnly || !useShortClaudeLabels) {
-      claudeSections.push(formatLimitWindowSection(lt('current_week_sonnet_only', {}, { locale }), usage?.sonnetOnly, 168, DISPLAY_THRESHOLDS.CLAUDE_WEEKLY, { locale }));
+      claudeSections.push(formatLimitWindowSection(lt('current_week_sonnet_only', {}, { locale }), usage?.sonnetOnly, 168, weeklyThreshold, { locale }));
     }
     if (!useShortClaudeLabels) {
       const subscriptionLines = formatSubscriptionLines(subscription, { locale });
@@ -1137,7 +1083,8 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
     section += `${lt('plan', {}, { locale })}: ${planType}\n`;
   }
   const sessionSection = formatLimitWindowSection(useTitledLayout ? lt('five_hour_limit_session', {}, { locale }) : lt('codex_5_hour_session', {}, { locale }), usage?.currentSession, 5, DISPLAY_THRESHOLDS.CODEX_5_HOUR_SESSION, { locale });
-  const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, DISPLAY_THRESHOLDS.CODEX_WEEKLY, { locale });
+  const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('codex', codexLimits?.subscriptionMonthlyUsd).value);
+  const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale });
 
   section += [sessionSection, weeklySection].filter((_, index) => (index === 0 ? hasLimitPercentage(usage?.currentSession) : hasLimitPercentage(usage?.allModels))).join('\n');
   const visibleAdditionalRateLimits = additionalRateLimits.filter(limit => hasPositivePercentage(limit.allModels?.percentage));

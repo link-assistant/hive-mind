@@ -7,6 +7,7 @@ const use = await ensureUseM();
 // Use command-stream for consistent $ behavior across runtimes
 const { $: __rawDollar$ } = await use('command-stream');
 import { wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const $ = wrapDollarWithGhRetry(__rawDollar$);
 const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('./cli-arguments.lib.mjs');
 const path = (await use('path')).default;
@@ -188,7 +189,7 @@ repo = urlMatch[3] || null;
 if (!repo) {
   // Check if it's an organization or user
   try {
-    const typeResult = await $`gh api users/${owner} --jq .type`;
+    const typeResult = await quietProbe($)`gh api users/${owner} --jq .type`;
     const accountType = typeResult.stdout.toString().trim();
     scope = accountType === 'Organization' ? 'organization' : 'user';
   } catch {

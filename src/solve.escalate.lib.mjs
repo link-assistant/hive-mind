@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 /**
  * Escalate-mode module for solve.mjs
@@ -372,7 +373,7 @@ export const runEscalation = async ({ issueUrl, owner, repo, issueNumber, prNumb
   try {
     // `$` is wrapped via wrapDollarWithGhRetry above (rebound lazily, which keeps
     // this module network-free for tests).
-    const prStateResult = await $`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
+    const prStateResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
     if (prStateResult.code === 0) {
       currentMergeStateStatus = prStateResult.stdout.toString().trim();
     }

@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Unit tests for CLAUDE.md git revert conflict resolution
  *
@@ -15,20 +11,22 @@
  * - Issue #625: https://github.com/link-assistant/hive-mind/issues/625
  * - Root cause: CLAUDE.md was modified after initial commit (e.g., by prettier)
  *   causing a merge conflict when git revert tries to revert the initial commit
+ * - Issue #1572: cleanupClaudeFile now runs `git pull origin <branch>` before
+ *   reverting (and fails the cleanup if the pull fails), then pushes the revert.
+ *   Each test repository therefore gets a local bare `origin` remote.
  */
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-
-// Use use-m to dynamically import modules.
-const use = await ensureUseM();
-
-const { $ } = await use('command-stream');
-const fs = (await use('fs')).promises;
-const path = (await use('path')).default;
-const os = (await use('os')).default;
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 // Import the function we're testing
 const { cleanupClaudeFile } = await import('../src/solve.results.lib.mjs');
+
+const BRANCH = 'test-branch';
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -46,14 +44,43 @@ function assert(condition, testName, details = '') {
   }
 }
 
-// Helper to create a test repository
+// Helper to create a test repository with a local bare `origin` remote.
+// Returns the working copy path; the bare remote lives next to it in the same root.
 const createTestRepo = async () => {
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'test-revert-625-'));
-  await $({ cwd: tempDir })`git init -q`;
-  await $({ cwd: tempDir })`git config user.email "test@example.com"`;
-  await $({ cwd: tempDir })`git config user.name "Test User"`;
+  const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'test-revert-625-'));
+  const originDir = path.join(rootDir, 'origin.git');
+  const tempDir = path.join(rootDir, 'work');
+  git(rootDir, 'init', '-q', '--bare', originDir);
+  git(rootDir, 'init', '-q', tempDir);
+  git(tempDir, 'symbolic-ref', 'HEAD', `refs/heads/${BRANCH}`);
+  git(tempDir, 'config', 'user.email', 'test@example.com');
+  git(tempDir, 'config', 'user.name', 'Test User');
+  git(tempDir, 'config', 'commit.gpgsign', 'false');
+  git(tempDir, 'remote', 'add', 'origin', originDir);
   return tempDir;
 };
+
+const commitAll = (tempDir, file, message) => {
+  git(tempDir, 'add', file);
+  git(tempDir, 'commit', '-q', '-m', message);
+};
+
+// Publish the branch so cleanupClaudeFile's `git pull origin <branch>` succeeds.
+const publishBranch = tempDir => git(tempDir, 'push', '-q', '-u', 'origin', BRANCH);
+
+// The revert must be committed locally and pushed to origin, leaving a clean tree.
+const getRepoState = tempDir => ({
+  clean: git(tempDir, 'status', '--short').trim() === '',
+  pushed: git(tempDir, 'rev-parse', 'HEAD').trim() === git(path.join(tempDir, '..', 'origin.git'), 'rev-parse', BRANCH).trim(),
+});
+
+const removeTestRepo = tempDir => fs.rm(path.dirname(tempDir), { recursive: true, force: true });
+
+const fileExistsAt = filePath =>
+  fs
+    .access(filePath)
+    .then(() => true)
+    .catch(() => false);
 
 console.log('🧪 Testing CLAUDE.md Git Revert Conflict Resolution\n');
 
@@ -70,8 +97,7 @@ Your prepared working directory: /tmp/test-1
 Proceed.
 `;
     await fs.writeFile(path.join(tempDir, 'CLAUDE.md'), initialContent);
-    await $({ cwd: tempDir })`git add CLAUDE.md`;
-    await $({ cwd: tempDir })`git commit -q -m "Previous session commit"`;
+    commitAll(tempDir, 'CLAUDE.md', 'Previous session commit');
 
     // Append new task info (simulate initial commit)
     const appendedContent =
@@ -86,30 +112,28 @@ Your prepared working directory: /tmp/test-2
 Proceed.
 `;
     await fs.writeFile(path.join(tempDir, 'CLAUDE.md'), appendedContent);
-    await $({ cwd: tempDir })`git add CLAUDE.md`;
-    await $({ cwd: tempDir })`git commit -q -m "Initial commit with task details"`;
+    commitAll(tempDir, 'CLAUDE.md', 'Initial commit with task details');
 
-    const initialCommitResult = await $({ cwd: tempDir })`git rev-parse HEAD`;
-    const initialCommitHash = initialCommitResult.stdout.trim();
+    const initialCommitHash = git(tempDir, 'rev-parse', 'HEAD').trim();
 
     // Simulate prettier removing trailing newline
     const modifiedContent = appendedContent.replace(/\n$/, '');
     await fs.writeFile(path.join(tempDir, 'CLAUDE.md'), modifiedContent);
-    await $({ cwd: tempDir })`git add CLAUDE.md`;
-    await $({ cwd: tempDir })`git commit -q -m "chore: format files with prettier"`;
+    commitAll(tempDir, 'CLAUDE.md', 'chore: format files with prettier');
+    publishBranch(tempDir);
 
     // Revert the initial commit
-    await cleanupClaudeFile(tempDir, 'test-branch', initialCommitHash);
+    await cleanupClaudeFile(tempDir, BRANCH, initialCommitHash);
 
     // Verify the result
     const finalContent = await fs.readFile(path.join(tempDir, 'CLAUDE.md'), 'utf-8');
-    const statusResult = await $({ cwd: tempDir })`git status --short`;
+    const { clean, pushed } = getRepoState(tempDir);
 
-    assert(finalContent === initialContent && statusResult.stdout.trim() === '', 'Conflict resolved: CLAUDE.md restored to pre-session state', `Content matches: ${finalContent === initialContent}, Status clean: ${statusResult.stdout.trim() === ''}`);
+    assert(finalContent === initialContent && clean && pushed, 'Conflict resolved: CLAUDE.md restored to pre-session state', `Content matches: ${finalContent === initialContent}, Status clean: ${clean}, Revert pushed: ${pushed}`);
   } catch (error) {
     assert(false, 'Conflict resolved: CLAUDE.md restored to pre-session state', error.message);
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true });
+    await removeTestRepo(tempDir);
   }
 }
 
@@ -120,8 +144,7 @@ async function test2ConflictWithNewFile() {
   try {
     // Create initial commit without CLAUDE.md
     await fs.writeFile(path.join(tempDir, 'README.md'), '# Test Repo\n');
-    await $({ cwd: tempDir })`git add README.md`;
-    await $({ cwd: tempDir })`git commit -q -m "Initial commit"`;
+    commitAll(tempDir, 'README.md', 'Initial commit');
 
     // Add CLAUDE.md (simulate initial commit)
     const newContent = `Issue to solve: undefined
@@ -131,33 +154,28 @@ Your prepared working directory: /tmp/test-2
 Proceed.
 `;
     await fs.writeFile(path.join(tempDir, 'CLAUDE.md'), newContent);
-    await $({ cwd: tempDir })`git add CLAUDE.md`;
-    await $({ cwd: tempDir })`git commit -q -m "Initial commit with task details"`;
+    commitAll(tempDir, 'CLAUDE.md', 'Initial commit with task details');
 
-    const initialCommitResult = await $({ cwd: tempDir })`git rev-parse HEAD`;
-    const initialCommitHash = initialCommitResult.stdout.trim();
+    const initialCommitHash = git(tempDir, 'rev-parse', 'HEAD').trim();
 
     // Modify CLAUDE.md in a work commit
     const modifiedContent = newContent.replace(/Proceed\.\n/, 'Proceed.');
     await fs.writeFile(path.join(tempDir, 'CLAUDE.md'), modifiedContent);
-    await $({ cwd: tempDir })`git add CLAUDE.md`;
-    await $({ cwd: tempDir })`git commit -q -m "chore: format files"`;
+    commitAll(tempDir, 'CLAUDE.md', 'chore: format files');
+    publishBranch(tempDir);
 
     // Revert the initial commit
-    await cleanupClaudeFile(tempDir, 'test-branch', initialCommitHash);
+    await cleanupClaudeFile(tempDir, BRANCH, initialCommitHash);
 
     // Verify CLAUDE.md was deleted
-    const fileExists = await fs
-      .access(path.join(tempDir, 'CLAUDE.md'))
-      .then(() => true)
-      .catch(() => false);
-    const statusResult = await $({ cwd: tempDir })`git status --short`;
+    const fileExists = await fileExistsAt(path.join(tempDir, 'CLAUDE.md'));
+    const { clean, pushed } = getRepoState(tempDir);
 
-    assert(!fileExists && statusResult.stdout.trim() === '', 'Conflict resolved: CLAUDE.md correctly deleted', `File exists: ${fileExists}, Status clean: ${statusResult.stdout.trim() === ''}`);
+    assert(!fileExists && clean && pushed, 'Conflict resolved: CLAUDE.md correctly deleted', `File exists: ${fileExists}, Status clean: ${clean}, Revert pushed: ${pushed}`);
   } catch (error) {
     assert(false, 'Conflict resolved: CLAUDE.md correctly deleted', error.message);
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true });
+    await removeTestRepo(tempDir);
   }
 }
 
@@ -174,33 +192,29 @@ Your prepared working directory: /tmp/test-2
 Proceed.
 `;
     await fs.writeFile(path.join(tempDir, 'CLAUDE.md'), content);
-    await $({ cwd: tempDir })`git add CLAUDE.md`;
-    await $({ cwd: tempDir })`git commit -q -m "Initial commit with task details"`;
+    commitAll(tempDir, 'CLAUDE.md', 'Initial commit with task details');
 
-    const initialCommitResult = await $({ cwd: tempDir })`git rev-parse HEAD`;
-    const initialCommitHash = initialCommitResult.stdout.trim();
+    const initialCommitHash = git(tempDir, 'rev-parse', 'HEAD').trim();
 
     // Make work commits that DON'T touch CLAUDE.md
     await fs.mkdir(path.join(tempDir, 'src'), { recursive: true });
     await fs.writeFile(path.join(tempDir, 'src/index.js'), 'console.log("hello");\n');
-    await $({ cwd: tempDir })`git add src/index.js`;
-    await $({ cwd: tempDir })`git commit -q -m "feat: add feature"`;
+    commitAll(tempDir, 'src/index.js', 'feat: add feature');
+    publishBranch(tempDir);
 
     // Revert the initial commit (should work without conflict)
-    await cleanupClaudeFile(tempDir, 'test-branch', initialCommitHash);
+    await cleanupClaudeFile(tempDir, BRANCH, initialCommitHash);
 
-    // Verify CLAUDE.md was deleted
-    const fileExists = await fs
-      .access(path.join(tempDir, 'CLAUDE.md'))
-      .then(() => true)
-      .catch(() => false);
-    const statusResult = await $({ cwd: tempDir })`git status --short`;
+    // Verify CLAUDE.md was deleted while the work commit is kept
+    const fileExists = await fileExistsAt(path.join(tempDir, 'CLAUDE.md'));
+    const workFileKept = await fileExistsAt(path.join(tempDir, 'src/index.js'));
+    const { clean, pushed } = getRepoState(tempDir);
 
-    assert(!fileExists && statusResult.stdout.trim() === '', 'No conflict: Normal revert worked correctly', `File exists: ${fileExists}, Status clean: ${statusResult.stdout.trim() === ''}`);
+    assert(!fileExists && workFileKept && clean && pushed, 'No conflict: Normal revert worked correctly', `File exists: ${fileExists}, Work file kept: ${workFileKept}, Status clean: ${clean}, Revert pushed: ${pushed}`);
   } catch (error) {
     assert(false, 'No conflict: Normal revert worked correctly', error.message);
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true });
+    await removeTestRepo(tempDir);
   }
 }
 

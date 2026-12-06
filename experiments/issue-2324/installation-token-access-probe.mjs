@@ -11,7 +11,10 @@ const cases = [
 const results = [];
 for (const fixture of cases) {
   const context = vm.createContext({ console, process: { env: { GH_TOKEN: fixture.token } } });
-  context.use = async () => ({ $: async () => ({ code: 0, stdout: JSON.stringify(fixture.permissions), stderr: '' }) });
+  // command-stream's `$` is called as a tag or, with options (issue #4221's QUIET_PROBE), as `$(options)` returning a tag.
+  const run = async () => ({ code: 0, stdout: JSON.stringify(fixture.permissions), stderr: '' });
+  const dollar = (first, ...rest) => (Array.isArray(first) ? run(first, ...rest) : run);
+  context.use = async () => ({ $: dollar });
   const log = async () => {};
   const ghCmdRetry = async fn => fn();
   const modules = new Map();

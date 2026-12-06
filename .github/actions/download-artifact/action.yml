@@ -1,0 +1,57 @@
+name: Download and extract verified artifacts
+description: >
+  Wrapper around actions/download-artifact@v8 that keeps its digest check but
+  skips its ZIP extractor. v8 extracts through unzip-stream, whose `binary`
+  dependency calls the deprecated Buffer() constructor, so every download
+  printed "DeprecationWarning: Buffer() is deprecated" (DEP0005) into the
+  native Codex jobs (issue #4221, actions/download-artifact#484). The raw ZIPs
+  are downloaded with skip-decompress, verified against the artifact digest
+  (digest-mismatch: error), and extracted by scripts/extract-artifacts.py,
+  which rejects unsafe paths, links and collisions. NODE_OPTIONS turns any
+  deprecation the action still emits into a failure, so a regression is red
+  instead of a log line. Ported from the Rust pipeline template's
+  .github/actions/download-artifact. Inputs keep the v8 meaning, including
+  v8's layout: one matched artifact lands directly in `path`, several land in
+  one directory per artifact unless merge-multiple is true.
+inputs:
+  name:
+    description: Artifact name (omit to use pattern)
+    default: ''
+  pattern:
+    description: Artifact name pattern
+    default: ''
+  path:
+    description: Destination directory
+    required: true
+  merge-multiple:
+    description: Merge multiple artifacts into the destination
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Allocate raw download directory
+      id: raw
+      shell: bash
+      run: echo "path=$(mktemp -d "$RUNNER_TEMP/artifact-raw.XXXXXX")" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@v8
+      env:
+        NODE_OPTIONS: --throw-deprecation
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ steps.raw.outputs.path }}
+        merge-multiple: false
+        skip-decompress: true
+        digest-mismatch: error
+    - name: Validate and extract the verified ZIPs
+      shell: bash
+      env:
+        RAW: ${{ steps.raw.outputs.path }}
+        DESTINATION: ${{ inputs.path }}
+        MERGE: ${{ inputs.merge-multiple }}
+        ACTION_DIRECTORY: ${{ github.action_path }}
+      run: |
+        args=()
+        if [ "$MERGE" = true ]; then args+=(--merge-multiple); fi
+        python3 -I "$ACTION_DIRECTORY/../../../scripts/extract-artifacts.py" "$RAW" "$DESTINATION" "${args[@]}"
+        rm -rf "$RAW"

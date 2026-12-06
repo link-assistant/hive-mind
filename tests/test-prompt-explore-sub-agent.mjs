@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 // Test to verify that --prompt-explore-sub-agent option correctly modifies system prompt
 
 import { fileURLToPath } from 'url';
@@ -82,39 +78,52 @@ try {
 
   assert(promptWithOption.includes('When you need to learn something about the codebase structure'), 'System prompt includes when-clause for Explore usage');
 
-  // Test 3: Verify the option is defined in solve.config.lib.mjs
-  log('\n3️⃣  Testing solve.config.lib.mjs configuration...', 'yellow');
-  const { readFileSync } = await import('fs');
-  const solveConfigPath = join(__dirname, '../src/solve.config.lib.mjs');
-  const solveConfigContent = readFileSync(solveConfigPath, 'utf-8');
+  // Test 3: Verify the option is defined in SOLVE_OPTION_DEFINITIONS.
+  // The description was generalised from "Encourage Claude to use Explore
+  // sub-agent" when Codex support was added (commit ab443153d).
+  log('\n3️⃣  Testing solve option definition...', 'yellow');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/solve.config.lib.mjs');
+  const solveOption = SOLVE_OPTION_DEFINITIONS['prompt-explore-sub-agent'];
 
-  assert(solveConfigContent.includes('prompt-explore-sub-agent'), 'solve.config.lib.mjs defines --prompt-explore-sub-agent option');
+  assert(solveOption?.type === 'boolean', 'SOLVE_OPTION_DEFINITIONS defines --prompt-explore-sub-agent as a boolean option');
 
-  assert(solveConfigContent.includes('Encourage Claude to use Explore sub-agent'), 'solve.config.lib.mjs has correct description for option');
+  assert(typeof solveOption?.description === 'string' && solveOption.description.includes('Explore-style sub-agent') && solveOption.description.includes('--tool claude') && solveOption.description.includes('--tool codex'), 'solve option description mentions Explore sub-agent and supported tools');
 
-  assert(solveConfigContent.includes('default: false'), 'solve.config.lib.mjs sets default to false for option');
+  assert(solveOption?.default === false, 'solve option defaults to false');
 
-  // Test 4: Verify the option is defined in hive.config.lib.mjs
-  log('\n4️⃣  Testing hive.config.lib.mjs configuration...', 'yellow');
-  const hiveConfigPath = join(__dirname, '../src/hive.config.lib.mjs');
-  const hiveConfigContent = readFileSync(hiveConfigPath, 'utf-8');
+  // Test 4: Verify hive accepts the option. Since issue #1209 (commit 52cef77e4)
+  // hive.config.lib.mjs registers every solve passthrough option in a loop
+  // instead of defining each one by hand.
+  log('\n4️⃣  Testing hive configuration...', 'yellow');
+  const { default: yargs } = await import('yargs');
+  const { createYargsConfig, getSolvePassthroughOptionNames } = await import('../src/hive.config.lib.mjs');
+  const passthroughNames = getSolvePassthroughOptionNames();
 
-  assert(hiveConfigContent.includes('prompt-explore-sub-agent'), 'hive.config.lib.mjs defines --prompt-explore-sub-agent option');
+  assert(passthroughNames.includes('prompt-explore-sub-agent'), 'hive treats --prompt-explore-sub-agent as a solve passthrough option');
 
-  assert(hiveConfigContent.includes('Encourage Claude to use Explore sub-agent'), 'hive.config.lib.mjs has correct description for option');
+  const hiveEnabled = createYargsConfig(yargs(['https://github.com/test-owner/test-repo', '--prompt-explore-sub-agent'])).parse();
+  const hiveDefault = createYargsConfig(yargs(['https://github.com/test-owner/test-repo'])).parse();
 
-  assert(hiveConfigContent.includes('default: false'), 'hive.config.lib.mjs sets default to false for option');
+  assert(hiveEnabled.promptExploreSubAgent === true, 'hive parses --prompt-explore-sub-agent');
 
-  // Test 5: Verify hive forwards the option to solve
+  assert(hiveDefault.promptExploreSubAgent === false, 'hive defaults --prompt-explore-sub-agent to false');
+
+  // Test 5: Verify hive forwards the option to solve. Since issue #1209 hive.mjs
+  // forwards passthrough options generically via buildArgsFromParsedArgv
+  // (cli-option-forwarding.lib.mjs, issue #3190).
   log('\n5️⃣  Testing hive forwards option to solve...', 'yellow');
-  const hivePath = join(__dirname, '../src/hive.mjs');
-  const hiveContent = readFileSync(hivePath, 'utf-8');
+  const { readFileSync } = await import('fs');
+  const hiveContent = readFileSync(join(__dirname, '../src/hive.mjs'), 'utf-8');
 
-  assert(hiveContent.includes('promptExploreSubAgent'), 'hive.mjs references promptExploreSubAgent option');
+  assert(hiveContent.includes('buildArgsFromParsedArgv({ argv, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: getSolvePassthroughOptionNames()'), 'hive.mjs forwards solve passthrough options with buildArgsFromParsedArgv');
 
-  assert(hiveContent.includes('argv.promptExploreSubAgent'), 'hive.mjs checks argv.promptExploreSubAgent');
+  const { buildArgsFromParsedArgv } = await import('../src/cli-option-forwarding.lib.mjs');
+  const forwardedEnabled = buildArgsFromParsedArgv({ argv: hiveEnabled, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: passthroughNames });
+  const forwardedDefault = buildArgsFromParsedArgv({ argv: hiveDefault, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: passthroughNames });
 
-  assert(hiveContent.includes('--prompt-explore-sub-agent'), 'hive.mjs forwards --prompt-explore-sub-agent flag to solve');
+  assert(forwardedEnabled.includes('--prompt-explore-sub-agent'), 'hive forwards --prompt-explore-sub-agent flag to solve when enabled');
+
+  assert(!forwardedDefault.some(arg => arg.includes('prompt-explore-sub-agent')), 'hive does not forward the flag when it is left at its default');
 } catch (error) {
   log(`\n❌ Test error: ${error.message}`, 'red');
   log(error.stack, 'red');

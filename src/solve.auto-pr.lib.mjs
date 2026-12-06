@@ -443,7 +443,7 @@ Proceed.
             if (userResult.code === 0) {
               currentUser = userResult.stdout.toString().trim();
               const userForkName = `${currentUser}/${forkRepoName}`;
-              const forkCheckResult = await $`gh repo view ${userForkName} --json parent 2>/dev/null`;
+              const forkCheckResult = await quietProbe($)`gh repo view ${userForkName} --json parent 2>/dev/null`;
               if (forkCheckResult.code === 0) {
                 const forkData = JSON.parse(forkCheckResult.stdout.toString());
                 if (forkData.parent && forkData.parent.owner && forkData.parent.owner.login === owner) {

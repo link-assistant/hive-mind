@@ -160,7 +160,7 @@ R13 of the issue asks that agents lose the physical ability to destroy data. Thr
 | A `pre-push` hook in every routed task                           | Deleting any remote ref, and any push that would discard a commit the remote already has — the shape a `git reset --hard` + `push --force` takes | `git push --no-verify`                                   |
 | Router-mediated git transport                                    | Ref **deletions** and **non-fast-forward updates**, refused with HTTP 403 by the router itself — unbypassable from inside the task               | An operator-set allow rule for a named ref on the router |
 
-The hook is generated on the host under `~/.hive-mind/git-hooks` (`HIVE_MIND_GIT_HOOKS_DIR`) and mounted **read-only** into the task, so the task cannot edit the rule it is held to. Git is pointed at it with `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0=core.hooksPath` rather than `git config --global`, because the container's `~/.gitconfig` is the operator's own file, bind-mounted from the host.
+The hook is generated on the host under `~/.hive-mind/git-hooks` (`HIVE_MIND_GIT_HOOKS_DIR`) and mounted **read-only** into the task, so the task cannot edit the rule it is held to. `GIT_CONFIG_COUNT` and `GIT_CONFIG_KEY_0=core.hooksPath` apply the hook to the task without changing the operator's global Git config.
 
 Ordinary pushes, new branches and new tags are untouched, and the guard only exists in routed tasks. `--allow-fork-divergence-resolution-using-force-push-with-lease` carries the operator's existing force-push opt-in into the container; `HIVE_MIND_ALLOW_DESTRUCTIVE_PUSH=1` does the same by hand.
 

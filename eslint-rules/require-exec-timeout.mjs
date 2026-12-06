@@ -29,7 +29,8 @@
  * bound to `$`, `$({ … })` or `quietProbe($)` (`const probe = quietProbe($)`,
  * `const $silent = $({ mirror: false })`), `$` destructured under another
  * name (`const { $: rawDollar$ } = await use('command-stream')`, #3552), and
- * `quietProbe($)` itself, whose options carry no signal.
+ * `quietProbe($)` itself, whose options carry no signal. `$(QUIET_PROBE)` is
+ * read the same way: the constant holds no signal (issue #4221).
  *
  * @see https://github.com/link-assistant/hive-mind/issues/3206
  * @see https://github.com/link-assistant/hive-mind/issues/3278
@@ -130,9 +131,15 @@ function dollarTag(tag, sourceCode, depth = 0) {
   return { dollar: tag.callee, options: dollarBound(callee.options) === 'signal' ? callee.options : tag.arguments[0] };
 }
 
+// Option constants known to carry no signal (src/quiet-probe.lib.mjs). Issue
+// #4221: `$(QUIET_PROBE)` passed the options as a variable, so the rule could
+// not read them and skipped the call although it is unbounded.
+const SIGNAL_FREE_OPTIONS = new Set(['QUIET_PROBE']);
+
 /** 'signal', 'timeout' (ignored by command-stream), 'none', or null when the options cannot be read. */
 function dollarBound(options) {
   if (!options) return 'none';
+  if (options.type === 'Identifier' && SIGNAL_FREE_OPTIONS.has(options.name)) return 'none';
   if (options.type !== 'ObjectExpression') return null;
   const names = options.properties.map(propertyName);
   if (names.includes('signal')) return 'signal';

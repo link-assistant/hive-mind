@@ -28,6 +28,14 @@ for (const file of dockerfiles) {
   assert.ok(!content.includes('scripts/configure-claude-quiet-defaults.mjs'), `${file} should not invoke the old repo-local wrapper script`);
   assert.ok(!content.includes('src/claude-quiet-config.lib.mjs'), `${file} should rely on the published package instead of copying source libs`);
   assert.doesNotMatch(content, /npm install -g[^\n]*--force\b/, `${file} should keep npm install protections enabled`);
+
+  const runInstructions = content.split(/^RUN /m).slice(1);
+  const cleanup = 'rm -rf -- "$HOME/.codex/tmp/arg0-linux"';
+  const registration = runInstructions.find(run => run.includes('codex mcp add playwright')) ?? '';
+  const validation = runInstructions.find(run => run.includes('codex mcp list 2>&1')) ?? '';
+  assert.ok(registration.includes(`${cleanup} &&`) && registration.indexOf(cleanup) < registration.indexOf('codex mcp add playwright'), `${file} should remove inherited Codex scratch before MCP registration`);
+  assert.ok(registration.lastIndexOf(cleanup) > registration.indexOf('codex mcp add playwright'), `${file} should remove registration scratch before the next image layer`);
+  assert.ok(validation.indexOf(cleanup) > validation.indexOf('codex mcp list 2>&1'), `${file} should remove validation scratch before the next image layer`);
 }
 
 const releaseYml = await read('.github/workflows/release.yml');

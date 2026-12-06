@@ -419,8 +419,11 @@ RUN if command -v claude &>/dev/null; then \
     fi
 
 # Configure Playwright MCP for Codex CLI with the same server settings
+# Discard build-time arg0 helpers before Codex tries to rename lower-layer directories.
 RUN if command -v codex &>/dev/null; then \
-      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080; \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux" && \
+      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 && \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
 # Issue #2190: keep the global Codex configuration minimal. Codex syncs the
@@ -453,7 +456,8 @@ RUN if command -v claude >/dev/null 2>&1; then \
       CODEX_MCP_OUTPUT="$(codex mcp list 2>&1)" && \
       echo "$CODEX_MCP_OUTPUT" && \
       echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(connected|enabled)' && \
-      ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))'; \
+      ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))' && \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
 # --- Disable noisy/unused Claude Code features and tools (issue #1627, issue #1642) ---

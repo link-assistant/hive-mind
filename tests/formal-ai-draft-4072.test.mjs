@@ -15,7 +15,7 @@ const script = fileURLToPath(new URL('../scripts/formal-ai-draft.mjs', import.me
 const repository = 'link-assistant/hive-mind';
 const pullRequest = (number, headRefName = 'issue-4072-example', fields = {}) => ({ number, headRefName, isDraft: false, state: 'OPEN', ...fields });
 
-function runDraft({ before = [], after = [], files = [], baseAfterFiles, created, status = 0, censusError = false, flags = [] } = {}) {
+function runDraft({ before = [], after = [], files = [], baseAfterFiles, created, status = 0, censusError = false, flags = [], verbose = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'formal-ai-draft-4072-'));
   try {
     const bin = join(root, 'bin');
@@ -64,6 +64,7 @@ if (tool === 'docker' && args[0] === 'run') {
         GITHUB_OUTPUT: output,
         FORMAL_AI_DRAFT_IMAGE: 'konard/hive-mind:test',
         FORMAL_AI_DRAFT_LOG_DIR: join(root, 'logs'),
+        HIVE_MIND_CI_VERBOSE: verbose ? '1' : '',
         DRAFT_TEST_CONFIG: config,
       },
     });
@@ -138,26 +139,38 @@ test('a successful process with a diagnostics-only PR receives no implementation
   const files = ['.gitkeep', 'dev/log/solve.log', '.formal-ai/general-change-plan.lino', 'session-metadata.json'];
   const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: files.length });
   const result = runDraft({ after: [pr], files, created: 81 });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.status, 5, result.stdout + result.stderr);
   const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
+  assert.equal(outcome.process.exitCode, 0);
   assert.equal(outcome.task.change, 'diagnostics_only');
   assert.equal(outcome.task.usefulChange, false);
   assert.equal(outcome.primary.code, 'no_requested_implementation');
-  assert.match(result.stdout, /::warning title=Formal AI draft failed::No requested implementation was produced/u);
+  assert.match(result.stdout, /::error title=Formal AI draft failed::No requested implementation was produced/u);
+  assert.doesNotMatch(result.stdout, /\[draft verification\]/u);
 });
 
 test('a draft diff on a moving base remains unverified', { timeout: 30_000 }, () => {
   const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1 });
-  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], baseAfterFiles: 'c'.repeat(40), created: 81 });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], baseAfterFiles: 'c'.repeat(40), created: 81, verbose: true });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
   const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
   assert.equal(outcome.primary.code, 'unverified_effect');
   assert.equal(outcome.task.usefulChange, false);
+  assert.match(result.stdout, /\[draft verification\] .*baseStable=false/u);
+});
+
+test('a process success with verified implementation paths can proceed to review', { timeout: 30_000 }, () => {
+  const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1 });
+  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], created: 81 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
+  assert.equal(outcome.primary.code, 'implementation_present');
+  assert.equal(outcome.task.acceptance, 'unverified');
 });
 
 test('a PR reported by solve that predates the attempt is left alone', { timeout: 30_000 }, () => {
   const result = runDraft({ after: [pullRequest(81, undefined, { createdAt: '2026-01-01T00:00:00Z' })], created: 81 });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.deepEqual(result.calls.at(-1).slice(0, 4), ['gh', 'pr', 'view', '81']);
   assert.doesNotMatch(result.output, /head_branch|pull_request_number/);
 });

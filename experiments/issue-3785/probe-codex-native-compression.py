@@ -29,6 +29,8 @@ class Native:
     def __init__(self, binary, root, canonical, name, selected, path_selected=True):
         self.config = root / name
         self.config.mkdir(mode=0o700)
+        scratch = root / (name + '-tmp')
+        scratch.mkdir(mode=0o700)
         for entry in ('sessions', 'archived_sessions', 'thread-writer-locks'):
             (self.config / entry).symlink_to(canonical / entry, target_is_directory=True)
         (self.config / 'config.toml').write_text('''model = "synthetic"
@@ -44,7 +46,9 @@ model_catalog_url = "http://127.0.0.1:1/v1/models"
 wire_api = "responses"
 requires_openai_auth = false
 ''')
-        env = {**environment(1), 'PATH': os.environ['PATH'], 'HOME': str(self.config),
+        # A release CLI refuses to place its aliases in a home under the
+        # process's temporary root. Model the normal sibling directories.
+        env = {**environment(1), 'PATH': os.environ['PATH'], 'HOME': str(self.config), 'TMPDIR': str(scratch),
                'CODEX_HOME': str(self.config), 'CODEX_SQLITE_HOME': str(canonical),
                'CODEX_SESSION_INDEX_HOME': str(canonical), 'TOKIO_WORKER_THREADS': '2',
                'RUST_LOG': 'codex_rollout::compression=debug',
@@ -109,6 +113,8 @@ requires_openai_auth = false
         result = self.request('initialize', {'clientInfo': {'name': 'hive-3785-compression', 'version': '0.0.0'},
                                              'capabilities': {'experimentalApi': True}})
         assert '0.164.0' in result['userAgent'], 'Require the pinned actual native CLI.'
+        assert 'Refusing to create helper binaries under temporary dir' not in self.diagnostic(), \
+            'The native fixture must initialize without a temporary-home alias warning.'
         self.child.stdin.write('{"method":"initialized"}\n')
         self.child.stdin.flush()
 

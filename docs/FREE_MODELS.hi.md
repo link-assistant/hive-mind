@@ -2,7 +2,7 @@
 
 यह दस्तावेज़ `--tool agent` विकल्प का उपयोग करते समय hive-mind द्वारा समर्थित free models के बारे में व्यापक जानकारी प्रदान करता है।
 
-> **अंतिम अपडेट:** 10 अक्टूबर, 2026
+> **अंतिम अपडेट:** 6 दिसंबर, 2026
 > **संबंधित:**
 >
 > - [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) - Upstream free models सूची (canonical source)
@@ -73,16 +73,21 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 ### 5. अन्य free OpenCode Zen models (Issue #2591)
 
-2026-10-10 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
+2026-12-06 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
-| `nemotron-3-ultra-free`       | `opencode/nemotron-3-ultra-free`       |
-| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
-| `ling-3.1-flash-free`         | `opencode/ling-3.1-flash-free`         |
+| `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
+| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `hy4-flash-free`              | `opencode/hy4-flash-free`              |
+| `iceman-free`                 | `opencode/iceman-free`                 |
+| `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
-| `step-5-preview-free`         | `opencode/step-5-preview-free`         |
-| `exo-free`                    | `opencode/exo-free`                    |
+| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
+| `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
+| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
+| `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
+| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

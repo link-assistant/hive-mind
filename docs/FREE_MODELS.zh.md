@@ -2,7 +2,7 @@
 
 本文档提供了有关 hive-mind 在使用 `--tool agent` 选项时支持的免费模型的全面信息。
 
-> **最后更新：** 2026 年 10 月 10 日
+> **最后更新：** 2026 年 12 月 6 日
 > **相关内容：**
 >
 > - [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) - 上游免费模型列表（权威来源）
@@ -73,16 +73,21 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ### 5. 其他免费 OpenCode Zen 模型（Issue #2591）
 
-截至 2026-10-10，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
+截至 2026-12-06，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
 
 | 短别名                        | 模型 ID                                |
 | ----------------------------- | -------------------------------------- |
-| `nemotron-3-ultra-free`       | `opencode/nemotron-3-ultra-free`       |
-| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
-| `ling-3.1-flash-free`         | `opencode/ling-3.1-flash-free`         |
+| `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
+| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `hy4-flash-free`              | `opencode/hy4-flash-free`              |
+| `iceman-free`                 | `opencode/iceman-free`                 |
+| `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
-| `step-5-preview-free`         | `opencode/step-5-preview-free`         |
-| `exo-free`                    | `opencode/exo-free`                    |
+| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
+| `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
+| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
+| `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
+| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

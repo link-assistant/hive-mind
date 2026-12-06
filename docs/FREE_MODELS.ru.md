@@ -2,7 +2,7 @@
 
 Этот документ содержит исчерпывающую информацию о бесплатных моделях, поддерживаемых hive-mind при использовании опции `--tool agent`.
 
-> **Последнее обновление:** 10 октября 2026 г.
+> **Последнее обновление:** 6 декабря 2026 г.
 > **Связанные материалы:**
 >
 > - [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) — Список бесплатных моделей upstream (канонический источник)
@@ -73,16 +73,21 @@ Hive-mind поддерживает бесплатные модели от дву
 
 ### 5. Другие бесплатные модели OpenCode Zen (Issue #2591)
 
-Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-10-10. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
+Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-12-06. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
 
 | Краткий псевдоним             | Идентификатор модели                   |
 | ----------------------------- | -------------------------------------- |
-| `nemotron-3-ultra-free`       | `opencode/nemotron-3-ultra-free`       |
-| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
-| `ling-3.1-flash-free`         | `opencode/ling-3.1-flash-free`         |
+| `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
+| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `hy4-flash-free`              | `opencode/hy4-flash-free`              |
+| `iceman-free`                 | `opencode/iceman-free`                 |
+| `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
-| `step-5-preview-free`         | `opencode/step-5-preview-free`         |
-| `exo-free`                    | `opencode/exo-free`                    |
+| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
+| `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
+| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
+| `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
+| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

@@ -21,6 +21,8 @@ Dates and first timestamps are UTC. Each log line is counted from the start of t
 
 Issue #4238 opened at 16:01:47 UTC. The [Formal AI Draft triggered by the issue itself](https://github.com/link-assistant/hive-mind/actions/runs/47670501305) failed at line 476 with `DRAFT_IMAGE_UNAVAILABLE` because Docker Hub had no `konard/hive-mind:2.51.2` manifest. The failure confirms the partial release affected consumers. The [first checks on PR #4239](https://github.com/link-assistant/hive-mind/actions/runs/47670654012) failed on stale `lint-staged` in both the manifest and lock. A later branch run reported an ESLint `no-regex-spaces` violation in the added Sentry regression test. The next commit corrected the expression. Its job log is `ci-logs/job-146153585942.log.gz`.
 
+The [17:01 UTC branch run](https://github.com/link-assistant/hive-mind/actions/runs/47674823293) failed at line 4125 because `js-yaml` 5.5.1 was already available within the existing allowed range. npm published it at 16:53:54 UTC, after the run was queued. A targeted lockfile refresh moved that dependency from 5.5.0 to 5.5.1. [npm publication metadata](https://registry.npmjs.org/js-yaml)
+
 ## Root causes, alternatives and verification
 
 | Requirement | Finding and solution | Verification and remaining scope |

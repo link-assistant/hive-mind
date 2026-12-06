@@ -1,0 +1,16 @@
+Dependency freshness: 248/261 declarations current, 0 lockfile entries behind their allowed range
+NODE COMPATIBILITY package.json#dependencies: @link-foundation/sensitive-data-sanitizer 1.0.0 supports Node 24.0.0
+EXCEPTION coolify/Dockerfile:258: @openai/codex: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION coolify/Dockerfile:260: @qwen-code/qwen-code: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION coolify/Dockerfile:261: @google/gemini-cli: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION coolify/Dockerfile:263: opencode-ai: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile:274: @openai/codex: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile:276: @qwen-code/qwen-code: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile:277: @google/gemini-cli: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile:279: opencode-ai: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile.dind:291: @openai/codex: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile.dind:293: @qwen-code/qwen-code: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile.dind:294: @google/gemini-cli: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION Dockerfile.dind:296: opencode-ai: https://github.com/link-assistant/hive-mind/issues/4027
+EXCEPTION src/router-isolation.lib.mjs:81: ghcr.io/link-assistant/router: https://github.com/link-assistant/hive-mind/issues/3395
+All tracked dependency declarations are current.

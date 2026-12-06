@@ -74,7 +74,8 @@ test('the reusable build has one PR caller and preserves both native installed c
   const workflow = await read('.github/workflows/native-codex-build.yml');
   assert.ok(!workflow.includes('  pull_request:'));
   assert.ok(workflow.includes('  workflow_call:'));
-  assert.ok(workflow.includes('native-codex-release-build-${{ github.workflow }}-${{ github.ref }}'));
+  assert.ok(workflow.includes("native-codex-release-build-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}"));
+  assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"));
   assert.ok(workflow.includes('probe-packaged-native-codex.mjs'));
   assert.ok(job(workflow, 'installed-runtime').includes('probe-native-code-mode.mjs'));
   assert.ok(workflow.includes('runner: ubuntu-24.04-arm'));

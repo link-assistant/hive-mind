@@ -8,8 +8,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-codex-release-build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # A reusable workflow sees the caller's event. Keep ready and manual
+  # builds outside the group that a newer PR commit can cancel.
+  group: native-codex-release-build-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 
 # Quiets the `git init` "Using 'master'" hint from checkout (issue #4029).
 env:

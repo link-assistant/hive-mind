@@ -56,9 +56,9 @@ test('Sentry uploads the released checkout with the pinned v3 commands', { timeo
 
 test('both release modes report Sentry failures without making Docker publication depend on Sentry', () => {
   const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  const sentry = release.match(/^  sentry-source-maps:\n(?:^ {4}.*\n)+/m)?.[0];
+  const sentry = release.match(/^ {2}sentry-source-maps:\n(?:^ {4}.*\n)+/m)?.[0];
   assert.match(sentry ?? '', /needs: \[release, instant-release\]/);
   assert.match(sentry, /needs\.release\.outputs\.published == 'true'.*needs\.instant-release\.outputs\.published == 'true'/);
-  assert.doesNotMatch(release, /^    needs: \[[^\n]*sentry-source-maps/m);
-  assert.match(release, /^      - sentry-source-maps$/m, 'Pipeline Status must see a failed upload');
+  assert.doesNotMatch(release, /^ {4}needs: \[[^\n]*sentry-source-maps/m);
+  assert.match(release, /^ {6}- sentry-source-maps$/m, 'Pipeline Status must see a failed upload');
 });

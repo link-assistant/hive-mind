@@ -134,6 +134,10 @@ test-db:
   # ...
 ```
 
+#### Diff a push from the last green head
+
+**A gate that diffs only the newest push turns a red `main` green while the defect is still there.** In issue #4221 two web edits to `README.md` failed lint and the translation-sync check. The next push, a merge, changed other files, so the sync check compared only that push and passed. On `push`, keep the range `before..after` only when `before` has a successful run of the same workflow. Otherwise widen it to the newest ancestor that has one (`GET /repos/{repo}/actions/workflows/{file}/runs?branch=main&event=push&status=success`), and when no green head can be verified, keep the push range rather than anything narrower. Publish the chosen base as an output (`compare-base`) and pass it to every check that diffs.
+
 ### 2. File Size Limits
 
 **Enforce a maximum of 1000-1500 lines per code file.**
@@ -307,6 +311,8 @@ Local quality gates prevent broken commits from reaching CI:
 5. Secrets detection
 
 This "shift left" approach catches issues immediately rather than waiting for CI.
+
+Hooks run only where someone installed them. A web edit on `main` never runs them (issue #4221), so CI must run the same checks over the whole tree, for example `npm run format:check` or `pre-commit run --all-files`.
 
 ### 9. Release Automation
 
@@ -497,6 +503,8 @@ Two complementary tools, in their own workflow, triggered on changes to `.github
 - **Audit the lockfile as committed** (`--package-lock-only`). It reports what a consumer would get, and cannot be turned green by a resolution that only happens on this runner.
 - **Put the job on the schedule**, not only on push. A scheduled run is the only thing that can notice an advisory published after the code stopped changing.
 - **Set the level explicitly.** The default is `low`, which trains everyone to ignore the job; no flag at all is a different failure from a deliberate `--audit-level=high`.
+- **Audit every lockfile you install from.** A job that audits only the root lockfile misses the nested ones a workflow runs `npm ci` on. Find them with `git ls-files '*/package-lock.json'`, and keep accepted advisories per lockfile (issue #4221).
+- **Override an exact transitive pin.** `command-stream` pins `cross-spawn` to exactly `7.0.6`, so `npm audit fix` offers only a downgrade. An `overrides` entry (`"cross-spawn": "^7.1.2"`) fixes the tree today. Report the pin upstream so the override can be removed later (link-foundation/command-stream#242).
 
 ### 16. Prove You Can Publish Before You Build
 
@@ -555,6 +563,10 @@ on:
 - **Wait for asynchronous release with a bound.** An async database pool closes its connections on a worker thread after `close()` returns. A step that needs "no open handles" right afterwards must poll with backoff and a deadline and name the holder it waited for, instead of failing on the first look (issue #4055).
 - **A reply GitHub cut off is a transient fault, but only a read may repeat it.** When GitHub answers an HTTP error with an empty or truncated body, `gh` prints only `unexpected end of JSON input`, without the status code. Retry that message for reads (`GET`, `gh pr view`, GraphQL queries), never for writes: a write may already have happened (issue #2571). A polling loop must also survive a few failed polls in a row instead of failing the job on the first one (issue #4149).
 - **Take a dispatched run from the dispatch response, not from a listing.** `gh run list --workflow --branch` can stay empty for minutes after the run was created. `POST …/actions/workflows/{workflow}/dispatches` with `return_run_details: true` returns `workflow_run_id` and `html_url`. If the run still cannot be found, warn: the dispatch succeeded, and the job that collects the results reports a run that never started (issue #4149).
+- **Let one run write an immutable cache key.** CodeQL's TRAP cache key is the CodeQL version plus the commit SHA, and an Actions cache entry cannot be overwritten. A scheduled or re-run analysis of an unchanged `main` therefore warns `Failed to save: Unable to reserve cache`. Enable `trap-caching` only for pull requests and the first push run of a commit (`github.run_attempt == '1'`) (issue #4221).
+- **Parse the whole version range, and fail closed.** A freshness gate that understood only `>=X.Y.Z` reported `^22.22.2 || ^24.15.0 || >=26.0.0` as an error. Handle `||`, intersections, hyphen, caret, tilde and x-ranges, and report a range you cannot parse as unresolved, never as compatible (issue #4221).
+- **Log a handled fallback as a warning.** An upload attempt that a later fallback recovers from is not an error. Keep ❌ for the outcome after every fallback has failed (issue #4221).
+- **Keep a third-party action's deprecation warnings out of the log.** `actions/download-artifact@v8` extracts through `unzip-stream`, which calls `Buffer()` and prints DEP0005 on every download (actions/download-artifact#484). Download with `skip-decompress: true` and `digest-mismatch: error`, run the action with `NODE_OPTIONS=--throw-deprecation` so a new warning fails the step, and extract with a script that rejects absolute paths, `..`, links and duplicate names (`.github/actions/download-artifact`).
 
 ## Quality Enforcement Strategy
 

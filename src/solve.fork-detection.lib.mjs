@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 import { repositoryWriteAccess } from './github-write-access.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 /**
  * Fork-detection helpers for solve.mjs
@@ -40,7 +41,7 @@ const githubLib = await import('./github.lib.mjs');
  * conservative.
  */
 async function detectAllowForking(owner, repo) {
-  const result = await ghCmdRetry(() => $`gh api repos/${owner}/${repo} --jq .allow_forking`, { retryTruncatedReply: true, label: `allow_forking ${owner}/${repo}` });
+  const result = await ghCmdRetry(() => quietProbe($)`gh api repos/${owner}/${repo} --jq .allow_forking`, { retryTruncatedReply: true, label: `allow_forking ${owner}/${repo}` });
   if (result.code !== 0) return null;
   const raw = result.stdout.toString().trim();
   if (raw === 'true') return true;
@@ -75,7 +76,7 @@ export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
 
   const { detectRepositoryVisibility } = githubLib;
   await log('🔍 Checking repository access for auto-fork...');
-  const permResult = await ghCmdRetry(() => $`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: 'auto-fork perms' });
+  const permResult = await ghCmdRetry(() => quietProbe($)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: 'auto-fork perms' });
 
   if (permResult.code === 0) {
     const permissions = JSON.parse(permResult.stdout.toString().trim());

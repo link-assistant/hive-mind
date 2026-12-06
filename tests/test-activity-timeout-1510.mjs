@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Tests for issue #1510: Activity timeout too short, lastEventTime bug, and graceful kill improvements
  *
@@ -112,14 +108,25 @@ console.log('\u2500'.repeat(60));
 {
   const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf-8');
 
+  // Issue #1516 (commit 50e3e4334) routed the signals through killProcessTree(),
+  // which signals the whole process group (-pid) and falls back to execCommand.kill().
+  const killTreeStart = claudeLibContent.indexOf('const killProcessTree = signal =>');
+  const killTreeLine = killTreeStart === -1 ? '' : claudeLibContent.substring(killTreeStart, claudeLibContent.indexOf('\n', killTreeStart));
+  assert(killTreeLine.includes('process.kill(-pid, signal)') && killTreeLine.includes('execCommand.kill(signal)'), 'killProcessTree signals the process group and falls back to execCommand.kill', `Got: ${killTreeLine || '(killProcessTree not found)'}`);
+
+  const forceExitStart = claudeLibContent.indexOf('const forceExitOnTimeout = async () => {');
+  const forceExitBody = forceExitStart === -1 ? '' : claudeLibContent.substring(forceExitStart, claudeLibContent.indexOf('\n      };', forceExitStart));
+  const sigtermIndex = forceExitBody.indexOf("killProcessTree('SIGTERM')");
+  const sigkillIndex = forceExitBody.indexOf("killProcessTree('SIGKILL')");
+
   // Test: SIGTERM is sent first (graceful shutdown)
-  assert(claudeLibContent.includes("execCommand.kill('SIGTERM')"), 'SIGTERM is sent first for graceful shutdown');
+  assert(sigtermIndex !== -1, 'SIGTERM is sent first for graceful shutdown', "forceExitOnTimeout should call killProcessTree('SIGTERM')");
 
   // Test: SIGKILL follows after delay
-  assert(claudeLibContent.includes("execCommand.kill('SIGKILL')"), 'SIGKILL is sent as fallback after delay');
+  assert(sigkillIndex > sigtermIndex && sigtermIndex !== -1, 'SIGKILL is sent as fallback after delay', "forceExitOnTimeout should call killProcessTree('SIGKILL') after SIGTERM");
 
   // Test: SIGKILL delay increased to 5s (from 2s) for better final output capture
-  assert(claudeLibContent.includes('5000'), 'SIGKILL delay is 5000ms (5s) for better output capture');
+  assert(/setTimeout\([\s\S]*killProcessTree\('SIGKILL'\)[\s\S]*\}, 5000\)/.test(forceExitBody), 'SIGKILL delay is 5000ms (5s) for better output capture');
 
   // Test: Stream processing continues after SIGTERM (no immediate break)
   // The old `if (forceExitTriggered) break;` is replaced with a comment about continuing

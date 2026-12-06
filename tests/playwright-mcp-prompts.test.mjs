@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Playwright MCP Prompt Integration Tests
  *
@@ -16,8 +12,9 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { buildPlaywrightMcpDisableConfig, cascadePlaywrightMcpDisable, collectPlaywrightMcpServerNames, getAgentPlaywrightMcpDisableEnv, getCommandResultCode, getOpenCodePlaywrightMcpDisableEnv, isCommandResultSuccess, mergePlaywrightMcpDisableConfigContent, parseCodexMcpServerNames } from '../src/playwright-mcp.lib.mjs';
+import { buildPlaywrightMcpDisableConfig, cascadePlaywrightMcpDisable, collectPlaywrightMcpServerNames, ensureSolvePlaywrightMcpReady, getAgentPlaywrightMcpDisableEnv, getCommandResultCode, getOpenCodePlaywrightMcpDisableEnv, isCommandResultSuccess, mergePlaywrightMcpDisableConfigContent, parseCodexMcpServerNames } from '../src/playwright-mcp.lib.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -98,15 +95,27 @@ async function runTests() {
 
   console.log('\n📋 solve.mjs Playwright MCP Integration Tests\n');
 
-  await asyncTest('solve.mjs checks Playwright MCP for opencode tool', async () => {
+  // Issue #1901 (commit 5ec482273): the per-tool checkPlaywrightMcpAvailability
+  // calls in solve.mjs were replaced by one preflight, ensureSolvePlaywrightMcpReady,
+  // which dispatches to a per-tool check and stops solve when it fails.
+  await asyncTest('solve.mjs runs the shared Playwright MCP preflight', async () => {
     const content = await fs.readFile(path.join(srcDir, 'solve.mjs'), 'utf-8');
-    assert.ok(content.includes('checkOpenCodePlaywrightMcp') || content.includes('checkPlaywrightMcpAvailability: checkOpenCodePlaywrightMcp'), 'solve.mjs should import Playwright MCP check for opencode');
+    assert.ok(/await ensureSolvePlaywrightMcpReady\(\{ argv, log \}\)/.test(content), 'solve.mjs should call ensureSolvePlaywrightMcpReady');
+    assert.ok(content.includes("safeExit(1, 'Playwright MCP preflight failed')"), 'solve.mjs should stop when the preflight fails');
   });
 
-  await asyncTest('solve.mjs checks Playwright MCP for agent tool', async () => {
-    const content = await fs.readFile(path.join(srcDir, 'solve.mjs'), 'utf-8');
-    assert.ok(content.includes('checkAgentPlaywrightMcp') || content.includes('checkPlaywrightMcpAvailability: checkAgentPlaywrightMcp'), 'solve.mjs should import Playwright MCP check for agent');
-  });
+  for (const tool of ['opencode', 'agent']) {
+    await asyncTest(`Playwright MCP preflight dispatches the ${tool} check`, async () => {
+      const calls = [];
+      const ok = await ensureSolvePlaywrightMcpReady({ argv: { tool }, checks: { [tool]: async () => (calls.push(tool), true) } });
+      assert.deepEqual(calls, [tool], `the ${tool} check should run once`);
+      assert.deepEqual(ok, { ok: true, checkedTools: [tool], skipped: false });
+      const failed = await ensureSolvePlaywrightMcpReady({ argv: { tool }, checks: { [tool]: async () => false } });
+      assert.equal(failed.ok, false, `a failing ${tool} check should fail the preflight`);
+      const skipped = await ensureSolvePlaywrightMcpReady({ argv: { tool, playwrightMcp: false }, checks: { [tool]: async () => assert.fail('check must not run with --no-playwright-mcp') } });
+      assert.equal(skipped.skipped, true, '--no-playwright-mcp should skip the preflight');
+    });
+  }
 
   // ============================================================================
   // Verify solve.restart-shared.lib.mjs includes MCP checks for all tools
@@ -176,10 +185,35 @@ async function runTests() {
     assert.equal(isCommandResultSuccess({ code: 1 }), false, 'code=1 should not be success');
   });
 
+  // Issue #1627 (commit ee156ba58): the playwrightMcp check moved from
+  // claude.lib.mjs into resolveClaudeSessionToolFlags (useless-tools.lib.mjs);
+  // claude.lib.mjs passes the returned config with --strict-mcp-config.
   await asyncTest('claude.lib.mjs uses --strict-mcp-config when playwrightMcp is false', async () => {
     const content = await fs.readFile(path.join(srcDir, 'claude.lib.mjs'), 'utf-8');
-    assert.ok(content.includes('strict-mcp-config'), 'claude.lib.mjs should use --strict-mcp-config');
-    assert.ok(content.includes('argv.playwrightMcp === false'), 'claude.lib.mjs should check playwrightMcp flag');
+    assert.ok(content.includes('await resolveClaudeSessionToolFlags({ argv'), 'claude.lib.mjs should resolve session MCP flags from argv');
+    assert.ok(content.includes('if (mcpConfigPath) claudeArgs += ` --strict-mcp-config --mcp-config "${mcpConfigPath}"`'), 'claude.lib.mjs should pass the filtered config with --strict-mcp-config');
+
+    const { resolveClaudeSessionToolFlags } = await import('../src/useless-tools.lib.mjs');
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'pw-mcp-claude-'));
+    const projectDir = path.join(tmpRoot, 'project');
+    await fs.mkdir(projectDir);
+    await fs.writeFile(path.join(tmpRoot, '.claude.json'), JSON.stringify({ mcpServers: { playwright: { command: 'npx' }, github: { command: 'gh' } } }));
+    const originalHome = process.env.HOME;
+    process.env.HOME = tmpRoot;
+    let disabledConfigPath = null;
+    try {
+      const enabled = await resolveClaudeSessionToolFlags({ argv: { playwrightMcp: true, uselessToolsDisabled: false }, projectDir });
+      assert.equal(enabled.mcpConfigPath, null, 'no --strict-mcp-config config when Playwright MCP is enabled');
+      const disabled = await resolveClaudeSessionToolFlags({ argv: { playwrightMcp: false, uselessToolsDisabled: false }, projectDir });
+      disabledConfigPath = disabled.mcpConfigPath;
+      assert.ok(disabledConfigPath, '--no-playwright-mcp should produce a --strict-mcp-config config');
+      const config = JSON.parse(await fs.readFile(disabledConfigPath, 'utf-8'));
+      assert.deepEqual(Object.keys(config.mcpServers), ['github'], 'Playwright should be removed and other servers kept');
+    } finally {
+      process.env.HOME = originalHome;
+      if (disabledConfigPath) await fs.rm(disabledConfigPath, { force: true });
+      await fs.rm(tmpRoot, { recursive: true, force: true });
+    }
   });
 
   await asyncTest('playwright-mcp.lib.mjs exports Codex per-session disable helpers', async () => {
@@ -187,7 +221,13 @@ async function runTests() {
     assert.ok(content.includes('export const getCodexPlaywrightMcpDisableConfigArgs'), 'should export getCodexPlaywrightMcpDisableConfigArgs');
     assert.ok(content.includes('mcp_servers.${name}.enabled=false'), 'should disable Codex MCP servers through config overrides');
     assert.ok(!content.includes('codex mcp remove'), 'should not mutate global Codex MCP registration');
-    assert.ok(!content.includes('codex mcp add playwright'), 'should not restore by adding a hard-coded global registration');
+    // Issue #1901 (commit 5ec482273) intentionally added `codex mcp add playwright`
+    // to the enabled-path preflight (ensureCodexPlaywrightMcpServer). The disable
+    // path itself must still never re-register a server.
+    const disableStart = content.indexOf('export const getCodexPlaywrightMcpDisableConfigArgs');
+    const disableSrc = content.slice(disableStart, content.indexOf('\n};\n', disableStart));
+    assert.ok(disableSrc.includes('mcp_servers.${name}.enabled=false'), 'disable helper body should be located');
+    assert.ok(!disableSrc.includes('codex mcp add'), 'should not restore by adding a hard-coded global registration');
   });
 
   await asyncTest('codex.lib.mjs disables Playwright MCP with per-command config overrides', async () => {

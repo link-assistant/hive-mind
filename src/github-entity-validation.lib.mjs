@@ -122,8 +122,9 @@ export async function buildMissingBaseBranchErrorMessage({ owner, repo, baseBran
   let suggestion = '';
   try {
     // Issue #2135: `mirror: false`. Only the closest name is reported (below),
-    // yet the raw answer is every branch in the repository.
-    const listResult = await ghCmdRetry(() => $(QUIET_PROBE)`gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`, { retryTruncatedReply: true, label: `list branches ${owner}/${repo}` });
+    // yet the raw answer is every branch in the repository. Issue #4221: bounded
+    // like the other pre-checks, since the bot runs this for a missing --base-branch.
+    const listResult = await ghCmdRetry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`, { retryTruncatedReply: true, label: `list branches ${owner}/${repo}` });
     if (listResult.code === 0) {
       const branches = listResult.stdout
         .toString()

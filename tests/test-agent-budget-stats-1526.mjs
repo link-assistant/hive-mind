@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-// @hive-mind-test-suite needs-triage
-// Pre-existing orphan test that was not in the legacy default suite and fails
-// when discovered automatically. Tracked under issue #1758 follow-up; opt in
-// via `node scripts/run-tests.mjs --suite needs-triage`.
 /**
  * Tests for Issue #1526: Agent CLI budget stats and improved usage format
  *
@@ -177,29 +173,37 @@ runTest('returns null when tokenUsage is null', () => {
 console.log('\n📋 Test Group: End-to-end Agent budget stats rendering (Issue #1526)\n');
 
 runTest('renders Agent CLI budget stats with context window', () => {
-  const tokenUsage = {
-    inputTokens: 15000,
-    outputTokens: 1000,
-    cacheReadTokens: 50000,
-    cacheWriteTokens: 0,
-    stepCount: 5,
-    respondedModelId: 'MiniMax-M2.5',
-    contextLimit: 204800,
-    outputLimit: 32000,
-    peakContextUsage: 14000,
-  };
+  // Issue #1741: the displayed input figure is the largest per-step context
+  // fill (input + cache write, cache reads excluded); peakContextUsage keeps
+  // the restored prompt (including cache reads) for diagnostics only.
+  const step = (input, output, cacheRead) =>
+    JSON.stringify({
+      type: 'step_finish',
+      part: {
+        tokens: { input, output, reasoning: 0, cache: { read: cacheRead, write: 0 } },
+        cost: 0,
+        model: { providerID: 'opencode', requestedModelID: 'minimax-m2.5-free', respondedModelID: 'MiniMax-M2.5' },
+        context: { contextLimit: 204800, outputLimit: 32000 },
+      },
+    });
+  const tokenUsage = parseAgentTokenUsage([step(9000, 400, 5000), step(6000, 600, 45000)].join('\n'));
+  assertEqual(tokenUsage.contextFillInputTokens, 9000, 'Context fill should be the largest per-step input + cache write');
+  assertEqual(tokenUsage.peakContextUsage, 51000, 'Restored peak should include cache reads');
   const pricingInfo = { modelName: 'MiniMax M2.5', totalCostUSD: 0.005 };
   const budgetData = buildAgentBudgetStats(tokenUsage, pricingInfo);
   const result = buildBudgetStatsString(budgetData);
   assertContains(result, '📊 **Context and tokens usage:**', 'Should have header');
   assertNotContains(result, 'Context window:', 'Should NOT show "Context window:" prefix (removed in #1600)');
-  assertContains(result, '14K / 204.8K (7%) input tokens', 'Should show peak context vs limit');
+  assertContains(result, '9K / 204.8K (4%) input tokens', 'Should show peak context fill vs limit');
+  assertNotContains(result, '51K', 'Should NOT render the cache-read-inclusive restored peak');
+  assertNotContains(result, '15K / 204.8K', 'Should NOT render cumulative input as one request context');
+  assertContains(result, '(15K + 50K cached) input tokens', 'Total line should keep cumulative input and cache reads');
   assertContains(result, '1K / 32K (3%) output tokens', 'Should show output vs limit');
   assertContains(result, 'Total:', 'Should show Total line');
   assertContains(result, '$0.005000 cost', 'Should show cost on total line');
 });
 
-runTest('renders Agent CLI budget stats without context window when peakContextUsage is 0', () => {
+runTest('renders Agent CLI budget stats from cumulative context fill when peakContextUsage is 0', () => {
   const tokenUsage = {
     inputTokens: 1000,
     outputTokens: 500,
@@ -214,10 +218,12 @@ runTest('renders Agent CLI budget stats without context window when peakContextU
   const pricingInfo = { modelName: 'Test Model', totalCostUSD: null };
   const budgetData = buildAgentBudgetStats(tokenUsage, pricingInfo);
   const result = buildBudgetStatsString(budgetData);
-  // Issue #1539: peakContextUsage=0 — context window line skipped entirely.
-  // Issue #1547: Output percentage uses consistent X / Y (Z%) format in Total line.
-  assertNotContains(result, 'Context window:', 'Should NOT show context window when peak is 0');
-  assertContains(result, '500 / 64K (1%) output tokens', 'Should show output usage in Total line');
+  // Issue #1741: without a per-step peak or explicit contextFillInputTokens,
+  // the detail row uses the cumulative input + cache write fill (cache reads
+  // excluded), so it never reports an impossible percentage.
+  assertNotContains(result, 'Context window:', 'Should NOT show "Context window:" prefix (removed in #1600)');
+  assertContains(result, '\n- 1K / 200K (1%) input tokens, 500 / 64K (1%) output tokens', 'Should show cumulative fill and output usage');
+  assertContains(result, 'Total: 1K input tokens, 500 output tokens', 'Should show Total line');
 });
 
 // ==== Test Group: Context window 288% bug fix ====

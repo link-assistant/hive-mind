@@ -432,7 +432,7 @@ export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, c
   const startedAt = Date.now();
   let result;
   try {
-    result = await $({ stdin: payload, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
+    result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
   } catch (err) {
     return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
   }
@@ -447,7 +447,7 @@ export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, c
     if (existing === undefined) return { ok: false, commentId: null, stderr };
     if (existing === null) {
       try {
-        result = await $({ stdin: payload, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X POST --input -`;
+        result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X POST --input -`;
       } catch (err) {
         return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
       }

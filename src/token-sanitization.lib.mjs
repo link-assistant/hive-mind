@@ -50,6 +50,13 @@ const sanitizationStats = {
   excluded: 0,
 };
 
+// Issue #4224 (sensitive-data-sanitizer#262): a private restore map is refused
+// by the engine with ERR_PRIVATE_MAP because publishing it would expose the
+// personal values it maps back to. That refusal must still fail closed for the
+// bytes, but it should not abort the whole agent session. Withhold the output
+// and let the session continue with this fixed, value-free placeholder.
+export const PRIVATE_RESTORE_MAP_WITHHELD_MESSAGE = '[PRIVATE RESTORE MAP: output withheld by Hive Mind]';
+
 /**
  * Read process-wide sanitization counters. Pure read; never mutates.
  * @returns {{totalMasked:number, knownTokenMasks:number, patternMasks:number, hexMasks:number, excluded:number}}
@@ -719,6 +726,12 @@ export const sanitizeOutput = async (output, options = {}) => {
       }
     }
   } catch (error) {
+    // Issue #4224: a private restore map is a content refusal, not a sanitizer
+    // outage. Withhold the bytes and keep the session alive.
+    if (error?.code === 'ERR_PRIVATE_MAP') {
+      await log(`  ⚠️  Private restore map detected; output withheld from publication.`, { verbose: true });
+      return PRIVATE_RESTORE_MAP_WITHHELD_MESSAGE;
+    }
     // Issue #1212: Detect ENOSPC specifically and log at non-verbose level
     const isNoSpace = isENOSPC(error);
     reportError(error, {

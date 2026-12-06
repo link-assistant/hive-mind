@@ -98,7 +98,7 @@ if [ -n "$cancelled" ]; then
     echo "::error::Pipeline has cancelled jobs: ${cancelled}. A newer commit cannot explain this cancellation because this run is in a separate concurrency group. Check its job logs for a timeout or manual cancellation."
     status=1
   elif run_is_superseded; then
-    echo "::warning::Cancelled jobs: ${cancelled}. A newer commit superseded this run."
+    echo "::notice::Cancelled jobs: ${cancelled}. A newer commit superseded this run."
   else
     echo "::error::Pipeline has cancelled jobs: ${cancelled}, but no newer commit superseded this run. A job that hits 'timeout-minutes' is reported as cancelled; see its log."
     status=1

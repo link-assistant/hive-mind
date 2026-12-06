@@ -124,7 +124,7 @@ assert.match(result.stdout, /this run is in a separate concurrency group/);
 
 result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true' });
 assert.equal(result.status, 0, 'superseded PR cancellations remain non-fatal');
-assert.match(result.stdout, /::warning::Cancelled jobs: test\. A newer commit superseded this run/);
+assert.match(result.stdout, /::notice::Cancelled jobs: test\. A newer commit superseded this run/);
 
 result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', BRANCH_HEAD_SHA: 'aaa' });
 assert.equal(result.status, 1, 'a PR job cancelled by its timeout fails the gate');

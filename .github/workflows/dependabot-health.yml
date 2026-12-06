@@ -1,6 +1,6 @@
 name: Dependabot Health
-# Dependabot jobs pass while an open group pull request blocks every newer
-# update (issue #4055, dependabot/dependabot-core#16791). This turns that
+# Dependabot jobs pass while an open group pull request blocks newer updates
+# in its group (issue #4055, dependabot/dependabot-core#16791). This turns that
 # state red on a schedule instead of leaving it to be noticed.
 on:
   schedule:

@@ -204,9 +204,9 @@ RUN set -e && \
     nvm install "${HIVE_MIND_NODE_VERSION}" && \
     nvm alias default "${HIVE_MIND_NODE_VERSION}" && \
     nvm use default && \
-    npm install -g "corepack@${HIVE_MIND_COREPACK_VERSION}" --no-fund --force && \
+    npm install -g "corepack@${HIVE_MIND_COREPACK_VERSION}" --no-fund && \
     corepack --version && \
-    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund --force; fi && \
+    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund; fi && \
     for version_dir in "$NVM_DIR"/versions/node/*; do \
       [ -d "$version_dir" ] || continue; \
       if [ "$(basename "$version_dir")" = "v${HIVE_MIND_NODE_VERSION}" ]; then continue; fi; \
@@ -400,11 +400,10 @@ RUN --network=none HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f
 
 # --- Playwright MCP Setup ---
 # Box 2.1.1 pre-installs Playwright browsers and @playwright/test.
-# We only add @playwright/mcp (AI-specific MCP server for Claude/Codex).
-# --force handles the shared 'playwright' binary conflict between packages.
+# The MCP and Agent Skill packages expose separate executable names.
 # Issue #2190: @playwright/cli ships the optional `playwright-cli` Agent Skill
 # deployed per task by --playwright-skill (default stays Playwright MCP only).
-RUN npm install -g @playwright/mcp@latest @playwright/cli@latest --no-fund --force
+RUN npm install -g @playwright/mcp@latest @playwright/cli@latest --no-fund
 
 # Verify the Playwright CLI fallback, the locally installed MCP package, and
 # the skill --playwright-skill copies into a task. The skill is checked by path:

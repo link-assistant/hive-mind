@@ -6,6 +6,16 @@ start_version=$(sed -n 's/.* start-command@\([0-9.]*\) .*/\1/p' Dockerfile)
 bun_version=$(sed -n 's/^ARG HIVE_MIND_BUN_VERSION=//p' Dockerfile)
 test_prefix=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/hive-task-pause.XXXXXX")
 trap 'rm -rf -- "$test_prefix"' EXIT
-node scripts/npm-install-with-retry.mjs install --prefix "$test_prefix" --no-audit --no-fund "bun@$bun_version" "start-command@$start_version"
-PATH="$test_prefix/node_modules/.bin:$PATH" node experiments/issue-2530-pause-resume.mjs
-PATH="$test_prefix/node_modules/.bin:$PATH" node experiments/issue-4200-docker-git-config.mjs
+
+if ! command -v bun >/dev/null || [ "$(bun --version)" != "$bun_version" ]; then
+  curl -fsSL --retry 3 https://bun.sh/install | BUN_INSTALL="$test_prefix" SHELL=/bin/false bash -s "bun-v$bun_version"
+  export PATH="$test_prefix/bin:$PATH"
+fi
+test "$(bun --version)" = "$bun_version"
+
+# start-command runs on Bun. npm resolves the same tree against the host Node
+# version, including Node-only engine policy and unused native install hooks.
+(cd "$test_prefix" && bun add --exact --ignore-scripts "start-command@$start_version")
+export PATH="$test_prefix/node_modules/.bin:$PATH"
+node experiments/issue-2530-pause-resume.mjs
+node experiments/issue-4200-docker-git-config.mjs

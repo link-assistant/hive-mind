@@ -194,7 +194,7 @@ RUN set -e && \
     nvm install "${HIVE_MIND_NODE_VERSION}" && \
     nvm alias default "${HIVE_MIND_NODE_VERSION}" && \
     nvm use default && \
-    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund --force; fi && \
+    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund; fi && \
     for version_dir in "$NVM_DIR"/versions/node/*; do \
       [ -d "$version_dir" ] || continue; \
       if [ "$(basename "$version_dir")" = "v${HIVE_MIND_NODE_VERSION}" ]; then continue; fi; \
@@ -297,9 +297,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 
 # --- Playwright MCP Setup ---
 # Box 2.1.1 pre-installs Playwright browsers and @playwright/test.
-# We only add @playwright/mcp (AI-specific MCP server for Claude/Codex).
-# --force handles the shared 'playwright' binary conflict between packages.
-RUN npm install -g @playwright/mcp@latest --no-fund --force
+# The MCP package exposes its own executable.
+RUN npm install -g @playwright/mcp@latest --no-fund
 
 # Verify both the Playwright CLI fallback and the locally installed MCP package.
 RUN playwright --version && \

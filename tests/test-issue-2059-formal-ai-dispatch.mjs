@@ -7,6 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,11 @@ import { executeOpenCodeCommand } from '../src/opencode.lib.mjs';
 import { executeQwenCommand } from '../src/qwen.lib.mjs';
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+test('Formal AI crate install keeps overrides locked and rejects altered archives', () => {
+  const probe = join(projectRoot, 'experiments/issue-4238/probe-formal-ai-image-lock.sh');
+  execFileSync('sh', [probe]);
+});
 
 const FORMAL_AI_MODEL_BY_TOOL = {
   claude: 'formal-ai',
@@ -403,10 +409,15 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
     ['coolify/Dockerfile', coolifyDockerfile],
     ['Dockerfile.formal-ai', serverDockerfile],
   ]) {
-    const builderStage = contents.slice(contents.indexOf('AS formal-ai-builder'), contents.indexOf('RUN cargo install formal-ai'));
+    const installCommand = 'RUN sh /tmp/install-formal-ai-image.sh "${FORMAL_AI_VERSION}"';
+    const builderEnd = contents.indexOf(installCommand);
+    assert.ok(builderEnd >= 0, `${name} must use the shared Formal AI install with the verified lockfile repair`);
+    const builderStage = contents.slice(contents.indexOf('AS formal-ai-builder'), builderEnd);
+    assert.match(builderStage, /apt-get install [^\n]*curl/, `${name} must install curl before downloading the published Formal AI crate`);
     assert.match(builderStage, /apt-get install [^\n]*pkg-config/, `${name} must install pkg-config before building Formal AI`);
     assert.match(builderStage, /apt-get install [^\n]*libssl-dev/, `${name} must install the OpenSSL headers before building Formal AI`);
     assert.match(builderStage, /^ENV OPENSSL_STATIC=1$/m, `${name} must link OpenSSL statically so the copy into the runtime image carries no soname dependency`);
+    assert.match(builderStage, /^COPY scripts\/install-formal-ai-image\.sh \/tmp\/install-formal-ai-image\.sh$/m, `${name} must copy the shared installer into the builder`);
   }
 
   assert.match(serverDockerfile, /FROM rust:\d+\.\d+-slim-bookworm AS formal-ai-builder/, 'the service must build against a runtime-compatible glibc');

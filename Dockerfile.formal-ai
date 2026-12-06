@@ -22,10 +22,11 @@ ARG CARGO_BUILD_JOBS=2
 # 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
 # openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends pkg-config libssl-dev && \
+    apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
+COPY scripts/install-formal-ai-image.sh /tmp/install-formal-ai-image.sh
+RUN sh /tmp/install-formal-ai-image.sh "${FORMAL_AI_VERSION}"
 
 FROM konard/hive-mind-dind:${HIVE_MIND_VERSION}
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).

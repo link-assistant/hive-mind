@@ -35,10 +35,11 @@ ARG FORMAL_AI_VERSION
 # 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
 # openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends pkg-config libssl-dev && \
+    apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
+COPY scripts/install-formal-ai-image.sh /tmp/install-formal-ai-image.sh
+RUN sh /tmp/install-formal-ai-image.sh "${FORMAL_AI_VERSION}"
 
 # Issue #4143: link-cli (`clink`) keeps the binary doublets copy of the bot
 # state (hive-mind-state.links, transactions log on) next to the indented

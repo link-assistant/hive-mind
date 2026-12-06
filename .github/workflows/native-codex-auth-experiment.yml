@@ -214,17 +214,18 @@ jobs:
           prlimit --data=134217728 --stack=8388608 --core=0 -- "$RUNNER_TEMP/canonical-session-index-tests" --test-threads=1
       - name: Test canonical SQLite rollout-path projection and refusal
         run: |
-          rustc +1.99.1 --edition 2024 --test experiments/issue-3785/native-codex/canonical_rollout_paths.rs -o "$RUNNER_TEMP/canonical-rollout-paths-tests"
+          # Standalone module tests exclude the application call sites.
+          rustc +1.99.1 --edition 2024 --test -D warnings -A dead_code experiments/issue-3785/native-codex/canonical_rollout_paths.rs -o "$RUNNER_TEMP/canonical-rollout-paths-tests"
           prlimit --data=134217728 --stack=8388608 --core=0 -- "$RUNNER_TEMP/canonical-rollout-paths-tests" --test-threads=1 > "$RUNNER_TEMP/native-compression-path-tests.log" 2>&1
       - name: Test canonical migration journal safety
         run: |
-          rustc +1.99.1 --edition 2024 --test experiments/issue-3785/native-codex/canonical_migration_journals.rs -o "$RUNNER_TEMP/canonical-migration-journal-tests"
+          rustc +1.99.1 --edition 2024 --test -D warnings -A dead_code experiments/issue-3785/native-codex/canonical_migration_journals.rs -o "$RUNNER_TEMP/canonical-migration-journal-tests"
           prlimit --data=134217728 --stack=8388608 --core=0 -- "$RUNNER_TEMP/canonical-migration-journal-tests" --test-threads=1 > "$RUNNER_TEMP/native-migration-safety-tests.log" 2>&1
-          rustc +1.99.1 --edition 2024 --test experiments/issue-3785/native-codex/canonical_migration_stages.rs -o "$RUNNER_TEMP/canonical-migration-stage-tests"
+          rustc +1.99.1 --edition 2024 --test -D warnings -A dead_code experiments/issue-3785/native-codex/canonical_migration_stages.rs -o "$RUNNER_TEMP/canonical-migration-stage-tests"
           prlimit --data=134217728 --stack=8388608 --core=0 -- "$RUNNER_TEMP/canonical-migration-stage-tests" --test-threads=1 > "$RUNNER_TEMP/native-migration-stage-tests.log" 2>&1
       - name: Test final canonical SQLite configuration admission
         run: |
-          rustc +1.99.1 --edition 2024 --test experiments/issue-3785/native-codex/canonical_sqlite_authority.rs -o "$RUNNER_TEMP/canonical-sqlite-authority-tests"
+          rustc +1.99.1 --edition 2024 --test -D warnings -A dead_code experiments/issue-3785/native-codex/canonical_sqlite_authority.rs -o "$RUNNER_TEMP/canonical-sqlite-authority-tests"
           prlimit --data=134217728 --stack=8388608 --core=0 -- "$RUNNER_TEMP/canonical-sqlite-authority-tests" --test-threads=1 > "$RUNNER_TEMP/native-sqlite-authority-tests.log" 2>&1
       - name: Test durable refresh intent storage and owner death
         run: python3 experiments/issue-3785/native-codex/build_refresh_intent_tests.py > "$RUNNER_TEMP/native-refresh-intent-storage.log" 2>&1

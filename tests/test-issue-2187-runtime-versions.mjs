@@ -6,7 +6,7 @@
  *
  * Box releases through 2.4.0 installed Node.js 20 (`nvm install 20` in box's
  * ubuntu/24.04/js/install.sh), while this package declares `engines.node >= 24`,
- * so tasks downloaded their own node/bun into /tmp on every run. Box 2.10.5 now
+ * so tasks downloaded their own node/bun into /tmp on every run. Box 2.10.6 now
  * provides the baseline runtimes. The hive-mind layer installs current
  * pinned releases and deletes any superseded Node.js version so future base-image
  * drift cannot recreate stacked runtime copies.

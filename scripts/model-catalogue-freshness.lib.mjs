@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { QWEN_PRESETS, readGeminiModelIds, readQwenModelIds } from '../src/public-model-inventories.lib.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
 import { AGENT_LEGACY_MODELS, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, codexModels } from '../src/models/catalog.mjs';
 
@@ -7,7 +8,6 @@ const codexRecipe = require('../src/native-codex/recipe.json');
 const raw = 'https://raw.githubusercontent.com';
 const catalogueFile = 'src/models/catalog.mjs';
 const agentOverlayFile = 'src/agent-model-overlay.lib.mjs';
-const qwenPresets = ['alibaba-coding-plan', 'alibaba-token-plan', 'qwencloud-standard'];
 const claudeFamilies = ['fable', 'opus', 'sonnet', 'haiku'];
 
 const readUpstream = async (fetchImpl, url, format = 'text') => {
@@ -77,28 +77,10 @@ function compareKiloCatalogue(entries) {
   });
 }
 
-function geminiIds(source) {
-  const valid = source.match(/\bVALID_GEMINI_MODELS\s*=\s*new Set\(\[([\s\S]*?)\]\)/u)?.[1];
-  if (!valid) throw new Error('Gemini source omitted VALID_GEMINI_MODELS');
-  const declarations = new Map([...source.matchAll(/^export (?:let|const) (\w+) =\s*(?:'([^']+)'|(\w+));/gmu)].map(([, key, literal, reference]) => [key, { literal, reference }]));
-  function valueOf(key, visited = new Set()) {
-    const entry = declarations.get(key);
-    if (!entry || visited.has(key)) throw new Error(`Cannot resolve Gemini model constant ${key}`);
-    visited.add(key);
-    return entry.literal ?? valueOf(entry.reference, visited);
-  }
-  return valid
-    .split(',')
-    .map(key => key.trim())
-    .filter(Boolean)
-    .map(key => valueOf(key))
-    .filter(id => id !== 'none' && !id.endsWith('-customtools'));
-}
-
 /** Compare curated public model lists without making account or inference requests. */
-export async function checkBundledModelCatalogues({ geminiVersion, qwenVersion, fetchImpl = globalThis.fetch } = {}) {
+export async function checkBundledModelCatalogues({ codexVersion, geminiVersion, qwenVersion, fetchImpl = globalThis.fetch } = {}) {
   const checks = [
-    ['Codex', async () => compareCodexCatalogue((await readUpstream(fetchImpl, `${raw}/openai/codex/${codexRecipe.upstreamCommit}/codex-rs/models-manager/models.json`, 'json')).models)],
+    ['Codex', async () => compareCodexCatalogue((await readUpstream(fetchImpl, `${raw}/openai/codex/${codexVersion ? `rust-v${codexVersion}` : codexRecipe.upstreamCommit}/codex-rs/models-manager/models.json`, 'json')).models)],
     [
       'OpenCode Zen',
       async () => {
@@ -118,18 +100,13 @@ export async function checkBundledModelCatalogues({ geminiVersion, qwenVersion, 
     ],
     ['Kilo Gateway', async () => compareKiloCatalogue((await readUpstream(fetchImpl, 'https://api.kilo.ai/api/gateway/models', 'json')).data)],
   ];
-  if (geminiVersion) checks.push(['Gemini CLI', async () => compareIds('Gemini CLI visible model IDs', GEMINI_CURRENT_MODELS, geminiIds(await readUpstream(fetchImpl, `${raw}/google-gemini/gemini-cli/v${geminiVersion}/packages/core/src/config/models.ts`)))]);
+  if (geminiVersion) checks.push(['Gemini CLI', async () => compareIds('Gemini CLI visible model IDs', GEMINI_CURRENT_MODELS, readGeminiModelIds(await readUpstream(fetchImpl, `${raw}/google-gemini/gemini-cli/v${geminiVersion}/packages/core/src/config/models.ts`)))]);
   if (qwenVersion)
     checks.push([
       'Qwen Code',
       async () => {
-        const sources = await Promise.all(qwenPresets.map(preset => readUpstream(fetchImpl, `${raw}/QwenLM/qwen-code/v${qwenVersion}/packages/core/src/providers/presets/${preset}.ts`)));
-        const models = sources.map((source, index) => {
-          const ids = [...source.matchAll(/\bid:\s*'(qwen\d+(?:\.\d+)?-(?:max|plus|flash|coder-plus|coder-next))'/gu)].map(match => match[1]);
-          if (!ids.length) throw new Error(`Qwen Code ${qwenPresets[index]} preset omitted Qwen family models`);
-          return ids;
-        });
-        return compareIds('Qwen Code model families', QWEN_CURRENT_MODELS, ['coder-model', ...models.flat()]);
+        const sources = await Promise.all(QWEN_PRESETS.map(preset => readUpstream(fetchImpl, `${raw}/QwenLM/qwen-code/v${qwenVersion}/packages/core/src/providers/presets/${preset}.ts`)));
+        return compareIds('Qwen Code preset model IDs', QWEN_CURRENT_MODELS, readQwenModelIds(sources));
       },
     ]);
 

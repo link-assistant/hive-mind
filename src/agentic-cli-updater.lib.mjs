@@ -27,11 +27,16 @@
 
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { resolveBotStateDir } from './session-store.lib.mjs';
 import { withStateLock } from './state-lock.lib.mjs';
+
+import { getInstalledCodexStockManifest } from './codex-installed-stock.lib.mjs';
+import { codexStockSkillsDigest } from './codex-stock-skills.lib.mjs';
+import { publishBunCliUpdate, updateNativeClaude } from './agentic-cli-install.lib.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -143,6 +148,57 @@ export const writeAgenticCliState = async (state, { env = process.env, fsImpl = 
   return state;
 };
 
+// The image dispatchers can select an independent native storage adapter.
+const imageStockCommand = (target, env) => (env.HIVE_MIND_IMAGE_NATIVE_BIN && env.BUN_INSTALL && ['codex', 'gemini'].includes(target.id) ? path.join(env.BUN_INSTALL, 'bin', target.binary) : null);
+const managedAgentIds = new Set(['claude', 'codex', 'agent', 'gemini', 'qwen', 'copilot', 'opencode']);
+
+async function updateManagedAgent(target, version, { env, run, fsImpl }) {
+  const io = fsImpl.promises;
+  const userHome = env.HOME || os.homedir();
+  const expected = target.installer === 'self' ? path.join(userHome, '.local/bin', target.binary) : path.join(env.BUN_INSTALL || path.join(userHome, '.bun'), 'bin', target.binary);
+  const command = imageStockCommand(target, env) ?? expected;
+  if (command === expected && !imageStockCommand(target, env)) {
+    // Admission must protect the executable the operator will actually use.
+    for (const dir of String(env.PATH ?? '')
+      .split(path.delimiter)
+      .filter(Boolean)) {
+      const candidate = path.join(dir, target.binary);
+      const exists = await io.lstat(candidate).then(
+        () => true,
+        () => false
+      );
+      if (!exists) continue;
+      if (candidate !== command) throw new Error('The CLI is installed outside Hive Mind’s supported updater path.');
+      break;
+    }
+  }
+  const options = { target, version, env, run, io, command, timeout: DEFAULT_INSTALL_TIMEOUT_MS };
+  if (target.installer === 'self') await updateNativeClaude(options);
+  else await publishBunCliUpdate(options);
+}
+
+async function withInstalledCodexStock(tools, env) {
+  const { files } = await getInstalledCodexStockManifest(env);
+  const digest = codexStockSkillsDigest(files);
+  const previous = Array.isArray(tools?.codex?.stockSkillDigests) ? tools.codex.stockSkillDigests : [];
+  if (previous[0] === digest) return tools;
+  return { ...tools, codex: { ...tools?.codex, stockSkillDigests: [...new Set([digest, ...previous])].slice(0, 8) } };
+}
+
+/** Save the admitted image stock before a later deployment replaces its CLI. */
+export async function rememberInstalledCodexStock({ env = process.env, fsImpl = fs, log = console.warn } = {}) {
+  if (!env.HIVE_MIND_IMAGE_NATIVE_BIN || !env.BUN_INSTALL) return;
+  await withStateLock(
+    CLI_UPDATE_LOCK_NAME,
+    async () => {
+      const state = await readAgenticCliState({ env, fsImpl });
+      const tools = await withInstalledCodexStock(state.tools, env);
+      if (tools !== state.tools) await writeAgenticCliState({ ...state, tools }, { env, fsImpl });
+    },
+    { env, fsImpl, timeoutMs: 0 }
+  ).catch(() => log('Could not record the installed Codex stock catalog for the next deployment.'));
+}
+
 /**
  * Version in the package.json of the package that owns the binary on PATH.
  *
@@ -155,7 +211,8 @@ export const writeAgenticCliState = async (state, { env = process.env, fsImpl = 
  * keeps a shadowing older copy earlier on PATH from passing as updated.
  */
 export const readBinaryPackageVersion = async (target, { env = process.env, fsImpl = fs } = {}) => {
-  for (const dir of String(env.PATH ?? '')
+  const stock = imageStockCommand(target, env);
+  for (const dir of String(stock ? path.dirname(stock) : (env.PATH ?? ''))
     .split(path.delimiter)
     .filter(Boolean)) {
     let resolved;
@@ -187,7 +244,7 @@ export const readInstalledCliVersion = async (target, { run = execFileAsync, tim
   }
 
   try {
-    const result = await run(target.binary, ['--version'], { encoding: 'utf8', timeout: timeoutMs });
+    const result = await run(imageStockCommand(target, env) ?? target.binary, ['--version'], { encoding: 'utf8', timeout: timeoutMs });
     const version = parseCliVersion(`${result?.stdout ?? ''}${result?.stderr ?? ''}`);
     if (version) return version;
   } catch {
@@ -228,7 +285,7 @@ export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs
  *
  * @returns {Promise<{status: 'disabled'|'busy'|'throttled'|'checked', updated: object[], upToDate: object[], failed: object[]}>}
  */
-export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs, run = execFileAsync, log = null, verbose = false, getActiveTasksImpl = null, now = () => new Date(), minIntervalMs = DEFAULT_CLI_UPDATE_INTERVAL_MS, force = false, only = [], lockOptions = {} } = {}) => {
+export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs, run = execFileAsync, log = null, verbose = false, getActiveTasksImpl = null, now = () => new Date(), minIntervalMs = DEFAULT_CLI_UPDATE_INTERVAL_MS, force = false, only = [], lockOptions = {}, updateManagedImpl = updateManagedAgent } = {}) => {
   if (!isAgenticCliAutoUpdateEnabled(env)) {
     if (verbose && log) await log('[VERBOSE] agentic-cli-updater: disabled by HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE');
     return { status: 'disabled', updated: [], upToDate: [], failed: [] };
@@ -239,9 +296,14 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
     async () => {
       const state = await readAgenticCliState({ env, fsImpl });
       const nowMs = now().getTime();
-      const lastCheckedMs = Date.parse(state.lastCheckedAt ?? '') || 0;
-      if (!force && lastCheckedMs && nowMs - lastCheckedMs < minIntervalMs) {
-        if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: last checked ${Math.round((nowMs - lastCheckedMs) / 60000)} min ago; throttled`);
+      const targets = listAgenticCliUpdateTargets(env, { only }).filter(target => {
+        const previous = state.tools[target.id];
+        const checkedAt = Date.parse(previous?.checkedAt ?? '');
+        const interval = previous?.failedCheck ? Math.min(60_000, minIntervalMs) : minIntervalMs;
+        return force || !Number.isFinite(checkedAt) || nowMs - checkedAt >= interval;
+      });
+      if (!targets.length) {
+        if (verbose && log) await log('[VERBOSE] agentic-cli-updater: there are no selected CLIs due for a refresh');
         return { status: 'throttled', updated: [], upToDate: [], failed: [] };
       }
 
@@ -255,9 +317,10 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
       const updated = [];
       const upToDate = [];
       const failed = [];
-      const tools = { ...state.tools };
+      let tools = { ...state.tools };
 
-      for (const target of listAgenticCliUpdateTargets(env, { only })) {
+      for (const target of targets) {
+        tools[target.id] = { ...tools[target.id], checkedAt: now().toISOString(), failedCheck: false };
         const installed = await readInstalledCliVersion(target, { run, env, fsImpl, log, verbose });
         if (!installed) {
           // Not installed on this host (image variants differ); nothing to refresh.
@@ -267,6 +330,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
 
         const latest = await readLatestPublishedVersion(target, { run });
         if (!latest) {
+          tools[target.id].failedCheck = true;
           const error = `could not read the published version of ${target.package}`;
           if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${target.id}: ${error}`);
           failed.push({ id: target.id, installed, error });
@@ -280,8 +344,19 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
 
         if (log) await log(`⬆️ Updating ${target.id} ${installed} → ${latest}`);
         try {
-          await installAgenticCli(target, { run });
+          if (target.id === 'codex' && imageStockCommand(target, env)) {
+            // Preserve provenance if the global Codex home still holds stock
+            // assets written by this release after the package is replaced.
+            const recorded = await withInstalledCodexStock(tools, env);
+            if (recorded !== tools) {
+              await writeAgenticCliState({ ...state, tools: recorded }, { env, fsImpl });
+              tools = recorded;
+            }
+          }
+          if (managedAgentIds.has(target.id)) await updateManagedImpl(target, latest, { env, run, fsImpl });
+          else await installAgenticCli(target, { run });
         } catch (error) {
+          tools[target.id].failedCheck = true;
           const message = error?.stderr?.toString?.().trim() || error?.message || String(error);
           if (log) await log(`⚠️ Could not update ${target.id}: ${message}`);
           failed.push({ id: target.id, installed, latest, error: message });
@@ -295,8 +370,9 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         const after = await readInstalledCliVersion(target, { run, env, fsImpl, log, verbose });
         if (after === latest) {
           updated.push({ id: target.id, from: installed, to: after });
-          tools[target.id] = { version: after, previousVersion: installed, updatedAt: now().toISOString(), checkedAt: now().toISOString() };
+          tools[target.id] = { ...tools[target.id], version: after, previousVersion: installed, updatedAt: now().toISOString(), checkedAt: now().toISOString() };
         } else {
+          tools[target.id].failedCheck = true;
           // Issue #2571: the production log said "2 failed" and nothing else —
           // the install exited 0, so only this check knew why.
           const error = `after install the binary reports ${after ?? 'nothing'}`;

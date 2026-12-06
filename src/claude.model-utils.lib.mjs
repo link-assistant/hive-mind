@@ -40,7 +40,7 @@ const compareClaudeVersionParts = (left, right) => {
 };
 
 export const selectLatestClaudeFamilyModel = (family, models = []) => {
-  const pattern = new RegExp(`^claude-${family}-(\\d+(?:-\\d+)*)$`, 'i');
+  const pattern = new RegExp(`^(?:anthropic[/.])?claude-${family}-(\\d+(?:-\\d+)*)$`, 'i');
   return (
     [...new Set(Array.isArray(models) ? models.map(model => (typeof model === 'string' ? model : model?.id)).filter(Boolean) : [])]
       .map(model => ({ model, match: model.match(pattern) }))
@@ -57,7 +57,7 @@ export const selectLatestClaudeFamilyModel = (family, models = []) => {
  * member from the live catalogue and fall back to the bundled pin only when no
  * live source answers.
  */
-export const resolveClaudeModelForExecution = async (model, { useRouter = false, availableModels = undefined, getCatalogue = null, catalogueOptions = {} } = {}) => {
+export const resolveClaudeModelForExecution = async (model, { useRouter = false, availableModels = undefined, getCatalogue = null, catalogueOptions = {}, log = console.warn } = {}) => {
   if (!model || typeof model !== 'string') return model;
   const suffixMatch = model.match(/^(.+?)(\[1m\])$/i);
   const baseModel = suffixMatch?.[1] ?? model;
@@ -70,15 +70,25 @@ export const resolveClaudeModelForExecution = async (model, { useRouter = false,
   if (liveModels === undefined) {
     try {
       const loader = getCatalogue ?? (await import('./model-catalogue.lib.mjs')).getMergedModelCatalogue;
-      const merged = await loader({ tool: 'claude', ...catalogueOptions });
-      liveModels = [...(merged?.bundledAndLive ?? []), ...(merged?.liveOnly ?? [])];
+      const merged = await loader({ tool: 'claude', ...catalogueOptions, sourceIds: ['router'] });
+      if (merged?.catalogue) {
+        const router = merged.catalogue.sources?.find(source => source.id === 'router');
+        liveModels = router?.status === 'ok' ? router.models : null;
+        if (router?.stale) await log('Using a cached Claude router catalogue because live discovery is unavailable.', { level: 'warn' });
+      } else {
+        liveModels = [...(merged?.bundledAndLive ?? []), ...(merged?.liveOnly ?? [])];
+      }
     } catch {
-      liveModels = [];
+      liveModels = null;
     }
   }
 
   const latest = selectLatestClaudeFamilyModel(family, liveModels);
-  return latest ? `${latest}${suffix}` : mapModelToId(model);
+  if (latest) return `${latest}${suffix}`;
+  if (Array.isArray(liveModels)) throw new Error(`The selected router does not advertise an eligible Claude ${family} model. Choose an available model or enable the provider in the router.`);
+  const fallback = mapModelToId(model);
+  await log(`The Claude router catalogue is unavailable. Using the bundled "${fallback}" fallback for "${model}".`, { level: 'warn' });
+  return fallback;
 };
 
 export const checkModelVisionCapability = async modelId => {

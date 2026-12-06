@@ -228,6 +228,9 @@ const pinException = (source, index) => source.split('\n')[lineNumberAt(source, 
 const ARG_SOURCES = {
   AGENT_CLI_VERSION: { kind: 'npm', name: '@link-assistant/agent' },
   CLAUDE_CODE_VERSION: { kind: 'npm', name: '@anthropic-ai/claude-code' },
+  CODEX_CLI_VERSION: { kind: 'npm', name: '@openai/codex' },
+  COPILOT_CLI_VERSION: { kind: 'npm', name: '@github/copilot' },
+  GEMINI_CLI_VERSION: { kind: 'npm', name: '@google/gemini-cli' },
   // The embedded binary and the sidecar image share a version. The resolver
   // requires the crate and image to be published before either pin moves.
   FORMAL_AI_VERSION: { kind: 'crate', name: 'formal-ai' },
@@ -243,7 +246,7 @@ const ARG_SOURCES = {
 
 // Docker installs the upstream packages selected by these adapter recipes.
 const NATIVE_CLI_PINS = [
-  { file: 'src/native-codex/recipe.json', name: '@openai/codex' },
+  { file: 'src/native-codex/recipe.json', name: '@openai/codex', exception: 'https://github.com/link-assistant/hive-mind/issues/4027' },
   { file: 'src/native-gemini/recipe/manifest.json', name: '@google/gemini-cli', exception: 'https://github.com/link-assistant/hive-mind/issues/4027' },
 ];
 

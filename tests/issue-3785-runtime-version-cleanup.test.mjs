@@ -60,7 +60,7 @@ helper.once('message', () => {
     for (const [name, version] of [
       ['opencode', '1.19.6'],
       ['gemini', '0.65.0'],
-      ['qwen', '0.29.0'],
+      ['qwen', '0.29.4'],
       ['rg', 'ripgrep 15.1.0'],
     ]) {
       const command = path.join(root, name);

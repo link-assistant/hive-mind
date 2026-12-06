@@ -78,44 +78,67 @@ export const getModelMapForTool = tool => {
 export const getDefaultModelForTool = tool => {
   return defaultModels[tool] || defaultModels.claude;
 };
-let cachedInstalledCodexModelsPromise = null;
+let installedCodexCatalogue;
 const installedCodexHiddenModels = new Set();
 // Issue #2290: the preferred default is discovered from the installed Codex
 // catalogue. This chain is only consulted when that catalogue exposes no Sol
 // model at all, and remains ordered by capability rather than release number.
 const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
 
-const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:\.\d+)*)-sol$/i;
+const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-sol$/i;
+const codexVersionSpelling = model => model.toLowerCase().replace(/^((?:[\w.-]+\/|openai\.)?gpt-)(\d+(?:[.-]\d+)*)(-[a-z][a-z0-9.-]*)$/u, (_, prefix, version, suffix) => prefix + version.replaceAll('-', '.') + suffix);
+const CODEX_VERSIONED_ID = /^(?:(?:[\w.-]+\/|openai\.))?gpt-\d+(?:[.-]\d+)*(?:-[a-z][a-z0-9.-]*)?$/iu;
+const codexVersionMatches = (model, ids) => ids.filter(id => codexVersionSpelling(id) === codexVersionSpelling(model));
+const findCodexModelId = (model, ids) => {
+  const exact = ids.find(id => id.toLowerCase() === model.toLowerCase());
+  if (exact) return exact;
+  const matching = codexVersionMatches(model, ids);
+  return matching.length === 1 ? matching[0] : null;
+};
+
+/** Re-read the live catalogue after the CLI has been replaced. */
+export const invalidateInstalledCodexModels = () => {
+  installedCodexCatalogue = undefined;
+  installedCodexHiddenModels.clear();
+};
 
 /** The newest Sol ID advertised by a Codex catalogue, without a bundled allowlist. */
 export const selectLatestCodexSolModel = (models = []) =>
   [...new Set(Array.isArray(models) ? models.filter(model => typeof model === 'string') : [])]
     .map(model => ({ model, match: model.match(CODEX_SOL_PATTERN) }))
     .filter(candidate => candidate.match)
-    .sort((left, right) => compareNumericVersions(right.match[2], left.match[2]) || Number(Boolean(left.match[1])) - Number(Boolean(right.match[1])))[0]?.model ?? null;
+    .sort((left, right) => compareNumericVersions(right.match[2].replaceAll('-', '.'), left.match[2].replaceAll('-', '.')) || Number(Boolean(left.match[1])) - Number(Boolean(right.match[1])))[0]?.model ?? null;
 
 export const getInstalledCodexModels = async () => {
-  if (!cachedInstalledCodexModelsPromise) {
-    cachedInstalledCodexModelsPromise = (async () => {
+  const now = Date.now();
+  if (!installedCodexCatalogue || now >= installedCodexCatalogue.expires) {
+    const catalogue = { expires: now + 60_000 };
+    installedCodexCatalogue = catalogue;
+    catalogue.models = (async () => {
       try {
         const { stdout } = await execFileAsync(process.env.CODEX_PATH || 'codex', ['debug', 'models'], {
           encoding: 'utf8',
           maxBuffer: 10 * 1024 * 1024,
+          timeout: 10_000,
         });
         const parsed = JSON.parse(stdout);
         const modelSlugs = parsed?.models?.map(model => model?.slug).filter(Boolean);
         // Issue #2591: remember which slugs Codex hides from its own picker so
         // listings show what `codex` offers, not gated or internal models.
-        for (const model of parsed?.models ?? []) if (model?.slug && model.visibility === 'hide') installedCodexHiddenModels.add(model.slug);
+        if (installedCodexCatalogue === catalogue) {
+          installedCodexHiddenModels.clear();
+          for (const model of parsed?.models ?? []) if (model?.slug && model.visibility === 'hide') installedCodexHiddenModels.add(model.slug);
+        }
         traceModelResolution('codex debug models', { models: modelSlugs, hidden: [...installedCodexHiddenModels] });
         return Array.isArray(modelSlugs) ? [...new Set(modelSlugs)] : null;
       } catch {
+        if (installedCodexCatalogue === catalogue) installedCodexCatalogue = undefined;
         return null;
       }
     })();
   }
 
-  return cachedInstalledCodexModelsPromise;
+  return installedCodexCatalogue.models;
 };
 
 export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
@@ -126,13 +149,15 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
     return preferredDefault;
   }
 
-  const availableCodexModels = options.availableCodexModels === undefined ? await getInstalledCodexModels() : options.availableCodexModels;
+  const availableCodexModels = options.availableCodexModels === undefined ? await discoverRuntimeModels('codex', options) : options.availableCodexModels;
 
   if (!Array.isArray(availableCodexModels)) {
+    await (options.log ?? log)(`Codex catalogue unavailable. Using the bundled default "${preferredDefault}".`, { level: 'warn' });
     return preferredDefault;
   }
 
-  const selected = selectLatestCodexSolModel(availableCodexModels) ?? CODEX_DEFAULT_FALLBACK_CHAIN.find(model => availableCodexModels.includes(model));
+  const eligible = normalizeRuntimeModelIds(availableCodexModels.filter(model => model?.visibility !== 'hide')).filter(model => options.useRouter || options.availableCodexModels !== undefined || !installedCodexHiddenModels.has(model));
+  const selected = selectLatestCodexSolModel(eligible) ?? CODEX_DEFAULT_FALLBACK_CHAIN.find(model => eligible.includes(model));
   const bareSelected = selected?.replace(/^openai[/.]/i, '');
   if (bareSelected !== preferredDefault && (!bareSelected || selectLatestCodexSolModel([preferredDefault, bareSelected]) === preferredDefault)) {
     const message = selected ? `Codex default model "${preferredDefault}" is missing from the installed CLI catalogue (codex debug models). Using "${selected}".` : `Codex default model "${preferredDefault}" is missing from the installed CLI catalogue (codex debug models). The catalogue has no configured fallback.`;
@@ -159,7 +184,7 @@ export const mapModelForTool = (tool, model) => {
     case 'opencode':
       return opencodeModels[model] || model;
     case 'codex':
-      return CODEX_MODEL_VARIANTS[model] || model;
+      return CODEX_MODEL_VARIANTS[findCodexModelId(String(model), Object.keys(CODEX_MODEL_VARIANTS))] || model;
     case 'gemini':
       return geminiModels[model] || model;
     case 'qwen':
@@ -479,7 +504,7 @@ export const validateModelName = (model, tool = 'claude') => {
   const availableNames = Object.keys(modelMap);
 
   const normalizedModel = baseModel.toLowerCase();
-  const matchedKey = availableNames.find(key => key.toLowerCase() === normalizedModel);
+  const matchedKey = tool === 'codex' ? findCodexModelId(baseModel, availableNames) : availableNames.find(key => key.toLowerCase() === normalizedModel);
 
   if (matchedKey) {
     const mappedModel = modelMap[matchedKey];
@@ -541,6 +566,7 @@ const normalizeRuntimeModelIds = models => {
 };
 
 const listMergedLiveModelIds = merged => normalizeRuntimeModelIds([...(merged?.bundledAndLive ?? []), ...(merged?.liveOnly ?? [])]);
+const directLiveSources = { qwen: ['qwen-cli'], gemini: ['gemini-cli'], opencode: ['opencode-zen'], agent: ['opencode-zen', 'kilo-gateway'] };
 
 const looksLikeDirectProviderModelId = (model, tool) => {
   if (typeof model !== 'string' || model.length > 200 || !/^[a-z0-9][a-z0-9._:/-]*$/i.test(model)) return false;
@@ -581,13 +607,19 @@ const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds) => {
 };
 
 const discoverRuntimeModels = async (toolName, options) => {
-  const installed = toolName === 'codex' ? await getInstalledCodexModels() : null;
+  const installed = toolName === 'codex' && !options.useRouter ? await getInstalledCodexModels() : null;
   const discovered = normalizeRuntimeModelIds(installed);
 
   if (options.useRouter || options.loadCatalogue) {
     try {
       const getCatalogue = options.getCatalogue ?? (await import('../model-catalogue.lib.mjs')).getMergedModelCatalogue;
-      const merged = await getCatalogue({ tool: toolName, ...(options.catalogueOptions ?? {}) });
+      const sourceIds = options.useRouter ? ['router'] : directLiveSources[toolName];
+      const merged = await getCatalogue({ tool: toolName, ...(sourceIds && { sourceIds }), ...(options.catalogueOptions ?? {}), ...(options.useRouter && { sourceIds }) });
+      if (options.useRouter && merged?.catalogue) {
+        const router = merged.catalogue.sources?.find(source => source.id === 'router');
+        if (router?.stale) await (options.log ?? log)('Using a cached router model catalogue because live discovery is unavailable.', { level: 'warn' });
+        return router?.status === 'ok' ? normalizeRuntimeModelIds(router.models) : null;
+      }
       discovered.push(...listMergedLiveModelIds(merged));
     } catch (error) {
       // Discovery is best-effort. The original validation error remains more
@@ -612,9 +644,25 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
   if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
 
   const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
-  const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, options) : options.availableModels;
+  const loadCatalogue = options.loadCatalogue || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
+  const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, { ...options, loadCatalogue }) : options.availableModels;
   const liveModelIds = normalizeRuntimeModelIds(availableModels);
   const suffix = has1mSuffix ? '[1m]' : '';
+
+  if (toolName === 'codex' && !has1mSuffix && typeof baseModel === 'string') {
+    const exact = findCodexModelId(baseModel, liveModelIds);
+    if (exact) return { valid: true, mappedModel: exact, has1mSuffix: false, source: 'live' };
+    const equivalent = codexVersionMatches(baseModel, liveModelIds);
+    if (equivalent.length > 1) return { valid: false, message: `Ambiguous Codex model "${model}". Use an exact model ID: ${equivalent.join(', ')}.` };
+    if (options.useRouter && /^gpt-/i.test(baseModel)) {
+      const qualified = liveModelIds.filter(id => /^openai[/.]/i.test(id) && codexVersionSpelling(id.replace(/^openai[/.]/i, '')) === codexVersionSpelling(baseModel));
+      if (qualified.length === 1) return { valid: true, mappedModel: qualified[0], has1mSuffix: false, source: 'live' };
+      if (qualified.length > 1) return { valid: false, message: `Ambiguous routed Codex model "${model}". Use an exact model ID: ${qualified.join(', ')}.` };
+    }
+    // Queue admission and hive orchestration may use an older binary than the
+    // eventual task. The actual launch checks its catalogue after CLI refresh.
+    if (options.deferCodexAvailability && CODEX_VERSIONED_ID.test(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
+  }
 
   const liveAlias = typeof baseModel === 'string' ? resolveLiveFamilyAlias(baseModel, toolName, liveModelIds) : null;
   if (liveAlias) {
@@ -632,19 +680,14 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
 
   if (staticValidation.valid) {
     traceModelResolution('bundled', { tool: toolName, model, mappedModel: staticValidation.mappedModel });
-    const bareModelId = String(staticValidation.mappedModel)
-      .replace(/\[1m\]$/i, '')
-      .replace(/^openai[/.]/, '');
+    const bareModelId = String(staticValidation.mappedModel).replace(/\[1m\]$/i, '');
     // The installed Codex CLI is authoritative: a pinned model it no longer offers
     // fails only after the run starts, so say so while the user can still react.
-    if (toolName === 'codex' && Array.isArray(availableModels) && !liveModelIds.includes(bareModelId)) {
+    if (toolName === 'codex' && Array.isArray(availableModels) && !findCodexModelId(bareModelId, liveModelIds)) {
       const visibleModels = listCodexModelNames(liveModelIds, [...installedCodexHiddenModels]);
       const choices = visibleModels.length ? ` Available models include ${visibleModels.join(', ')}.` : '';
-      const warning = `Model "${model}" (${bareModelId}) is not in the installed Codex CLI's catalogue (codex debug models).${choices}`;
-      if (bareModelId === defaultModels.codex) {
-        return { valid: false, message: `${warning} Upgrade Codex or choose an available model.` };
-      }
-      return { ...staticValidation, source: 'bundled', warning };
+      const source = options.useRouter ? 'selected router' : "installed Codex CLI's catalogue (codex debug models)";
+      return { valid: false, message: `Model "${model}" (${bareModelId}) is not in the ${source}.${choices} Upgrade Codex or choose an available model.` };
     }
     return { ...staticValidation, source: 'bundled' };
   }
@@ -748,6 +791,7 @@ export const validateAndExitOnInvalidModel = async (model, tool = 'claude', exit
     return false;
   }
 
+  options.onResolved?.(result.mappedModel);
   return true;
 };
 

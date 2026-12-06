@@ -95,3 +95,15 @@ export async function captureCodexStockSkills({ directory }) {
   if (snapshot.get(directory) === 'missing') throw mismatch();
   return { files, directories: [...directories] };
 }
+
+export const codexStockSkillsDigest = files =>
+  createHash('sha256')
+    .update(JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))))
+    .digest('hex');
+
+/** Match the complete asset tree to a previously admitted upstream package. */
+export async function validatePreviousCodexStockSkills({ directory, fsImpl = fs, digests }) {
+  const { files, snapshot } = await inspectStock({ directory, fsImpl });
+  if (!digests.includes(codexStockSkillsDigest(files))) throw mismatch();
+  return snapshot;
+}

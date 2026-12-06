@@ -55,7 +55,7 @@ RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 # repaired the Docker Hub multi-arch publishing failure reported in box#119;
 # both registries now carry amd64 and arm64 manifests. Keep GHCR, Box's registry
 # of record, as the reproducible source for this pin. Box #129 also adds file
-# for validating downloaded attachments. Box 2.10.5 enables Docker live
+# for validating downloaded attachments. Box 2.10.6 enables Docker live
 # restore in the nested DinD daemon (box#131).
 FROM ${HIVE_MIND_DOCKER_CLI_IMAGE} AS docker-client
 FROM ${HIVE_MIND_BOX_IMAGE}
@@ -156,7 +156,7 @@ RUN command -v jq >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install jq
 # need something newer used to download their own node/bun into /tmp on every
 # run and leave the copy behind — a second accumulation of versions on top of
 # the image's own. Reported upstream as link-foundation/box#112 and fixed in
-# box 2.7.0. The current 2.10.5 base keeps one version per language. When a
+# box 2.7.0. The current 2.10.6 base keeps one version per language. When a
 # pin below differs from the base, replace the runtime and repoint the default
 # before pruning superseded Node.js versions (the prune behavior is covered
 # by tests/test-issue-2187-runtime-versions.mjs).
@@ -246,45 +246,19 @@ RUN mkdir -p /home/box/.local/bin && \
 # --- AI-specific packages installation ---
 # Every install must fail the build on error — no silent fallbacks (see issue #1505)
 
-# Install Claude Code through Anthropic's native installer. Bun blocks the
-# @anthropic-ai/claude-code postinstall that links the native binary (issue #1633).
-ENV DISABLE_AUTOUPDATER=1
-ARG CLAUDE_CODE_VERSION=2.1.332
-ARG QWEN_CODE_VERSION=0.29.0
-ARG OPENCODE_VERSION=1.19.6
-ARG AGENT_CLI_VERSION=0.29.0
-ARG START_COMMAND_VERSION=0.46.0
-ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
-    HIVE_MIND_QWEN_CODE_VERSION="${QWEN_CODE_VERSION}" \
-    HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
-    HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
-# Keep the content-attested runtimes pinned through Hive Mind's idle updater too.
-ENV HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE=claude,codex,agent,opencode,gemini,qwen
-RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
-    bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
-    rm /tmp/claude-code-install.sh && \
-    test "$(claude --version)" = "${CLAUDE_CODE_VERSION} (Claude Code)"
-
-# Install AI coding assistant CLIs
-# The Codex and Gemini build recipes select the exact upstream versions for
-# their byte-verified adapters.
+# Install the reviewed native adapters separately from the rolling upstream tools.
+ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.hive-native/bin
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
-    bun install --backend=copyfile -g "@openai/codex@${codex_version}" && \
-    test "$(codex --version)" = "codex-cli ${codex_version}"
-RUN bun install --backend=copyfile -g "@qwen-code/qwen-code@${QWEN_CODE_VERSION}"
-RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
-    bun install --backend=copyfile -g "@google/gemini-cli@${gemini_version}"
-RUN bun install --backend=copyfile -g @github/copilot
-RUN bun install --backend=copyfile -g "opencode-ai@${OPENCODE_VERSION}"
-RUN test "$(opencode --version)" = "${OPENCODE_VERSION}"
+    BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
+ARG START_COMMAND_VERSION=0.46.0
 
 # Agent must search without executing binaries from its shared data directory.
-# Use the architecture-matched executable supplied by the pinned Codex package.
+# Use the architecture-matched executable supplied by the native adapter input.
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     node /tmp/hive-mind-source/scripts/install-image-ripgrep.mjs \
-      /home/box/.bun/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
+      /home/box/.hive-native/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
 
 # Install hive-mind workflow utilities
 # Release builds pass HIVE_MIND_VERSION after npm publish, so Docker installs
@@ -292,8 +266,6 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
 # The Box base image includes screen. For tmux/docker isolation, ensure they are
 # available in the base image or install them separately.
-# @link-assistant/agent and start-command carry the same pins as Dockerfile, so
-# the Coolify image ships the same agent fixes and the freshness gate tracks both.
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
       bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
@@ -304,13 +276,43 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
       test "$(hive --version)" = "${HIVE_MIND_VERSION}"; \
     fi && \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
-    bun install --backend=copyfile -g "@link-assistant/agent@${AGENT_CLI_VERSION}" && \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \
     bun install --backend=copyfile -g gh-upload-log@latest
+
+# Resolve upstream CLI releases again for each CI publication attempt.
+# Claude's native installer provides the binary used by explicit `claude update`.
+ENV DISABLE_AUTOUPDATER=1
+ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
+ARG CLAUDE_CODE_VERSION=2.1.337
+ARG CODEX_CLI_VERSION=0.174.0
+ARG QWEN_CODE_VERSION=0.29.4
+ARG GEMINI_CLI_VERSION=0.72.0
+ARG OPENCODE_VERSION=1.19.6
+ARG COPILOT_CLI_VERSION=1.0.121
+ARG AGENT_CLI_VERSION=0.29.0
+ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
+    HIVE_MIND_CODEX_CLI_VERSION="${CODEX_CLI_VERSION}" \
+    HIVE_MIND_COPILOT_CLI_VERSION="${COPILOT_CLI_VERSION}" \
+    HIVE_MIND_GEMINI_CLI_VERSION="${GEMINI_CLI_VERSION}" \
+    HIVE_MIND_QWEN_CODE_VERSION="${QWEN_CODE_VERSION}" \
+    HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
+    HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
+RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && \
+    curl -fsSL https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
+    bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
+    rm /tmp/claude-code-install.sh && \
+    bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}" "@qwen-code/qwen-code@${QWEN_CODE_VERSION}" \
+      "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@github/copilot@${COPILOT_CLI_VERSION}" "opencode-ai@${OPENCODE_VERSION}" "@link-assistant/agent@${AGENT_CLI_VERSION}"
+
+# Verify and activate the adapters from the installed Hive Mind package.
+RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
+RUN --network=none HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
+COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
+COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
 
 # --- Playwright MCP Setup ---
 # Box 2.1.1 pre-installs Playwright browsers and @playwright/test.
@@ -412,7 +414,7 @@ RUN mkdir -p /home/box/.claude/plugins /home/box/.config
 
 # Create bash profile for box user
 # Note: .node-bin is a symlink to the active Node.js version's bin directory
-RUN echo 'export PATH="/home/box/.node-bin:/home/box/.bun/bin:/home/box/.cargo/bin:/home/box/.elan/bin:/home/box/.opam/default/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"' >> /home/box/.bashrc && \
+RUN echo 'export PATH="/home/box/.node-bin:/home/box/.local/bin:/home/box/.bun/bin:/home/box/.cargo/bin:/home/box/.elan/bin:/home/box/.opam/default/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"' >> /home/box/.bashrc && \
     echo 'export BUN_INSTALL="/home/box/.bun"' >> /home/box/.bashrc
 
 # Create git config file for box user
@@ -425,7 +427,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs"
+RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

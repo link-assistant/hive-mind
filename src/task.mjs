@@ -72,13 +72,7 @@ await initI18n({
 });
 
 const taskInput = argv['task-input'] || argv.taskInput || argv._[0];
-const selectedModel = argv.model || (await resolveRuntimeDefaultModel(argv.tool));
-const modelValidation = await validateRuntimeModelName(selectedModel, argv.tool, { useRouter: argv.useRouter === true });
-if (!modelValidation.valid) {
-  console.error(modelValidation.message);
-  process.exit(1);
-}
-if (modelValidation.warning) console.warn(modelValidation.warning);
+let selectedModel;
 
 const scriptDir = path.dirname(process.argv[1]);
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -273,7 +267,6 @@ try {
   await log('\n🎯 Task Processing Started');
   await log(formatAligned('📝', 'Task input:', taskInput));
   await log(formatAligned('🛠', 'Tool:', argv.tool));
-  await log(formatAligned('🤖', 'Model:', selectedModel));
   await log(formatAligned('🔒', 'Isolation:', argv.isolation));
   await log(formatAligned('✂️', 'Split mode:', argv.split ? `enabled (count: ${argv.splitCount})` : 'disabled'));
 
@@ -287,6 +280,14 @@ try {
     const freshnessLine = describeFreshnessResult(freshness);
     if (freshnessLine) await log(`🔄 ${freshnessLine}`);
   }
+
+  const modelOptions = { useRouter: argv.useRouter === true };
+  selectedModel = argv.model || (await resolveRuntimeDefaultModel(argv.tool, { ...modelOptions, log }));
+  const validation = await validateRuntimeModelName(selectedModel, argv.tool, modelOptions);
+  if (!validation.valid) throw new Error(validation.message);
+  if (validation.warning) await log(validation.warning, { level: 'warn' });
+  if (argv.tool === 'codex') selectedModel = validation.mappedModel;
+  await log(formatAligned('🤖', 'Model:', selectedModel));
 
   const result = argv.split ? await runSplitMode() : await runClarifyOrDecomposeMode();
 

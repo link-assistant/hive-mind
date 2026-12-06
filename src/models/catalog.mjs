@@ -120,8 +120,8 @@ const GOOGLE_LATEST_PRO_MODEL = 'google/gemini-3.1-pro-preview';
 
 // OpenCode Zen advertises its free models at https://opencode.ai/zen/v1/models.
 // big-pickle is also OpenCode's own default when no provider key is configured.
-export const OPENCODE_ZEN_FREE_MODELS = ['beam-free', 'big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free'];
-const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free'];
+export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free', 'subq-savant-1.4-free', 'tinsel-alpha-free'];
+const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free'];
 const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, ...OPENCODE_ZEN_RETIRED_FREE_MODELS].map(model => [model, `opencode/${model}`]));
 
 // Agent models (OpenCode API and Kilo Gateway via agent CLI)
@@ -281,7 +281,7 @@ export const CODEX_MODEL_VARIANTS = getCodexModelVariants();
 // (Coding Plan, Token Plan, QwenCloud) plus `coder-model`, the Qwen OAuth
 // server alias. Qwen Code sends -m verbatim, so the `max`/`plus`/`flash`
 // "latest" aliases are derived from these IDs.
-export const QWEN_CURRENT_MODELS = ['coder-model', 'qwen4-max', 'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus', 'qwen3.5-plus', 'qwen3.8-flash', 'qwen3.6-flash', 'qwen3-coder-plus', 'qwen3-coder-next'];
+export const QWEN_CURRENT_MODELS = ['coder-model', 'qwen4-max', 'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus', 'qwen3.5-plus', 'qwen3.8-flash', 'qwen3.6-flash', 'qwen3-coder-plus', 'qwen3-coder-next', 'qwen3-max-2026-01-23', 'glm-5', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-4.7', 'kimi-k2.5', 'kimi-k2.6', 'kimi-k2.7-code', 'kimi-k3', 'MiniMax-M2.5', 'deepseek-v4-pro', 'deepseek-v4-pro-0813', 'deepseek-v4-flash-0731', 'deepseek-v4.1-flash', 'deepseek-v4.1-flash-1017'];
 // Still accepted for pinned configurations, but no current Qwen Code provider lists them.
 export const QWEN_LEGACY_MODELS = ['qwen3-coder', 'qwen3-coder-flash', 'qwen3.6-coder-plus'];
 

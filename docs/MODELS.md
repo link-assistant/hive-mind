@@ -12,6 +12,13 @@ mechanism is built around: **listing models must never cost you a token.**
 > unreachable. Nothing here can make a run fail — a source that errors is
 > reported and skipped.
 
+By default Claude Code uses its rolling `opus` alias and Codex selects the
+newest Sol model in the active catalogue. Codex accepts equivalent version
+spellings such as `gpt-6-2-sol` and `gpt-6.2-sol`. A versioned request stays
+pinned. When routed, selection uses the router's model list. Hive Mind checks
+for CLI updates before resolving a model and reports stale catalogues or
+fallbacks. A model rollout can take effect without a new Hive Mind release.
+
 ## Ask what is available
 
 ```bash

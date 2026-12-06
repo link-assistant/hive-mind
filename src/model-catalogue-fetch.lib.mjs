@@ -27,6 +27,8 @@ import { ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_PORT } from './router-iso
 import { buildRouterCatalogueEndpoints, ROUTER_TOOL_SERVICE } from './router-routes.lib.mjs';
 import { selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
+import { QWEN_PRESETS, readGeminiModelIds, readQwenModelIds } from './public-model-inventories.lib.mjs';
+import { AGENT_PROVIDER_MODEL_OVERLAYS } from './agent-model-overlay.lib.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -308,6 +310,51 @@ export const fetchOpenAiCatalogue = async ({ env = process.env, fetchImpl = glob
     return failed(error);
   }
 };
+
+/** Public provider inventory. Availability can still depend on the caller's account. */
+export async function fetchPublicProviderCatalogue({ sourceId, fetchImpl = globalThis.fetch } = {}) {
+  const zen = sourceId === 'opencode-zen';
+  const url = zen ? 'https://opencode.ai/zen/v1/models' : 'https://api.kilo.ai/api/gateway/models';
+  try {
+    const payload = await fetchJsonCatalogue(url, { sourceId, fetchImpl });
+    if (!Array.isArray(payload?.data) || !payload.data.length) throw new Error('Public provider catalogue is empty.');
+    const byId = new Map(Object.entries(AGENT_PROVIDER_MODEL_OVERLAYS).map(([name, model]) => [model.id, name]));
+    const models = payload.data.flatMap(entry => {
+      if (typeof entry?.id !== 'string' || !entry.id) return [];
+      const id = zen ? `opencode/${entry.id}` : (byId.get(entry.id) ?? `kilo/${entry.id}`);
+      return [{ id, label: entry.name ?? null, updatedAt: entry.last_updated ?? null }];
+    });
+    return ok(models, { url });
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/** Read the catalogue from the release that supplied the installed executable. */
+export async function fetchPublishedCliCatalogue({ tool, env = process.env, run = execFileAsync, fetchImpl = globalThis.fetch } = {}) {
+  try {
+    const nativeGemini = tool === 'gemini' && (env.GEMINI_AUTH_HOME !== undefined || env.GEMINI_HISTORY_HOME !== undefined);
+    const versionProbe = nativeGemini ? (await import('./native-gemini-command.lib.mjs')).verifyNativeGeminiCommand : null;
+    const executable = versionProbe ? (await versionProbe({ searchPath: env.PATH })).entrypoint : tool;
+    const { stdout } = await run(executable, ['--version'], { env, encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 });
+    const version = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(stdout.trim()) ? stdout.trim() : null;
+    if (!version) throw new Error(`The installed ${tool} CLI did not report a release version.`);
+    const text = async url => {
+      const response = await fetchImpl(assertTokenFreeUrl(url, `${tool}-cli`), { signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+      return response.text();
+    };
+    const raw = 'https://raw.githubusercontent.com';
+    const ids = tool === 'gemini' ? readGeminiModelIds(await text(`${raw}/google-gemini/gemini-cli/v${version}/packages/core/src/config/models.ts`)) : readQwenModelIds(await Promise.all(QWEN_PRESETS.map(preset => text(`${raw}/QwenLM/qwen-code/v${version}/packages/core/src/providers/presets/${preset}.ts`))));
+    return ok(
+      ids.map(id => ({ id, label: null })),
+      { version }
+    );
+  } catch (error) {
+    if (error?.code === 'ENOENT') return skipped(`${tool} CLI is not installed`);
+    return failed(error);
+  }
+}
 
 /**
  * models.dev, the R8 fallback — metadata only.

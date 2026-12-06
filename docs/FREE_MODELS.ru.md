@@ -31,6 +31,8 @@ Hive-mind поддерживает бесплатные модели от дву
 
 Прежние списки моделей приведены для справки. Актуальная доступность указана в каталогах провайдеров. [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
 
+На 2026-12-06 в каталоге OpenCode Zen были `subq-savant-1.4-free` и `tinsel-alpha-free` с нулевой ценой входных и выходных токенов. Модель `beam-free` больше не отображалась в публичном каталоге.
+
 ## Исторический список моделей OpenCode Zen
 
 ### 2. opencode/minimax-m2.5-free

@@ -285,17 +285,17 @@ assert.equal(parseCliVersion('unknown'), null);
   };
 
   const env = makeEnv({ HIVE_MIND_AGENTIC_CLI_UPDATE_ONLY: 'claude,codex,agent' });
-  const idle = { env, run, getActiveTasksImpl: async () => [] };
+  const idle = { env, run, getActiveTasksImpl: async () => [], updateManagedImpl: (target, version, { run: invoke }) => invoke(target.binary, ['update']) };
 
   const busy = await updateAgenticClisWhenIdle({ ...idle, getActiveTasksImpl: async () => [{ id: 'task-1' }] });
   assert.equal(busy.status, 'busy', 'a running task must never have its toolchain swapped underneath it');
   assert.equal(busy.activeTaskCount, 1);
   assert.equal(commands.length, 0);
 
-  const result = await updateAgenticClisWhenIdle(idle);
+  const result = await updateAgenticClisWhenIdle({ ...idle, only: ['claude'] });
   assert.equal(result.status, 'checked');
   assert.deepEqual(result.updated, [{ id: 'claude', from: '1.0.0', to: '1.1.0' }]);
-  assert.deepEqual(result.upToDate, [{ id: 'codex', version: '0.9.0' }]);
+  assert.deepEqual(result.upToDate, []);
   assert.deepEqual(result.failed, [], 'a CLI that is not installed here is skipped, not failed');
   assert.equal(commands.includes('claude update'), true);
   assert.equal(
@@ -306,6 +306,8 @@ assert.equal(parseCliVersion('unknown'), null);
   assert.equal((await readAgenticCliState({ env })).tools.claude.version, '1.1.0');
 
   // The registry is polled on a schedule, not on every maintenance tick.
+  const otherTool = await updateAgenticClisWhenIdle(idle);
+  assert.deepEqual(otherTool.upToDate, [{ id: 'codex', version: '0.9.0' }], 'a Claude check does not throttle Codex');
   assert.equal((await updateAgenticClisWhenIdle(idle)).status, 'throttled');
   assert.equal((await updateAgenticClisWhenIdle({ ...idle, force: true })).status, 'checked');
   assert.equal((await updateAgenticClisWhenIdle({ ...idle, env: { ...env, HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE: '0' } })).status, 'disabled');

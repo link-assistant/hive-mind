@@ -112,4 +112,22 @@ const typo = await validateRuntimeModelName('gpt-6-slo', 'codex', {
 assert.equal(typo.valid, false, 'unknown aliases and typos still fail closed');
 assert.match(typo.message, /Did you mean "gpt-6-sol"\?/);
 
+for (const model of ['gpt-6-2-sol', 'gpt-6.2-sol']) {
+  const active = await validateRuntimeModelName(model, 'codex', { availableModels: ['gpt-6.2-sol'] });
+  assert.equal(active.mappedModel, 'gpt-6.2-sol');
+  assert.equal(active.warning, undefined);
+  const routed = await validateRuntimeModelName(model, 'codex', { useRouter: true, availableModels: ['openai/gpt-6.2-sol'] });
+  assert.equal(routed.mappedModel, 'openai/gpt-6.2-sol');
+  assert.equal(routed.warning, undefined);
+}
+assert.equal((await validateRuntimeModelName('gpt-7-10-sol', 'codex', { availableModels: ['gpt-7.10-sol'] })).mappedModel, 'gpt-7.10-sol');
+assert.equal((await validateRuntimeModelName('gpt-6-2-sol', 'codex', { availableModels: ['gpt-6.1-sol'] })).valid, false);
+assert.match((await validateRuntimeModelName('gpt-7.1-9-sol', 'codex', { availableModels: ['gpt-7-1-9-sol', 'gpt-7.1.9-sol'] })).message, /ambiguous/i);
+const routerOnly = async ({ sourceIds }) => {
+  assert.deepEqual(sourceIds, ['router']);
+  return { catalogue: { sources: [{ id: 'router', status: 'ok', models: [{ id: 'openai/gpt-7.10-sol' }, { id: 'anthropic/claude-opus-9-2' }] }] } };
+};
+assert.equal(await resolveRuntimeDefaultModel('codex', { useRouter: true, getCatalogue: routerOnly }), 'openai/gpt-7.10-sol');
+assert.equal(await resolveClaudeModelForExecution('opus', { useRouter: true, getCatalogue: routerOnly }), 'anthropic/claude-opus-9-2');
+
 console.log('Issue #2290 dynamic model regression tests passed.');

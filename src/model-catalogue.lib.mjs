@@ -27,9 +27,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { fetchAnthropicCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
+import { fetchAnthropicCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchPublicProviderCatalogue, fetchPublishedCliCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
 import { listModelCatalogueSourcesForTool, resolveModelCatalogueTtlMs } from './model-catalogue-sources.lib.mjs';
 import { agentModels, claudeModels, CODEX_MODEL_VARIANTS, defaultModels, geminiModels, opencodeModels, qwenModels } from './models/catalog.mjs';
+import { deriveCodexFamilyAliases } from './models/aliases.mjs';
 import { resolveRouterBaseUrl, resolveRouterDialect } from './router-isolation.lib.mjs';
 import { acquireRouterSidecar, releaseRouterSidecar } from './router-sidecar.lib.mjs';
 import { resolveBotStateDir } from './session-store.lib.mjs';
@@ -238,6 +239,10 @@ export const buildDefaultCatalogueFetchers = ({ fetchImpl = globalThis.fetch, ru
   'codex-cli': async ({ env, codexBinary } = {}) => fetchCodexCliCatalogue({ env, binary: codexBinary ?? 'codex', ...(run ? { run } : {}) }),
   'anthropic-api': async ({ env }) => fetchAnthropicCatalogue({ env, fetchImpl }),
   'openai-api': async ({ env }) => fetchOpenAiCatalogue({ env, fetchImpl }),
+  'opencode-zen': async () => fetchPublicProviderCatalogue({ sourceId: 'opencode-zen', fetchImpl }),
+  'kilo-gateway': async () => fetchPublicProviderCatalogue({ sourceId: 'kilo-gateway', fetchImpl }),
+  'gemini-cli': async ({ env }) => fetchPublishedCliCatalogue({ tool: 'gemini', env, fetchImpl, run }),
+  'qwen-cli': async ({ env }) => fetchPublishedCliCatalogue({ tool: 'qwen', env, fetchImpl, run }),
   'models-dev': async () => fetchModelsDevMetadata({ fetchImpl }),
   bundled: async ({ tool }) => ({ status: 'ok', models: listBundledModelIds(tool).map(id => ({ id, label: null })), meta: { default: defaultModels[String(tool || 'claude').toLowerCase()] ?? null }, error: null }),
 });
@@ -326,8 +331,9 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
     if (source.kind !== 'live' || source.status !== 'ok') continue;
     for (const model of source.models ?? []) {
       if (!model?.id) continue;
-      const existing = liveById.get(model.id) ?? { id: model.id, label: model.label ?? null, sources: [], services: [] };
+      const existing = liveById.get(model.id) ?? { id: model.id, label: model.label ?? null, updatedAt: model.updatedAt ?? null, sources: [], services: [] };
       existing.label = existing.label ?? model.label ?? null;
+      existing.updatedAt = existing.updatedAt ?? model.updatedAt ?? null;
       if (!existing.sources.includes(source.id)) existing.sources.push(source.id);
       if (model.service && !existing.services.includes(model.service)) existing.services.push(model.service);
       liveById.set(model.id, existing);
@@ -337,6 +343,7 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
   const describe = (id, live) => ({
     id,
     label: live?.label ?? null,
+    updatedAt: live?.updatedAt ?? null,
     aliases: bundledSet.has(id) ? listBundledAliasesFor(toolName, id) : [],
     sources: live?.sources ?? [],
     services: live?.services ?? [],
@@ -360,7 +367,17 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
 
   return {
     tool: toolName,
-    default: defaultModels[toolName] ?? null,
+    default:
+      (toolName === 'codex'
+        ? deriveCodexFamilyAliases(
+            catalogue?.sources
+              ?.find(source => source.id === 'codex-cli')
+              ?.models?.filter(model => model.visibility !== 'hide')
+              .map(model => model.id) ?? []
+          ).sol
+        : null) ??
+      defaultModels[toolName] ??
+      null,
     bundledAndLive,
     liveOnly,
     bundledOnly,

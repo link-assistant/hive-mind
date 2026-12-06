@@ -69,7 +69,7 @@ The manager persists Git identity in `git/config` under the deployment state dir
 
 Use `--image IMAGE` to select a tag, digest or compatible custom image. `--no-pull` uses an already present image. To run a service other than the Telegram bot, pass its startup command as `apply -- COMMAND ARG...`. Prepare an image without interrupting a running deployment with `deploy prepare`.
 
-DinD and host-socket instances run Docker isolation tasks with a task image. The manager passes its full reference as `HIVE_MIND_DOCKER_ISOLATION_IMAGE`. By default, tasks reuse the deployment image, so the dind image is stored once. When the deployment uses a mutable tag such as `latest`, the manager pins tasks to the image's baked release tag, for example `konard/hive-mind-dind:2.49.0`. It pins only when that tag refers to the same image. `deploy prepare` and `apply` pull the release tag if it is missing. Select a different task image with `--task-image IMAGE`, the profile key `task-image=`, or `HIVE_MIND_DOCKER_ISOLATION_IMAGE` in the environment file. `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` in the environment file must be a tag such as `2.49.0`. It is combined with the deployment image's repository. A DinD instance with a host socket allows only the task image through the host image passthrough. Containers show the selected image in the `io.github.link-assistant.hive-manager.task-image` label.
+DinD and host-socket instances run Docker isolation tasks with a task image. The manager passes its full reference as `HIVE_MIND_DOCKER_ISOLATION_IMAGE`. By default, tasks reuse the deployment image, so the dind image is stored once. When the deployment uses a mutable tag such as `latest`, the manager pins tasks to the image's baked release tag, for example `konard/hive-mind-dind:2.49.0`. It pins only when that tag refers to the same image. `deploy prepare` and `apply` pull the release tag if it is missing. Select a different task image with `--task-image IMAGE`, the profile key `task-image=`, or `HIVE_MIND_DOCKER_ISOLATION_IMAGE` in the environment file. `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` in the environment file must be a tag such as `2.49.0`. It is combined with the deployment image's repository. A DinD instance with a host socket allows only the task image through the host image passthrough. Containers show the selected image in the `io.github.link-assistant.hive-manager.task-image` label. `deploy prepare`, `apply` and `update` pull an explicitly selected task reference even when that tag already exists locally. Use `--no-pull` with `apply` or `update` to deploy local images.
 
 ## Profiles and remote use
 
@@ -111,11 +111,11 @@ Select the deployment image independently with `image=` in the profile or `--ima
 ### Verifying manually installed Claude Code and stock Codex
 
 The runtime verifier accepts Claude Code releases that report a valid Claude
-Code version label. Hive Mind bundles Codex 0.172.0 with GPT-6.2 Sol as the
-preferred model. To use stock Codex when the native npm variant is unavailable,
-install `@openai/codex@0.172.0` with your package manager. To verify that package,
-set `HIVE_MIND_ALLOW_STOCK_CODEX=1` in the environment of the verifier and any
-Hive Mind processes that use the stock installation.
+Code version label. Standard task images run current upstream Codex and choose
+the latest Sol exposed by the active catalogue. Explicit native storage paths
+select the reviewed native adapter. On a manual installation, install the
+current stable `@openai/codex` package and set `HIVE_MIND_ALLOW_STOCK_CODEX=1`
+in the environment of the verifier and the Hive Mind processes that use it.
 
 ```bash
 HIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs

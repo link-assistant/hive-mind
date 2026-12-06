@@ -58,7 +58,7 @@ for (const record of result.current) {
 for (const record of result.exceptions) console.log(`EXCEPTION ${record.location}: ${record.name} ${record.current} -> ${record.latest ?? 'unknown'}: ${record.exception}`);
 const resolved = [...result.current, ...result.stale, ...result.exceptions];
 const latest = name => resolved.find(record => record.kind === 'npm' && record.name === name)?.latest;
-const catalogues = await checkBundledModelCatalogues({ geminiVersion: latest('@google/gemini-cli'), qwenVersion: latest('@qwen-code/qwen-code') });
+const catalogues = await checkBundledModelCatalogues({ codexVersion: latest('@openai/codex'), geminiVersion: latest('@google/gemini-cli'), qwenVersion: latest('@qwen-code/qwen-code') });
 console.log(`Model catalogue freshness: checked ${catalogues.checked} public sources`);
 result.stale.push(...catalogues.stale);
 result.errors.push(...catalogues.errors);

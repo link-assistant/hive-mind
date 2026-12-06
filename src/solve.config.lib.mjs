@@ -9,7 +9,7 @@ import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 // This approach was adopted per issue #482 feedback to minimize custom code maintenance
 
 import { detectMalformedFlags } from './option-suggestions.lib.mjs';
-import { defaultModels, buildModelOptionDescription, resolveDefaultFallbackModel, resolveRuntimeDefaultModel } from './models/index.mjs';
+import { defaultModels, buildModelOptionDescription, resolveDefaultFallbackModel } from './models/index.mjs';
 import { validateBranchName } from './solve.branch.lib.mjs';
 import { resolveEscalationConfig, isEscalateEnabled, DEFAULT_ESCALATE_RANGE } from './solve.escalate.lib.mjs';
 import { getLinoYargsFactory, hideBin, normalizeCliArgs, parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
@@ -1243,7 +1243,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
     // User did not explicitly provide --model, so use the correct default for the tool
     // (Issue #1473: centralized in models/index.mjs)
-    argv.model = await resolveRuntimeDefaultModel(argv.tool);
+    argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
   }
 
   // Escalate mode (issue #1885): when enabled and the user did not explicitly

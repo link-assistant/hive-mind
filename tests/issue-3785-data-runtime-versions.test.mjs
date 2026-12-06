@@ -20,7 +20,7 @@ for (const [label, opencodeVersion, env, mismatch] of [
       ['agent', '0.29.0'],
       ['opencode', opencodeVersion],
       ['gemini', '0.65.0'],
-      ['qwen', '0.29.0'],
+      ['qwen', '0.29.4'],
       ['rg', 'ripgrep 14.1.1'],
     ]) {
       const command = path.join(root, `${tool}.mjs`);
@@ -53,7 +53,7 @@ for (const search of ['missing', 'broken', 'working']) {
       ['agent', '0.29.0'],
       ['opencode', '1.19.6'],
       ['gemini', '0.65.0'],
-      ['qwen', '0.29.0'],
+      ['qwen', '0.29.4'],
       ['rg', search === 'working' ? 'ripgrep 14.1.1' : ''],
     ]) {
       const command = path.join(root, name);
@@ -75,7 +75,7 @@ for (const changed of ['gemini', 'qwen']) {
       ['agent', '0.29.0'],
       ['opencode', '1.19.6'],
       ['gemini', '0.65.0'],
-      ['qwen', '0.29.0'],
+      ['qwen', '0.29.4'],
       ['rg', 'ripgrep 14.1.1'],
     ]) {
       const command = path.join(root, name);

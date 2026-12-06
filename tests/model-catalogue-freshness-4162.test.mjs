@@ -2,13 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkBundledModelCatalogues } from '../scripts/model-catalogue-freshness.lib.mjs';
+import { fetchPublishedCliCatalogue, fetchPublicProviderCatalogue } from '../src/model-catalogue-fetch.lib.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
 import { CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, defaultModels } from '../src/models/catalog.mjs';
 
 const codex = CODEX_CURRENT_MODELS.map(slug => ({ slug, visibility: CODEX_HIDDEN_MODELS.includes(slug) ? 'hide' : 'list' }));
-const qwen = QWEN_CURRENT_MODELS.filter(id => id !== 'coder-model')
+const qwenEntries = QWEN_CURRENT_MODELS.filter(id => id !== 'coder-model')
   .map(id => `{ id: '${id}' }`)
   .join(', ');
+const qwen = `const FIXTURE_MODELS: ModelSpec[] = [${qwenEntries}\n];`;
 const gemini = GEMINI_CURRENT_MODELS.map((id, index) => `export const MODEL_${index} = '${id}';`).join('\n') + `\nexport const VALID_GEMINI_MODELS = new Set([${GEMINI_CURRENT_MODELS.map((_, index) => `MODEL_${index}`).join(', ')}]);`;
 const zen = ids => ({ data: ids.map(id => ({ id, cost: { text: { input: { price: 0 }, output: { price: 0 } } } })) });
 const claude = `| Claude API ID | ${['fable', 'opus', 'sonnet', 'haiku'].map(family => `\`${claudeModels[family]}\``).join(' | ')} |`;
@@ -33,6 +35,29 @@ const versions = { geminiVersion: '0.71.1', qwenVersion: '0.29.0' };
 
 test('public catalogues agree with the bundled lists', async () => {
   assert.deepEqual(await checkBundledModelCatalogues({ ...versions, fetchImpl: mockUpstreams() }), { stale: [], errors: [], checked: 6 });
+});
+
+test('runtime discovery reads the installed CLI release and public tool catalogues', async () => {
+  const found = await fetchPublishedCliCatalogue({
+    tool: 'qwen',
+    run: async (command, args) => {
+      assert.equal(command, 'qwen');
+      assert.deepEqual(args, ['--version']);
+      return { stdout: '1.23.4\n' };
+    },
+    fetchImpl: async (url, options) => {
+      assert.match(url, /QwenLM\/qwen-code\/v1\.23\.4\/packages\/core\/src\/providers\/presets\//u);
+      assert.equal(options.headers, undefined);
+      return new globalThis.Response("const MODELS: ModelSpec[] = [{ id: 'future-model' }\n];");
+    },
+  });
+  assert.equal(found.status, 'ok');
+  assert.deepEqual(
+    found.models.map(model => model.id),
+    ['coder-model', 'future-model']
+  );
+  const zen = await fetchPublicProviderCatalogue({ sourceId: 'opencode-zen', fetchImpl: mockUpstreams({ zenCatalogue: { data: [{ id: 'new-model', last_updated: '2026-12-06' }] } }) });
+  assert.deepEqual(zen.models, [{ id: 'opencode/new-model', label: null, updatedAt: '2026-12-06' }]);
 });
 
 test('reports missing Codex IDs, changed visibility, and retired free models', async () => {

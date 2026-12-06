@@ -107,11 +107,12 @@ await test('a typo lists what the installed Codex CLI offers', async () => {
   assert.match(result.message, /gpt-7-nova/);
 });
 
-await test('a model missing from the installed Codex catalogue is flagged', async () => {
+await test('a model missing from a confirmed Codex catalogue is rejected before launch', async () => {
   const result = await validateRuntimeModelName('astra', 'codex', { availableModels: ['gpt-6-sol', 'gpt-6-luna'] });
-  assert.equal(result.valid, true);
-  assert.equal(result.mappedModel, 'gpt-6.2-astra');
-  assert.match(result.warning, /not in the installed Codex CLI's catalogue/);
+  assert.equal(result.valid, false);
+  assert.match(result.message, /not in the installed Codex CLI's catalogue/);
+  const offline = await validateRuntimeModelName('astra', 'codex', { availableModels: null });
+  assert.equal(offline.mappedModel, 'gpt-6.2-astra');
 });
 
 await test('Claude rolling aliases match Claude Code 2.1.296', async () => {

@@ -158,8 +158,7 @@ jobs:
 
   # GitHub reports a job killed by timeout-minutes as cancelled, which leaves
   # the run grey instead of red. Fail on any failure, and on any cancellation
-  # that a newer commit on the same ref does not explain (issue #4025; the
-  # jobs above cancel superseded runs on every ref, main included).
+  # that a newer commit did not supersede (issue #4025).
   pipeline-status:
     name: Security Status
     runs-on: ubuntu-24.04
@@ -176,6 +175,7 @@ jobs:
       - name: Fail the run when a job failed or timed out
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh

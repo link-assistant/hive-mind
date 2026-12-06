@@ -49,7 +49,7 @@ permissions:
 # Only superseded PR commit checks can be interrupted. Opening, marking ready,
 # and checks-only dispatches keep their own runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && 'main-release' || (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && 'main-release') || (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 env: # Force Node.js 24 for actions without native support. See issue #1417.
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -1333,7 +1333,8 @@ jobs:
       - name: Fail the run when a required job was cancelled or failed
         env: # The script uses the runner's Node; see its header for the policy (#4025).
           NEEDS_JSON: ${{ toJSON(needs) }}
-          IS_MAIN: ${{ github.ref == 'refs/heads/main' }} # every event; main runs queue
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh

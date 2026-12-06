@@ -75,7 +75,9 @@ assert.equal(/^\s*ref:\s*main\s*$/m.test(workflow), false, 'release.yml must not
 // npm's trusted publishing allows exactly one workflow file, so this
 // repository's writers are serialised by the workflow-level group instead of a
 // repository-scoped one; the queue-on-main half of principle 10 still holds.
-assert.match(workflow, /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/, 'a run on main is queued, never cancelled');
+const concurrencyGroup = workflow.split('\n').find(line => line.startsWith('  group: '));
+assert.match(concurrencyGroup, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'push' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.mode == 'release'\)\) && 'main-release'/, 'automatic and manual publishers share the main queue, without checks-only dispatches');
+assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"), 'only a superseded PR commit run can be cancelled');
 assert.match(workflow, /node scripts\/version-and-commit\.mjs/, 'the version bump is pushed by the script that classifies and rebases');
 
 const attempts = [];

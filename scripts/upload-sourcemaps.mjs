@@ -30,7 +30,9 @@ async function main() {
   await sentry('releases', 'new', version, ...target);
   for (const dir of ['src', 'tests']) {
     if (existsSync(join(root, dir))) {
-      await sentry('sourcemaps', 'upload', `./${dir}`, '--release', version, ...target, '--url-prefix', `~/${dir}`);
+      // These directories contain untransformed JavaScript. Keep the source
+      // files in the release bundle without guessing a map for each one.
+      await sentry('sourcemaps', 'upload', `./${dir}`, '--release', version, ...target, '--no-sourcemap-reference', '--url-prefix', `~/${dir}`);
     }
   }
   await sentry('releases', 'finalize', version, ...target);

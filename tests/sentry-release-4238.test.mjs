@@ -43,6 +43,7 @@ test('Sentry uploads the released checkout with the pinned v3 commands', { timeo
   assert.match(commands[1], /releases new 2\.51\.2 --org deepassistant --project hive-mind$/);
   for (const [index, dir] of ['src', 'tests'].entries()) {
     assert.ok(commands[index + 2].includes(`sourcemaps upload ./${dir} --release 2.51.2`));
+    assert.match(commands[index + 2], / --no-sourcemap-reference /, `Sentry must skip guessing maps for untransformed ${dir} sources`);
     assert.ok(commands[index + 2].endsWith(`--url-prefix ~/${dir}`));
   }
   assert.match(commands[5], /releases set-commits 2\.51\.2 --auto /);

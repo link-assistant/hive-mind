@@ -37,10 +37,11 @@ and use these options when creating or recreating the bot container.
 ```
 
 Copy any saved `gitconfig` into that directory and reuse it on redeploy.
-`hive-manager` uses the same directory layout. Legacy deployments that expose
-only a readable `~/.gitconfig` still provide Git settings through a private
-copy in each task. Keep the bot's credential and tool storage on host binds
-or Docker volumes so the daemon can mount the same data into tasks.
+`hive-manager` uses the same directory layout. Tasks use a private copy when
+the launcher has a readable `~/.gitconfig`, a custom Git config file, or an XDG
+Git directory that Docker cannot mount. Changes to a private copy stay in the
+task. Keep the bot's credential and tool storage on host binds or Docker
+volumes so the daemon can mount the same data into tasks.
 
 ### Option 2: Building Locally
 

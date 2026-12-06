@@ -29,7 +29,7 @@ hive-manager deploy logs --follow --tail 60
 --env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
 ```
 
-将已保存的 `gitconfig` 复制到该目录，重新部署时继续使用。`hive-manager` 使用相同的目录结构。现有部署如果只提供可读的 `~/.gitconfig`，每个任务都会得到一份独立副本。将机器人的凭据和工具存储放在宿主机绑定挂载或 Docker 卷上，使 Docker 守护进程能将同一份数据挂载到任务容器中。
+将已保存的 `gitconfig` 复制到该目录，重新部署时继续使用。`hive-manager` 使用相同的目录结构。如果启动器能够读取 `~/.gitconfig`、自定义 Git 配置文件，或 Docker 无法挂载 XDG Git 目录，每个任务都会得到一份独立副本。对副本的更改仅在该任务中生效。将机器人的凭据和工具存储放在宿主机绑定挂载或 Docker 卷上，使 Docker 守护进程能将同一份数据挂载到任务容器中。
 
 ### 选项 2：本地构建
 

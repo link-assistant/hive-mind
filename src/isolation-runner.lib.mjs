@@ -173,7 +173,7 @@ export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = 
  * policy), so a host image seeded into the nested daemon via box passthrough is
  * reused instead of re-downloaded — no `--pull` plumbing required (issue #1879).
  */
-export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
+async function prepareDockerIsolationStart(command, args, options) {
   const { sessionId, tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, routerToken = null, installGuard = installGitPushGuard, imageProvenance = null } = options;
   // Explicit authority selection cannot fall back to native credential mounts
   // when token provisioning fails, including callers of this builder directly.
@@ -220,8 +220,7 @@ export async function buildDockerIsolationStartArgs(command, args = [], options 
     startArgs.push('-e', `${name}=${value}`);
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
-  const gitConfig = options.gitConfig ?? (await planDockerGitConfig({ env, homeDir, exists }));
-  if (gitConfig.global) startArgs.push('-e', `GIT_CONFIG_GLOBAL=${gitConfig.global}`);
+  let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
   const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (nativeAuth) for (const [name, value] of Object.entries(nativeAuth.env)) startArgs.push('-e', `${name}=${value}`);
   // Issue #2164 (R13): a routed task also loses the ability to destroy remote
@@ -246,15 +245,31 @@ export async function buildDockerIsolationStartArgs(command, args = [], options 
   }
   // This builder also formats synthetic commands in unit tests. The production
   // launcher always supplies the backing-store resolver before execution.
-  const resolvedMounts = options.resolveMountSources ? await options.resolveMountSources({ mounts, image, env }) : mounts;
+  let resolvedMounts = mounts;
+  if (options.resolveMountSources) {
+    try {
+      resolvedMounts = await options.resolveMountSources({ mounts, image, env });
+    } catch (error) {
+      if (!(error instanceof DockerMountBackingError) || !gitConfig.mount) throw error;
+      // Check every required bind again. Only Git config can use a copy when
+      // its original location is unavailable to the daemon.
+      resolvedMounts = await options.resolveMountSources({ mounts: mounts.filter(mount => mount !== gitConfig.mount), image, env });
+      gitConfig = gitConfig.fallback;
+    }
+  }
+  if (gitConfig.global) startArgs.push('-e', `GIT_CONFIG_GLOBAL=${gitConfig.global}`);
   if (nativeAuth) await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: nativeAuth.identity });
   for (const mount of resolvedMounts) {
     startArgs.push('--volume', `${mount.source}:${mount.target}${mount.readOnly ? ':ro' : ''}`);
   }
   for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--mount', mount);
   const taskCommand = buildShellCommand(command, args);
-  const failClosedStartGate = Boolean(gitConfig.copy) || hasContainerResourceLimits(options.containerResourceLimits);
+  const failClosedStartGate = gitConfig.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
   startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));
+  return { startArgs, gitConfig, mountTargets: resolvedMounts.map(mount => mount.target) };
+}
+export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
+  const { startArgs } = await prepareDockerIsolationStart(command, args, options);
   return startArgs;
 }
 export async function buildStartCommandArgs(command, args = [], options = {}) {
@@ -459,11 +474,15 @@ export async function executeWithIsolation(command, args, options = {}) {
       log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null,
     });
   }
-  let gitConfig;
+  let dockerStart;
   let startCommandArgs;
   try {
-    if (backend === 'docker') gitConfig = await planDockerGitConfig({ env: effectiveOptions.env, homeDir: effectiveOptions.homeDir, exists: effectiveOptions.existsSync });
-    startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources, gitConfig });
+    if (backend === 'docker') {
+      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, sessionId, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+      startCommandArgs = dockerStart.startArgs;
+    } else {
+      startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
+    }
   } catch (error) {
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
@@ -475,13 +494,13 @@ export async function executeWithIsolation(command, args, options = {}) {
     if (backend === 'docker') {
       const env = effectiveOptions.env || process.env;
       const image = getDockerIsolationImage({ env });
-      const mounts = await getDockerIsolationAuthMounts({ tool: effectiveOptions.tool, env, homeDir: effectiveOptions.homeDir || os.homedir(), existsSync: effectiveOptions.existsSync || pathExists, useRouter: Boolean(router), gitConfig });
       console.log('[VERBOSE] isolation-runner: Docker isolation backend: native ($ --isolated docker)');
       console.log(`[VERBOSE] isolation-runner: Docker isolation image: ${image}`);
       console.log(`[VERBOSE] isolation-runner: Docker isolation privileged: ${shouldRunPrivilegedDockerIsolation(image, env)}`);
       console.log(`[VERBOSE] isolation-runner: Docker isolation pull: ${imageProvenance?.pulled ? 'refreshed from the registry' : `local copy reused (${imageProvenance?.reason || 'start-command default'})`}; digest ${imageProvenance?.digest || 'unknown'}`);
-      console.log(`[VERBOSE] isolation-runner: Docker isolation mounts: ${mounts.map(m => m.target).join(', ') || '(none)'}`);
-      console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copy?.source ? 'private copy' : gitConfig.copy ? 'empty override' : 'image defaults'}`);
+      console.log(`[VERBOSE] isolation-runner: Docker isolation mounts: ${dockerStart.mountTargets.join(', ') || '(none)'}`);
+      const { gitConfig } = dockerStart;
+      console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
   const result = await runStartCommand(binPath, startCommandArgs);
@@ -498,14 +517,14 @@ export async function executeWithIsolation(command, args, options = {}) {
   let formalAiAttachError = null;
   let routerAttachError = null;
   if (result.success && backend === 'docker') {
+    const { copies } = dockerStart.gitConfig;
+    const requireRelease = copies.length > 0;
     try {
-      if (gitConfig.copy) {
-        try {
-          await copyDockerGitConfig(sessionId, gitConfig.copy, effectiveOptions.env);
-        } catch (error) {
-          if (verbose) console.log(`[VERBOSE] isolation-runner: Git config copy failed: ${error.code || error.name}`);
-          gitConfigError = 'Its global Git config could not be copied. Verify that the host config is readable and the task home is writable.';
-        }
+      try {
+        for (const copy of copies) await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
+      } catch (error) {
+        if (verbose) console.log(`[VERBOSE] isolation-runner: Git config copy failed: ${error.code || error.name}`);
+        gitConfigError = 'Its global Git config could not be copied. Verify that the host config is readable and the task home is writable.';
       }
       if (!gitConfigError) containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
       // `$ --isolated docker` has already created and started the container, but
@@ -530,9 +549,9 @@ export async function executeWithIsolation(command, args, options = {}) {
         routerAttachError = await attachRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });
       }
     } finally {
-      const finalization = await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError, requireRelease: Boolean(gitConfig.copy), verbose });
+      const finalization = await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError, requireRelease, verbose });
       startupCleanupError = finalization.error;
-      if (gitConfig.copy && !gitConfigError && !resourceLimitError && !finalization.released) gitConfigError = 'Docker could not release the task start gate after installing its global Git config.';
+      if (requireRelease && !gitConfigError && !resourceLimitError && !finalization.released) gitConfigError = 'Docker could not release the task start gate after installing its global Git config.';
     }
   }
   if (router && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError)) {

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../src/docker-mount-namespace.lib.mjs';
 import { planDockerGitConfig } from '../src/isolation-runner.git-config.lib.mjs';
+import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
 import { getDockerIsolationAuthMounts } from '../src/isolation-runner.mounts.lib.mjs';
 
 const execute = promisify(execFile);
@@ -59,7 +60,7 @@ test('DooD attests the managed Git directory and copies standalone config files 
     }
 
     const standalone = await resolve(baseMounts);
-    assert.deepEqual(standalone.gitConfig.copy, { source: gitconfig, target: gitconfig });
+    assert.deepEqual(standalone.gitConfig.copies, [{ source: gitconfig, target: gitconfig }]);
     assert.equal(
       standalone.resolved.some(mount => mount.target === gitconfig),
       false
@@ -80,7 +81,7 @@ test('DooD attests the managed Git directory and copies standalone config files 
       { source: '/daemon/state/git', target: gitDirectory }
     );
     assert.equal(managed.gitConfig.global, managedSource);
-    assert.equal(managed.gitConfig.copy, null);
+    assert.deepEqual(managed.gitConfig.copies, []);
   }
 });
 
@@ -89,17 +90,49 @@ test('Git projection honors XDG defaults and leaves a missing explicit override 
   const xdgConfig = `${xdgHome}/git/config`;
   const exists = source => [xdgConfig, gitconfig].includes(source);
   const defaults = await planDockerGitConfig({ env: { XDG_CONFIG_HOME: xdgHome }, homeDir: home, exists });
+  const legacyCopy = { source: gitconfig, target: gitconfig };
   assert.deepEqual(defaults, {
     mount: { source: `${xdgHome}/git`, target: `${home}/.config/git` },
-    copy: { source: gitconfig, target: gitconfig },
+    copies: [legacyCopy],
     global: null,
+    fallback: { mount: null, copies: [{ source: xdgConfig, target: `${home}/.config/git/config` }, legacyCopy], global: null },
   });
   const empty = await planDockerGitConfig({ env: { XDG_CONFIG_HOME: xdgHome, GIT_CONFIG_GLOBAL: '/absent/config' }, homeDir: home, exists });
   assert.deepEqual(empty, {
     mount: null,
-    copy: { source: null, target: `${home}/.config/git/config` },
+    copies: [{ source: null, target: `${home}/.config/git/config` }],
     global: `${home}/.config/git/config`,
   });
+});
+
+test('only Git config can fall back when a Docker backing check fails', async () => {
+  const gitDirectory = `${home}/.config/git`;
+  const ghDirectory = `${home}/.config/gh`;
+  const launch = async ghAvailable => {
+    const calls = [];
+    const args = await buildDockerIsolationStartArgs('solve', [], {
+      sessionId: 'git-config-fallback',
+      tool: 'gemini',
+      homeDir: home,
+      env: { GIT_CONFIG_GLOBAL: `${gitDirectory}/config` },
+      existsSync: source => [`${gitDirectory}/config`, ghDirectory].includes(source),
+      resolveMountSources: async ({ mounts }) => {
+        const sources = mounts.map(mount => mount.source);
+        calls.push(sources);
+        if (sources.includes(gitDirectory)) throw new DockerMountBackingError(gitDirectory);
+        if (!ghAvailable) throw new DockerMountBackingError(ghDirectory);
+        return mounts.map(mount => ({ ...mount, source: '/daemon/gh' }));
+      },
+    });
+    assert.deepEqual(calls, [[ghDirectory, gitDirectory], [ghDirectory]]);
+    return args;
+  };
+  const args = await launch(true);
+  assert.ok(args.includes(`/daemon/gh:${ghDirectory}`));
+  assert.ok(args.includes(`GIT_CONFIG_GLOBAL=${gitDirectory}/config`));
+  assert.ok(!args.includes(`${gitDirectory}:${gitDirectory}`));
+  assert.match(args.at(-1), /while \[ ! -e "\$gate" \]; do/u);
+  await assert.rejects(launch(false), error => error instanceof DockerMountBackingError && error.message.includes(ghDirectory));
 });
 
 test('a managed setup seeds its persistent Git config from the saved DooD identity once', { timeout: 10_000 }, async t => {

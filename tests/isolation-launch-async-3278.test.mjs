@@ -78,7 +78,7 @@ test('host credential probes resolve asynchronously and only mount what exists',
     assert.ok(!mounts.includes(gitConfig), 'the task does not bind the host Git config file');
     const config = planDockerGitConfig({ env: {}, homeDir });
     assert.ok(config instanceof Promise, 'the Git config probe is asynchronous');
-    assert.equal((await config).copy.source, gitConfig);
+    assert.equal((await config).copies[0].source, gitConfig);
     assert.ok(!mounts.includes(path.join(homeDir, '.config', 'gh')), 'the missing gh config directory is skipped');
   });
 });

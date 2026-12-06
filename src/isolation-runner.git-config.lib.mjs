@@ -34,20 +34,18 @@ export async function planDockerGitConfig({ env = process.env, homeDir = os.home
   const xdgDirectory = path.dirname(xdgConfig);
   const mount = xdgOrOverride === xdgConfig && (firstExists || (await exists(xdgDirectory))) ? { source: xdgDirectory, target: containerGitDirectory } : null;
   const hasOverride = env.GIT_CONFIG_GLOBAL !== undefined;
-
-  if (legacyExists) {
-    // With an unredirected host, Git reads XDG defaults first and ~/.gitconfig
-    // second, and writes to ~/.gitconfig. Preserve that intentional layering.
-    return { mount, copy: { source: legacy, target: CONTAINER_LEGACY_GIT_CONFIG }, global: null };
-  }
-  if (mount && (firstExists || hasOverride)) return { mount, copy: null, global: containerGitConfig };
-  if (!hasOverride) return { mount, copy: null, global: null };
-
-  // Copy direct configs into the task without exposing the file's parent
-  // directory (typically the operator's home). A missing override or /dev/null
-  // deliberately selects an empty config instead of an unrelated identity.
+  const legacyCopies = legacyExists ? [{ source: legacy, target: CONTAINER_LEGACY_GIT_CONFIG }] : [];
+  // With both default files present Git reads XDG first and ~/.gitconfig
+  // second, and writes to ~/.gitconfig. Keep that order for private copies too.
+  const global = !legacyExists && (hasOverride || firstExists) ? containerGitConfig : null;
+  // A missing override or /dev/null deliberately selects an empty config.
   const source = firstExists && xdgOrOverride !== '/dev/null' ? xdgOrOverride : null;
-  return { mount: null, copy: { source, target: containerGitConfig }, global: containerGitConfig };
+  const copies = source || hasOverride ? [{ source, target: containerGitConfig }, ...legacyCopies] : legacyCopies;
+  const privateConfig = { mount: null, copies, global };
+
+  // A launcher can read its Git config even if the Docker daemon cannot mount
+  // the directory, for example when it lives in the launcher's writable layer.
+  return mount ? { mount, copies: legacyCopies, global, fallback: privateConfig } : privateConfig;
 }
 
 // Run as the task user and replace the destination atomically, including a

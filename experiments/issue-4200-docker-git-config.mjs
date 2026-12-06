@@ -52,10 +52,24 @@ RUN git config --global user.name stale-image-account`
   const custom = path.join(fixture, 'custom gitconfig');
   await fs.writeFile(custom, config('override-account'), { mode: 0o600 });
 
-  for (const [expected, homeDir, override] of [
+  // An unverifiable directory exercises the same fallback as Git state in
+  // the writable layer of a launcher using the host Docker socket.
+  const fallbackHome = await makeHome('fallback');
+  const privateGit = path.join(fixture, 'private-git');
+  const fallbackGit = path.join(fallbackHome, '.config/git/config');
+  const fallbackLegacy = path.join(fallbackHome, '.gitconfig');
+  await fs.mkdir(privateGit);
+  await fs.mkdir(path.dirname(path.dirname(fallbackGit)));
+  await fs.symlink(privateGit, path.dirname(fallbackGit));
+  await fs.writeFile(fallbackGit, config('xdg-account'));
+  await fs.writeFile(fallbackLegacy, config('layered-account'));
+
+  for (const [expected, homeDir, override, afterUnset = ''] of [
     ['legacy-account', legacyHome, undefined],
     ['override-account', managedHome, custom],
     ['managed-account', managedHome, managedGit],
+    ['xdg-account', fallbackHome, fallbackGit],
+    ['layered-account', fallbackHome, undefined, 'xdg-account'],
   ]) {
     const sessionId = randomUUID();
     containers.push(sessionId);
@@ -71,20 +85,21 @@ RUN git config --global user.name stale-image-account`
           git config --global user.name x
           test "$(env -u GIT_CONFIG_GLOBAL git config --global user.name)" = x
           git config --global --unset user.name
-          ! git config --global --get user.name
+          test "$(git config --get user.name || true)" = "$2"
           GH_TOKEN=synthetic-fixture-token gh auth setup-git --hostname github.com
           git config --global --get-all credential.https://github.com.helper | grep -F 'gh auth git-credential'
           echo task-git-config-ok
         `,
         'git-config-smoke',
         expected,
+        afterUnset,
       ],
       { backend: 'docker', tool: 'gemini', sessionId, homeDir, env }
     );
     assert.equal(result.success, true, result.error);
     const code = await docker(['wait', sessionId]);
     const output = await docker(['logs', sessionId]);
-    assert.equal(code, '0', output);
+    assert.equal(code, '0', `Docker task for ${expected} exited with ${code}.\n${output}`);
     assert.match(output, /task-git-config-ok/u);
   }
 
@@ -104,10 +119,12 @@ RUN git config --global user.name stale-image-account`
   assert.equal(await fs.readFile(legacy, 'utf8'), config('legacy-account'));
   assert.equal(await fs.readFile(custom, 'utf8'), config('override-account'));
   assert.equal(await fs.readFile(stale, 'utf8'), config('stale-host-account'));
+  assert.equal(await fs.readFile(fallbackGit, 'utf8'), config('xdg-account'));
+  assert.equal(await fs.readFile(fallbackLegacy, 'utf8'), config('layered-account'));
   const persisted = await fs.readFile(managedGit, 'utf8');
   assert.doesNotMatch(persisted, /name\s*=/u);
   assert.match(persisted, /gh auth git-credential/u);
-  log('Docker Git config smoke passed for a legacy file, a custom override, and a managed directory.');
+  log('Docker Git config smoke passed for legacy, custom, managed, and private XDG layouts.');
 } finally {
   for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});
   await docker(['image', 'rm', image]).catch(() => {});

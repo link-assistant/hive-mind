@@ -26,21 +26,22 @@ nested daemon, run the [Docker-in-Docker image](#option-3-docker-in-docker-image
 with its default entrypoint and pass `hive-telegram-bot --isolation docker` as the
 container command.
 
-Isolated tasks also need a Git identity. For a manual deployment using the host
-Docker socket, set `user.name` and `user.email` in a regular file on the Docker
-host. Include this option when creating or recreating the bot container.
+Isolated tasks also need a Git identity. For a manual deployment, create a
+dedicated Git directory on the Docker host and set `user.name` and `user.email`
+in its `config` file. Give the image's `box` user write access to the directory
+and use these options when creating or recreating the bot container.
 
 ```bash
---mount type=bind,source=/root/.hive-mind/gitconfig,target=/home/box/.gitconfig,readonly
+--mount type=bind,source=/root/.hive-mind/git,target=/home/box/.config/git
+--env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
 ```
 
-Create the source file first and make it readable by the image's `box` user.
-Reuse an existing saved `gitconfig` on redeploy. Replace any in-container
-symlink workaround with the bind mount. For a Git config that the bot needs to
-update, bind-mount its parent directory and set `GIT_CONFIG_GLOBAL` to the file
-inside that directory, as `hive-manager` does. Keep the bot's credential and
-tool storage on host binds or Docker volumes so the daemon can mount the same
-data into tasks.
+Copy any saved `gitconfig` into that directory and reuse it on redeploy.
+`hive-manager` uses the same directory layout. Tasks use a private copy when
+the launcher has a readable `~/.gitconfig`, a custom Git config file, or an XDG
+Git directory that Docker cannot mount. Changes to a private copy stay in the
+task. Keep the bot's credential and tool storage on host binds or Docker
+volumes so the daemon can mount the same data into tasks.
 
 ### Option 2: Building Locally
 
@@ -521,7 +522,7 @@ Since [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) a t
 | ------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | claude | `~/.claude/.credentials.json`, `~/.claude/projects/`, `~/.claude/sessions/` | `~/.claude.json`, `settings.json`, `plugins/`, `skills/`, `commands/`, `agents/` |
 | codex  | `~/.codex/auth.json`, `~/.codex/sessions/`                                  | `config.toml`, `plugins/`, `skills/`, `~/.agents/`                               |
-| all    | `~/.config/gh`, `~/.gitconfig`, `~/.config/git`                             |                                                                                  |
+| all    | `~/.config/gh`, standard XDG Git directory when available and selected      | Private copy of a standalone Git config, when selected                           |
 
 Why:
 

@@ -44,7 +44,7 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM rust:1.100-slim-bookworm AS link-cli-builder
-ARG LINK_CLI_VERSION=3.5.2
+ARG LINK_CLI_VERSION=3.6.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
@@ -54,7 +54,7 @@ RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 # of record, as the reproducible source for this pin. Box #129 also adds file
 # for validating downloaded attachments. Box 2.10.5 enables Docker live
 # restore in the nested DinD daemon (box#131).
-FROM ghcr.io/link-foundation/box:2.10.6
+FROM ghcr.io/link-foundation/box:2.10.7
 # Host-socket task isolation needs an explicitly installed client even when
 # its daemon runs outside this image.
 COPY --from=docker:29.9.2-cli /usr/local/bin/docker /usr/local/bin/docker
@@ -189,7 +189,7 @@ ARG HIVE_MIND_BUN_VERSION=1.4.5
 # `packageManager: pnpm@…`) fails with `spawnSync corepack ENOENT` (issue #4082).
 # Corepack goes in before the inherited globals: its pnpm/yarn shims must not
 # replace a pnpm or yarn that the base installed explicitly.
-ARG HIVE_MIND_COREPACK_VERSION=0.36.0
+ARG HIVE_MIND_COREPACK_VERSION=0.37.0
 RUN set -e && \
     . "$NVM_DIR/nvm.sh" && \
     PREVIOUS_GLOBAL_LIB="$(dirname "$(dirname "$(command -v node)")")/lib/node_modules" && \
@@ -291,7 +291,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
 # The Box base image includes screen. For tmux/docker isolation, ensure they are
 # available in the base image or install them separately.
-# start-command is pinned to 0.45.0: 0.29.1 fixed detached docker
+# start-command is pinned to 0.46.0: 0.29.1 fixed detached docker
 # `--status`/`--list` reporting a terminal status (`executed`) with the `-1`
 # sentinel while the container is still running (link-foundation/start#136,
 # link-assistant/hive-mind#1939); 0.29.2 (start#138 / start PR #139) records the
@@ -360,7 +360,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # START_EXECUTION_ID/START_SESSION_NAME/START_ATTEMPT, adds aliases and
 # continuation chains; start#229-#231). Hive Mind passes `--session`, not
 # `--session-id`, so the refusal does not affect its launches.
-# `@link-assistant/agent` is pinned to current 0.27.4. Version 0.26.1 stopped the
+# `@link-assistant/agent` is pinned to current 0.29.0. Version 0.26.1 stopped the
 # unbounded snapshot leak of issue #2186. Up to 0.26.0 `Snapshot.track()` built a
 # standalone git object store per project — keyed on the worktree's root commit,
 # with no `objects/info/alternates` and no garbage collection — so a harness that
@@ -384,9 +384,9 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
       test "$(hive --version)" = "${HIVE_MIND_VERSION}"; \
     fi && \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
-    bun install --backend=copyfile -g @link-assistant/agent@0.27.4 && \
-    bun install --backend=copyfile -g start-command@0.45.0 && \
-    bun install --backend=copyfile -g gh-setup-git-identity && \
+    bun install --backend=copyfile -g @link-assistant/agent@0.29.0 && \
+    bun install --backend=copyfile -g start-command@0.46.0 && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \
@@ -482,5 +482,8 @@ RUN mkdir -p /home/box/.claude && \
 
 # Required installed-package baseline: no provider access or development source.
 RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs"
+
+# Managed deployments use the XDG config for Git with and without the override.
+RUN rm -f /home/box/.gitconfig
 
 CMD ["/bin/bash"]

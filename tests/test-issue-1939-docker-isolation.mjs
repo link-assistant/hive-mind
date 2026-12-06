@@ -54,28 +54,28 @@ function mountPairs(mounts) {
   return mounts.map(mount => `${mount.source}:${mount.target}`);
 }
 
-console.log('\n--- Git identity is mounted for every tool (issue #1939, problem 3) ---');
+console.log('\n--- Git identity is provided for every tool (issue #1939, problem 3) ---');
 
 // Host exposes gh auth, both tool creds, AND a git identity file + XDG git dir.
 // Issue #2190: the split layout — credential file + session directories, never the whole application directory.
-const allPaths = new Set(['/home/box/.config/gh', '/home/box/.gitconfig', '/home/box/.config/git', '/home/box/.codex/auth.json', '/home/box/.codex/sessions', '/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations', '/home/box/.claude/.credentials.json', '/home/box/.claude/projects', '/home/box/.claude/sessions']);
+const allPaths = new Set(['/home/box/.config/gh', '/home/box/.gitconfig', '/home/box/.config/git/config', '/home/box/.codex/auth.json', '/home/box/.codex/sessions', '/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations', '/home/box/.claude/.credentials.json', '/home/box/.claude/projects', '/home/box/.claude/sessions']);
 const existsAll = path => allPaths.has(path);
 
 const claudeMounts = await getDockerIsolationAuthMounts({ tool: 'claude', homeDir: '/home/box', env: {}, existsSync: existsAll });
-assertDeepEqual(mountPairs(claudeMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/home/box/.gitconfig:/home/box/.gitconfig', '/home/box/.config/git:/home/box/.config/git', '/home/box/.claude/.credentials.json:/home/box/.claude/.credentials.json', '/home/box/.claude/projects:/home/box/.claude/projects', '/home/box/.claude/sessions:/home/box/.claude/sessions'], 'claude tasks receive gh, git identity, and Claude credentials');
+assertDeepEqual(mountPairs(claudeMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/home/box/.config/git:/home/box/.config/git', '/home/box/.claude/.credentials.json:/home/box/.claude/.credentials.json', '/home/box/.claude/projects:/home/box/.claude/projects', '/home/box/.claude/sessions:/home/box/.claude/sessions'], 'claude tasks receive gh, git identity, and Claude credentials');
 
 const codexMounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: '/home/box', env: {}, existsSync: existsAll });
-assertDeepEqual(mountPairs(codexMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/home/box/.gitconfig:/home/box/.gitconfig', '/home/box/.config/git:/home/box/.config/git', '/home/box/.codex/auth.json:/home/box/.codex/auth.json', '/home/box/.codex/sessions:/home/box/.codex/sessions', '/home/box/.codex/archived_sessions:/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks:/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations:/home/box/.codex/rollout-migrations'], 'codex tasks receive gh, git identity, and Codex credentials');
+assertDeepEqual(mountPairs(codexMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/home/box/.config/git:/home/box/.config/git', '/home/box/.codex/auth.json:/home/box/.codex/auth.json', '/home/box/.codex/sessions:/home/box/.codex/sessions', '/home/box/.codex/archived_sessions:/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks:/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations:/home/box/.codex/rollout-migrations'], 'codex tasks receive gh, git identity, and Codex credentials');
 
-console.log('\n--- Git identity mounts honor git/XDG env overrides ---');
+console.log('\n--- An explicit Git config is copied without mounting either parent directory ---');
 
 const overrideMounts = await getDockerIsolationAuthMounts({
   tool: 'codex',
   homeDir: '/home/box',
   env: { GIT_CONFIG_GLOBAL: '/run/git/config', XDG_CONFIG_HOME: '/run/xdg' },
-  existsSync: path => path === '/home/box/.config/gh' || path === '/run/git/config' || path === '/run/xdg/git' || path.startsWith('/home/box/.codex/'),
+  existsSync: path => path === '/home/box/.config/gh' || path === '/run/git/config' || path === '/run/xdg/git/config' || path.startsWith('/home/box/.codex/'),
 });
-assertDeepEqual(mountPairs(overrideMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/run/git/config:/home/box/.gitconfig', '/run/xdg/git:/home/box/.config/git', '/home/box/.codex/auth.json:/home/box/.codex/auth.json', '/home/box/.codex/sessions:/home/box/.codex/sessions', '/home/box/.codex/archived_sessions:/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks:/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations:/home/box/.codex/rollout-migrations'], 'GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are used when the host exposes git config outside the default paths');
+assertDeepEqual(mountPairs(overrideMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/home/box/.codex/auth.json:/home/box/.codex/auth.json', '/home/box/.codex/sessions:/home/box/.codex/sessions', '/home/box/.codex/archived_sessions:/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks:/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations:/home/box/.codex/rollout-migrations'], 'an override outside the XDG Git directory adds no Git bind');
 
 console.log('\n--- Missing host git identity is skipped, not invented ---');
 
@@ -103,7 +103,7 @@ console.log('\n--- Host git-identity preflight is self-healing (issue #1939, pro
       return { success: true };
     },
   });
-  assertEqual(out.present, true, 'an existing host git identity is detected and mounted (no repair attempted)');
+  assertEqual(out.present, true, 'an existing host Git config is detected without repair');
   assertEqual(out.repaired, false, 'no repair runs when the host already has a git identity');
   assertEqual(repairCalled, false, 'the repair probe is not invoked when an identity already exists');
 }
@@ -141,7 +141,7 @@ console.log('\n--- Host git-identity preflight is self-healing (issue #1939, pro
   assertEqual(out.warnings[0].includes('Git identity not configured'), true, 'the warning names the exact downstream failure');
 }
 
-assertEqual(await hostHasMountableGitIdentity({ env: {}, homeDir: '/home/box', existsSync: p => p === '/home/box/.config/git' }), true, 'hostHasMountableGitIdentity sees the XDG ~/.config/git directory');
+assertEqual(await hostHasMountableGitIdentity({ env: {}, homeDir: '/home/box', existsSync: p => p === '/home/box/.config/git/config' }), true, 'hostHasMountableGitIdentity sees the XDG Git config file');
 assertEqual(await hostHasMountableGitIdentity({ env: {}, homeDir: '/home/box', existsSync: () => false }), false, 'hostHasMountableGitIdentity is false when no git identity exists');
 
 console.log('\n--- Unknown docker exit code detection (issue #1939, problem 1) ---');

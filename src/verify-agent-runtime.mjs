@@ -14,7 +14,7 @@ import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand 
 
 export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath }) {
   for (const [command, expected] of [
-    [agentCommand, '0.27.4'],
+    [agentCommand, '0.29.0'],
     [opencodeCommand, '1.19.5'],
     [geminiCommand, '0.65.0'],
     [qwenCommand, '0.27.0'],

@@ -44,7 +44,7 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM rust:1.100-slim-bookworm AS link-cli-builder
-ARG LINK_CLI_VERSION=3.5.2
+ARG LINK_CLI_VERSION=3.6.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
@@ -54,7 +54,7 @@ RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
 # of record, as the reproducible source for this pin. Box #129 also adds file
 # for validating downloaded attachments. Box 2.10.5 enables Docker live
 # restore in the nested DinD daemon (box#131).
-FROM ghcr.io/link-foundation/box:2.10.6
+FROM ghcr.io/link-foundation/box:2.10.7
 # Coolify can launch tasks through a mounted host socket without a local daemon.
 COPY --from=docker:29.9.2-cli /usr/local/bin/docker /usr/local/bin/docker
 RUN docker --version
@@ -287,9 +287,9 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
       test "$(hive --version)" = "${HIVE_MIND_VERSION}"; \
     fi && \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
-    bun install --backend=copyfile -g @link-assistant/agent@0.27.4 && \
-    bun install --backend=copyfile -g start-command@0.45.0 && \
-    bun install --backend=copyfile -g gh-setup-git-identity && \
+    bun install --backend=copyfile -g @link-assistant/agent@0.29.0 && \
+    bun install --backend=copyfile -g start-command@0.46.0 && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \

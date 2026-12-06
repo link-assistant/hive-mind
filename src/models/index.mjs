@@ -644,6 +644,9 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
   if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
 
   const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
+  // Queues and orchestrators can run with an older CLI than the eventual task.
+  // The actual launch checks its catalogue after CLI refresh.
+  if (options.deferCodexAvailability && toolName === 'codex' && !has1mSuffix && CODEX_VERSIONED_ID.test(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
   const loadCatalogue = options.loadCatalogue || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
   const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, { ...options, loadCatalogue }) : options.availableModels;
   const liveModelIds = normalizeRuntimeModelIds(availableModels);
@@ -659,9 +662,6 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
       if (qualified.length === 1) return { valid: true, mappedModel: qualified[0], has1mSuffix: false, source: 'live' };
       if (qualified.length > 1) return { valid: false, message: `Ambiguous routed Codex model "${model}". Use an exact model ID: ${qualified.join(', ')}.` };
     }
-    // Queue admission and hive orchestration may use an older binary than the
-    // eventual task. The actual launch checks its catalogue after CLI refresh.
-    if (options.deferCodexAvailability && CODEX_VERSIONED_ID.test(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
   }
 
   const liveAlias = typeof baseModel === 'string' ? resolveLiveFamilyAlias(baseModel, toolName, liveModelIds) : null;

@@ -53,7 +53,7 @@ export const DEFAULT_CLI_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
  * the same order the Dockerfile installs them.
  *
  * `installer: 'self'` is for Claude Code, which ships a native binary through
- * its own installer script; `claude update` is the supported refresh path and
+ * its own installer; `claude install <version>` supports staged updates and
  * `bun install -g` would fight the postinstall link (issue #1633).
  */
 export const AGENTIC_CLI_TARGETS = Object.freeze([

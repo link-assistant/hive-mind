@@ -2,7 +2,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { executeVersionProbe, withRuntimeProbe } from './agent-runtime-probe.lib.mjs';
+import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from './agent-runtime-probe.lib.mjs';
 import { readCodexStockManifest } from './codex-runtime-probe.lib.mjs';
 import { agentCliPrunesOrphanSnapshots } from './agent.version-gates.lib.mjs';
 
@@ -43,22 +43,35 @@ export async function publishBunCliUpdate({ target, version, env, run, io, comma
   }
 }
 
-/** Claude's native installer switches a symlink. Retain the old binary during verification. */
+/** Install into a disposable home so Claude cannot switch the live launcher before verification. */
 export async function updateNativeClaude({ command, version, env, run, io, timeout }) {
-  const previous = await io.realpath(command);
-  const versionDirectory = path.join(env.HOME || os.homedir(), '.local/share/claude/versions');
-  if (path.dirname(previous) !== versionDirectory || !(await io.lstat(command)).isSymbolicLink()) throw new Error('Claude Code is not a supported native installation for live updates.');
-  const backup = path.join(versionDirectory, `.hive-previous-${randomUUID()}`);
+  const previous = await io.readlink(command);
+  const versionDirectory = await io.realpath(path.join(env.HOME || os.homedir(), '.local/share/claude/versions'));
+  const installer = await io.realpath(command);
+  if (path.dirname(installer) !== versionDirectory) throw new Error('Claude Code is not a supported native installation for live updates.');
+  const stage = await io.mkdtemp(path.join(versionDirectory, '.hive-install-'));
   const temporary = nextLink(command);
-  await io.link(previous, backup);
+  const destination = path.join(versionDirectory, version);
+  const verify = async candidate => {
+    if (!(await io.lstat(candidate)).isFile()) throw new Error('The Claude Code installer did not produce a native executable at the expected path.');
+    const { stdout } = await withRuntimeProbe(context => executeVersionProbe(candidate, { ...context, maxBuffer: 64 * 1024 }), env.PATH);
+    if (versionNumber(stdout) !== version) throw new Error('The staged Claude Code did not report the expected version.');
+  };
   try {
-    await run(command, ['update'], { encoding: 'utf8', env, timeout });
-    const { stdout } = await withRuntimeProbe(context => executeVersionProbe(command, { ...context, maxBuffer: 64 * 1024 }), env.PATH);
-    if (versionNumber(stdout) !== version) throw new Error('The updated Claude Code did not report the expected version.');
-  } catch (error) {
-    await io.symlink(backup, temporary);
+    await run(installer, ['install', version], { encoding: 'utf8', cwd: stage, env: probeEnvironment(stage, env.PATH), timeout });
+    const candidate = path.join(stage, '.local/share/claude/versions', version);
+    await verify(candidate);
+    try {
+      await io.link(candidate, destination);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      await verify(destination);
+    }
+    await io.symlink(destination, temporary);
+    if ((await io.readlink(command)) !== previous) throw new Error('The active Claude Code launcher changed during the update.');
     await io.rename(temporary, command);
-    throw error;
+  } finally {
+    await io.unlink(temporary).catch(() => {});
+    await io.rm(stage, { recursive: true, force: true });
   }
-  await io.unlink(backup).catch(() => {});
 }

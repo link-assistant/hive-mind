@@ -7,6 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
+import { updateNativeClaude } from '../src/agentic-cli-install.lib.mjs';
+import { promises as io } from 'node:fs';
 import { buildStartCommandArgs } from '../src/isolation-runner.lib.mjs';
 import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
 import { CodexStockBaselineError } from '../src/codex-stock-skills.lib.mjs';
@@ -166,4 +168,40 @@ if (process.argv.includes('--version')) {
   await check();
   await writeFile(skill, 'modified content');
   await assert.rejects(check(), CodexStockBaselineError);
+});
+
+test('a Claude update is isolated until the staged executable passes its version check', async t => {
+  const home = await mkdtemp(path.join(tmpdir(), 'hive-claude-staged-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const versions = path.join(home, '.local/share/claude/versions');
+  const previous = path.join(versions, '1.0.0');
+  const command = path.join(home, '.local/bin/claude');
+  await mkdir(versions, { recursive: true });
+  await mkdir(path.dirname(command), { recursive: true });
+  await writeFile(previous, '#!/bin/sh\necho "1.0.0 (Claude Code)"\n', { mode: 0o700 });
+  await symlink(previous, command);
+
+  const refresh = reportedVersion =>
+    updateNativeClaude({
+      command,
+      version: '2.0.0',
+      env: { ...process.env, HOME: home },
+      io,
+      run: async (installer, args, { env }) => {
+        assert.equal(installer, previous);
+        assert.deepEqual(args, ['install', '2.0.0']);
+        assert.notEqual(env.HOME, home);
+        assert.equal(env.ANTHROPIC_API_KEY, undefined);
+        const staged = path.join(env.HOME, '.local/share/claude/versions/2.0.0');
+        await mkdir(path.dirname(staged), { recursive: true });
+        await writeFile(staged, `#!/bin/sh\necho "${reportedVersion} (Claude Code)"\n`, { mode: 0o700 });
+        assert.equal(await readlink(command), previous);
+      },
+    });
+
+  await assert.rejects(refresh('1.0.0'), /did not report the expected version/);
+  assert.equal(await readlink(command), previous);
+  await refresh('2.0.0');
+  assert.equal(await readlink(command), path.join(versions, '2.0.0'));
+  assert.match((await execFileAsync(previous, ['--version'])).stdout, /1\.0\.0/);
 });

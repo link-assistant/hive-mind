@@ -12,7 +12,7 @@ on:
       - '.husky/**'
   pull_request:
     branches-ignore: ['e2e/**']
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/**'
       - '.github/actions/**'
@@ -26,6 +26,11 @@ on:
         type: choice
         default: checks
         options: [checks]
+
+# A new commit only displaces an older commit check on the same PR.
+concurrency:
+  group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 
 # Least-privilege default; these jobs only need to read the checked-out tree.
 permissions:
@@ -43,9 +48,6 @@ jobs:
     name: actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-actionlint
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,9 +71,6 @@ jobs:
     name: ShellCheck
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-shellcheck
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
         with:
@@ -92,9 +91,6 @@ jobs:
     name: zizmor
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-zizmor
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
         with:

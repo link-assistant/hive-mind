@@ -158,6 +158,8 @@ test('the workflow runs the tested script for exactly the E2E_MATRIX rows, manua
   assert.match(workflow, /^ {2}schedule:/m);
   assert.match(workflow, /^ {2}workflow_run:/m);
   assert.doesNotMatch(workflow, /^ {2}(push|pull_request):/m);
+  assert.match(workflow, /github\.event_name != 'workflow_dispatch' && vars\.ENABLE_REAL_GITHUB_E2E != 'true'/);
+  assert.match(workflow, /::notice::The real GitHub matrix was skipped because ENABLE_REAL_GITHUB_E2E is not true/);
   assert.match(workflow, /node scripts\/e2e-hello-world\.mjs/);
   assert.match(workflow, /fail-fast: false/, 'one failing row must not hide the others');
   const rows = [...workflow.matchAll(/- tool: (\S+)\n\s+model: (\S+)/g)].map(match => ({ tool: match[1], model: match[2] }));

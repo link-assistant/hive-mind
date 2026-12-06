@@ -14,7 +14,7 @@ on:
       - '.github/workflows/links.yml'
   pull_request:
     branches-ignore: ['e2e/**']
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**.md'
       - '**.html'
@@ -30,6 +30,11 @@ on:
         type: choice
         default: checks
         options: [checks]
+
+# A new commit only displaces an older commit check on the same PR.
+concurrency:
+  group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 
 # Least-privilege default; jobs escalate individually when needed.
 permissions:
@@ -49,9 +54,6 @@ jobs:
     # Typical run: about a minute with a warm lychee cache. 10min prevents
     # slow external hosts or Wayback Machine probes from hanging the workflow.
     timeout-minutes: 10
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-link-checker
-      cancel-in-progress: true
     permissions:
       contents: read
     steps:

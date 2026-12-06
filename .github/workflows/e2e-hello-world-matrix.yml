@@ -33,6 +33,15 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  disabled:
+    name: Report that automatic real GitHub E2E is disabled
+    if: ${{ github.event_name != 'workflow_dispatch' && vars.ENABLE_REAL_GITHUB_E2E != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo '::notice::The real GitHub matrix was skipped because ENABLE_REAL_GITHUB_E2E is not true. Manual dispatch remains available.'
+
   prepare:
     if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_REAL_GITHUB_E2E == 'true' }}
     runs-on: ubuntu-24.04

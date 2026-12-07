@@ -14,6 +14,6 @@ export function inspectRouterTaskEnvironment({ tool = 'claude', env = process.en
   const route = resolveRouterTaskRoute({ tool: normalizedTool, env });
   if (route.error) return [violation('the router task route could not be resolved safely')];
   const endpoint = buildRouterToolServiceUrl({ baseUrl: route.baseUrl, dialect: route.dialect, tool: normalizedTool });
-  const expected = ['claude', 'agent'].includes(normalizedTool) ? { ANTHROPIC_API_KEY: token, ANTHROPIC_AUTH_TOKEN: token, ANTHROPIC_BASE_URL: endpoint } : normalizedTool === 'gemini' ? { GEMINI_API_KEY: token, GOOGLE_GEMINI_BASE_URL: endpoint } : { OPENAI_API_KEY: token, OPENAI_BASE_URL: endpoint };
+  const expected = ['claude', 'agent'].includes(normalizedTool) ? { ANTHROPIC_API_KEY: token, ANTHROPIC_AUTH_TOKEN: token, ANTHROPIC_BASE_URL: endpoint } : ['gemini', 'antigravity'].includes(normalizedTool) ? { GEMINI_API_KEY: token, GOOGLE_GEMINI_BASE_URL: endpoint } : { OPENAI_API_KEY: token, OPENAI_BASE_URL: endpoint };
   return Object.entries(expected).flatMap(([key, value]) => (env?.[key] === value ? [] : [violation(`${key} differs from the selected Router task credential or route`)]));
 }

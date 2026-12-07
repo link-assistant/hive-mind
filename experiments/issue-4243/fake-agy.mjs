@@ -1,0 +1,32 @@
+import { createInterface } from 'node:readline';
+import { stdout } from 'node:process';
+
+const flags = process.argv.slice(2);
+const option = name => flags[flags.indexOf(name) + 1];
+const scenario = option('--fixture');
+const id = option('--conversation') || 'fixture-session';
+const format = option('--output-format');
+const send = data => stdout.write(JSON.stringify(data) + '\n');
+
+if (scenario === 'empty') {
+  process.exitCode = 0;
+} else if (format === 'stream-json' && flags.includes('--input-format')) {
+  send({ event: 'init', conversation_id: id, init: { model: option('--model'), permission_mode: 'always-proceed' } });
+  let turn = 0;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const frame = JSON.parse(line);
+    if (frame.event !== 'user') throw new Error('Invalid event');
+    turn++;
+    const response = frame.message.content;
+    send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', text_delta: response } });
+    send({
+      event: 'result',
+      result: { status: scenario === 'error' ? 'ERROR' : 'SUCCESS', error: scenario === 'error' ? 'authentication required' : undefined, response, conversation_id: id, num_turns: turn, usage: { input_tokens: turn * 2, output_tokens: turn * 3, thinking_tokens: 1 } },
+    });
+  }
+} else {
+  const response = flags.find(arg => arg.startsWith('--print=')).slice('--print='.length);
+  if (format === 'json') send({ status: 'SUCCESS', response, conversation_id: id });
+  else if (format === 'stream-json') send({ event: 'result', result: { status: 'SUCCESS', response, conversation_id: id } });
+  else stdout.write(response);
+}

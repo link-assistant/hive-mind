@@ -405,6 +405,19 @@ const executeToolIterationNow = async params => {
         agentPath,
         $,
       });
+    } else if (argv.tool === 'antigravity') {
+      const { executeAntigravity } = await import('./antigravity.lib.mjs');
+      toolResult = await executeAntigravity({
+        ...params,
+        argv,
+        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        isContinueMode: true,
+        forkedRepo: argv.fork,
+        feedbackLines,
+        log,
+        formatAligned,
+        $,
+      });
     } else if (argv.tool === 'gemini') {
       // Use Gemini
       const geminiExecLib = await import('./gemini.lib.mjs');

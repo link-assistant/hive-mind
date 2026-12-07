@@ -43,6 +43,9 @@ export const validateToolConnection = async ({ tool = 'claude', model, verbose =
   if (tool === 'qwen') {
     return (await import('./qwen.lib.mjs')).validateQwenConnection(model, undefined, { useRouter });
   }
+  if (tool === 'antigravity') {
+    return (await import('./antigravity.lib.mjs')).validateAntigravityConnection(model, { log });
+  }
   if (tool === 'gemini') {
     return (await import('./gemini.lib.mjs')).validateGeminiConnection(model, { useRouter });
   }

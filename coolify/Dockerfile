@@ -308,6 +308,12 @@ RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && 
     bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}" "@qwen-code/qwen-code@${QWEN_CODE_VERSION}" \
       "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@github/copilot@${COPILOT_CLI_VERSION}" "opencode-ai@${OPENCODE_VERSION}" "@link-assistant/agent@${AGENT_CLI_VERSION}"
 
+# Google's native installer verifies its platform-specific release checksum.
+RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
+    bash /tmp/install-antigravity.sh --dir /home/box/.local/bin && \
+    rm /tmp/install-antigravity.sh && \
+    agy --version && agy --help 2>&1 | grep -q -- '--input-format'
+
 # Verify and activate the adapters from the installed Hive Mind package.
 RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
 RUN --network=none HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"

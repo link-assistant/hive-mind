@@ -120,6 +120,7 @@ export const ROUTER_TOOL_SERVICE = Object.freeze({
   opencode: 'openai',
   qwen: 'qwen',
   gemini: 'gemini',
+  antigravity: 'gemini',
 });
 
 /**

@@ -615,11 +615,12 @@ try {
       getResourceSnapshot,
       $,
     });
-  } else if (['opencode', 'codex', 'agent', 'gemini', 'qwen'].includes(argv.tool)) {
+  } else if (['opencode', 'codex', 'agent', 'gemini', 'qwen', 'antigravity'].includes(argv.tool)) {
     const toolDispatch = {
       opencode: { lib: './opencode.lib.mjs', execFn: 'executeOpenCode', envVar: 'OPENCODE_PATH', defaultBin: 'opencode', pathKey: 'opencodePath' },
       codex: { lib: './codex.lib.mjs', execFn: 'executeCodex', envVar: 'CODEX_PATH', defaultBin: 'codex', pathKey: 'codexPath' },
       agent: { lib: './agent.lib.mjs', execFn: 'executeAgent', envVar: 'AGENT_PATH', defaultBin: 'agent', pathKey: 'agentPath' },
+      antigravity: { lib: './antigravity.lib.mjs', execFn: 'executeAntigravity', envVar: 'ANTIGRAVITY_PATH', defaultBin: 'agy', pathKey: 'antigravityPath' },
       gemini: { lib: './gemini.lib.mjs', execFn: 'executeGemini', envVar: 'GEMINI_PATH', defaultBin: 'gemini', pathKey: 'geminiPath' },
       qwen: { lib: './qwen.lib.mjs', execFn: 'executeQwen', envVar: 'QWEN_PATH', defaultBin: 'qwen', pathKey: 'qwenPath' },
     }[argv.tool];

@@ -141,6 +141,7 @@ const SOLVE_PLAYWRIGHT_MCP_CHECKS = {
   opencode: checkPlaywrightMcpPackageAvailability,
   agent: checkPlaywrightMcpPackageAvailability,
   gemini: checkPlaywrightMcpPackageAvailability,
+  antigravity: checkPlaywrightMcpPackageAvailability,
   qwen: checkPlaywrightMcpPackageAvailability,
 };
 
@@ -150,6 +151,7 @@ const SOLVE_PLAYWRIGHT_MCP_LABELS = {
   opencode: 'OpenCode',
   agent: 'Agent',
   gemini: 'Gemini',
+  antigravity: 'Antigravity CLI',
   qwen: 'Qwen Code',
 };
 

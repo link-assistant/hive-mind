@@ -29,7 +29,7 @@ import path from 'node:path';
 
 import { fetchAnthropicCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchPublicProviderCatalogue, fetchPublishedCliCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
 import { listModelCatalogueSourcesForTool, resolveModelCatalogueTtlMs } from './model-catalogue-sources.lib.mjs';
-import { agentModels, claudeModels, CODEX_MODEL_VARIANTS, defaultModels, geminiModels, opencodeModels, qwenModels } from './models/catalog.mjs';
+import { agentModels, antigravityModels, claudeModels, CODEX_MODEL_VARIANTS, defaultModels, geminiModels, opencodeModels, qwenModels } from './models/catalog.mjs';
 import { deriveCodexFamilyAliases } from './models/aliases.mjs';
 import { resolveRouterBaseUrl, resolveRouterDialect } from './router-isolation.lib.mjs';
 import { acquireRouterSidecar, releaseRouterSidecar } from './router-sidecar.lib.mjs';
@@ -42,7 +42,7 @@ const CACHE_LOCK_NAME = 'model-catalogue';
 const CACHE_VERSION = 1;
 
 /** Tools this catalogue can describe, in the order `/models --all` prints them. */
-export const MODEL_CATALOGUE_TOOLS = Object.freeze(['claude', 'codex', 'agent', 'opencode', 'qwen', 'gemini']);
+export const MODEL_CATALOGUE_TOOLS = Object.freeze(['claude', 'codex', 'agent', 'opencode', 'qwen', 'gemini', 'antigravity']);
 
 /** The bundled alias map for a tool — the leaf catalogue, without the mapping layer. */
 export const getBundledModelMap = tool => {
@@ -55,6 +55,8 @@ export const getBundledModelMap = tool => {
       return CODEX_MODEL_VARIANTS;
     case 'qwen':
       return qwenModels;
+    case 'antigravity':
+      return antigravityModels;
     case 'gemini':
       return geminiModels;
     default:

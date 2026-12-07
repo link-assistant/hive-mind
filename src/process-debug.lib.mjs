@@ -12,7 +12,7 @@ import path from 'node:path';
 import { extractTaskRefsFromCommand } from './cleanup.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
-const AGENT_KINDS = ['claude', 'codex', 'gemini', 'qwen', 'opencode'];
+const AGENT_KINDS = ['claude', 'codex', 'gemini', 'qwen', 'opencode', 'antigravity'];
 const RUNNING_STATUSES = new Set(['executing', 'running']);
 const TERMINAL_STATUSES = new Set(['executed', 'completed', 'failed', 'cancelled', 'canceled', 'error']);
 
@@ -106,6 +106,7 @@ export function detectAgentKind(processRecord) {
   const exeBase = path.basename(String(processRecord?.exe || '')).toLowerCase();
   const cmdline = String(processRecord?.cmdline || '').toLowerCase();
   const combined = `${commandName} ${exeBase} ${cmdline}`;
+  if (commandName === 'agy' || exeBase === 'agy') return 'antigravity';
 
   for (const kind of AGENT_KINDS) {
     if (commandName === kind || exeBase === kind) return kind;
@@ -333,7 +334,7 @@ export function formatProcessDebugReport(report = {}) {
   const lines = ['Process debug report', '====================', `Matched processes: ${items.length}`, `Orphaned terminal-session agents: ${orphans.length}`];
 
   if (items.length === 0) {
-    lines.push('', 'No claude/codex/gemini/qwen/opencode processes were linked to hive-mind tasks.');
+    lines.push('', 'No agent processes were linked to hive-mind tasks.');
     return lines.join('\n');
   }
 

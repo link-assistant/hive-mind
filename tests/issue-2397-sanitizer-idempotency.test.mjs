@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// @hive-mind-test-suite default
+
 /**
  * Issue #2397: the credential sanitizer must be idempotent, or the publication
  * boundary blocks every log that contains a short `key => value`.
@@ -18,7 +20,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { findCredentialResiduals, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { findCredentialResiduals, maskToken, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
 import { sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
 
 let passed = 0;
@@ -64,16 +66,40 @@ await test('plain `key=value` and `key: value` assignments are still masked', ()
   }
 });
 
+const digest = createHash('sha256').update('synthetic opaque value').digest('hex');
+const padding = Array.from({ length: 210 }, (_, index) => createHash('sha1').update(`synthetic padding ${index}`).digest('hex'));
+const record = (key, value, hashes) => JSON.stringify(`metadata: "${key}": "${value}" ${hashes.join(' ')} done`);
+
 await test('rechecks escaped JSON after hex masking changes the decoder window', async () => {
-  const digest = createHash('sha256').update('synthetic opaque value').digest('hex');
-  const padding = Array.from({ length: 210 }, (_, index) => createHash('sha1').update(`synthetic padding ${index}`).digest('hex')).join(' ');
-  const input = JSON.stringify(`metadata: "fingerprint": "${digest}" ${padding} done`);
+  const input = record('fingerprint', digest, padding);
   const once = await sanitizeOutput(input, { warnOnMismatch: false });
   assert.deepEqual(findCredentialResiduals(once), [{ ruleId: 'encoded' }]);
   const result = await sanitizeForPublication(input);
-  assert.ok(!result.includes(digest));
+  assert.equal(result, record('fingerprint', maskToken(digest), padding.map(maskToken)));
   assert.deepEqual(findCredentialResiduals(result), []);
   assert.equal(await sanitizeForPublication(result), result);
+});
+
+await test('preserves the labeled artifact checksum in the final escaped JSON bytes', async () => {
+  const input = record('sha256', digest, padding);
+  const result = await sanitizeForPublication(input);
+  assert.equal(result, record('sha256', digest, padding.map(maskToken)));
+  assert.equal(await sanitizeForPublication(result), result);
+});
+
+await test('masks the same digest in a credential field and when registered as a known secret', async () => {
+  const password = JSON.stringify({ password: digest });
+  assert.equal(await sanitizeForPublication(password), JSON.stringify({ password: maskToken(digest) }));
+
+  const previous = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = digest;
+  try {
+    const checksum = JSON.stringify({ sha256: digest });
+    assert.equal(await sanitizeForPublication(checksum), JSON.stringify({ sha256: maskToken(digest) }));
+  } finally {
+    if (previous === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previous;
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

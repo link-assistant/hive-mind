@@ -12,6 +12,8 @@ on:
       - 'experiments/issue-3785/probe-qwen-native-history.py'
       - 'experiments/issue-3785/native_process_group.py'
       - 'src/shared-auth-refresh-lock.lib.mjs'
+      - 'scripts/npm-install-with-retry.mjs'
+      - 'scripts/preinstall-use-m-packages.mjs'
       - '.github/workflows/native-qwen-auth-experiment.yml'
   workflow_dispatch:
 
@@ -40,7 +42,7 @@ jobs:
           node-version: 24.x
       - name: Install the exact native package without lifecycle scripts or optional binaries
         run: |
-          npm ci --prefix experiments/issue-3785/native-qwen/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/qwen-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-qwen/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/qwen-dependencies.log" 2>&1 &
           wait "$!"
           echo "QWEN_PROBE_MODULE=$GITHUB_WORKSPACE/experiments/issue-3785/native-qwen/stock-cli/node_modules/@qwen-code/qwen-code/chunks/chunk-KZQDCUQR.js" >> "$GITHUB_ENV"
       - name: Reproduce actual native stale replacement and logout reads

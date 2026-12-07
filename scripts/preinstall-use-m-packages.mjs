@@ -38,7 +38,7 @@ export const aliasForPackage = (packageName, version = USE_M_PACKAGE_VERSIONS[pa
 export const isRetryableNpmError = error => {
   if (!error) return false;
   const haystack = `${error.stderr || ''}${error.stdout || ''}${error.message || ''}`;
-  return /ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|ECONNRESET|ETIMEDOUT|EAI_AGAIN|429|503/i.test(haystack);
+  return /ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|ECONNRESET|ENETUNREACH|ETIMEDOUT|EAI_AGAIN|429|503/i.test(haystack);
 };
 
 export const computeBackoffMs = (attempt, baseDelayMs = BASE_DELAY_MS) => baseDelayMs * 2 ** (attempt - 1);

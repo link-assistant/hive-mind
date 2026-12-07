@@ -42,6 +42,8 @@ on:
       - 'tests/issue-3785-codex-dotenv.test.mjs'
       - 'src/codex-rollout-publication.lib.mjs'
       - 'src/session-kill-resume.fresh-session.lib.mjs'
+      - 'scripts/npm-install-with-retry.mjs'
+      - 'scripts/preinstall-use-m-packages.mjs'
       - '.github/workflows/native-codex-auth-experiment.yml'
   workflow_dispatch:
 
@@ -135,9 +137,9 @@ jobs:
         run: python3 experiments/issue-3785/test_native_process_group.py
       - name: Install branch dependencies and the exact native Linux CLI
         run: |
-          npm ci --ignore-scripts > "$RUNNER_TEMP/history-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --ignore-scripts > "$RUNNER_TEMP/history-dependencies.log" 2>&1 &
           wait "$!"
-          npm ci --prefix experiments/issue-3785/native-codex/stock-cli --ignore-scripts --no-audit --no-fund >> "$RUNNER_TEMP/history-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-codex/stock-cli --ignore-scripts --no-audit --no-fund >> "$RUNNER_TEMP/history-dependencies.log" 2>&1 &
           wait "$!"
           echo "CODEX_PROBE_BINARY=$GITHUB_WORKSPACE/experiments/issue-3785/native-codex/stock-cli/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex" >> "$GITHUB_ENV"
           echo "CODEX_PROBE_DIAGNOSTIC_FILE=$RUNNER_TEMP/native-history-process.log" >> "$GITHUB_ENV"
@@ -536,7 +538,7 @@ jobs:
           CODEX_PROBE_IMAGE: hive-codex-probe:0.164.0
           CODEX_PROBE_DIAGNOSTIC_FILE: ${{ runner.temp }}/native-index-process.log
         run: |
-          npm ci --ignore-scripts > "$RUNNER_TEMP/native-index-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --ignore-scripts > "$RUNNER_TEMP/native-index-dependencies.log" 2>&1 &
           wait "$!"
           docker build -t hive-codex-probe:0.164.0 -f experiments/issue-3785/native-codex/Dockerfile.runtime experiments/issue-3785/native-codex > "$RUNNER_TEMP/native-index-image.log" 2>&1
           node experiments/issue-3785/probe-codex-native-rollout-recovery.mjs --history-metadata --shared-sqlite --shared-index --shared-maintenance > "$RUNNER_TEMP/native-index-history.log" 2>&1

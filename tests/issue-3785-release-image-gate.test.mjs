@@ -1,8 +1,13 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import vm from 'node:vm';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import vm from 'node:vm';
 
 const workflow = await fs.readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
 const conditions = Object.fromEntries(
@@ -80,3 +85,31 @@ for (const job of ['docker-pr-check', 'release', 'instant-release']) {
     for (const nativeGate of ['skipped', 'cancelled', 'failure']) assert.equal(allowed(job, { event, mode: 'release', nativeGate }), false, nativeGate);
   });
 }
+
+test('Docker probes receive the native recipe version for both images', { timeout: 10000 }, async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'hive-native-image-probe-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const version = '12.34.56';
+  const baseImage = 'ARG HIVE_MIND_BOX_IMAGE=fixture\n';
+  const dockerStub = String.raw`#!/bin/sh
+for arg do
+  case "$arg" in
+    CODEX_PROBE_VERSION=*) printf '%s\n' "$arg";;
+  esac
+done
+`;
+  await Promise.all([fs.mkdir(path.join(directory, 'scripts')), fs.mkdir(path.join(directory, 'src/native-codex'), { recursive: true })]);
+  const fixture = {
+    Dockerfile: baseImage,
+    'Dockerfile.dind': baseImage,
+    'src/native-codex/recipe.json': JSON.stringify({ version }),
+    'scripts/verify-dind-exec-defaults.sh': '',
+    'scripts/docker-pr-verify-mount-backing.mjs': '',
+  };
+  await Promise.all(Object.entries(fixture).map(([name, content]) => fs.writeFile(path.join(directory, name), content)));
+  await fs.writeFile(path.join(directory, 'docker'), dockerStub, { mode: 0o700 });
+  const script = fileURLToPath(new URL('../scripts/docker-pr-verify-containers.sh', import.meta.url));
+  const { stdout } = await promisify(execFile)('bash', [script], { cwd: directory, env: { ...process.env, PATH: `${directory}${path.delimiter}${process.env.PATH}` }, timeout: 5000 });
+  const probeVersions = stdout.split('\n').filter(line => line.startsWith('CODEX_PROBE_VERSION='));
+  assert.deepEqual(probeVersions, [`CODEX_PROBE_VERSION=${version}`, `CODEX_PROBE_VERSION=${version}`]);
+});

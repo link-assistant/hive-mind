@@ -17,8 +17,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { findCredentialResiduals, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -61,6 +62,18 @@ await test('plain `key=value` and `key: value` assignments are still masked', ()
     assert.notEqual(output, input, `${input} must be masked`);
     assert.equal(sanitizeCredentialText(output), output);
   }
+});
+
+await test('rechecks escaped JSON after hex masking changes the decoder window', async () => {
+  const digest = createHash('sha256').update('synthetic opaque value').digest('hex');
+  const padding = Array.from({ length: 210 }, (_, index) => createHash('sha1').update(`synthetic padding ${index}`).digest('hex')).join(' ');
+  const input = JSON.stringify(`metadata: "fingerprint": "${digest}" ${padding} done`);
+  const once = await sanitizeOutput(input, { warnOnMismatch: false });
+  assert.deepEqual(findCredentialResiduals(once), [{ ruleId: 'encoded' }]);
+  const result = await sanitizeForPublication(input);
+  assert.ok(!result.includes(digest));
+  assert.deepEqual(findCredentialResiduals(result), []);
+  assert.equal(await sanitizeForPublication(result), result);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

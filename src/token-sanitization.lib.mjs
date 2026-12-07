@@ -815,8 +815,6 @@ export const sanitizeForPublication = async (input, options = {}) => {
         }
         return sanitized;
       });
-    const sanitized = String(await scanner(String(input ?? '')));
-    stage = 'residual-scan';
     const residualScanner =
       options.residualScanner ||
       (async value => {
@@ -828,13 +826,25 @@ export const sanitizeForPublication = async (input, options = {}) => {
         stage = 'residual-scan';
         return [...residuals, ...secretlintResiduals, ...knownTokenResiduals.map(hit => ({ ...hit, ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` }))];
       });
-    const residuals = await residualScanner(sanitized);
-    if (!Array.isArray(residuals) || residuals.length > 0) {
+    // A later scanner can change the context seen by an earlier one, for
+    // example when hex masking changes an escaped JSON string. Retry only
+    // with the built-in policy and require all verifiers to pass on the
+    // final bytes. A scan error or non-converging result still blocks upload.
+    const maxPasses = options.scanner || options.residualScanner ? 1 : 3;
+    let sanitized = String(input ?? '');
+    for (let pass = 0; pass < maxPasses; pass++) {
+      stage = 'primary';
+      findings = [];
+      const previous = sanitized;
+      sanitized = String(await scanner(previous));
+      stage = 'residual-scan';
+      const residuals = await residualScanner(sanitized);
+      if (Array.isArray(residuals) && residuals.length === 0) return sanitized;
       stage = 'residual';
       findings = summarizeResidualFindings(residuals);
-      throw new Error('Residual credential material detected.');
+      if (!Array.isArray(residuals) || sanitized === previous) break;
     }
-    return sanitized;
+    throw new Error('Residual credential material detected.');
   } catch (cause) {
     reportError(new Error('Credential publication boundary blocked unsafe output.'), {
       context: 'credential_publication_boundary',

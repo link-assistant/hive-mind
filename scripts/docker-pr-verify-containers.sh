@@ -42,9 +42,11 @@ docker run --rm --privileged \
   "${DIND_IMAGE_NAME}:test" \
   bash /verify-docker-image.sh
 
+codex_probe_version=$(node --print "require('./src/native-codex/recipe.json').version")
 for verified_image in "${IMAGE_NAME}:test" "${DIND_IMAGE_NAME}:test"; do
   echo "Checking installed Formal AI configuration and native Codex usage authority: ${verified_image}"
   docker run --rm --network none \
+    --env CODEX_PROBE_VERSION="$codex_probe_version" \
     -v "$(pwd)/experiments/issue-3785/probe-formal-ai-codex-auth.mjs:/probe-formal-ai-codex-auth.mjs:ro" \
     -v "$(pwd)/experiments/issue-3785/probe-codex-native-limits-generation.py:/probe-codex-native-limits-generation.py:ro" \
     -v "$(pwd)/experiments/issue-3785/probe-codex-native-auth-identity.py:/probe-codex-native-auth-identity.py:ro" \

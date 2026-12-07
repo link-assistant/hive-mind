@@ -63,6 +63,8 @@ assert.ok(dockerPrBuild.includes('set -euo pipefail'), 'docker-pr-build.sh shoul
 const dockerPrVerify = await read('scripts/docker-pr-verify-containers.sh');
 assert.ok(dockerPrVerify.includes('bash /verify-docker-image.sh'), 'docker-pr-verify-containers.sh should run verify-docker-image.sh inside the built image');
 assert.ok(dockerPrVerify.includes('set -euo pipefail'), 'docker-pr-verify-containers.sh should abort on the first failing command');
+assert.match(dockerPrVerify, /codex_probe_version=\$\(node --print "require\('\.\/src\/native-codex\/recipe\.json'\)\.version"\)/u, 'container probes must use the pinned native Codex recipe version');
+assert.match(dockerPrVerify, /docker run --rm --network none \\\n\s+--env CODEX_PROBE_VERSION="\$codex_probe_version"/u, 'the version must reach the isolated probe container');
 
 assert.ok(releaseYml.includes('docker-publish:\n    name: Docker Publish'), 'release workflow should keep the normal Docker publish job');
 assert.ok(releaseYml.includes('needs: [release]'), 'docker-publish should depend on the npm release job');

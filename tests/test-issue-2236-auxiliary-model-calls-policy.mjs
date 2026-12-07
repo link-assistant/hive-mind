@@ -64,9 +64,9 @@ check('every --tool choice has an auxiliary-call policy entry', () => {
   }
 });
 
-check('every policy tool either has a knob or is recorded as already compliant', () => {
+check('every policy tool documents its auxiliary-call behavior', () => {
   for (const tool of AUXILIARY_MODEL_CALLS_POLICY_TOOLS) {
-    assert.notEqual(describeAuxiliaryModelCallsPolicy(tool), 'no policy recorded for this tool', `${tool} needs either a knob or a TOOLS_ALREADY_COMPLIANT entry`);
+    assert.notEqual(describeAuxiliaryModelCallsPolicy(tool), 'no policy recorded for this tool', `${tool} needs an auxiliary-call policy description`);
   }
   // `agent` used to be the single entry here, on the reading that
   // --generate-title already defaults to false and --summarize-session is
@@ -76,6 +76,10 @@ check('every policy tool either has a knob or is recorded as already compliant',
   // Adding a tool back here means re-reading its run-options, not just editing
   // the array.
   assert.deepEqual([...TOOLS_ALREADY_COMPLIANT], [], 'no tool has been verified as shipping with non-essential model calls already off');
+});
+
+check('the Antigravity policy records the unavailable auxiliary-call switch', () => {
+  assert.match(describeAuxiliaryModelCallsPolicy('antigravity'), /no documented switch for auxiliary model calls/);
 });
 
 // ---------------------------------------------------------------------------

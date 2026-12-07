@@ -41,7 +41,7 @@ import { AGENT_AUXILIARY_DISABLE_ARGS } from './agent-command.lib.mjs'; // Issue
 import { ensureGeminiFamilySettings } from './gemini-family-settings.lib.mjs';
 
 /** Tools `solve --tool` accepts that this policy has something to say about. */
-export const AUXILIARY_MODEL_CALLS_POLICY_TOOLS = Object.freeze(['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent']);
+export const AUXILIARY_MODEL_CALLS_POLICY_TOOLS = Object.freeze(['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity']);
 
 /**
  * Claude Code environment variables that switch off its non-essential model calls.
@@ -331,6 +331,8 @@ export const describeAuxiliaryModelCallsPolicy = tool => {
       return `opencode.json agent ${JSON.stringify(buildOpencodeAuxiliaryAgentConfig(true))}`;
     case 'agent':
       return `flags ${AGENT_AUXILIARY_DISABLE_FLAGS.join(' ')}`;
+    case 'antigravity':
+      return 'Antigravity exposes no documented switch for auxiliary model calls';
     default:
       return TOOLS_ALREADY_COMPLIANT.includes(tool) ? 'ships with non-essential model calls already off' : 'no policy recorded for this tool';
   }

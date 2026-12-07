@@ -43,7 +43,7 @@ import { GEMINI_FAMILY_SETTINGS_PATHS, ensureGeminiFamilySettings, resolveGemini
 export { GEMINI_FAMILY_SETTINGS_PATHS, resolveGeminiFamilySettingsPath };
 
 /** Tools `solve --tool` accepts that this policy has something to say about. */
-export const AGENT_MEMORY_POLICY_TOOLS = Object.freeze(['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent']);
+export const AGENT_MEMORY_POLICY_TOOLS = Object.freeze(['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity']);
 
 /**
  * Claude Code environment variables that switch off every cross-session memory
@@ -222,6 +222,8 @@ export const describeAgentMemoryPolicy = tool => {
     case 'gemini':
     case 'qwen':
       return `settings ${JSON.stringify(GEMINI_FAMILY_MEMORY_DISABLE_SETTINGS_BY_TOOL[tool])}`;
+    case 'antigravity':
+      return 'Antigravity exposes conversation resume and has no documented cross-task memory switch';
     default:
       return TOOLS_WITHOUT_MEMORY_FEATURE.includes(tool) ? 'no cross-session memory feature to disable' : 'no policy recorded for this tool';
   }

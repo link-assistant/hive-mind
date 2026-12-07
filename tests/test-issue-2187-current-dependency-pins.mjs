@@ -30,7 +30,7 @@ const expected = {
   lintStaged: '17.7.0',
   node: '26.14.0',
   prettier: '3.10.2',
-  sentry: '11.23.0',
+  sentry: '11.24.0',
   sentryProfiler: '2.4.6',
   startCommand: '0.46.0',
   useM: '8.18.2',

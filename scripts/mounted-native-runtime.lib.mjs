@@ -8,6 +8,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
+
+export function assertMountedClaudeVersion(label, expected = process.env.HIVE_MIND_CLAUDE_CODE_VERSION) {
+  assert.match(label, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \(Claude Code\)$/u);
+  if (expected) assert.equal(label, `${expected} (Claude Code)`, 'Installed Claude differs from the configured image version.');
+}
 const digest = async filename => {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(filename, { highWaterMark: 65536 })) hash.update(chunk);

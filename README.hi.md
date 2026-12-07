@@ -413,24 +413,15 @@ Aliases:
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5
 /opencode https://github.com/owner/repo/issues/123 --model big-pickle
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
 /gemini https://github.com/owner/repo/issues/123 --model flash
 /qwen https://github.com/owner/repo/issues/123 --model qwen3-coder-plus
 /gemini https://github.com/owner/repo/issues/123 --model flash
 
 Free Models (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model gpt-5-nano
-
-Free Models via Kilo Gateway (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-4.5-air-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/deepseek-r1-free
+/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
 
 # किसी भी समर्थित agentic CLI को Formal AI के माध्यम से route करें
-/solve https://github.com/owner/repo/issues/123 --tool agent --model formal-ai
 /solve https://github.com/owner/repo/issues/123 --tool codex --model formal-ai
 /solve https://github.com/owner/repo/issues/123 --tool claude --model formal-ai
 ```

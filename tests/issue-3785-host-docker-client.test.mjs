@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 for (const file of ['Dockerfile', 'coolify/Dockerfile']) {
   test(`${file} supplies and verifies the host-socket Docker client`, async () => {
     const source = await fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8');
-    assert.ok(/COPY --from=docker:29\.9\.2-cli \/usr\/local\/bin\/docker \/usr\/local\/bin\/docker/u.test(source), 'the host-socket client must be installed explicitly');
+    assert.ok(/COPY --from=docker-client \/usr\/local\/bin\/docker \/usr\/local\/bin\/docker/u.test(source), 'the host-socket client must be installed explicitly');
     assert.ok(/^RUN docker --version$/mu.test(source), 'the image build must execute its client');
   });
 }

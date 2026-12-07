@@ -7,6 +7,13 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { verifyToolDataRuntimeVersions } from '../src/verify-agent-runtime.mjs';
 
+const versionEnv = {
+  HIVE_MIND_AGENT_CLI_VERSION: '1.2.3',
+  HIVE_MIND_OPENCODE_VERSION: '2.3.4',
+  HIVE_MIND_GEMINI_CLI_VERSION: '3.4.5',
+  HIVE_MIND_QWEN_CODE_VERSION: '4.5.6',
+};
+
 async function live(pid) {
   try {
     const value = await readFile(`/proc/${pid}/stat`, 'utf8');
@@ -50,17 +57,17 @@ const helper = spawn(process.execPath, [${JSON.stringify(helper)}], {stdio: ['ig
 helper.once('message', () => {
   helper.disconnect(); helper.unref();
   if (${JSON.stringify(outcome)} === 'exit-error') process.exit(7);
-  const output = ${JSON.stringify(outcome)} === 'output-overflow' ? 'x'.repeat(128 * 1024) : '0.27.4';
+  const output = ${JSON.stringify(outcome)} === 'output-overflow' ? 'x'.repeat(128 * 1024) : ${JSON.stringify(versionEnv.HIVE_MIND_AGENT_CLI_VERSION)};
   process.stdout.write(output + '\\n', () => process.exit(0));
 });
 `,
       { mode: 0o700 }
     );
-    const commands = { homeDir, cwd, agentCommand };
+    const commands = { homeDir, cwd, agentCommand, env: versionEnv };
     for (const [name, version] of [
-      ['opencode', '1.19.5'],
-      ['gemini', '0.65.0'],
-      ['qwen', '0.27.0'],
+      ['opencode', versionEnv.HIVE_MIND_OPENCODE_VERSION],
+      ['gemini', versionEnv.HIVE_MIND_GEMINI_CLI_VERSION],
+      ['qwen', versionEnv.HIVE_MIND_QWEN_CODE_VERSION],
       ['rg', 'ripgrep 15.1.0'],
     ]) {
       const command = path.join(root, name);

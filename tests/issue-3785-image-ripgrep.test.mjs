@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { installImageRipgrep } from '../scripts/install-image-ripgrep.mjs';
 
 const execute = promisify(execFile);
-async function fixture(t, { arch = 'x64', version = '0.164.0', platformVersion = `0.164.0-linux-${arch}`, body = '#!/bin/sh\nprintf "ripgrep 14.1.1\\n"\n' } = {}) {
+async function fixture(t, { arch = 'x64', version = '0.172.0', platformVersion = `0.172.0-linux-${arch}`, body = '#!/bin/sh\nprintf "ripgrep 14.1.1\\n"\n' } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-image-rg-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const codexRoot = path.join(root, 'node_modules/@openai/codex');
@@ -59,7 +59,7 @@ test('a linked installation destination cannot overwrite protected state', async
 for (const image of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
   test(`${image} installs and exposes the pinned image search command`, async () => {
     const source = await fs.readFile(new URL(`../${image}`, import.meta.url), 'utf8');
-    assert.match(source, /node \/tmp\/hive-mind-source\/scripts\/install-image-ripgrep\.mjs\s*\\\n\s*\/home\/box\/\.bun\/install\/global\/node_modules\/@openai\/codex \/home\/box\/\.local\/bin\/rg/u);
+    assert.match(source, /node \/tmp\/hive-mind-source\/scripts\/install-image-ripgrep\.mjs\s*\\\n\s*\/home\/box\/\.hive-native\/install\/global\/node_modules\/@openai\/codex \/home\/box\/\.local\/bin\/rg/u);
     assert.match(source, /ENV PATH="[^"\n]*\/home\/box\/\.local\/bin/u);
   });
 }

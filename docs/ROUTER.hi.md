@@ -115,7 +115,7 @@ issue की आवश्यकता R13 यह कहती है कि ए�
 | हर routed कार्य में `pre-push` hook                               | किसी भी remote ref का deletion, और ऐसा हर push जो रिमोट पर पहले से मौजूद commit को गिरा दे — यही `git reset --hard` + `push --force` का रूप है | `git push --no-verify`                                       |
 | राउटर से होकर जाने वाला git transport                            | ref का **deletion** और **non-fast-forward** update, जिन्हें राउटर स्वयं HTTP 403 से मना कर देता है — कार्य के भीतर से बायपास नहीं होता               | राउटर पर संचालक द्वारा किसी नामित ref के लिए रखा गया allow नियम |
 
-Hook होस्ट पर `~/.hive-mind/git-hooks` (`HIVE_MIND_GIT_HOOKS_DIR`) में बनता है और कार्य में **केवल-पढ़ने** के लिए माउंट होता है, इसलिए कार्य उसी नियम को नहीं बदल सकता जिससे वह बँधा है। Git को उस तक `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0=core.hooksPath` से भेजा जाता है, `git config --global` से नहीं, क्योंकि कंटेनर का `~/.gitconfig` होस्ट से माउंट की गई, संचालक की अपनी फ़ाइल है।
+Hook होस्ट पर `~/.hive-mind/git-hooks` (`HIVE_MIND_GIT_HOOKS_DIR`) में बनता है और कार्य में **केवल-पढ़ने** के लिए माउंट होता है, इसलिए कार्य उसी नियम को नहीं बदल सकता जिससे वह बँधा है। `GIT_CONFIG_COUNT` और `GIT_CONFIG_KEY_0=core.hooksPath` संचालक की वैश्विक Git कॉन्फ़िगरेशन में बदलाव किए बिना कार्य पर hook लागू करते हैं।
 
 सामान्य push, नई branch और नए tag अछूते रहते हैं, और यह पहरा केवल routed कार्यों में मौजूद होता है। `--allow-fork-divergence-resolution-using-force-push-with-lease` संचालक की पहले से दी गई force-push सहमति को कंटेनर तक ले जाता है; `HIVE_MIND_ALLOW_DESTRUCTIVE_PUSH=1` वही काम हाथ से करता है।
 

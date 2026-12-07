@@ -131,13 +131,13 @@ for (const [tool, , model] of toolCases) {
           if (freeAgent) {
             assert.deepEqual(JSON.parse(nativeEnvironments[0].LINK_ASSISTANT_AGENT_CONFIG_CONTENT), existingAgentConfig, 'version probing preserves the original inline config');
             const config = JSON.parse(nativeEnvironments[1].LINK_ASSISTANT_AGENT_CONFIG_CONTENT);
-            const definition = config.provider.kilo.models['nemotron-3-super-free'];
-            assert.equal(definition.id, 'nvidia/nemotron-3-super-120b-a12b:free');
+            const definition = config.provider.kilo.models['nemotron-3.5-lightning-free'];
+            assert.equal(definition.id, 'nvidia/nemotron-3.5-lightning:free');
             assert.deepEqual(definition.cost, { input: 0, output: 0, cache_read: 0, cache_write: 0 });
             assert.deepEqual(config.mcp, existingAgentConfig.mcp);
             assert.deepEqual(config.provider.kilo.options, existingAgentConfig.provider.kilo.options);
             assert.deepEqual(config.provider.kilo.models.existing, existingAgentConfig.provider.kilo.models.existing);
-            assert.ok(nativeArguments[1].includes('kilo/nemotron-3-super-free'), 'the actual validation child receives the mapped free model');
+            assert.ok(nativeArguments[1].includes('kilo/nemotron-3.5-lightning-free'), 'the actual validation child receives the mapped free model');
           }
         } else assert.deepEqual({ securityRefusal: Boolean(error?.routerAuthViolation), calls, kills }, { securityRefusal: true, calls: scenario.startsWith('version') ? 1 : 2, kills: 1 }, 'stop a running connection probe and retain its refusal before ordinary fallback');
       });

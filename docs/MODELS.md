@@ -5,12 +5,14 @@ only knows the list it was published with. This page describes how Hive Mind
 finds out what exists **right now**, how to ask it, and the one rule the whole
 mechanism is built around: **listing models must never cost you a token.**
 
-> **⚠️ EXPERIMENTAL.** The live sources are new (issue
-> [#2202](https://github.com/link-assistant/hive-mind/issues/2202)). The bundled
-> catalogue is not: it is the same list Hive Mind has always validated
-> `--model` against, and it remains the answer when every live source is
-> unreachable. Nothing here can make a run fail — a source that errors is
-> reported and skipped.
+Model listings fall back to the bundled catalogue when live sources are unreachable. Launch validation checks an explicit Codex model against the selected backend's available catalogue and reports when the requested model is missing.
+
+By default Claude Code uses its rolling `opus` alias and Codex selects the
+newest Sol model in the active catalogue. Codex accepts equivalent version
+spellings such as `gpt-6-2-sol` and `gpt-6.2-sol`. A versioned request stays
+pinned. When routed, selection uses the router's model list. Hive Mind checks
+for CLI updates before resolving a model and reports stale catalogues or
+fallbacks. A model rollout can take effect without a new Hive Mind release.
 
 ## Ask what is available
 
@@ -72,8 +74,8 @@ The three groups are the point of the command:
 
 | Group                | Means                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Bundled and live** | Ships here **and** a live source confirms it. Safe to use.                                                                |
-| **Hot loaded**       | A live source has it, this installation does not ship it. Usable now.                                                     |
+| **Bundled and live** | Ships here and appears in a live source.                                                                                  |
+| **Hot loaded**       | Appears in a live source and was discovered after installation.                                                           |
 | **Bundled only**     | Ships here, but no live source confirmed it — expired, renamed, or your account is not entitled to it. It may still work. |
 
 `*` marks the default model for that tool. Names in parentheses are aliases you
@@ -95,8 +97,12 @@ of them describe the same model:
 | 2   | `codex debug models`           | availability | The installed Codex binary answering from its own catalogue — no network call, and authoritative about what it accepts.  |
 | 3   | Anthropic `GET /v1/models`     | availability | What this API key is entitled to.                                                                                        |
 | 4   | OpenAI `GET /v1/models`        | availability | Same shape, same reasoning.                                                                                              |
-| 5   | models.dev                     | metadata     | Context windows, pricing, modalities, release dates. It **never** adds a model to the available list — it annotates one. |
-| 6   | Bundled with this installation | availability | `src/models/catalog.mjs`. Always present; the answer when everything else is unreachable.                                |
+| 5–6 | OpenCode Zen and Kilo Gateway  | availability | Public provider inventories and available pricing and model specifications.                                              |
+| 7–8 | Gemini CLI and Qwen Code       | availability | Published model inventory for the installed CLI release.                                                                 |
+| 9   | models.dev                     | metadata     | Context windows, pricing, modalities, release dates. It **never** adds a model to the available list — it annotates one. |
+| 10  | Bundled with this installation | availability | `src/models/catalog.mjs`. Always present; the answer when everything else is unreachable.                                |
+
+A public listing confirms what a provider advertises. Access depends on the selected account or plan. CI checked the bundled inventory against six public sources on 2026-12-06 and repeats the check for every pull request.
 
 The router source is only consulted when a router is already reachable or can be
 started locally; an operator-run router (`HIVE_MIND_ROUTER_URL`) is used but

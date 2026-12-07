@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { installGitPushGuard } from '../src/git-push-guard.lib.mjs';
+import { planDockerGitConfig } from '../src/isolation-runner.git-config.lib.mjs';
 import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
 import { getRouterCredentialMounts } from '../src/router-sidecar.lib.mjs';
 
@@ -73,7 +74,11 @@ test('host credential probes resolve asynchronously and only mount what exists',
     const authMounts = getDockerIsolationAuthMounts({ tool: 'claude', env: {}, homeDir });
     assert.ok(authMounts instanceof Promise, 'the Docker auth mount probe is asynchronous');
     const mounts = JSON.stringify(await authMounts);
-    assert.ok(mounts.includes(path.join(homeDir, '.gitconfig')), 'the existing ~/.gitconfig is mounted');
+    const gitConfig = path.join(homeDir, '.gitconfig');
+    assert.ok(!mounts.includes(gitConfig), 'the task does not bind the host Git config file');
+    const config = planDockerGitConfig({ env: {}, homeDir });
+    assert.ok(config instanceof Promise, 'the Git config probe is asynchronous');
+    assert.equal((await config).copies[0].source, gitConfig);
     assert.ok(!mounts.includes(path.join(homeDir, '.config', 'gh')), 'the missing gh config directory is skipped');
   });
 });

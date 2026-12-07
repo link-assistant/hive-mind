@@ -384,7 +384,6 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
     ['Dockerfile.dind', dindDockerfile],
     ['coolify/Dockerfile', coolifyDockerfile],
   ]) {
-    assert.match(contents, /FROM rust:\d+\.\d+-slim-bookworm AS formal-ai-builder/, `${name} must build against a runtime-compatible glibc`);
     assert.match(contents, /formal-ai --version/, `${name} must verify that the Formal AI wrapper is installed`);
   }
 
@@ -403,13 +402,14 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
     ['coolify/Dockerfile', coolifyDockerfile],
     ['Dockerfile.formal-ai', serverDockerfile],
   ]) {
+    assert.match(contents, /^FROM \$\{HIVE_MIND_RUST_BUILDER_IMAGE\} AS formal-ai-builder$/m, `${name} must use its configured Rust builder`);
+    assert.match(contents, /^ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:\d+\.\d+-slim-bookworm$/m, `${name} must default to a runtime-compatible glibc`);
     const builderStage = contents.slice(contents.indexOf('AS formal-ai-builder'), contents.indexOf('RUN cargo install formal-ai'));
     assert.match(builderStage, /apt-get install [^\n]*pkg-config/, `${name} must install pkg-config before building Formal AI`);
     assert.match(builderStage, /apt-get install [^\n]*libssl-dev/, `${name} must install the OpenSSL headers before building Formal AI`);
     assert.match(builderStage, /^ENV OPENSSL_STATIC=1$/m, `${name} must link OpenSSL statically so the copy into the runtime image carries no soname dependency`);
   }
 
-  assert.match(serverDockerfile, /FROM rust:\d+\.\d+-slim-bookworm AS formal-ai-builder/, 'the service must build against a runtime-compatible glibc');
   assert.match(serverDockerfile, /FROM konard\/hive-mind-dind:/, 'the service image must extend the root Telegram/DinD image');
   assert.match(serverDockerfile, /formal-ai", "serve", "--agent-mode"/, 'the service image must start the agent-mode API');
   assert.match(verifyImageScript, /check_tool "Formal AI" formal-ai --version/, 'image verification must exercise the installed wrapper');

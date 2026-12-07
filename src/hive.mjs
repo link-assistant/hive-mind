@@ -85,7 +85,7 @@ if (isRunningDirectly) {
     const { validateClaudeConnection } = claudeLib;
     // Import model validation library
     const modelValidation = await import('./models/index.mjs');
-    const { validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels, resolveRuntimeDefaultModel } = modelValidation;
+    const { validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels } = modelValidation;
     const githubLib = await import('./github.lib.mjs');
     const { checkGitHubPermissions, fetchAllIssuesWithPagination, fetchProjectIssues, isRateLimitError, batchCheckPullRequestsForIssues, parseGitHubUrl, batchCheckArchivedRepositories } = githubLib;
     // Import YouTrack-related functions
@@ -328,20 +328,20 @@ if (isRunningDirectly) {
         await safeExit(1, 'Error occurred');
       }
     }
+    const modelExplicitlyProvided = rawArgs.some(arg => /^(?:--model|-m|--worker-model)(?:=|$)/u.test(arg));
     // --plan flag expansion: shortcut for --plan-model opus --worker-model sonnet (Issue #1223)
     if (argv.plan) {
       if (!rawArgs.includes('--plan-model')) argv.planModel = 'opus';
-      if (!rawArgs.includes('--model') && !rawArgs.includes('-m') && !rawArgs.includes('--worker-model')) argv.model = 'sonnet';
+      if (!modelExplicitlyProvided) argv.model = 'sonnet';
     }
-    const modelExplicitlyProvided = rawArgs.includes('--model') || rawArgs.includes('-m') || rawArgs.includes('--worker-model');
-    if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
-      argv.model = await resolveRuntimeDefaultModel(argv.tool);
+    if (argv.tool && !argv.plan && !modelExplicitlyProvided && defaultModels[argv.tool]) {
+      argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
     }
     // Validate model names EARLY (simple string check, always runs)
     const tool = argv.tool || 'claude';
-    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { useRouter: argv.useRouter === true });
+    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
     if (argv.fallbackModel) {
-      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { useRouter: argv.useRouter === true });
+      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
     }
     if (argv.planModel) {
       if (tool !== 'claude') {

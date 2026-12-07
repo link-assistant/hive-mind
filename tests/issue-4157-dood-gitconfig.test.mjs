@@ -10,6 +10,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../src/docker-mount-namespace.lib.mjs';
+import { planDockerGitConfig } from '../src/isolation-runner.git-config.lib.mjs';
+import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
 import { getDockerIsolationAuthMounts } from '../src/isolation-runner.mounts.lib.mjs';
 
 const execute = promisify(execFile);
@@ -21,7 +23,7 @@ function parentBind(relativePath, hostPath) {
   return { Type: 'bind', Source: `/daemon/state/${hostPath}`, Destination: `${home}/${relativePath}` };
 }
 
-test('DooD names the unbacked Git config and accepts either persisted deployment layout', { timeout: 5_000 }, async () => {
+test('DooD attests the managed Git directory and copies standalone config files through the CLI', { timeout: 5_000 }, async () => {
   const id = 'a'.repeat(64);
   const gitDirectory = `${home}/.config/git`;
   const managedSource = `${gitDirectory}/config`;
@@ -40,7 +42,9 @@ test('DooD names the unbacked Git config and accepts either persisted deployment
     const baseMounts = [parentBind('.config/gh', 'gh'), parentBind('.codex', 'codex'), parentBind('.claude', 'claude')];
 
     async function resolve(parents, env = {}) {
-      const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir: home, existsSync: async source => !source.endsWith('/.config/git') || Boolean(env.GIT_CONFIG_GLOBAL) });
+      const exists = async source => ![gitDirectory, managedSource].includes(source) || Boolean(env.GIT_CONFIG_GLOBAL);
+      const gitConfig = await planDockerGitConfig({ env, homeDir: home, exists });
+      const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir: home, existsSync: exists, gitConfig });
       const run = async (_binary, args) => {
         if (args[0] === 'inspect') return { stdout: JSON.stringify(parents) };
         if (args[0] !== 'run') return { stdout: '' };
@@ -51,29 +55,84 @@ test('DooD names the unbacked Git config and accepts either persisted deployment
         });
         return { stdout: JSON.stringify(identities) };
       };
-      return resolveDockerIsolationMountSources({ mounts, image: 'synthetic:1', env: { DOCKER_HOST: 'unix:///synthetic.sock' }, io, run });
+      const resolved = await resolveDockerIsolationMountSources({ mounts, image: 'synthetic:1', env: { DOCKER_HOST: 'unix:///synthetic.sock' }, io, run });
+      return { resolved, gitConfig };
     }
 
-    await assert.rejects(resolve(baseMounts), error => {
+    const standalone = await resolve(baseMounts);
+    assert.deepEqual(standalone.gitConfig.copies, [{ source: gitconfig, target: gitconfig }]);
+    assert.equal(
+      standalone.resolved.some(mount => mount.target === gitconfig),
+      false
+    );
+
+    const env = { GIT_CONFIG_GLOBAL: managedSource };
+    await assert.rejects(resolve(baseMounts, env), error => {
       assert.ok(error instanceof DockerMountBackingError);
-      assert.match(error.message, /source "\/home\/box\/\.gitconfig"/u);
+      assert.match(error.message, /source "\/home\/box\/\.config\/git"/u);
       assert.match(error.message, /Persist .*bind or volume/u);
       assert.doesNotMatch(error.message, /Docker stderr sentinel/u);
       return true;
     });
 
-    const manual = await resolve([...baseMounts, parentBind('.gitconfig', 'gitconfig')]);
+    const managed = await resolve([...baseMounts, parentBind('.config/git', 'git')], env);
     assert.deepEqual(
-      manual.find(mount => mount.target === gitconfig),
-      { source: '/daemon/state/gitconfig', target: gitconfig }
+      managed.resolved.find(mount => mount.target === gitDirectory),
+      { source: '/daemon/state/git', target: gitDirectory }
     );
-
-    const managed = await resolve([...baseMounts, parentBind('.config/git', 'git')], { GIT_CONFIG_GLOBAL: managedSource });
-    assert.deepEqual(
-      managed.find(mount => mount.target === gitconfig),
-      { source: '/daemon/state/git/config', target: gitconfig }
-    );
+    assert.equal(managed.gitConfig.global, managedSource);
+    assert.deepEqual(managed.gitConfig.copies, []);
   }
+});
+
+test('Git projection honors XDG defaults and leaves a missing explicit override empty', { timeout: 5_000 }, async () => {
+  const xdgHome = '/alternate/xdg';
+  const xdgConfig = `${xdgHome}/git/config`;
+  const exists = source => [xdgConfig, gitconfig].includes(source);
+  const defaults = await planDockerGitConfig({ env: { XDG_CONFIG_HOME: xdgHome }, homeDir: home, exists });
+  const legacyCopy = { source: gitconfig, target: gitconfig };
+  assert.deepEqual(defaults, {
+    mount: { source: `${xdgHome}/git`, target: `${home}/.config/git` },
+    copies: [legacyCopy],
+    global: null,
+    fallback: { mount: null, copies: [{ source: xdgConfig, target: `${home}/.config/git/config` }, legacyCopy], global: null },
+  });
+  const empty = await planDockerGitConfig({ env: { XDG_CONFIG_HOME: xdgHome, GIT_CONFIG_GLOBAL: '/absent/config' }, homeDir: home, exists });
+  assert.deepEqual(empty, {
+    mount: null,
+    copies: [{ source: null, target: `${home}/.config/git/config` }],
+    global: `${home}/.config/git/config`,
+  });
+});
+
+test('only Git config can fall back when a Docker backing check fails', async () => {
+  const gitDirectory = `${home}/.config/git`;
+  const ghDirectory = `${home}/.config/gh`;
+  const launch = async ghAvailable => {
+    const calls = [];
+    const args = await buildDockerIsolationStartArgs('solve', [], {
+      sessionId: 'git-config-fallback',
+      tool: 'gemini',
+      homeDir: home,
+      env: { GIT_CONFIG_GLOBAL: `${gitDirectory}/config` },
+      existsSync: source => [`${gitDirectory}/config`, ghDirectory].includes(source),
+      resolveMountSources: async ({ mounts }) => {
+        const sources = mounts.map(mount => mount.source);
+        calls.push(sources);
+        if (sources.includes(gitDirectory)) throw new DockerMountBackingError(gitDirectory);
+        if (!ghAvailable) throw new DockerMountBackingError(ghDirectory);
+        return mounts.map(mount => ({ ...mount, source: '/daemon/gh' }));
+      },
+    });
+    assert.deepEqual(calls, [[ghDirectory, gitDirectory], [ghDirectory]]);
+    return args;
+  };
+  const args = await launch(true);
+  assert.ok(args.includes(`/daemon/gh:${ghDirectory}`));
+  assert.ok(args.includes(`GIT_CONFIG_GLOBAL=${gitDirectory}/config`));
+  assert.ok(!args.includes(`${gitDirectory}:${gitDirectory}`));
+  assert.match(args.at(-1), /while \[ ! -e "\$gate" \]; do/u);
+  await assert.rejects(launch(false), error => error instanceof DockerMountBackingError && error.message.includes(ghDirectory));
 });
 
 test('a managed setup seeds its persistent Git config from the saved DooD identity once', { timeout: 10_000 }, async t => {

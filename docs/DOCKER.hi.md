@@ -22,7 +22,14 @@ hive-manager deploy logs --follow --tail 60
 
 साधारण image में `hive-telegram-bot --isolation docker` चलाने के लिए होस्ट पर Docker शुरू करें और bot container में `-v /var/run/docker.sock:/var/run/docker.sock` जोड़ें। Bot चलाने वाले उपयोगकर्ता को socket तक पहुँच चाहिए। Container के अंदर उसी उपयोगकर्ता के रूप में `docker version` चलाएँ और पुष्टि करें कि आउटपुट में Server अनुभाग है। Nested daemon के लिए `konard/hive-mind-dind` image का डिफ़ॉल्ट entrypoint रखें और container command के रूप में `hive-telegram-bot --isolation docker` दें।
 
-अलग किए गए कार्यों को Git पहचान भी चाहिए। होस्ट का Docker socket इस्तेमाल करने वाले मैन्युअल डिप्लॉयमेंट के लिए Docker होस्ट पर एक सामान्य फ़ाइल में `user.name` और `user.email` सेट करें। फ़ाइल `box` उपयोगकर्ता के लिए पढ़ने योग्य होनी चाहिए। Bot container को बनाते या दोबारा बनाते समय `--mount type=bind,source=/root/.hive-mind/gitconfig,target=/home/box/.gitconfig,readonly` जोड़ें। डिप्लॉयमेंट दोहराते समय सहेजी गई फ़ाइल का इस्तेमाल करें और container के अंदर के symlink की जगह bind mount लगाएँ। अगर bot को कॉन्फ़िगरेशन अपडेट करना है, तो `hive-manager` की तरह उसकी मूल डायरेक्टरी bind-mount करें और `GIT_CONFIG_GLOBAL` में उस डायरेक्टरी की फ़ाइल चुनें। Bot के क्रेडेंशियल और टूल स्टोरेज को होस्ट के bind mounts या Docker volumes पर रखें ताकि daemon वही डेटा कार्य containers में माउंट कर सके।
+अलग किए गए कार्यों को Git पहचान भी चाहिए। मैन्युअल डिप्लॉयमेंट के लिए Docker होस्ट पर Git की एक अलग डायरेक्टरी बनाएँ और उसकी `config` फ़ाइल में `user.name` और `user.email` सेट करें। इमेज के `box` उपयोगकर्ता को डायरेक्टरी में लिखने की अनुमति दें। Bot container बनाते या दोबारा बनाते समय ये विकल्प इस्तेमाल करें।
+
+```bash
+--mount type=bind,source=/root/.hive-mind/git,target=/home/box/.config/git
+--env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
+```
+
+सहेजी हुई `gitconfig` फ़ाइल को उस डायरेक्टरी में कॉपी करें और दोबारा डिप्लॉय करते समय उसका इस्तेमाल करें। `hive-manager` भी इसी डायरेक्टरी संरचना का इस्तेमाल करता है। अगर लॉन्चर के पास पढ़ने योग्य `~/.gitconfig`, कोई कस्टम Git कॉन्फ़िग फ़ाइल, या ऐसी XDG Git डायरेक्टरी है जिसे Docker माउंट नहीं कर सकता, तो हर कार्य को एक निजी कॉपी मिलती है। उस कॉपी में किए गए बदलाव उसी कार्य तक सीमित रहते हैं। Bot के क्रेडेंशियल और टूल स्टोरेज को होस्ट के bind mounts या Docker volumes पर रखें ताकि daemon वही डेटा कार्य containers में माउंट कर सके।
 
 ### विकल्प 2: स्थानीय रूप से Build करना
 
@@ -369,9 +376,9 @@ docker run -it -v box-home:/home/box konard/hive-mind:latest
 
 Credential sharing में एक सीमा बाकी है: host पर file के atomic replacement के बाद file bind mount पुराने inode को रखता है, और Codex preflight authentication को task scope में भी copy करता है। ये रास्ते अभी एक साझा rotating authority नहीं बनाते। [Case study](./case-studies/issue-3785/README.md) में यह अनसुलझी समस्या और असली CLI के प्रयोग दर्ज हैं।
 
-Root Telegram bot और हर `solve`/`hive` start, tool connection checks से पहले ज्ञात global Claude/Codex configuration surfaces का audit करते हैं। Repair default रूप से चालू है। `--no-agent-config-auto-repair` या `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` केवल repair बंद करते हैं; बाकी findings या repair failures execution रोकते हैं। Dry-run और command-preparation inspection state repair नहीं करते। इंस्टॉल किए गए Codex stock files को pristine CLI 0.164.0 के content manifest से मिलाया जाता है। दोनों images में Codex 0.164.0 और Claude 2.1.319 pinned हैं; CLI upgrade पर नए manifest की समीक्षा आवश्यक है। बदला, अधूरा या linked stock repair से पहले launch रोकता है। सभी alternate/managed paths, image lifecycle और deployment verification अभी खुले हैं।
+Root Telegram bot और हर `solve`/`hive` start, tool connection checks से पहले ज्ञात global Claude/Codex configuration surfaces का audit करते हैं। Repair default रूप से चालू है। `--no-agent-config-auto-repair` या `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` केवल repair बंद करते हैं; बाकी findings या repair failures execution रोकते हैं। Dry-run और command-preparation inspection state repair नहीं करते। इंस्टॉल किए गए Codex stock files को निजी, credential-free directory में उसी CLI से बनाए गए catalog से मिलाया जाता है। बदला, अधूरा या linked stock launch रोकता है। Native storage चुनने पर Docker image सत्यापित Codex और Gemini adapters का इस्तेमाल करती है।
 
-Images में `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE=claude,codex` सेट है, ताकि idle और command-triggered updates इन pinned versions को सुरक्षित रखें। अन्य agentic और operational CLIs के updates जारी रहते हैं। Updater settings बदलते समय यह exclusion बनाए रखें; image upgrade में CLI pins और reviewed stock manifest साथ बदलें।
+Images रिलीज़ बिल्ड के समय उपलब्ध स्थिर agentic CLI versions इंस्टॉल करती हैं और Hive Mind के CLI updates डिफ़ॉल्ट रूप से चालू रहते हैं। किसी image release की versions रखने के लिए `HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE=0` सेट करें। चुने हुए CLIs के लिए `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE` इस्तेमाल करें। एक task में launch के समय update छोड़ने के लिए `--no-tool-update` दें। नए task image के साथ bot फिर से बनाने के लिए `hive-manager deploy update` चलाएँ। [बिल्ड और डिप्लॉयमेंट के निर्देश](./DOCKER.md#updating-task-images-and-their-clis) देखें।
 
 TOML सुधार असंबंधित सेटिंग मान सुरक्षित रखता है, फ़ॉर्मैट सामान्य करता है और टिप्पणियाँ हटाता है। साफ़ कॉन्फ़िगरेशन अपरिवर्तित रहती है।
 

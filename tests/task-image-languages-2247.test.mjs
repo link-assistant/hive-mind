@@ -10,7 +10,7 @@
  *     /bin/sh: 1: scalac: not found        (Scala draft log, line 4367)
  *     /bin/sh: 1: scala: not found         (line 5548)
  *
- * The image is built `FROM ghcr.io/link-foundation/box:2.10.6` and box ships no
+ * The image is built `FROM ghcr.io/link-foundation/box:2.10.7` and box ships no
  * Scala toolchain - twenty-two other languages in that pool were in the same
  * position. The task was impossible before any AI tool was chosen.
  *
@@ -90,7 +90,8 @@ assert.equal(pickTaskImageLanguage({ random: () => 0 }), supported[0]);
 // ---------------------------------------------------------------------------
 
 const dockerfile = await readFile(join(repoRoot, 'Dockerfile'), 'utf8');
-assert.ok(dockerfile.includes(`FROM ${TASK_IMAGE_BASE}`), `Dockerfile must still build FROM ${TASK_IMAGE_BASE}; update the language list when the base image changes`);
+assert.match(dockerfile, /^FROM \$\{HIVE_MIND_BOX_IMAGE\}$/m);
+assert.equal(dockerfile.match(/^ARG HIVE_MIND_BOX_IMAGE=(\S+)$/m)?.[1], TASK_IMAGE_BASE, 'Update the language list when the default Box image changes');
 
 const createTestRepo = await readFile(join(repoRoot, 'create-test-repo.mjs'), 'utf8');
 assert.ok(createTestRepo.includes("from './src/task-image-languages.lib.mjs'"), 'create-test-repo reads the published list');

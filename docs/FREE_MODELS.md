@@ -2,12 +2,12 @@
 
 This document provides comprehensive information about the free models supported by hive-mind when using the `--tool agent` option.
 
-> **Last Updated:** October 10, 2026
+> **Last Updated:** December 6, 2026
 > **Related:**
 >
 > - [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) - Upstream free models list (canonical source)
 > - [Issue #2591](https://github.com/link-assistant/hive-mind/issues/2591) - Free models checked against the live OpenCode Zen catalogue (`https://opencode.ai/zen/v1/models`, 2026-10-10): new free models added, `minimax-m2.5-free` and `grok-code` hidden from listings (still accepted)
-> - [Issue #2625](https://github.com/link-assistant/hive-mind/issues/2625) - OpenCode Zen withdrew nemotron-3-super-free and its free tier now answers `FreeTierError` (HTTP 403) to clients other than OpenCode; the default runs the same model on the Kilo Gateway as `nvidia/nemotron-3-super-120b-a12b:free`, and Hive Mind supplies the provider entry Agent lacks ([agent#327](https://github.com/link-assistant/agent/issues/327))
+> - [Issue #2625](https://github.com/link-assistant/hive-mind/issues/2625) - OpenCode Zen withdrew nemotron-3-super-free and its free tier now answers `FreeTierError` (HTTP 403) to clients other than OpenCode; the former default ran the same model on the Kilo Gateway as `nvidia/nemotron-3-super-120b-a12b:free`, and Hive Mind supplies the provider entry Agent lacks ([agent#327](https://github.com/link-assistant/agent/issues/327))
 > - [Agent PR #243](https://github.com/link-assistant/agent/pull/243) - Upstream: replace deprecated qwen3.6-plus-free with nemotron-3-super-free as default
 > - [Agent PR #234](https://github.com/link-assistant/agent/pull/234) - Upstream: qwen3.6-plus-free as default, add nemotron-3-super-free
 > - [Agent PR #209](https://github.com/link-assistant/agent/pull/209) - Upstream free model updates (minimax-m2.5-free as default)
@@ -17,26 +17,23 @@ This document provides comprehensive information about the free models supported
 
 Hive-mind supports free models from two providers:
 
-1. **OpenCode Zen** - 9 free models with `opencode/` prefix (the list changes week to week; `opencode models` shows the current one)
-2. **Kilo Gateway** - 6 free models with `kilo/` prefix (Issue #1282)
+1. **OpenCode Zen** – Run `opencode models` for the current catalogue.
+2. **Kilo Gateway** – Use the free default below with Agent.
 
 ---
 
-## OpenCode Zen Free Models
+## Kilo Gateway default
 
-### 1. kilo/nemotron-3-super-free **Default Model**
+- Default for `--tool agent` is `kilo/nemotron-3.5-lightning-free`.
+- Kilo Gateway ID — `nvidia/nemotron-3.5-lightning:free`
+- Context window — 1,000,000
+- Maximum output — 65,536
 
-- **Short Alias**: `nemotron-3-super-free`
-- **Provider**: Kilo Gateway (`nvidia/nemotron-3-super-120b-a12b:free`, Issue #2625)
-- **Status**: Fully Supported (Default for `--tool agent` as of Issue #1563)
-- **Features**: Reasoning, tool calling, hybrid Mamba-Transformer architecture
-- **Context Window**: ~262,144 tokens
-- **Output Limit**: 262,144 tokens
-- **Cost**: Free (no input/output charges)
-- **Knowledge Cutoff**: January 2025
-- **Release Date**: March 2026
-- **Open Weights**: Yes
-- **Notes**: NVIDIA hybrid Mamba-Transformer MoE, strong reasoning capabilities
+Earlier model listings are historical. Consult the live catalogues for current availability. [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
+
+On 2026-12-06, OpenCode Zen advertised `subq-savant-1.4-free` and `tinsel-alpha-free` at zero input and output price. `beam-free` had left the public catalogue.
+
+## OpenCode Zen historical model listings
 
 ### 2. opencode/minimax-m2.5-free
 
@@ -76,16 +73,21 @@ Hive-mind supports free models from two providers:
 
 ### 5. Other free OpenCode Zen models (Issue #2591)
 
-Served free by the live OpenCode Zen catalogue on 2026-10-10. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
+Served free by the live OpenCode Zen catalogue on 2026-12-06. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
-| `nemotron-3-ultra-free`       | `opencode/nemotron-3-ultra-free`       |
-| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
-| `ling-3.1-flash-free`         | `opencode/ling-3.1-flash-free`         |
+| `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
+| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `hy4-flash-free`              | `opencode/hy4-flash-free`              |
+| `iceman-free`                 | `opencode/iceman-free`                 |
+| `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
-| `step-5-preview-free`         | `opencode/step-5-preview-free`         |
-| `exo-free`                    | `opencode/exo-free`                    |
+| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
+| `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
+| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
+| `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
+| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 
@@ -106,7 +108,7 @@ The following models were previously free but are no longer available:
 
 ---
 
-## Kilo Gateway Free Models
+## Kilo Gateway historical model listings
 
 [Kilo Gateway](https://kilo.ai) provides access to 500+ AI models through an OpenAI-compatible API. The following free models are available without API key configuration.
 
@@ -202,69 +204,37 @@ The following Kilo models were previously the recommended free models but have b
 ### Command Line Usage
 
 ```bash
-# OpenCode Zen models (short aliases without prefix)
-solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-hive https://github.com/owner/repo --tool agent --model minimax-m2.5-free
-
-# OpenCode Zen models (full model IDs)
-solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-hive https://github.com/owner/repo --tool agent --model opencode/big-pickle
-
-# Kilo Gateway models (full model IDs)
-solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-hive https://github.com/owner/repo --tool agent --model kilo/deepseek-r1-free
-
-# Kilo-exclusive models (short aliases without kilo/ prefix)
-solve https://github.com/owner/repo/issues/123 --tool agent --model glm-5-free
-hive https://github.com/owner/repo --tool agent --model deepseek-r1-free
+solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
+hive https://github.com/owner/repo --tool agent --model kilo/nemotron-3.5-lightning-free
+solve https://github.com/owner/repo/issues/123 --tool opencode --model big-pickle
+solve https://github.com/owner/repo/issues/123 --tool opencode --model opencode/big-pickle
 ```
 
 ### Telegram Bot Usage
 
 ```bash
-# OpenCode Zen models (short aliases)
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
-
-# Kilo Gateway models (full model IDs)
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/hive https://github.com/owner/repo --tool agent --model kilo/glm-4.5-air-free
-
-# Kilo-exclusive models (short aliases without kilo/ prefix)
-/solve https://github.com/owner/repo/issues/123 --tool agent --model glm-5-free
-/hive https://github.com/owner/repo --tool agent --model glm-4.5-air-free
-
-# Default model (nemotron-3-super-free via Kilo Gateway):
 /solve https://github.com/owner/repo/issues/123 --tool agent
-/agent https://github.com/owner/repo/issues/123
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
+/opencode https://github.com/owner/repo/issues/123 --model big-pickle
 ```
 
 ### Direct Agent CLI Usage
 
 ```bash
-# Default model on the Kilo Gateway (Issue #2625): Hive Mind passes this provider entry itself;
-# Agent 0.26.11 needs it when you call it directly
-LINK_ASSISTANT_AGENT_CONFIG_CONTENT='{"provider":{"kilo":{"models":{"nemotron-3-super-free":{"id":"nvidia/nemotron-3-super-120b-a12b:free"}}}}}' \
-  agent --model kilo/nemotron-3-super-free <<< "Your prompt here"
-
-# OpenCode Zen models
-echo "Your prompt here" | agent --model opencode/minimax-m2.5-free
-
-# Kilo Gateway models
-echo "Your prompt here" | agent --model kilo/glm-5-free
-echo "Your prompt here" | agent --model kilo/deepseek-r1-free
+# Pass the inline provider entry when invoking Agent directly.
+LINK_ASSISTANT_AGENT_CONFIG_CONTENT='{"provider":{"kilo":{"models":{"nemotron-3.5-lightning-free":{"id":"nvidia/nemotron-3.5-lightning:free"}}}}}' \
+  agent --model kilo/nemotron-3.5-lightning-free <<< "Your prompt here"
 ```
 
 ---
 
-## Model Selection Guide
+## Historical model selection guide
 
 ### For Different Use Cases
 
 **Flagship Free Models**:
 
-- `kilo/nemotron-3-super-free` - NVIDIA hybrid Mamba-Transformer, strong reasoning (Kilo, default)
+- `kilo/nemotron-3.5-lightning-free` — Context window 1,000,000
 - `kilo/glm-5-free` - Z.AI flagship, matches Opus 4.5 on many tasks (Kilo)
 
 **General Purpose & Reasoning**:
@@ -277,7 +247,7 @@ echo "Your prompt here" | agent --model kilo/deepseek-r1-free
 **For Large Context Tasks**:
 
 - `opencode/gpt-5-nano` - Very large context (~400,000 tokens)
-- `kilo/nemotron-3-super-free` - Large context (~262,144 tokens)
+- `kilo/nemotron-3.5-lightning-free` — Context window 1,000,000
 - `kilo/giga-potato-free` - Large context (256,000 tokens)
 - `opencode/minimax-m2.5-free` - Large context (204,800 tokens)
 
@@ -289,7 +259,7 @@ echo "Your prompt here" | agent --model kilo/deepseek-r1-free
 
 ---
 
-## Provider Comparison
+## Historical provider comparison
 
 | Feature       | OpenCode Zen                          | Kilo Gateway             |
 | ------------- | ------------------------------------- | ------------------------ |

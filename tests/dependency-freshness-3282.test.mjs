@@ -18,6 +18,23 @@ import { checkDependencyRecords, collectDependencyRecords, imagePinRecord, lockf
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 
+test('upstream Codex and Claude must stay current independently of the Codex adapter', async () => {
+  const inventory = await collectDependencyRecords({ root: repositoryRoot });
+  const codex = inventory.find(record => record.location === 'src/native-codex/recipe.json#version');
+  const claude = inventory.filter(record => record.name === '@anthropic-ai/claude-code' && record.location.includes('Dockerfile'));
+  const stockCodex = inventory.filter(record => record.name === '@openai/codex' && record.location.includes('Dockerfile'));
+  assert.equal(codex.name, '@openai/codex');
+  assert.equal(claude.length, 3);
+  assert.equal(stockCodex.length, 3);
+  const result = await checkDependencyRecords([codex, ...stockCodex, ...claude], { resolveNpmLatest: async () => '99.0.0' });
+  assert.equal(result.stale.length, 6);
+  assert.deepEqual(
+    result.exceptions.map(record => record.location),
+    [codex.location]
+  );
+  assert.deepEqual(result.errors, []);
+});
+
 const lockfile = packages => ({ lockfileVersion: 3, packages: { '': { name: 'fixture' }, ...packages } });
 
 test('a transitive lockfile entry behind what npm update would pick is stale', () => {
@@ -145,17 +162,25 @@ test('a Formal AI pin advances when the matching crate and sidecar are published
   assert.deepEqual(published.errors, []);
 });
 
-test('the repository inventory covers code image pins, coolify agent pins, example workflows and lockfile refresh', async () => {
+test('the repository inventory covers code and Coolify pins, example workflows and lockfile refresh', async () => {
   const records = await collectDependencyRecords({ root: repositoryRoot });
   const at = location => records.filter(record => record.location.startsWith(location));
   assert.ok(at('src/task-image-languages.lib.mjs').some(record => record.name === 'link-foundation/box'));
   const router = at('src/router-isolation.lib.mjs').find(record => record.name === 'ghcr.io/link-assistant/router');
   assert.match(router?.exception ?? '', /\/issues\/3395$/, 'the router 0.x hold must name its open follow-up issue');
-  for (const name of ['@link-assistant/agent', 'start-command'])
-    assert.ok(
-      at('coolify/Dockerfile').some(record => record.name === name),
-      `coolify/Dockerfile must pin ${name} like Dockerfile`
-    );
+  const coolify = at('coolify/Dockerfile');
+  assert.ok(
+    coolify.some(record => record.name === 'start-command'),
+    'the Coolify start-command pin is checked'
+  );
+  assert.ok(
+    coolify.some(record => record.name === '@link-assistant/agent'),
+    'the rolling Agent CLI has a checked image baseline'
+  );
+  assert.ok(
+    coolify.some(record => record.name === '@openai/codex' && !record.exception),
+    'the upstream Codex image baseline is checked independently of its native adapter'
+  );
   assert.ok(
     at('examples/workflows/close-linked-issues.yml').some(record => record.name === 'actions/setup-node'),
     'example workflows are copied as they are, so their action pins are checked'

@@ -78,6 +78,13 @@ export async function organizeRepository({ repositoryUrl, dryRun = false, operat
       return { ...result, auditPath };
     }
 
+    if (classifier === runOrganizationClassifier) {
+      const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./agentic-cli-freshness.lib.mjs');
+      const freshness = await ensureAgenticCliFreshness({ tools: [tool] });
+      const freshnessLine = describeFreshnessResult(freshness);
+      if (freshnessLine) await (log ?? console.log)(`🔄 ${freshnessLine}`);
+    }
+
     const chunks = chunkOrganizationIssues({ repository, issueTypes, labels, issues, maxIssues: maxIssuesPerChunk, maxCharacters: maxPromptCharacters });
     const rawItems = [];
     for (let index = 0; index < chunks.length; index++) {

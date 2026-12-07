@@ -98,7 +98,7 @@ async function validateTaskModel(args) {
   const model = getModelFromArgs(args);
   if (!model) return null;
   const useRouter = args.some(arg => arg === '--use-router' || arg === '--use-router=true');
-  const validation = await validateRuntimeModelName(model, getTaskToolFromArgs(args), { useRouter });
+  const validation = await validateRuntimeModelName(model, getTaskToolFromArgs(args), { useRouter, deferCodexAvailability: true });
   return validation.valid ? null : validation.message;
 }
 

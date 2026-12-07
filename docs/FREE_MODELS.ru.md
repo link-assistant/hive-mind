@@ -2,12 +2,12 @@
 
 Этот документ содержит исчерпывающую информацию о бесплатных моделях, поддерживаемых hive-mind при использовании опции `--tool agent`.
 
-> **Последнее обновление:** 10 октября 2026 г.
+> **Последнее обновление:** 6 декабря 2026 г.
 > **Связанные материалы:**
 >
 > - [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) — Список бесплатных моделей upstream (канонический источник)
 > - [Issue #2591](https://github.com/link-assistant/hive-mind/issues/2591) — Бесплатные модели сверены с живым каталогом OpenCode Zen (`https://opencode.ai/zen/v1/models`, 2026-10-10): добавлены новые бесплатные модели, `minimax-m2.5-free` и `grok-code` скрыты из списков (но по-прежнему принимаются)
-> - [Issue #2625](https://github.com/link-assistant/hive-mind/issues/2625) — OpenCode Zen убрал nemotron-3-super-free, а его бесплатный уровень теперь отвечает `FreeTierError` (HTTP 403) всем клиентам, кроме OpenCode; модель по умолчанию работает через Kilo Gateway как `nvidia/nemotron-3-super-120b-a12b:free`, а недостающую в Agent запись провайдера передаёт Hive Mind ([agent#327](https://github.com/link-assistant/agent/issues/327))
+> - [Issue #2625](https://github.com/link-assistant/hive-mind/issues/2625) — OpenCode Zen убрал nemotron-3-super-free, а его бесплатный уровень теперь отвечает `FreeTierError` (HTTP 403) всем клиентам, кроме OpenCode; прежняя модель по умолчанию работала через Kilo Gateway как `nvidia/nemotron-3-super-120b-a12b:free`, а недостающую в Agent запись провайдера передаёт Hive Mind ([agent#327](https://github.com/link-assistant/agent/issues/327))
 > - [Agent PR #243](https://github.com/link-assistant/agent/pull/243) — Upstream: замена устаревшей qwen3.6-plus-free на nemotron-3-super-free в качестве модели по умолчанию
 > - [Agent PR #234](https://github.com/link-assistant/agent/pull/234) — Upstream: qwen3.6-plus-free как модель по умолчанию, добавлена nemotron-3-super-free
 > - [Agent PR #209](https://github.com/link-assistant/agent/pull/209) — Upstream: обновления бесплатных моделей (minimax-m2.5-free как модель по умолчанию)
@@ -17,26 +17,23 @@
 
 Hive-mind поддерживает бесплатные модели от двух провайдеров:
 
-1. **OpenCode Zen** — 9 бесплатных моделей с префиксом `opencode/` (список меняется еженедельно; актуальный показывает `opencode models`)
-2. **Kilo Gateway** — 6 бесплатных моделей с префиксом `kilo/` (Issue #1282)
+1. **OpenCode Zen** – Актуальный каталог выводит команда `opencode models`.
+2. **Kilo Gateway** – Для Agent используйте указанную ниже бесплатную модель по умолчанию.
 
 ---
 
-## Бесплатные модели OpenCode Zen
+## Модель Kilo Gateway по умолчанию
 
-### 1. kilo/nemotron-3-super-free **Модель по умолчанию**
+- Модель по умолчанию для `--tool agent` — `kilo/nemotron-3.5-lightning-free`.
+- Kilo Gateway ID — `nvidia/nemotron-3.5-lightning:free`
+- Контекстное окно — 1,000,000
+- Максимальный вывод — 65,536
 
-- **Краткий псевдоним**: `nemotron-3-super-free`
-- **Провайдер**: Kilo Gateway (`nvidia/nemotron-3-super-120b-a12b:free`, Issue #2625)
-- **Статус**: Полностью поддерживается (По умолчанию для `--tool agent` начиная с Issue #1563)
-- **Возможности**: Рассуждение, вызов инструментов, гибридная архитектура Mamba-Transformer
-- **Контекстное окно**: ~262 144 токенов
-- **Лимит вывода**: 262 144 токенов
-- **Стоимость**: Бесплатно (без платы за ввод/вывод)
-- **Дата среза знаний**: Январь 2025
-- **Дата релиза**: Март 2026
-- **Открытые веса**: Да
-- **Примечания**: Гибридная NVIDIA MoE-архитектура Mamba-Transformer, сильные возможности рассуждения
+Прежние списки моделей приведены для справки. Актуальная доступность указана в каталогах провайдеров. [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
+
+На 2026-12-06 в каталоге OpenCode Zen были `subq-savant-1.4-free` и `tinsel-alpha-free` с нулевой ценой входных и выходных токенов. Модель `beam-free` больше не отображалась в публичном каталоге.
+
+## Исторический список моделей OpenCode Zen
 
 ### 2. opencode/minimax-m2.5-free
 
@@ -76,16 +73,21 @@ Hive-mind поддерживает бесплатные модели от дву
 
 ### 5. Другие бесплатные модели OpenCode Zen (Issue #2591)
 
-Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-10-10. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
+Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-12-06. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
 
 | Краткий псевдоним             | Идентификатор модели                   |
 | ----------------------------- | -------------------------------------- |
-| `nemotron-3-ultra-free`       | `opencode/nemotron-3-ultra-free`       |
-| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
-| `ling-3.1-flash-free`         | `opencode/ling-3.1-flash-free`         |
+| `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
+| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `hy4-flash-free`              | `opencode/hy4-flash-free`              |
+| `iceman-free`                 | `opencode/iceman-free`                 |
+| `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
-| `step-5-preview-free`         | `opencode/step-5-preview-free`         |
-| `exo-free`                    | `opencode/exo-free`                    |
+| `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
+| `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
+| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
+| `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
+| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 
@@ -106,7 +108,7 @@ Hive-mind поддерживает бесплатные модели от дву
 
 ---
 
-## Бесплатные модели Kilo Gateway
+## Исторический список моделей Kilo Gateway
 
 [Kilo Gateway](https://kilo.ai) предоставляет доступ к 500+ AI-моделям через API, совместимый с OpenAI. Следующие бесплатные модели доступны без настройки API-ключа.
 
@@ -202,69 +204,37 @@ Hive-mind поддерживает бесплатные модели от дву
 ### Использование в командной строке
 
 ```bash
-# Модели OpenCode Zen (краткие псевдонимы без префикса)
-solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-hive https://github.com/owner/repo --tool agent --model minimax-m2.5-free
-
-# Модели OpenCode Zen (полные идентификаторы)
-solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-hive https://github.com/owner/repo --tool agent --model opencode/big-pickle
-
-# Модели Kilo Gateway (полные идентификаторы)
-solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-hive https://github.com/owner/repo --tool agent --model kilo/deepseek-r1-free
-
-# Эксклюзивные модели Kilo (краткие псевдонимы без префикса kilo/)
-solve https://github.com/owner/repo/issues/123 --tool agent --model glm-5-free
-hive https://github.com/owner/repo --tool agent --model deepseek-r1-free
+solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
+hive https://github.com/owner/repo --tool agent --model kilo/nemotron-3.5-lightning-free
+solve https://github.com/owner/repo/issues/123 --tool opencode --model big-pickle
+solve https://github.com/owner/repo/issues/123 --tool opencode --model opencode/big-pickle
 ```
 
 ### Использование в Telegram-боте
 
 ```bash
-# Модели OpenCode Zen (краткие псевдонимы)
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
-
-# Модели Kilo Gateway (полные идентификаторы)
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/hive https://github.com/owner/repo --tool agent --model kilo/glm-4.5-air-free
-
-# Эксклюзивные модели Kilo (краткие псевдонимы без префикса kilo/)
-/solve https://github.com/owner/repo/issues/123 --tool agent --model glm-5-free
-/hive https://github.com/owner/repo --tool agent --model glm-4.5-air-free
-
-# Модель по умолчанию (nemotron-3-super-free через Kilo Gateway):
 /solve https://github.com/owner/repo/issues/123 --tool agent
-/agent https://github.com/owner/repo/issues/123
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
+/opencode https://github.com/owner/repo/issues/123 --model big-pickle
 ```
 
 ### Прямое использование Agent CLI
 
 ```bash
-# Модель по умолчанию на Kilo Gateway (Issue #2625): Hive Mind передаёт эту запись провайдера сам;
-# при прямом вызове Agent 0.26.11 она нужна
-LINK_ASSISTANT_AGENT_CONFIG_CONTENT='{"provider":{"kilo":{"models":{"nemotron-3-super-free":{"id":"nvidia/nemotron-3-super-120b-a12b:free"}}}}}' \
-  agent --model kilo/nemotron-3-super-free <<< "Your prompt here"
-
-# Модели OpenCode Zen
-echo "Your prompt here" | agent --model opencode/minimax-m2.5-free
-
-# Модели Kilo Gateway
-echo "Your prompt here" | agent --model kilo/glm-5-free
-echo "Your prompt here" | agent --model kilo/deepseek-r1-free
+# При прямом вызове Agent передайте встроенную конфигурацию провайдера.
+LINK_ASSISTANT_AGENT_CONFIG_CONTENT='{"provider":{"kilo":{"models":{"nemotron-3.5-lightning-free":{"id":"nvidia/nemotron-3.5-lightning:free"}}}}}' \
+  agent --model kilo/nemotron-3.5-lightning-free <<< "Your prompt here"
 ```
 
 ---
 
-## Руководство по выбору модели
+## Историческое руководство по выбору моделей
 
 ### Для различных сценариев использования
 
 **Флагманские бесплатные модели**:
 
-- `kilo/nemotron-3-super-free` — гибридная NVIDIA Mamba-Transformer, сильное рассуждение (Kilo, по умолчанию)
+- `kilo/nemotron-3.5-lightning-free` — Контекстное окно 1,000,000
 - `kilo/glm-5-free` — флагман Z.AI, соответствует Opus 4.5 во многих задачах (Kilo)
 
 **Общего назначения и рассуждение**:
@@ -277,7 +247,7 @@ echo "Your prompt here" | agent --model kilo/deepseek-r1-free
 **Для задач с большим контекстом**:
 
 - `opencode/gpt-5-nano` — очень большой контекст (~400 000 токенов)
-- `kilo/nemotron-3-super-free` — большой контекст (~262 144 токенов)
+- `kilo/nemotron-3.5-lightning-free` — Контекстное окно 1,000,000
 - `kilo/giga-potato-free` — большой контекст (256 000 токенов)
 - `opencode/minimax-m2.5-free` — большой контекст (204 800 токенов)
 
@@ -289,7 +259,7 @@ echo "Your prompt here" | agent --model kilo/deepseek-r1-free
 
 ---
 
-## Сравнение провайдеров
+## Историческое сравнение провайдеров
 
 | Характеристика      | OpenCode Zen                           | Kilo Gateway               |
 | ------------------- | -------------------------------------- | -------------------------- |

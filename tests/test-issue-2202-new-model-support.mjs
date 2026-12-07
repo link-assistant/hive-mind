@@ -43,8 +43,12 @@ test('claude-fable-5-1 maps to itself in claudeModels', () => {
   assert.strictEqual(claudeModels['claude-fable-5-1'], 'claude-fable-5-1');
 });
 
-test('bare fable alias now points at Fable 5.1 (Fable 5 is legacy)', () => {
-  assert.strictEqual(claudeModels['fable'], 'claude-fable-5-1');
+test('the rolling fable alias follows Fable 5.2 and older IDs stay pinned', () => {
+  assert.strictEqual(claudeModels.fable, 'claude-fable-5-2');
+  assert.strictEqual(mapModelToId('fable-5.2'), 'claude-fable-5-2');
+  assert.strictEqual(mapModelToId('fable-5.1'), 'claude-fable-5-1');
+  assert.strictEqual(supports1mContext('fable-5-2', 'claude'), true);
+  assert.strictEqual(getMaxOutputTokensForModel('claude-fable-5-2'), 128000);
 });
 
 test('fable-5 stays pinned to claude-fable-5 for existing users', () => {
@@ -263,8 +267,8 @@ test('claude-mythos-5-1 falls back to the generally available Fable model', () =
   assert.strictEqual(defaultFallbackModels.claude['claude-mythos-5-1'], 'fable');
 });
 
-test('resolveDefaultFallbackModel walks fable -> fable-5', () => {
-  assert.strictEqual(resolveDefaultFallbackModel('claude', 'fable'), 'fable-5');
+test('resolveDefaultFallbackModel walks fable -> fable-5-1', () => {
+  assert.strictEqual(resolveDefaultFallbackModel('claude', 'fable'), 'fable-5-1');
 });
 
 test('gpt-6-astra falls back to gpt-6.1-sol', () => {
@@ -292,8 +296,8 @@ test('the claude default stays opus (Fable 5.1 is $10/$50 vs Opus 5 $5/$25)', ()
   assert.strictEqual(defaultModels.claude, 'opus');
 });
 
-test('the codex default advances to gpt-6-sol while GPT-6 Astra stays preview-only', () => {
-  assert.strictEqual(defaultModels.codex, 'gpt-6-sol');
+test('the Codex default is GPT-6.2 Sol', () => {
+  assert.strictEqual(defaultModels.codex, 'gpt-6.2-sol');
 });
 
 // ============================================================

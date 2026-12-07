@@ -22,7 +22,14 @@ hive-manager deploy logs --follow --tail 60
 
 在普通镜像中运行 `hive-telegram-bot --isolation docker` 时，请在宿主机启动 Docker，并为机器人容器添加 `-v /var/run/docker.sock:/var/run/docker.sock`。运行机器人的用户须有权访问该套接字。请以该用户的身份在容器内运行 `docker version`，确认输出中有 Server 部分。若要使用嵌套 daemon，请使用 `konard/hive-mind-dind` 镜像的默认入口点，并将 `hive-telegram-bot --isolation docker` 作为容器命令传入。
 
-隔离任务也需要 Git 身份。手动部署并使用宿主机 Docker 套接字时，请在 Docker 宿主机上的普通文件中设置 `user.name` 和 `user.email`，并确保 `box` 用户可读取该文件。创建或重新创建机器人容器时，添加 `--mount type=bind,source=/root/.hive-mind/gitconfig,target=/home/box/.gitconfig,readonly`。重新部署时请复用已保存的文件，并将容器内的符号链接替换为绑定挂载。如果机器人需要更新 Git 配置，请像 `hive-manager` 一样绑定挂载配置文件的父目录，并将 `GIT_CONFIG_GLOBAL` 指向该目录中的文件。将机器人的凭据和工具存储放在宿主机绑定挂载或 Docker 卷上，使 Docker 守护进程能将同一份数据挂载到任务容器中。
+隔离任务也需要 Git 身份。手动部署时，请在 Docker 宿主机上创建专用 Git 目录，在其中的 `config` 文件里设置 `user.name` 和 `user.email`，并授予镜像中的 `box` 用户该目录的写入权限。创建或重新创建机器人容器时使用以下选项。
+
+```bash
+--mount type=bind,source=/root/.hive-mind/git,target=/home/box/.config/git
+--env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
+```
+
+将已保存的 `gitconfig` 复制到该目录，重新部署时继续使用。`hive-manager` 使用相同的目录结构。如果启动器能够读取 `~/.gitconfig`、自定义 Git 配置文件，或 Docker 无法挂载 XDG Git 目录，每个任务都会得到一份独立副本。对副本的更改仅在该任务中生效。将机器人的凭据和工具存储放在宿主机绑定挂载或 Docker 卷上，使 Docker 守护进程能将同一份数据挂载到任务容器中。
 
 ### 选项 2：本地构建
 
@@ -349,9 +356,9 @@ docker run -it -v box-home:/home/box konard/hive-mind:latest
 
 凭据共享仍有限制：主机原子替换文件后，文件绑定挂载仍指向旧 inode；Codex 预检还会把身份验证复制到任务作用域。这些路径尚未形成统一的轮换权威存储。[案例研究](./case-studies/issue-3785/README.md) 记录了这个未解决的问题及真实 CLI 实验。
 
-根 Telegram bot 以及每次 `solve`/`hive` 启动都会在工具连接检查前审计已知的全局 Claude/Codex 配置入口，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。已安装的 Codex 内置文件会与原始 CLI 0.164.0 的内容清单比较。两个镜像均固定 Codex 0.164.0 和 Claude 2.1.319；升级 CLI 需审核新清单。被修改、不完整或含链接的内置内容会在修复前阻止启动。完整的替代/托管路径、镜像生命周期和部署验证仍未完成。
+根 Telegram bot 以及每次 `solve`/`hive` 启动都会在工具连接检查前审计已知的全局 Claude/Codex 配置入口，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。选择原生存储时，Docker 镜像会使用已验证的 Codex 和 Gemini 适配器。
 
-镜像设置 `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE=claude,codex`，在空闲和命令触发的更新中保留这两个固定版本。其他代理和运维 CLI 继续更新。覆盖更新设置时请保留此排除项；升级镜像时，CLI 版本和经过审核的内置文件清单必须一起更新。
+镜像会在发布构建时安装最新的稳定版代理 CLI，Hive Mind 会默认更新这些 CLI。可设置 `HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE=0` 来保留所选镜像中的版本，或使用 `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE` 排除指定 CLI。单个任务可用 `--no-tool-update` 跳过启动时的更新。运行 `hive-manager deploy update` 会拉取所选任务镜像并重新创建机器人。参见[构建和部署说明](./DOCKER.md#updating-task-images-and-their-clis)。
 
 TOML 修复保留无关设置值，但会规范格式并移除注释。干净的配置保持不变。
 

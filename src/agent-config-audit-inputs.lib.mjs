@@ -4,9 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import { CodexStockBaselineError, validateCodexStockSkills } from './codex-stock-skills.lib.mjs';
+import { CodexStockBaselineError, validateCodexStockSkills, validatePreviousCodexStockSkills } from './codex-stock-skills.lib.mjs';
 import { agentConfigAuditScopes, codexProfileConfigPaths } from './agent-config-audit-paths.lib.mjs';
 import { auditManagedAgentConfig } from './agent-config-audit-managed.lib.mjs';
+import { readAgenticCliState } from './agentic-cli-updater.lib.mjs';
 
 const TOOL_INPUTS = {
   claude: {
@@ -52,7 +53,7 @@ async function readBoundedConfig(handle) {
  * Never include parser errors or input bytes in diagnostics. Directory scans
  * are bounded; config reads use O_NOFOLLOW and descriptor identity checks.
  */
-export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, env = {}, systemRoots, fsImpl = fs, previous = null, readStockManifest }) {
+export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, env = {}, systemRoots, fsImpl = fs, previous = null, readStockManifest, stockEnvironment }) {
   const io = fsImpl.promises;
   const snapshot = new Map();
   const scopes = agentConfigAuditScopes({ tool, homeDir, env });
@@ -135,11 +136,21 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       }
       if (name === 'codex') {
         const directory = path.join(configDir, 'skills', '.system');
-        const stock = await validateCodexStockSkills({ directory, fsImpl }).catch(async error => {
-          if (!(error instanceof CodexStockBaselineError) || !readStockManifest) throw error;
-          const manifest = await readStockManifest();
-          if (!manifest) throw error;
-          return validateCodexStockSkills({ directory, fsImpl, manifest });
+        const stock = await validateCodexStockSkills({ directory, fsImpl, allowPrevious: true }).catch(async error => {
+          if (!(error instanceof CodexStockBaselineError)) throw error;
+          if (readStockManifest) {
+            try {
+              const manifest = await readStockManifest();
+              if (manifest) return await validateCodexStockSkills({ directory, fsImpl, manifest });
+            } catch {
+              // A previously admitted stock tree can survive an update.
+            }
+          }
+          if (!stockEnvironment?.HIVE_MIND_IMAGE_NATIVE_BIN || !stockEnvironment.BUN_INSTALL) throw error;
+          const { tools } = await readAgenticCliState({ env: stockEnvironment, fsImpl });
+          const digests = tools?.codex?.stockSkillDigests;
+          if (!Array.isArray(digests) || !digests.length) throw error;
+          return validatePreviousCodexStockSkills({ directory, fsImpl, digests });
         });
         for (const [target, version] of stock) snapshot.set(target, version);
       }

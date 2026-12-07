@@ -14,9 +14,10 @@ import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-on
  * models spend their budget reading and refining an existing draft rather than
  * writing everything from scratch.
  *
- * Model ladder (Claude), cheapest → most capable:
+ * Model ladders, from the smaller model to the larger model:
  *
- *     haiku  →  sonnet  →  opus  →  fable
+ *     Claude: haiku → sonnet → opus → fable
+ *     Antigravity: flash → neon
  *
  * Options:
  *   --escalate [lower-upper]   Enable escalate mode. Bare flag means the default
@@ -58,6 +59,11 @@ export const DEFAULT_ESCALATE_UPPER = 'fable';
 
 /** Default range used when `--escalate` is given as a bare flag. */
 export const DEFAULT_ESCALATE_RANGE = `${DEFAULT_ESCALATE_LOWER}-${DEFAULT_ESCALATE_UPPER}`;
+
+const ANTIGRAVITY_ESCALATION_MODELS = { flash: 'gemini-3.8-flash-medium', neon: 'gemini-4-neon-high' };
+const getEscalationOrder = tool => (tool === 'antigravity' ? Object.keys(ANTIGRAVITY_ESCALATION_MODELS) : MODEL_ESCALATION_ORDER);
+export const getDefaultEscalationRange = tool => (tool === 'antigravity' ? getEscalationOrder(tool).join('-') : DEFAULT_ESCALATE_RANGE);
+export const supportsModelEscalation = (tool = 'claude') => ['claude', 'antigravity'].includes(tool);
 
 /** Default number of working sessions to keep each tier before escalating. */
 export const DEFAULT_ESCALATE_STEPS = 1;
@@ -132,21 +138,22 @@ export const canonicalTier = name => {
  * @returns {{ from: string, to: string }}
  * @throws {Error} on an unparseable / invalid range.
  */
-export const parseEscalateRange = value => {
+export const parseEscalateRange = (value, tool) => {
+  const defaultRange = getDefaultEscalationRange(tool);
   let raw = value;
   if (raw === true || raw === undefined || raw === null) {
-    raw = DEFAULT_ESCALATE_RANGE;
+    raw = defaultRange;
   }
   if (typeof raw !== 'string') {
-    throw new Error(`Invalid --escalate value: ${JSON.stringify(value)}. Expected a model range like "sonnet-fable".`);
+    throw new Error(`Invalid --escalate value: ${JSON.stringify(value)}. Expected a model range like "${defaultRange}".`);
   }
   const trimmed = raw.trim().toLowerCase();
-  const parts = (trimmed === '' ? DEFAULT_ESCALATE_RANGE : trimmed).split('-');
+  const parts = (trimmed || defaultRange).split('-');
 
-  const order = MODEL_ESCALATION_ORDER;
+  const order = getEscalationOrder(tool);
   const requireLadderName = part => {
     if (!order.includes(part)) {
-      throw new Error(`Invalid --escalate model "${part}". Expected one of: ${order.join(', ')} (range form: "${DEFAULT_ESCALATE_RANGE}").`);
+      throw new Error(`Invalid --escalate model "${part}". Expected one of: ${order.join(', ')} (range form: "${defaultRange}").`);
     }
     return part;
   };
@@ -160,7 +167,7 @@ export const parseEscalateRange = value => {
     from = requireLadderName(parts[0]);
     to = requireLadderName(parts[1]);
   } else {
-    throw new Error(`Invalid --escalate range "${trimmed}". Expected "<lower>-<upper>" with short model names (e.g. "${DEFAULT_ESCALATE_RANGE}").`);
+    throw new Error(`Invalid --escalate range "${trimmed}". Expected "<lower>-<upper>" with short model names (e.g. "${defaultRange}").`);
   }
 
   if (order.indexOf(from) > order.indexOf(to)) {
@@ -177,12 +184,14 @@ export const parseEscalateRange = value => {
  * @returns {{ from: string, to: string }}
  * @throws {Error} on an invalid model name.
  */
-export const parseEscalateFrom = value => {
-  const from = canonicalTier(value);
+export const parseEscalateFrom = (value, tool) => {
+  const order = getEscalationOrder(tool);
+  const name = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const from = tool === 'antigravity' ? order.find(tier => name === tier || name === ANTIGRAVITY_ESCALATION_MODELS[tier]) : canonicalTier(value);
   if (!from) {
-    throw new Error(`Invalid --escalate-from model ${JSON.stringify(value)}. Expected one of: ${MODEL_ESCALATION_ORDER.join(', ')}.`);
+    throw new Error(`Invalid --escalate-from model ${JSON.stringify(value)}. Expected one of: ${order.join(', ')}.`);
   }
-  return { from, to: DEFAULT_ESCALATE_UPPER };
+  return { from, to: order.at(-1) };
 };
 
 /**
@@ -212,8 +221,8 @@ export const normalizeEscalateSteps = value => {
  * @param {{ from: string, to: string, steps?: number }} params
  * @returns {string[]}
  */
-export const buildEscalationPlan = ({ from, to, steps = DEFAULT_ESCALATE_STEPS }) => {
-  const order = MODEL_ESCALATION_ORDER;
+export const buildEscalationPlan = ({ from, to, steps = DEFAULT_ESCALATE_STEPS, tool }) => {
+  const order = getEscalationOrder(tool);
   const fromIdx = order.indexOf(from);
   const toIdx = order.indexOf(to);
   if (fromIdx === -1 || toIdx === -1 || fromIdx > toIdx) {
@@ -222,8 +231,9 @@ export const buildEscalationPlan = ({ from, to, steps = DEFAULT_ESCALATE_STEPS }
   const tiers = order.slice(fromIdx, toIdx + 1);
   const plan = [];
   for (const tier of tiers) {
+    const model = tool === 'antigravity' ? ANTIGRAVITY_ESCALATION_MODELS[tier] : tier;
     for (let i = 0; i < steps; i++) {
-      plan.push(tier);
+      plan.push(model);
     }
   }
   return plan;
@@ -264,9 +274,10 @@ export const isEscalateEnabled = argv => {
  */
 export const resolveEscalationConfig = argv => {
   if (!isEscalateEnabled(argv)) return null;
-  const { from, to } = argv.escalateFrom ? parseEscalateFrom(argv.escalateFrom) : parseEscalateRange(argv.escalate);
+  const { tool } = argv;
+  const { from, to } = argv.escalateFrom ? parseEscalateFrom(argv.escalateFrom, tool) : parseEscalateRange(argv.escalate, tool);
   const steps = normalizeEscalateSteps(argv.escalateSteps);
-  const plan = buildEscalationPlan({ from, to, steps });
+  const plan = buildEscalationPlan({ from, to, steps, tool });
   return { enabled: true, from, to, steps, plan };
 };
 
@@ -331,11 +342,9 @@ export const runEscalation = async ({ issueUrl, owner, repo, issueNumber, prNumb
   const lib = await import('./lib.mjs');
   const { log, cleanErrorMessage } = lib;
 
-  // Escalate mode only makes sense for the Claude model ladder. For other tools
-  // we skip with a clear message rather than misusing the ladder names.
   const tool = argv.tool || 'claude';
-  if (tool !== 'claude') {
-    await log(`ℹ️  ESCALATE: --escalate is only supported with --tool claude (current tool: ${tool}). Skipping.`, { level: 'warning' });
+  if (!supportsModelEscalation(tool)) {
+    await log(`ℹ️  ESCALATE: --escalate supports Claude and Antigravity (current tool: ${tool}). Skipping.`, { level: 'warning' });
     return null;
   }
 
@@ -466,7 +475,7 @@ export const runEscalation = async ({ issueUrl, owner, repo, issueNumber, prNumb
       if (iterationResult.anthropicTotalCostUSD) anthropicTotalCostUSD = iterationResult.anthropicTotalCostUSD;
       if (iterationResult.publicPricingEstimate) publicPricingEstimate = iterationResult.publicPricingEstimate;
       if (iterationResult.pricingInfo) pricingInfo = iterationResult.pricingInfo;
-      if (iterationResult.result) lastResultSummary = iterationResult.result;
+      lastResultSummary = iterationResult.resultSummary || iterationResult.result || lastResultSummary;
     }
 
     if (isUsageLimitReached(iterationResult)) {

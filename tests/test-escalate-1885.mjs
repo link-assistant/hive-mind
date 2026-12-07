@@ -307,6 +307,19 @@ test('CLI: invalid --escalate range fails fast at config time', async () => {
   await assert.rejects(async () => parseWith(['--escalate=fable-sonnet']));
 });
 
+test('CLI: Antigravity uses the Flash-to-Neon ladder for bare and explicit escalation', async () => {
+  const argv = await parseWith(['--tool', 'antigravity', '--escalate', '--escalate-steps=2']);
+  assert.equal(argv.escalate, 'flash-neon');
+  assert.equal(argv.model, 'gemini-3.8-flash-medium');
+  const plan = ['gemini-3.8-flash-medium', 'gemini-3.8-flash-medium', 'gemini-4-neon-high', 'gemini-4-neon-high'];
+  assert.deepEqual(resolveEscalationConfig(argv).plan, plan);
+
+  const upper = await parseWith(['--tool', 'antigravity', '--escalate-from=gemini-4-neon-high', '--model', 'auto']);
+  assert.equal(upper.model, 'auto');
+  assert.deepEqual(resolveEscalationConfig(upper).plan, ['gemini-4-neon-high']);
+  await assert.rejects(() => parseWith(['--tool', 'antigravity', '--escalate=neon-flash']), /lower bound/);
+});
+
 // ---------------------------------------------------------------------------
 // Runner
 // ---------------------------------------------------------------------------

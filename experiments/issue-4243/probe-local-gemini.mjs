@@ -117,6 +117,25 @@ try {
     GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}${process.env.HIVE_AGY_PROBE_PREFIX || ''}`,
   };
   const command = process.argv[2] || 'agy';
+  if (process.env.HIVE_AGY_PROBE_RESTART) {
+    Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0', ANTIGRAVITY_PATH: command });
+    const { resolveEscalationConfig } = await import('../../src/solve.escalate.lib.mjs');
+    const { executeToolIteration } = await import('../../src/solve.restart-shared.lib.mjs');
+    const argv = { tool: 'antigravity', escalate: true, useAgentCommander: true, playwrightMcp: false };
+    for (const workerModel of resolveEscalationConfig(argv).plan) {
+      const result = await executeToolIteration({
+        argv: { ...argv, model: workerModel },
+        issueUrl: 'https://github.com/hive-fixture/example/issues/1',
+        issueNumber: 1,
+        owner: 'hive-fixture',
+        repo: 'example',
+        tempDir: workdir,
+        feedbackLines: ['Use the native restart fixture.'],
+      });
+      console.log(JSON.stringify({ restartModel: workerModel, success: result.success, error: result.errorInfo }));
+      if (!result.success || !result.resultModelUsage?.[workerModel]) throw new Error(`Native restart failed for ${workerModel}`);
+    }
+  }
   if (process.env.HIVE_AGY_PROBE_ORGANIZE) {
     Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0', ANTIGRAVITY_PATH: command });
     const plan = await runOrganizationClassifier({ tool: 'antigravity', model, prompts: { system: 'Return an empty issue plan.', user: 'There are no outstanding issues.' } });

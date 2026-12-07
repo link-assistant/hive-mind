@@ -11,7 +11,7 @@ import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 import { detectMalformedFlags } from './option-suggestions.lib.mjs';
 import { defaultModels, buildModelOptionDescription, resolveDefaultFallbackModel } from './models/index.mjs';
 import { validateBranchName } from './solve.branch.lib.mjs';
-import { resolveEscalationConfig, isEscalateEnabled, DEFAULT_ESCALATE_RANGE } from './solve.escalate.lib.mjs';
+import { getDefaultEscalationRange, isEscalateEnabled, resolveEscalationConfig, supportsModelEscalation } from './solve.escalate.lib.mjs';
 import { getLinoYargsFactory, hideBin, normalizeCliArgs, parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
 import { normalizeThinkLevel, ADAPTIVE_THINK_LEVEL } from './think-level.lib.mjs';
 import { supportsAdaptiveThinking } from './config.lib.mjs';
@@ -853,12 +853,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   escalate: {
     type: 'string',
-    description: '[EXPERIMENTAL] Start solving with a cheaper/lower-tier model and automatically escalate to a more capable (more expensive) model while unfinished work remains. Accepts a model range "<lower>-<upper>" using short Claude tier names (ladder: haiku < sonnet < opus < fable), e.g. "sonnet-opus". A single name (e.g. "opus") means just that tier. Bare flag means "sonnet-fable". The idea: iterate cheaply first so expensive models do more reading and less writing.',
+    description: '[EXPERIMENTAL] Start with a smaller model and escalate while work remains. Use a single tier or a "<lower>-<upper>" range. Claude tiers are haiku, sonnet, opus, and fable (default sonnet-fable). Antigravity tiers are flash and neon (default flash-neon).',
     default: undefined,
   },
   'escalate-from': {
     type: 'string',
-    description: '[EXPERIMENTAL] Shortcut for --escalate <model>-fable: start solving from the given model (haiku/sonnet/opus/fable, aliases accepted) and escalate up to the top of the ladder while unfinished work remains. Takes precedence over --escalate when both are given.',
+    description: "[EXPERIMENTAL] Start solving from the given model tier or model alias and escalate to the top of the selected tool's ladder while unfinished work remains. Takes precedence over --escalate when both are given.",
     default: undefined,
   },
   'escalate-steps': {
@@ -1203,7 +1203,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
     if (escalateProvided) {
       const current = argv.escalate;
       if (current === true || current === '' || current === undefined || current === null) {
-        argv.escalate = DEFAULT_ESCALATE_RANGE;
+        argv.escalate = getDefaultEscalationRange(argv.tool);
       } else if (typeof current === 'string') {
         argv.escalate = current.trim().toLowerCase();
       }
@@ -1254,7 +1254,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   // solve.escalate.lib.mjs then escalates upward while unfinished work remains.
   // An explicit --model always wins (the user pinned the worker model on
   // purpose), so only override the resolved default.
-  if (isEscalateEnabled(argv) && !modelExplicitlyProvided && (argv.tool || 'claude') === 'claude') {
+  if (isEscalateEnabled(argv) && !modelExplicitlyProvided && supportsModelEscalation(argv.tool)) {
     const escalationConfig = resolveEscalationConfig(argv);
     if (escalationConfig && escalationConfig.plan.length > 0) {
       argv.model = escalationConfig.plan[0];

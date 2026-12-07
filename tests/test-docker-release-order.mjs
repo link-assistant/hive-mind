@@ -53,7 +53,7 @@ assert.ok(dockerPrSection.includes('uses: ./.github/workflows/docker-image-check
 const imageCheck = await read('.github/workflows/docker-image-check.yml');
 assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps its finite job budget');
 assert.match(imageCheck, /variant: \$\{\{ fromJSON\(inputs\.coolify && '\["coolify"\]' \|\| '\["standard","dind"\]'\) \}\}/, 'standard and DinD each get a runner, while the separate Coolify call builds just Coolify');
-assert.match(imageCheck, /^      fail-fast: false$/m, 'both image checks must report their results independently');
+assert.match(imageCheck, /^ {6}fail-fast: false$/m, 'both image checks must report their results independently');
 
 // When explicitly enabled, docker-pr-check must (1) run the release-order contract test AND
 // (2) actually build the Docker image using a packed copy of the PR branch

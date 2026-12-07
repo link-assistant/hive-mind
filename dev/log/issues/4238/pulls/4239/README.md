@@ -148,6 +148,8 @@ All three builds also emitted a Bun warning because the separate native package 
 
 The latest Formal AI draft on `main` still fails before solve starts because `konard/hive-mind:2.51.2` is missing. The failure tells maintainers to publish the versioned image or configure a compatible image explicitly. When an override fails to pull, it tells the caller to verify the image reference and registry access. Both regressions fail on the original error and pass on the corrected message. The four localized draft guides describe the strict image selection and recovery. Restoring the missing tag still requires the protected release backfill. [Draft failure, lines 484–488](https://github.com/link-assistant/hive-mind/actions/runs/47789576488/job/146528190840)
 
+The checks-only source suite reported one failure in the native Codex freshness test. It mocked the npm version lookup but still queried GitHub for the exception issue. Disabling fetch locally reproduces the hosted assertion at lines 1538–1547. With the issue lookup also mocked, the test file passes all 11 cases with fetch disabled. The authenticated preflight continues to verify that issue #4027 is open. [Source suite](https://github.com/link-assistant/hive-mind/actions/runs/47795193684/job/146561625062) · [Test preflight](https://github.com/link-assistant/hive-mind/actions/runs/47795193684/job/146547083176)
+
 ## Evidence layout
 
 - `github/` contains the source issue, related work, pull request metadata, ruleset, run definitions, jobs, annotations, artifact inventories and the published release state.

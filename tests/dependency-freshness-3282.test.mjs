@@ -26,13 +26,16 @@ test('upstream Codex and Claude must stay current independently of the Codex ada
   assert.equal(codex.name, '@openai/codex');
   assert.equal(claude.length, 3);
   assert.equal(stockCodex.length, 3);
-  const result = await checkDependencyRecords([codex, ...stockCodex, ...claude], { resolveNpmLatest: async () => '99.0.0' });
+  const result = await checkDependencyRecords([codex, ...stockCodex, ...claude], {
+    resolveNpmLatest: async () => '99.0.0',
+    resolveOpenIssue: async url => url === 'https://github.com/link-assistant/hive-mind/issues/4027',
+  });
+  assert.deepEqual(result.errors, []);
   assert.equal(result.stale.length, 6);
   assert.deepEqual(
     result.exceptions.map(record => record.location),
     [codex.location]
   );
-  assert.deepEqual(result.errors, []);
 });
 
 const lockfile = packages => ({ lockfileVersion: 3, packages: { '': { name: 'fixture' }, ...packages } });

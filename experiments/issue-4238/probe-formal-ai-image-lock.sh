@@ -24,10 +24,10 @@ STUB
 chmod +x "$stage/cargo" "$stage/curl"
 export PATH="$stage:$PATH"
 
-sh "$root/scripts/install-formal-ai-image.sh" 0.359.6
-printf '%s\n' install formal-ai --version 0.359.6 --locked > "$stage/expected"
+sh "$root/scripts/install-formal-ai-image.sh" 0.359.8
+printf '%s\n' install formal-ai --version 0.359.8 --locked > "$stage/expected"
 cmp "$stage/expected" "$CARGO_TRACE"
-printf '%s\n' 'An explicit version uses the locked registry install.'
+printf '%s\n' 'The current bootstrap uses the locked registry install.'
 
 rm "$CARGO_TRACE"
 if sh "$root/scripts/install-formal-ai-image.sh" 0.358.1 > "$stage/integrity.log" 2>&1; then
@@ -36,4 +36,4 @@ if sh "$root/scripts/install-formal-ai-image.sh" 0.358.1 > "$stage/integrity.log
 fi
 test ! -e "$CARGO_TRACE"
 grep -q 'FAILED' "$stage/integrity.log"
-printf '%s\n' 'The default install rejects altered crate bytes before invoking Cargo.'
+printf '%s\n' 'An explicit 0.358.1 build rejects altered crate bytes before invoking Cargo.'

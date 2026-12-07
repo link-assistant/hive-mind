@@ -19,7 +19,7 @@
 #
 # Build: docker build -f coolify/Dockerfile -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.358.1
+ARG FORMAL_AI_VERSION=0.359.8
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
 ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.1-cli

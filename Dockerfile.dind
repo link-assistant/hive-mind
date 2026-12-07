@@ -29,7 +29,7 @@
 # (issue #2187, item A). See the FROM line below for the exact release.
 # Latest Box releases: https://github.com/link-foundation/box/releases
 
-ARG FORMAL_AI_VERSION=0.358.1
+ARG FORMAL_AI_VERSION=0.359.8
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box-dind:2.10.7
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.

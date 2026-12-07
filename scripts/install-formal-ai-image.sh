@@ -6,8 +6,7 @@ if [ "$version" != '0.358.1' ]; then
   exec cargo install formal-ai --version "$version" --locked
 fi
 
-# Repair this published crate's yanked pin-project-lite lock entry while the
-# next Formal AI crate and runtime image are being released together (#4238).
+# Repair the yanked lock entry when a build explicitly requests 0.358.1 (#4238).
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 archive="$stage/formal-ai.crate"

@@ -22,12 +22,13 @@ function fixture(t) {
   const bind = join(cwd, 'containerfs', 'extra bind');
   const old = join(cwd, 'containerfs', 'legacy');
   const volume = join(cwd, 'containerfs', 'volume');
-  for (const path of [join(state, 'claude'), join(state, 'codex'), join(state, 'hive'), bind, old, volume]) {
+  for (const path of [join(state, 'claude'), join(state, 'codex'), join(state, 'antigravity'), join(state, 'hive'), bind, old, volume]) {
     mkdirSync(path, { recursive: true });
   }
   writeFileSync(join(state, 'claude', 'marker'), 'selected provider marker', { mode: 0o644 });
   writeFileSync(join(state, 'claude.json'), '{}');
   writeFileSync(join(state, 'codex', 'marker'), 'excluded provider marker');
+  writeFileSync(join(state, 'antigravity', 'conversation'), 'selected Antigravity conversation');
   writeFileSync(join(state, 'hive', 'marker'), 'selected common state');
   writeFileSync(join(state, 'unknown'), 'unclassified state');
   writeFileSync(join(bind, 'marker'), 'selected bind marker', { mode: 0o755 });
@@ -73,7 +74,7 @@ exec /bin/sh -c "$4"`
       timeout: 10000,
     });
   const deploy = (stateDir, ...args) => ['deploy', '--name', 'example', '--state-dir', stateDir, ...args];
-  const select = ['--state', '--provider', 'claude', '--mount', 'logs=/extra bind', '--mount', 'database=example:/volume', '--legacy', 'before=example:/legacy', '--path', `settings=${join(cwd, 'extra.conf')}`];
+  const select = ['--state', '--provider', 'claude', '--provider', 'antigravity', '--mount', 'logs=/extra bind', '--mount', 'database=example:/volume', '--legacy', 'before=example:/legacy', '--path', `settings=${join(cwd, 'extra.conf')}`];
   return { cwd, state, run, deploy, select, inspect, setInspect };
 }
 
@@ -116,6 +117,7 @@ test('selected state, bind, volume, legacy path and explicit file round-trip pri
   assert.equal(statSync(join(target, 'state', 'claude')).mode & 0o777, 0o700);
   const markers = {
     'state/claude/marker': 'selected provider marker',
+    'state/antigravity/conversation': 'selected Antigravity conversation',
     'state/hive/marker': 'selected common state',
     'additional/logs/marker': 'selected bind marker',
     'additional/database/marker': 'selected volume marker',

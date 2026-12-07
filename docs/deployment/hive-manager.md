@@ -134,18 +134,20 @@ Set `HIVE_MIND_AGENT_RUNTIME_DEBUG=1` to see which verification phase failed.
 
 ## Headless sign-in
 
-Use `auth` for the current account on the selected host and `deploy auth` for the container's `box` account. Sign-in uses the selected environment's Claude, Codex or GitHub CLI. The GitHub flow also requires `gh-setup-git-identity`. Hive Mind images include these tools. For a managed deployment, select the same profile or container name you use for updates so credentials persist in its state mounts. The sign-in commands work over SSH with ordinary stdin and stdout, including through jump hosts.
+Use `auth` for the current account on the selected host and `deploy auth` for the container's `box` account. Sign-in uses the selected environment's Claude, Codex, GitHub or Antigravity CLI. The GitHub flow also requires `gh-setup-git-identity`. Hive Mind images include these tools. For a managed deployment, select the same profile or container name you use for updates so credentials persist in its state mounts. Antigravity opens an interactive terminal menu. The other sign-in commands work over SSH with ordinary stdin and stdout, including through jump hosts.
 
 ```bash
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth codex
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth github
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude status
+hive-manager --host hive-production --tty deploy --tty --profile ./hive/production.conf auth antigravity
 ```
 
 - **Claude**. Open the authorization URL in your browser. Paste the authorization code from the browser into the running command and press Enter when prompted.
 - **Codex**. Enable device code sign-in in your ChatGPT security settings or workspace permissions. Open the supplied URL and enter the displayed code in your browser. The command waits for approval. [Codex authentication](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 - **GitHub**. Enter the displayed one-time code at [GitHub device activation](https://github.com/login/device). The command also sets up the Git identity and HTTPS credentials in the target environment.
+- **Antigravity**. Choose a sign-in method in the native `agy` menu. `auth antigravity status` runs the Google account quota check. Managed deployments keep the native settings and conversation data under `antigravity` in the deployment state directory. Include that directory in a reviewed backup with `--provider antigravity`. For API-key workers, set `GEMINI_API_KEY` in the deployment environment. [Antigravity authentication](https://antigravity.google/docs/install/)
 
 Append `status` to any sign-in command to check the selected environment. Use a private terminal when working with one-time codes. For provider-native commands and deployments without the manager, see the [manual operations guide](hive-manager-manual.md).
 

@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 
 
-PROVIDERS = {"claude": ("claude", "claude.json"), "codex": ("codex",)}
+PROVIDERS = {"claude": ("claude", "claude.json"), "codex": ("codex",), "antigravity": ("antigravity",)}
 COMMON_STATE = ("agents", "gh", "git", "hive", "start-command", "start-logs")
 VERSION = 1
 STOPPED = {"created", "exited"}

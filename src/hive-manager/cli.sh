@@ -307,12 +307,14 @@ run_host_maintenance() {
 auth_args() {
   if [[ ! ${1-} || $1 == --help || $1 == -h || ${2-} == --help || ${2-} == -h ]]; then
     cat <<'HELP'
-Usage: hive-manager [deploy [OPTIONS]] auth claude|codex|github [login|status]
+Usage: hive-manager [deploy [OPTIONS]] auth claude|codex|github|antigravity [login|status]
 
 login (default) prints the provider's browser instructions. For Claude,
 paste the browser's authorization code into the running command. For Codex
 and GitHub, enter the displayed one-time code in the browser.
 Use status to check the selected environment's sign-in.
+Antigravity opens its native sign-in menu. Use deploy --tty for that menu
+inside a container. The status action shows Google account quota usage.
 HELP
     return
   fi
@@ -322,6 +324,8 @@ HELP
     'claude status') auth_command=(claude auth status) ;;
     'codex login') auth_command=(codex login --device-auth) ;;
     'codex status') auth_command=(codex login status) ;;
+    'antigravity login'|'agy login') auth_command=(agy) ;;
+    'antigravity status'|'agy status') auth_command=(agy usage) ;;
     'github login') auth_command=(env GH_BROWSER=true gh-setup-git-identity --web --skip-ssh-key) ;;
     # github-retry-ok: interactive status reports the provider response and exit status directly
     'github status') auth_command=(gh auth status --hostname github.com) ;;
@@ -502,7 +506,7 @@ init_state() {
   (
     local item stage
     local missing=()
-    for item in claude codex agents gh git hive start-command start-logs; do
+    for item in claude codex antigravity agents gh git hive start-command start-logs; do
       if [[ ! -e $state_dir/$item && ! -L $state_dir/$item ]]; then
         missing+=("$item")
       else
@@ -555,6 +559,7 @@ deployment_args() {
     --mount "type=bind,source=$state_dir/claude,target=/home/box/.claude"
     --mount "type=bind,source=$state_dir/claude.json,target=/home/box/.claude.json"
     --mount "type=bind,source=$state_dir/codex,target=/home/box/.codex"
+    --mount "type=bind,source=$state_dir/antigravity,target=/home/box/.gemini/antigravity-cli"
     --mount "type=bind,source=$state_dir/agents,target=/home/box/.agents"
     --mount "type=bind,source=$state_dir/gh,target=/home/box/.config/gh"
     --mount "type=bind,source=$state_dir/git,target=/home/box/.config/git"

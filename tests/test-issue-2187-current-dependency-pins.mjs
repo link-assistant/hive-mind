@@ -24,7 +24,7 @@ const expected = {
   box: '2.10.7',
   bun: '1.4.5',
   eslint: '10.16.0',
-  formalAi: '0.358.1',
+  formalAi: '0.359.8',
   jscpd: '5.4.3',
   jscpdThreshold: 12,
   lintStaged: '17.7.0',

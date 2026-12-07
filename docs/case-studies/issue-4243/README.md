@@ -17,7 +17,7 @@
 
 - The vendor's native NDJSON protocol supports autonomous access and returns structured terminal results. It allows a single child process to accept GitHub follow-ups and preserves native conversation history. [Headless mode](https://antigravity.google/docs/cli/headless/) and [CLI reference](https://antigravity.google/docs/cli/reference/).
 - The Agent Client Protocol exposes a richer JSON-RPC session interface for editor clients. It would require an ACP client, protocol negotiation, and permission handling that the headless workflow already provides. [Antigravity ACP](https://antigravity.google/docs/cli/acp/).
-- `agent-commander` 0.17.0 has no Antigravity adapter. The solve integration uses the native adapter when `--use-agent-commander` is set. The shared Hive Mind features remain available through the native adapter.
+- `agent-commander` 0.18.0 supports Claude, Codex, OpenCode, Qwen, Gemini, and Agent. The solve integration uses the native adapter when `--use-agent-commander` is set. The shared Hive Mind features remain available through the native adapter.
 - A PTY and TUI scraper would require parsing display output and distinguishing assurance, authentication, and permission prompts from agent output. Versions with only a TUI should be updated to a supported headless release. [Official installer](https://antigravity.google/docs/install/).
 
 ## Deployment

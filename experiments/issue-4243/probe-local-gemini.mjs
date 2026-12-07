@@ -257,7 +257,9 @@ printf '{"id":42}\\n'
         if (!result.success) throw new Error(result.errorInfo?.message || 'Live progress worker failed');
         const updates = await readFile(updatesFile, 'utf8');
         if (process.env.HIVE_AGY_PROBE_VERBOSE) console.error(updates);
-        if (!updates.includes('Track the package') || !updates.includes('- [x] Finish the fixture') || !updates.includes('100% Complete')) throw new Error(`Missing initial or final updates for ${displayMode} mode`);
+        const firstUpdate = updates.indexOf('- [~] Track the package');
+        const lastUpdate = updates.indexOf('- [x] Finish the fixture');
+        if (firstUpdate < 0 || lastUpdate <= firstUpdate || !updates.includes('100% Complete')) throw new Error(`Missing or out-of-order progress updates for ${displayMode} mode`);
         if (displayMode === 'pr' && !updates.includes('Existing pull request body')) throw new Error('Progress update did not preserve the PR body');
         console.log(JSON.stringify({ liveProgress: displayMode, toolCalls: result.toolUseCount }));
       }

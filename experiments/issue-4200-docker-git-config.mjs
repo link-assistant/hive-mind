@@ -4,23 +4,52 @@ import { execFile } from 'node:child_process';
 import { log } from 'node:console';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { executeWithIsolation } from '../src/isolation-runner.lib.mjs';
+import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/isolation-runner.lib.mjs';
 
 const run = promisify(execFile);
 const docker = async args => (await run('docker', args)).stdout.trim();
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-git-config-smoke-'));
+const appFolder = path.join(fixture, 'start');
 const image = `hive-git-config-smoke:${randomUUID()}`;
 const containers = [];
+const detachedSessions = new Set();
 const config = name => `[user]\n  name = ${name}\n  email = task@example.invalid\n`;
 const makeHome = async name => {
   const homeDir = path.join(fixture, name);
   await fs.mkdir(homeDir);
   return homeDir;
 };
+
+async function waitForDetachedSessions() {
+  if (!detachedSessions.size) return;
+  const require = createRequire(await fs.realpath(await findStartCommandBinary()));
+  const { ExecutionStore, LockManager } = require('start-command/execution-store');
+  const store = new ExecutionStore({ appFolder, useLinks: false });
+  const lock = new LockManager(store.lockFilePath);
+  const pending = new Set(detachedSessions);
+  // Docker exit precedes start-command's detached write. Read the stored
+  // records under the same lock so the writer finishes its index updates too.
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (lock.acquire(250)) {
+      try {
+        for (const record of store.getAll()) {
+          if (record.endTime && isTerminalSessionStatus(record.status)) pending.delete(record.options?.sessionName);
+        }
+        if (!pending.size) return;
+      } finally {
+        lock.release();
+      }
+    }
+    await delay(250);
+  }
+  assert.fail(`start-command did not finish writing results for ${[...pending].join(', ')}`);
+}
 
 try {
   await fs.writeFile(
@@ -35,7 +64,7 @@ RUN git config --global user.name stale-image-account`
   );
   await docker(['build', '--quiet', '--tag', image, fixture]);
   process.env.START_TEMP_ROOT = fixture;
-  process.env.START_APP_FOLDER = path.join(fixture, 'start');
+  process.env.START_APP_FOLDER = appFolder;
 
   const legacyHome = await makeHome('legacy');
   const legacy = path.join(legacyHome, '.gitconfig');
@@ -97,6 +126,7 @@ RUN git config --global user.name stale-image-account`
       { backend: 'docker', tool: 'gemini', sessionId, homeDir, env }
     );
     assert.equal(result.success, true, result.error);
+    detachedSessions.add(sessionId);
     const code = await docker(['wait', sessionId]);
     const output = await docker(['logs', sessionId]);
     assert.equal(code, '0', `Docker task for ${expected} exited with ${code}.\n${output}`);
@@ -114,6 +144,7 @@ RUN git config --global user.name stale-image-account`
   });
   assert.equal(blocked.success, false);
   assert.match(blocked.error, /global Git config could not be copied/u);
+  detachedSessions.add(blockedSession);
   await assert.rejects(docker(['container', 'inspect', blockedSession]), /no such container/iu);
 
   assert.equal(await fs.readFile(legacy, 'utf8'), config('legacy-account'));
@@ -124,9 +155,13 @@ RUN git config --global user.name stale-image-account`
   const persisted = await fs.readFile(managedGit, 'utf8');
   assert.doesNotMatch(persisted, /name\s*=/u);
   assert.match(persisted, /gh auth git-credential/u);
-  log('Docker Git config smoke passed for legacy, custom, managed, and private XDG layouts.');
 } finally {
   for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});
-  await docker(['image', 'rm', image]).catch(() => {});
-  await fs.rm(fixture, { recursive: true, force: true });
+  try {
+    await waitForDetachedSessions();
+  } finally {
+    await docker(['image', 'rm', image]).catch(() => {});
+    await fs.rm(fixture, { recursive: true, force: true });
+  }
 }
+log('Docker Git config smoke passed for legacy, custom, managed, and private XDG layouts.');

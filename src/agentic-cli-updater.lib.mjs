@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import semver from 'semver';
 
 import { resolveBotStateDir } from './session-store.lib.mjs';
 import { withStateLock } from './state-lock.lib.mjs';
@@ -269,24 +270,31 @@ export const readInstalledCliVersion = async (target, { run = execFileAsync, tim
   return null;
 };
 
-/** Latest version the vendor publishes for one CLI, or null when unreachable. */
-export const readLatestPublishedVersion = async (target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, fetchImpl = globalThis.fetch } = {}) => {
+async function readAntigravityPublishedVersion({ timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, fetchImpl = globalThis.fetch } = {}) {
   try {
-    if (target.installer === 'antigravity') {
-      const architecture = { x64: 'amd64', arm64: 'arm64' }[process.arch];
-      if (!architecture || !['darwin', 'linux', 'win32', 'android'].includes(process.platform)) return null;
-      const platform = process.platform === 'win32' ? 'windows' : process.platform;
-      const linuxMusl = platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
-      const manifest = `${platform}_${architecture}${linuxMusl ? '_musl' : ''}.json`;
-      const response = await fetchImpl(`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${manifest}`, { signal: AbortSignal.timeout(timeoutMs) });
-      return response.ok ? parseCliVersion((await response.json()).version) : null;
-    }
+    const architecture = { x64: 'amd64', arm64: 'arm64' }[process.arch];
+    if (!architecture || !['darwin', 'linux', 'win32', 'android'].includes(process.platform)) return null;
+    const platform = process.platform === 'win32' ? 'windows' : process.platform;
+    const linuxMusl = platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
+    const manifest = `${platform}_${architecture}${linuxMusl ? '_musl' : ''}.json`;
+    const response = await fetchImpl(`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${manifest}`, { signal: AbortSignal.timeout(timeoutMs) });
+    return response.ok ? semver.valid((await response.json()).version) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readNpmPublishedVersion(target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
+  try {
     const result = await run('npm', ['view', target.package, 'version'], { encoding: 'utf8', timeout: timeoutMs });
     return parseCliVersion(result?.stdout);
   } catch {
     return null;
   }
-};
+}
+
+/** Latest version the vendor publishes for one CLI, or null when unreachable. */
+export const readLatestPublishedVersion = (target, options) => (target.installer === 'antigravity' ? readAntigravityPublishedVersion(options) : readNpmPublishedVersion(target, options));
 
 /** Reinstall one CLI at the latest published version. */
 export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS, env = process.env } = {}) => {
@@ -347,7 +355,10 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
           continue;
         }
 
-        const latest = await readLatestPublishedVersion(target, { run });
+        const usesVendorUpdater = target.installer === 'antigravity';
+        // The vendor version is only used to compare against the installed CLI.
+        const npmVersion = usesVendorUpdater ? null : await readNpmPublishedVersion(target, { run });
+        const latest = usesVendorUpdater ? await readAntigravityPublishedVersion() : npmVersion;
         if (!latest) {
           tools[target.id].failedCheck = true;
           const error = `could not read the published version of ${target.package}`;
@@ -372,7 +383,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
               tools = recorded;
             }
           }
-          if (managedAgentIds.has(target.id)) await updateManagedImpl(target, latest, { env, run, fsImpl });
+          if (npmVersion && managedAgentIds.has(target.id)) await updateManagedImpl(target, npmVersion, { env, run, fsImpl });
           else await installAgenticCli(target, { run, env });
         } catch (error) {
           tools[target.id].failedCheck = true;

@@ -205,3 +205,57 @@ test('a Claude update is isolated until the staged executable passes its version
   assert.equal(await readlink(command), path.join(versions, '2.0.0'));
   assert.match((await execFileAsync(previous, ['--version'])).stdout, /1\.0\.0/);
 });
+
+test('Antigravity validates its manifest and uses its own updater during a mixed refresh', async t => {
+  if (!['x64', 'arm64'].includes(process.arch) || !['darwin', 'linux', 'win32', 'android'].includes(process.platform)) return t.skip('No Antigravity manifest for this platform');
+  const root = await mkdtemp(path.join(tmpdir(), 'hive-agy-update-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let published = 'stable release 1.6.1';
+  let antigravity = '1.5.25';
+  let claude = '2.0.0';
+  const nativeUpdates = [];
+  const managedUpdates = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.match(url, /^https:\/\/antigravity-cli-auto-updater-[\w.-]+\/manifests\/[\w.-]+\.json$/u);
+    return Response.json({ version: published });
+  });
+
+  const refresh = () =>
+    updateAgenticClisWhenIdle({
+      env: { HIVE_MIND_STATE_DIR: root },
+      force: true,
+      only: ['claude', 'antigravity'],
+      getActiveTasksImpl: async () => [],
+      run: async (binary, args) => {
+        if (binary === 'npm') {
+          assert.deepEqual(args, ['view', '@anthropic-ai/claude-code', 'version']);
+          return { stdout: '2.1.0' };
+        }
+        if (binary === 'claude') return { stdout: `${claude} (Claude Code)` };
+        assert.equal(binary, 'agy');
+        if (args[0] === '--version') return { stdout: `agy ${antigravity}` };
+        nativeUpdates.push(args);
+        antigravity = '1.6.1';
+        return {};
+      },
+      updateManagedImpl: async (target, version) => {
+        managedUpdates.push([target.id, version]);
+        claude = version;
+      },
+    });
+
+  const first = await refresh();
+  assert.deepEqual(first.updated, [{ id: 'claude', from: '2.0.0', to: '2.1.0' }]);
+  assert.deepEqual(
+    first.failed.map(({ id }) => id),
+    ['antigravity']
+  );
+  assert.deepEqual(nativeUpdates, []);
+
+  published = '1.6.1';
+  const second = await refresh();
+  assert.deepEqual(second.updated, [{ id: 'antigravity', from: '1.5.25', to: '1.6.1' }]);
+  assert.deepEqual(second.failed, []);
+  assert.deepEqual(nativeUpdates, [['update']]);
+  assert.deepEqual(managedUpdates, [['claude', '2.1.0']]);
+});

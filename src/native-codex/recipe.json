@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "upstreamRepository": "https://github.com/openai/codex.git",
-  "upstreamCommit": "6aaac694803004a63c6f393d153c96d22521a6b9",
-  "version": "0.164.0",
+  "upstreamCommit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+  "version": "0.172.0",
   "rustToolchain": "1.99.1",
   "profile": "release",
   "maxBinaryBytes": 402653184,
@@ -10,27 +10,12 @@
     "codex": "codex-cli",
     "codex-code-mode-host": "codex-code-mode-host"
   },
-  "steps": ["adapter", "coordination", "cached_reads", "session_index", "maintenance", "message_history", "refresh_intent", "request_auth", "tui_message_history", "identity_publication", "rollout_paths", "migration_journals", "sqlite_authority", "limits_generation", "sqlite_vfs", "sqlite_startup", "release_warning_cleanup"],
+  "steps": [
+    "release_0_172"
+  ],
   "inputs": {
-    "uncoordinated_auth.py": "cdffd52447877bca86923c7606c77435d4f494873ee9a12f5f85a3ffc47f58f7",
-    "apply_adapter.py": "ecab0fa626e4eea758e8374644005635216baab5fae10c110d575dc725625960",
-    "apply_cached_reads.py": "ded6b42dec4a3f119cfaa0edab7f9dd7e0ad6372194e65c1478c912e98ffbb72",
-    "apply_coordination.py": "cd563c3f95095c1cfc2f44aa4d1fbde5f63da6c1033540956e919c1e10bd0c36",
-    "apply_identity_publication.py": "5125508d1e2af09f5f6b826a3b13572c62417ce634744d067dd108b154d88017",
-    "apply_limits_generation.py": "c2f9fa5eec92b6303cf6ae35da24042e1f79ba137e30cf0fa11174ae8939bfab",
-    "apply_maintenance.py": "5d6e9ca73424c70738b28fe2929c354f146e25986b671e435db69c78b67e6c69",
-    "apply_message_history.py": "f602ed959aa32f7140cf7cdb39ea507e307c34c8af0571d0b229a3bd67a78836",
-    "apply_migration_journals.py": "27a8c1b169d59062fe3fd52997c09cd7db86a9fffb072ecb78ae1cf6d02fd181",
-    "apply_refresh_intent.py": "d5c397bfb0c43d8d9231ae1681c0cbdb096ab9dc073d15569ab194d8a69a8d78",
-    "apply_release_warning_cleanup.py": "8c92b5fe4310bbfe2f5ea82e2a5a6925309bc4e6bb274a1d051fe7f1389c7eae",
-    "apply_request_auth.py": "48f94905fa1186d7f1a2736e85e0932f82a35074a91b29e48feb349608f60f03",
-    "apply_rollout_paths.py": "a38f3d6a223369fb5e78cbf5f72a4784a7ce8c049972d2dbb48bf811db6f9771",
-    "apply_session_index.py": "d4f645d86581cfca2ded55425b13ddbed2ade1d74dc0ccd19d9197df8e4281f4",
-    "apply_sqlite_authority.py": "99d94b8b467a363ec60178c714ecbdc592803414831d06fe3a48d3c575657528",
-    "apply_sqlite_startup.py": "2194e0b97dc38da6b7524f25c5311e697462f31302b94572caf935a155092479",
-    "apply_sqlite_vfs.py": "9d5e7cfc1fc82b4e13db78049b2d7eb09e5d75d3e00bfe0da4a7cc56afa0f681",
-    "apply_tui_message_history.py": "cc698315aeca623c55cfdb59533a503bed4f25f474f8fa6ad06431dfca48d533",
-    "cached_reads.patch": "2e3e52c026d64fdc9c9f640ca650ded0a989f8fd3fafccfd092b39940d104530",
+    "apply_release_0_172.py": "82e9dd0af7d9e8a8a04ca555a3bb3d39be8e378b9acdca12820e35d2fcd73a92",
+    "apply_release_warning_cleanup.py": "e9b4e4f96f4cc8198d2ccb897fe39705ce70e12ced52dd47308b4891243a47a8",
     "canonical_auth.rs": "25f4a01f78b364a02dad86c13a1bc7c211dff93e63949fb779ae46708fd29b3f",
     "canonical_message_history.rs": "e425fc516afe5392a48c203f202dbf98723a0b75fa8c7ac35ab2b4fdae9a8f16",
     "canonical_migration_journals.rs": "a9744d13e09e601b1e1ff83ab57fc2f4dc7dffe7a44a6334d7295295e51eca68",
@@ -50,9 +35,11 @@
     "canonical_sqlite_vfs.c": "601f7ecdefd13f99ad1080a2ec8d09f819a9fbc882c8f53efe4af816f68790e5",
     "canonical_sqlite_vfs.rs": "b87bc042c493b64af886d0ad7fd59ecd9ada637f9e20a4df61a65ec1099e35fe",
     "canonical_transaction.rs": "66a6e583c8d766b6ce533a340871b85feb37b2eb29ec88408ce1adee6fcfaf2c",
-    "coordination.patch": "768b942e88c4e29629abbe56e78c35b85e50a4debebbfa77b4574513d0802e68",
-    "native_lifecycle_probe.rs": "d42cc08b717ba851acd7df18d33f943f2eb592ca458ec285da37b3897069a0f9",
-    "rejected_canonical_provider.rs": "92fd8875d26f694372aa9716b467186e1c93a75524813d3993083c4fec9beb6e"
+    "release_0_172_auth.patch": "176c65cb7366f240dfe0eaabdb98834db7fdd6e0eb5be1ccf5beb8b5a532426b",
+    "release_0_172_build.patch": "6386eda4b927f1cb8e335a324cdf7484b9a8365019623ad620fea80e64362b5c",
+    "release_0_172_history.patch": "eeec5de6506da3f1c4c5ee46c51155390caddcf3fba4dae48f978e98210a890c",
+    "release_0_172_sqlite.patch": "4bc8f9e2319e2dde053aed00e566e431228bfcb8c33cffbbcd9b3270bf1812b9",
+    "release_0_172_tui.patch": "b29c82febe33e8a3a2ac446dec88f8e6acc7a33542fe71646dc0d6ae25518e71"
   },
   "targets": {
     "linux-x64": {
@@ -72,9 +59,9 @@
     "CARGO_PROFILE_RELEASE_OPT_LEVEL": "2",
     "CARGO_PROFILE_RELEASE_DEBUG": "0",
     "CARGO_PROFILE_RELEASE_STRIP": "symbols",
-    "CARGO_PROFILE_RELEASE_LTO": "false",
-    "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16",
-    "LIBSQLITE3_FLAGS": "SQLITE_ENABLE_FILESTAT"
+    "CARGO_PROFILE_RELEASE_LTO": "thin",
+    "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "4",
+    "LIBSQLITE3_FLAGS": "SQLITE_ENABLE_FILESTAT SQLITE_ENABLE_WALSTAT"
   },
   "licenses": {
     "LICENSE": "d17f227e4df5da1600391338865ce0f3055211760a36688f816941d58232d8dc",
@@ -95,5 +82,5 @@
     "third_party/voice/licenses/zlib.txt": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
     "third_party/wezterm/LICENSE": "331312c214f14dc1455a0e45e3a66f4b70bbc73916cffd525570e8cdb9d63bf4"
   },
-  "sourceInventorySha256": "3ae96b42194b0d8691153783bb8204128c925bd348cd6dfcace522fd5b9fe4b5"
+  "sourceInventorySha256": "934bd80ee86692f6aec0f98a067fb0d5eaa8452d1a8a773691f3002fc7e19539"
 }

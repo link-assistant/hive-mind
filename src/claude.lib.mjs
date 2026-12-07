@@ -328,16 +328,16 @@ export const executeClaudeCommand = async params => {
     // model name; `[1m]` is only passed where Claude Code needs it for a long-context run.
     const claudePricingTier = resolvePricingTier({ tool: 'claude', model: argv.model, modelId: mapModelToId(argv.model), disable1mContext: argv.disable1mContext, subSessionSize: argv.subSessionSize, speed: argv.speed });
     const claudeContextModel = resolveClaudeModelForContext(argv.model, { longContext: claudePricingTier.longContext, mapModelToId });
-    const mappedModel = await resolveClaudeModelForExecution(claudeContextModel.model, { useRouter });
+    const mappedModel = await resolveClaudeModelForExecution(claudeContextModel.model, { useRouter, log });
     // Issue #2130: Formal AI runs the native CLI against a local Formal AI server (no argv wrapper).
     const toolInvocation = await resolveFormalAiToolExecution({ tool: 'claude', model: argv.model, toolPath: claudePath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) });
-    const resolvedPlanModel = argv.planModel ? await resolveClaudeModelForExecution(argv.planModel, { useRouter }) : undefined; // Issue #1223
+    const resolvedPlanModel = argv.planModel ? await resolveClaudeModelForExecution(argv.planModel, { useRouter, log }) : undefined; // Issue #1223
     const resolvedSubAgentModel = argv.subAgentModel ? mapClaudeSubAgentModelToEnvValue(argv.subAgentModel) : undefined; // Issue #1978
     const effectiveModel = resolvedPlanModel ? 'opusplan' : mappedModel;
     const resolvedExecutionModel = resolvedPlanModel ? mappedModel : undefined;
     // Issue #1949: Let Claude Code's `--fallback-model` handle transient overloads and retry
     // the primary each turn. Only for plain `--model` runs with a distinct fallback.
-    const mappedFallbackModel = argv.fallbackModel ? await resolveClaudeModelForExecution(argv.fallbackModel, { useRouter }) : undefined;
+    const mappedFallbackModel = argv.fallbackModel ? await resolveClaudeModelForExecution(argv.fallbackModel, { useRouter, log }) : undefined;
     const useClaudeFallbackModel = !resolvedPlanModel && mappedFallbackModel && mappedFallbackModel !== effectiveModel;
     let claudeArgs = `--output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel}`;
     if (useClaudeFallbackModel) claudeArgs += ` --fallback-model ${mappedFallbackModel}`;

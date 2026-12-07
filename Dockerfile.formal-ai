@@ -5,9 +5,10 @@
 # file buildable before a new Hive Mind tag reaches every registry mirror.
 
 ARG FORMAL_AI_VERSION=0.358.1
+ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_VERSION=latest
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
-FROM rust:1.100-slim-bookworm AS formal-ai-builder
+FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder
 ARG FORMAL_AI_VERSION
 ARG CARGO_BUILD_JOBS=2
 # Formal AI 0.333.0-0.338.0 reached OpenSSL (formal-ai -> web-search ->

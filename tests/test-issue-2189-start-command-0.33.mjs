@@ -184,8 +184,9 @@ console.log('\n4. Image pins\n');
 
 for (const file of ['Dockerfile', 'Dockerfile.dind']) {
   const text = await fs.readFile(path.join(repoRoot, file), 'utf8');
-  const pins = [...text.matchAll(/start-command@(\d+\.\d+\.\d+)/g)].map(match => match[1]);
-  assert(pins.length > 0 && pins.every(version => version === '0.46.0'), `${file} installs current start-command@0.46.0, which includes the 0.33.0 fixes (found ${JSON.stringify(pins)})`);
+  const pin = text.match(/^ARG START_COMMAND_VERSION=(\d+)\.(\d+)\.(\d+)$/m);
+  assert(pin && (Number(pin[1]) > 0 || Number(pin[2]) >= 33), `${file} pins start-command at or above 0.33.0`);
+  assert(text.includes('"start-command@${START_COMMAND_VERSION}"'), `${file} installs the configured launcher`);
 }
 
 printSummary('Issue #2189 — start-command 0.33.0 adoption');

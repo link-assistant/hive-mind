@@ -113,12 +113,12 @@ function buildFixCtx(message) {
   };
 }
 
-await test('/fix spawns the fix CLI with the repository, --ci-cd and forwarded options', async () => {
+await test('/fix forwards a versioned Codex model to the fix CLI for launch-time validation', async () => {
   const { handleFixCommand, calls } = buildFixHarness();
-  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --tool codex --model gpt-5.5` }));
+  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --tool codex --model gpt-99-10-sol` }));
   assert.equal(calls.executed.length, 1);
   assert.equal(calls.executed[0].commandName, 'fix');
-  assert.deepEqual(calls.executed[0].args, [repoUrl, '--tool', 'codex', '--model', 'gpt-5.5', '--ci-cd']);
+  assert.deepEqual(calls.executed[0].args, [repoUrl, '--tool', 'codex', '--model', 'gpt-99-10-sol', '--ci-cd']);
   assert.equal(calls.executed[0].tool, 'codex');
   assert.equal(calls.executed[0].isolation, null);
   assert.deepEqual(calls.executed[0].urlContext, { owner: 'link-assistant', repo: 'hive-mind', normalized: repoUrl });

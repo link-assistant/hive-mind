@@ -49,6 +49,7 @@ test('canonicalTier maps aliases to tiers', () => {
   assert.equal(canonicalTier('claude-opus-4-8'), 'opus');
   assert.equal(canonicalTier('sonnet-4-6'), 'sonnet');
   assert.equal(canonicalTier('claude-fable-5'), 'fable');
+  assert.equal(canonicalTier('claude-fable-5-2'), 'fable');
   assert.equal(canonicalTier('claude-haiku-4-5-20251001'), 'haiku');
 });
 

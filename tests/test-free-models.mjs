@@ -10,7 +10,7 @@
  */
 
 import { strict as assert } from 'assert';
-import { validateModelName, AGENT_MODELS, mapModelForTool, isModelCompatibleWithTool, getValidModelsForTool, agentModels } from '../src/models/index.mjs';
+import { validateModelName, AGENT_MODELS, mapModelForTool, isModelCompatibleWithTool, getValidModelsForTool, agentModels, defaultModels } from '../src/models/index.mjs';
 
 // OpenCode Zen free models (current - Issue #1300, Issue #1543)
 const OPENCODE_FREE_MODELS = ['opencode/big-pickle', 'opencode/gpt-5-nano', 'opencode/kimi-k2.5-free', 'opencode/minimax-m2.5-free'];
@@ -33,7 +33,7 @@ const DEPRECATED_KILO_MODELS = ['kilo/glm-4.7-free', 'kilo/kimi-k2.5-free', 'kil
 const ALL_FREE_MODELS = [...OPENCODE_FREE_MODELS, ...KILO_FREE_MODELS];
 
 console.log('🧪 Running comprehensive free model tests...\n');
-console.log(`📊 Testing ${OPENCODE_FREE_MODELS.length} OpenCode Zen models (nemotron-3-super-free is default) and ${KILO_FREE_MODELS.length} Kilo Gateway models\n`);
+console.log(`📊 Testing ${OPENCODE_FREE_MODELS.length} OpenCode Zen model aliases and ${KILO_FREE_MODELS.length} Kilo Gateway model aliases\n`);
 
 // Test 1: OpenCode Zen model validation for full model IDs
 console.log('1️⃣ Testing OpenCode Zen full model ID validation...');
@@ -252,11 +252,11 @@ for (const shortName of freeShortNames) {
   console.log(`✅ ${shortName} -> ${mappedByAgentLib}: Consistent (no moonshot/ prefix)`);
 }
 
-// Test 16: Default model nemotron-3-super-free maps correctly through agent.lib.mjs (Issue #1563, Kilo since Issue #2625)
-console.log('\n1️⃣6️⃣ Testing default model (nemotron-3-super-free) through agent.lib.mjs...');
-const defaultModel = 'nemotron-3-super-free';
+// Test 16: Default model maps correctly through the Agent model map.
+console.log('\n1️⃣6️⃣ Testing the default Agent model...');
+const defaultModel = defaultModels.agent;
 const defaultMapped = mapModelToId(defaultModel);
-assert.strictEqual(defaultMapped, 'kilo/nemotron-3-super-free', `Default model ${defaultModel} should map to kilo/nemotron-3-super-free, got ${defaultMapped}`);
+assert.strictEqual(defaultMapped, 'kilo/nemotron-3.5-lightning-free');
 assert.ok(!defaultMapped.startsWith('moonshot/'), `Default model should NOT use moonshot/ prefix`);
 console.log(`✅ ${defaultModel} -> ${defaultMapped}: Default model maps correctly`);
 

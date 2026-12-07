@@ -29,12 +29,13 @@ async function stockPackage(entrypoint, { allowHardLinks = false } = {}) {
 
 // Native storage selectors belong to Hive Mind's patched runtime.
 export function isStockCodexAllowed(env) {
-  return env.HIVE_MIND_ALLOW_STOCK_CODEX === '1' && ['CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'CODEX_SQLITE_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'].every(key => env[key] === undefined);
+  const allowed = env.HIVE_MIND_ALLOW_STOCK_CODEX === undefined ? Boolean(env.HIVE_MIND_IMAGE_NATIVE_BIN && env.BUN_INSTALL) : env.HIVE_MIND_ALLOW_STOCK_CODEX === '1';
+  return allowed && ['CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'CODEX_SQLITE_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'].every(key => env[key] === undefined);
 }
 
 /** Identify the opted-in package-manager command without executing it. */
-export async function verifyStockCodexCommand({ command = 'codex', searchPath = process.env.PATH } = {}) {
-  const bin = await locate(command, searchPath);
+export async function verifyStockCodexCommand({ command = 'codex', searchPath = process.env.PATH, env = process.env } = {}) {
+  const bin = await locate(command === 'codex' && env.HIVE_MIND_IMAGE_NATIVE_BIN && env.BUN_INSTALL ? path.join(env.BUN_INSTALL, 'bin', command) : command, searchPath);
   const entrypoint = await fs.realpath(bin);
   if (path.basename(entrypoint) !== 'codex.js') return null;
   try {
@@ -52,7 +53,8 @@ export async function verifyStockCodexCommand({ command = 'codex', searchPath = 
 /** Native byte/provenance admission always precedes any version/provider probe. */
 export async function verifyNativeCodexCommand({ command = 'codex', searchPath = process.env.PATH } = {}) {
   try {
-    const bin = await locate(command, searchPath);
+    const packagedBin = process.env.HIVE_MIND_IMAGE_NATIVE_BIN;
+    const bin = await locate(packagedBin && command === 'codex' ? path.join(packagedBin, command) : command, searchPath);
     const entrypoint = await fs.realpath(bin);
     if (path.basename(entrypoint) !== 'codex') throw refusal();
     const verified = await verifyNativeCodexRuntime(path.dirname(entrypoint));

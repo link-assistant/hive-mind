@@ -62,6 +62,7 @@ services:
       # Claude Code persistent storage - IMPORTANT for Max plan users
       - ./claude-config:/home/box/.claude
       - ./codex-config:/home/box/.codex
+      - ./hive-state:/home/box/.hive-mind
       - ./config:/home/box/.config
 
       # GitHub CLI config persistence
@@ -84,8 +85,8 @@ services:
     logging:
       driver: json-file
       options:
-        max-size: "10m"
-        max-file: "5"
+        max-size: '10m'
+        max-file: '5'
 
     # Network mode - using bridge for isolation
     network_mode: bridge
@@ -96,7 +97,7 @@ services:
 
     # Health check
     healthcheck:
-      test: ["CMD", "pgrep", "-f", "hive.mjs"]
+      test: ['CMD', 'pgrep', '-f', 'hive.mjs']
       interval: 30s
       timeout: 10s
       retries: 3

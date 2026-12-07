@@ -112,7 +112,8 @@ requires_openai_auth = false
     def initialize(self):
         result = self.request('initialize', {'clientInfo': {'name': 'hive-3785-compression', 'version': '0.0.0'},
                                              'capabilities': {'experimentalApi': True}})
-        assert '0.164.0' in result['userAgent'], 'Require the pinned actual native CLI.'
+        version = os.environ.get('CODEX_PROBE_VERSION', '0.164.0')
+        assert version in result['userAgent'], 'Require the pinned actual native CLI.'
         assert 'Refusing to create helper binaries under temporary dir' not in self.diagnostic(), \
             'The native fixture must initialize without a temporary-home alias warning.'
         self.child.stdin.write('{"method":"initialized"}\n')

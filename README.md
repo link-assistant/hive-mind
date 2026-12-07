@@ -413,21 +413,13 @@ Aliases:
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5
 /opencode https://github.com/owner/repo/issues/123 --model big-pickle
-/agent https://github.com/owner/repo/issues/123 --model nemotron-3-super-free
+/agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
 /gemini https://github.com/owner/repo/issues/123 --model flash
 /qwen https://github.com/owner/repo/issues/123 --model qwen3-coder-plus
 /gemini https://github.com/owner/repo/issues/123 --model flash
 
 Free Models (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3-super-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model minimax-m2.5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model gpt-5-nano
-
-Free Models via Kilo Gateway (with --tool agent):
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-5-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/glm-4.5-air-free
-/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/deepseek-r1-free
+/solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
 
 # Route any supported agentic CLI through Formal AI
 /solve https://github.com/owner/repo/issues/123 --tool agent --model formal-ai
@@ -437,15 +429,15 @@ Free Models via Kilo Gateway (with --tool agent):
 
 Current tool defaults in Hive Mind:
 
-| Tool       | Default model                                                               | Default reasoning behavior                                                         |
-| ---------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `claude`   | `opus`                                                                      | Defaults to `--think off`: zero budget when supported, otherwise the lowest effort |
-| `codex`    | newest `gpt-*-sol` in the installed catalogue (`gpt-6-sol` bundled default) | Defaults to `--think off`, mapped to `reasoning_effort=none`                       |
-| `opencode` | `big-pickle`                                                                | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `agent`    | `nemotron-3-super-free`                                                     | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                     | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `qwen`     | `qwen3-coder-plus`                                                          | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                     | Defaults to `--think off`; no positive thinking prompt is added                    |
+| Tool       | Default model                                                                 | Default reasoning behavior                                                         |
+| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `claude`   | `opus`                                                                        | Defaults to `--think off`: zero budget when supported, otherwise the lowest effort |
+| `codex`    | newest `gpt-*-sol` in the installed catalogue (`gpt-6.2-sol` bundled default) | Defaults to `--think off`, mapped to `reasoning_effort=none`                       |
+| `opencode` | `big-pickle`                                                                  | Defaults to `--think off`; no positive thinking prompt is added                    |
+| `agent`    | `kilo/nemotron-3.5-lightning-free`                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
+| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
+| `qwen`     | `qwen3-coder-plus`                                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
+| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
 
 See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) for the full per-tool defaults and reasoning mappings.
 

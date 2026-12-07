@@ -59,7 +59,8 @@ test('every image Dockerfile is classified as Box-based or derived', () => {
 
 for (const dockerfile of BOX_BASED_IMAGES) {
   test(`${dockerfile} starts from a Box base`, () => {
-    assert.match(finalStageBase(dockerfile), /^ghcr\.io\/link-foundation\/box(-dind)?:/);
+    assert.equal(finalStageBase(dockerfile), '${HIVE_MIND_BOX_IMAGE}');
+    assert.match(read(dockerfile), /^ARG HIVE_MIND_BOX_IMAGE=ghcr\.io\/link-foundation\/box(?:-dind)?:\S+$/m);
   });
 
   test(`${dockerfile} installs file when the Box base lacks it`, () => {

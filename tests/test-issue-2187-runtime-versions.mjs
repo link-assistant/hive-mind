@@ -6,7 +6,7 @@
  *
  * Box releases through 2.4.0 installed Node.js 20 (`nvm install 20` in box's
  * ubuntu/24.04/js/install.sh), while this package declares `engines.node >= 24`,
- * so tasks downloaded their own node/bun into /tmp on every run. Box 2.10.5 now
+ * so tasks downloaded their own node/bun into /tmp on every run. Box 2.10.6 now
  * provides the baseline runtimes. The hive-mind layer installs current
  * pinned releases and deletes any superseded Node.js version so future base-image
  * drift cannot recreate stacked runtime copies.
@@ -54,7 +54,7 @@ const pins = new Map();
 
 for (const dockerfile of DOCKERFILES) {
   const source = read(dockerfile);
-  const baseVersion = source.match(/^FROM ghcr\.io\/link-foundation\/box(?:-dind)?:(\S+)$/m)?.[1];
+  const baseVersion = source.match(/^ARG HIVE_MIND_BOX_IMAGE=ghcr\.io\/link-foundation\/box(?:-dind)?:(\S+)$/m)?.[1];
   const nodeVersion = source.match(/^ARG HIVE_MIND_NODE_VERSION=(\S+)$/m)?.[1];
   const bunVersion = source.match(/^ARG HIVE_MIND_BUN_VERSION=(\S+)$/m)?.[1];
   pins.set(dockerfile, { nodeVersion, bunVersion, source });

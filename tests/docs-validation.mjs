@@ -1,126 +1,66 @@
 #!/usr/bin/env node
 
-// Documentation validation test - rewritten from shell script to .mjs format
-// Tests file size limits and README structure as required by CI
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-
-// Use use-m to dynamically import modules for cross-runtime compatibility
-const use = await ensureUseM();
-
-const fs = (await use('fs')).promises;
-const path = (await use('path')).default;
-
-// Configuration
-const MAX_LINES = 2500;
+const MAX_LINES = 1000;
 const REQUIRED_SECTIONS = ['Quick Start', 'Architecture', 'Configuration'];
+const CASE_STUDY_EVIDENCE_DIRS = new Set(['data', 'evidence', 'external', 'logs', 'raw', 'raw-data', 'source-data', 'template-snapshots', 'upstream', 'working-session-logs']);
 
-let errorsFound = 0;
-
-// Helper function to count lines in a file
-const countLines = async filePath => {
-  try {
-    const content = await fs.readFile(filePath, 'utf8');
-    return content.split('\n').length;
-  } catch (error) {
-    console.error(`❌ ERROR: Could not read ${filePath}: ${error.message}`);
-    return 0;
-  }
-};
-
-// Check file size limits for documentation files
-const checkFileSizes = async () => {
-  console.log('📏 Checking documentation file size limits...');
-
-  // Check docs directory if it exists
-  try {
-    const docsDir = 'docs';
-    const docsStat = await fs.stat(docsDir);
-    if (docsStat.isDirectory()) {
-      const files = await fs.readdir(docsDir);
-      const markdownFiles = files.filter(file => file.endsWith('.md'));
-
-      for (const file of markdownFiles) {
-        const filePath = path.join(docsDir, file);
-        const lineCount = await countLines(filePath);
-
-        if (lineCount > MAX_LINES) {
-          console.log(`❌ ERROR: ${filePath} has ${lineCount} lines (max ${MAX_LINES})`);
-          errorsFound++;
-        } else {
-          console.log(`✅ OK: ${filePath} (${lineCount} lines)`);
-        }
-      }
+async function* markdownFiles(directory, inCaseStudies = false) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const file = join(directory, entry.name);
+    if (entry.isFile() && entry.name.endsWith('.md')) {
+      yield file;
+    } else if (entry.isDirectory()) {
+      // Preserve source snapshots and logs in the format originally captured.
+      if (inCaseStudies && CASE_STUDY_EVIDENCE_DIRS.has(entry.name)) continue;
+      yield* markdownFiles(file, inCaseStudies || file === join('docs', 'case-studies'));
     }
-  } catch {
-    // docs directory doesn't exist, skip
-    console.log('📁 No docs directory found, skipping...');
   }
+}
 
-  // Check README.md
-  try {
-    const readmePath = 'README.md';
-    await fs.stat(readmePath);
-    const readmeLines = await countLines(readmePath);
+async function checkFileSizes() {
+  const rootFiles = await readdir('.');
+  const readmes = rootFiles.filter(file => /^README(?:\.[a-z]+)?\.md$/.test(file));
+  let checked = 0;
+  let errors = 0;
 
-    if (readmeLines > MAX_LINES) {
-      console.log(`❌ ERROR: README.md has ${readmeLines} lines (max ${MAX_LINES})`);
-      errorsFound++;
-    } else {
-      console.log(`✅ OK: README.md (${readmeLines} lines)`);
+  async function check(file) {
+    const content = await readFile(file, 'utf8');
+    const lines = content.split('\n').length - Number(!content || content.endsWith('\n'));
+    checked++;
+    if (lines > MAX_LINES) {
+      console.error(`${file} has ${lines} lines (max ${MAX_LINES}). Split it into linked documents.`);
+      errors++;
     }
-  } catch (error) {
-    console.log(`❌ ERROR: README.md not found: ${error.message}`);
-    errorsFound++;
   }
-};
 
-// Check README structure for required sections
-const checkReadmeStructure = async () => {
-  console.log('📋 Checking README structure...');
+  for (const file of readmes) await check(file);
+  for await (const file of markdownFiles('docs')) await check(file);
+  console.log(`Checked the length of ${checked} Markdown files.`);
+  return errors;
+}
 
-  try {
-    const content = await fs.readFile('README.md', 'utf8');
+async function checkReadmeStructure() {
+  const content = await readFile('README.md', 'utf8');
+  const missingSections = REQUIRED_SECTIONS.filter(section => !content.includes(section));
+  for (const section of missingSections) console.error(`README.md needs a "${section}" section.`);
+  return missingSections.length;
+}
 
-    for (const section of REQUIRED_SECTIONS) {
-      if (content.includes(section)) {
-        console.log(`✅ ${section} section found`);
-      } else {
-        console.log(`❌ Missing ${section} section`);
-        errorsFound++;
-      }
-    }
-  } catch (error) {
-    console.log(`❌ ERROR: Could not read README.md: ${error.message}`);
-    errorsFound++;
-  }
-};
-
-// Main test execution
-const runTests = async () => {
-  console.log('🚀 Starting documentation validation tests...');
-
-  await checkFileSizes();
-  await checkReadmeStructure();
-
-  // Summary
-  console.log('\n📊 Test Summary:');
-  if (errorsFound === 0) {
-    console.log('🎉 All documentation tests passed!');
-    process.exit(0);
+async function runTests() {
+  const errors = (await checkFileSizes()) + (await checkReadmeStructure());
+  if (errors) {
+    process.exitCode = 1;
   } else {
-    console.log(`💥 Found ${errorsFound} errors in documentation validation`);
-    console.log('📝 Split large files into subdirectories as required');
-    process.exit(1);
+    console.log('Documentation validation passed.');
   }
-};
+}
 
-// Run tests if this script is executed directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-  runTests().catch(error => {
-    console.error(`❌ Test execution failed: ${error.message}`);
-    process.exit(1);
-  });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await runTests();
 }
 
 export { runTests, checkFileSizes, checkReadmeStructure };

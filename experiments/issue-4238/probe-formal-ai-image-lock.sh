@@ -24,13 +24,13 @@ STUB
 chmod +x "$stage/cargo" "$stage/curl"
 export PATH="$stage:$PATH"
 
-sh "$root/scripts/install-formal-ai-image.sh" 0.359.8
+sh "$root/scripts/install-image-formal-ai.sh" 0.359.8
 printf '%s\n' install formal-ai --version 0.359.8 --locked > "$stage/expected"
 cmp "$stage/expected" "$CARGO_TRACE"
 printf '%s\n' 'The current bootstrap uses the locked registry install.'
 
 rm "$CARGO_TRACE"
-if sh "$root/scripts/install-formal-ai-image.sh" 0.358.1 > "$stage/integrity.log" 2>&1; then
+if sh "$root/scripts/install-image-formal-ai.sh" 0.358.1 > "$stage/integrity.log" 2>&1; then
   printf '%s\n' 'The installer accepted an invalid archive.' >&2
   exit 1
 fi

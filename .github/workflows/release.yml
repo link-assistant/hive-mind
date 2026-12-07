@@ -415,7 +415,7 @@ jobs:
         (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
        (github.event_name == 'workflow_dispatch' && inputs.build_docker) ||
        (github.ref == 'refs/heads/main' &&
-        ((github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true') ||
+        ((github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
          (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))))
     uses: ./.github/workflows/docker-image-check.yml
   docker-coolify-check:

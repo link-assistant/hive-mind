@@ -20,9 +20,9 @@ const conditions = Object.fromEntries(
   })
 );
 
-function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', mode = 'checks', buildDocker = false, gate = 'success', nativeGate = 'success', prBuilds = 'true' } = {}) {
+function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', workflowChanges = 'false', mode = 'checks', buildDocker = false, gate = 'success', nativeGate = 'success', prBuilds = 'true' } = {}) {
   const needs = Object.fromEntries(['changeset-check', 'test-compilation', 'lint', 'check-file-line-limits', 'test-suites', 'test-execution', 'memory-check-linux', 'validate-docs', 'version-check', 'helm-pr-check', 'release-preflight', 'docker-pr-check'].map(name => [name, { result: name === 'docker-pr-check' ? gate : 'success' }]));
-  needs['detect-changes'] = { result: 'success', outputs: { 'docker-changed': imageChanges, 'workflow-changed': 'false', 'any-code-changed': codeChanges } };
+  needs['detect-changes'] = { result: 'success', outputs: { 'docker-changed': imageChanges, 'workflow-changed': workflowChanges, 'any-code-changed': codeChanges } };
   needs['native-codex-build'] = { result: nativeGate };
   const inputs = { mode, build_docker: buildDocker, release_mode: 'instant' };
   const expression = conditions[job]
@@ -32,9 +32,13 @@ function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 
   return vm.runInNewContext(expression, { vars: prBuilds === null ? {} : { ENABLE_DOCKER_PR_BUILDS: prBuilds }, needs, inputs, results: Object.values(needs).map(item => item.result), github: { ref, event_name: event, event: { inputs } }, contains: (list, item) => list.includes(item), cancelled: () => false }, { timeout: 100 });
 }
 
-test('packaged image checks run on main before source and test-only releases', () => {
-  assert.equal(allowed('docker-pr-check', { imageChanges: 'true' }), true);
+test('packaged image checks run for every main push eligible for a release', () => {
   assert.equal(allowed('docker-pr-check'), true, 'test-only releases still require packaged checks');
+  for (const changes of [{ imageChanges: 'true' }, { workflowChanges: 'true' }]) {
+    const options = { ...changes, codeChanges: 'false' };
+    assert.equal(allowed('release', options), true, JSON.stringify(changes));
+    assert.equal(allowed('docker-pr-check', options), true, JSON.stringify(changes));
+  }
 });
 
 test('manual main release cannot skip image checks when change detection is empty', () => {

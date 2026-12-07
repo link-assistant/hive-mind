@@ -410,7 +410,7 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
   ]) {
     assert.match(contents, /^FROM \$\{HIVE_MIND_RUST_BUILDER_IMAGE\} AS formal-ai-builder$/m, `${name} must use its configured Rust builder`);
     assert.match(contents, /^ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:\d+\.\d+-slim-bookworm$/m, `${name} must default to a runtime-compatible glibc`);
-    const installCommand = 'RUN sh /tmp/install-formal-ai-image.sh "${FORMAL_AI_VERSION}"';
+    const installCommand = 'RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"';
     const builderEnd = contents.indexOf(installCommand);
     assert.ok(builderEnd >= 0, `${name} must use the shared Formal AI install with the verified lockfile repair`);
     const builderStage = contents.slice(contents.indexOf('AS formal-ai-builder'), builderEnd);
@@ -418,7 +418,7 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
     assert.match(builderStage, /apt-get install [^\n]*pkg-config/, `${name} must install pkg-config before building Formal AI`);
     assert.match(builderStage, /apt-get install [^\n]*libssl-dev/, `${name} must install the OpenSSL headers before building Formal AI`);
     assert.match(builderStage, /^ENV OPENSSL_STATIC=1$/m, `${name} must link OpenSSL statically so the copy into the runtime image carries no soname dependency`);
-    assert.match(builderStage, /^COPY scripts\/install-formal-ai-image\.sh \/tmp\/install-formal-ai-image\.sh$/m, `${name} must copy the shared installer into the builder`);
+    assert.match(builderStage, /^COPY scripts\/install-image-formal-ai\.sh \/tmp\/install-image-formal-ai\.sh$/m, `${name} must copy the shared installer into the builder`);
   }
 
   assert.match(serverDockerfile, /FROM konard\/hive-mind-dind:/, 'the service image must extend the root Telegram/DinD image');

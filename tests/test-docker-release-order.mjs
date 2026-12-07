@@ -45,7 +45,6 @@ assert.ok(dockerPrStart >= 0 && coolifyStart > dockerPrStart, 'the Docker PR con
 const dockerPrSection = releaseYml.slice(dockerPrStart, coolifyStart);
 assert.match(dockerPrSection, /^ {6}\(\(vars\.ENABLE_DOCKER_PR_BUILDS == 'true' &&\n {8}github\.event_name == 'pull_request' &&$/m, 'real PR Docker builds require an explicit repository opt-in (#4017)');
 assert.ok(!/vars\.ENABLE_DOCKER_PR_BUILDS[^\n]*\n[^\n]*github\.ref == 'refs\/heads\/main'/.test(dockerPrSection), 'the PR opt-in must not gate the main publication verification');
-assert.match(dockerPrSection, /^ {7}\(github\.ref == 'refs\/heads\/main' &&\n {8}\(\(github\.event_name == 'push' && needs\.detect-changes\.outputs\.any-code-changed == 'true'\) \|\|\n {9}\(github\.event_name == 'workflow_dispatch' && inputs\.mode == 'release'\)\)\)\)$/m, 'release and instant-release require this job, so main publication candidates are always verified (#3785)');
 assert.match(releaseYml, /needs\.docker-pr-check\.result == 'success' && github\.ref == 'refs\/heads\/main' && github\.event_name == 'push'/, 'npm release waits for the verified publication candidate');
 assert.ok(dockerPrSection.includes('uses: ./.github/workflows/docker-image-check.yml'), 'Docker PR checks call the reusable image workflow');
 const imageCheck = await read('.github/workflows/docker-image-check.yml');

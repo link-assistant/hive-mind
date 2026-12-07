@@ -127,4 +127,4 @@ hive-manager auth codex
 hive-manager auth codex status
 ```
 
-如果没有管理器，请直接运行 `codex login --device-auth` 和 `codex login status`。参阅 [Codex 登录指南](deployment/hive-manager.md#headless-sign-in)。
+如果没有管理器，请直接运行 `codex login --device-auth` 和 `codex login status`。参阅 [Codex 登录指南](./deployment/hive-manager.zh.md#headless-sign-in)。

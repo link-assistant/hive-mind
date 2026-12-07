@@ -8,7 +8,7 @@
 
 ### विकल्प 1: Docker Hub से पूर्व-निर्मित Image का उपयोग करना (अनुशंसित)
 
-डिप्लॉयमेंट और पैकेज या स्टैंडअलोन इंस्टॉलेशन के लिए [Hive Mind Manager](./deployment/hive-manager.md) देखें। अपने ब्राउज़र में प्रदाता के निर्देश पूरे करें। CLI विकल्पों के लिए [मैन्युअल Docker और लॉगिन कमांड](./deployment/hive-manager-manual.md) देखें।
+डिप्लॉयमेंट और पैकेज या स्टैंडअलोन इंस्टॉलेशन के लिए [Hive Mind Manager](./deployment/hive-manager.hi.md) देखें। अपने ब्राउज़र में प्रदाता के निर्देश पूरे करें। CLI विकल्पों के लिए [मैन्युअल Docker और लॉगिन कमांड](./deployment/hive-manager-manual.hi.md) देखें।
 
 ```bash
 hive-manager deploy --setup apply
@@ -192,7 +192,7 @@ docker pull "konard/hive-mind-dind:${TAG:-latest}"
 जब release tag वही image हो जो deployment की है, तो वह tasks को उस tag पर pin करता है,
 `prepare`/`apply` के दौरान उसे pull करता है, और पूरा reference
 `HIVE_MIND_DOCKER_ISOLATION_IMAGE` तथा `DIND_HOST_PASSTHROUGH_IMAGES` allowlist दोनों के
-रूप में देता है। देखें [hive-manager](deployment/hive-manager.md) और
+रूप में देता है। देखें [hive-manager](./deployment/hive-manager.hi.md) और
 [issue #4144](https://github.com/link-assistant/hive-mind/issues/4144)।
 
 **Startup preflight.** जब `--isolation docker` enabled होता है, bot startup पर inner daemon को
@@ -290,7 +290,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-SSH, प्रोफ़ाइल या मैनेजर के बिना लॉगिन के लिए [साइन-इन गाइड](deployment/hive-manager.md#headless-sign-in) और [मैनुअल कमांड](deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container) देखें।
+SSH, प्रोफ़ाइल या मैनेजर के बिना लॉगिन के लिए [साइन-इन गाइड](./deployment/hive-manager.hi.md#headless-sign-in) और [मैनुअल कमांड](./deployment/hive-manager-manual.hi.md#sign-in-on-the-host-or-in-the-container) देखें।
 
 ## राउटर आइसोलेशन (प्रयोगात्मक)
 

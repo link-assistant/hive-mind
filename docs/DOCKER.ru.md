@@ -8,7 +8,7 @@
 
 ### Вариант 1: Использование готового образа из Docker Hub (рекомендуется)
 
-Для развёртывания и установки из пакета или отдельным файлом см. [Hive Mind Manager](./deployment/hive-manager.md). Выполните инструкции провайдеров в своём браузере. Прямые команды приведены в [руководстве по ручному развёртыванию и входу](./deployment/hive-manager-manual.md).
+Для развёртывания и установки из пакета или отдельным файлом см. [Hive Mind Manager](./deployment/hive-manager.ru.md). Выполните инструкции провайдеров в своём браузере. Прямые команды приведены в [руководстве по ручному развёртыванию и входу](./deployment/hive-manager-manual.ru.md).
 
 ```bash
 hive-manager deploy --setup apply
@@ -230,7 +230,7 @@ docker pull "konard/hive-mind-dind:${TAG:-latest}"
 `--docker-socket`: он пинит задачи на release-tag, если этот tag указывает на тот же
 образ, что и деплой, скачивает его во время `prepare`/`apply` и передаёт полную
 ссылку и как `HIVE_MIND_DOCKER_ISOLATION_IMAGE`, и как allowlist
-`DIND_HOST_PASSTHROUGH_IMAGES`. См. [hive-manager](deployment/hive-manager.md) и
+`DIND_HOST_PASSTHROUGH_IMAGES`. См. [hive-manager](./deployment/hive-manager.ru.md) и
 [issue #4144](https://github.com/link-assistant/hive-mind/issues/4144).
 
 **Предстартовая проверка (preflight).** Когда включён `--isolation docker`, бот при
@@ -351,7 +351,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Для входа по SSH, с профилем или без менеджера см. [руководство по входу](deployment/hive-manager.md#headless-sign-in) и [команды для ручного входа](deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container).
+Для входа по SSH, с профилем или без менеджера см. [руководство по входу](./deployment/hive-manager.ru.md#headless-sign-in) и [команды для ручного входа](./deployment/hive-manager-manual.ru.md#sign-in-on-the-host-or-in-the-container).
 
 ## Изоляция через роутер (экспериментально)
 

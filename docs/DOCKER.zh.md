@@ -8,7 +8,7 @@
 
 ### 选项 1：使用 Docker Hub 上的预构建镜像（推荐）
 
-参阅 [Hive Mind Manager](./deployment/hive-manager.md) 了解部署与软件包或独立安装方式。请在自己的浏览器中完成服务提供商的提示。直接使用 CLI 的方法请参阅[手动 Docker 和登录命令](./deployment/hive-manager-manual.md)。
+参阅 [Hive Mind Manager](./deployment/hive-manager.zh.md) 了解部署与软件包或独立安装方式。请在自己的浏览器中完成服务提供商的提示。直接使用 CLI 的方法请参阅[手动 Docker 和登录命令](./deployment/hive-manager-manual.zh.md)。
 
 ```bash
 hive-manager deploy --setup apply
@@ -187,7 +187,7 @@ docker pull "konard/hive-mind-dind:${TAG:-latest}"
 当发布 tag 与部署镜像是同一个镜像时，它把任务固定到该 tag，在 `prepare`/`apply` 时拉取它，
 并把完整引用同时作为 `HIVE_MIND_DOCKER_ISOLATION_IMAGE` 和
 `DIND_HOST_PASSTHROUGH_IMAGES` allowlist 传入。参见
-[hive-manager](deployment/hive-manager.md) 和
+[hive-manager](./deployment/hive-manager.zh.md) 和
 [issue #4144](https://github.com/link-assistant/hive-mind/issues/4144)。
 
 **启动预检。** 启用 `--isolation docker` 时，机器人会在启动时探测内部 daemon 并记录结果，
@@ -280,7 +280,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-有关 SSH、配置文件或手动登录，请参阅[登录指南](deployment/hive-manager.md#headless-sign-in)和[手动命令](deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container)。
+有关 SSH、配置文件或手动登录，请参阅[登录指南](./deployment/hive-manager.zh.md#headless-sign-in)和[手动命令](./deployment/hive-manager-manual.zh.md#sign-in-on-the-host-or-in-the-container)。
 
 ## Docker 中的 Playwright MCP 状态
 

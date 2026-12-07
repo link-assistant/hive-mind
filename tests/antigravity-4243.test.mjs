@@ -14,6 +14,7 @@ import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
 import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
 import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/antigravity-planning.lib.mjs';
+import { resolveFormalAiToolExecution } from '../src/formal-ai.lib.mjs';
 import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
 import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
 import { createInteractiveHandler, isInteractiveModeSupported } from '../src/interactive-mode.lib.mjs';
@@ -286,6 +287,26 @@ test('routed Antigravity planning uses the task key even when the host enables G
   const baseEnv = { ...process.env, ANTIGRAVITY_PATH: executable, HOME: directory, HIVE_MIND_ROUTER_URL: 'http://router.test', HIVE_MIND_ROUTER_ROUTES: 'canonical', HIVE_MIND_ROUTER_TOKEN: 'test-router-token', GEMINI_API_KEY: 'test-host-key', AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/fixture/credentials.json' };
   assert.equal(await planTaskWithAntigravity({ argv: { useRouter: true }, model: 'auto', prompt: 'fixture plan', systemPrompt: 'Read only', baseEnv }), 'fixture plan');
   assert.equal(baseEnv.AGY_ADC_AUTH, 'true');
+});
+
+test('Formal AI Antigravity dispatch overrides ambient Google authentication', async () => {
+  const baseEnv = { AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/fixture/credentials.json' };
+  const providerEnv = { GEMINI_API_KEY: 'test-formal-key', GOOGLE_GEMINI_BASE_URL: 'http://formal.test' };
+  const invocation = await resolveFormalAiToolExecution({
+    tool: 'antigravity',
+    model: 'formal-ai',
+    toolPath: 'agy',
+    env: baseEnv,
+    deps: {
+      prepareRuntimeImpl: async ({ tool }) => {
+        assert.equal(tool, 'gemini');
+        return { baseUrl: 'http://formal.test', env: providerEnv };
+      },
+    },
+  });
+  assert.deepEqual({ ...baseEnv, ...invocation.env }, { ...providerEnv, AGY_ADC_AUTH: 'false', GOOGLE_APPLICATION_CREDENTIALS: '' });
+  assert.equal(baseEnv.AGY_ADC_AUTH, 'true');
+  assert.equal(Object.keys(providerEnv).length, 2);
 });
 
 test('the Docker launch forwards API credentials by name and scopes native state to one tool', async () => {

@@ -300,6 +300,7 @@ printf '{"id":42}\\n'
     await mkdir(fixtureBin);
     await writeFile(join(fixtureBin, 'gh'), '#!/bin/sh\n[ "$1 $2" = "auth status" ]\n', { mode: 0o700 });
     const formalEnv = { ...env, PATH: `${fixtureBin}:${env.PATH}`, HIVE_MIND_FORMAL_AI_BASE_URL: baseUrl };
+    if (process.env.HIVE_AGY_PROBE_FORMAL_ADC) Object.assign(formalEnv, { AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: join(workdir, 'missing-adc.json') });
     const formal = (formalServer = spawn('formal-ai', ['serve', '--silent', '--agent-mode', '--host', '127.0.0.1', '--port', port], { env: { ...env, FORMAL_AI_AGENT_MODE: '1' }, stdio: 'inherit' }));
     const exited = once(formal, 'exit');
     exited.catch(() => {});

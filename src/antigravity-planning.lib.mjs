@@ -28,7 +28,8 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
     await mkdir(emptyGhConfig, { mode: 0o700 });
     const env = { ...baseEnv, ...buildGeolocationEnv(argv), GH_CONFIG_DIR: emptyGhConfig };
     for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete env[name];
-    if (isRouterEnabled({ useRouter: argv.useRouter, env })) {
+    const routed = isRouterEnabled({ useRouter: argv.useRouter, env });
+    if (routed) {
       const { baseUrl, dialect, error } = resolveRouterTaskRoute({ tool: 'antigravity', env });
       if (error || !env.HIVE_MIND_ROUTER_TOKEN) throw new Error(error || 'Antigravity task planning requires a scoped Router token in HIVE_MIND_ROUTER_TOKEN.');
       const forward = buildRouterTaskEnv({ tool: 'antigravity', baseUrl, dialect, token: env.HIVE_MIND_ROUTER_TOKEN, githubMode: 'off' });
@@ -38,8 +39,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
     } else if (isFormalAiModel(model)) {
       if (argv.isolation === 'docker' && !env.HIVE_MIND_FORMAL_AI_BASE_URL) throw new Error('Antigravity Docker planning with Formal AI requires a container-reachable HIVE_MIND_FORMAL_AI_BASE_URL.');
       formalAi = await resolveFormalAiToolExecution({ tool: 'antigravity', model, toolPath: env.ANTIGRAVITY_PATH || 'agy', workdir: cwd, log, verbose: argv.verbose, env: baseEnv });
-      env.GEMINI_API_KEY = formalAi.env.GEMINI_API_KEY;
-      env.GOOGLE_GEMINI_BASE_URL = formalAi.env.GOOGLE_GEMINI_BASE_URL;
+      for (const name of ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'AGY_ADC_AUTH', 'GOOGLE_APPLICATION_CREDENTIALS']) env[name] = formalAi.env[name];
     }
     const instructions = withGeolocationPolicy(systemPrompt, argv);
     const invocation = buildAntigravityPlanningInvocation({ model, userPrompt: prompt, env });
@@ -54,6 +54,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
     if (argv.isolation === 'docker') {
       env.HIVE_MIND_AGY_PLANNING_RULES = instructions;
       const forwarded = ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'TZ', 'HIVE_MIND_AGY_PLANNING_RULES'].filter(key => env[key]).flatMap(key => ['--env', key]);
+      if (routed || formalAi) forwarded.push('--env', 'AGY_ADC_AUTH=false', '--env', 'GOOGLE_APPLICATION_CREDENTIALS=');
       // Write the rule inside the container so remote Docker daemons do not need a host path.
       const setup = 'workdir=$(mktemp -d) || exit; cd "$workdir" || exit; umask 077; printf "%s\\n" "$HIVE_MIND_AGY_PLANNING_RULES" > AGENTS.md || exit; unset HIVE_MIND_AGY_PLANNING_RULES; exec agy "$@"';
       invocation.args = ['run', '--rm', '--interactive', '--entrypoint', 'sh', ...forwarded, getDockerIsolationImage({ env }), '-c', setup, 'agy-plan', ...invocation.args];

@@ -95,7 +95,8 @@ export const resolveFormalAiToolExecution = async ({ tool, model, toolPath, work
     baseUrl: runtime.baseUrl,
     // A copy: callers pin CODEX_HOME and add capability variables per
     // iteration, and those edits must not leak into the cached runtime.
-    env: { ...runtime.env },
+    // agy gives ADC priority over the Gemini key configured by Formal AI.
+    env: { ...runtime.env, ...(tool === 'antigravity' ? { AGY_ADC_AUTH: 'false', GOOGLE_APPLICATION_CREDENTIALS: '' } : {}) },
     home: runtime.home,
     client: runtime.client,
     // Issue #2208: provenance names the backend that answered, and the local

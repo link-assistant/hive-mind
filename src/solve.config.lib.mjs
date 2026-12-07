@@ -579,7 +579,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'interactive-mode': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] Post tool output as PR comments in real-time. Supported for --tool claude and --tool codex.',
+    description: '[EXPERIMENTAL] Post tool output as PR comments in real-time. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   // Issue #1843: render images that Claude/Codex read/write inline in the PR

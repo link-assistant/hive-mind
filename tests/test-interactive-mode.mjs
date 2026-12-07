@@ -213,7 +213,7 @@ await runTest('validateInteractiveModeConfig enabled with opencode', async () =>
   };
   const result = await validateInteractiveModeConfig({ interactiveMode: true, tool: 'opencode' }, mockLog);
   if (result) throw new Error('Expected false when interactive mode is enabled with unsupported tool');
-  if (!logs.some(l => l.includes('only supported for --tool claude'))) throw new Error('Expected warning log message');
+  if (!logs.some(l => l.includes('--interactive-mode supports Claude, Codex, and Antigravity'))) throw new Error('Expected warning log message');
 });
 await runTest('validateInteractiveModeConfig enabled with codex', async () => {
   const logs = [];

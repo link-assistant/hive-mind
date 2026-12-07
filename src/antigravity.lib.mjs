@@ -17,6 +17,7 @@ import { shellQuote } from './shell-command.lib.mjs';
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './tool-call-loop-guard.lib.mjs';
 import { classifyRetryableError, createTransientRetryBudget, retryTransientFailure } from './tool-retry.lib.mjs';
 import { createRetryProgressObserver } from './tool-retry-progress.lib.mjs';
+import { sanitizeObjectStrings } from './unicode-sanitization.lib.mjs';
 import { detectUsageLimit } from './usage-limit.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
@@ -237,6 +238,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
     if (event?.event === 'init') {
       await setSessionId(event.conversation_id);
       model = event.init?.model || model;
+      await observeProgress(event);
     } else if (event?.event === 'step_update') {
       const step = event.step_update;
       if (step?.state === 'DONE') {
@@ -331,7 +333,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
 };
 
 export const executeAntigravity = async params => {
-  const { argv, log, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
+  const { argv, log, owner, repo, prNumber, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
   let mcpWorkspace;
   try {
     if (argv.promptSubagentsViaAgentCommander) {
@@ -415,6 +417,13 @@ export const executeAntigravity = async params => {
       const prepared = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
       if (prepared) return prepared;
 
+      let interactiveHandler;
+      if (argv.interactiveMode && owner && repo && prNumber) {
+        const { createInteractiveHandler } = await import('./interactive-mode.lib.mjs');
+        interactiveHandler = createInteractiveHandler({ owner, repo, prNumber, log, verbose: argv.verbose, imageUploadEnabled: argv['interactive-image-upload'] !== false });
+      } else if (argv.interactiveMode) {
+        await log('⚠️ Interactive mode: Disabled - missing PR info (owner/repo/prNumber)', { verbose: true });
+      }
       const handler = invocation.format === 'duplex' ? await setupBidirectionalHandler(params) : null;
       let result;
       let queuedFeedback;
@@ -430,8 +439,14 @@ export const executeAntigravity = async params => {
           observeProgress: async event => {
             progress.observe(event);
             await progress.flushLog();
+            await interactiveHandler?.processAntigravityEvent(sanitizeObjectStrings(event));
           },
         });
+        if (interactiveHandler) {
+          const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([model, usage]) => [model, { ...usage, cacheReadInputTokens: usage.cacheReadTokens }]));
+          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns }));
+          await interactiveHandler.flush();
+        }
       } finally {
         queuedFeedback = await finalizeBidirectionalHandler(handler, log);
       }

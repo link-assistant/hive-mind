@@ -1098,6 +1098,37 @@ ${createRawJsonSection(data)}`;
     handleAssistantText,
     imageRenderer,
   });
+
+  const antigravityTextByStep = new Map();
+  const processAntigravityEvent = async data => {
+    state.eventsProcessed++;
+    if (data.event === 'init' && data.conversation_id && !state.sessionId) {
+      state.sessionId = data.conversation_id;
+      state.startTime = Date.now();
+      await postComment(`## 🚀 ${INTERACTIVE_SESSION_STARTED_MARKER}\n\n**Tool:** Antigravity CLI\n\n**Session ID:** \`${state.sessionId}\`\n\n${createRawJsonSection(data)}`);
+    } else if (data.event === 'step_update') {
+      const step = data.step_update;
+      if (step?.step_type === 'agent_response') {
+        const key = step.step_index;
+        const text = ((antigravityTextByStep.get(key) || '') + (step.text_delta || '')).slice(0, 24_000);
+        if (step.state !== 'DONE') {
+          antigravityTextByStep.set(key, text);
+          return;
+        }
+        antigravityTextByStep.delete(key);
+        if (text.trim()) await handleAssistantText({ ...data, step_update: { ...step, text_delta: text } }, text);
+      } else if (step?.step_type === 'tool' && step.state === 'DONE' && step.tool_info) {
+        state.toolUseCount++;
+        state.toolResultCount++;
+        const { name, output, error } = step.tool_info;
+        const toolName = name || step.tool_name || 'Tool';
+        const images = await imageRenderer.section([output], `${toolName} image`);
+        const detail = `\n\n${createRedactedRawJsonSection(data)}`;
+        await postComment(`## ${getToolIcon(toolName)} ${escapeMarkdown(toolName)}\n\n${error ? '❌ Failed' : '✅ Completed'}${images ? '\n\n' + images : ''}${detail}`);
+      }
+    }
+    await processQueue();
+  };
   /**
    * Handle unrecognized event types
    * @param {Object} data - Event data
@@ -1258,6 +1289,7 @@ ${createRawJsonSection(data)}`;
 
   return {
     processEvent,
+    processAntigravityEvent,
     flush,
     getState,
     imageUploader: imageRenderer.uploader, // Issue #1843: exposed for callers/tests.
@@ -1294,11 +1326,11 @@ ${createRawJsonSection(data)}`;
 /**
  * Check if interactive mode is supported for the given tool
  *
- * @param {string} tool - Tool name (claude, opencode, codex, agent, gemini)
+ * @param {string} tool - Tool name
  * @returns {boolean} Whether interactive mode is supported
  */
 export const isInteractiveModeSupported = tool => {
-  return tool === 'claude' || tool === 'codex';
+  return ['claude', 'codex', 'antigravity'].includes(tool);
 };
 
 /**
@@ -1315,7 +1347,7 @@ export const validateInteractiveModeConfig = async (argv, log) => {
 
   // Check tool support
   if (!isInteractiveModeSupported(argv.tool)) {
-    await log(`⚠️ --interactive-mode is only supported for --tool claude and --tool codex (current: ${argv.tool})`, {
+    await log(`⚠️ --interactive-mode supports Claude, Codex, and Antigravity (current: ${argv.tool})`, {
       level: 'warning',
     });
     await log('   Interactive mode will be disabled for this session.', { level: 'warning' });

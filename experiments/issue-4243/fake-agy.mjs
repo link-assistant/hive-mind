@@ -2,7 +2,10 @@ import { createInterface } from 'node:readline';
 import process from 'node:process';
 
 const flags = process.argv.slice(2);
-const option = name => flags[flags.indexOf(name) + 1];
+const option = name => {
+  const index = flags.indexOf(name);
+  return index < 0 ? undefined : flags[index + 1];
+};
 const scenario = option('--fixture');
 const id = option('--conversation') || 'fixture-session';
 const format = option('--output-format');
@@ -19,10 +22,13 @@ if (scenario === 'empty') {
     turn++;
     const response = frame.message.content;
     if (scenario === 'progress') {
-      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'read_file', parameters: { file: 'README.md' } } } });
+      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'read_file', parameters: { file: 'README.md' }, output: 'Example documentation' } } });
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'subagent', subagent_info: { subagents: [{ type_name: 'research', role: 'explore', conversation_id: 'delegate-id' }] } } });
+      send({ event: 'step_update', step_update: { state: 'ACTIVE', step_type: 'agent_response', step_index: 3, text_delta: 'Reviewing ' } });
+      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', step_index: 3, text_delta: 'the project.' } });
+    } else {
+      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', text_delta: response } });
     }
-    send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', text_delta: response } });
     const error = { error: 'authentication required', 'router-policy': 'Error 403, Message: the token has no managed-client binding' }[scenario];
     send({
       event: 'result',

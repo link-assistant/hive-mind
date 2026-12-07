@@ -13,6 +13,7 @@ import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-
 import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
 import { buildAntigravityPlanningInvocation } from '../src/antigravity-planning.lib.mjs';
 import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
+import { createInteractiveHandler, isInteractiveModeSupported } from '../src/interactive-mode.lib.mjs';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
 import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
 import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
@@ -21,7 +22,7 @@ import { captureLimitsSnapshot, formatLimitsDeltaBlock } from '../src/telegram-s
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
 const detect = async text => readAntigravityCapabilities('agy', { run: async () => ({ stderr: text }) });
-const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'fix "this"\n`literal` $HOME; 🧪', scenario = 'success', handler, cwd = process.cwd(), env = { ...process.env, HIVE_MIND_USE_ROUTER: '0' } } = {}) => {
+const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'fix "this"\n`literal` $HOME; 🧪', scenario = 'success', handler, observeProgress, cwd = process.cwd(), env = { ...process.env, HIVE_MIND_USE_ROUTER: '0' } } = {}) => {
   const invocation = buildAntigravityInvocation({ capability: capability ?? (await detect(`${help}\n --input-format`)), argv, prompt });
   const result = await runAntigravitySession({
     command: process.execPath,
@@ -30,6 +31,7 @@ const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'f
     env,
     handler,
     argv,
+    observeProgress,
     createCommand: (binary, args, options) => createCommand(binary, [fixture, '--fixture', scenario, ...args], options),
   });
   return { invocation, result, prompt };
@@ -100,6 +102,31 @@ test('collects native tool and subagent progress', { timeout: 5000 }, async () =
   assert.equal(result.success, true);
   assert.equal(result.toolUseCount, 1);
   assert.deepEqual(result.subAgentCalls, [{ type: 'research', description: 'explore', sessionId: 'delegate-id' }]);
+});
+
+test('posts completed Antigravity replies and tool results through the interactive PR handler', { timeout: 5000 }, async t => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => (time += 6000));
+  const comments = [];
+  const interactive = createInteractiveHandler({
+    owner: 'fixture',
+    repo: 'repo',
+    prNumber: 1,
+    log: async () => {},
+    imageUploadEnabled: false,
+    execFile: async (_command, args, options) => {
+      assert.equal(args[1], 'repos/fixture/repo/issues/1/comments');
+      comments.push(JSON.parse(options.input).body);
+      return { stdout: JSON.stringify({ id: comments.length }) };
+    },
+  });
+  assert.equal(isInteractiveModeSupported('antigravity'), true);
+  const { result } = await run({ scenario: 'progress', observeProgress: interactive.processAntigravityEvent });
+  assert.equal(result.success, true);
+  assert.equal(comments.length, 3);
+  assert.match(comments[0], /Antigravity CLI.*fixture-session/s);
+  assert.match(comments[1], /read_file.*Example documentation/s);
+  assert.match(comments[2], /^Reviewing the project\./m);
 });
 
 test('exposes native models, same-process input, and Gemini router protocol', async () => {

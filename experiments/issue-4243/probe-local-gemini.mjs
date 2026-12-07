@@ -51,6 +51,11 @@ const server = createServer(async (request, reply) => {
   let payload = '';
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
+    if (process.env.HIVE_AGY_PROBE_TASK_SCHEMA) {
+      const { tools } = JSON.parse(payload);
+      const declarations = tools?.flatMap(tool => tool.functionDeclarations ?? []) ?? [];
+      console.log(JSON.stringify({ taskTools: declarations.filter(tool => /task|todo|plan/i.test(tool.name)) }));
+    }
     if (sharedHistory && payload.includes(firstWorkerPrompt)) firstWorkerPromptSeen = true;
     const planningFixture = payload.includes('Use the read-only planning fixture.');
     if (planningFixture) planningRequests++;
@@ -122,6 +127,38 @@ try {
         if (!discoveredSkills.has(name)) throw new Error(`Antigravity did not discover the ${name} skill`);
       }
       console.log(JSON.stringify({ discoveredSkills: [...discoveredSkills] }));
+    }
+  }
+  if (process.env.HIVE_AGY_PROBE_INTERACTIVE) {
+    const fixtureBin = join(workdir, 'interactive-bin');
+    const commentsFile = join(workdir, 'comments.ndjson');
+    await mkdir(fixtureBin);
+    await writeFile(join(fixtureBin, 'gh'), '#!/bin/sh\n[ "$1:$2:$4" = "api:repos/hive-fixture/example/issues/2/comments:POST" ] || exit 1\ncat >> "$HIVE_AGY_PROBE_COMMENTS"\nprintf "\\n" >> "$HIVE_AGY_PROBE_COMMENTS"\nprintf \'{"id":42}\\n\'\n', { mode: 0o700 });
+    const previousPath = process.env.PATH;
+    Object.assign(process.env, env, { PATH: `${fixtureBin}:${env.PATH}`, HIVE_MIND_USE_ROUTER: '0', HIVE_AGY_PROBE_COMMENTS: commentsFile });
+    try {
+      const result = await executeAntigravity({
+        argv: { tool: 'antigravity', model, playwrightMcp: false, interactiveMode: true, 'interactive-image-upload': false },
+        $,
+        issueUrl: 'https://github.com/hive-fixture/example/issues/1',
+        issueNumber: 1,
+        prNumber: 2,
+        owner: 'hive-fixture',
+        repo: 'example',
+        tempDir: workdir,
+        antigravityPath: command,
+        log: async () => {},
+      });
+      if (!result.success) throw new Error(result.errorInfo?.message || 'Interactive Antigravity worker failed');
+      const comments = (await readFile(commentsFile, 'utf8'))
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line).body);
+      if (comments.length !== 3 || !comments[0].includes(result.sessionId) || !/^OK$/m.test(comments[1]) || !comments[2].includes('Interactive session completed')) throw new Error('Expected session, response, and final interactive comments in order');
+      console.log(JSON.stringify({ interactiveComments: comments.length }));
+    } finally {
+      process.env.PATH = previousPath;
+      delete process.env.HIVE_AGY_PROBE_COMMENTS;
     }
   }
   if (process.env.HIVE_AGY_PROBE_FORMAL_PORT) {

@@ -1,7 +1,9 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +38,28 @@ const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'f
   });
   return { invocation, result, prompt };
 };
+
+test('a shared restart keeps the native adapter when agent-commander is requested', { timeout: 10000, skip: process.platform === 'win32' }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'hive-agy-restart-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const executable = join(directory, 'fake-agy.mjs');
+  await writeFile(executable, `#!/usr/bin/env node\nif (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});\nelse await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});\n`, { mode: 0o700 });
+  const restartModule = new URL('../src/solve.restart-shared.lib.mjs', import.meta.url).href;
+  const script = `
+    import assert from 'node:assert/strict';
+    globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
+    const { executeToolIteration } = await import(${JSON.stringify(restartModule)});
+    const result = await executeToolIteration({
+      argv: { tool: 'antigravity', model: 'auto', useAgentCommander: true, playwrightMcp: false },
+      issueUrl: 'https://github.com/hive-fixture/example/issues/1',
+      tempDir: ${JSON.stringify(directory)},
+      feedbackLines: ['Use the native restart fixture.'],
+    });
+    assert.ok(result.success, result.errorInfo?.message);
+    assert.equal(result.sessionId, 'fixture-session');
+  `;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script], { env: { ...process.env, ANTIGRAVITY_PATH: executable, HIVE_MIND_USE_ROUTER: '0', HIVE_MIND_LOG_DIR: directory }, timeout: 8000 });
+});
 
 test('uses autonomous duplex JSON and preserves prompt bytes and conversation id', { timeout: 5000 }, async () => {
   const { invocation, result, prompt } = await run({ argv: { model: 'gemini-fixture', resume: 'existing-id', think: 'ultra' } });

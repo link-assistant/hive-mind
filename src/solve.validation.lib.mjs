@@ -325,6 +325,9 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
       const { validateFormalAiDispatch } = await import('./tool-connection-validation.lib.mjs');
       isToolConnected = await validateFormalAiDispatch({ tool: argv.tool || 'claude', log });
       if (!isToolConnected) return false;
+    } else if (argv.tool === 'antigravity') {
+      const { validateAntigravityConnection } = await import('./antigravity.lib.mjs');
+      if (!(await validateAntigravityConnection(model, { log }))) return false;
     } else if (argv.useAgentCommander) {
       const agentCommanderLib = await import('./agent-commander.lib.mjs');
       isToolConnected = await agentCommanderLib.validateAgentCommanderConnection({
@@ -344,9 +347,6 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
         await log('❌ Cannot proceed without OpenCode connection', { level: 'error' });
         return false;
       }
-    } else if (argv.tool === 'antigravity') {
-      const { validateAntigravityConnection } = await import('./antigravity.lib.mjs');
-      if (!(await validateAntigravityConnection(model, { log }))) return false;
     } else if (argv.tool === 'gemini') {
       // Validate Gemini connection
       const geminiLib = await import('./gemini.lib.mjs');

@@ -23,6 +23,7 @@ if (scenario === 'empty') {
     const response = frame.message.content;
     if (scenario === 'progress') {
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'read_file', parameters: { file: 'README.md' }, output: 'Example documentation' } } });
+      send({ event: 'step_update', step_update: { state: 'ERROR', step_type: 'tool', tool_info: { name: 'call_mcp_tool', error: { message: 'Fixture permission denied' } } } });
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'subagent', subagent_info: { subagents: [{ type_name: 'research', role: 'explore', conversation_id: 'delegate-id' }] } } });
       send({ event: 'step_update', step_update: { state: 'ACTIVE', step_type: 'agent_response', step_index: 3, text_delta: 'Reviewing ' } });
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', step_index: 3, text_delta: 'the project.' } });

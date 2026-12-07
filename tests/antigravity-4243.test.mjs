@@ -100,7 +100,7 @@ test('rejects empty and failed turns even with an exit status of zero', { timeou
 test('collects native tool and subagent progress', { timeout: 5000 }, async () => {
   const { result } = await run({ scenario: 'progress' });
   assert.equal(result.success, true);
-  assert.equal(result.toolUseCount, 1);
+  assert.equal(result.toolUseCount, 2);
   assert.deepEqual(result.subAgentCalls, [{ type: 'research', description: 'explore', sessionId: 'delegate-id' }]);
 });
 
@@ -123,10 +123,11 @@ test('posts completed Antigravity replies and tool results through the interacti
   assert.equal(isInteractiveModeSupported('antigravity'), true);
   const { result } = await run({ scenario: 'progress', observeProgress: interactive.processAntigravityEvent });
   assert.equal(result.success, true);
-  assert.equal(comments.length, 3);
+  assert.equal(comments.length, 4);
   assert.match(comments[0], /Antigravity CLI.*fixture-session/s);
   assert.match(comments[1], /read_file.*Example documentation/s);
-  assert.match(comments[2], /^Reviewing the project\./m);
+  assert.match(comments[2], /call_mcp_tool.*Failed.*Fixture permission denied/s);
+  assert.match(comments[3], /^Reviewing the project\./m);
 });
 
 test('reads structured progress from successful writes to the task-scoped file', async t => {
@@ -190,7 +191,11 @@ test('the Docker launch forwards API credentials by name and scopes native state
 
 test('configures managed Playwright for one workspace and preserves existing denies', async () => {
   const root = await mkdtemp(join(tmpdir(), 'hive-agy-test-'));
+  const previousPath = process.env.PATH;
   try {
+    process.env.PATH = root;
+    const executable = join(root, 'playwright-mcp');
+    await writeFile(executable, '', { mode: 0o700 });
     const makeWorkspace = () => mkdtemp(join(root, 'playwright-'));
     const settings = {};
     const capability = await detect(help);
@@ -199,13 +204,21 @@ test('configures managed Playwright for one workspace and preserves existing den
     await writeFile(join(root, '.gemini', 'config', 'mcp_config.json'), '');
     await prepareAntigravityPlaywright({ capability, cwd: root, home: root, argv: {}, settings, makeWorkspace: async () => (workspace = await makeWorkspace()) });
     const config = JSON.parse(await readFile(join(workspace, '.agents', 'mcp_config.json'), 'utf8'));
-    assert.ok(config.mcpServers.playwright.args.includes('@playwright/mcp'));
+    assert.equal(config.mcpServers.playwright.command, 'playwright-mcp');
+    assert.ok(config.mcpServers.playwright.args.includes('--headless'));
+    await rm(executable);
+    await prepareAntigravityPlaywright({ capability, cwd: root, home: root, argv: {}, settings, makeWorkspace: async () => (workspace = await makeWorkspace()) });
+    const { command, args } = JSON.parse(await readFile(join(workspace, '.agents', 'mcp_config.json'), 'utf8')).mcpServers.playwright;
+    assert.equal(command, 'npx');
+    assert.deepEqual(args.slice(0, 3), ['--offline', '--no-install', '@playwright/mcp']);
     await mkdir(join(root, '.agents'));
     await writeFile(join(root, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'pw-custom': { command: 'npx', args: ['@playwright/mcp'] } } }));
     settings.permissions = { deny: ['command(example)'] };
     await prepareAntigravityPlaywright({ capability, cwd: root, home: root, argv: { playwrightMcp: false }, settings, makeWorkspace: () => assert.fail('disabled Playwright cannot allocate a workspace') });
     assert.deepEqual(settings.permissions.deny, ['command(example)', 'mcp(pw-custom/*)']);
   } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
     await rm(root, { force: true, recursive: true });
   }
 });

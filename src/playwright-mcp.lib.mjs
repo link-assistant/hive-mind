@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isOnPath } from './git-hooks-preflight.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 // Playwright MCP session-level disable/restore utilities.
 if (typeof globalThis.use === 'undefined') {
@@ -141,7 +142,7 @@ const SOLVE_PLAYWRIGHT_MCP_CHECKS = {
   opencode: checkPlaywrightMcpPackageAvailability,
   agent: checkPlaywrightMcpPackageAvailability,
   gemini: checkPlaywrightMcpPackageAvailability,
-  antigravity: checkPlaywrightMcpPackageAvailability,
+  antigravity: options => isOnPath('playwright-mcp') || checkPlaywrightMcpPackageAvailability(options),
   qwen: checkPlaywrightMcpPackageAvailability,
 };
 

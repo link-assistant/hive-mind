@@ -48,6 +48,8 @@ To repeat the history test, start two disposable worker containers with the same
 
 A temporary additional workspace supplied with `--add-dir` can register Playwright for one run. Its `.agents/mcp_config.json` is discovered by the native CLI. A test server in the additional workspace started successfully. With Playwright disabled, Hive Mind skips managed registration and configures a native tool deny for matching user or repository registrations. The native CLI can still start an independently configured MCP server at initialization. Experiments with an additional disabled registration of the same name did not prevent that startup. [MCP configuration](https://antigravity.google/docs/mcp/) and [settings schema](https://antigravity.google/schemas/v1/settings.json).
 
+`HIVE_AGY_PROBE_PLAYWRIGHT=1` verifies the installed Playwright MCP package and Chrome with the native worker and loopback provider. A cold `npx --no-install` launch waited for the registry even with the package installed globally. The worker now prefers the installed `playwright-mcp` executable and uses offline `npx` for package resolution as a fallback. The probe opened an isolated browser and listed its blank tab. The disabled case received a native permission denial when it tried the same tool on an existing Playwright registration. Antigravity emits `state: ERROR` for this tool result, which the interactive comment handler displays as a failure.
+
 ## External verification
 
 A Google subscription was unavailable in the development environment. The local protocol fixture verifies the executable, provider request format, accounting and persistence. Google subscription sign-in and subscription-specific model access require an authenticated account.

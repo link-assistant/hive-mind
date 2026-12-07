@@ -9,6 +9,7 @@ import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } f
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { servedModelPricingInfo } from './formal-ai-pricing.lib.mjs';
 import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
+import { isOnPath } from './git-hooks-preflight.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs';
@@ -133,14 +134,16 @@ export async function prepareAntigravityPlaywright({ capability, argv, cwd, home
   if (!capability.workspace || playwrightServers.size > 0) return;
   const directory = await makeWorkspace();
   const agents = join(directory, '.agents');
+  const installed = isOnPath('playwright-mcp');
+  const launcher = installed ? { command: 'playwright-mcp', args: [] } : { command: 'npx', args: ['--offline', '--no-install', '@playwright/mcp'] };
   await mkdir(agents, { mode: 0o700 });
   await writeFile(
     join(agents, 'mcp_config.json'),
     JSON.stringify({
       mcpServers: {
         playwright: {
-          command: 'npx',
-          args: ['--no-install', '@playwright/mcp', '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'],
+          command: launcher.command,
+          args: [...launcher.args, '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'],
           timeoutSeconds: 600,
         },
       },
@@ -266,7 +269,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
       await observeProgress(event);
     } else if (event?.event === 'step_update') {
       const step = event.step_update;
-      if (step?.state === 'DONE') {
+      if (step?.state === 'DONE' || (step?.state === 'ERROR' && step.step_type === 'tool')) {
         if (step.step_type === 'agent_response') messageCount++;
         if (step.step_type === 'tool') toolUseCount++;
         const subagents = step.subagent_info?.subagents;

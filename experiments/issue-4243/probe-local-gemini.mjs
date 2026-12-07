@@ -42,6 +42,7 @@ let attemptedCommand = false;
 let deniedCommandFeedback = false;
 let planningRequests = 0;
 let routedRequests = 0;
+let playwrightResult;
 const discoveredSkills = new Set();
 const skillNames = ['handoff', 'playwright-cli'];
 const routerToken = 'loopback-router-fixture';
@@ -68,7 +69,15 @@ const server = createServer(async (request, reply) => {
     let result = response;
     const progressPath = process.env.HIVE_AGY_PROBE_PROGRESS && payload.match(/Overwrite (\/[^"\s]+\/todos\.json)/)?.[1];
     const progressStatus = progressPath && (!payload.includes('Track the package') ? 'in_progress' : !payload.includes('Finish the fixture') ? 'completed' : null);
-    if (progressStatus) {
+    if (process.env.HIVE_AGY_PROBE_PLAYWRIGHT && payload.includes('/issues/424303')) {
+      playwrightResult = JSON.parse(payload)
+        .contents.flatMap(message => message.parts)
+        .find(part => part.functionResponse?.name === 'call_mcp_tool')?.functionResponse.response;
+      if (!playwrightResult) {
+        const parts = [{ functionCall: { name: 'call_mcp_tool', args: { ServerName: 'playwright', ToolName: 'browser_tabs', Arguments: { action: 'list' } } } }];
+        result = { ...response, candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP', index: 0 }] };
+      }
+    } else if (progressStatus) {
       const Content = JSON.stringify([{ content: progressStatus === 'in_progress' ? 'Track the package' : 'Finish the fixture', status: progressStatus }]);
       result = {
         ...response,
@@ -215,6 +224,31 @@ printf '{"id":42}\\n'
       process.env.PATH = previousPath;
       delete process.env.HIVE_AGY_PROBE_UPDATES;
     }
+  }
+  if (process.env.HIVE_AGY_PROBE_PLAYWRIGHT) {
+    Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0' });
+    const agents = join(workdir, '.agents');
+    await mkdir(agents, { recursive: true });
+    for (const enabled of [true, false]) {
+      // The disabled case covers a user's separate, existing registration.
+      if (!enabled) await writeFile(join(agents, 'mcp_config.json'), JSON.stringify({ mcpServers: { playwright: { command: 'playwright-mcp', args: ['--headless'] } } }));
+      playwrightResult = null;
+      const result = await executeAntigravity({
+        argv: { tool: 'antigravity', model, playwrightMcp: enabled },
+        $,
+        issueUrl: 'https://github.com/hive-fixture/example/issues/424303',
+        issueNumber: 424303,
+        owner: 'hive-fixture',
+        repo: 'example',
+        tempDir: workdir,
+        antigravityPath: command,
+        log: async () => {},
+      });
+      const observed = enabled ? playwrightResult?.output?.includes('about:blank') : /Permission denied.*playwright\/browser_tabs/i.test(playwrightResult?.error);
+      if (!result.success || !observed) throw new Error(`Native Playwright ${enabled ? 'browser response' : 'permission denial'} did not match the fixture`);
+      console.log(JSON.stringify({ playwrightEnabled: enabled, toolCalls: result.toolUseCount }));
+    }
+    await rm(join(agents, 'mcp_config.json'));
   }
   if (process.env.HIVE_AGY_PROBE_FORMAL_PORT) {
     const port = process.env.HIVE_AGY_PROBE_FORMAL_PORT;

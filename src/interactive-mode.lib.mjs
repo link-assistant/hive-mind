@@ -1117,14 +1117,14 @@ ${createRawJsonSection(data)}`;
         }
         antigravityTextByStep.delete(key);
         if (text.trim()) await handleAssistantText({ ...data, step_update: { ...step, text_delta: text } }, text);
-      } else if (step?.step_type === 'tool' && step.state === 'DONE' && step.tool_info) {
+      } else if (step?.step_type === 'tool' && ['DONE', 'ERROR'].includes(step.state) && step.tool_info) {
         state.toolUseCount++;
         state.toolResultCount++;
         const { name, output, error } = step.tool_info;
         const toolName = name || step.tool_name || 'Tool';
         const images = await imageRenderer.section([output], `${toolName} image`);
         const detail = `\n\n${createRedactedRawJsonSection(data)}`;
-        await postComment(`## ${getToolIcon(toolName)} ${escapeMarkdown(toolName)}\n\n${error ? '❌ Failed' : '✅ Completed'}${images ? '\n\n' + images : ''}${detail}`);
+        await postComment(`## ${getToolIcon(toolName)} ${escapeMarkdown(toolName)}\n\n${error || step.state === 'ERROR' ? '❌ Failed' : '✅ Completed'}${images ? '\n\n' + images : ''}${detail}`);
       }
     }
     await processQueue();

@@ -107,7 +107,7 @@ assertEqual(
 
 console.log('\n--- Every tool maps to a service, and each catalogue endpoint is declared with its shape ---');
 
-assertDeepEqual(Object.keys(ROUTER_TOOL_SERVICE).sort(), ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen'], 'every routed tool has a service');
+assertDeepEqual(Object.keys(ROUTER_TOOL_SERVICE).sort(), ['agent', 'antigravity', 'claude', 'codex', 'gemini', 'opencode', 'qwen'], 'every routed tool has a service');
 assertEqual(buildRouterToolServiceUrl({ baseUrl: ORIGIN, dialect: canonical, tool: 'claude' }), `${ORIGIN}/api/services/anthropic`, 'claude resolves to the Anthropic service');
 assertEqual(buildRouterToolServiceUrl({ baseUrl: ORIGIN, dialect: canonical, tool: 'opencode' }), `${ORIGIN}/api/services/openai/v1`, 'opencode resolves to plain OpenAI, not Codex');
 assertEqual(buildRouterToolServiceUrl({ baseUrl: ORIGIN, dialect: canonical, tool: 'unknown-tool' }), null, 'an unknown tool resolves to nothing rather than to a wrong service');

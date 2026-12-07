@@ -15,6 +15,8 @@ import { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabili
 import { planTaskWithAntigravity } from '../../src/antigravity-planning.lib.mjs';
 import { resolveFormalAiToolExecution } from '../../src/formal-ai.lib.mjs';
 import { runOrganizationClassifier } from '../../src/organize.ai.lib.mjs';
+import { buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
 
 let formalServer;
 const stop = setTimeout(() => {
@@ -31,12 +33,15 @@ const response = {
 const deniedCommandFlag = process.env.HIVE_AGY_PROBE_DENY_COMMAND && join(workdir, 'unexpected-command');
 let attemptedCommand = false;
 let deniedCommandFeedback = false;
+let routedRequests = 0;
+const routerToken = 'loopback-router-fixture';
 const server = createServer(async (request, reply) => {
   const url = new URL(request.url, 'http://localhost');
   process.stderr.write(`${request.method} ${url.pathname}\n`);
   let payload = '';
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
+    if (url.pathname.startsWith('/api/services/gemini/') && (request.headers['x-goog-api-key'] === routerToken || url.searchParams.get('key') === routerToken)) routedRequests++;
     let result = response;
     if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
       result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: '{"issues":[]}' }] }, finishReason: 'STOP', index: 0 }] };
@@ -174,6 +179,14 @@ try {
     }
   }
   const capability = await readAntigravityCapabilities(command);
+  if (process.env.HIVE_AGY_PROBE_ROUTER) {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const routerEnv = buildRouterTaskEnv({ tool: 'antigravity', baseUrl: origin, token: routerToken, dialect: ROUTER_ROUTE_DIALECTS.canonical, githubMode: 'off' });
+    const invocation = buildAntigravityInvocation({ capability, argv: { model }, prompt: 'Reply with OK.', settings });
+    const result = await runAntigravitySession({ command, invocation, cwd: workdir, env: { ...env, ...routerEnv }, argv: { model }, createCommand });
+    console.log(JSON.stringify({ routed: result.success, routedRequests, error: result.errorInfo }));
+    if (!result.success || !routedRequests) throw new Error('Antigravity did not use the Router service and task token');
+  }
   if (process.env.HIVE_AGY_PROBE_LIST) {
     const { stdout, stderr } = await promisify(execFile)(command, ['--settings', JSON.stringify(settings), 'models'], { cwd: workdir, env, timeout: 5000 }).catch(error => error);
     console.log(JSON.stringify({ stdout, stderr }));

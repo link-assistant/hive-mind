@@ -33,7 +33,7 @@ task --tool antigravity --only-clarify "Add documentation for the worker configu
 
 Telegram accepts `/antigravity` and `/agy`. Set `ANTIGRAVITY_PATH` to select an alternate local executable. Use the session ID reported by `solve` with `--resume`. Resume requires the original conversation store and provider access. [Vendor conversation storage](https://antigravity.google/docs/cli/conversations/).
 
-Router tasks require a deployment that serves Gemini at `/api/services/gemini`. Set `HIVE_MIND_ROUTER_ROUTES=native` with a current external Router that serves the required routes. Hive Mind's pinned legacy Router image has no Gemini route and refuses Antigravity tasks at admission. [Router compatibility tracking](https://github.com/link-assistant/hive-mind/issues/3395).
+Router tasks require a deployment that serves Gemini at `/api/services/gemini`. Set `HIVE_MIND_ROUTER_URL`, `HIVE_MIND_ROUTER_TOKEN`, and `HIVE_MIND_ROUTER_ROUTES=canonical` for the external deployment. Hive Mind's pinned legacy Router image has no Gemini route and refuses Antigravity tasks at admission. [Router compatibility tracking](https://github.com/link-assistant/hive-mind/issues/3395).
 
 Telegram `/limits` and `--show-limits` read Antigravity subscription quota through `agy usage`. The start and end reports preserve per-model groups and reset times. API-key workers can check usage in Google AI Studio. [Antigravity quota documentation](https://antigravity.google/docs/cli/commands/usage/).
 

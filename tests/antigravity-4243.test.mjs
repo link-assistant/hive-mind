@@ -9,7 +9,8 @@ import { command as createCommand } from 'command-stream';
 import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, runAntigravitySession } from '../src/antigravity.lib.mjs';
 import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { buildRouterToolServiceUrl } from '../src/router-routes.lib.mjs';
+import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
+import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
 import { buildAntigravityPlanningInvocation } from '../src/antigravity-planning.lib.mjs';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
 import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
@@ -103,7 +104,14 @@ test('collects native tool and subagent progress', { timeout: 5000 }, async () =
 test('exposes native models, same-process input, and Gemini router protocol', async () => {
   assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity'), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'bundled' });
   assert.equal(getLiveInputCapability('antigravity').mode, 'stream');
-  assert.equal(buildRouterToolServiceUrl({ baseUrl: 'http://router.test', dialect: 'native', tool: 'antigravity' }), buildRouterToolServiceUrl({ baseUrl: 'http://router.test', dialect: 'native', tool: 'gemini' }));
+  const route = { baseUrl: 'http://router.test', tool: 'antigravity' };
+  const { canonical, legacy } = ROUTER_ROUTE_DIALECTS;
+  const expected = 'http://router.test/api/services/gemini';
+  assert.equal(buildRouterToolServiceUrl({ ...route, dialect: canonical }), expected);
+  assert.equal(buildRouterToolServiceUrl({ ...route, dialect: legacy }), null);
+  const env = buildRouterTaskEnv({ ...route, dialect: canonical, token: 'test-router-token' });
+  assert.equal(env.GOOGLE_GEMINI_BASE_URL, expected);
+  assert.ok(env.GEMINI_API_KEY === 'test-router-token');
 });
 
 test('the Docker launch forwards API credentials by name and scopes native state to one tool', async () => {

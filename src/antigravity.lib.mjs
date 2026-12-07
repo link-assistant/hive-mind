@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from './bidirectional-interactive.lib.mjs';
 import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
+import { servedModelPricingInfo } from './formal-ai-pricing.lib.mjs';
 import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
@@ -345,6 +346,10 @@ export const executeAntigravity = async params => {
     const playwrightSettings = {};
     await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace: async () => (mcpWorkspace = await mkdtemp(join(tmpdir(), 'hive-agy-mcp-'))) });
     const delivery = capability.format === 'duplex' ? 'stream-json stdin' : '--print argument';
+    if (capability.format !== 'duplex' && argv.acceptIncommingCommentsAsInput) {
+      const feedback = argv.autoRestartUntilMergeable === false ? 'Enable --auto-restart-until-mergeable to deliver new events after the session.' : 'The restart loop can deliver new events after the session.';
+      await log(`⚠️ This version of agy accepts only one prompt per process. ${feedback}`, { level: 'warning' });
+    }
     const resolveEnv = async model => {
       const formalAi = isFormalAiModel(model) && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
       return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
@@ -424,6 +429,10 @@ export const executeAntigravity = async params => {
         result.resultModelUsage ??= {};
         const workerUsage = result.resultModelUsage[model];
         result.resultModelUsage[model] = workerUsage ? { ...workerUsage, inputTokens: workerUsage.inputTokens + usage.inputTokens, outputTokens: workerUsage.outputTokens + usage.outputTokens, thinkingTokens: workerUsage.thinkingTokens + usage.thinkingTokens, cacheReadTokens: workerUsage.cacheReadTokens + usage.cacheReadTokens } : usage;
+      }
+      if (!planningResult || isFormalAiModel(argv.planModel)) {
+        const pricingInfo = servedModelPricingInfo(argv.model);
+        if (pricingInfo) Object.assign(result, { pricingInfo, publicPricingEstimate: pricingInfo.totalCostUSD });
       }
       if (result.success) return result;
       const error = result.errorInfo.message;

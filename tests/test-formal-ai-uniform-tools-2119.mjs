@@ -130,12 +130,12 @@ assert.equal(buildQwenPricingInfo(parseQwenStreamJsonOutput('{"type":"result","r
 
 // --- uniformity across every formal-ai tool ----------------------------------
 
-assert.deepEqual(FORMAL_AI_SUPPORTED_TOOLS, ['claude', 'agent', 'opencode', 'codex', 'qwen', 'gemini'], 'the supported tool list is the contract this test covers');
+assert.deepEqual(FORMAL_AI_SUPPORTED_TOOLS, ['claude', 'agent', 'opencode', 'codex', 'qwen', 'gemini', 'antigravity'], 'the supported tool list is the contract this test covers');
 
 // Every tool that parses a JSON event stream must share one framing
 // implementation, so a fix lands on all of them at once instead of being
 // rediscovered per tool - which is exactly how gemini and qwen were missed.
-const streamParsingLibs = ['gemini.lib.mjs', 'qwen.lib.mjs', 'agent.lib.mjs', 'opencode.lib.mjs', 'codex.lib.mjs'];
+const streamParsingLibs = ['gemini.lib.mjs', 'qwen.lib.mjs', 'agent.lib.mjs', 'opencode.lib.mjs', 'codex.lib.mjs', 'antigravity.lib.mjs'];
 for (const file of streamParsingLibs) {
   const source = await readFile(path.join(repoRoot, 'src', file), 'utf8');
   assert.ok(source.includes("from './json-stream.lib.mjs'"), `${file} frames its stream with the shared scanner`);
@@ -152,6 +152,7 @@ const PRICING_ENTRY_POINT_BY_TOOL = {
   codex: 'servedModelPricingInfo',
   qwen: 'servedModelPricingInfo',
   gemini: 'servedModelPricingInfo',
+  antigravity: 'servedModelPricingInfo',
 };
 
 for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {

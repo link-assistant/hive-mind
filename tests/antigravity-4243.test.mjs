@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, runAntigravitySession } from '../src/antigravity.lib.mjs';
+import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/antigravity.lib.mjs';
 import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
@@ -127,6 +127,26 @@ test('posts completed Antigravity replies and tool results through the interacti
   assert.match(comments[0], /Antigravity CLI.*fixture-session/s);
   assert.match(comments[1], /read_file.*Example documentation/s);
   assert.match(comments[2], /^Reviewing the project\./m);
+});
+
+test('reads structured progress from successful writes to the task-scoped file', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'hive-agy-progress-test-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'todos.json');
+  const event = ({ Path = path, state = 'DONE', error, Append = false } = {}) => ({
+    event: 'step_update',
+    step_update: { state, tool_info: { name: 'write_file', parameters: { Path, Append }, error } },
+  });
+  await writeFile(path, JSON.stringify([{ status: 'completed', content: 'Review\n<details>' }]));
+  assert.deepEqual(await readAntigravityProgress(event(), path), [{ status: 'completed', content: 'Review &lt;details&gt;' }]);
+  assert.equal(await readAntigravityProgress(event({ Path: join(directory, 'other.json') }), path), null);
+  assert.equal(await readAntigravityProgress(event({ state: 'ACTIVE' }), path), null);
+  assert.equal(await readAntigravityProgress(event({ error: { message: 'denied' } }), path), null);
+  assert.equal(await readAntigravityProgress(event({ Append: true }), path), null);
+  for (const invalid of ['[{"status":"unknown","content":"task"}]', 'invalid', ' '.repeat(16_001)]) {
+    await writeFile(path, invalid);
+    assert.equal(await readAntigravityProgress(event(), path), null);
+  }
 });
 
 test('exposes native models, same-process input, and Gemini router protocol', async () => {

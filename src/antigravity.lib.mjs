@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { constants, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -14,6 +14,7 @@ import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs';
 import { streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
 import { shellQuote } from './shell-command.lib.mjs';
+import { initProgressMonitoring } from './solve.progress-monitoring.lib.mjs';
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './tool-call-loop-guard.lib.mjs';
 import { classifyRetryableError, createTransientRetryBudget, retryTransientFailure } from './tool-retry.lib.mjs';
 import { createRetryProgressObserver } from './tool-retry-progress.lib.mjs';
@@ -64,7 +65,7 @@ export const resolveAntigravityEffort = argv => {
   return budget <= 32_768 ? 'xhigh' : 'max';
 };
 
-export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, mcpWorkspace, settings = {}, planning = false }) => {
+export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, toolWorkspace, settings = {}, planning = false }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
   const args = planning ? ['--mode', 'plan'] : [capability.permissionFlag];
   const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
@@ -76,7 +77,7 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
     args.push('--conversation', argv.resume);
   }
   if (workspaceTmpDir && capability.workspace) args.push('--add-dir', workspaceTmpDir);
-  if (mcpWorkspace && capability.workspace) args.push('--add-dir', mcpWorkspace);
+  if (toolWorkspace && capability.workspace) args.push('--add-dir', toolWorkspace);
   if (Object.keys(settings).length) {
     if (!capability.settings) throw new Error('This version of agy does not support per-run --settings');
     args.push('--settings', JSON.stringify(settings));
@@ -147,6 +148,30 @@ export async function prepareAntigravityPlaywright({ capability, argv, cwd, home
     { mode: 0o600 }
   );
 }
+
+export const readAntigravityProgress = async (event, progressPath) => {
+  const step = event.step_update;
+  const tool = step?.tool_info;
+  const input = tool?.parameters;
+  if (event.event !== 'step_update' || step?.state !== 'DONE' || tool?.name !== 'write_file' || tool.error || !input || input.Path !== progressPath || input.Append) return null;
+  let file;
+  let todos;
+  try {
+    // agy reports the destination and masks the file contents in write events.
+    file = await open(progressPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    if (!(await file.stat()).isFile()) return null;
+    const { bytesRead, buffer } = await file.read({ buffer: Buffer.alloc(16_001) });
+    if (bytesRead > 16_000) return null;
+    todos = JSON.parse(buffer.toString('utf8', 0, bytesRead));
+  } catch {
+    return null;
+  } finally {
+    await file?.close();
+  }
+  const valid = todo => typeof todo?.content === 'string' && todo.content.trim() && ['pending', 'in_progress', 'completed'].includes(todo.status);
+  if (!Array.isArray(todos) || todos.length > 50 || !todos.every(valid)) return null;
+  return todos.map(({ content, status }) => ({ content: content.trim().replace(/\s+/g, ' ').replaceAll('<', '&lt;').replaceAll('>', '&gt;').slice(0, 250), status }));
+};
 
 const asText = value => (typeof value === 'string' ? value : value?.message || (value ? JSON.stringify(value) : ''));
 const tail = (current, value) => (current + value).slice(-16_384);
@@ -334,7 +359,8 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
 
 export const executeAntigravity = async params => {
   const { argv, log, owner, repo, prNumber, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
-  let mcpWorkspace;
+  let toolWorkspace;
+  const makeWorkspace = async () => (toolWorkspace ??= await mkdtemp(join(tmpdir(), 'hive-agy-tools-')));
   try {
     if (argv.promptSubagentsViaAgentCommander) {
       try {
@@ -357,7 +383,7 @@ export const executeAntigravity = async params => {
     const combinedPrompt = [buildSystemPrompt(params), buildUserPrompt({ ...params, promptTool: tool })].join('\n\n');
     const capability = await readAntigravityCapabilities(antigravityPath);
     const playwrightSettings = {};
-    await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace: async () => (mcpWorkspace = await mkdtemp(join(tmpdir(), 'hive-agy-mcp-'))) });
+    await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace });
     const delivery = capability.format === 'duplex' ? 'stream-json stdin' : '--print argument';
     if (capability.format !== 'duplex' && argv.acceptIncommingCommentsAsInput) {
       const feedback = argv.autoRestartUntilMergeable === false ? 'Enable --auto-restart-until-mergeable to deliver new events after the session.' : 'The restart loop can deliver new events after the session.';
@@ -390,7 +416,21 @@ export const executeAntigravity = async params => {
         }
       }
     }
-    const workerPrompt = planningResult?.resultSummary ? `${combinedPrompt}\n\nProposed plan from the planning phase:\n${planningResult.resultSummary}` : combinedPrompt;
+    let workerPrompt = planningResult?.resultSummary ? `${combinedPrompt}\n\nProposed plan from the planning phase:\n${planningResult.resultSummary}` : combinedPrompt;
+    let progressMonitor;
+    let progressPath;
+    let unpublishedTodos;
+    if (argv.workingSessionLiveProgress && !isPrepareOnly(argv)) {
+      if (capability.workspace && ['duplex', 'stream-json'].includes(capability.format)) {
+        progressMonitor = await initProgressMonitoring(argv, params);
+        if (progressMonitor) {
+          progressPath = join(await makeWorkspace(), 'todos.json');
+          workerPrompt += `\n\nReport live task progress through the write_file tool. Overwrite ${progressPath} with a JSON array of task objects such as [{"content":"Review the requirements","status":"in_progress"}]. Use pending, in_progress, or completed for status. Write the full list at the start, as tasks change, and before your final reply. This file is temporary and outside the repository.`;
+        }
+      } else {
+        await log('⚠️ Antigravity live progress requires an agy version with streamed JSON events and --add-dir.', { level: 'warning' });
+      }
+    }
     await logFinalPrompts({ log, tool, prompts: [{ kind: 'combined', text: workerPrompt, delivery }] });
 
     let retryCount = 0;
@@ -408,7 +448,7 @@ export const executeAntigravity = async params => {
       const env = await resolveEnv(argv.model);
       // agy defaults to account login unless the invocation selects the API provider.
       const settings = { ...playwrightSettings, ...buildAntigravityProviderSettings({ model: argv.model, env }) };
-      const invocation = buildAntigravityInvocation({ capability, argv, prompt: workerPrompt, workspaceTmpDir, mcpWorkspace, settings });
+      const invocation = buildAntigravityInvocation({ capability, argv, prompt: workerPrompt, workspaceTmpDir, toolWorkspace, settings });
       const displayArgs = invocation.args.map((arg, index) => {
         if (arg.startsWith('--print=')) return '--print=<prompt>';
         return invocation.args[index - 1] === '--settings' ? '<session settings>' : arg;
@@ -439,9 +479,15 @@ export const executeAntigravity = async params => {
           observeProgress: async event => {
             progress.observe(event);
             await progress.flushLog();
+            const todos = progressMonitor && (await readAntigravityProgress(event, progressPath));
+            if (todos) {
+              unpublishedTodos = (await progressMonitor.updateProgress(sanitizeObjectStrings(todos))) ? null : todos;
+              return;
+            }
             await interactiveHandler?.processAntigravityEvent(sanitizeObjectStrings(event));
           },
         });
+        if (unpublishedTodos && (await progressMonitor.updateProgress(sanitizeObjectStrings(unpublishedTodos), true))) unpublishedTodos = null;
         if (interactiveHandler) {
           const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([model, usage]) => [model, { ...usage, cacheReadInputTokens: usage.cacheReadTokens }]));
           await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns }));
@@ -477,6 +523,6 @@ export const executeAntigravity = async params => {
     await log(`❌ ${toolLabel}: ${error.message}`, { level: 'error' });
     return { success: false, errorDuringExecution: !isPrepareOnly(argv), sessionId: argv.resume || null, errorInfo: { message: error.message }, routerAuthViolation: error.routerAuthViolation };
   } finally {
-    if (mcpWorkspace) await rm(mcpWorkspace, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary MCP configuration: ${error.message}`));
+    if (toolWorkspace) await rm(toolWorkspace, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary tool workspace: ${error.message}`));
   }
 };

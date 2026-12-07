@@ -52,6 +52,6 @@ Antigravity controls its own context window and compaction threshold. The publis
 
 For `task --tool antigravity --model formal-ai` in Docker, configure `HIVE_MIND_FORMAL_AI_BASE_URL` as a container-reachable Formal AI origin. The local and Screen backends also support the local Formal AI runtime. A routed `task` requires a Gemini-capable Router endpoint reachable from the selected backend and an existing scoped `HIVE_MIND_ROUTER_TOKEN`.
 
-Antigravity posts progress through `--interactive-mode`. The structured to-do summary behind `--working-session-live-progress` requires a native to-do tool. Antigravity 1.5.25 advertises control of running background tasks through `manage_task`. [Native tool declarations](data/observations.md).
+Antigravity posts progress through `--interactive-mode`. With `--working-session-live-progress`, the worker writes a structured task list to a private temporary file. Native write events feed the shared progress tracker, which updates a single comment or the pull request description. This requires `--add-dir` and streamed JSON events. [Native progress probes](data/observations.md).
 
 With `--development-log`, the sanitized solve log includes the Antigravity progress and result records. The native conversation database stays in the worker's session store for resume.

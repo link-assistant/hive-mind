@@ -54,7 +54,7 @@ const server = createServer(async (request, reply) => {
     if (process.env.HIVE_AGY_PROBE_TASK_SCHEMA) {
       const { tools } = JSON.parse(payload);
       const declarations = tools?.flatMap(tool => tool.functionDeclarations ?? []) ?? [];
-      console.log(JSON.stringify({ taskTools: declarations.filter(tool => /task|todo|plan/i.test(tool.name)) }));
+      console.log(JSON.stringify({ taskTools: declarations.filter(tool => /task|todo|plan/i.test(tool.name)), fileTools: declarations.filter(tool => /write|edit/i.test(tool.name)) }));
     }
     if (sharedHistory && payload.includes(firstWorkerPrompt)) firstWorkerPromptSeen = true;
     const planningFixture = payload.includes('Use the read-only planning fixture.');
@@ -66,7 +66,15 @@ const server = createServer(async (request, reply) => {
       }
     }
     let result = response;
-    if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
+    const progressPath = process.env.HIVE_AGY_PROBE_PROGRESS && payload.match(/Overwrite (\/[^"\s]+\/todos\.json)/)?.[1];
+    const progressStatus = progressPath && (!payload.includes('Track the package') ? 'in_progress' : !payload.includes('Finish the fixture') ? 'completed' : null);
+    if (progressStatus) {
+      const Content = JSON.stringify([{ content: progressStatus === 'in_progress' ? 'Track the package' : 'Finish the fixture', status: progressStatus }]);
+      result = {
+        ...response,
+        candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'write_file', args: { Path: progressPath, Content, Overwrite: true } } }] }, finishReason: 'STOP', index: 0 }],
+      };
+    } else if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
       result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: '{"issues":[]}' }] }, finishReason: 'STOP', index: 0 }] };
     } else if (planningFixture && deniedCommandFlag && !attemptedCommand) {
       attemptedCommand = true;
@@ -159,6 +167,53 @@ try {
     } finally {
       process.env.PATH = previousPath;
       delete process.env.HIVE_AGY_PROBE_COMMENTS;
+    }
+  }
+  if (process.env.HIVE_AGY_PROBE_PROGRESS) {
+    const fixtureBin = join(workdir, 'progress-bin');
+    const updatesFile = join(workdir, 'progress-updates');
+    await mkdir(fixtureBin);
+    await writeFile(
+      join(fixtureBin, 'gh'),
+      `#!/bin/sh
+case "$1:$2:$4" in
+  api:repos/hive-fixture/example/issues/2/comments:POST) cat >> "$HIVE_AGY_PROBE_UPDATES";;
+  api:repos/hive-fixture/example/issues/comments/42:PATCH) cat "\${6#body=@}" >> "$HIVE_AGY_PROBE_UPDATES";;
+  pr:view:--repo) printf '{"body":"Existing pull request body"}\\n'; exit;;
+  pr:edit:--repo) cat "$7" >> "$HIVE_AGY_PROBE_UPDATES";;
+  *) exit 1;;
+esac
+printf '\\n' >> "$HIVE_AGY_PROBE_UPDATES"
+printf '{"id":42}\\n'
+`,
+      { mode: 0o700 }
+    );
+    const previousPath = process.env.PATH;
+    Object.assign(process.env, env, { PATH: `${fixtureBin}:${env.PATH}`, HIVE_MIND_USE_ROUTER: '0', HIVE_AGY_PROBE_UPDATES: updatesFile });
+    try {
+      for (const displayMode of ['comment', 'pr']) {
+        await writeFile(updatesFile, '');
+        const result = await executeAntigravity({
+          argv: { tool: 'antigravity', model, playwrightMcp: false, workingSessionLiveProgress: displayMode },
+          $,
+          issueUrl: 'https://github.com/hive-fixture/example/issues/1',
+          issueNumber: 1,
+          prNumber: 2,
+          owner: 'hive-fixture',
+          repo: 'example',
+          tempDir: workdir,
+          antigravityPath: command,
+          log: process.env.HIVE_AGY_PROBE_VERBOSE ? message => console.error(message) : async () => {},
+        });
+        if (!result.success) throw new Error(result.errorInfo?.message || 'Live progress worker failed');
+        const updates = await readFile(updatesFile, 'utf8');
+        if (!updates.includes('Track the package') || !updates.includes('- [x] Finish the fixture') || !updates.includes('100% Complete')) throw new Error(`Missing initial or final updates for ${displayMode} mode`);
+        if (displayMode === 'pr' && !updates.includes('Existing pull request body')) throw new Error('Progress update did not preserve the PR body');
+        console.log(JSON.stringify({ liveProgress: displayMode, toolCalls: result.toolUseCount }));
+      }
+    } finally {
+      process.env.PATH = previousPath;
+      delete process.env.HIVE_AGY_PROBE_UPDATES;
     }
   }
   if (process.env.HIVE_AGY_PROBE_FORMAL_PORT) {

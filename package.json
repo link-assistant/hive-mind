@@ -92,7 +92,7 @@
     "test-anywhere": "^0.9.1"
   },
   "dependencies": {
-    "@link-foundation/sensitive-data-sanitizer": "^1.0.0",
+    "@link-foundation/sensitive-data-sanitizer": "^2.3.0",
     "@secretlint/core": "^14.1.0",
     "@secretlint/profiler": "^14.1.0",
     "@sentry/node": "^11.23.0",

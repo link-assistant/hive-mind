@@ -7,7 +7,7 @@
 #
 # PR builds pack and install the checked-out branch through the same npm file
 # allowlist as a release. Both images require the installed runtime verifier.
-# Pass `coolify` to build the Coolify image alone on its own runner.
+# Pass `coolify` to build the Coolify image on its own runner and check its OCR data.
 # Release builds continue installing the exact version just published.
 #
 # Multi-platform builds (amd64+arm64) are exercised by docker-publish during a
@@ -100,10 +100,32 @@ if [ "${ON_ACTIONS}" = "true" ]; then
   restart_dockerd
 fi
 
+check_build_logs() {
+  echo "Checking build logs for critical errors..."
+  if grep -E 'unbound variable' "$@"; then
+    echo "ERROR: Unbound variable error detected in Docker build"
+    return 1
+  fi
+  echo "Build log check completed"
+}
+
 cli_refresh="${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
 if [[ ${1:-} == coolify ]]; then
   docker build --progress=plain -f coolify/Dockerfile --build-arg HIVE_MIND_INSTALL_SOURCE=true \
     --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t hive-mind-coolify:test . 2>&1 | tee build-coolify-output.log
+  check_build_logs build-coolify-output.log
+
+  echo "Checking Formal AI attachment OCR in the Coolify image..."
+  docker run --rm --network none --user box --entrypoint bash hive-mind-coolify:test -euc '
+    ocr_languages=$(tesseract --list-langs)
+    for language in eng rus; do
+      if ! grep -Fxq "$language" <<< "$ocr_languages"; then
+        printf "ERROR: Coolify image is missing Tesseract language data for %s.\n" "$language" >&2
+        exit 1
+      fi
+    done
+  '
+  echo "Coolify runtime OCR check passed"
   exit 0
 fi
 
@@ -125,10 +147,4 @@ echo "Docker images built successfully"
 docker images | grep -E "${IMAGE_NAME}|${DIND_IMAGE_NAME}|REPOSITORY"
 
 echo ""
-echo "Checking build logs for critical errors..."
-if grep -E 'unbound variable' build-output.log build-dind-output.log; then
-  echo "ERROR: Unbound variable error detected in Docker build"
-  exit 1
-fi
-
-echo "Build log check completed"
+check_build_logs build-output.log build-dind-output.log

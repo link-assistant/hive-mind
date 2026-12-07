@@ -254,6 +254,7 @@ ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.hive-native/bin
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
+    PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
 ARG START_COMMAND_VERSION=0.46.0
 

@@ -30,6 +30,9 @@ for (const file of dockerfiles) {
   assert.doesNotMatch(content, /npm install -g[^\n]*--force\b/, `${file} should keep npm install protections enabled`);
 
   const runInstructions = content.split(/^RUN /m).slice(1);
+  const nativeInstall = runInstructions.find(run => run.includes('BUN_INSTALL=/home/box/.hive-native bun install')) ?? '';
+  assert.ok(nativeInstall.includes('PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}"'), `${file} should add the native bin directory to the Bun install command's PATH`);
+  assert.doesNotMatch(content, /^ENV PATH[^\n]*HIVE_MIND_IMAGE_NATIVE_BIN/mu, `${file} should keep the native bin directory out of the stock runtime PATH`);
   const cleanup = 'rm -rf -- "$HOME/.codex/tmp/arg0-linux"';
   const registration = runInstructions.find(run => run.includes('codex mcp add playwright')) ?? '';
   const validation = runInstructions.find(run => run.includes('codex mcp list 2>&1')) ?? '';

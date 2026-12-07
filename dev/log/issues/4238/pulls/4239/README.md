@@ -144,6 +144,8 @@ The next PR check detected Gemini CLI 0.72.1 in the registry and `brace-expansio
 
 The checks-only run built standard, DinD and Coolify with Formal AI 0.359.8. The standard and DinD runtime checks passed up to a Python import failure at lines 3968–3974. The bundled authentication probe was mounted alone, so it could not import `native_process_group` from the shared fixture mount. Both container commands now run all probes from that mount. The focused regression checks their invocation paths. The complete bounded probe block passed locally with the verified hosted Codex package and published Formal AI binary, including authentication, usage, SQLite lifetime, recovery, concurrent peers, startup and performance cases. [Standard and DinD](https://github.com/link-assistant/hive-mind/actions/runs/47768042436/job/146521530380) · [Coolify](https://github.com/link-assistant/hive-mind/actions/runs/47768042436/job/146521530343)
 
+All three builds also emitted a Bun warning because the separate native package install used a global bin directory absent from its `PATH`. Append that directory for the install command, preserving the rolling runtime's normal command lookup. The local fixture reproduces the warning on Bun 1.4.5, then checks the warning is absent and the installed executable works. Bun continues to block untrusted postinstall scripts. [Bun fixture](../../../../../../experiments/issue-4238/probe-bun-install-path.sh)
+
 ## Evidence layout
 
 - `github/` contains the source issue, related work, pull request metadata, ruleset, run definitions, jobs, annotations, artifact inventories and the published release state.

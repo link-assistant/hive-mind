@@ -146,6 +146,8 @@ The checks-only run built standard, DinD and Coolify with Formal AI 0.359.8. The
 
 All three builds also emitted a Bun warning because the separate native package install used a global bin directory absent from its `PATH`. Append that directory for the install command, preserving the rolling runtime's normal command lookup. The local fixture reproduces the warning on Bun 1.4.5, then checks the warning is absent and the installed executable works. Bun continues to block untrusted postinstall scripts. [Bun fixture](../../../../../../experiments/issue-4238/probe-bun-install-path.sh)
 
+The latest Formal AI draft on `main` still fails before solve starts because `konard/hive-mind:2.51.2` is missing. The failure tells maintainers to publish the versioned image or configure a compatible image explicitly. When an override fails to pull, it tells the caller to verify the image reference and registry access. Both regressions fail on the original error and pass on the corrected message. The four localized draft guides describe the strict image selection and recovery. Restoring the missing tag still requires the protected release backfill. [Draft failure, lines 484–488](https://github.com/link-assistant/hive-mind/actions/runs/47789576488/job/146528190840)
+
 ## Evidence layout
 
 - `github/` contains the source issue, related work, pull request metadata, ruleset, run definitions, jobs, annotations, artifact inventories and the published release state.

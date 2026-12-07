@@ -106,7 +106,7 @@ test('a missing selected tag fails without pulling another image or retrying it'
       log: () => {},
       warn: message => warnings.push(message),
     }),
-    /Could not pull konard\/hive-mind:2\.36\.0 after 1 attempt: manifest unknown/
+    /Could not pull konard\/hive-mind:2\.36\.0 after 1 attempt: manifest unknown.*Publish the versioned release image or specify a compatible image through the image input or FORMAL_AI_DRAFT_IMAGE, then rerun the draft/
   );
   assert.deepEqual(calls, [['pull', 'konard/hive-mind:2.36.0']], 'no fallback image or container start is requested');
   assert.deepEqual(sleeps, [], 'a missing tag is not retried');
@@ -159,7 +159,7 @@ test('explicit overrides route as selected without authenticating them or choosi
       sleep: async () => assert.fail('a missing explicit image is not retried'),
       log: () => {},
     }),
-    /after 1 attempt: pull access denied/
+    /after 1 attempt: pull access denied.*Verify the image reference and the runner's registry access, then rerun the draft/
   );
   assert.deepEqual(calls, [['pull', override]]);
 });

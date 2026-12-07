@@ -188,6 +188,7 @@ export class SolveQueue {
       codex: [],
       qwen: [],
       gemini: [],
+      antigravity: [],
     };
     this.processing = new Map();
     this.startReservations = new Map();
@@ -201,6 +202,7 @@ export class SolveQueue {
       codex: null,
       qwen: null,
       gemini: null,
+      antigravity: null,
     };
     this.lastStartTime = null; // Legacy: global last-start timestamp
     // Consumer task reference

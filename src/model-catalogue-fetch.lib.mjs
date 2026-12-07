@@ -38,6 +38,27 @@ const ok = (models, meta = {}) => ({ status: 'ok', models, meta, error: null });
 const skipped = reason => ({ status: 'skipped', models: [], meta: {}, error: reason });
 const failed = error => ({ status: 'error', models: [], meta: {}, error: String(error?.message ?? error) });
 
+/** Read the tab-separated listing from agy models without starting a conversation. */
+export const fetchAntigravityCatalogue = async ({ env = process.env, run = execFileAsync } = {}) => {
+  const command = env.ANTIGRAVITY_PATH || 'agy';
+  const args = env.GEMINI_API_KEY ? ['--settings', '{"modelProvider":"gemini"}', 'models'] : ['models'];
+  try {
+    const { stdout } = await run(command, args, { env, encoding: 'utf8', timeout: DEFAULT_CATALOGUE_TIMEOUT_MS });
+    const models = String(stdout)
+      .split(/\r?\n/)
+      .flatMap(line => {
+        const match = line.match(/^([\w./-]+)\t(.+)$/u);
+        return match ? [{ id: match[1], label: match[2].trim() }] : [];
+      });
+    return models.length ? ok(models) : failed('agy models did not return a tab-separated model list');
+  } catch (error) {
+    if (error.code === 'ENOENT') return skipped('agy is not installed');
+    const detail = `${error.stdout ?? ''}\n${error.stderr ?? ''}`.trim();
+    if (/sign in|authentication required/i.test(detail)) return skipped('agy requires Google sign-in or a Gemini API key to list models');
+    return failed(sanitizeCredentialText(detail || 'agy models failed'));
+  }
+};
+
 /**
  * Reduce a provider's listing response to `{ id, label, … }` records.
  *

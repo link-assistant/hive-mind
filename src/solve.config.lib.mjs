@@ -724,7 +724,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'playwright-mcp': {
     type: 'boolean',
-    description: 'Enable Playwright MCP server connection for this session (enabled by default). Use --no-playwright-mcp to physically disable the Playwright MCP server without affecting the global MCP registration. When disabled, also disables --prompt-playwright-mcp and --playwright-mcp-auto-cleanup. Supported for every tool.',
+    description: 'Enable Playwright MCP for this session (enabled by default). --no-playwright-mcp also disables --prompt-playwright-mcp and --playwright-mcp-auto-cleanup. Antigravity omits Hive Mind’s server and denies use of Playwright servers configured globally or in the workspace.',
     default: true,
   },
   'playwright-mcp-auto-cleanup': {

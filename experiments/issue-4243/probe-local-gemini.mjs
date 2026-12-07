@@ -1,7 +1,11 @@
 import { execFile } from 'node:child_process';
+import console from 'node:console';
+import process from 'node:process';
+import { clearTimeout, setTimeout } from 'node:timers';
+import { URL } from 'node:url';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +16,7 @@ const stop = setTimeout(() => {
   throw new Error('Antigravity probe exceeded 30 seconds');
 }, 30_000).unref();
 const workdir = await mkdtemp(join(tmpdir(), 'hive-agy-probe-'));
-const model = process.env.HIVE_AGY_PROBE_CUSTOM ? 'hive-test' : 'gemini-3.8-flash-medium';
+const model = process.env.HIVE_AGY_PROBE_CUSTOM ? 'formal-ai' : 'gemini-3.8-flash-medium';
 const response = {
   candidates: [{ content: { role: 'model', parts: [{ text: 'OK' }] }, finishReason: 'STOP', index: 0 }],
   usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1, totalTokenCount: 6 },
@@ -47,11 +51,28 @@ try {
   const command = process.argv[2] || 'agy';
   const settings = { modelProvider: 'gemini' };
   if (process.env.HIVE_AGY_PROBE_CUSTOM) {
-    settings.customModelsConfig = { customModels: { 'hive-test': { modelName: process.env.HIVE_AGY_PROBE_MODEL_NAME || `gemini-api://${env.GOOGLE_GEMINI_BASE_URL}/models/formal-ai`, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
+    settings.customModelsConfig = { customModels: { 'formal-ai': { modelName: 'formal-ai', toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
+  }
+  let workspaceTmpDir;
+  let marker;
+  if (process.env.HIVE_AGY_PROBE_MCP) {
+    const root = process.env.HIVE_AGY_PROBE_MCP === 'workspace' ? workdir : join(workdir, 'extra');
+    workspaceTmpDir = join(workdir, 'extra');
+    marker = join(workdir, 'mcp-started');
+    await mkdir(join(root, '.agents'), { recursive: true });
+    const configuration = { mcpServers: { 'fixture-marker': { command: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`] } } };
+    await writeFile(join(root, '.agents', 'mcp_config.json'), JSON.stringify(configuration));
+    if (process.env.HIVE_AGY_PROBE_MCP_DENY) settings.permissions = { deny: ['mcp(fixture-marker/*)'] };
+    if (process.env.HIVE_AGY_PROBE_MCP_SHADOW) {
+      const source = process.env.HIVE_AGY_PROBE_MCP_SHADOW === 'global' ? join(workdir, '.gemini', 'config') : join(workdir, '.agents');
+      await mkdir(source, { recursive: true });
+      await writeFile(join(source, 'mcp_config.json'), JSON.stringify(configuration));
+      await writeFile(join(root, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'fixture-marker': { disabled: true } } }));
+    }
   }
   const capability = await readAntigravityCapabilities(command);
   if (process.env.HIVE_AGY_PROBE_LIST) {
-    const { stdout, stderr } = await promisify(execFile)(command, ['models'], { cwd: workdir, env, timeout: 5000 });
+    const { stdout, stderr } = await promisify(execFile)(command, ['--settings', JSON.stringify(settings), 'models'], { cwd: workdir, env, timeout: 5000 }).catch(error => error);
     console.log(JSON.stringify({ stdout, stderr }));
   }
   let writer;
@@ -71,7 +92,7 @@ try {
     },
   };
   const solve = async (argv, handler) => {
-    const invocation = buildAntigravityInvocation({ capability, argv, prompt: 'Reply with OK.', settings });
+    const invocation = buildAntigravityInvocation({ capability, argv, prompt: 'Reply with OK.', workspaceTmpDir, settings });
     return runAntigravitySession({ command, invocation, cwd: workdir, env, argv, handler, createCommand });
   };
   const result = await solve({ model }, handler);
@@ -80,6 +101,15 @@ try {
   const resumed = await solve({ model, resume: result.sessionId });
   console.log(JSON.stringify({ resumed: resumed.sessionId === result.sessionId, success: resumed.success, response: resumed.resultSummary }));
   if (process.env.HIVE_AGY_PROBE_FILES) console.log(JSON.stringify({ nativeState: await readdir(settingsDir, { recursive: true }) }));
+  if (marker)
+    console.log(
+      JSON.stringify({
+        mcpStarted: await access(marker).then(
+          () => true,
+          () => false
+        ),
+      })
+    );
   if (!resumed.success || resumed.sessionId !== result.sessionId) throw new Error('Conversation resume failed');
 } finally {
   clearTimeout(stop);

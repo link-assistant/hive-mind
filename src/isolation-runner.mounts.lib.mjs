@@ -16,7 +16,7 @@ function normalizeTool(tool) {
     .trim()
     .toLowerCase();
 }
-const historyUnavailable = tool => new Error(`Canonical ${tool === 'codex' ? 'Codex' : 'Claude'} history storage is unavailable; private fallback is prohibited.`);
+const historyUnavailable = tool => new Error(`Canonical ${{ codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity' }[tool]} history storage is unavailable; private fallback is prohibited.`);
 // An unsafe selected Claude root is refused as unavailable history before the credential authority touches it.
 function claudeHistoryRoot(env, homeDir) {
   const configuration = resolveClaudeConfigDirectory(env, homeDir);
@@ -64,6 +64,7 @@ async function maybeAddMount(mounts, source, target, exists) {
  * created on the host by {@link prepareDockerIsolationHostPaths}.
  */
 export const DOCKER_ISOLATION_TOOL_MOUNTS = Object.freeze({
+  antigravity: Object.freeze(['brain', 'conversations', 'presence'].map(directory => Object.freeze({ relativePath: path.join('.gemini', 'antigravity-cli', directory), kind: 'dir', role: 'sessions' }))),
   claude: Object.freeze([Object.freeze({ relativePath: path.join('.claude', '.credentials.json'), kind: 'file', role: 'auth' }), Object.freeze({ relativePath: path.join('.claude', 'projects'), kind: 'dir', role: 'sessions' }), Object.freeze({ relativePath: path.join('.claude', 'sessions'), kind: 'dir', role: 'sessions' })]),
   codex: Object.freeze([Object.freeze({ relativePath: path.join('.codex', 'auth.json'), kind: 'file', role: 'auth' }), Object.freeze({ relativePath: path.join('.codex', 'sessions'), kind: 'dir', role: 'sessions' }), Object.freeze({ relativePath: path.join('.codex', 'archived_sessions'), kind: 'dir', role: 'sessions' }), Object.freeze({ relativePath: path.join('.codex', 'thread-writer-locks'), kind: 'dir', role: 'coordination' }), Object.freeze({ relativePath: path.join('.codex', 'rollout-migrations'), kind: 'dir', role: 'coordination' })]),
 });

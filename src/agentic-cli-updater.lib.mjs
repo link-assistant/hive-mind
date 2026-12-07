@@ -61,6 +61,7 @@ export const AGENTIC_CLI_TARGETS = Object.freeze([
   { id: 'codex', package: '@openai/codex', binary: 'codex', installer: 'bun' },
   { id: 'agent', package: '@link-assistant/agent', binary: 'agent', installer: 'bun' },
   { id: 'gemini', package: '@google/gemini-cli', binary: 'gemini', installer: 'bun' },
+  { id: 'antigravity', package: 'Google Antigravity CLI', binary: 'agy', installer: 'antigravity' },
   { id: 'qwen', package: '@qwen-code/qwen-code', binary: 'qwen', installer: 'bun' },
   { id: 'copilot', package: '@github/copilot', binary: 'copilot', installer: 'bun' },
   { id: 'opencode', package: 'opencode-ai', binary: 'opencode', installer: 'bun' },
@@ -237,6 +238,14 @@ export const readBinaryPackageVersion = async (target, { env = process.env, fsIm
 
 /** Installed version of one CLI, or null when neither its manifest, its binary nor Bun inventory can identify it. */
 export const readInstalledCliVersion = async (target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, env = process.env, fsImpl = fs, log = null, verbose = false } = {}) => {
+  if (target.installer === 'antigravity') {
+    try {
+      const { stdout } = await run(env.ANTIGRAVITY_PATH || target.binary, ['--version'], { encoding: 'utf8', env, timeout: timeoutMs });
+      return parseCliVersion(stdout);
+    } catch {
+      return null;
+    }
+  }
   const owner = await readBinaryPackageVersion(target, { env, fsImpl });
   if (owner?.version) {
     if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${target.id} ${owner.version} (from ${owner.manifestPath})`);
@@ -260,9 +269,18 @@ export const readInstalledCliVersion = async (target, { run = execFileAsync, tim
   return null;
 };
 
-/** Latest version the npm registry publishes for one CLI, or null when unreachable. */
-export const readLatestPublishedVersion = async (target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) => {
+/** Latest version the vendor publishes for one CLI, or null when unreachable. */
+export const readLatestPublishedVersion = async (target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, fetchImpl = globalThis.fetch } = {}) => {
   try {
+    if (target.installer === 'antigravity') {
+      const architecture = { x64: 'amd64', arm64: 'arm64' }[process.arch];
+      if (!architecture || !['darwin', 'linux', 'win32', 'android'].includes(process.platform)) return null;
+      const platform = process.platform === 'win32' ? 'windows' : process.platform;
+      const linuxMusl = platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
+      const manifest = `${platform}_${architecture}${linuxMusl ? '_musl' : ''}.json`;
+      const response = await fetchImpl(`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${manifest}`, { signal: AbortSignal.timeout(timeoutMs) });
+      return response.ok ? parseCliVersion((await response.json()).version) : null;
+    }
     const result = await run('npm', ['view', target.package, 'version'], { encoding: 'utf8', timeout: timeoutMs });
     return parseCliVersion(result?.stdout);
   } catch {
@@ -271,7 +289,8 @@ export const readLatestPublishedVersion = async (target, { run = execFileAsync, 
 };
 
 /** Reinstall one CLI at the latest published version. */
-export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS } = {}) => {
+export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS, env = process.env } = {}) => {
+  if (target.installer === 'antigravity') return run(env.ANTIGRAVITY_PATH || target.binary, ['update'], { encoding: 'utf8', env, timeout: timeoutMs });
   if (target.installer === 'self') return run(target.binary, target.updateArgs ?? ['update'], { encoding: 'utf8', timeout: timeoutMs });
   return run('bun', ['install', '-g', `${target.package}@latest`], { encoding: 'utf8', timeout: timeoutMs });
 };
@@ -354,7 +373,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
             }
           }
           if (managedAgentIds.has(target.id)) await updateManagedImpl(target, latest, { env, run, fsImpl });
-          else await installAgenticCli(target, { run });
+          else await installAgenticCli(target, { run, env });
         } catch (error) {
           tools[target.id].failedCheck = true;
           const message = error?.stderr?.toString?.().trim() || error?.message || String(error);

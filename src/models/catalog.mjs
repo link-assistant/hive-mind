@@ -331,6 +331,7 @@ export const geminiModels = {
 };
 
 export const antigravityModels = {
+  ...formalAiNativeModelAliases,
   auto: 'auto',
   'gemini-4-neon-high': 'gemini-4-neon-high',
   'gemini-3.8-flash-medium': 'gemini-3.8-flash-medium',

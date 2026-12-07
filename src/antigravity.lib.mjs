@@ -1,9 +1,12 @@
 import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from './bidirectional-interactive.lib.mjs';
-import { isPrepareOnly, logPreparedToolCommand } from './formal-ai.lib.mjs';
-import { isFormalAiModel } from './formal-ai-model.lib.mjs';
+import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
+import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
@@ -49,6 +52,7 @@ export const validateAntigravityConnection = async (_model, { log = console.erro
 
 export const resolveAntigravityEffort = argv => {
   if (argv.think === 'ultra') return 'max';
+  if (argv.think === 'minimal') return 'low';
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(argv.think)) return argv.think;
   const budget = Number(argv.thinkingBudget);
   if (!(budget > 0)) return null;
@@ -58,10 +62,11 @@ export const resolveAntigravityEffort = argv => {
   return budget <= 32_768 ? 'xhigh' : 'max';
 };
 
-export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, settings = {} }) => {
+export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, mcpWorkspace, settings = {} }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
   const args = [capability.permissionFlag];
-  if (argv.model && argv.model !== 'auto') args.push('--model', argv.model);
+  const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
+  if (model && model.toLowerCase() !== 'auto') args.push('--model', model);
   const effort = resolveAntigravityEffort(argv);
   if (effort && capability.effort) args.push('--effort', effort);
   if (argv.resume) {
@@ -69,6 +74,7 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
     args.push('--conversation', argv.resume);
   }
   if (workspaceTmpDir && capability.workspace) args.push('--add-dir', workspaceTmpDir);
+  if (mcpWorkspace && capability.workspace) args.push('--add-dir', mcpWorkspace);
   if (Object.keys(settings).length) {
     if (!capability.settings) throw new Error('This version of agy does not support per-run --settings');
     args.push('--settings', JSON.stringify(settings));
@@ -82,6 +88,53 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
   args.push(`--print=${prompt}`);
   return { args, input: '', format };
 };
+
+const readAntigravityConfig = async file => {
+  try {
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+};
+
+export async function prepareAntigravityPlaywright({ capability, argv, cwd, home = homedir(), settings, makeWorkspace }) {
+  if (isPrepareOnly(argv)) return;
+  const globalConfig = join(home, '.gemini', 'config');
+  const configs = await Promise.all([readAntigravityConfig(join(globalConfig, 'mcp_config.json')), readAntigravityConfig(join(cwd, '.agents', 'mcp_config.json'))]);
+  const playwrightServers = new Set(
+    configs.flatMap(config =>
+      Object.entries(config?.mcpServers ?? {})
+        .filter(([name, server]) => /playwright/i.test(`${name} ${JSON.stringify(server)}`))
+        .map(([name]) => name)
+    )
+  );
+  if (argv.playwrightMcp === false) {
+    if (!capability.settings || playwrightServers.size === 0) return;
+    const stored = await readAntigravityConfig(join(home, '.gemini', 'antigravity-cli', 'settings.json'));
+    const permissions = { ...stored.permissions, ...settings.permissions };
+    const deny = [...playwrightServers].map(name => `mcp(${name}/*)`);
+    settings.permissions = { ...permissions, deny: [...new Set([...(permissions.deny ?? []), ...deny])] };
+    return;
+  }
+  if (!capability.workspace || playwrightServers.size > 0) return;
+  const directory = await makeWorkspace();
+  const agents = join(directory, '.agents');
+  await mkdir(agents, { mode: 0o700 });
+  await writeFile(
+    join(agents, 'mcp_config.json'),
+    JSON.stringify({
+      mcpServers: {
+        playwright: {
+          command: 'npx',
+          args: ['--no-install', '@playwright/mcp', '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'],
+          timeoutSeconds: 600,
+        },
+      },
+    }),
+    { mode: 0o600 }
+  );
+}
 
 const asText = value => (typeof value === 'string' ? value : value?.message || (value ? JSON.stringify(value) : ''));
 const tail = (current, value) => (current + value).slice(-16_384);
@@ -258,21 +311,20 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
     toolUseCount,
     subAgentCalls,
     completedTurns,
+    sentTurns: liveInput?.sentTurns ?? 1,
     queuedFeedback: [],
   };
 };
 
 export const executeAntigravity = async params => {
   const { argv, log, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
+  let mcpWorkspace;
   try {
-    if (isFormalAiModel(argv.model)) throw new Error('Formal AI does not currently expose an Antigravity-compatible provider');
     const { buildUserPrompt, buildSystemPrompt } = await import('./codex.prompts.lib.mjs');
     const combinedPrompt = [buildSystemPrompt(params), buildUserPrompt({ ...params, promptTool: tool })].join('\n\n');
     const capability = await readAntigravityCapabilities(antigravityPath);
-    const env = { ...process.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
-    // A configured Gemini-compatible endpoint must actively select the API
-    // provider. Otherwise agy will still select Google Account authentication.
-    const settings = env.GEMINI_API_KEY && (env.GOOGLE_GEMINI_BASE_URL || argv.useRouter) ? { modelProvider: 'gemini' } : {};
+    const playwrightSettings = {};
+    await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace: async () => (mcpWorkspace = await mkdtemp(join(tmpdir(), 'hive-agy-mcp-'))) });
     await logFinalPrompts({ log, tool, prompts: [{ kind: 'combined', text: combinedPrompt, delivery: capability.format === 'duplex' ? 'stream-json stdin' : '--print argument' }] });
 
     let retryCount = 0;
@@ -287,8 +339,18 @@ export const executeAntigravity = async params => {
       },
     });
     for (;;) {
-      const invocation = buildAntigravityInvocation({ capability, argv, prompt: combinedPrompt, workspaceTmpDir, settings });
-      const displayArgs = invocation.args.map(arg => (arg.startsWith('--print=') ? '--print=<prompt>' : arg));
+      const formalModel = isFormalAiModel(argv.model);
+      const formalAi = formalModel && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model: argv.model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
+      const env = { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
+      const settings = { ...playwrightSettings };
+      // agy defaults to account login unless the invocation selects the API provider.
+      if (env.GEMINI_API_KEY || formalModel) settings.modelProvider = 'gemini';
+      if (formalModel) settings.customModelsConfig = { customModels: { [FORMAL_AI_MODEL_ALIAS]: { modelName: FORMAL_AI_MODEL_ALIAS, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
+      const invocation = buildAntigravityInvocation({ capability, argv, prompt: combinedPrompt, workspaceTmpDir, mcpWorkspace, settings });
+      const displayArgs = invocation.args.map((arg, index) => {
+        if (arg.startsWith('--print=')) return '--print=<prompt>';
+        return invocation.args[index - 1] === '--settings' ? '<session settings>' : arg;
+      });
       const fullCommand = `(cd ${shellQuote(tempDir)} && ${[antigravityPath, ...displayArgs].map(shellQuote).join(' ')}${invocation.input ? ' < <stream-json input>' : ''})`;
       const prepared = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
       if (prepared) return prepared;
@@ -318,7 +380,7 @@ export const executeAntigravity = async params => {
       const error = result.errorInfo.message;
       // The restart loop owns feedback already delivered in a multi-turn
       // process. Retrying its original prompt here would replay an earlier turn.
-      if (result.completedTurns < 2 && (await retryTransientFailure({ tool, retryableError: classifyRetryableError(error), sessionId: result.sessionId, argv, log, budget, retryCount, waitForRetryDelay: params.waitForRetryDelay }))) {
+      if (result.sentTurns === 1 && (await retryTransientFailure({ tool, retryableError: classifyRetryableError(error), sessionId: result.sessionId, argv, log, budget, retryCount, waitForRetryDelay: params.waitForRetryDelay }))) {
         retryCount++;
         continue;
       }
@@ -330,5 +392,7 @@ export const executeAntigravity = async params => {
   } catch (error) {
     await log(`❌ ${toolLabel}: ${error.message}`, { level: 'error' });
     return { success: false, errorDuringExecution: !isPrepareOnly(argv), sessionId: argv.resume || null, errorInfo: { message: error.message }, routerAuthViolation: error.routerAuthViolation };
+  } finally {
+    if (mcpWorkspace) await rm(mcpWorkspace, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary MCP configuration: ${error.message}`));
   }
 };

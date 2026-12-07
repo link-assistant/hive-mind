@@ -1,12 +1,12 @@
 import { createInterface } from 'node:readline';
-import { stdout } from 'node:process';
+import process from 'node:process';
 
 const flags = process.argv.slice(2);
 const option = name => flags[flags.indexOf(name) + 1];
 const scenario = option('--fixture');
 const id = option('--conversation') || 'fixture-session';
 const format = option('--output-format');
-const send = data => stdout.write(JSON.stringify(data) + '\n');
+const send = data => process.stdout.write(JSON.stringify(data) + '\n');
 
 if (scenario === 'empty') {
   process.exitCode = 0;
@@ -28,5 +28,5 @@ if (scenario === 'empty') {
   const response = flags.find(arg => arg.startsWith('--print=')).slice('--print='.length);
   if (format === 'json') send({ status: 'SUCCESS', response, conversation_id: id });
   else if (format === 'stream-json') send({ event: 'result', result: { status: 'SUCCESS', response, conversation_id: id } });
-  else stdout.write(response);
+  else process.stdout.write(response);
 }

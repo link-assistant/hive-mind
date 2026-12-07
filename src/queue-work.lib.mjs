@@ -6,7 +6,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-const TOOLS = ['claude', 'codex', 'agent', 'qwen', 'gemini'];
+const TOOLS = ['claude', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'];
 // Use actual subcommands per tool: e.g. `claude status` and `gemini login`
 // are prompts, whereas `claude auth` and `codex login` are administration.
 const SERVICES = {
@@ -15,9 +15,10 @@ const SERVICES = {
   agent: new Set(['auth', 'mcp', 'models']),
   qwen: new Set(['agents', 'attach', 'auth', 'autofix-pr', 'board', 'channel', 'extensions', 'hooks', 'mcp', 'memory', 'serve', 'daemon', 'sessions', 'update', 'managed-runtime-bootstrap', 'managed-runtime-bootstrap-worker']),
   gemini: new Set(['mcp', 'extensions', 'hooks', 'skills', 'policies']),
+  antigravity: new Set(['acp', 'install', 'mcp', 'models', 'uninstall', 'update', 'usage', 'version', 'help']),
 };
 const HELPER_FLAGS = new Set(['--chrome-native-host', '--claude-in-chrome-mcp', '--mcp-server', '--experimental-acp', '--acp', '--version', '-v', '-V', '--help', '-h']);
-const VALUE_FLAGS = new Set(['--model', '-m', '--config', '-c', '--profile', '--enable', '--disable', '--cd', '-C', '--sandbox', '--ask-for-approval', '-a', '--session-id', '--output-format', '--input-format', '--permission-mode', '--log-level', '--log-file']);
+const VALUE_FLAGS = new Set(['--model', '-m', '--config', '-c', '--profile', '--enable', '--disable', '--cd', '-C', '--sandbox', '--ask-for-approval', '-a', '--session-id', '--output-format', '--input-format', '--permission-mode', '--log-level', '--log-file', '--effort', '--conversation', '--add-dir', '--settings', '--mode']);
 
 function invocation(record) {
   const argv = record.argv || [];
@@ -41,6 +42,7 @@ function invocation(record) {
     // Native Claude installs run from a version-number path but keep comm=claude.
     executable = record.commandName;
   }
+  if (executable === 'agy' || record.commandName === 'agy') executable = 'antigravity';
   return TOOLS.includes(executable) ? { tool: executable, args: argv.slice(offset) } : null;
 }
 

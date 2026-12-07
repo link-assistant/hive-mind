@@ -199,6 +199,10 @@ check_tool "Perl"      perl      --version
 
 check_tool "Perlbrew"  perlbrew  --version
 check_tool "Playwright" playwright --version
+check_tool "Antigravity CLI" agy --version
+agy_help=$(agy --help 2>&1)
+grep -q -- '--input-format' <<< "$agy_help"
+grep -q -- '--dangerously-skip-permissions' <<< "$agy_help"
 
 echo ""
 echo "Checking Playwright browsers..."

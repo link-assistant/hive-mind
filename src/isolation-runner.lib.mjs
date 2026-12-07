@@ -202,6 +202,13 @@ async function prepareDockerIsolationStart(command, args, options) {
   if (normalizeTool(tool) === 'claude') {
     for (const [name, value] of Object.entries(buildClaudePromptCacheEnv(env))) startArgs.push('-e', `${name}=${value}`);
   }
+  if (normalizeTool(tool) === 'antigravity' && !routerWired) {
+    // start-command forwards a bare name from its process environment. Keep
+    // the API key out of the argv and verbose task launch output.
+    for (const name of ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL']) {
+      if (env[name]) startArgs.push('-e', name);
+    }
+  }
   // Issue #2247 (H1): the three 2026-09-13 tasks ran a week-old `solve` and no
   // comment said so. The image the container was created from - and the digest
   // it resolved to - travel with the task so its session comment can state them.
@@ -282,11 +289,11 @@ export async function buildStartCommandArgs(command, args = [], options = {}) {
   }
   return ['--isolated', backend, '--detached', '--session', sessionId, '--', buildShellCommand(command, args)];
 }
-async function runStartCommand(binPath, startCommandArgs) {
+async function runStartCommand(binPath, startCommandArgs, env = process.env) {
   return await new Promise(resolve => {
     const child = spawn(binPath, startCommandArgs, {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
+      env,
     });
     let stdout = '';
     let stderr = '';
@@ -506,7 +513,8 @@ export async function executeWithIsolation(command, args, options = {}) {
       console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
-  const result = await runStartCommand(binPath, startCommandArgs);
+  const startEnv = backend === 'docker' && normalizeTool(options.tool) === 'antigravity' && !router ? { ...process.env, GEMINI_API_KEY: hostEnv.GEMINI_API_KEY, GOOGLE_GEMINI_BASE_URL: hostEnv.GOOGLE_GEMINI_BASE_URL } : process.env;
+  const result = await runStartCommand(binPath, startCommandArgs, startEnv);
   if (verbose) {
     const stream = result.success ? console.log : console.error;
     stream(`[VERBOSE] isolation-runner: Output: ${result.output.substring(0, 500)}`);

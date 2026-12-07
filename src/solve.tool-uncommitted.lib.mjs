@@ -7,7 +7,7 @@ const TOOL_MODULES = {
 };
 
 export async function resolveUncommittedChangesTool({ argv, claudeLib, importModule = specifier => import(specifier) }) {
-  if (argv.useAgentCommander) {
+  if (argv.useAgentCommander && argv.tool !== 'antigravity') {
     const agentCommanderLib = await importModule('./agent-commander.lib.mjs');
     return { agentCommanderLib, checkForUncommittedChanges: agentCommanderLib.checkForUncommittedChanges };
   }

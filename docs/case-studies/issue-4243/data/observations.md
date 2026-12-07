@@ -1,0 +1,33 @@
+# Antigravity CLI observations
+
+## Native protocol
+
+The official Linux x64 installer reported version **1.5.25**. The build obtains a platform manifest and verifies the archive checksum before installation. `--version` writes to stdout and `--help` writes to stderr. Headless authentication with a clean home fails with a native error when no provider credential is available.
+
+A user message on stdin takes this form, with a newline after the object.
+
+```json
+{ "event": "user", "message": { "content": "Reply with OK." } }
+```
+
+The native CLI emits `init` with a conversation ID, `step_update` with agent and tool progress, and `result` with a status, response and usage. In the Gemini fixture, each turn reported 5 input and 1 output tokens. After two turns, the last result reported 10 input and 2 output tokens. A new process with `--conversation <id>` resumed the saved history successfully. The fixture generated deterministic token counts and never made provider inference requests outside loopback.
+
+```sh
+node --test tests/antigravity-4243.test.mjs
+node experiments/issue-4243/probe-local-gemini.mjs /path/to/agy
+HIVE_AGY_PROBE_CUSTOM=1 node experiments/issue-4243/probe-local-gemini.mjs /path/to/agy
+```
+
+The custom model probe sent requests to `/v1beta/models/formal-ai:streamGenerateContent`. Passing a full Gemini API model URL as the model selector produced an invalid path. Using an explicit API base and a custom model ID sends the path supported by the Formal AI registry. [Formal AI routes](https://github.com/link-assistant/formal-ai/blob/19070a9a0410cb98d6b1185e1a2a9d8e21d4407f/docs/diagrams/http-routes.md).
+
+## Models and session data
+
+`agy --settings '{"modelProvider":"gemini"}' models` produced a tab-separated model table and sent no inference requests. The command needs provider access. Hive Mind retains its bundled default when the executable or credential is unavailable. The observed conversation store lives at `~/.gemini/antigravity-cli` and uses the `brain`, `conversations`, and `presence` directories.
+
+## MCP
+
+A temporary additional workspace supplied with `--add-dir` can register Playwright for one run. Its `.agents/mcp_config.json` is discovered by the native CLI. A test server in the additional workspace started successfully. With Playwright disabled, Hive Mind skips managed registration and configures a native tool deny for matching user or repository registrations. The native CLI can still start an independently configured MCP server at initialization. Experiments with an additional disabled registration of the same name did not prevent that startup. [MCP configuration](https://antigravity.google/docs/mcp/) and [settings schema](https://antigravity.google/schemas/v1/settings.json).
+
+## External verification
+
+A Google subscription was unavailable in the development environment. The local protocol fixture verifies the executable, provider request format, accounting and persistence. Google subscription sign-in and subscription-specific model access require an authenticated account.

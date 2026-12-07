@@ -20,7 +20,7 @@ export const FORMAL_AI_MODEL_ALIAS = 'formal-ai';
 export const FORMAL_AI_PROVIDER_MODEL_ID = 'formalai/formal-ai';
 
 /** Every tool that can run Formal AI — the one list validation and the runtime share. */
-export const FORMAL_AI_SUPPORTED_TOOLS = Object.freeze(['claude', 'agent', 'opencode', 'codex', 'qwen', 'gemini']);
+export const FORMAL_AI_SUPPORTED_TOOLS = Object.freeze(['claude', 'agent', 'opencode', 'codex', 'qwen', 'gemini', 'antigravity']);
 
 /**
  * The canonical spelling of a Formal AI model string, or null for any other

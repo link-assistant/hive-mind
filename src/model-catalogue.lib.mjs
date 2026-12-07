@@ -27,7 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { fetchAnthropicCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchPublicProviderCatalogue, fetchPublishedCliCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
+import { fetchAnthropicCatalogue, fetchAntigravityCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchPublicProviderCatalogue, fetchPublishedCliCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
 import { listModelCatalogueSourcesForTool, resolveModelCatalogueTtlMs } from './model-catalogue-sources.lib.mjs';
 import { agentModels, antigravityModels, claudeModels, CODEX_MODEL_VARIANTS, defaultModels, geminiModels, opencodeModels, qwenModels } from './models/catalog.mjs';
 import { deriveCodexFamilyAliases } from './models/aliases.mjs';
@@ -239,6 +239,7 @@ export const buildDefaultCatalogueFetchers = ({ fetchImpl = globalThis.fetch, ru
     return fetchRouterCatalogue({ baseUrl: routerContext.baseUrl, dialect: routerContext.dialect, token: routerContext.token, transport: routerContext.transport, tool, fetchImpl, ...(run ? { run } : {}) });
   },
   'codex-cli': async ({ env, codexBinary } = {}) => fetchCodexCliCatalogue({ env, binary: codexBinary ?? 'codex', ...(run ? { run } : {}) }),
+  'antigravity-cli': async ({ env } = {}) => fetchAntigravityCatalogue({ env, ...(run ? { run } : {}) }),
   'anthropic-api': async ({ env }) => fetchAnthropicCatalogue({ env, fetchImpl }),
   'openai-api': async ({ env }) => fetchOpenAiCatalogue({ env, fetchImpl }),
   'opencode-zen': async () => fetchPublicProviderCatalogue({ sourceId: 'opencode-zen', fetchImpl }),

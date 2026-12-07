@@ -144,7 +144,7 @@ export const MODEL_CATALOGUE_SOURCES = Object.freeze([
     kind: 'live',
     billable: false,
     contributes: 'availability',
-    tools: Object.freeze(['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini']),
+    tools: Object.freeze(['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini', 'antigravity']),
     why: 'The gateway a routed task actually talks to. Its catalogue is the merge of every provider it holds credentials for, and it reports degradation, so it is the only source that can say a model is reachable *through the path the task will take*.',
   }),
   Object.freeze({
@@ -156,6 +156,16 @@ export const MODEL_CATALOGUE_SOURCES = Object.freeze([
     contributes: 'availability',
     tools: Object.freeze(['codex']),
     why: 'The installed Codex CLI answers from its own compiled catalogue with no network call, so it is both free and authoritative about what this binary will accept.',
+  }),
+  Object.freeze({
+    id: 'antigravity-cli',
+    rank: 2,
+    label: 'agy models',
+    kind: 'live',
+    billable: false,
+    contributes: 'availability',
+    tools: Object.freeze(['antigravity']),
+    why: 'The installed Antigravity CLI lists the model selectors available to its configured provider without sending a prompt.',
   }),
   Object.freeze({
     id: 'anthropic-api',
@@ -190,7 +200,7 @@ export const MODEL_CATALOGUE_SOURCES = Object.freeze([
     kind: 'metadata',
     billable: false,
     contributes: 'metadata',
-    tools: Object.freeze(['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini']),
+    tools: Object.freeze(['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini', 'antigravity']),
     why: 'The R8 fallback: context windows, pricing, modalities and release dates for models no first-party source described. It never adds a model to the available list — it only annotates one.',
   }),
   Object.freeze({
@@ -200,7 +210,7 @@ export const MODEL_CATALOGUE_SOURCES = Object.freeze([
     kind: 'bundled',
     billable: false,
     contributes: 'availability',
-    tools: Object.freeze(['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini']),
+    tools: Object.freeze(['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini', 'antigravity']),
     why: 'src/models/catalog.mjs, the aliases and defaults that ship with Hive Mind. Always present, never stale in the network sense, and the answer when every live source is unreachable.',
   }),
 ]);

@@ -31,7 +31,7 @@ hive-models --tool antigravity
 task --tool antigravity --only-clarify "Add documentation for the worker configuration"
 ```
 
-Telegram accepts `/antigravity` and `/agy`. Set `ANTIGRAVITY_PATH` to select an alternate local executable. Use the session ID reported by `solve` with `--resume`. Resume requires the original conversation store and provider access. [Vendor conversation storage](https://antigravity.google/docs/cli/conversations/).
+Telegram accepts `/antigravity` and `/agy`. Set `ANTIGRAVITY_PATH` to select an alternate local executable. Use the session ID reported by `solve` with `--resume`. Resume requires the original conversation store and provider access. Docker workers share the required history directories in unrouted tasks. [Vendor conversation storage](https://antigravity.google/docs/cli/conversations/) and [two-container resume probe](data/observations.md).
 
 Router tasks require a deployment that serves Gemini inference at `/api/services/gemini` and a scoped token accepted for that inference. Set `HIVE_MIND_ROUTER_URL`, `HIVE_MIND_ROUTER_TOKEN`, and `HIVE_MIND_ROUTER_ROUTES=canonical` for the external deployment. Hive Mind's pinned legacy Router image has no Gemini route and refuses Antigravity tasks at admission. Router 1.30.0 serves the route, but its policy rejects generic task tokens and blocks Gemini consumer OAuth. [Router compatibility tracking](https://github.com/link-assistant/hive-mind/issues/3395) and [Router Gemini policy](https://github.com/link-assistant/router/blob/v1.30.0/docs/use-cases/cli-gemini-cli.md).
 

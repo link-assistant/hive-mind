@@ -32,6 +32,10 @@ Setting `HIVE_AGY_PROBE_ROUTER=1` constructs the canonical task environment and 
 
 The official install layer also built successfully on a minimal Debian image as an unprivileged user. The resulting container reported `agy` 1.5.25 and advertised the autonomous and JSON input flags. The planning adapter completed a turn in this image with `HIVE_AGY_PROBE_PLANNING=docker` and `HIVE_MIND_DOCKER_ISOLATION_IMAGE` set to the test image. The test Docker launcher attached the container to the host network so it could reach the loopback fixture. GitHub Actions covers the full production images.
 
+Docker created a root-owned Antigravity state parent when it mounted the three history subdirectories into a fresh image. The unprivileged CLI then failed to write `installation_id`. The Dockerfiles now create that parent as `box`, and the image smoke test checks that it exists and is writable. Using the three mounts returned by `getDockerIsolationAuthMounts`, the installed CLI completed a new conversation in one container and resumed it in a second container. Both ran with loopback only. The provider request from the second container included the first container's prompt.
+
+To repeat the history test, start two disposable worker containers with the same writable host directories mounted at `/home/box/.gemini/antigravity-cli/{brain,conversations,presence}`. Give the worker user access to the three directories. Run `node experiments/issue-4243/probe-local-gemini.mjs` with `HIVE_AGY_PROBE_SHARED_HISTORY=new` in the first container and the probe's reported `sessionId` as `HIVE_AGY_PROBE_SHARED_HISTORY` in the second.
+
 ## Models and session data
 
 `agy --settings '{"modelProvider":"gemini"}' models` produced a tab-separated model table and sent no inference requests. The command needs provider access. Hive Mind retains its bundled default when the executable or credential is unavailable. The observed conversation store lives at `~/.gemini/antigravity-cli` and uses the `brain`, `conversations`, and `presence` directories.

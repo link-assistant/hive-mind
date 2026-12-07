@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { $, command as createCommand } from 'command-stream';
 
@@ -27,6 +27,10 @@ const stop = setTimeout(() => {
   throw new Error('Antigravity probe exceeded 30 seconds');
 }, 30_000).unref();
 const workdir = await mkdtemp(join(tmpdir(), 'hive-agy-probe-'));
+const sharedHistory = process.env.HIVE_AGY_PROBE_SHARED_HISTORY;
+const resumeFromWorker = sharedHistory === 'new' ? null : sharedHistory;
+const firstWorkerPrompt = 'Reply OK to docker-shared-history-probe-first-turn';
+let firstWorkerPromptSeen = false;
 const model = process.env.HIVE_AGY_PROBE_CUSTOM ? 'formal-ai' : 'gemini-3.8-flash-medium';
 const response = {
   candidates: [{ content: { role: 'model', parts: [{ text: 'OK' }] }, finishReason: 'STOP', index: 0 }],
@@ -47,6 +51,7 @@ const server = createServer(async (request, reply) => {
   let payload = '';
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
+    if (sharedHistory && payload.includes(firstWorkerPrompt)) firstWorkerPromptSeen = true;
     const planningFixture = payload.includes('Use the read-only planning fixture.');
     if (planningFixture) planningRequests++;
     if (url.pathname.startsWith('/api/services/gemini/') && request.headers['x-goog-api-key'] === routerToken && !url.searchParams.has('key')) routedRequests++;
@@ -75,13 +80,14 @@ const server = createServer(async (request, reply) => {
   }
 });
 try {
-  const settingsDir = join(workdir, '.gemini', 'antigravity-cli');
-  await mkdir(settingsDir, { recursive: true });
+  const home = sharedHistory ? homedir() : workdir;
+  const settingsDir = join(home, '.gemini', 'antigravity-cli');
+  if (!sharedHistory) await mkdir(settingsDir, { recursive: true });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const env = {
     PATH: process.env.PATH,
-    HOME: workdir,
+    HOME: home,
     XDG_CACHE_HOME: join(workdir, '.cache'),
     XDG_CONFIG_HOME: join(workdir, '.config'),
     XDG_DATA_HOME: join(workdir, '.local', 'share'),
@@ -229,12 +235,17 @@ try {
     },
   };
   const solve = async (argv, handler) => {
-    const invocation = buildAntigravityInvocation({ capability, argv, prompt: 'Reply with OK.', workspaceTmpDir, settings });
-    return runAntigravitySession({ command, invocation, cwd: workdir, env, argv, handler, createCommand });
+    const prompt = sharedHistory ? (argv.resume ? 'Reply OK to the next worker.' : firstWorkerPrompt) : 'Reply with OK.';
+    const invocation = buildAntigravityInvocation({ capability, argv, prompt, workspaceTmpDir, settings });
+    return runAntigravitySession({ command, invocation, cwd: sharedHistory ? tmpdir() : workdir, env, argv, handler, createCommand });
   };
-  const result = await solve({ model }, handler);
+  const result = await solve({ model, resume: resumeFromWorker }, handler);
   console.log(JSON.stringify({ format: capability.format, result: { ...result, sessionId: '<redacted>' } }, null, 2));
   if (!result.success || result.completedTurns !== 2 || result.resultSummary?.trim() !== 'OK') throw new Error('Two-turn session failed');
+  if (sharedHistory) {
+    if (!firstWorkerPromptSeen || (resumeFromWorker && result.sessionId !== resumeFromWorker)) throw new Error('The previous worker conversation was not restored');
+    console.log(JSON.stringify({ sharedHistory: true, sessionId: result.sessionId, resumed: Boolean(resumeFromWorker) }));
+  }
   const resumed = await solve({ model, resume: result.sessionId });
   console.log(JSON.stringify({ resumed: resumed.sessionId === result.sessionId, success: resumed.success, response: resumed.resultSummary }));
   if (process.env.HIVE_AGY_PROBE_FILES) console.log(JSON.stringify({ nativeState: await readdir(settingsDir, { recursive: true }) }));

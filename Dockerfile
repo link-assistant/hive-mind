@@ -393,9 +393,11 @@ RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && 
       "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@github/copilot@${COPILOT_CLI_VERSION}" "opencode-ai@${OPENCODE_VERSION}" "@link-assistant/agent@${AGENT_CLI_VERSION}"
 
 # Google's native installer verifies its platform-specific release checksum.
+# The session parent must belong to box before Docker mounts its children.
 RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
     bash /tmp/install-antigravity.sh --dir /home/box/.local/bin && \
     rm /tmp/install-antigravity.sh && \
+    install -d -m 0700 /home/box/.gemini/antigravity-cli && \
     agy --version && agy --help 2>&1 | grep -q -- '--input-format'
 
 # Verify and activate the adapters from the installed Hive Mind package.

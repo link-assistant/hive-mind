@@ -13,7 +13,8 @@ import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
 import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
-import { buildAntigravityPlanningInvocation } from '../src/antigravity-planning.lib.mjs';
+import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/antigravity-planning.lib.mjs';
+import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
 import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
 import { createInteractiveHandler, isInteractiveModeSupported } from '../src/interactive-mode.lib.mjs';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
@@ -250,6 +251,41 @@ test('preserves the Router policy error and identifies the required token author
   } finally {
     await rm(cwd, { force: true, recursive: true });
   }
+});
+
+test('routed Antigravity rejects alternate Google authentication modes', () => {
+  const tool = 'antigravity';
+  const env = buildRouterTaskEnv({ tool, baseUrl: 'http://router.test', token: 'test-router-token', dialect: ROUTER_ROUTE_DIALECTS.canonical, githubMode: 'off' });
+  assert.deepEqual(inspectRouterTaskEnvironment({ tool, env: { ...env, AGY_ADC_AUTH: 'false' } }), []);
+  assert.match(inspectRouterTaskEnvironment({ tool, env: { ...env, AGY_ADC_AUTH: 'true' } })[0]?.reason ?? '', /alternate Google credential/);
+  assert.match(inspectRouterTaskEnvironment({ tool, env: { ...env, GOOGLE_APPLICATION_CREDENTIALS: '/fixture/credentials.json' } })[0]?.reason ?? '', /alternate Google credential/);
+});
+
+test('routed Antigravity planning uses the task key even when the host enables Google ADC', { timeout: 5000, skip: process.platform === 'win32' }, async t => {
+  const previousUse = globalThis.use;
+  globalThis.use = async () => ({ command: createCommand });
+  t.after(() => {
+    if (previousUse === undefined) delete globalThis.use;
+    else globalThis.use = previousUse;
+  });
+  const directory = await mkdtemp(join(tmpdir(), 'hive-agy-plan-router-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const executable = join(directory, 'fake-agy.mjs');
+  await writeFile(
+    executable,
+    `#!/usr/bin/env node
+    import assert from 'node:assert/strict';
+    assert.equal(process.env.AGY_ADC_AUTH, undefined);
+    assert.equal(process.env.GOOGLE_APPLICATION_CREDENTIALS, undefined);
+    assert.equal(process.env.GEMINI_API_KEY, 'test-router-token');
+    assert.equal(process.env.GOOGLE_GEMINI_BASE_URL, 'http://router.test/api/services/gemini');
+    await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});
+  `,
+    { mode: 0o700 }
+  );
+  const baseEnv = { ...process.env, ANTIGRAVITY_PATH: executable, HOME: directory, HIVE_MIND_ROUTER_URL: 'http://router.test', HIVE_MIND_ROUTER_ROUTES: 'canonical', HIVE_MIND_ROUTER_TOKEN: 'test-router-token', GEMINI_API_KEY: 'test-host-key', AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/fixture/credentials.json' };
+  assert.equal(await planTaskWithAntigravity({ argv: { useRouter: true }, model: 'auto', prompt: 'fixture plan', systemPrompt: 'Read only', baseEnv }), 'fixture plan');
+  assert.equal(baseEnv.AGY_ADC_AUTH, 'true');
 });
 
 test('the Docker launch forwards API credentials by name and scopes native state to one tool', async () => {

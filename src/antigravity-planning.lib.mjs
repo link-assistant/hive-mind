@@ -32,6 +32,8 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
       const { baseUrl, dialect, error } = resolveRouterTaskRoute({ tool: 'antigravity', env });
       if (error || !env.HIVE_MIND_ROUTER_TOKEN) throw new Error(error || 'Antigravity task planning requires a scoped Router token in HIVE_MIND_ROUTER_TOKEN.');
       const forward = buildRouterTaskEnv({ tool: 'antigravity', baseUrl, dialect, token: env.HIVE_MIND_ROUTER_TOKEN, githubMode: 'off' });
+      delete env.AGY_ADC_AUTH;
+      delete env.GOOGLE_APPLICATION_CREDENTIALS;
       Object.assign(env, { HIVE_MIND_USE_ROUTER: '1', GEMINI_API_KEY: forward.GEMINI_API_KEY, GOOGLE_GEMINI_BASE_URL: forward.GOOGLE_GEMINI_BASE_URL });
     } else if (isFormalAiModel(model)) {
       if (argv.isolation === 'docker' && !env.HIVE_MIND_FORMAL_AI_BASE_URL) throw new Error('Antigravity Docker planning with Formal AI requires a container-reachable HIVE_MIND_FORMAL_AI_BASE_URL.');

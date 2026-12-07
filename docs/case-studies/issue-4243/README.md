@@ -40,6 +40,8 @@ Telegram `/limits` and `--show-limits` read Antigravity subscription quota throu
 
 Use `hive-manager auth antigravity` to open the native sign-in menu. Use `hive-manager deploy --tty auth antigravity` for a managed container. Telegram `/auth --status antigravity` reports subscription status, and `/auth --login antigravity` shows the terminal commands. The manager and Coolify persist Antigravity CLI settings and conversations across container replacement. [Managed deployment sign-in](../../deployment/hive-manager.md#headless-sign-in).
 
+Google account login on Linux requires a Secret Service keyring and D-Bus in the environment where `agy` runs. Separate Docker task containers receive the configured API key and selected history directories. Verify account login in the environment that will execute the worker. Google also documents Application Default Credentials for enterprise headless use through `AGY_ADC_AUTH=true`. Router tasks use the Router lease and refuse alternate Google credentials. Routed planning removes the host's ADC settings before starting the CLI. [Google CLI authentication](https://antigravity.google/docs/install/?tab=cli).
+
 ## Worker feature coverage
 
 | Workflow                    | Antigravity behavior                                                                                                                                                                                                                   | Evidence                                                                                                                                              |

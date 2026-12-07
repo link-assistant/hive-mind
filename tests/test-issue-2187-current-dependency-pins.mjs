@@ -23,6 +23,7 @@ const expected = {
   agent: '0.29.0',
   box: '2.10.7',
   bun: '1.4.5',
+  copilot: '1.0.122',
   eslint: '10.16.0',
   formalAi: '0.359.8',
   jscpd: '5.4.3',
@@ -30,6 +31,7 @@ const expected = {
   lintStaged: '17.7.0',
   node: '26.14.0',
   prettier: '3.10.2',
+  qwenCode: '0.29.6',
   sentry: '11.23.0',
   sentryProfiler: '2.4.6',
   startCommand: '0.46.0',
@@ -50,6 +52,12 @@ assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BOX_IMAGE=ghcr\\.io/link
 assert.match(dindDockerfile, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(expected.formalAi)}$`, 'm'), `Dockerfile.dind should pin Formal AI ${expected.formalAi}`);
 assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_NODE_VERSION=${escapeRegExp(expected.node)}$`, 'm'), `Dockerfile.dind should pin current Node.js ${expected.node}`);
 assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegExp(expected.bun)}$`, 'm'), `Dockerfile.dind should pin current Bun ${expected.bun}`);
+
+for (const file of [...regularDockerfiles, 'Dockerfile.dind']) {
+  const source = read(file);
+  assert.match(source, new RegExp(`^ARG COPILOT_CLI_VERSION=${escapeRegExp(expected.copilot)}$`, 'm'), `${file} should pin Copilot ${expected.copilot}`);
+  assert.match(source, new RegExp(`^ARG QWEN_CODE_VERSION=${escapeRegExp(expected.qwenCode)}$`, 'm'), `${file} should pin Qwen Code ${expected.qwenCode}`);
+}
 
 const formalAiDockerfile = read('Dockerfile.formal-ai');
 assert.match(formalAiDockerfile, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(expected.formalAi)}$`, 'm'), `Dockerfile.formal-ai should pin Formal AI ${expected.formalAi}`);

@@ -98,6 +98,7 @@ jobs:
             model: formal-ai
           - tool: agent
             model: kilo/nemotron-3.5-lightning-free
+            artifact_model: kilo-nemotron-3.5-lightning-free
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -134,6 +135,7 @@ jobs:
           tar -xzf "$ACT_DIR/act_Linux_x86_64.tar.gz" -C "$ACT_DIR" act
           echo "$ACT_DIR" >> "$GITHUB_PATH"
       - name: Build the task overlay for the shipped Formal AI version
+        shell: bash
         env:
           FORMAL_AI_VERSION: ${{ needs.prepare.outputs.formal_ai_tag }}
           E2E_IMAGE_OVERRIDE: ${{ vars.E2E_IMAGE }}
@@ -169,7 +171,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-hello-world-${{ matrix.tool }}-${{ matrix.model }}
+          name: e2e-hello-world-${{ matrix.tool }}-${{ matrix.artifact_model || matrix.model }}
           path: ${{ runner.temp }}/e2e-hello-world-logs
           if-no-files-found: warn
           retention-days: 30

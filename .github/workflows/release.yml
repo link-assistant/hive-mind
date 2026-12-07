@@ -396,8 +396,15 @@ jobs:
           node tests/test-docs-language-sync.mjs
   native-codex-build:
     name: Verified native Codex package
-    needs: [detect-changes, changeset-check]
-    if: ${{ !cancelled() && (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_docker) || (github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')))) }}
+    needs: [detect-changes, changeset-check, release-preflight]
+    if: |
+      !cancelled() &&
+      needs.release-preflight.result == 'success' &&
+      (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
+      (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.build_docker) ||
+       (github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true') ||
+        (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))))
     uses: ./.github/workflows/native-codex-build.yml
   docker-pr-check:
     needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits, native-codex-build]

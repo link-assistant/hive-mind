@@ -52,6 +52,8 @@ assert.match(releaseYml, /needs\.docker-pr-check\.result == 'success' && github\
 assert.ok(dockerPrSection.includes('uses: ./.github/workflows/docker-image-check.yml'), 'Docker PR checks call the reusable image workflow');
 const imageCheck = await read('.github/workflows/docker-image-check.yml');
 assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps its finite job budget');
+assert.match(imageCheck, /variant: \$\{\{ fromJSON\(inputs\.coolify && '\["coolify"\]' \|\| '\["standard","dind"\]'\) \}\}/, 'standard and DinD each get a runner, while the separate Coolify call builds just Coolify');
+assert.match(imageCheck, /^      fail-fast: false$/m, 'both image checks must report their results independently');
 
 // When explicitly enabled, docker-pr-check must (1) run the release-order contract test AND
 // (2) actually build the Docker image using a packed copy of the PR branch
@@ -63,9 +65,8 @@ assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps 
 // script still does the thing the job is named for. Asserting only the `bash ...`
 // line would pass against an empty script.
 assert.ok(imageCheck.includes('node tests/test-docker-release-order.mjs'), 'docker-pr-check should run this static release-order contract test');
-assert.match(imageCheck, /run: bash scripts\/docker-pr-build\.sh\n/u, 'docker-pr-check should build the Docker images on PRs');
-assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh'), 'docker-pr-check should verify the built containers on PRs');
-assert.ok(imageCheck.includes('bash scripts/docker-pr-build.sh coolify'), 'the reusable workflow can build the Coolify image');
+assert.match(imageCheck, /run: bash scripts\/docker-pr-build\.sh "\$IMAGE_VARIANT"\n/u, 'docker-pr-check should build the selected Docker image');
+assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"'), 'docker-pr-check should verify the selected image on the runner that built it');
 
 const dockerPrBuild = await read('scripts/docker-pr-build.sh');
 assert.ok(dockerPrBuild.includes('docker build --progress=plain'), 'docker-pr-build.sh should build the Docker image on PRs');

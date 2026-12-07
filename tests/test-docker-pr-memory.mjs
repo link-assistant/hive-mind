@@ -104,6 +104,20 @@ refuse('Unexpected Docker command: ' + args.join(' '));
   }
   console.log('PASS: CI exporter memory policy is active before both builds; local daemons remain unchanged.');
 
+  for (const [variant, tag] of [
+    ['standard', 'konard/hive-mind:test'],
+    ['dind', 'konard/hive-mind-dind:test'],
+  ]) {
+    const { result, calls } = runBuild(variant, true, [variant]);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const builds = calls.filter(call => call.name === 'docker' && call.args[0] === 'build');
+    assert.deepEqual(
+      builds.map(call => call.args[call.args.indexOf('-t') + 1]),
+      [tag]
+    );
+    assert.equal(calls.filter(call => call.name === 'sudo' && call.args.includes('restart')).length, 1, 'a one-image job only restarts Docker to configure its memory policy');
+  }
+
   const badBuild = runBuild('coolify-build-error', false, ['coolify'], { HIVE_DOCKER_BUILD_LOG_ERROR: 'true' });
   assert.equal(badBuild.result.status, 1, 'Coolify rejects a build log with an unbound variable even when Docker exits zero');
   assert.match(badBuild.result.stdout, /ERROR: Unbound variable error detected/u);

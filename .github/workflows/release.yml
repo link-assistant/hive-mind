@@ -1329,6 +1329,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Fail the run when a required job was cancelled or failed
+        id: pipeline_status
         env: # The script uses the runner's Node; see its header for the policy (#4025).
           NEEDS_JSON: ${{ toJSON(needs) }}
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
@@ -1337,10 +1338,10 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh
       - uses: actions/setup-node@v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.pipeline_status.outputs.superseded != 'true'
         with: { node-version: 24.x }
       - name: Recheck dependency and model freshness after long-running builds
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.pipeline_status.outputs.superseded != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-dependency-freshness.mjs

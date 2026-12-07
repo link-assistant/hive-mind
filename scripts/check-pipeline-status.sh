@@ -16,6 +16,7 @@
 #   BRANCH_HEAD_SHA overrides the `git ls-remote` lookup (tests)
 #   GIT_REMOTE      remote to query (default: origin)
 #   PIPELINE_STATUS_VERBOSE=1 prints the gate's reasoning to stderr (off by default)
+#   GITHUB_OUTPUT   receives superseded=true for a run cancelled by a newer commit
 set -euo pipefail
 
 : "${NEEDS_JSON:?NEEDS_JSON is required (pass toJSON(needs))}"
@@ -79,6 +80,7 @@ echo "Cancelled jobs: ${cancelled:-<none>}"
 [ -z "$unknown" ] || echo "Other results:  ${unknown}"
 
 status=0
+superseded=false
 
 if [ -n "$failed" ]; then
   echo "::error::Pipeline failed. Failing jobs: ${failed}"
@@ -99,6 +101,7 @@ if [ -n "$cancelled" ]; then
     status=1
   elif run_is_superseded; then
     echo "::notice::Cancelled jobs: ${cancelled}. A newer commit superseded this run."
+    superseded=true
   else
     echo "::error::Pipeline has cancelled jobs: ${cancelled}, but no newer commit superseded this run. A job that hits 'timeout-minutes' is reported as cancelled; see its log."
     status=1
@@ -106,7 +109,11 @@ if [ -n "$cancelled" ]; then
 fi
 
 if [ "$status" -eq 0 ]; then
-  echo "All required jobs succeeded or were legitimately skipped."
+  if [ "$superseded" = "false" ]; then
+    echo "All required jobs succeeded or were legitimately skipped."
+  elif [ -n "${GITHUB_OUTPUT:-}" ]; then
+    echo 'superseded=true' >> "$GITHUB_OUTPUT"
+  fi
 fi
 
 exit "$status"

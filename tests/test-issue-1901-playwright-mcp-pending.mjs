@@ -294,8 +294,8 @@ await asyncTest('Issue #1901: Docker image verification rejects unavailable Play
   assert.match(verifyScript, /PLAYWRIGHT_MCP_UNAVAILABLE_RE=/);
   assert.match(verifyScript, /PLAYWRIGHT_MCP_CONNECTED_RE=/);
   assert.match(verifyScript, /npx --no-install @playwright\/mcp --help/);
-  assert.match(verifyScript, /verify_playwright_mcp_rows "Claude"/);
-  assert.match(verifyScript, /verify_playwright_mcp_rows "Codex"/);
+  assert.match(verifyScript, /verify_playwright_mcp_registration "Claude" claude/);
+  assert.match(verifyScript, /verify_playwright_mcp_registration "Codex" codex/);
 
   for (const filePath of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
     const dockerfile = await read(filePath);

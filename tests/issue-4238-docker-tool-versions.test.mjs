@@ -9,8 +9,17 @@ import { test } from 'node:test';
 const verifier = readFileSync(new URL('../scripts/verify-docker-image.sh', import.meta.url), 'utf8');
 const checkTool = verifier.match(/^check_tool\(\) \{\n[\s\S]*?^\}/m)?.[0];
 const sdkmanCheck = verifier.match(/^check_tool "Rust"[^\n]*\n([\s\S]*?)^echo ""/m)?.[1];
+const chromeCheck = verifier.match(/^ARCH=\$\(uname -m\)\n[\s\S]*?^fi$/m)?.[0];
+const edgeCheck = verifier.match(/^MSEDGE_DIR=[\s\S]*?^fi$/m)?.[0];
+const phpCheck = verifier.match(/^if command -v php[^\n]*\n[\s\S]*?^fi$/m)?.[0];
+const rocqCheck = verifier.match(/^ROCQ_VERIFIED=false\n[\s\S]*?^fi$/m)?.[0];
+const mcpHelpers = verifier.match(/^PLAYWRIGHT_MCP_UNAVAILABLE_RE=[\s\S]*?^echo ""$/m)?.[0];
+const mcpChecks = verifier.match(/^rm -f \/tmp\/playwright-mcp-help\.txt\n([\s\S]*?)^echo ""$/m)?.[1];
 assert.ok(checkTool, 'the image verifier defines a shared tool check');
 assert.ok(sdkmanCheck, 'the image verifier checks SDKMAN after Rust');
+assert.ok(chromeCheck && edgeCheck, 'the image verifier checks system browser fallbacks');
+assert.ok(phpCheck && rocqCheck, 'the image verifier checks PHP and Rocq');
+assert.ok(mcpHelpers && mcpChecks, 'the image verifier checks Playwright MCP registration');
 
 const runCheck = command => spawnSync('bash', ['-euo', 'pipefail', '-c', `${checkTool}\n${command}`], { encoding: 'utf8', timeout: 5000 });
 
@@ -46,3 +55,54 @@ test('SDKMAN checks its version with nounset scoped to its own subshell', () => 
   assert.equal(result.stderr, '');
   assert.match(result.stdout, /SDKMAN! version 5\.test\nadditional details\nSDKMAN is accessible/);
 });
+
+for (const [command, check] of [
+  ['google-chrome', chromeCheck],
+  ['microsoft-edge', edgeCheck],
+]) {
+  test(`a broken ${command} fallback fails when the cached browser is missing`, () => {
+    const result = runCheck(`
+      PLAYWRIGHT_CACHE=/dev/null/no-browser-cache
+      uname() { echo x86_64; }
+      ${command}() { echo '${command} cannot start' >&2; return 7; }
+      ${check}
+    `);
+
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp(`${command} cannot start`));
+    assert.doesNotMatch(result.stdout, /chrome: OK|Google Chrome is accessible|msedge: OK|Microsoft Edge is accessible/);
+  });
+}
+
+for (const [name, command, check] of [
+  ['PHP', 'php', phpCheck],
+  ['Rocq', 'rocq', rocqCheck],
+]) {
+  test(`a successful ${name} probe with verbose output is accepted`, () => {
+    const result = runCheck(`
+      ${command}() { printf '%01024d\\n' {1..128}; }
+      ${check}
+    `);
+
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`${name} is accessible`));
+  });
+}
+
+for (const failingTool of ['Claude', 'Codex']) {
+  test(`a failed ${failingTool} MCP command cannot pass with a connected row`, () => {
+    const result = runCheck(`
+      ${mcpHelpers}
+      claude() { echo 'playwright: Connected'; return ${failingTool === 'Claude' ? 7 : 0}; }
+      codex() { echo 'playwright: enabled'; return ${failingTool === 'Codex' ? 7 : 0}; }
+      ${mcpChecks}
+    `);
+
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp(`${failingTool} MCP list failed`));
+    assert.doesNotMatch(result.stdout, new RegExp(`${failingTool} Playwright MCP registration: OK`));
+  });
+}

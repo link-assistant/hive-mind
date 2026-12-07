@@ -9,8 +9,8 @@ import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } f
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { servedModelPricingInfo } from './formal-ai-pricing.lib.mjs';
 import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
-import { isOnPath } from './git-hooks-preflight.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
+import { locateNativeCommand } from './native-agent-command.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs';
 import { streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
@@ -134,7 +134,7 @@ export async function prepareAntigravityPlaywright({ capability, argv, cwd, home
   if (!capability.workspace || playwrightServers.size > 0) return;
   const directory = await makeWorkspace();
   const agents = join(directory, '.agents');
-  const installed = isOnPath('playwright-mcp');
+  const installed = await locateNativeCommand('playwright-mcp', process.env.PATH).catch(() => null);
   const launcher = installed ? { command: 'playwright-mcp', args: [] } : { command: 'npx', args: ['--offline', '--no-install', '@playwright/mcp'] };
   await mkdir(agents, { mode: 0o700 });
   await writeFile(

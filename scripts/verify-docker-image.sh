@@ -176,7 +176,7 @@ check_tool "Java"      java      -version
 check_tool "jq"        jq        --version
 check_tool "Lake"      lake      --version
 check_tool "Lean"      lean      --version
-check_tool "LLD Linker" lld      --version
+check_tool "LLD Linker" ld.lld   --version
 check_tool "LLVM"      llvm-config --version
 
 check_tool "Make"      make      --version

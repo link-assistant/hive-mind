@@ -19,6 +19,7 @@
 - The Agent Client Protocol exposes a richer JSON-RPC session interface for editor clients. It would require an ACP client, protocol negotiation, and permission handling that the headless workflow already provides. [Antigravity ACP](https://antigravity.google/docs/cli/acp/).
 - `agent-commander` 0.18.0 supports Claude, Codex, OpenCode, Qwen, Gemini, and Agent. The solve integration uses the native adapter when `--use-agent-commander` is set. The shared Hive Mind features remain available through the native adapter.
 - A PTY and TUI scraper would require parsing display output and distinguishing assurance, authentication, and permission prompts from agent output. Versions with only a TUI should be updated to a supported headless release. [Official installer](https://antigravity.google/docs/install/).
+- The PTY deadline fix merged upstream after these measurements. The Antigravity worker uses pipes for bidirectional NDJSON. [Upstream command-stream fix #246](https://github.com/link-foundation/command-stream/pull/246).
 
 ## Deployment
 

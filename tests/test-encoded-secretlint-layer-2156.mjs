@@ -99,7 +99,10 @@ const base64 = value => Buffer.from(value).toString('base64');
   // decoded Secretlint scan can see the synthetic credential.
   const hash = createHash('sha1').update('synthetic attachment identifier').digest('hex');
   const payload = `rotating shop credential ${SYNTHETIC_SHOPIFY} for storefront sync`;
-  const wrapped = value => base64(value).match(/.{1,20}/g).join('\n');
+  const wrapped = value =>
+    base64(value)
+      .match(/.{1,20}/g)
+      .join('\n');
   const record = (identifier, value) => `attachment bytes:\n${identifier}\n${wrapped(value)}\n`;
   const input = record(hash, payload);
   const once = await sanitize(input);

@@ -819,14 +819,9 @@ export const sanitizeForPublication = async (input, options = {}) => {
         const secretlintResiduals = await detectSecretsWithSecretlint(value, secretlintOptions);
         const encodedResiduals = (await detectEncodedSecretsWithSecretlint(value, secretlintOptions)).flatMap(({ findings: hits }) => hits.map(({ ruleId }) => ({ ruleId })));
         stage = 'known-token-scan';
-        const knownTokenResiduals = await containsKnownToken(value);
+        const knownTokenResiduals = (await containsKnownToken(value)).map(hit => ({ ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` }));
         stage = 'residual-scan';
-        return [
-          ...residuals,
-          ...secretlintResiduals,
-          ...encodedResiduals,
-          ...knownTokenResiduals.map(hit => ({ ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` })),
-        ];
+        return [...residuals, ...secretlintResiduals, ...encodedResiduals, ...knownTokenResiduals];
       });
     // A later scanner can change the context seen by an earlier one, for
     // example when hex masking changes an escaped JSON string. Retry only

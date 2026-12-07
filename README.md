@@ -280,13 +280,13 @@ solve <issue-url> [options]
 
 **Other useful options:**
 
-| Option                   | Alias | Description                                            | Default |
-| ------------------------ | ----- | ------------------------------------------------------ | ------- |
-| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini) | claude  |
-| `--verbose`              | `-v`  | Enable verbose logging                                 | false   |
-| `--attach-logs`          |       | Attach logs to PR (⚠️ may expose sensitive data)       | false   |
-| `--auto-init-repository` |       | Auto-initialize empty repos (creates README.md)        | false   |
-| `--help`                 | `-h`  | Show all available options                             | -       |
+| Option                   | Alias | Description                                                         | Default |
+| ------------------------ | ----- | ------------------------------------------------------------------- | ------- |
+| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini, antigravity) | claude  |
+| `--verbose`              | `-v`  | Enable verbose logging                                              | false   |
+| `--attach-logs`          |       | Attach logs to PR (⚠️ may expose sensitive data)                    | false   |
+| `--auto-init-repository` |       | Auto-initialize empty repos (creates README.md)                     | false   |
+| `--help`                 | `-h`  | Show all available options                                          | -       |
 
 > **📖 Full options list**: See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#solve-options) for all available options including forking, auto-continue, watch mode, and experimental features.
 
@@ -307,14 +307,14 @@ hive <github-url> [options]
 
 **Other useful options:**
 
-| Option                   | Alias | Description                                            | Default |
-| ------------------------ | ----- | ------------------------------------------------------ | ------- |
-| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini) | claude  |
-| `--concurrency`          | `-c`  | Number of parallel workers                             | 2       |
-| `--skip-issues-with-prs` | `-s`  | Skip issues with existing PRs                          | false   |
-| `--verbose`              | `-v`  | Enable verbose logging                                 | false   |
-| `--attach-logs`          |       | Attach logs to PRs (⚠️ may expose sensitive data)      | false   |
-| `--help`                 | `-h`  | Show all available options                             | -       |
+| Option                   | Alias | Description                                                         | Default |
+| ------------------------ | ----- | ------------------------------------------------------------------- | ------- |
+| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini, antigravity) | claude  |
+| `--concurrency`          | `-c`  | Number of parallel workers                                          | 2       |
+| `--skip-issues-with-prs` | `-s`  | Skip issues with existing PRs                                       | false   |
+| `--verbose`              | `-v`  | Enable verbose logging                                              | false   |
+| `--attach-logs`          |       | Attach logs to PRs (⚠️ may expose sensitive data)                   | false   |
+| `--help`                 | `-h`  | Show all available options                                          | -       |
 
 > **📖 Full options list**: See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#hive-options) for all available options including project monitoring, YouTrack integration, and experimental features.
 

@@ -43,6 +43,8 @@ Hive Mind एक **सामान्यवादी AI** (मिनी-AGI) ह
 
 दोनों टूल एक ही hive में साथ उपयोग किए जा सकते हैं। Worker अलग-अलग टूल समानांतर चला सकते हैं, और `/codex` या `/solve --tool codex` कार्यों को ChatGPT Pro पर भेजता है जबकि डिफ़ॉल्ट Claude MAX पर जाता है। किसी एक को चुनना आवश्यक नहीं है: किसी भी एक सदस्यता से संचालन संभव है, और दोनों का उपयोग per-tool/model concurrency mode (#1474) खोलता है।
 
+Hive Mind में Google के Antigravity CLI को `--tool antigravity` से इस्तेमाल किया जा सकता है। Docker इमेज में `agy` शामिल है। Docker वर्कर के लिए `GEMINI_API_KEY` सेट करें या स्थानीय वर्कर पर `agy` चलाकर साइन इन करें। उपलब्ध मॉडल देखने के लिए `hive-models --tool antigravity` चलाएँ और किसी सत्र को फिर से शुरू करने के लिए `solve --tool antigravity --resume <session-id> <github-url>` चलाएँ। [Antigravity की सेटअप और सत्यापन गाइड](./docs/case-studies/issue-4243/README.md)।
+
 Hive Mind में औसत प्रोग्रामर से अलग न पहचानी जा सकने वाली उच्च रचनात्मकता है। यदि आवश्यकताएँ अस्पष्ट हों तो यह प्रश्न पूछता है, और आप PR टिप्पणियों के माध्यम से चलते-चलते स्पष्ट कर सकते हैं।
 
 प्रोजेक्ट के दृष्टिकोण और उदाहरण उपयोगकर्ता यात्राओं के लिए, [docs/VISION.hi.md](./docs/VISION.hi.md) देखें। विस्तृत विशेषताओं और तुलनाओं के लिए, [docs/FEATURES.hi.md](./docs/FEATURES.hi.md) और [docs/COMPARISON.hi.md](./docs/COMPARISON.hi.md) देखें।
@@ -276,13 +278,13 @@ solve <issue-url> [options]
 
 **अन्य उपयोगी विकल्प:**
 
-| विकल्प                    | संक्षिप्त | विवरण                                                | डिफ़ॉल्ट |
-| ------------------------ | ------ | ---------------------------------------------------- | ------ |
-| `--tool`                 |        | AI टूल (claude, opencode, codex, agent, qwen, gemini) | claude |
-| `--verbose`              | `-v`   | विस्तृत लॉगिंग सक्षम करें                                  | false  |
-| `--attach-logs`          |        | PR में लॉग संलग्न करें (⚠️ संवेदनशील डेटा उजागर हो सकता है)    | false  |
-| `--auto-init-repository` |        | खाली रेपो स्वतः-आरंभ करें (README.md बनाता है)             | false  |
-| `--help`                 | `-h`   | सभी उपलब्ध विकल्प दिखाएँ                                | -      |
+| विकल्प                    | संक्षिप्त | विवरण                                                             | डिफ़ॉल्ट |
+| ------------------------ | ------ | ----------------------------------------------------------------- | ------ |
+| `--tool`                 |        | AI टूल (claude, opencode, codex, agent, qwen, gemini, antigravity) | claude |
+| `--verbose`              | `-v`   | विस्तृत लॉगिंग सक्षम करें                                               | false  |
+| `--attach-logs`          |        | PR में लॉग संलग्न करें (⚠️ संवेदनशील डेटा उजागर हो सकता है)                 | false  |
+| `--auto-init-repository` |        | खाली रेपो स्वतः-आरंभ करें (README.md बनाता है)                          | false  |
+| `--help`                 | `-h`   | सभी उपलब्ध विकल्प दिखाएँ                                             | -      |
 
 > **📖 पूर्ण विकल्प सूची**: फोर्किंग, ऑटो-कंटिन्यू, वॉच मोड और प्रयोगात्मक विशेषताओं सहित सभी उपलब्ध विकल्पों के लिए [docs/CONFIGURATION.hi.md](./docs/CONFIGURATION.hi.md#solve-options) देखें।
 
@@ -303,14 +305,14 @@ hive <github-url> [options]
 
 **अन्य उपयोगी विकल्प:**
 
-| विकल्प                    | संक्षिप्त | विवरण                                                | डिफ़ॉल्ट |
-| ------------------------ | ------ | ---------------------------------------------------- | ------ |
-| `--tool`                 |        | AI टूल (claude, opencode, codex, agent, qwen, gemini) | claude |
-| `--concurrency`          | `-c`   | समानांतर वर्कर की संख्या                                 | 2      |
-| `--skip-issues-with-prs` | `-s`   | मौजूदा PR वाले इश्यू छोड़ें                                 | false  |
-| `--verbose`              | `-v`   | विस्तृत लॉगिंग सक्षम करें                                  | false  |
-| `--attach-logs`          |        | PR में लॉग संलग्न करें (⚠️ संवेदनशील डेटा उजागर हो सकता है)    | false  |
-| `--help`                 | `-h`   | सभी उपलब्ध विकल्प दिखाएँ                                | -      |
+| विकल्प                    | संक्षिप्त | विवरण                                                             | डिफ़ॉल्ट |
+| ------------------------ | ------ | ----------------------------------------------------------------- | ------ |
+| `--tool`                 |        | AI टूल (claude, opencode, codex, agent, qwen, gemini, antigravity) | claude |
+| `--concurrency`          | `-c`   | समानांतर वर्कर की संख्या                                              | 2      |
+| `--skip-issues-with-prs` | `-s`   | मौजूदा PR वाले इश्यू छोड़ें                                              | false  |
+| `--verbose`              | `-v`   | विस्तृत लॉगिंग सक्षम करें                                               | false  |
+| `--attach-logs`          |        | PR में लॉग संलग्न करें (⚠️ संवेदनशील डेटा उजागर हो सकता है)                 | false  |
+| `--help`                 | `-h`   | सभी उपलब्ध विकल्प दिखाएँ                                             | -      |
 
 > **📖 पूर्ण विकल्प सूची**: प्रोजेक्ट निगरानी, YouTrack इंटीग्रेशन और प्रयोगात्मक विशेषताओं सहित सभी उपलब्ध विकल्पों के लिए [docs/CONFIGURATION.hi.md](./docs/CONFIGURATION.hi.md#hive-options) देखें।
 
@@ -409,6 +411,7 @@ Aliases:
 /agent /solve --tool agent के बराबर है
 /qwen /solve --tool qwen के बराबर है
 /gemini /solve --tool gemini के बराबर है
+/antigravity और /agy /solve --tool antigravity के बराबर हैं
 
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5

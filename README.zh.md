@@ -43,6 +43,8 @@ Hive Mind 是一款**通用 AI**（迷你 AGI），能够处理广泛的任务�
 
 两个工具可以在同一个 hive 中组合使用。Worker 可以并行运行不同工具，`/codex` 或 `/solve --tool codex` 会将任务路由到 ChatGPT Pro，而默认路由到 Claude MAX。无需二选一：任意单一订阅都足以运行，同时使用两者可解锁按工具/模型划分的并发模式（#1474）。
 
+Hive Mind 也支持通过 `--tool antigravity` 使用 Google 的 Antigravity CLI。Docker 镜像内置 `agy`。请为 Docker Worker 设置 `GEMINI_API_KEY`，或在本地 Worker 上运行 `agy` 登录。使用 `hive-models --tool antigravity` 列出可用模型，并使用 `solve --tool antigravity --resume <session-id> <github-url>` 恢复会话。[Antigravity 配置与验证](./docs/case-studies/issue-4243/README.md)。
+
 Hive Mind 具备与普通程序员无异的高度创造力。当需求不明确时，它会主动提问，您也可以随时通过 PR 评论进行说明补充。
 
 关于项目的愿景和示例用户旅程，请参见 [docs/VISION.zh.md](./docs/VISION.zh.md)。详细功能和对比信息，请参见 [docs/FEATURES.zh.md](./docs/FEATURES.zh.md) 和 [docs/COMPARISON.zh.md](./docs/COMPARISON.zh.md)。
@@ -276,13 +278,13 @@ solve <issue-url> [options]
 
 **其他常用选项：**
 
-| 选项                     | 简写 | 描述                                                    | 默认值 |
-| ------------------------ | ---- | ------------------------------------------------------- | ------ |
-| `--tool`                 |      | AI 工具（claude、opencode、codex、agent、qwen、gemini） | claude |
-| `--verbose`              | `-v` | 启用详细日志                                            | false  |
-| `--attach-logs`          |      | 将日志附加到 PR（⚠️ 可能暴露敏感数据）                  | false  |
-| `--auto-init-repository` |      | 自动初始化空仓库（创建 README.md）                      | false  |
-| `--help`                 | `-h` | 显示所有可用选项                                        | -      |
+| 选项                     | 简写 | 描述                                                                 | 默认值 |
+| ------------------------ | ---- | -------------------------------------------------------------------- | ------ |
+| `--tool`                 |      | AI 工具（claude、opencode、codex、agent、qwen、gemini、antigravity） | claude |
+| `--verbose`              | `-v` | 启用详细日志                                                         | false  |
+| `--attach-logs`          |      | 将日志附加到 PR（⚠️ 可能暴露敏感数据）                               | false  |
+| `--auto-init-repository` |      | 自动初始化空仓库（创建 README.md）                                   | false  |
+| `--help`                 | `-h` | 显示所有可用选项                                                     | -      |
 
 > **📖 完整选项列表**：包含 Fork、自动续行、监视模式及实验性功能在内的所有可用选项，请参见 [docs/CONFIGURATION.zh.md](./docs/CONFIGURATION.zh.md#solve-options)。
 
@@ -303,14 +305,14 @@ hive <github-url> [options]
 
 **其他常用选项：**
 
-| 选项                     | 简写 | 描述                                                    | 默认值 |
-| ------------------------ | ---- | ------------------------------------------------------- | ------ |
-| `--tool`                 |      | AI 工具（claude、opencode、codex、agent、qwen、gemini） | claude |
-| `--concurrency`          | `-c` | 并行工作进程数量                                        | 2      |
-| `--skip-issues-with-prs` | `-s` | 跳过已有 PR 的 Issue                                    | false  |
-| `--verbose`              | `-v` | 启用详细日志                                            | false  |
-| `--attach-logs`          |      | 将日志附加到 PR（⚠️ 可能暴露敏感数据）                  | false  |
-| `--help`                 | `-h` | 显示所有可用选项                                        | -      |
+| 选项                     | 简写 | 描述                                                                 | 默认值 |
+| ------------------------ | ---- | -------------------------------------------------------------------- | ------ |
+| `--tool`                 |      | AI 工具（claude、opencode、codex、agent、qwen、gemini、antigravity） | claude |
+| `--concurrency`          | `-c` | 并行工作进程数量                                                     | 2      |
+| `--skip-issues-with-prs` | `-s` | 跳过已有 PR 的 Issue                                                 | false  |
+| `--verbose`              | `-v` | 启用详细日志                                                         | false  |
+| `--attach-logs`          |      | 将日志附加到 PR（⚠️ 可能暴露敏感数据）                               | false  |
+| `--help`                 | `-h` | 显示所有可用选项                                                     | -      |
 
 > **📖 完整选项列表**：包含项目监控、YouTrack 集成及实验性功能在内的所有可用选项，请参见 [docs/CONFIGURATION.zh.md](./docs/CONFIGURATION.zh.md#hive-options)。
 
@@ -406,6 +408,7 @@ Aliases:
 /agent 等同于 /solve --tool agent
 /qwen 等同于 /solve --tool qwen
 /gemini 等同于 /solve --tool gemini
+/antigravity 和 /agy 等同于 /solve --tool antigravity
 
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5

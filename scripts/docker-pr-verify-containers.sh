@@ -47,17 +47,15 @@ for verified_image in "${IMAGE_NAME}:test" "${DIND_IMAGE_NAME}:test"; do
   echo "Checking installed Formal AI configuration and native Codex usage authority: ${verified_image}"
   docker run --rm --network none \
     --env "CODEX_PROBE_VERSION=${codex_probe_version}" \
-    -v "$(pwd)/experiments/issue-3785/probe-formal-ai-codex-auth.mjs:/probe-formal-ai-codex-auth.mjs:ro" \
-    -v "$(pwd)/experiments/issue-3785/probe-codex-native-limits-generation.py:/probe-codex-native-limits-generation.py:ro" \
-    -v "$(pwd)/experiments/issue-3785/probe-codex-native-auth-identity.py:/probe-codex-native-auth-identity.py:ro" \
+    --env PYTHONDONTWRITEBYTECODE=1 \
     -v "$(pwd)/experiments/issue-3785:/hive-native-probes:ro" \
     --entrypoint bash "${verified_image}" -c '
       set -euo pipefail
       native_hive_root=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
-      node --max-old-space-size=128 /probe-formal-ai-codex-auth.mjs "$(command -v formal-ai)" "$native_hive_root"
-      python3 /probe-codex-native-auth-identity.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
+      node --max-old-space-size=128 /hive-native-probes/probe-formal-ai-codex-auth.mjs "$(command -v formal-ai)" "$native_hive_root"
+      python3 /hive-native-probes/probe-codex-native-auth-identity.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
       for mutation in none logout replace malformed; do
-        python3 /probe-codex-native-limits-generation.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex" --mutation "$mutation"
+        python3 /hive-native-probes/probe-codex-native-limits-generation.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex" --mutation "$mutation"
       done
       for scenario in directory database; do
         python3 /hive-native-probes/probe-codex-native-sqlite-lifetime.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex" --case "$scenario"

@@ -142,6 +142,8 @@ Both images built on `main` and their initial runtime checks passed. The first S
 
 The next PR check detected Gemini CLI 0.72.1 in the registry and `brace-expansion` 5.1.4 within the allowed npm range. The refresh updates the three image fallback versions and one lockfile entry. The repeated strict scan passed with zero stale declarations or lockfile entries, and npm audit found zero vulnerabilities. The independent native Gemini adapter remains on its tracked compatibility pin. [Hosted freshness check, lines 4124–4129](https://github.com/link-assistant/hive-mind/actions/runs/47790329044/job/146536828362) · [Gemini CLI 0.72.1](https://github.com/google-gemini/gemini-cli/releases/tag/v0.72.1)
 
+The checks-only run built standard, DinD and Coolify with Formal AI 0.359.8. The standard and DinD runtime checks passed up to a Python import failure at lines 3968–3974. The bundled authentication probe was mounted alone, so it could not import `native_process_group` from the shared fixture mount. Both container commands now run all probes from that mount. The focused regression checks their invocation paths. The complete bounded probe block passed locally with the verified hosted Codex package and published Formal AI binary, including authentication, usage, SQLite lifetime, recovery, concurrent peers, startup and performance cases. [Standard and DinD](https://github.com/link-assistant/hive-mind/actions/runs/47768042436/job/146521530380) · [Coolify](https://github.com/link-assistant/hive-mind/actions/runs/47768042436/job/146521530343)
+
 ## Evidence layout
 
 - `github/` contains the source issue, related work, pull request metadata, ruleset, run definitions, jobs, annotations, artifact inventories and the published release state.

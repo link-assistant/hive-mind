@@ -30,5 +30,9 @@ test('both Docker images receive the release recipe version for the native Codex
     const args = nativeProbes[index];
     assert.ok(args.includes(tag));
     assert.equal(args[args.indexOf('--env') + 1], `CODEX_PROBE_VERSION=${version}`, tag);
+    const command = args.at(-1);
+    assert.match(command, /node --max-old-space-size=128 \/hive-native-probes\/probe-formal-ai-codex-auth\.mjs/u);
+    assert.match(command, /python3 \/hive-native-probes\/probe-codex-native-auth-identity\.py/u);
+    assert.match(command, /python3 \/hive-native-probes\/probe-codex-native-limits-generation\.py/u);
   }
 });

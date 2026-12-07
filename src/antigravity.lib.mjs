@@ -62,9 +62,9 @@ export const resolveAntigravityEffort = argv => {
   return budget <= 32_768 ? 'xhigh' : 'max';
 };
 
-export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, mcpWorkspace, settings = {} }) => {
+export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, mcpWorkspace, settings = {}, planning = false }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
-  const args = [capability.permissionFlag];
+  const args = planning ? ['--mode', 'plan', '--disable-slash-commands'] : [capability.permissionFlag];
   const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
   if (model && model.toLowerCase() !== 'auto') args.push('--model', model);
   const effort = resolveAntigravityEffort(argv);
@@ -88,6 +88,14 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
   args.push(`--print=${prompt}`);
   return { args, input: '', format };
 };
+
+export function buildAntigravityProviderSettings({ model, env }) {
+  const formal = isFormalAiModel(model);
+  if (!formal && !env.GEMINI_API_KEY) return {};
+  const settings = { modelProvider: 'gemini' };
+  if (formal) settings.customModelsConfig = { customModels: { [FORMAL_AI_MODEL_ALIAS]: { modelName: FORMAL_AI_MODEL_ALIAS, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
+  return settings;
+}
 
 const readAntigravityConfig = async file => {
   try {
@@ -325,7 +333,36 @@ export const executeAntigravity = async params => {
     const capability = await readAntigravityCapabilities(antigravityPath);
     const playwrightSettings = {};
     await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace: async () => (mcpWorkspace = await mkdtemp(join(tmpdir(), 'hive-agy-mcp-'))) });
-    await logFinalPrompts({ log, tool, prompts: [{ kind: 'combined', text: combinedPrompt, delivery: capability.format === 'duplex' ? 'stream-json stdin' : '--print argument' }] });
+    const delivery = capability.format === 'duplex' ? 'stream-json stdin' : '--print argument';
+    const resolveEnv = async model => {
+      const formalAi = isFormalAiModel(model) && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
+      return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
+    };
+    let planningResult;
+    if (argv.planModel && !argv.resume) {
+      const model = argv.planModel;
+      const env = await resolveEnv(model);
+      const settings = {
+        ...buildAntigravityProviderSettings({ model, env }),
+        allowNonWorkspaceAccess: false,
+        toolPermission: 'request-review',
+        permissions: { deny: ['command(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*/*)', 'unsandboxed(*)'] },
+      };
+      const prompt = `${combinedPrompt}\n\nPlan this work. Return the proposed steps for the execution worker. Do not make any changes or publish anything in this planning phase.`;
+      const invocation = buildAntigravityInvocation({ capability, argv: { ...argv, model }, prompt, workspaceTmpDir, settings, planning: true });
+      await log(`📋 Antigravity planning model: ${model}`);
+      await logFinalPrompts({ log, tool: `${tool} (plan)`, prompts: [{ kind: 'combined', text: prompt, delivery }] });
+      if (!isPrepareOnly(argv)) {
+        planningResult = await runAntigravitySession({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
+        if (!planningResult.success) {
+          const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
+          await log(`❌ Antigravity planning failed: ${error}`, { level: 'error' });
+          return { ...planningResult, sessionId: null };
+        }
+      }
+    }
+    const workerPrompt = planningResult?.resultSummary ? `${combinedPrompt}\n\nProposed plan from the planning phase:\n${planningResult.resultSummary}` : combinedPrompt;
+    await logFinalPrompts({ log, tool, prompts: [{ kind: 'combined', text: workerPrompt, delivery }] });
 
     let retryCount = 0;
     const budget = createTransientRetryBudget();
@@ -339,14 +376,10 @@ export const executeAntigravity = async params => {
       },
     });
     for (;;) {
-      const formalModel = isFormalAiModel(argv.model);
-      const formalAi = formalModel && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model: argv.model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
-      const env = { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
-      const settings = { ...playwrightSettings };
+      const env = await resolveEnv(argv.model);
       // agy defaults to account login unless the invocation selects the API provider.
-      if (env.GEMINI_API_KEY || formalModel) settings.modelProvider = 'gemini';
-      if (formalModel) settings.customModelsConfig = { customModels: { [FORMAL_AI_MODEL_ALIAS]: { modelName: FORMAL_AI_MODEL_ALIAS, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
-      const invocation = buildAntigravityInvocation({ capability, argv, prompt: combinedPrompt, workspaceTmpDir, mcpWorkspace, settings });
+      const settings = { ...playwrightSettings, ...buildAntigravityProviderSettings({ model: argv.model, env }) };
+      const invocation = buildAntigravityInvocation({ capability, argv, prompt: workerPrompt, workspaceTmpDir, mcpWorkspace, settings });
       const displayArgs = invocation.args.map((arg, index) => {
         if (arg.startsWith('--print=')) return '--print=<prompt>';
         return invocation.args[index - 1] === '--settings' ? '<session settings>' : arg;
@@ -376,6 +409,11 @@ export const executeAntigravity = async params => {
         queuedFeedback = await finalizeBidirectionalHandler(handler, log);
       }
       result.queuedFeedback = queuedFeedback;
+      for (const [model, usage] of Object.entries(planningResult?.resultModelUsage ?? {})) {
+        result.resultModelUsage ??= {};
+        const workerUsage = result.resultModelUsage[model];
+        result.resultModelUsage[model] = workerUsage ? { ...workerUsage, inputTokens: workerUsage.inputTokens + usage.inputTokens, outputTokens: workerUsage.outputTokens + usage.outputTokens, thinkingTokens: workerUsage.thinkingTokens + usage.thinkingTokens, cacheReadTokens: workerUsage.cacheReadTokens + usage.cacheReadTokens } : usage;
+      }
       if (result.success) return result;
       const error = result.errorInfo.message;
       // The restart loop owns feedback already delivered in a multi-turn

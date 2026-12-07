@@ -43,6 +43,8 @@ Hive Mind is a **generalist AI** (mini-AGI) capable of working on a wide range o
 
 Both tools can be combined in the same hive. Workers can run different tools in parallel, and `/codex` or `/solve --tool codex` routes tasks to ChatGPT Pro while the default routes to Claude MAX. There is no requirement to pick one: either single subscription is enough to operate, and using both unlocks per-tool/model concurrency mode (#1474).
 
+Hive Mind also supports Google's Antigravity CLI with `--tool antigravity`. Docker images include `agy`. Set `GEMINI_API_KEY` for Docker workers or sign in by running `agy` on a local worker. List available models with `hive-models --tool antigravity` and resume a run with `solve --tool antigravity --resume <session-id> <github-url>`. [Antigravity setup and verification](./docs/case-studies/issue-4243/README.md).
+
 Hive Mind has high creativity indistinguishable from average programmers. It asks questions if requirements are unclear, and you can clarify on the go via PR comments.
 
 For the project's vision and example user journeys, see [docs/VISION.md](./docs/VISION.md). For detailed features and comparisons, see [docs/FEATURES.md](./docs/FEATURES.md) and [docs/COMPARISON.md](./docs/COMPARISON.md).
@@ -409,6 +411,7 @@ Aliases:
 /agent is equivalent to /solve --tool agent
 /qwen is equivalent to /solve --tool qwen
 /gemini is equivalent to /solve --tool gemini
+/antigravity and /agy are equivalent to /solve --tool antigravity
 
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5

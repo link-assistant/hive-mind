@@ -274,9 +274,9 @@ argv.model = canonicalFormalAiModel(argv.model) ?? argv.model;
 if (argv.fallbackModel) argv.fallbackModel = canonicalFormalAiModel(argv.fallbackModel) ?? argv.fallbackModel;
 // Validate --plan-model if provided (Issue #1223)
 if (argv.planModel) {
-  if (tool !== 'claude') {
-    await log(`❌ --plan-model is only supported with --tool claude (current tool: ${tool})`, { level: 'error' });
-    await safeExit(1, '--plan-model requires --tool claude');
+  if (!['claude', 'antigravity'].includes(tool)) {
+    await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
+    await safeExit(1, '--plan-model requires Claude or Antigravity');
   }
   await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
 }

@@ -489,7 +489,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'prompt-plan-sub-agent': {
     type: 'boolean',
-    description: 'Encourage AI to use a planning sub-agent or planning workflow for initial planning. Supported for --tool claude and --tool codex.',
+    description: 'Encourage AI to use a planning sub-agent or planning workflow for initial planning. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   'base-branch': {
@@ -554,12 +554,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   plan: {
     type: 'boolean',
-    description: 'Enable plan mode: uses opus for planning, sonnet for execution (shortcut for --plan-model opus --worker-model sonnet). Only works with --tool claude.',
+    description: 'Run a planning phase before execution. Claude defaults to Opus for planning and Sonnet for execution. Antigravity defaults to the selected worker model for both phases.',
     default: false,
   },
   'plan-model': {
     type: 'string',
-    description: 'Model to use for plan mode (e.g., opus). When specified, auto-switches to opusplan mode and sets ANTHROPIC_DEFAULT_OPUS_MODEL. Use with --model/--worker-model to set separate plan and execution models (e.g., --plan-model opus --model sonnet). Only works with --tool claude.',
+    description: 'Model to use for the planning phase with Claude or Antigravity. Use --model or --worker-model to select a separate execution model.',
     default: undefined,
   },
   'worker-model': {
@@ -641,12 +641,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'prompt-explore-sub-agent': {
     type: 'boolean',
-    description: 'Encourage AI to use Explore-style sub-agent workflow for codebase exploration. Supported for --tool claude and --tool codex.',
+    description: 'Encourage AI to use Explore-style sub-agent workflow for codebase exploration. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   'prompt-general-purpose-sub-agent': {
     type: 'boolean',
-    description: 'Prompt AI to use general-purpose sub agents for processing large tasks with multiple files/folders. Supported for --tool claude and --tool codex.',
+    description: 'Prompt AI to use general-purpose sub agents for processing large tasks with multiple files/folders. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   'tokens-budget-stats': {
@@ -1103,7 +1103,9 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   // --plan flag expansion (Issue #1223)
   // When --plan is set, it acts as a shortcut for --plan-model opus --worker-model sonnet
   // Explicit --plan-model and --model/--worker-model values take precedence
-  if (argv && argv.plan) {
+  if (argv.tool === 'antigravity' && argv.plan) {
+    argv.planModel ??= modelExplicitlyProvided ? argv.model : defaultModels.antigravity;
+  } else if (argv && argv.plan) {
     if (!planModelExplicitlyProvided) {
       argv.planModel = 'opus';
     }

@@ -2,11 +2,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, readAntigravityCapabilities, runAntigravitySession } from '../src/antigravity.lib.mjs';
+import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, runAntigravitySession } from '../src/antigravity.lib.mjs';
 import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { buildRouterToolServiceUrl } from '../src/router-routes.lib.mjs';
+import { buildAntigravityPlanningInvocation } from '../src/antigravity-planning.lib.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
+import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
+import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
+import { captureLimitsSnapshot, formatLimitsDeltaBlock } from '../src/telegram-show-limits.lib.mjs';
 
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
@@ -89,4 +97,91 @@ test('exposes native models, same-process input, and Gemini router protocol', as
   assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity'), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'bundled' });
   assert.equal(getLiveInputCapability('antigravity').mode, 'stream');
   assert.equal(buildRouterToolServiceUrl({ baseUrl: 'http://router.test', dialect: 'native', tool: 'antigravity' }), buildRouterToolServiceUrl({ baseUrl: 'http://router.test', dialect: 'native', tool: 'gemini' }));
+});
+
+test('the Docker launch forwards API credentials by name and scopes native state to one tool', async () => {
+  const homeDir = '/hive-fixture';
+  const options = { tool: 'antigravity', homeDir, env: { GEMINI_API_KEY: 'test-secret', GOOGLE_GEMINI_BASE_URL: 'https://gemini.test' }, existsSync: () => true };
+  const launch = await buildDockerIsolationStartArgs('solve', ['--tool', 'antigravity'], options);
+  assert.ok(launch.includes('GEMINI_API_KEY'));
+  assert.ok(launch.includes('GOOGLE_GEMINI_BASE_URL'));
+  assert.ok(!launch.join(' ').includes('test-secret'));
+  const mounts = await getDockerIsolationAuthMounts(options);
+  assert.ok(mounts.some(({ source }) => source === join(homeDir, '.gemini', 'antigravity-cli', 'conversations')));
+  assert.ok(!mounts.some(({ source }) => source === join(homeDir, '.gemini')));
+  const routed = await getDockerIsolationAuthMounts({ ...options, useRouter: true });
+  assert.ok(!routed.some(({ source }) => source.startsWith(join(homeDir, '.gemini'))));
+});
+
+test('configures managed Playwright for one workspace and preserves existing denies', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hive-agy-test-'));
+  try {
+    const makeWorkspace = () => mkdtemp(join(root, 'playwright-'));
+    const settings = {};
+    const capability = await detect(help);
+    let workspace;
+    await prepareAntigravityPlaywright({ capability, cwd: root, home: root, argv: {}, settings, makeWorkspace: async () => (workspace = await makeWorkspace()) });
+    const config = JSON.parse(await readFile(join(workspace, '.agents', 'mcp_config.json'), 'utf8'));
+    assert.ok(config.mcpServers.playwright.args.includes('@playwright/mcp'));
+    await mkdir(join(root, '.agents'));
+    await writeFile(join(root, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'pw-custom': { command: 'npx', args: ['@playwright/mcp'] } } }));
+    settings.permissions = { deny: ['command(example)'] };
+    await prepareAntigravityPlaywright({ capability, cwd: root, home: root, argv: { playwrightMcp: false }, settings, makeWorkspace: () => assert.fail('disabled Playwright cannot allocate a workspace') });
+    assert.deepEqual(settings.permissions.deny, ['command(example)', 'mcp(pw-custom/*)']);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test('planning uses native JSON without automatic permission approval', () => {
+  const plan = buildAntigravityPlanningInvocation({ env: { GEMINI_API_KEY: 'test-secret' }, systemPrompt: 'instructions', userPrompt: 'task', model: 'auto' });
+  assert.equal(plan.input, JSON.stringify({ event: 'user', message: { content: '<TRUSTED_SYSTEM_INSTRUCTIONS>\ninstructions\n</TRUSTED_SYSTEM_INSTRUCTIONS>\ntask' } }) + '\n');
+  assert.equal(plan.args[plan.args.indexOf('--mode') + 1], 'plan');
+  assert.ok(!plan.args.includes('--dangerously-skip-permissions'));
+  const settings = JSON.parse(plan.args[plan.args.indexOf('--settings') + 1]);
+  assert.equal(settings.modelProvider, 'gemini');
+  assert.equal(settings.toolPermission, 'strict');
+  assert.ok(settings.permissions.deny.includes('command(*)'));
+  assert.ok(!plan.args.join(' ').includes('test-secret'));
+  const formalPlan = buildAntigravityPlanningInvocation({ env: {}, systemPrompt: 'instructions', userPrompt: 'task', model: 'Formal-AI' });
+  assert.equal(formalPlan.args.at(-1), 'formal-ai');
+  assert.equal(JSON.parse(formalPlan.args[formalPlan.args.indexOf('--settings') + 1]).customModelsConfig.customModels['formal-ai'].modelName, 'formal-ai');
+  const organize = buildOrganizationInvocation({ tool: 'antigravity', model: 'auto', systemPrompt: 'plan', userPrompt: 'issues', tempDir: '/tmp/agy-planner', baseEnv: { GH_TOKEN: 'test-secret' } });
+  assert.ok(organize.args.includes('--json-schema'));
+  assert.equal(organize.env.GH_TOKEN, undefined);
+  assert.deepEqual(parseOrganizationClassifierOutput('{"event":"init"}\n{"event":"result","result":{"status":"SUCCESS","response":"{\\"issues\\":[]}"}}\n'), { issues: [] });
+});
+
+test('organization classification requires a successful native terminal event', async () => {
+  const input = { tool: 'antigravity', model: 'auto', prompts: { system: 'plan', user: 'issues' } };
+  const success = { event: 'result', result: { status: 'SUCCESS', response: '{"issues":[]}' } };
+  assert.deepEqual(await runOrganizationClassifier({ ...input, run: async () => ({ code: 0, stdout: JSON.stringify(success) }) }), { issues: [] });
+  await assert.rejects(runOrganizationClassifier({ ...input, run: async () => ({ code: 0, stdout: JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'authentication required' } }) }) }), /authentication required/);
+});
+
+test('planning and execution build distinct native permission modes', async () => {
+  const capability = await detect(`${help}\n --input-format`);
+  const argv = { model: 'gemini-fixture' };
+  const plan = buildAntigravityInvocation({ capability, argv, prompt: 'plan', planning: true });
+  const worker = buildAntigravityInvocation({ capability, argv, prompt: 'execute' });
+  assert.deepEqual(plan.args.slice(0, 3), ['--mode', 'plan', '--disable-slash-commands']);
+  assert.ok(!plan.args.includes('--dangerously-skip-permissions'));
+  assert.equal(worker.args[0], '--dangerously-skip-permissions');
+});
+
+test('quota snapshots use the Antigravity account authority', async () => {
+  const fetch = () =>
+    getCachedAntigravityLimits(false, {
+      env: { HOME: '/hive-fixture/usage' },
+      run: async (command, args) => {
+        assert.equal(command, 'agy');
+        assert.deepEqual(args, ['usage', '--output-format', 'text']);
+        return { stdout: 'Gemini Flash     75% left\n' };
+      },
+    });
+  const snapshot = await captureLimitsSnapshot({ tool: 'antigravity', limitsLib: { getCachedAntigravityLimits: fetch } });
+  assert.equal(snapshot.usage.report, 'Gemini Flash     75% left');
+  assert.match(formatLimitsDeltaBlock(snapshot, snapshot), /Gemini Flash +75% left/);
+  const apiKey = await getCachedAntigravityLimits(false, { env: { GEMINI_API_KEY: 'test-secret' }, run: () => assert.fail('API key mode has no account quota') });
+  assert.match(apiKey.error, /Google AI Studio/);
 });

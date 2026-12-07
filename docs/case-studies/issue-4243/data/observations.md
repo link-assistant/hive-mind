@@ -20,6 +20,10 @@ HIVE_AGY_PROBE_CUSTOM=1 node experiments/issue-4243/probe-local-gemini.mjs /path
 
 The custom model probe sent requests to `/v1beta/models/formal-ai:streamGenerateContent`. Passing a full Gemini API model URL as the model selector produced an invalid path. Using an explicit API base and a custom model ID sends the path supported by the Formal AI registry. [Formal AI routes](https://github.com/link-assistant/formal-ai/blob/19070a9a0410cb98d6b1185e1a2a9d8e21d4407f/docs/diagrams/http-routes.md).
 
+Setting `HIVE_AGY_PROBE_PREFIX=/api/services/gemini` verified the Router request prefix and subsequent Gemini model RPC path. Setting `HIVE_AGY_PROBE_PLANNING=none` or `screen` completed a planning turn through the same executable in both local backends.
+
+The official install layer also built successfully on a minimal Debian image as an unprivileged user. The resulting container reported `agy` 1.5.25 and advertised the autonomous and JSON input flags. GitHub Actions covers the full production images.
+
 ## Models and session data
 
 `agy --settings '{"modelProvider":"gemini"}' models` produced a tab-separated model table and sent no inference requests. The command needs provider access. Hive Mind retains its bundled default when the executable or credential is unavailable. The observed conversation store lives at `~/.gemini/antigravity-cli` and uses the `brain`, `conversations`, and `presence` directories.

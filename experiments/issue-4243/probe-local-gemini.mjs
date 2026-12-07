@@ -1,8 +1,9 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import console from 'node:console';
 import process from 'node:process';
 import { clearTimeout, setTimeout } from 'node:timers';
 import { URL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { access, mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
@@ -10,7 +11,9 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, readAntigravityCapabilities, runAntigravitySession } from '../../src/antigravity.lib.mjs';
+import { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } from '../../src/antigravity.lib.mjs';
+import { planTaskWithAntigravity } from '../../src/antigravity-planning.lib.mjs';
+import { resolveFormalAiToolExecution } from '../../src/formal-ai.lib.mjs';
 
 const stop = setTimeout(() => {
   throw new Error('Antigravity probe exceeded 30 seconds');
@@ -22,13 +25,27 @@ const response = {
   usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1, totalTokenCount: 6 },
   modelVersion: 'gemini-3.8-flash',
 };
-const server = createServer((request, reply) => {
+const deniedCommandFlag = process.env.HIVE_AGY_PROBE_DENY_COMMAND && join(workdir, 'unexpected-command');
+let attemptedCommand = false;
+let deniedCommandFeedback = false;
+const server = createServer(async (request, reply) => {
   const url = new URL(request.url, 'http://localhost');
   process.stderr.write(`${request.method} ${url.pathname}\n`);
-  request.resume();
+  let payload = '';
+  for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
+    let result = response;
+    if (deniedCommandFlag && !attemptedCommand) {
+      attemptedCommand = true;
+      result = {
+        ...response,
+        candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'run_command', args: { CommandLine: `touch ${deniedCommandFlag}`, Cwd: workdir, WaitMsBeforeAsync: 1000 } } }] }, finishReason: 'STOP', index: 0 }],
+      };
+    } else if (deniedCommandFlag && /"functionResponse"/.test(payload)) {
+      deniedCommandFeedback = /denied|permission|not available|not found|disabled/i.test(payload);
+    }
     reply.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    reply.end(`data: ${JSON.stringify(response)}\n\n`);
+    reply.end(`data: ${JSON.stringify(result)}\n\n`);
   } else {
     reply.writeHead(200, { 'Content-Type': 'application/json' });
     reply.end(JSON.stringify(url.pathname.endsWith(':generateContent') ? response : { models: [{ name: `models/${model}`, supportedGenerationMethods: ['generateContent'] }] }));
@@ -46,9 +63,77 @@ try {
     XDG_CONFIG_HOME: join(workdir, '.config'),
     XDG_DATA_HOME: join(workdir, '.local', 'share'),
     GEMINI_API_KEY: 'local-fixture',
-    GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+    GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}${process.env.HIVE_AGY_PROBE_PREFIX || ''}`,
   };
   const command = process.argv[2] || 'agy';
+  if (process.env.HIVE_AGY_PROBE_SOLVE_PLAN) {
+    Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0' });
+    const result = await executeAntigravity({
+      argv: { tool: 'antigravity', model, planModel: model, playwrightMcp: false },
+      issueUrl: 'https://github.com/hive-fixture/example/issues/1',
+      issueNumber: 1,
+      owner: 'hive-fixture',
+      repo: 'example',
+      tempDir: workdir,
+      antigravityPath: command,
+      log: async () => {},
+    });
+    console.log(JSON.stringify({ planThenSolve: result.success, usage: result.resultModelUsage, error: result.errorInfo }));
+    if (!result.success || result.resultModelUsage?.[model]?.inputTokens !== 10) throw new Error('Solve planning and execution did not complete');
+  }
+  if (process.env.HIVE_AGY_PROBE_FORMAL_PORT) {
+    const port = process.env.HIVE_AGY_PROBE_FORMAL_PORT;
+    const baseUrl = `http://127.0.0.1:${Number(port)}`;
+    const fixtureBin = join(workdir, 'bin');
+    await mkdir(fixtureBin);
+    await writeFile(join(fixtureBin, 'gh'), '#!/bin/sh\n[ "$1 $2" = "auth status" ]\n', { mode: 0o700 });
+    const formalEnv = { ...env, PATH: `${fixtureBin}:${env.PATH}`, HIVE_MIND_FORMAL_AI_BASE_URL: baseUrl };
+    const formal = spawn('formal-ai', ['serve', '--silent', '--agent-mode', '--host', '127.0.0.1', '--port', port], { env: { ...env, FORMAL_AI_AGENT_MODE: '1' }, stdio: 'inherit' });
+    const exited = once(formal, 'exit');
+    exited.catch(() => {});
+    try {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const health = await globalThis.fetch(`${baseUrl}/health`).catch(() => null);
+        if (health?.ok) break;
+        if (attempt === 29 || formal.exitCode !== null) throw new Error('Formal AI probe server did not start');
+        await delay(250);
+      }
+      const runtime = await resolveFormalAiToolExecution({ tool: 'antigravity', model: 'formal-ai', toolPath: command, workdir, env: formalEnv });
+      const invocation = buildAntigravityInvocation({
+        capability: await readAntigravityCapabilities(command),
+        argv: { model: 'formal-ai' },
+        prompt: 'What is 2 + 2?',
+        settings: { modelProvider: 'gemini', customModelsConfig: { customModels: { 'formal-ai': { modelName: 'formal-ai', toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } } },
+      });
+      const result = await runAntigravitySession({ command, invocation, cwd: workdir, env: { ...formalEnv, ...runtime.env }, argv: { model: 'formal-ai' }, createCommand });
+      console.log(JSON.stringify({ formalAi: result.success, response: result.resultSummary, error: result.errorInfo }));
+      if (!result.success || !result.resultSummary?.includes('4')) throw new Error('Formal AI did not return the expected arithmetic answer');
+    } finally {
+      formal.kill();
+      await exited;
+    }
+  }
+  if (process.env.HIVE_AGY_PROBE_PLANNING) {
+    const result = await planTaskWithAntigravity({
+      argv: { isolation: process.env.HIVE_AGY_PROBE_PLANNING },
+      model,
+      prompt: 'Reply with OK.',
+      systemPrompt: 'Return the answer directly.',
+      screenName: `hive-agy-probe-${process.pid}`,
+      log: async () => {},
+      baseEnv: { ...env, ANTIGRAVITY_PATH: command, HIVE_MIND_DOCKER_ISOLATION_IMAGE: process.env.HIVE_MIND_DOCKER_ISOLATION_IMAGE },
+    });
+    console.log(JSON.stringify({ plan: result }));
+    if (result?.trim() !== 'OK') throw new Error('Planning session failed');
+    if (deniedCommandFlag) {
+      const markerExists = await access(deniedCommandFlag).then(
+        () => true,
+        () => false
+      );
+      console.log(JSON.stringify({ attemptedCommand, deniedCommandFeedback, markerExists }));
+      if (!attemptedCommand || !deniedCommandFeedback || markerExists) throw new Error('Planning command was not denied');
+    }
+  }
   const settings = { modelProvider: 'gemini' };
   if (process.env.HIVE_AGY_PROBE_CUSTOM) {
     settings.customModelsConfig = { customModels: { 'formal-ai': { modelName: 'formal-ai', toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };

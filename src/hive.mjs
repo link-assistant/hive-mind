@@ -330,7 +330,10 @@ if (isRunningDirectly) {
     }
     const modelExplicitlyProvided = rawArgs.some(arg => /^(?:--model|-m|--worker-model)(?:=|$)/u.test(arg));
     // --plan flag expansion: shortcut for --plan-model opus --worker-model sonnet (Issue #1223)
-    if (argv.plan) {
+    if (argv.tool === 'antigravity' && argv.plan) {
+      argv.planModel ??= modelExplicitlyProvided ? argv.model : defaultModels.antigravity;
+      if (!modelExplicitlyProvided) argv.model = defaultModels.antigravity;
+    } else if (argv.plan) {
       if (!rawArgs.includes('--plan-model')) argv.planModel = 'opus';
       if (!modelExplicitlyProvided) argv.model = 'sonnet';
     }
@@ -344,9 +347,9 @@ if (isRunningDirectly) {
       await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
     }
     if (argv.planModel) {
-      if (tool !== 'claude') {
-        await log(`❌ --plan-model is only supported with --tool claude (current tool: ${tool})`, { level: 'error' });
-        await safeExit(1, '--plan-model requires --tool claude');
+      if (!['claude', 'antigravity'].includes(tool)) {
+        await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
+        await safeExit(1, '--plan-model requires Claude or Antigravity');
       }
       await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
     }

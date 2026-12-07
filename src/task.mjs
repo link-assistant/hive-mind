@@ -16,6 +16,7 @@ import { appendOrReplaceParentSplitSection, buildAddSubIssueApiArgs, buildIssueR
 import { setupStdioLogInterceptor } from './lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { sanitizeForPublication } from './token-sanitization.lib.mjs';
+import { planTaskWithAntigravity } from './antigravity-planning.lib.mjs';
 
 setupStdioLogInterceptor();
 
@@ -43,9 +44,9 @@ if (earlyArgs.length === 0 || earlyArgs.includes('--help') || earlyArgs.includes
   console.log('  --only-decompose   Only run decomposition mode');
   console.log('  --split            Split a GitHub issue into smaller issues');
   console.log('  --split-count      Number of issues to split into [default: 2]');
-  console.log('  --tool             AI tool for agent-commander read-only mode (claude, codex, opencode, agent, qwen, gemini) [default: claude]');
+  console.log('  --tool             AI tool for read-only mode (claude, codex, opencode, agent, qwen, gemini, antigravity) [default: claude]');
   console.log('  --model, -m        Model to use');
-  console.log('  --isolation        agent-commander isolation mode [default: docker]');
+  console.log('  --isolation        Isolation mode [default: docker]');
   console.log('  --use-router       [EXPERIMENTAL] Route model traffic through the hive-mind-router sidecar');
   console.log('  --no-tool-update   Skip the agentic CLI version check before starting');
   console.log('  --dry-run          Print split output without creating GitHub issues');
@@ -103,6 +104,7 @@ function buildScreenName(issue) {
 }
 
 async function runAgentPrompt(prompt, systemPrompt, issue = null) {
+  if (argv.tool === 'antigravity') return planTaskWithAntigravity({ argv, model: selectedModel, prompt, systemPrompt, screenName: argv.screenName || buildScreenName(issue), log });
   const startAgent = await resolveStartAgentCommand({ runCommand });
   if (!startAgent) {
     throw new Error('agent-commander start-agent binary not found. Run npm install so the agent-commander dependency is available, or install start-agent on PATH.');
@@ -286,7 +288,7 @@ try {
   const validation = await validateRuntimeModelName(selectedModel, argv.tool, modelOptions);
   if (!validation.valid) throw new Error(validation.message);
   if (validation.warning) await log(validation.warning, { level: 'warn' });
-  if (argv.tool === 'codex') selectedModel = validation.mappedModel;
+  if (['codex', 'antigravity'].includes(argv.tool)) selectedModel = validation.mappedModel;
   await log(formatAligned('🤖', 'Model:', selectedModel));
 
   const result = argv.split ? await runSplitMode() : await runClarifyOrDecomposeMode();

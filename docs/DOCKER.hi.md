@@ -348,14 +348,15 @@ docker run --rm -it \
 
 ```
 .
-├── Dockerfile                    # Ubuntu 24.04 का उपयोग करने वाला Production image
+├── Dockerfile                    # ghcr.io/link-foundation/box पर आधारित प्रोडक्शन इमेज
+├── Dockerfile.dind               # ghcr.io/link-foundation/box-dind पर आधारित Docker-in-Docker इमेज
 ├── experiments/
 │   └── solve-dockerize/
 │       └── Dockerfile            # Legacy Gitpod-compatible image (archived)
 ├── scripts/
-│   └── ubuntu-24-server-install.sh  # Dockerfile द्वारा उपयोग किया जाने वाला Installation script
+│   └── verify-docker-image.sh    # Docker इमेज की जाँच करने वाली स्क्रिप्ट
 └── docs/
-    └── DOCKER.md                 # यह फ़ाइल
+    └── DOCKER.hi.md              # यह फ़ाइल
 ```
 
 ## उन्नत उपयोग

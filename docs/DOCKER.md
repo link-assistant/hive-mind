@@ -516,6 +516,7 @@ If the first command shows `playwright` and the second does not, the host-mounte
 ```
 .
 ├── Dockerfile                    # Production image based on ghcr.io/link-foundation/box
+├── Dockerfile.dind               # Docker-in-Docker image based on ghcr.io/link-foundation/box-dind
 ├── experiments/
 │   └── solve-dockerize/
 │       └── Dockerfile            # Legacy Gitpod-compatible image (archived)

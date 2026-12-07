@@ -45,6 +45,8 @@ Hive Mind 是一款**通用 AI**（迷你 AGI），能够处理广泛的任务�
 
 Hive Mind 具备与普通程序员无异的高度创造力。当需求不明确时，它会主动提问，您也可以随时通过 PR 评论进行说明补充。
 
+Hive Mind 默认关闭 Sentry 错误报告。排查问题时，可以在 [Sentry 设置](./docs/CONFIGURATION.zh.md#9-sentry-错误跟踪)中启用。
+
 关于项目的愿景和示例用户旅程，请参见 [docs/VISION.zh.md](./docs/VISION.zh.md)。详细功能和对比信息，请参见 [docs/FEATURES.zh.md](./docs/FEATURES.zh.md) 和 [docs/COMPARISON.zh.md](./docs/COMPARISON.zh.md)。
 
 [销售与转售指南](./docs/SALES.zh.md) · [路线图](./docs/ROADMAP.zh.md) · [众筹文案草稿](./docs/CROWDFUNDING.zh.md)

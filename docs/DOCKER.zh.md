@@ -328,14 +328,15 @@ docker run --rm -it \
 
 ```
 .
-├── Dockerfile                    # 使用 Ubuntu 24.04 的生产镜像
+├── Dockerfile                    # 基于 ghcr.io/link-foundation/box 的生产镜像
+├── Dockerfile.dind               # 基于 ghcr.io/link-foundation/box-dind 的 Docker-in-Docker 镜像
 ├── experiments/
 │   └── solve-dockerize/
 │       └── Dockerfile            # 旧版 Gitpod 兼容镜像（已归档）
 ├── scripts/
-│   └── ubuntu-24-server-install.sh  # Dockerfile 使用的安装脚本
+│   └── verify-docker-image.sh    # Docker 镜像验证脚本
 └── docs/
-    └── DOCKER.md                 # 本文件
+    └── DOCKER.zh.md              # 本文件
 ```
 
 ## 高级用法

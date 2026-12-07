@@ -6,17 +6,14 @@ import { pathToFileURL } from 'node:url';
 
 const MAX_LINES = 1000;
 const REQUIRED_SECTIONS = ['Quick Start', 'Architecture', 'Configuration'];
-const CASE_STUDY_EVIDENCE_DIRS = new Set(['data', 'evidence', 'external', 'logs', 'raw', 'raw-data', 'source-data', 'template-snapshots', 'upstream', 'working-session-logs']);
 
-async function* markdownFiles(directory, inCaseStudies = false) {
+async function* markdownFiles(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const file = join(directory, entry.name);
     if (entry.isFile() && entry.name.endsWith('.md')) {
       yield file;
     } else if (entry.isDirectory()) {
-      // Preserve source snapshots and logs in the format originally captured.
-      if (inCaseStudies && CASE_STUDY_EVIDENCE_DIRS.has(entry.name)) continue;
-      yield* markdownFiles(file, inCaseStudies || file === join('docs', 'case-studies'));
+      yield* markdownFiles(file);
     }
   }
 }

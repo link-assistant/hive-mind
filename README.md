@@ -45,6 +45,8 @@ Both tools can be combined in the same hive. Workers can run different tools in 
 
 Hive Mind has high creativity indistinguishable from average programmers. It asks questions if requirements are unclear, and you can clarify on the go via PR comments.
 
+Hive Mind’s Sentry error reporting is off by default. You can opt in for troubleshooting through [Sentry settings](./docs/CONFIGURATION.md#9-sentry-error-tracking).
+
 For the project's vision and example user journeys, see [docs/VISION.md](./docs/VISION.md). For detailed features and comparisons, see [docs/FEATURES.md](./docs/FEATURES.md) and [docs/COMPARISON.md](./docs/COMPARISON.md).
 
 [Sales and resale guide](./docs/SALES.md) · [Roadmap](./docs/ROADMAP.md) · [Crowdfunding drafts](./docs/CROWDFUNDING.md)

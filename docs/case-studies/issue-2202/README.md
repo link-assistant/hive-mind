@@ -88,7 +88,7 @@ so a reader can re-check it without network access. Checksums are in
 | PR #2203 and its three comment feeds | [`data/github/pr-2203.json`](data/github/pr-2203.json), [`pr-2203-review-comments.json`](data/github/pr-2203-review-comments.json), [`pr-2203-conversation-comments.json`](data/github/pr-2203-conversation-comments.json) | All three are empty: no review feedback exists, nothing is asked beyond the issue.                                                                                                                    |
 | Hive Mind built-in catalogue, dumped | [`data/hive-mind/builtin-model-catalogue.json`](data/hive-mind/builtin-model-catalogue.json)                                                                                                                               | The exact aliases, defaults and fallback chains that ship with the installation, produced by [`experiments/dump-builtin-model-catalogue.mjs`](../../../experiments/dump-builtin-model-catalogue.mjs). |
 | Hive Mind router wiring, quoted      | [`data/hive-mind/router-wiring.md`](data/hive-mind/router-wiring.md)                                                                                                                                                       | The pinned image, the legacy base URLs, the credential mounts, and the `/v1/models` references.                                                                                                       |
-| Router release history               | [`data/upstream/router-releases.json`](data/upstream/router-releases.json), [`router-releases-since-0.119.0.md`](data/upstream/router-releases-since-0.119.0.md)                                                           | 143 releases; the 26 published after the pin, with bodies.                                                                                                                                            |
+| Router release history               | [`data/upstream/router-releases.json`](data/upstream/router-releases.json), [`router-releases-since-0.119.0.md.txt`](data/upstream/router-releases-since-0.119.0.md.txt)                                                           | 143 releases; the 26 published after the pin, with bodies.                                                                                                                                            |
 | Router route table                   | [`data/upstream/router-route-contract.rs`](data/upstream/router-route-contract.rs)                                                                                                                                         | The authoritative post-1.0 path for every service, including the five model-catalogue routes.                                                                                                         |
 | Router client guide                  | [`data/upstream/router-with-command.md`](data/upstream/router-with-command.md)                                                                                                                                             | Per-client dialects and base URLs, `--pick-model`, server/token resolution order, and the "Claude Code 2.1.255 or newer" floor.                                                                       |
 | Live Codex catalogue                 | [`data/measurements/codex-debug-models.json`](data/measurements/codex-debug-models.json)                                                                                                                                   | The 10 models a token-free local command returns, including two Daybreak aliases Hive Mind does not know.                                                                                             |
@@ -255,7 +255,7 @@ and the adoption commands invoked.
 
 ### 2.3 What else arrived in the 26 releases since the pin
 
-From [`data/upstream/router-releases-since-0.119.0.md`](data/upstream/router-releases-since-0.119.0.md),
+From [`data/upstream/router-releases-since-0.119.0.md.txt`](data/upstream/router-releases-since-0.119.0.md.txt),
 the items that bear on this issue:
 
 - **v1.0.0** — the route reclassification (§3.1) and a split between the
@@ -336,7 +336,7 @@ On `1.x` the proxy is only mounted under `/api/services/github/api/v3` and
 `/api/services/github/api/graphql`. `gh` builds a custom host's REST base as
 `https://<host>/api/v3/` and offers **no path-prefix setting** — the router's
 own release notes state this twice
-(`data/upstream/router-releases-since-0.119.0.md`, lines 1641 and 1649). There
+(`data/upstream/router-releases-since-0.119.0.md.txt`, lines 1641 and 1649). There
 is therefore no client-side configuration, environment variable or `hosts.yml`
 key that makes `gh` reach the new prefix.
 

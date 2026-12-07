@@ -44,7 +44,7 @@ find data -type f | sort | xargs sha256sum
 | `data/measurements/github-alias.log`                          | 2996  | `ef2cf36f91e1d46373ca01c2fde9a046f6a6f5d6c1b19196dc1f81a65031f604` |
 | `data/measurements/github-hosts.log`                          | 2569  | `0e855c3a5c63b09ad528a4eb298b821504928dcd26dfb5cceceae0dab7712434` |
 | `data/research/online-research.md`                            | 5159  | `7218569d7a1ba0aea7117a258e5aa9109c40a186accb279db22478e08950f2fb` |
-| `data/upstream/router-README.md`                              | 69210 | `569d58ed868c6f4fbe4272b1bb2aabb15ae7de694cf6d014c2cd4f8553f406b8` |
+| `data/upstream/router-README.md.txt`                              | 69210 | `569d58ed868c6f4fbe4272b1bb2aabb15ae7de694cf6d014c2cd4f8553f406b8` |
 | `data/upstream/router-issues.json`                            | 33042 | `f5245657ee41d7575486138227b0742b1fae6488b0467a3772089bb9db209d92` |
 | `data/upstream/router-releases.json`                          | 1195  | `1cec53f25404ca79000313460c8685dd3410602b591becc6f80318f14df4cf8c` |
 | `data/upstream/router-repo.json`                              | 161   | `19fcb6c6069da96380e7ec94a4cd135a45f01e3a7de6fbcdc22fb681c27179e3` |

@@ -409,14 +409,15 @@ docker run --rm -it \
 
 ```
 .
-├── Dockerfile                    # Production image using Ubuntu 24.04
+├── Dockerfile                    # Рабочий образ на основе ghcr.io/link-foundation/box
+├── Dockerfile.dind               # Образ Docker-in-Docker на основе ghcr.io/link-foundation/box-dind
 ├── experiments/
 │   └── solve-dockerize/
-│       └── Dockerfile            # Legacy Gitpod-compatible image (archived)
+│       └── Dockerfile            # Архивный образ, совместимый с Gitpod
 ├── scripts/
-│   └── ubuntu-24-server-install.sh  # Installation script used by Dockerfile
+│   └── verify-docker-image.sh    # Скрипт проверки образа Docker
 └── docs/
-    └── DOCKER.md                 # This file
+    └── DOCKER.ru.md              # Этот файл
 ```
 
 ## Расширенное использование

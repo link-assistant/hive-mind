@@ -18,6 +18,7 @@ set -euo pipefail
 
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
+codex_probe_version=$(node -p "require('./src/native-codex/recipe.json').version")
 
 # Read each image's configured base for the build and verification logs.
 BOX_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile)
@@ -45,6 +46,7 @@ docker run --rm --privileged \
 for verified_image in "${IMAGE_NAME}:test" "${DIND_IMAGE_NAME}:test"; do
   echo "Checking installed Formal AI configuration and native Codex usage authority: ${verified_image}"
   docker run --rm --network none \
+    --env "CODEX_PROBE_VERSION=${codex_probe_version}" \
     -v "$(pwd)/experiments/issue-3785/probe-formal-ai-codex-auth.mjs:/probe-formal-ai-codex-auth.mjs:ro" \
     -v "$(pwd)/experiments/issue-3785/probe-codex-native-limits-generation.py:/probe-codex-native-limits-generation.py:ro" \
     -v "$(pwd)/experiments/issue-3785/probe-codex-native-auth-identity.py:/probe-codex-native-auth-identity.py:ro" \

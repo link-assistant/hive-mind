@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Ensures root README and top-level docs language variants are updated together.
+// Ensures root README and maintained guide language variants are updated together.
 // This guards against changing only one language copy of a translated document.
 
 import { execFileSync } from 'child_process';
@@ -14,6 +14,7 @@ const LANGUAGE_SUFFIX = {
   hi: '.hi',
   ru: '.ru',
 };
+const GUIDE_DIRECTORIES = ['docs', 'docs/deployment'];
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -149,11 +150,13 @@ function parseLanguageDocPath(filePath) {
   const rootReadme = filePath.match(/^README\.(zh|hi|ru)\.md$/);
   if (rootReadme) return { key: 'README', directory: '.', baseName: 'README', language: rootReadme[1] };
 
-  const docsFile = filePath.match(/^docs\/([^/]+?)(?:\.(zh|hi|ru))?\.md$/);
+  const directory = path.posix.dirname(filePath);
+  if (!GUIDE_DIRECTORIES.includes(directory)) return null;
+  const docsFile = path.posix.basename(filePath).match(/^(.+?)(?:\.(zh|hi|ru))?\.md$/);
   if (!docsFile) return null;
   return {
-    key: `docs/${docsFile[1]}`,
-    directory: 'docs',
+    key: path.posix.join(directory, docsFile[1]),
+    directory,
     baseName: docsFile[1],
     language: docsFile[2] || 'en',
   };
@@ -177,10 +180,10 @@ function discoverLanguageGroups() {
     if (existsSync(filePath)) add(filePath);
   }
 
-  if (existsSync('docs')) {
-    for (const filename of readdirSync('docs')) {
-      const filePath = path.posix.join('docs', filename);
-      if (filename.endsWith('.md')) add(filePath);
+  for (const directory of GUIDE_DIRECTORIES) {
+    if (!existsSync(directory)) continue;
+    for (const filename of readdirSync(directory)) {
+      if (filename.endsWith('.md')) add(path.posix.join(directory, filename));
     }
   }
 
@@ -229,7 +232,7 @@ console.log('Testing documentation language synchronization...\n');
 
 const groups = discoverLanguageGroups();
 
-runTest('root README and top-level docs have all language siblings', () => {
+runTest('root README and maintained guides have all language siblings', () => {
   checkAllLanguageSiblingsExist(groups);
 });
 

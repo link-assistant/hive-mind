@@ -150,9 +150,11 @@ sudo docker run hello-world
 
 **अन्य ऑपरेटिंग सिस्टम** या विस्तृत निर्देशों के लिए, [आधिकारिक Docker दस्तावेज़ीकरण](https://docs.docker.com/engine/install/) देखें।
 
+<a name="using-docker"></a>
+
 ### Docker का उपयोग करके
 
-Docker वाले होस्ट पर [Hive Mind Manager](./docs/deployment/hive-manager.md) चलाएँ। पैकेज पहले से इंस्टॉल है तो डिप्लॉय कमांड से शुरू करें।
+Docker वाले होस्ट पर [Hive Mind Manager](./docs/deployment/hive-manager.hi.md) चलाएँ। पैकेज पहले से इंस्टॉल है तो डिप्लॉय कमांड से शुरू करें।
 
 ```bash
 mkdir -p "$HOME/.local/bin" && curl -fsSL https://raw.githubusercontent.com/link-assistant/hive-mind/main/src/hive-manager/cli.sh -o "$HOME/.local/bin/hive-manager" && chmod +x "$HOME/.local/bin/hive-manager" && export PATH="$HOME/.local/bin:$PATH"
@@ -162,7 +164,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-दिखाए गए लिंक अपनी मशीन के ब्राउज़र में खोलें। Claude का प्राधिकरण कोड चल रही कमांड में पेस्ट करें। Codex का कोड उसके ब्राउज़र पेज पर और GitHub का कोड [GitHub डिवाइस पेज](https://github.com/login/device) पर दर्ज करें। जिन सेवाओं का उपयोग करेंगे उनमें साइन इन करें। [रिमोट डिप्लॉयमेंट](./docs/deployment/hive-manager.md#profiles-and-remote-use) और [मैन्युअल Docker और लॉगिन कमांड](./docs/deployment/hive-manager-manual.md) देखें।
+दिखाए गए लिंक अपनी मशीन के ब्राउज़र में खोलें। Claude का प्राधिकरण कोड चल रही कमांड में पेस्ट करें। Codex का कोड उसके ब्राउज़र पेज पर और GitHub का कोड [GitHub डिवाइस पेज](https://github.com/login/device) पर दर्ज करें। जिन सेवाओं का उपयोग करेंगे उनमें साइन इन करें। [रिमोट डिप्लॉयमेंट](./docs/deployment/hive-manager.hi.md#profiles-and-remote-use) और [मैन्युअल Docker और लॉगिन कमांड](./docs/deployment/hive-manager-manual.hi.md) देखें।
 
 ```bash
 # इंस्टेंस में कमांड चलाएँ
@@ -193,6 +195,8 @@ hive-manager deploy status
 hive-manager deploy disk
 hive-manager deploy remove
 ```
+
+<a name="helm-installation-kubernetes-experimental"></a>
 
 ### Helm इंस्टॉलेशन (Kubernetes) (प्रयोगात्मक)
 
@@ -658,7 +662,7 @@ sessions के लिए अपने आप एक अलग live terminal wat
 - private `/auth` तब disabled रहता है जब `TELEGRAM_ALLOWED_CHATS` set नहीं है,
   और इसे केवल listed chats के owners इस्तेमाल कर सकते हैं
 - बॉट चलाने वाले सिस्टम उपयोगकर्ता के रूप में कमांड चलते हैं
-- बॉट चलाने वाले उपयोगकर्ता के लिए उसके प्रदाताओं में साइन इन करें। [हेडलेस साइन-इन](./docs/deployment/hive-manager.md#headless-sign-in)
+- बॉट चलाने वाले उपयोगकर्ता के लिए उसके प्रदाताओं में साइन इन करें। [हेडलेस साइन-इन](./docs/deployment/hive-manager.hi.md#headless-sign-in)
 
 ## 🏆 सर्वोत्तम प्रथाएँ
 
@@ -884,7 +888,7 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 **प्रमाणीकरण:**
 
-Hive Mind चलाने वाले खाते से `hive-manager auth github`, `hive-manager auth claude`, या `hive-manager auth codex` चलाएँ। [रिमोट साइन-इन और मैनुअल कमांड](./docs/deployment/hive-manager.md#headless-sign-in)
+Hive Mind चलाने वाले खाते से `hive-manager auth github`, `hive-manager auth claude`, या `hive-manager auth codex` चलाएँ। [रिमोट साइन-इन और मैनुअल कमांड](./docs/deployment/hive-manager.hi.md#headless-sign-in)
 
 **OpenRouter इंटीग्रेशन:**
 

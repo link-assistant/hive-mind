@@ -150,9 +150,11 @@ sudo docker run hello-world
 
 **其他操作系统**或详细安装说明，请参阅 [Docker 官方文档](https://docs.docker.com/engine/install/)。
 
+<a name="using-docker"></a>
+
 ### 使用 Docker
 
-在已安装 Docker 的主机上使用 [Hive Mind Manager](./docs/deployment/hive-manager.md)。如果已安装软件包，请从部署命令开始。
+在已安装 Docker 的主机上使用 [Hive Mind Manager](./docs/deployment/hive-manager.zh.md)。如果已安装软件包，请从部署命令开始。
 
 ```bash
 mkdir -p "$HOME/.local/bin" && curl -fsSL https://raw.githubusercontent.com/link-assistant/hive-mind/main/src/hive-manager/cli.sh -o "$HOME/.local/bin/hive-manager" && chmod +x "$HOME/.local/bin/hive-manager" && export PATH="$HOME/.local/bin:$PATH"
@@ -162,7 +164,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-在自己的电脑上打开命令显示的链接。将 Claude 授权码粘贴到正在运行的命令中。在 Codex 的浏览器页面输入其验证码，在 [GitHub 设备激活页面](https://github.com/login/device) 输入 GitHub 验证码。请登录要使用的服务。参阅[远程部署](./docs/deployment/hive-manager.md#profiles-and-remote-use)和[手动 Docker 和登录命令](./docs/deployment/hive-manager-manual.md)。
+在自己的电脑上打开命令显示的链接。将 Claude 授权码粘贴到正在运行的命令中。在 Codex 的浏览器页面输入其验证码，在 [GitHub 设备激活页面](https://github.com/login/device) 输入 GitHub 验证码。请登录要使用的服务。参阅[远程部署](./docs/deployment/hive-manager.zh.md#profiles-and-remote-use)和[手动 Docker 和登录命令](./docs/deployment/hive-manager-manual.zh.md)。
 
 ```bash
 # 在实例中运行命令
@@ -193,6 +195,8 @@ hive-manager deploy status
 hive-manager deploy disk
 hive-manager deploy remove
 ```
+
+<a name="helm-installation-kubernetes-experimental"></a>
 
 ### Helm 安装（Kubernetes）（实验性）
 
@@ -631,7 +635,7 @@ Shows:
 - 可通过 `TELEGRAM_ALLOWED_CHATS` 配置可选的聊天 ID 限制
 - 如果未设置 `TELEGRAM_ALLOWED_CHATS`，私聊 `/auth` 会被禁用，且只有所列聊天的所有者可以使用
 - 命令以运行机器人的系统用户身份执行
-- 请以运行机器人的用户身份登录所启用的服务。[无界面登录](./docs/deployment/hive-manager.md#headless-sign-in)
+- 请以运行机器人的用户身份登录所启用的服务。[无界面登录](./docs/deployment/hive-manager.zh.md#headless-sign-in)
 
 ## 🏆 最佳实践
 
@@ -856,7 +860,7 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 **身份验证：**
 
-请以运行 Hive Mind 的用户身份执行 `hive-manager auth github`、`hive-manager auth claude` 或 `hive-manager auth codex`。[远程登录和手动命令](./docs/deployment/hive-manager.md#headless-sign-in)
+请以运行 Hive Mind 的用户身份执行 `hive-manager auth github`、`hive-manager auth claude` 或 `hive-manager auth codex`。[远程登录和手动命令](./docs/deployment/hive-manager.zh.md#headless-sign-in)
 
 **OpenRouter 集成：**
 

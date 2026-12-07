@@ -1,4 +1,4 @@
-# Hive Mind Manager
+# Hive Mind Manager (languages: en • [zh](hive-manager.zh.md) • [hi](hive-manager.hi.md) • [ru](hive-manager.ru.md))
 
 `hive-manager` runs on a local deployment host, over SSH from a developer machine, and inside Hive Mind images. It ships with `@link-assistant/hive-mind`. To use a single copy without installing the package, download the script or stream it into Bash.
 

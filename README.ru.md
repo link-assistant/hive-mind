@@ -150,9 +150,11 @@ sudo docker run hello-world
 
 **Для других операционных систем** или подробных инструкций см. [официальную документацию Docker](https://docs.docker.com/engine/install/).
 
+<a name="using-docker"></a>
+
 ### Использование Docker
 
-Запустите [Hive Mind Manager](./docs/deployment/hive-manager.md) на хосте с Docker. Если пакет уже установлен, начните с команды развёртывания.
+Запустите [Hive Mind Manager](./docs/deployment/hive-manager.ru.md) на хосте с Docker. Если пакет уже установлен, начните с команды развёртывания.
 
 ```bash
 mkdir -p "$HOME/.local/bin" && curl -fsSL https://raw.githubusercontent.com/link-assistant/hive-mind/main/src/hive-manager/cli.sh -o "$HOME/.local/bin/hive-manager" && chmod +x "$HOME/.local/bin/hive-manager" && export PATH="$HOME/.local/bin:$PATH"
@@ -162,7 +164,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Откройте показанные ссылки в браузере на своей машине. Вставьте код авторизации Claude в запущенную команду. Введите код Codex в браузере, а код GitHub — на [странице активации GitHub](https://github.com/login/device). Войдите в нужные сервисы. См. [удалённое развёртывание](./docs/deployment/hive-manager.md#profiles-and-remote-use) и [ручные команды Docker и входа](./docs/deployment/hive-manager-manual.md).
+Откройте показанные ссылки в браузере на своей машине. Вставьте код авторизации Claude в запущенную команду. Введите код Codex в браузере, а код GitHub — на [странице активации GitHub](https://github.com/login/device). Войдите в нужные сервисы. См. [удалённое развёртывание](./docs/deployment/hive-manager.ru.md#profiles-and-remote-use) и [ручные команды Docker и входа](./docs/deployment/hive-manager-manual.ru.md).
 
 ```bash
 # Выполните команду в экземпляре
@@ -193,6 +195,8 @@ hive-manager deploy status
 hive-manager deploy disk
 hive-manager deploy remove
 ```
+
+<a name="helm-installation-kubernetes-experimental"></a>
 
 ### Установка через Helm (Kubernetes) (Экспериментально)
 
@@ -659,7 +663,7 @@ Shows:
 - Приватная `/auth` отключена, если `TELEGRAM_ALLOWED_CHATS` не задан, и
   доступна только владельцам перечисленных чатов
 - Команды выполняются от имени системного пользователя, запустившего бота
-- Настройте учётные данные используемых провайдеров для пользователя, от имени которого работает бот. [Вход без интерфейса агента](./docs/deployment/hive-manager.md#headless-sign-in)
+- Настройте учётные данные используемых провайдеров для пользователя, от имени которого работает бот. [Вход без интерфейса агента](./docs/deployment/hive-manager.ru.md#headless-sign-in)
 
 ## 🏆 Лучшие практики
 
@@ -890,7 +894,7 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 **Аутентификация:**
 
-Выполните `hive-manager auth github`, `hive-manager auth claude` или `hive-manager auth codex` от имени пользователя Hive Mind. [Удалённый вход и ручные команды](./docs/deployment/hive-manager.md#headless-sign-in)
+Выполните `hive-manager auth github`, `hive-manager auth claude` или `hive-manager auth codex` от имени пользователя Hive Mind. [Удалённый вход и ручные команды](./docs/deployment/hive-manager.ru.md#headless-sign-in)
 
 **Интеграция с OpenRouter:**
 

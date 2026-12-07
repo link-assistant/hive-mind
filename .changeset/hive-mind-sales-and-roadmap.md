@@ -3,3 +3,5 @@
 ---
 
 Document the Hive Mind sales and resale conversation, voluntary profit contributions, roadmap and crowdfunding drafts in English, Chinese, Hindi and Russian.
+
+Translate the Hive Mind Manager deployment guides, move server operations into linked guides and enforce the per-file documentation limit.

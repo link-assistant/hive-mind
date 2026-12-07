@@ -14,7 +14,7 @@ import { buildAntigravityPlanningInvocation } from './antigravity-planning.lib.m
 import { resolveAntigravityEffort } from './antigravity.lib.mjs';
 import { isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
-import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
+import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
 
 export const ORGANIZE_TOOLS = Object.freeze(['claude', 'agent', 'codex', 'opencode', 'gemini', 'qwen', 'antigravity']);
@@ -39,7 +39,7 @@ export function buildOrganizationInvocation({ tool, model, think = null, codexRe
 
   switch (tool) {
     case 'antigravity':
-      return buildAntigravityPlanningInvocation({ model, systemPrompt, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ think }) });
+      return buildAntigravityPlanningInvocation({ model, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ think }) });
     case 'claude': {
       Object.assign(env, buildClaudePromptCacheEnv(env));
       const thinkingEnv = getClaudeEnv({ model, thinkLevel: think, thinkingBudget: getThinkingLevelToTokens()[think] });
@@ -186,7 +186,12 @@ export function parseOrganizationClassifierOutput(output) {
  */
 export function describeOrganizationPrompts({ tool, invocation, prompts, tempDir }) {
   const systemFile = join(tempDir, 'system-prompt.txt');
-  if (tool === 'antigravity') return [{ kind: 'combined', text: invocation.prompt, delivery: 'stream-json stdin' }];
+  if (tool === 'antigravity') {
+    return [
+      { kind: 'system', text: withGeolocationPolicy(prompts.system), delivery: 'workspace AGENTS.md' },
+      { kind: 'user', text: prompts.user, delivery: 'stream-json stdin' },
+    ];
+  }
   if (['codex', 'gemini', 'opencode'].includes(tool)) {
     const entries = [{ kind: 'combined', text: invocation.input, delivery: 'stdin' }];
     if (tool === 'opencode') entries.push({ kind: 'system', text: prompts.system, delivery: `the opencode.json instructions file ${systemFile}` });
@@ -222,6 +227,7 @@ export async function runOrganizationClassifier({ prompts, tool = 'claude', mode
     if (normalizedTool === 'antigravity' && isFormalAiModel(mappedModel)) {
       formalAi = await resolveFormalAiToolExecution({ tool: normalizedTool, model: mappedModel, toolPath: process.env.ANTIGRAVITY_PATH || 'agy', workdir: tempDir, log: log ?? undefined });
     }
+    if (normalizedTool === 'antigravity') await writeFile(join(tempDir, 'AGENTS.md'), withGeolocationPolicy(prompts.system), { mode: 0o600 });
     const invocation = buildOrganizationInvocation({ tool: normalizedTool, model: mappedModel, think, codexReasoningSettings, systemPrompt: prompts.system, userPrompt: prompts.user, tempDir, baseEnv: { ...process.env, ...formalAi?.env } });
     await logFinalPrompts({ log, tool: `${normalizedTool} (organize)`, prompts: describeOrganizationPrompts({ tool: normalizedTool, invocation, prompts, tempDir }) });
     const result = await run(invocation.command, invocation.args, { cwd: tempDir, env: invocation.env, input: invocation.input, maxBuffer: 64 * 1024 * 1024 });

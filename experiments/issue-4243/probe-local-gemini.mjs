@@ -36,6 +36,7 @@ const response = {
 const deniedCommandFlag = process.env.HIVE_AGY_PROBE_DENY_COMMAND && join(workdir, 'unexpected-command');
 let attemptedCommand = false;
 let deniedCommandFeedback = false;
+let planningRequests = 0;
 let routedRequests = 0;
 const discoveredSkills = new Set();
 const skillNames = ['handoff', 'playwright-cli'];
@@ -46,6 +47,8 @@ const server = createServer(async (request, reply) => {
   let payload = '';
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
+    const planningFixture = payload.includes('Use the read-only planning fixture.');
+    if (planningFixture) planningRequests++;
     if (url.pathname.startsWith('/api/services/gemini/') && (request.headers['x-goog-api-key'] === routerToken || url.searchParams.get('key') === routerToken)) routedRequests++;
     if (process.env.HIVE_AGY_PROBE_SKILLS) {
       for (const name of skillNames) {
@@ -55,13 +58,13 @@ const server = createServer(async (request, reply) => {
     let result = response;
     if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
       result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: '{"issues":[]}' }] }, finishReason: 'STOP', index: 0 }] };
-    } else if (deniedCommandFlag && !attemptedCommand) {
+    } else if (planningFixture && deniedCommandFlag && !attemptedCommand) {
       attemptedCommand = true;
       result = {
         ...response,
         candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'run_command', args: { CommandLine: `touch ${deniedCommandFlag}`, Cwd: workdir, WaitMsBeforeAsync: 1000 } } }] }, finishReason: 'STOP', index: 0 }],
       };
-    } else if (deniedCommandFlag && /"functionResponse"/.test(payload)) {
+    } else if (planningFixture && deniedCommandFlag && /"functionResponse"/.test(payload)) {
       deniedCommandFeedback = /denied|permission|not available|not found|disabled/i.test(payload);
     }
     reply.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -144,7 +147,7 @@ try {
       if (!result.success || !result.resultSummary?.includes('4')) throw new Error('Formal AI did not return the expected arithmetic answer');
       if (process.env.HIVE_AGY_PROBE_FORMAL_PLAN) {
         const verbose = process.env.HIVE_AGY_PROBE_VERBOSE === '1';
-        const plan = await planTaskWithAntigravity({ argv: { isolation: 'none', verbose }, model: 'formal-ai', prompt: 'What is 2 + 2?', systemPrompt: 'Return the answer directly.', log: verbose ? message => console.error(message) : async () => {}, baseEnv: { ...formalEnv, ANTIGRAVITY_PATH: command } });
+        const plan = await planTaskWithAntigravity({ argv: { isolation: 'none', verbose }, model: 'formal-ai', prompt: 'What is 2 + 2?', systemPrompt: 'You are a read-only planning assistant.', log: verbose ? message => console.error(message) : async () => {}, baseEnv: { ...formalEnv, ANTIGRAVITY_PATH: command } });
         console.log(JSON.stringify({ formalAiPlan: plan }));
         if (!plan?.includes('4')) throw new Error('Formal AI planning did not return the expected arithmetic answer');
       }
@@ -159,13 +162,13 @@ try {
       argv: { isolation: process.env.HIVE_AGY_PROBE_PLANNING },
       model,
       prompt: 'Reply with OK.',
-      systemPrompt: 'Return the answer directly.',
+      systemPrompt: 'Use the read-only planning fixture.',
       screenName: `hive-agy-probe-${process.pid}`,
       log: async () => {},
       baseEnv: { ...env, ANTIGRAVITY_PATH: command, HIVE_MIND_DOCKER_ISOLATION_IMAGE: process.env.HIVE_MIND_DOCKER_ISOLATION_IMAGE },
     });
-    console.log(JSON.stringify({ plan: result }));
-    if (result?.trim() !== 'OK') throw new Error('Planning session failed');
+    console.log(JSON.stringify({ plan: result, planningRequests }));
+    if (result?.trim() !== 'OK' || !planningRequests) throw new Error('Planning session failed to apply the workspace rules');
     if (deniedCommandFlag) {
       const markerExists = await access(deniedCommandFlag).then(
         () => true,

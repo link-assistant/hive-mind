@@ -12,6 +12,7 @@ import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
 import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
 import { buildAntigravityPlanningInvocation } from '../src/antigravity-planning.lib.mjs';
+import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
 import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
 import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
@@ -151,8 +152,8 @@ test('configures managed Playwright for one workspace and preserves existing den
 });
 
 test('planning uses native JSON without automatic permission approval', () => {
-  const plan = buildAntigravityPlanningInvocation({ env: { GEMINI_API_KEY: 'test-secret' }, systemPrompt: 'instructions', userPrompt: 'task', model: 'auto' });
-  assert.equal(plan.input, JSON.stringify({ event: 'user', message: { content: '<TRUSTED_SYSTEM_INSTRUCTIONS>\ninstructions\n</TRUSTED_SYSTEM_INSTRUCTIONS>\ntask' } }) + '\n');
+  const plan = buildAntigravityPlanningInvocation({ env: { GEMINI_API_KEY: 'test-secret' }, userPrompt: 'task', model: 'auto' });
+  assert.equal(plan.input, JSON.stringify({ event: 'user', message: { content: 'task' } }) + '\n');
   assert.ok(plan.args.includes('--disable-slash-commands'));
   assert.ok(!plan.args.includes('--dangerously-skip-permissions'));
   const settings = JSON.parse(plan.args[plan.args.indexOf('--settings') + 1]);
@@ -160,7 +161,7 @@ test('planning uses native JSON without automatic permission approval', () => {
   assert.equal(settings.toolPermission, 'strict');
   assert.ok(settings.permissions.deny.includes('command(*)'));
   assert.ok(!plan.args.join(' ').includes('test-secret'));
-  const formalPlan = buildAntigravityPlanningInvocation({ env: {}, systemPrompt: 'instructions', userPrompt: 'task', model: 'Formal-AI' });
+  const formalPlan = buildAntigravityPlanningInvocation({ env: {}, userPrompt: 'task', model: 'Formal-AI' });
   assert.equal(formalPlan.args.at(-1), 'formal-ai');
   assert.equal(JSON.parse(formalPlan.args[formalPlan.args.indexOf('--settings') + 1]).customModelsConfig.customModels['formal-ai'].modelName, 'formal-ai');
   const organize = buildOrganizationInvocation({ tool: 'antigravity', model: 'auto', systemPrompt: 'plan', userPrompt: 'issues', tempDir: '/tmp/agy-planner', baseEnv: { GH_TOKEN: 'test-secret' } });
@@ -172,7 +173,12 @@ test('planning uses native JSON without automatic permission approval', () => {
 test('organization classification requires a successful native terminal event', async () => {
   const input = { tool: 'antigravity', model: 'auto', prompts: { system: 'plan', user: 'issues' } };
   const success = { event: 'result', result: { status: 'SUCCESS', response: '{"issues":[]}' } };
-  assert.deepEqual(await runOrganizationClassifier({ ...input, run: async () => ({ code: 0, stdout: JSON.stringify(success) }) }), { issues: [] });
+  const run = async (_command, _args, options) => {
+    assert.equal(await readFile(join(options.cwd, 'AGENTS.md'), 'utf8'), withGeolocationPolicy('plan'));
+    assert.equal(JSON.parse(options.input).message.content, 'issues');
+    return { code: 0, stdout: JSON.stringify(success) };
+  };
+  assert.deepEqual(await runOrganizationClassifier({ ...input, run }), { issues: [] });
   await assert.rejects(runOrganizationClassifier({ ...input, run: async () => ({ code: 0, stdout: JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'authentication required' } }) }) }), /authentication required/);
 });
 

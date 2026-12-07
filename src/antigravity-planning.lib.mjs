@@ -11,14 +11,13 @@ import { buildRouterTaskEnv, isRouterEnabled, resolveRouterTaskRoute } from './r
 
 const planningDenyRules = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*/*)', 'unsandboxed(*)'];
 
-export function buildAntigravityPlanningInvocation({ model, systemPrompt, userPrompt, schema, env, effort }) {
-  const prompt = `<TRUSTED_SYSTEM_INSTRUCTIONS>\n${systemPrompt}\n</TRUSTED_SYSTEM_INSTRUCTIONS>\n${userPrompt}`;
+export function buildAntigravityPlanningInvocation({ model, userPrompt, schema, env, effort }) {
   const settings = { ...buildAntigravityProviderSettings({ model, env }), allowNonWorkspaceAccess: false, toolPermission: 'strict', permissions: { deny: planningDenyRules } };
   const args = ['--disable-slash-commands', '--settings', JSON.stringify(settings), '--input-format', 'stream-json', '--output-format', 'stream-json'];
   if (model && model.toLowerCase() !== 'auto') args.push('--model', isFormalAiModel(model) ? FORMAL_AI_MODEL_ALIAS : model);
   if (effort) args.push('--effort', effort);
   if (schema) args.push('--json-schema', JSON.stringify(schema));
-  return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(prompt), prompt, format: 'duplex', env };
+  return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(userPrompt), format: 'duplex', env };
 }
 
 export async function planTaskWithAntigravity({ argv, model, prompt, systemPrompt, screenName, log, baseEnv = process.env }) {
@@ -40,24 +39,35 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
       env.GEMINI_API_KEY = formalAi.env.GEMINI_API_KEY;
       env.GOOGLE_GEMINI_BASE_URL = formalAi.env.GOOGLE_GEMINI_BASE_URL;
     }
-    const invocation = buildAntigravityPlanningInvocation({ model, systemPrompt: withGeolocationPolicy(systemPrompt, argv), userPrompt: prompt, env });
-    await logFinalPrompts({ log, tool: 'antigravity (task)', prompts: [{ kind: 'combined', text: invocation.prompt, delivery: 'stream-json stdin' }] });
+    const instructions = withGeolocationPolicy(systemPrompt, argv);
+    const invocation = buildAntigravityPlanningInvocation({ model, userPrompt: prompt, env });
+    await logFinalPrompts({
+      log,
+      tool: 'antigravity (task)',
+      prompts: [
+        { kind: 'system', text: instructions, delivery: 'workspace AGENTS.md' },
+        { kind: 'user', text: prompt, delivery: 'stream-json stdin' },
+      ],
+    });
     if (argv.isolation === 'docker') {
-      const forwarded = ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'TZ'].filter(key => env[key]).flatMap(key => ['--env', key]);
-      invocation.args = ['run', '--rm', '--interactive', '--workdir', '/tmp/hive-planning', '--entrypoint', 'agy', ...forwarded, getDockerIsolationImage({ env }), ...invocation.args];
+      env.HIVE_MIND_AGY_PLANNING_RULES = instructions;
+      const forwarded = ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'TZ', 'HIVE_MIND_AGY_PLANNING_RULES'].filter(key => env[key]).flatMap(key => ['--env', key]);
+      // Write the rule inside the container so remote Docker daemons do not need a host path.
+      const setup = 'workdir=$(mktemp -d) || exit; cd "$workdir" || exit; umask 077; printf "%s\\n" "$HIVE_MIND_AGY_PLANNING_RULES" > AGENTS.md || exit; unset HIVE_MIND_AGY_PLANNING_RULES; exec agy "$@"';
+      invocation.args = ['run', '--rm', '--interactive', '--entrypoint', 'sh', ...forwarded, getDockerIsolationImage({ env }), '-c', setup, 'agy-plan', ...invocation.args];
       invocation.command = 'docker';
-    } else if (argv.isolation === 'screen') {
+    } else {
+      await writeFile(join(cwd, 'AGENTS.md'), instructions, { mode: 0o600 });
+    }
+    if (argv.isolation === 'screen') {
       const inputFile = join(cwd, 'prompt.ndjson');
       await writeFile(inputFile, invocation.input, { mode: 0o600 });
       // Start a detached screen session and wait for it to exit. Pipe output
       // back outside the terminal so NDJSON is not altered by the PTY.
-      invocation.args = ['-D', '-m', '-S', screenName, 'sh', '-c', 'input=$1; output=$2; shift 2; "$@" < "$input" > "$output" 2>&1; printf "%s\\n" "$?" > "$output.status"', 'agy-plan', inputFile, join(cwd, 'result.ndjson'), invocation.command, ...invocation.args];
-      invocation.command = 'screen';
+      const screenArgs = ['-D', '-m', '-S', screenName, 'sh', '-c', 'input=$1; output=$2; shift 2; "$@" < "$input" > "$output" 2>&1; printf "%s\\n" "$?" > "$output.status"', 'agy-plan', inputFile, join(cwd, 'result.ndjson'), invocation.command, ...invocation.args];
       invocation.input = '';
-    }
-    if (argv.isolation === 'screen') {
       // Read the native exit status and records after screen has reaped agy.
-      invocation.args = ['-c', '"$@" || exit $?; cat result.ndjson || exit $?; exit "$(cat result.ndjson.status)"', 'agy-plan', invocation.command, ...invocation.args];
+      invocation.args = ['-c', '"$@" || exit $?; cat result.ndjson || exit $?; exit "$(cat result.ndjson.status)"', 'agy-plan', 'screen', ...screenArgs];
       invocation.command = 'sh';
     }
     const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model }, log: argv.verbose ? log : undefined });

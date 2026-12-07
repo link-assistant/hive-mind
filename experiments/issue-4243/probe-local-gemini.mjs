@@ -6,17 +6,20 @@ import { URL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { access, mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } from '../../src/antigravity.lib.mjs';
-import { planTaskWithAntigravity } from '../../src/antigravity-planning.lib.mjs';
-import { resolveFormalAiToolExecution } from '../../src/formal-ai.lib.mjs';
-import { runOrganizationClassifier } from '../../src/organize.ai.lib.mjs';
-import { buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
+import { $, command as createCommand } from 'command-stream';
+
+// Use the checked-out dependencies so the probe can run without network access.
+globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
+const { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/antigravity.lib.mjs');
+const { planTaskWithAntigravity } = await import('../../src/antigravity-planning.lib.mjs');
+const { resolveFormalAiToolExecution } = await import('../../src/formal-ai.lib.mjs');
+const { runOrganizationClassifier } = await import('../../src/organize.ai.lib.mjs');
+const { buildRouterTaskEnv } = await import('../../src/router-isolation.lib.mjs');
+const { ROUTER_ROUTE_DIALECTS } = await import('../../src/router-routes.lib.mjs');
 
 let formalServer;
 const stop = setTimeout(() => {
@@ -34,6 +37,8 @@ const deniedCommandFlag = process.env.HIVE_AGY_PROBE_DENY_COMMAND && join(workdi
 let attemptedCommand = false;
 let deniedCommandFeedback = false;
 let routedRequests = 0;
+const discoveredSkills = new Set();
+const skillNames = ['handoff', 'playwright-cli'];
 const routerToken = 'loopback-router-fixture';
 const server = createServer(async (request, reply) => {
   const url = new URL(request.url, 'http://localhost');
@@ -42,6 +47,11 @@ const server = createServer(async (request, reply) => {
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
     if (url.pathname.startsWith('/api/services/gemini/') && (request.headers['x-goog-api-key'] === routerToken || url.searchParams.get('key') === routerToken)) routedRequests++;
+    if (process.env.HIVE_AGY_PROBE_SKILLS) {
+      for (const name of skillNames) {
+        if (payload.includes(`.agents/skills/${name}/SKILL.md`) || payload.includes(`.claude/skills/${name}/SKILL.md`)) discoveredSkills.add(name);
+      }
+    }
     let result = response;
     if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
       result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: '{"issues":[]}' }] }, finishReason: 'STOP', index: 0 }] };
@@ -85,17 +95,25 @@ try {
   if (process.env.HIVE_AGY_PROBE_SOLVE_PLAN) {
     Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0' });
     const result = await executeAntigravity({
-      argv: { tool: 'antigravity', model, planModel: model, playwrightMcp: false },
+      argv: { tool: 'antigravity', model, planModel: model, playwrightMcp: false, useHandoff: !!process.env.HIVE_AGY_PROBE_SKILLS, playwrightSkill: !!process.env.HIVE_AGY_PROBE_SKILLS },
+      $,
       issueUrl: 'https://github.com/hive-fixture/example/issues/1',
       issueNumber: 1,
       owner: 'hive-fixture',
       repo: 'example',
       tempDir: workdir,
       antigravityPath: command,
-      log: async () => {},
+      log: process.env.HIVE_AGY_PROBE_VERBOSE ? message => console.error(message) : async () => {},
     });
     console.log(JSON.stringify({ planThenSolve: result.success, usage: result.resultModelUsage, error: result.errorInfo }));
     if (!result.success || result.resultModelUsage?.[model]?.inputTokens !== 10) throw new Error('Solve planning and execution did not complete');
+    if (process.env.HIVE_AGY_PROBE_SKILLS) {
+      for (const name of skillNames) {
+        if (!(await readFile(join(workdir, '.agents', 'skills', name, 'SKILL.md'), 'utf8')).startsWith('---')) throw new Error(`Missing ${name} skill manifest`);
+        if (!discoveredSkills.has(name)) throw new Error(`Antigravity did not discover the ${name} skill`);
+      }
+      console.log(JSON.stringify({ discoveredSkills: [...discoveredSkills] }));
+    }
   }
   if (process.env.HIVE_AGY_PROBE_FORMAL_PORT) {
     const port = process.env.HIVE_AGY_PROBE_FORMAL_PORT;

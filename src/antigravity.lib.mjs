@@ -104,7 +104,7 @@ const readAntigravityConfig = async file => {
     return text.trim() ? JSON.parse(text) : {};
   } catch (error) {
     if (error.code === 'ENOENT') return {};
-    if (error instanceof SyntaxError) throw new Error(`Invalid Antigravity configuration in ${file}: ${error.message}`);
+    if (error instanceof SyntaxError) throw new Error(`Invalid Antigravity configuration in ${file}: ${error.message}`, { cause: error });
     throw error;
   }
 };
@@ -339,6 +339,14 @@ export const executeAntigravity = async params => {
         argv.agentCommanderInstalled = false;
         await log('⚠️ agent-commander is unavailable. Antigravity can use its native subagents.');
       }
+    }
+    if (argv.useHandoff) {
+      const { deployHandoffSkill } = await import('./handoff-skill.lib.mjs');
+      await deployHandoffSkill({ tempDir, argv, log, $: params.$ });
+    }
+    if (argv.playwrightSkill) {
+      const { deployPlaywrightSkill } = await import('./playwright-skill.lib.mjs');
+      await deployPlaywrightSkill({ tempDir, argv, log, $: params.$ });
     }
     const { buildUserPrompt, buildSystemPrompt } = await import('./codex.prompts.lib.mjs');
     const combinedPrompt = [buildSystemPrompt(params), buildUserPrompt({ ...params, promptTool: tool })].join('\n\n');

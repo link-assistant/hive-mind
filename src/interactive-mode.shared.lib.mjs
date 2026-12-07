@@ -229,3 +229,39 @@ export const getToolIcon = toolName => {
   };
   return icons[toolName] || icons.default;
 };
+
+/**
+ * Check if interactive mode is supported for the given tool
+ *
+ * @param {string} tool - Tool name
+ * @returns {boolean} Whether interactive mode is supported
+ */
+export const isInteractiveModeSupported = tool => {
+  return ['claude', 'codex', 'antigravity'].includes(tool);
+};
+
+/**
+ * Validate interactive mode configuration
+ *
+ * @param {Object} argv - Parsed command line arguments
+ * @param {Function} log - Logging function
+ * @returns {Promise<boolean>} Whether configuration is valid
+ */
+export const validateInteractiveModeConfig = async (argv, log) => {
+  if (!argv.interactiveMode) {
+    return true; // Not enabled, nothing to validate
+  }
+
+  // Check tool support
+  if (!isInteractiveModeSupported(argv.tool)) {
+    await log(`⚠️ --interactive-mode supports Claude, Codex, and Antigravity (current: ${argv.tool})`, {
+      level: 'warning',
+    });
+    await log('   Interactive mode will be disabled for this session.', { level: 'warning' });
+    return false;
+  }
+  await log('🔌 Interactive mode: ENABLED (experimental)', { level: 'info' });
+  await log(`   ${argv.tool || 'claude'} output will be posted as PR comments in real-time.`, { level: 'info' });
+
+  return true;
+};

@@ -33,7 +33,8 @@
  * @module interactive-mode.lib.mjs
  * @experimental
  */
-import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, safeJsonStringify, sanitizeUnicode, truncateMiddle } from './interactive-mode.shared.lib.mjs';
+import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, isInteractiveModeSupported, safeJsonStringify, sanitizeUnicode, truncateMiddle, validateInteractiveModeConfig } from './interactive-mode.shared.lib.mjs';
+import { createAntigravityEventHandler } from './interactive-antigravity-events.lib.mjs';
 import { createCodexEventHandlers } from './interactive-codex-events.lib.mjs';
 import { createSystemLifecycleHandlers } from './interactive-system-events.lib.mjs';
 // Issue #1843: turn base64 image tool-results into inline PR-comment images.
@@ -1099,36 +1100,8 @@ ${createRawJsonSection(data)}`;
     imageRenderer,
   });
 
-  const antigravityTextByStep = new Map();
-  const processAntigravityEvent = async data => {
-    state.eventsProcessed++;
-    if (data.event === 'init' && data.conversation_id && !state.sessionId) {
-      state.sessionId = data.conversation_id;
-      state.startTime = Date.now();
-      await postComment(`## 🚀 ${INTERACTIVE_SESSION_STARTED_MARKER}\n\n**Tool:** Antigravity CLI\n\n**Session ID:** \`${state.sessionId}\`\n\n${createRawJsonSection(data)}`);
-    } else if (data.event === 'step_update') {
-      const step = data.step_update;
-      if (step?.step_type === 'agent_response') {
-        const key = step.step_index;
-        const text = ((antigravityTextByStep.get(key) || '') + (step.text_delta || '')).slice(0, 24_000);
-        if (step.state !== 'DONE') {
-          antigravityTextByStep.set(key, text);
-          return;
-        }
-        antigravityTextByStep.delete(key);
-        if (text.trim()) await handleAssistantText({ ...data, step_update: { ...step, text_delta: text } }, text);
-      } else if (step?.step_type === 'tool' && ['DONE', 'ERROR'].includes(step.state) && step.tool_info) {
-        state.toolUseCount++;
-        state.toolResultCount++;
-        const { name, output, error } = step.tool_info;
-        const toolName = name || step.tool_name || 'Tool';
-        const images = await imageRenderer.section([output], `${toolName} image`);
-        const detail = `\n\n${createRedactedRawJsonSection(data)}`;
-        await postComment(`## ${getToolIcon(toolName)} ${escapeMarkdown(toolName)}\n\n${error || step.state === 'ERROR' ? '❌ Failed' : '✅ Completed'}${images ? '\n\n' + images : ''}${detail}`);
-      }
-    }
-    await processQueue();
-  };
+  const processAntigravityEvent = createAntigravityEventHandler({ state, postComment, handleAssistantText, imageRenderer, processQueue });
+
   /**
    * Handle unrecognized event types
    * @param {Object} data - Event data
@@ -1323,41 +1296,8 @@ ${createRawJsonSection(data)}`;
     },
   };
 };
-/**
- * Check if interactive mode is supported for the given tool
- *
- * @param {string} tool - Tool name
- * @returns {boolean} Whether interactive mode is supported
- */
-export const isInteractiveModeSupported = tool => {
-  return ['claude', 'codex', 'antigravity'].includes(tool);
-};
 
-/**
- * Validate interactive mode configuration
- *
- * @param {Object} argv - Parsed command line arguments
- * @param {Function} log - Logging function
- * @returns {Promise<boolean>} Whether configuration is valid
- */
-export const validateInteractiveModeConfig = async (argv, log) => {
-  if (!argv.interactiveMode) {
-    return true; // Not enabled, nothing to validate
-  }
-
-  // Check tool support
-  if (!isInteractiveModeSupported(argv.tool)) {
-    await log(`⚠️ --interactive-mode supports Claude, Codex, and Antigravity (current: ${argv.tool})`, {
-      level: 'warning',
-    });
-    await log('   Interactive mode will be disabled for this session.', { level: 'warning' });
-    return false;
-  }
-  await log('🔌 Interactive mode: ENABLED (experimental)', { level: 'info' });
-  await log(`   ${argv.tool || 'claude'} output will be posted as PR comments in real-time.`, { level: 'info' });
-
-  return true;
-};
+export { isInteractiveModeSupported, validateInteractiveModeConfig };
 
 // Export utilities for testing
 export const utils = {

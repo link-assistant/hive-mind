@@ -96,6 +96,37 @@ test('serializes feedback turns and takes cumulative usage from the terminal res
   assert.equal(writer, null);
 });
 
+test('requires a completion marker from the native goal before sending queued feedback', { timeout: 5000 }, async () => {
+  const argv = { model: 'gemini-fixture', nativeGoal: true };
+  const completed = await run({ argv, scenario: 'goal-completed', prompt: 'Complete the work.' });
+  assert.equal(JSON.parse(completed.invocation.input).message.content, '/goal Complete the work.');
+  assert.equal(completed.result.success, true);
+  assert.equal(completed.result.resultSummary, 'Goal fixture response');
+
+  let writer;
+  const handler = {
+    markAiBusy() {},
+    markAiIdle() {},
+    attachToolStdin(stream) {
+      writer = stream;
+      writer.write(JSON.stringify({ type: 'user', message: { content: 'Follow up.' } }));
+    },
+    detachToolStdin() {},
+  };
+  const followed = await run({ argv, scenario: 'goal-completed', handler });
+  assert.equal(followed.result.completedTurns, 2);
+  assert.equal(followed.result.resultSummary, 'Follow up.');
+
+  const cancelled = await run({ argv, scenario: 'goal-cancelled', handler });
+  assert.equal(cancelled.result.success, false);
+  assert.equal(cancelled.result.sentTurns, 1);
+  assert.match(cancelled.result.errorInfo?.message, /goal was cancelled/);
+
+  const incomplete = await run({ argv, scenario: 'goal-incomplete' });
+  assert.equal(incomplete.result.success, false);
+  assert.match(incomplete.result.errorInfo?.message, /without a goal completion marker/);
+});
+
 test('selects one-shot stream, JSON, or text before starting the process', { timeout: 5000 }, async () => {
   const choices = [
     [help, 'stream-json'],
@@ -157,21 +188,43 @@ test('posts completed Antigravity replies and tool results through the interacti
 test('reads structured progress from successful writes to the task-scoped file', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'hive-agy-progress-test-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const path = join(directory, 'todos.json');
+  const path = join(directory, 'todos-1.json');
+  const secondPath = join(directory, 'todos-2.json');
   const event = ({ Path = path, state = 'DONE', error, Append = false } = {}) => ({
     event: 'step_update',
     step_update: { state, tool_info: { name: 'write_file', parameters: { Path, Append }, error } },
   });
   await writeFile(path, JSON.stringify([{ status: 'completed', content: 'Review\n<details>' }]));
-  assert.deepEqual(await readAntigravityProgress(event(), path), [{ status: 'completed', content: 'Review &lt;details&gt;' }]);
-  assert.equal(await readAntigravityProgress(event({ Path: join(directory, 'other.json') }), path), null);
-  assert.equal(await readAntigravityProgress(event({ state: 'ACTIVE' }), path), null);
-  assert.equal(await readAntigravityProgress(event({ error: { message: 'denied' } }), path), null);
-  assert.equal(await readAntigravityProgress(event({ Append: true }), path), null);
+  await writeFile(secondPath, JSON.stringify([{ status: 'pending', content: 'Run checks' }]));
+  assert.deepEqual(await readAntigravityProgress(event(), directory), [{ status: 'completed', content: 'Review &lt;details&gt;' }]);
+  assert.deepEqual(await readAntigravityProgress(event({ Path: secondPath }), directory), [{ status: 'pending', content: 'Run checks' }]);
+  assert.equal(await readAntigravityProgress(event({ Path: join(directory, 'other.json') }), directory), null);
+  assert.equal(await readAntigravityProgress(event({ state: 'ACTIVE' }), directory), null);
+  assert.equal(await readAntigravityProgress(event({ error: { message: 'denied' } }), directory), null);
+  assert.equal(await readAntigravityProgress(event({ Append: true }), directory), null);
   for (const invalid of ['[{"status":"unknown","content":"task"}]', 'invalid', ' '.repeat(16_001)]) {
     await writeFile(path, invalid);
-    assert.equal(await readAntigravityProgress(event(), path), null);
+    assert.equal(await readAntigravityProgress(event(), directory), null);
   }
+});
+
+test('reads the native step list and keeps failed or skipped steps visible', async () => {
+  const steps = [
+    { status: 'done', title: 'Review requirements' },
+    { status: 'in_progress', title: 'Verify <details>' },
+    { status: 'failed', title: 'Run checks' },
+    { status: 'skipped', title: 'Publish changes' },
+  ];
+  const event = (state, parameters) => ({ event: 'step_update', step_update: { state, tool_info: { name: 'update_steps', parameters } } });
+  assert.deepEqual(await readAntigravityProgress(event('DONE', { steps })), [
+    { status: 'completed', content: 'Review requirements' },
+    { status: 'in_progress', content: 'Verify &lt;details&gt;' },
+    { status: 'pending', content: 'Run checks (failed)' },
+    { status: 'pending', content: 'Publish changes (skipped)' },
+  ]);
+  assert.equal(await readAntigravityProgress(event('ACTIVE', { steps })), null);
+  assert.equal(await readAntigravityProgress(event('DONE', { steps: [{ status: 'done' }] })), null);
+  assert.equal(await readAntigravityProgress(event('DONE', { steps: Array(13).fill(steps[0]) })), null);
 });
 
 test('exposes native models, same-process input, and Gemini router protocol', async () => {

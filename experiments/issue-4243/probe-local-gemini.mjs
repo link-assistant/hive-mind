@@ -43,6 +43,8 @@ let deniedCommandFeedback = false;
 let planningRequests = 0;
 let routedRequests = 0;
 let playwrightResult;
+let goalRequests = 0;
+let progressRequests = 0;
 const discoveredSkills = new Set();
 const skillNames = ['handoff', 'playwright-cli'];
 const routerToken = 'loopback-router-fixture';
@@ -52,10 +54,22 @@ const server = createServer(async (request, reply) => {
   let payload = '';
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
+    const goalFixture = process.env.HIVE_AGY_PROBE_GOAL && payload.includes('Return OK once and stop.');
+    if (goalFixture) {
+      goalRequests++;
+      if (process.env.HIVE_AGY_PROBE_VERBOSE && goalRequests <= 2) {
+        const { contents } = JSON.parse(payload);
+        const latest = contents
+          .at(-1)
+          ?.parts.map(part => part.text || '')
+          .join(' ');
+        console.log(JSON.stringify({ goalRequest: goalRequests, continuation: latest?.includes('Stop hook blocked termination') }));
+      }
+    }
     if (process.env.HIVE_AGY_PROBE_TASK_SCHEMA) {
       const { tools } = JSON.parse(payload);
       const declarations = tools?.flatMap(tool => tool.functionDeclarations ?? []) ?? [];
-      console.log(JSON.stringify({ taskTools: declarations.filter(tool => /task|todo|plan/i.test(tool.name)), fileTools: declarations.filter(tool => /write|edit/i.test(tool.name)) }));
+      console.log(JSON.stringify({ taskTools: declarations.filter(tool => /task|todo|plan|steps/i.test(tool.name)), fileTools: declarations.filter(tool => /write|edit/i.test(tool.name)) }));
     }
     if (sharedHistory && payload.includes(firstWorkerPrompt)) firstWorkerPromptSeen = true;
     const planningFixture = payload.includes('Use the read-only planning fixture.');
@@ -67,9 +81,12 @@ const server = createServer(async (request, reply) => {
       }
     }
     let result = response;
-    const progressPath = process.env.HIVE_AGY_PROBE_PROGRESS && payload.match(/Overwrite (\/[^"\s]+\/todos\.json)/)?.[1];
-    const progressStatus = progressPath && (!payload.includes('Track the package') ? 'in_progress' : !payload.includes('Finish the fixture') ? 'completed' : null);
-    if (process.env.HIVE_AGY_PROBE_PLAYWRIGHT && payload.includes('/issues/424303')) {
+    const progressPath = process.env.HIVE_AGY_PROBE_PROGRESS && payload.match(/starting with (\/[^"\s]+\/todos-1\.json)/)?.[1];
+    const progressStatus = progressPath && ['in_progress', 'completed'][progressRequests++];
+    if (goalFixture && goalRequests === 2 && process.env.HIVE_AGY_PROBE_GOAL !== 'unmarked') {
+      const marker = process.env.HIVE_AGY_PROBE_GOAL === 'cancel' ? 'GOAL_CANCELLED' : 'GOAL_COMPLETE';
+      result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: `OK\n<!-- ${marker} -->` }] }, finishReason: 'STOP', index: 0 }] };
+    } else if (process.env.HIVE_AGY_PROBE_PLAYWRIGHT && payload.includes('/issues/424303')) {
       playwrightResult = JSON.parse(payload)
         .contents.flatMap(message => message.parts)
         .find(part => part.functionResponse?.name === 'call_mcp_tool')?.functionResponse.response;
@@ -78,10 +95,13 @@ const server = createServer(async (request, reply) => {
         result = { ...response, candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP', index: 0 }] };
       }
     } else if (progressStatus) {
-      const Content = JSON.stringify([{ content: progressStatus === 'in_progress' ? 'Track the package' : 'Finish the fixture', status: progressStatus }]);
+      const title = progressStatus === 'in_progress' ? 'Track the package' : 'Finish the fixture';
+      const Content = JSON.stringify([{ content: title, status: progressStatus }]);
+      const stepUpdate = { name: 'update_steps', args: { steps: [{ title, status: progressStatus === 'in_progress' ? 'in_progress' : 'done' }] } };
+      const write = { name: 'write_file', args: { Path: progressPath.replace('todos-1.json', `todos-${progressRequests}.json`), Content, Overwrite: false } };
       result = {
         ...response,
-        candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'write_file', args: { Path: progressPath, Content, Overwrite: true } } }] }, finishReason: 'STOP', index: 0 }],
+        candidates: [{ content: { role: 'model', parts: [{ functionCall: process.env.HIVE_AGY_PROBE_PROGRESS === 'native' ? stepUpdate : write }] }, finishReason: 'STOP', index: 0 }],
       };
     } else if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
       result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: '{"issues":[]}' }] }, finishReason: 'STOP', index: 0 }] };
@@ -220,6 +240,7 @@ printf '{"id":42}\\n'
     Object.assign(process.env, env, { PATH: `${fixtureBin}:${env.PATH}`, HIVE_MIND_USE_ROUTER: '0', HIVE_AGY_PROBE_UPDATES: updatesFile });
     try {
       for (const displayMode of ['comment', 'pr']) {
+        progressRequests = 0;
         await writeFile(updatesFile, '');
         const result = await executeAntigravity({
           argv: { tool: 'antigravity', model, playwrightMcp: false, workingSessionLiveProgress: displayMode },
@@ -235,6 +256,7 @@ printf '{"id":42}\\n'
         });
         if (!result.success) throw new Error(result.errorInfo?.message || 'Live progress worker failed');
         const updates = await readFile(updatesFile, 'utf8');
+        if (process.env.HIVE_AGY_PROBE_VERBOSE) console.error(updates);
         if (!updates.includes('Track the package') || !updates.includes('- [x] Finish the fixture') || !updates.includes('100% Complete')) throw new Error(`Missing initial or final updates for ${displayMode} mode`);
         if (displayMode === 'pr' && !updates.includes('Existing pull request body')) throw new Error('Progress update did not preserve the PR body');
         console.log(JSON.stringify({ liveProgress: displayMode, toolCalls: result.toolUseCount }));
@@ -362,6 +384,18 @@ printf '{"id":42}\\n'
   if (process.env.HIVE_AGY_PROBE_LIST) {
     const { stdout, stderr } = await promisify(execFile)(command, ['--settings', JSON.stringify(settings), 'models'], { cwd: workdir, env, timeout: 5000 }).catch(error => error);
     console.log(JSON.stringify({ stdout, stderr }));
+  }
+  if (process.env.HIVE_AGY_PROBE_GOAL) {
+    const prompt = 'Return OK once and stop.';
+    const { stdout, stderr, code } = await promisify(execFile)(command, ['--settings', JSON.stringify(settings), '--print', `/goal ${prompt}`], { cwd: workdir, env, timeout: 5000 }).catch(error => error);
+    console.log(JSON.stringify({ goalPrint: { stdout, stderr, code, goalRequests } }));
+    const argv = { model, nativeGoal: true };
+    const invocation = buildAntigravityInvocation({ capability, argv, prompt, settings });
+    goalRequests = 0;
+    const result = await runAntigravitySession({ command, invocation, cwd: workdir, env, argv, createCommand });
+    console.log(JSON.stringify({ goalStream: { success: result.success, error: result.errorInfo, response: result.resultSummary, goalRequests } }));
+    const goalCompleted = !['cancel', 'unmarked'].includes(process.env.HIVE_AGY_PROBE_GOAL);
+    if (result.success !== goalCompleted || goalRequests < 2) throw new Error('Native goal did not report the expected completion state');
   }
   let writer;
   let queued = false;

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { constants, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from './bidirectional-interactive.lib.mjs';
@@ -84,13 +84,15 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
     args.push('--settings', JSON.stringify(settings));
   }
   const format = capability.format;
+  const nativeGoal = !planning && argv.nativeGoal === true;
+  const userPrompt = nativeGoal ? `/goal ${prompt}` : prompt;
   if (format === 'duplex') {
     args.push('--input-format', 'stream-json', '--output-format', 'stream-json');
-    return { args, input: formatAntigravityFrame(prompt), format };
+    return { args, input: formatAntigravityFrame(userPrompt), format, nativeGoal };
   }
   if (format !== 'text') args.push('--output-format', format);
-  args.push(`--print=${prompt}`);
-  return { args, input: '', format };
+  args.push(`--print=${userPrompt}`);
+  return { args, input: '', format, nativeGoal };
 };
 
 export function buildAntigravityProviderSettings({ model, env }) {
@@ -152,11 +154,33 @@ export async function prepareAntigravityPlaywright({ capability, argv, cwd, home
   );
 }
 
-export const readAntigravityProgress = async (event, progressPath) => {
+const normalizeProgress = (tasks, limit) => {
+  const valid = task => typeof task?.content === 'string' && task.content.trim() && ['pending', 'in_progress', 'completed'].includes(task.status);
+  if (!Array.isArray(tasks) || tasks.length > limit || !tasks.every(valid)) return null;
+  return tasks.map(({ content, status }) => ({ content: content.trim().replace(/\s+/g, ' ').replaceAll('<', '&lt;').replaceAll('>', '&gt;').slice(0, 250), status }));
+};
+
+const nativeProgressStatuses = { done: 'completed', in_progress: 'in_progress', pending: 'pending', failed: 'pending', skipped: 'pending' };
+
+export const readAntigravityProgress = async (event, progressDirectory) => {
   const step = event.step_update;
   const tool = step?.tool_info;
   const input = tool?.parameters;
-  if (event.event !== 'step_update' || step?.state !== 'DONE' || tool?.name !== 'write_file' || tool.error || !input || input.Path !== progressPath || input.Append) return null;
+  if (event.event !== 'step_update' || step?.state !== 'DONE' || !input || tool.error) return null;
+  if (tool.name === 'update_steps') {
+    const steps = input.steps;
+    if (!Array.isArray(steps) || steps.length > 12) return null;
+    return normalizeProgress(
+      steps.map(task => {
+        if (typeof task?.title !== 'string' || !task.title.trim() || !Object.hasOwn(nativeProgressStatuses, task.status)) return null;
+        const content = ['failed', 'skipped'].includes(task.status) ? `${task.title} (${task.status})` : task.title;
+        return { content, status: nativeProgressStatuses[task.status] };
+      }),
+      12
+    );
+  }
+  const progressPath = input.Path;
+  if (tool.name !== 'write_file' || !progressDirectory || typeof progressPath !== 'string' || dirname(progressPath) !== progressDirectory || !/^todos-[1-9]\d{0,5}\.json$/.test(basename(progressPath)) || input.Append) return null;
   let file;
   let todos;
   try {
@@ -171,13 +195,18 @@ export const readAntigravityProgress = async (event, progressPath) => {
   } finally {
     await file?.close();
   }
-  const valid = todo => typeof todo?.content === 'string' && todo.content.trim() && ['pending', 'in_progress', 'completed'].includes(todo.status);
-  if (!Array.isArray(todos) || todos.length > 50 || !todos.every(valid)) return null;
-  return todos.map(({ content, status }) => ({ content: content.trim().replace(/\s+/g, ' ').replaceAll('<', '&lt;').replaceAll('>', '&gt;').slice(0, 250), status }));
+  return normalizeProgress(todos, 50);
 };
 
 const asText = value => (typeof value === 'string' ? value : value?.message || (value ? JSON.stringify(value) : ''));
 const tail = (current, value) => (current + value).slice(-16_384);
+const goalMarker = /<!--\s*GOAL_(COMPLETE|CANCELLED)\s*-->/g;
+const nativeGoalError = response => {
+  const lastMarker = [...asText(response).matchAll(goalMarker)].at(-1)?.[1];
+  if (lastMarker === 'COMPLETE') return null;
+  if (lastMarker === 'CANCELLED') return `${toolLabel} goal was cancelled`;
+  return `${toolLabel} ended without a goal completion marker`;
+};
 
 // Serialize native input by turn. The feedback monitor's write interface
 // accepts user frames while a turn is busy, but agy expects the next frame
@@ -225,7 +254,7 @@ const openLiveInput = (stdin, handler, input) => {
 };
 
 export const runAntigravitySession = async ({ command, invocation, cwd, env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
-  const { args, input, format } = invocation;
+  const { args, input, format, nativeGoal } = invocation;
   const live = format === 'duplex' && handler;
   if (!createCommand) {
     await ensureUseM();
@@ -251,6 +280,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
   let liveInput;
   let completedStream = false;
   let routerRefusal;
+  let goalError;
 
   const setSessionId = async id => {
     if (!id || id === sessionId) return;
@@ -285,8 +315,9 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
       completedTurns++;
       lastResult = result;
       await setSessionId(result.conversation_id);
+      if (nativeGoal && completedTurns === 1 && result.status === 'SUCCESS') goalError = nativeGoalError(result.response);
       if (liveInput && allowInput) {
-        if (result.status === 'SUCCESS') await liveInput.next();
+        if (result.status === 'SUCCESS' && !goalError) await liveInput.next();
         else liveInput.close();
       }
     }
@@ -332,23 +363,26 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
   }
 
   if (routerRefusal) throw routerRefusal;
-  const success = exitCode === 0 && (format === 'text' ? !!textOutput.trim() : lastResult?.status === 'SUCCESS' && completedTurns === (liveInput?.sentTurns ?? 1));
+  if (nativeGoal && format === 'text' && exitCode === 0) goalError = nativeGoalError(textOutput);
+  const success = !goalError && exitCode === 0 && (format === 'text' ? !!textOutput.trim() : lastResult?.status === 'SUCCESS' && completedTurns === (liveInput?.sentTurns ?? 1));
   const usage = lastResult?.usage;
   const resultModelUsage = usage
     ? {
         [model]: { modelName: model, inputTokens: usage.input_tokens ?? 0, outputTokens: usage.output_tokens ?? 0, thinkingTokens: usage.thinking_tokens ?? 0, cacheReadTokens: usage.cache_read_tokens ?? 0, cacheCreationTokens: 0, costUSD: null },
       }
     : null;
-  let errorMessage = success ? null : asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
+  let errorMessage = success ? null : goalError || asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
   if (isRouterAuthGuardRequired(env) && /token has no managed-client binding/i.test(errorMessage)) {
     errorMessage += ' Configure a Gemini-capable Router with a scoped token authorized for inference on its Gemini route.';
   }
+  let resultSummary = lastResult?.response || textOutput || null;
+  if (nativeGoal && resultSummary) resultSummary = asText(resultSummary).replace(goalMarker, '').trim();
   return {
     success,
     sessionId,
     model,
     resultModelUsage,
-    resultSummary: lastResult?.response || textOutput || null,
+    resultSummary,
     errorDuringExecution: !success,
     errorInfo: errorMessage ? { message: errorMessage, exitCode } : null,
     messageCount: messageCount || (lastResult?.response || textOutput ? 1 : 0),
@@ -421,17 +455,20 @@ export const executeAntigravity = async params => {
     }
     let workerPrompt = planningResult?.resultSummary ? `${combinedPrompt}\n\nProposed plan from the planning phase:\n${planningResult.resultSummary}` : combinedPrompt;
     let progressMonitor;
-    let progressPath;
+    let progressDirectory;
     let unpublishedTodos;
     if (argv.workingSessionLiveProgress && !isPrepareOnly(argv)) {
-      if (capability.workspace && ['duplex', 'stream-json'].includes(capability.format)) {
+      if (['duplex', 'stream-json'].includes(capability.format)) {
         progressMonitor = await initProgressMonitoring(argv, params);
         if (progressMonitor) {
-          progressPath = join(await makeWorkspace(), 'todos.json');
-          workerPrompt += `\n\nReport live task progress through the write_file tool. Overwrite ${progressPath} with a JSON array of task objects such as [{"content":"Review the requirements","status":"in_progress"}]. Use pending, in_progress, or completed for status. Write the full list at the start, as tasks change, and before your final reply. This file is temporary and outside the repository.`;
+          workerPrompt += '\n\nReport a live task list with update_steps at the start, as tasks change, and before your final reply. Send the full list each time.';
+          if (capability.workspace) {
+            progressDirectory = await makeWorkspace();
+            workerPrompt += ` If update_steps is unavailable, use write_file to create a fresh JSON file for each update, starting with ${join(progressDirectory, 'todos-1.json')} and increasing the number for each update. Write a JSON array of task objects such as [{"content":"Review the requirements","status":"in_progress"}]. Use pending, in_progress, or completed for the file entries. These files are temporary and outside the repository.`;
+          }
         }
       } else {
-        await log('⚠️ Antigravity live progress requires an agy version with streamed JSON events and --add-dir.', { level: 'warning' });
+        await log('⚠️ Antigravity live progress requires an agy version with streamed JSON events.', { level: 'warning' });
       }
     }
     await logFinalPrompts({ log, tool, prompts: [{ kind: 'combined', text: workerPrompt, delivery }] });
@@ -482,7 +519,7 @@ export const executeAntigravity = async params => {
           observeProgress: async event => {
             progress.observe(event);
             await progress.flushLog();
-            const todos = progressMonitor && (await readAntigravityProgress(event, progressPath));
+            const todos = progressMonitor && (await readAntigravityProgress(event, progressDirectory));
             if (todos) {
               unpublishedTodos = (await progressMonitor.updateProgress(sanitizeObjectStrings(todos))) ? null : todos;
               return;

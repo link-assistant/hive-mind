@@ -423,6 +423,11 @@ export const SOLVE_OPTION_DEFINITIONS = {
     description: 'Directory to save log files (defaults to current working directory)',
     alias: 'l',
   },
+  'native-goal': {
+    type: 'boolean',
+    description: 'For --tool antigravity, run the worker in native /goal mode and require its completion marker. Default: false.',
+    default: false,
+  },
   think: {
     type: 'string',
     description:

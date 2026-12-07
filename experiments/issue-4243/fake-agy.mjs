@@ -20,7 +20,11 @@ if (scenario === 'empty') {
     const frame = JSON.parse(line);
     if (frame.event !== 'user') throw new Error('Invalid event');
     turn++;
-    const response = frame.message.content;
+    let response = frame.message.content;
+    if (response.startsWith('/goal ')) {
+      const marker = { 'goal-completed': '\n<!-- GOAL_COMPLETE -->', 'goal-cancelled': '\n<!-- GOAL_CANCELLED -->' }[scenario] || '';
+      response = `Goal fixture response${marker}`;
+    }
     if (scenario === 'progress') {
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'read_file', parameters: { file: 'README.md' }, output: 'Example documentation' } } });
       send({ event: 'step_update', step_update: { state: 'ERROR', step_type: 'tool', tool_info: { name: 'call_mcp_tool', error: { message: 'Fixture permission denied' } } } });

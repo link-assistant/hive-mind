@@ -379,6 +379,10 @@ echo ""
 echo "=== Verifying AI-specific tools (hive-mind additions) ==="
 
 check_tool "Formal AI" formal-ai --version
+echo "Checking Formal AI attachment OCR language data..."
+ocr_languages=$(tesseract --list-langs)
+grep -Fxq eng <<< "$ocr_languages"
+grep -Fxq rus <<< "$ocr_languages"
 
 # Global bun packages
 if bun pm ls -g &>/dev/null; then

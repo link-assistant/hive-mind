@@ -419,6 +419,14 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
     assert.match(builderStage, /apt-get install [^\n]*libssl-dev/, `${name} must install the OpenSSL headers before building Formal AI`);
     assert.match(builderStage, /^ENV OPENSSL_STATIC=1$/m, `${name} must link OpenSSL statically so the copy into the runtime image carries no soname dependency`);
     assert.match(builderStage, /^COPY scripts\/install-image-formal-ai\.sh \/tmp\/install-image-formal-ai\.sh$/m, `${name} must copy the shared installer into the builder`);
+    const runtimeStage = contents.slice(contents.lastIndexOf('\nFROM '));
+    assert.match(runtimeStage, /^USER root\nCOPY scripts\/install-image-formal-ai-ocr\.sh \/tmp\/install-image-formal-ai-ocr\.sh\nRUN sh \/tmp\/install-image-formal-ai-ocr\.sh/m, `${name} must install OCR in the runtime image`);
+    assert.match(runtimeStage, /^ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng\+rus$/m, `${name} must enable Russian and English OCR for the original draft fixtures`);
+    if (name === 'coolify/Dockerfile') {
+      assert.match(runtimeStage, /^RUN sh \/tmp\/install-image-formal-ai-ocr\.sh\nUSER box$/m, `${name} must return to the box user after installing OCR`);
+    } else {
+      assert.equal(Array.from(runtimeStage.matchAll(/^USER (\S+)$/gm)).at(-1)?.[1], 'box', `${name} must run as box`);
+    }
   }
 
   assert.match(serverDockerfile, /FROM konard\/hive-mind-dind:/, 'the service image must extend the root Telegram/DinD image');

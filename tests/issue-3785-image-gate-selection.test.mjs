@@ -30,6 +30,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/verify-docker-image.sh', true],
     ['scripts/image-agentic-cli.sh', true],
     ['scripts/install-image-formal-ai.sh', true],
+    ['scripts/install-image-formal-ai-ocr.sh', true],
     ['scripts/install-image-package.sh', true],
     ['scripts/install-image-ripgrep.mjs', true],
     ['scripts/verify-dind-exec-defaults.sh', true],

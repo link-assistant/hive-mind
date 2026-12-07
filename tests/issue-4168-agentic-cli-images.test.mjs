@@ -217,7 +217,7 @@ test('Antigravity validates its manifest and uses its own updater during a mixed
   const managedUpdates = [];
   t.mock.method(globalThis, 'fetch', async url => {
     assert.match(url, /^https:\/\/antigravity-cli-auto-updater-[\w.-]+\/manifests\/[\w.-]+\.json$/u);
-    return Response.json({ version: published });
+    return globalThis.Response.json({ version: published });
   });
 
   const refresh = () =>

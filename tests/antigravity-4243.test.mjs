@@ -21,13 +21,13 @@ import { captureLimitsSnapshot, formatLimitsDeltaBlock } from '../src/telegram-s
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
 const detect = async text => readAntigravityCapabilities('agy', { run: async () => ({ stderr: text }) });
-const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'fix "this"\n`literal` $HOME; 🧪', scenario = 'success', handler } = {}) => {
+const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'fix "this"\n`literal` $HOME; 🧪', scenario = 'success', handler, cwd = process.cwd(), env = { ...process.env, HIVE_MIND_USE_ROUTER: '0' } } = {}) => {
   const invocation = buildAntigravityInvocation({ capability: capability ?? (await detect(`${help}\n --input-format`)), argv, prompt });
   const result = await runAntigravitySession({
     command: process.execPath,
     invocation,
-    cwd: process.cwd(),
-    env: { ...process.env, HIVE_MIND_USE_ROUTER: '0' },
+    cwd,
+    env,
     handler,
     argv,
     createCommand: (binary, args, options) => createCommand(binary, [fixture, '--fixture', scenario, ...args], options),
@@ -113,6 +113,18 @@ test('exposes native models, same-process input, and Gemini router protocol', as
   const env = buildRouterTaskEnv({ ...route, dialect: canonical, token: 'test-router-token' });
   assert.equal(env.GOOGLE_GEMINI_BASE_URL, expected);
   assert.ok(env.GEMINI_API_KEY === 'test-router-token');
+});
+
+test('preserves the Router policy error and identifies the required token authorization', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'hive-agy-router-test-'));
+  try {
+    const taskEnv = buildRouterTaskEnv({ tool: 'antigravity', baseUrl: 'http://router.test', token: 'test-router-token', dialect: ROUTER_ROUTE_DIALECTS.canonical, githubMode: 'off' });
+    const { result } = await run({ cwd, env: { HOME: cwd, ...taskEnv }, scenario: 'router-policy' });
+    assert.equal(result.success, false);
+    assert.match(result.errorInfo.message, /Error 403.*no managed-client binding.*scoped token authorized/);
+  } finally {
+    await rm(cwd, { force: true, recursive: true });
+  }
 });
 
 test('the Docker launch forwards API credentials by name and scopes native state to one tool', async () => {

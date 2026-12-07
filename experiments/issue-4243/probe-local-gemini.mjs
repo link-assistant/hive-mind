@@ -49,7 +49,7 @@ const server = createServer(async (request, reply) => {
   if (url.pathname.endsWith(':streamGenerateContent')) {
     const planningFixture = payload.includes('Use the read-only planning fixture.');
     if (planningFixture) planningRequests++;
-    if (url.pathname.startsWith('/api/services/gemini/') && (request.headers['x-goog-api-key'] === routerToken || url.searchParams.get('key') === routerToken)) routedRequests++;
+    if (url.pathname.startsWith('/api/services/gemini/') && request.headers['x-goog-api-key'] === routerToken && !url.searchParams.has('key')) routedRequests++;
     if (process.env.HIVE_AGY_PROBE_SKILLS) {
       for (const name of skillNames) {
         if (payload.includes(`.agents/skills/${name}/SKILL.md`) || payload.includes(`.claude/skills/${name}/SKILL.md`)) discoveredSkills.add(name);

@@ -23,9 +23,10 @@ if (scenario === 'empty') {
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'subagent', subagent_info: { subagents: [{ type_name: 'research', role: 'explore', conversation_id: 'delegate-id' }] } } });
     }
     send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', text_delta: response } });
+    const error = { error: 'authentication required', 'router-policy': 'Error 403, Message: the token has no managed-client binding' }[scenario];
     send({
       event: 'result',
-      result: { status: scenario === 'error' ? 'ERROR' : 'SUCCESS', error: scenario === 'error' ? 'authentication required' : undefined, response, conversation_id: id, num_turns: turn, usage: { input_tokens: turn * 2, output_tokens: turn * 3, thinking_tokens: 1 } },
+      result: { status: error ? 'ERROR' : 'SUCCESS', error, response, conversation_id: id, num_turns: turn, usage: { input_tokens: turn * 2, output_tokens: turn * 3, thinking_tokens: 1 } },
     });
   }
 } else {

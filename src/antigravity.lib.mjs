@@ -11,7 +11,7 @@ import { servedModelPricingInfo } from './formal-ai-pricing.lib.mjs';
 import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
-import { assertRouterTaskAuthentication } from './router-auth-guard.lib.mjs';
+import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs';
 import { streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
 import { shellQuote } from './shell-command.lib.mjs';
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './tool-call-loop-guard.lib.mjs';
@@ -309,7 +309,10 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
         [model]: { modelName: model, inputTokens: usage.input_tokens ?? 0, outputTokens: usage.output_tokens ?? 0, thinkingTokens: usage.thinking_tokens ?? 0, cacheReadTokens: usage.cache_read_tokens ?? 0, cacheCreationTokens: 0, costUSD: null },
       }
     : null;
-  const errorMessage = success ? null : asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
+  let errorMessage = success ? null : asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
+  if (isRouterAuthGuardRequired(env) && /token has no managed-client binding/i.test(errorMessage)) {
+    errorMessage += ' Configure a Gemini-capable Router with a scoped token authorized for inference on its Gemini route.';
+  }
   return {
     success,
     sessionId,

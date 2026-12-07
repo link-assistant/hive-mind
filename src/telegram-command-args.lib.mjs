@@ -41,12 +41,12 @@ export async function validateRuntimeModelInArgs(args, tool = 'claude') {
     if (args[i] === '--model' || args[i] === '-m') {
       if (i + 1 < args.length) {
         // eslint-disable-next-line no-await-in-loop -- stops at the first invalid --model
-        const validation = await validateRuntimeModelName(args[i + 1], tool, { useRouter });
+        const validation = await validateRuntimeModelName(args[i + 1], tool, { useRouter, deferCodexAvailability: true });
         if (!validation.valid) return validation.message;
       }
     } else if (args[i].startsWith('--model=')) {
       // eslint-disable-next-line no-await-in-loop -- stops at the first invalid --model
-      const validation = await validateRuntimeModelName(args[i].substring('--model='.length), tool, { useRouter });
+      const validation = await validateRuntimeModelName(args[i].substring('--model='.length), tool, { useRouter, deferCodexAvailability: true });
       if (!validation.valid) return validation.message;
     } else if (args[i] === '--sub-agent-model' || args[i].startsWith('--sub-agent-model=')) {
       const modelName = args[i] === '--sub-agent-model' ? args[i + 1] : args[i].substring('--sub-agent-model='.length);

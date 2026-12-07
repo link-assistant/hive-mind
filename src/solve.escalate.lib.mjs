@@ -100,6 +100,8 @@ const TIER_ALIASES = {
   // Fable 5.1 is the same escalation tier as Fable 5 (Issue #2202).
   'fable-5-1': 'fable',
   'claude-fable-5-1': 'fable',
+  'fable-5-2': 'fable',
+  'claude-fable-5-2': 'fable',
 };
 
 /**

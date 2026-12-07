@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { peerMemoryArgs, prepareMountedNativeRuntime } from './mounted-native-runtime.lib.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './mounted-native-runtime.lib.mjs';
 
 const execute = promisify(execFile);
 const source = path.dirname(await fs.realpath(process.argv[2]));
@@ -71,7 +71,7 @@ try {
   const selectedEnv = { ...baseEnv, CLAUDE_SECURESTORAGE_CONFIG_DIR: canonical };
   const prepared = await prepareDockerIsolationHostPaths({ tool: 'claude', homeDir, env: selectedEnv });
   rootEnv = { PATH: process.env.PATH, HOME: homeDir, CLAUDE_CONFIG_DIR: rootConfig, CLAUDE_SECURESTORAGE_CONFIG_DIR: canonical, HIVE_MIND_CLAUDE_AUTH_IDENTITY: prepared.nativeAuthIdentity, ...traffic };
-  assert.equal((await invoke('root', ['--version'])).stdout.trim(), '2.1.319 (Claude Code)', 'Installed Claude differs from the pinned runtime.');
+  assertMountedClaudeVersion((await invoke('root', ['--version'])).stdout.trim());
   const args = await buildDockerIsolationStartArgs('solve', [], {
     tool: 'claude',
     homeDir,

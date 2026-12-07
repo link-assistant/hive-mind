@@ -397,6 +397,12 @@ await test('forwarded /split (split mode) is ignored — no execution', async ()
   assert.equal(calls.createdIssues.length, 0);
 });
 
+await test('/split forwards a versioned Codex model for launch-time validation', async () => {
+  const { handleTaskCommand, calls } = buildTaskHarness({ executeAndUpdateMessage: async (_ctx, _message, _command, args) => calls.executed.push(args) });
+  await handleTaskCommand(buildTaskCtx({ text: `/split ${issueUrl} --tool codex --model gpt-99-10-sol` }));
+  assert.deepEqual(calls.executed, [[issueUrl, '--tool', 'codex', '--model', 'gpt-99-10-sol', '--split']]);
+});
+
 await test('/split reports enhanced unknown option and does not execute', async () => {
   const { handleTaskCommand, calls } = buildTaskHarness();
   await handleTaskCommand(buildTaskCtx({ text: `/split ${issueUrl} --modl opus` }));

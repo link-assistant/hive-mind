@@ -7,7 +7,7 @@ import { NATIVE_CODEX_HOST_MISSING } from './native-codex-runtime.lib.mjs';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    await installNativeCodexCommand();
+    await installNativeCodexCommand({ command: process.argv[2] });
     console.log('Installed and verified the pinned native Codex adapter.');
   } catch (error) {
     if (error.code === NATIVE_CODEX_HOST_MISSING) console.error(error.message);

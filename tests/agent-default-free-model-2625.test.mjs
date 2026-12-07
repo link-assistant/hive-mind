@@ -28,13 +28,12 @@ import { mapModelForTool, validateModelName } from '../src/models/index.mjs';
 
 const source = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 
-test('the default Agent model no longer points at the withdrawn Zen model', () => {
+test('the default Agent model uses a current free Kilo model', () => {
   const mapped = mapModelForTool('agent', defaultModels.agent);
-  assert.notEqual(mapped, 'opencode/nemotron-3-super-free');
-  assert.equal(mapped, 'kilo/nemotron-3-super-free');
-  assert.ok(AGENT_PROVIDER_MODEL_OVERLAYS[mapped], 'Agent before 0.26.12 has no entry for it, so Hive Mind must supply one');
-  assert.equal(AGENT_PROVIDER_MODEL_OVERLAYS[mapped].id, 'nvidia/nemotron-3-super-120b-a12b:free');
+  assert.equal(mapped, 'kilo/nemotron-3.5-lightning-free');
+  assert.equal(AGENT_PROVIDER_MODEL_OVERLAYS[mapped].id, 'nvidia/nemotron-3.5-lightning:free');
   assert.deepEqual(AGENT_PROVIDER_MODEL_OVERLAYS[mapped].cost, { input: 0, output: 0, cache_read: 0, cache_write: 0 });
+  assert.equal(mapModelForTool('agent', 'nemotron-3.5-lightning-free'), 'opencode/nemotron-3.5-lightning-free');
 });
 
 test('both the short name and the full Kilo id are accepted', () => {
@@ -83,7 +82,9 @@ test('the task run hands the overlay to Agent', () => {
 });
 
 test('connection validation hands the free-model overlay and existing settings to the actual child', { timeout: 20_000 }, () => {
-  const result = spawnSync(process.execPath, ['--max-old-space-size=64', '--test', '--test-reporter=spec', '--test-name-pattern=Ordinary agent env connection lifetime: healthy', fileURLToPath(new URL('../experiments/issue-3785/probe-router-connection-lifetime.mjs', import.meta.url))], { encoding: 'utf8', timeout: 15_000, maxBuffer: 256 * 1024 });
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ['--max-old-space-size=64', '--test', '--test-reporter=spec', '--test-name-pattern=Ordinary agent env connection lifetime: healthy', fileURLToPath(new URL('../experiments/issue-3785/probe-router-connection-lifetime.mjs', import.meta.url))], { env, encoding: 'utf8', timeout: 15_000, maxBuffer: 256 * 1024 });
   assert.equal(result.error, undefined, 'the finite production-validator fixture completes');
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Ordinary agent env connection lifetime: healthy/);

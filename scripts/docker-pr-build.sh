@@ -7,6 +7,7 @@
 #
 # PR builds pack and install the checked-out branch through the same npm file
 # allowlist as a release. Both images require the installed runtime verifier.
+# Pass `coolify` to build the Coolify image alone on its own runner.
 # Release builds continue installing the exact version just published.
 #
 # Multi-platform builds (amd64+arm64) are exercised by docker-publish during a
@@ -26,13 +27,9 @@ set -euo pipefail
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
 
-# Read the whole base reference, registry included. The bases moved from
-# Docker Hub to `ghcr.io/link-foundation/...` in issue #2187 while box#119
-# blocked a usable mirror. The mirror is repaired, but the old `konard/box:`
-# greps would still silently produce an empty version string after a registry
-# move. Matching `*/box:` keeps this working across registries.
-BOX_BASE=$(sed -n 's|^FROM \(.*/box:[^[:space:]]*\).*|\1|p' Dockerfile)
-BOX_DIND_BASE=$(sed -n 's|^FROM \(.*/box-dind:[^[:space:]]*\).*|\1|p' Dockerfile.dind)
+# Read each image's configured base for the build and verification logs.
+BOX_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile)
+BOX_DIND_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile.dind)
 [ -n "${BOX_BASE}" ] || { echo "ERROR: no box base image found in Dockerfile" >&2; exit 1; }
 [ -n "${BOX_DIND_BASE}" ] || { echo "ERROR: no box-dind base image found in Dockerfile.dind" >&2; exit 1; }
 
@@ -103,18 +100,25 @@ if [ "${ON_ACTIONS}" = "true" ]; then
   restart_dockerd
 fi
 
+cli_refresh="${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
+if [[ ${1:-} == coolify ]]; then
+  docker build --progress=plain -f coolify/Dockerfile --build-arg HIVE_MIND_INSTALL_SOURCE=true \
+    --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t hive-mind-coolify:test . 2>&1 | tee build-coolify-output.log
+  exit 0
+fi
+
 echo "Building Docker image from ${BOX_BASE} base..."
 echo "Note: General-purpose tools are inherited from pinned ${BOX_BASE}"
 echo "This image adds AI-specific tools on top of the Box base."
 echo "Installing the checked-out branch as an npm package; all runtime checks are required."
 echo ""
 
-docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
+docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
 
 echo ""
 restart_dockerd
 echo "Building Docker-in-Docker image from ${BOX_DIND_BASE} base..."
-docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
+docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
 
 echo ""
 echo "Docker images built successfully"

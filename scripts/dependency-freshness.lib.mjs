@@ -226,6 +226,11 @@ const readIfPresent = async target => {
 const pinException = (source, index) => source.split('\n')[lineNumberAt(source, index) - 1]?.match(/https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/)?.[0];
 
 const ARG_SOURCES = {
+  AGENT_CLI_VERSION: { kind: 'npm', name: '@link-assistant/agent' },
+  CLAUDE_CODE_VERSION: { kind: 'npm', name: '@anthropic-ai/claude-code' },
+  CODEX_CLI_VERSION: { kind: 'npm', name: '@openai/codex' },
+  COPILOT_CLI_VERSION: { kind: 'npm', name: '@github/copilot' },
+  GEMINI_CLI_VERSION: { kind: 'npm', name: '@google/gemini-cli' },
   // The embedded binary and the sidecar image share a version. The resolver
   // requires the crate and image to be published before either pin moves.
   FORMAL_AI_VERSION: { kind: 'crate', name: 'formal-ai' },
@@ -234,7 +239,16 @@ const ARG_SOURCES = {
   HIVE_MIND_NODE_VERSION: { kind: 'node', name: 'nodejs/node' },
   HIVE_MIND_VERSION: { kind: 'npm', name: '@link-assistant/hive-mind' },
   LINK_CLI_VERSION: { kind: 'crate', name: 'link-cli' }, // Issue #4143: `clink` for the bot state doublets store
+  OPENCODE_VERSION: { kind: 'npm', name: 'opencode-ai' },
+  QWEN_CODE_VERSION: { kind: 'npm', name: '@qwen-code/qwen-code' },
+  START_COMMAND_VERSION: { kind: 'npm', name: 'start-command' },
 };
+
+// Docker installs the upstream packages selected by these adapter recipes.
+const NATIVE_CLI_PINS = [
+  { file: 'src/native-codex/recipe.json', name: '@openai/codex', exception: 'https://github.com/link-assistant/hive-mind/issues/4027' },
+  { file: 'src/native-gemini/recipe/manifest.json', name: '@google/gemini-cli', exception: 'https://github.com/link-assistant/hive-mind/issues/4027' },
+];
 
 /** The box base images (`box`, `box-dind`, `box-essentials-dind`, ...) share link-foundation/box releases. */
 const BOX_IMAGE = /^ghcr\.io\/link-foundation\/box(?:-[a-z]+)*$/;
@@ -327,6 +341,13 @@ export const collectDependencyRecords = async ({ root = process.cwd() } = {}) =>
   const bootstrapSource = await fs.readFile(path.join(root, 'src', 'use-m-bootstrap.lib.mjs'), 'utf8');
   for (const match of bootstrapSource.matchAll(/(?:unpkg\.com|cdn\.jsdelivr\.net\/npm)\/use-m@(\d+\.\d+\.\d+)\/use\.js/g)) {
     records.push({ kind: 'npm', name: 'use-m', current: match[1], policy: 'exact', location: `src/use-m-bootstrap.lib.mjs:${lineNumberAt(bootstrapSource, match.index)}` });
+  }
+
+  for (const { file, name, exception } of NATIVE_CLI_PINS) {
+    const source = await readIfPresent(path.join(root, file));
+    if (source === null) continue;
+    const { version } = JSON.parse(source);
+    records.push({ kind: 'npm', name, current: version, policy: 'exact', location: `${file}#version`, exception });
   }
 
   for (const relative of await discoverMaintainedScripts(root)) {

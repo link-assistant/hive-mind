@@ -98,6 +98,7 @@ export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env,
 
   try {
     const result = await updateImpl({ env, log, verbose, force, only, ...(activeTasks ? { getActiveTasksImpl: activeTasks } : {}), ...(minIntervalMs === undefined ? {} : { minIntervalMs }) });
+    if (result.updated?.some(entry => entry.id === 'codex')) (await import('./models/index.mjs')).invalidateInstalledCodexModels();
     return { tools: only, updated: [], upToDate: [], failed: [], ...result };
   } catch (error) {
     const message = String(error?.message ?? error);

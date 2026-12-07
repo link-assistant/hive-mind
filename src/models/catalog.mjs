@@ -47,11 +47,10 @@ export const claudeModels = {
   'haiku-3-5': 'claude-3-5-haiku-20241022', // Haiku 3.5
   'haiku-3': 'claude-3-haiku-20240307', // Haiku 3
   opusplan: 'opusplan', // Special mode: Opus for planning, Sonnet for execution (Issue #1223)
-  // Claude Fable 5.1 — the current Mythos-class flagship; Fable 5 moved to the
-  // legacy list when 5.1 shipped, so the bare `fable` alias follows the vendor
-  // (same precedent as `opus` → Opus 5 in Issue #2096) while `fable-5` stays
-  // pinned for anyone who asked for that exact generation (Issue #2202)
-  fable: 'claude-fable-5-1', // Fable 5.1 alias (Issue #2202)
+  // The rolling alias follows the Anthropic API. Versioned requests stay pinned.
+  fable: 'claude-fable-5-2',
+  'fable-5-2': 'claude-fable-5-2',
+  'claude-fable-5-2': 'claude-fable-5-2',
   'fable-5-1': 'claude-fable-5-1', // Fable 5.1 short alias (Issue #2202)
   'claude-fable-5-1': 'claude-fable-5-1', // Fable 5.1 full ID (Issue #2202)
   // Claude Fable 5 — Anthropic's most capable widely released (Mythos-class) model, GA 2026-06-09 (Issue #1875)
@@ -89,8 +88,10 @@ export const claudeModels = {
   'claude-sonnet-4-5': 'claude-sonnet-4-5-20250929', // Sonnet 4.5 (backward compatibility)
   'claude-haiku-5-5': 'claude-haiku-5-5', // Haiku 5.5 (Issue #2771)
   'claude-haiku-4-5': 'claude-haiku-4-5-20251001', // Haiku 4.5
-  // Claude Code's `best` alias names the most capable generally available model (Issue #2591)
-  best: 'claude-fable-5-1',
+  // Claude Code's `best` alias follows `opus`.
+  get best() {
+    return this.opus;
+  },
 };
 
 // Every Claude family gets its "latest" alias (mythos → Mythos 5.1) and the
@@ -117,18 +118,18 @@ export const CLAUDE_FAMILIES = listClaudeFamilies(Object.values(claudeModels));
 const anthropicLatestAliases = Object.fromEntries(['opus', 'sonnet', 'haiku', 'fable'].map(family => [family, `anthropic/${claudeModels[family]}`]));
 const GOOGLE_LATEST_PRO_MODEL = 'google/gemini-3.1-pro-preview';
 
-// Issue #2591: free models the live OpenCode Zen catalogue serves
-// (https://opencode.ai/zen/v1/models, 2026-10-10). big-pickle is also
-// OpenCode's own default when no provider key is configured.
-const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'nemotron-3-ultra-free', 'nemotron-3.5-lightning-free', 'ling-3.1-flash-free', 'mimo-v2.6-flash-free', 'step-5-preview-free', 'exo-free'];
-const opencodeZenFreeAliases = Object.fromEntries(OPENCODE_ZEN_FREE_MODELS.map(model => [model, `opencode/${model}`]));
+// OpenCode Zen advertises its free models at https://opencode.ai/zen/v1/models.
+// big-pickle is also OpenCode's own default when no provider key is configured.
+export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free', 'subq-savant-1.4-free', 'tinsel-alpha-free'];
+const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free'];
+const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, ...OPENCODE_ZEN_RETIRED_FREE_MODELS].map(model => [model, `opencode/${model}`]));
 
 // Agent models (OpenCode API and Kilo Gateway via agent CLI)
 // Issue #1300: Updated free models to match agent PR #191
 // Issue #1543: Added qwen3.6-plus-free (former default) and nemotron-3-super-free per agent PR #234
 // Issue #1563: qwen3.6-plus-free free promotion ended (April 2026), nemotron-3-super-free is now default per agent PR #243
 // Issue #2625: OpenCode Zen withdrew nemotron-3-super-free (agent#327) and reserves its free tier for OpenCode itself;
-// the same model is free on the Kilo gateway, described to Agent by src/agent-model-overlay.lib.mjs
+// Agent's current free default uses the Kilo gateway, described by src/agent-model-overlay.lib.mjs.
 export const agentModels = {
   ...formalAiProviderModelAliases,
   // OpenCode Zen free models (current)
@@ -138,10 +139,9 @@ export const agentModels = {
   'big-pickle': 'opencode/big-pickle',
   'gpt-5-nano': 'opencode/gpt-5-nano',
   'minimax-m2.5-free': 'opencode/minimax-m2.5-free', // Upgraded from M2.1 (Issue #1391)
-  'nemotron-3-super-free': 'kilo/nemotron-3-super-free', // Default: NVIDIA hybrid Mamba-Transformer (Issue #1563), via Kilo since Issue #2625
+  'nemotron-3-super-free': 'kilo/nemotron-3-super-free', // Historical default (Issue #2625)
   ...opencodeZenFreeAliases,
-  // Kilo Gateway free models (Issue #1282, updated in #1300)
-  // Short names for Kilo-exclusive models (Issue #1300)
+  // Historical Kilo Gateway aliases, retained for pinned configurations.
   'glm-5-free': 'kilo/glm-5-free', // Kilo-exclusive
   'glm-4.5-air-free': 'kilo/glm-4.5-air-free', // Kilo-exclusive: agent-centric model
   'deepseek-r1-free': 'kilo/deepseek-r1-free', // Kilo-exclusive: reasoning model
@@ -170,9 +170,8 @@ export const agentModels = {
   'gemini-3-pro': GOOGLE_LATEST_PRO_MODEL, // google/gemini-3-pro left models.dev; 3.1 Pro is its successor
 };
 
-// Accepted for pinned configurations, but OpenCode Zen no longer serves them
-// for free (models.dev marks them deprecated), so the listing hides them.
-export const AGENT_LEGACY_MODELS = ['grok', 'grok-code', 'grok-code-fast-1', 'minimax-m2.5-free', 'qwen3.6-plus-free', 'kimi-k2.5-free', 'glm-4.7-free', 'minimax-m2.1-free'];
+// Retired provider aliases stay accepted for pinned configurations.
+export const AGENT_LEGACY_MODELS = ['grok', 'grok-code', 'grok-code-fast-1', 'minimax-m2.5-free', 'qwen3.6-plus-free', 'kimi-k2.5-free', 'glm-4.7-free', 'minimax-m2.1-free', 'nemotron-3-super-free', 'glm-5-free', 'glm-4.5-air-free', 'deepseek-r1-free', 'giga-potato-free', 'trinity-large-preview', ...OPENCODE_ZEN_RETIRED_FREE_MODELS];
 
 // OpenCode models (OpenCode API)
 export const opencodeModels = {
@@ -190,19 +189,21 @@ export const opencodeModels = {
 
 // Accepted for pinned configurations, but OpenCode deletes deprecated models
 // (gpt-4, grok-code) from its catalogue, so the listing hides them (issue #2591).
-export const OPENCODE_LEGACY_MODELS = ['gpt4', 'grok', 'grok-code', 'grok-code-fast-1'];
+export const OPENCODE_LEGACY_MODELS = ['gpt4', 'grok', 'grok-code', 'grok-code-fast-1', ...OPENCODE_ZEN_RETIRED_FREE_MODELS];
 
 // Codex models (OpenAI API)
 export const codexModels = {
   ...formalAiNativeModelAliases,
-  // GPT-6 Sol is the current default, Luna is the smaller tier, and Reserve is
-  // exposed by the Codex CLI catalogue (Issue #2290).
+  // GPT-6.2 Sol is the current default. Preserve older IDs for pinned configurations.
+  'gpt-6.2-sol': 'gpt-6.2-sol',
   'gpt-6.1-sol': 'gpt-6.1-sol',
+  'gpt-6.1-terra': 'gpt-6.1-terra',
   'gpt-6-sol': 'gpt-6-sol',
   'gpt-6-luna': 'gpt-6-luna',
   'gpt-reserve': 'gpt-reserve',
   // GPT-6 Astra — the first GPT-6 model, limited preview from 2026-09-03 (Issue #2202)
   'gpt-6-astra': 'gpt-6-astra',
+  'gpt-6.2-astra': 'gpt-6.2-astra',
   gpt5: 'gpt-5',
   'gpt-5': 'gpt-5',
   'gpt-5.5': 'gpt-5.5',
@@ -236,14 +237,13 @@ export const codexModels = {
   'gpt-4o': 'gpt-4o',
 };
 
-// What the Codex CLI offers today: `codex debug models` of codex-cli 0.161.0
-// (docs/case-studies/issue-2591/data/codex/). Everything else in codexModels is
+// Model slugs from `codex debug models` of the bundled Codex CLI. Everything else in codexModels is
 // still accepted for pinned configurations but no longer advertised (Issue #2591).
-export const CODEX_CURRENT_MODELS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
+export const CODEX_CURRENT_MODELS = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 // Reported with "visibility": "hide" — gated programs and Codex's own reviewer.
 export const CODEX_HIDDEN_MODELS = ['gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review'];
 
-// astra → gpt-6-astra, sol → gpt-6.1-sol, luna → gpt-6-luna, terra → gpt-5.6-terra,
+// astra → gpt-6.2-astra, sol → gpt-6.2-sol, luna → gpt-6-luna, terra → gpt-6.1-terra,
 // daybreak-blue → gpt-daybreak-blue-latest, ... Each family follows its own newest
 // member; see ./aliases.mjs (Issue #2591).
 export const CODEX_FAMILY_ALIASES = deriveCodexFamilyAliases(CODEX_CURRENT_MODELS);
@@ -277,12 +277,11 @@ const getCodexModelVariants = () => {
 export const CODEX_MODEL_VARIANTS = getCodexModelVariants();
 
 // Qwen Code models
-// Issue #2591: models Qwen Code 0.25.0 offers through its built-in providers
-// (Coding Plan, Token Plan, Model Studio) plus `coder-model`, the Qwen OAuth
+// Qwen family models Qwen Code offers through its built-in providers
+// (Coding Plan, Token Plan, QwenCloud) plus `coder-model`, the Qwen OAuth
 // server alias. Qwen Code sends -m verbatim, so the `max`/`plus`/`flash`
 // "latest" aliases are derived from these IDs.
-// Evidence: docs/case-studies/issue-2591/data/cli-model-catalogues/qwen-0.25.0.txt
-export const QWEN_CURRENT_MODELS = ['coder-model', 'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus', 'qwen3.5-plus', 'qwen3.8-flash', 'qwen3.6-flash', 'qwen3-coder-plus', 'qwen3-coder-next'];
+export const QWEN_CURRENT_MODELS = ['coder-model', 'qwen4-max', 'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus', 'qwen3.5-plus', 'qwen3.8-flash', 'qwen3.6-flash', 'qwen3-coder-plus', 'qwen3-coder-next', 'qwen3-max-2026-01-23', 'glm-5', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-4.7', 'kimi-k2.5', 'kimi-k2.6', 'kimi-k2.7-code', 'kimi-k3', 'MiniMax-M2.5', 'deepseek-v4-pro', 'deepseek-v4-pro-0813', 'deepseek-v4-flash-0731', 'deepseek-v4.1-flash', 'deepseek-v4.1-flash-1017'];
 // Still accepted for pinned configurations, but no current Qwen Code provider lists them.
 export const QWEN_LEGACY_MODELS = ['qwen3-coder', 'qwen3-coder-flash', 'qwen3.6-coder-plus'];
 
@@ -334,9 +333,9 @@ export const geminiModels = {
 // Default model for each tool (Issue #1473: centralized to avoid scattered hardcoded defaults)
 export const defaultModels = {
   claude: 'opus', // Rolling Claude Code alias; direct execution intentionally does not pin it to this catalogue snapshot (Issue #2290)
-  agent: 'nemotron-3-super-free', // Issue #1563: changed from qwen3.6-plus-free (free promotion ended) per agent PR #243
+  agent: 'kilo/nemotron-3.5-lightning-free',
   opencode: 'big-pickle', // Issue #2591: grok-code is deprecated and deleted by OpenCode; big-pickle is OpenCode's own keyless default
-  codex: 'gpt-6-sol', // Issue #2290: GPT-6 Sol is the Codex default; runtime discovers newer Sol generations and falls back against the installed catalogue
+  codex: 'gpt-6.2-sol', // Prefer the newest Sol in the installed CLI catalogue when available.
   qwen: 'qwen3-coder-plus',
   gemini: 'flash',
 };
@@ -344,13 +343,16 @@ export const defaultModels = {
 // Models that support 1M token context window via [1m] suffix (Issue #1221, Issue #1238, Issue #1329, Issue #1832)
 // See: https://code.claude.com/docs/en/model-config
 export const MODELS_SUPPORTING_1M_CONTEXT = [
+  'claude-fable-5-2',
+  'fable-5-2',
   'claude-fable-5-1', // Fable 5.1 — 1M context by default (Issue #2202)
   'claude-mythos-5-1', // Mythos 5.1 — 1M context by default (Issue #2202)
   'fable-5-1', // Fable 5.1 short alias (Issue #2202)
   'mythos-5-1', // Mythos 5.1 short alias (Issue #2202)
   'claude-fable-5', // Fable 5 — 1M context by default (Issue #1875)
   'claude-mythos-5', // Mythos 5 — 1M context by default (Issue #1875)
-  'fable', // Fable alias — now resolves to Fable 5.1 (Issue #2202)
+  'fable',
+  'best',
   'fable-5', // Fable 5 short alias (Issue #1875)
   'mythos-5', // Mythos 5 short alias (Issue #1875)
   'claude-opus-4-8', // Opus 4.8 (Issue #1832)

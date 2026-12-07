@@ -2,7 +2,7 @@
 # Use the same Bun and start-command versions as the production Docker image.
 set -euo pipefail
 
-start_version=$(sed -n 's/.* start-command@\([0-9.]*\) .*/\1/p' Dockerfile)
+start_version=$(sed -n 's/^ARG START_COMMAND_VERSION=//p' Dockerfile)
 bun_version=$(sed -n 's/^ARG HIVE_MIND_BUN_VERSION=//p' Dockerfile)
 test_prefix=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/hive-task-pause.XXXXXX")
 trap 'rm -rf -- "$test_prefix"' EXIT

@@ -83,6 +83,7 @@ def source_digest(inventory):
 def build_environment(recipe, inherited=None):
     inherited = os.environ if inherited is None else inherited
     # The selected VFS needs checked bundled SQLite and its FILESTAT flag.
+    # The pinned amalgamation also registers sqlite_walstat under FILESTAT.
     # libsqlite3-sys also accepts environment-only switches to another library.
     native_inputs = ("CC", "CXX", "AR", "RANLIB", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "CXXSTDLIB")
     sqlite_targets = tuple(item["target"].upper().replace("-", "_") + "_SQLITE3_"
@@ -140,12 +141,6 @@ def prepare(root, state):
     for step in recipe["steps"]:
         subprocess.run(["python3", str(ADAPTERS / ("apply_" + step + ".py")),
                         str(root)], env=env, check=True)
-    # apply_adapter also supplies a separate experimental executable. Omit
-    # that unused driver from prepared release source.
-    driver = root / "codex-rs/login/src/bin/hive-canonical-auth-probe.rs"
-    if sha256(driver) != recipe["inputs"]["native_lifecycle_probe.rs"]:
-        raise ValueError("Unexpected native driver bytes during source preparation.")
-    driver.unlink()
     inventory = source_inventory(root)
     if source_digest(inventory) != recipe["sourceInventorySha256"]:
         raise ValueError("Native preparation differs from the pinned complete source inventory.")
@@ -213,7 +208,8 @@ def copy_compiler_binary(source, destination, limit):
                 or not before.st_mode & 0o111):
             raise ValueError("Compiler output must be an owned regular executable.")
         if before.st_size <= 0 or before.st_size > limit:
-            raise ValueError("Compiler output size is outside the admitted bound.")
+            raise ValueError(f"{source.name} compiler output size is outside the admitted bound: "
+                             f"{before.st_size} bytes (limit {limit}).")
 
         def revision(info):
             return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,

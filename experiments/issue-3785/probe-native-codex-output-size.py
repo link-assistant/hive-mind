@@ -32,7 +32,8 @@ with tempfile.TemporaryDirectory(prefix='hive-native-size-') as temporary:
         try:
             build.copy_compiler_binary(source, copied, recipe['maxBinaryBytes'])
         except ValueError as error:
-            assert str(error) == 'Compiler output size is outside the admitted bound.'
+            assert str(error) == (f'{source.name} compiler output size is outside the admitted bound: '
+                                  f'{before.st_size} bytes (limit {recipe["maxBinaryBytes"]}).')
         else:
             raise AssertionError('The preserved size failure no longer reproduces.')
         assert not copied.exists(), 'Size refusal published an executable.'

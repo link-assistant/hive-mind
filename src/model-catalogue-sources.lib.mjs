@@ -177,9 +177,15 @@ export const MODEL_CATALOGUE_SOURCES = Object.freeze([
     tools: Object.freeze(['codex', 'opencode']),
     why: "OpenAI's listing endpoint, same shape and same reasoning as Anthropic's.",
   }),
+  ...[
+    ['opencode-zen', 'OpenCode Zen public catalogue', ['opencode', 'agent']],
+    ['kilo-gateway', 'Kilo Gateway public catalogue', ['agent']],
+    ['gemini-cli', 'Installed Gemini CLI release catalogue', ['gemini']],
+    ['qwen-cli', 'Installed Qwen Code release presets', ['qwen']],
+  ].map(([id, label, tools], index) => Object.freeze({ id, label, rank: index + 5, tools: Object.freeze(tools), kind: 'live', billable: false, contributes: 'availability', why: 'Published model inventory. Account access still depends on the selected provider and plan.' })),
   Object.freeze({
     id: 'models-dev',
-    rank: 5,
+    rank: 9,
     label: 'models.dev',
     kind: 'metadata',
     billable: false,
@@ -189,7 +195,7 @@ export const MODEL_CATALOGUE_SOURCES = Object.freeze([
   }),
   Object.freeze({
     id: 'bundled',
-    rank: 6,
+    rank: 10,
     label: 'Bundled with this installation',
     kind: 'bundled',
     billable: false,

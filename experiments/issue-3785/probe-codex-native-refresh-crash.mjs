@@ -12,9 +12,11 @@ import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { setTimeout as delay } from 'node:timers/promises';
+import { URL } from 'node:url';
 import { refuseNativeProxyTunnel } from './native-request-proxy.mjs';
 
 const binary = process.argv[2];
+const version = process.env.CODEX_PROBE_VERSION ?? '0.164.0';
 const negative = process.argv.includes('--expect-reused-predecessor');
 const repairMalformed = process.argv.includes('--repair-malformed');
 assert.ok(!negative || !repairMalformed, 'The repair check requires the repaired native CLI.');
@@ -163,7 +165,7 @@ async function start(index, canonical) {
     },
     async turn() {
       const initialized = await request('initialize', { clientInfo: { name: 'synthetic-refresh-crash', version: '0.0.0' }, capabilities: { experimentalApi: true } });
-      assert.match(initialized.userAgent, /0\.164\.0/u);
+      assert.ok(initialized.userAgent.includes(version), 'The app server reports the expected Codex release.');
       state.initialized = true;
       child.stdin.write('{"method":"initialized"}\n');
       const result = await request('thread/start', { cwd: root, model: 'synthetic-model', modelProvider: 'offline', approvalPolicy: 'never', sandbox: 'read-only', config: { features: { remote_plugin: false, apps: false }, model_providers: { offline: { name: 'Offline', model_catalog_url: `${endpoint}/v1/models`, base_url: `http://127.0.0.1:${server.address().port}/v1`, wire_api: 'responses', requires_openai_auth: true, request_max_retries: 0, stream_max_retries: 0 } } } });

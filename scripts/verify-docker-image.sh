@@ -65,15 +65,19 @@ check_tool() {
   local name="$1"
   local cmd="$2"
   local ver_flag="${3:---version}"
+  local version_output
   echo ""
   echo "Checking ${name}..."
-  if command -v "$cmd" &>/dev/null; then
-    "$cmd" $ver_flag 2>&1 | head -n1 || true
-    echo "${name} is accessible"
-  else
-    echo "${name} command not found in container"
-    exit 1
+  if ! command -v "$cmd" &>/dev/null; then
+    echo "${name} command not found in container" >&2
+    return 1
   fi
+  if ! version_output=$("$cmd" "$ver_flag" 2>&1); then
+    printf 'ERROR: %s version check failed.\n%s\n' "$name" "$version_output" >&2
+    return 1
+  fi
+  printf '%s\n' "$version_output"
+  echo "${name} is accessible"
 }
 
 # ---------------------------------------------------------------------------
@@ -314,7 +318,12 @@ if [ "$ROCQ_VERIFIED" = false ]; then
 fi
 
 check_tool "Rust"      rustc     --version
-check_tool "SDKMAN"    sdk       version
+# SDKMAN reads optional arguments directly and probes its online service
+# before dispatching commands. Its installed version only needs local files.
+(
+  set +u
+  sdkman_healthcheck_enable=false check_tool "SDKMAN" sdk version
+)
 
 echo ""
 echo "=== All system & development tools verification checks PASSED ==="

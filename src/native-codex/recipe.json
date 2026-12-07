@@ -10,9 +10,7 @@
     "codex": "codex-cli",
     "codex-code-mode-host": "codex-code-mode-host"
   },
-  "steps": [
-    "release_0_172"
-  ],
+  "steps": ["release_0_172"],
   "inputs": {
     "apply_release_0_172.py": "82e9dd0af7d9e8a8a04ca555a3bb3d39be8e378b9acdca12820e35d2fcd73a92",
     "apply_release_warning_cleanup.py": "e9b4e4f96f4cc8198d2ccb897fe39705ce70e12ced52dd47308b4891243a47a8",

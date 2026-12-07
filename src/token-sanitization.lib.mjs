@@ -454,6 +454,10 @@ const maskKnownTokens = (text, values) => {
   return { text: output, masked: Math.max(verbatim, 1) };
 };
 
+// Scan each payload independently. Joining them could match across a boundary
+// and mask an innocent payload.
+const detectEncodedSecretsWithSecretlint = async (text, options) => Promise.all(findDecodableRuns(text).map(async ({ decoded }) => ({ decoded, findings: await detectSecretsWithSecretlint(decoded, options) })));
+
 /**
  * Mask encoded runs whose *decoded* payload Secretlint recognises.
  *
@@ -475,23 +479,14 @@ const maskKnownTokens = (text, values) => {
  * @returns {Promise<{text: string, masked: number, ruleIds: Array<string>}>}
  */
 const maskEncodedSecretsWithSecretlint = async (text, excludedSet) => {
-  const runs = findDecodableRuns(text);
-  if (runs.length === 0) return { text, masked: 0, ruleIds: [] };
-
-  // Each payload is scanned on its own rather than as one joined document: a
-  // rule that matched across a join boundary would blame a run that is
-  // innocent, and masking an innocent run destroys log content.
-  const verdicts = await Promise.all(runs.map(run => detectSecretsWithSecretlint(run.decoded)));
-
   // Keyed by decoded content, because that is what the sync layer hands back
   // when it re-walks the same runs below. Two runs that decode identically are
   // masked identically, which is what we want.
   const maskedPayloads = new Map();
   const ruleIds = new Set();
-  for (const [index, findings] of verdicts.entries()) {
+  for (const { decoded, findings } of await detectEncodedSecretsWithSecretlint(text)) {
     const usable = findings.filter(finding => !excludedSet?.has(finding.token));
     if (usable.length === 0) continue;
-    const { decoded } = runs[index];
 
     // Mask inside the decoded payload so the surrounding structure survives.
     // Ranges are spliced from the end so earlier offsets stay valid.
@@ -820,11 +815,18 @@ export const sanitizeForPublication = async (input, options = {}) => {
       (async value => {
         const residuals = findCredentialResiduals(value);
         stage = 'secretlint';
-        const secretlintResiduals = await detectSecretsWithSecretlint(value, { required: true });
+        const secretlintOptions = { required: true };
+        const secretlintResiduals = await detectSecretsWithSecretlint(value, secretlintOptions);
+        const encodedResiduals = (await detectEncodedSecretsWithSecretlint(value, secretlintOptions)).flatMap(({ findings: hits }) => hits.map(({ ruleId }) => ({ ruleId })));
         stage = 'known-token-scan';
         const knownTokenResiduals = await containsKnownToken(value);
         stage = 'residual-scan';
-        return [...residuals, ...secretlintResiduals, ...knownTokenResiduals.map(hit => ({ ...hit, ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` }))];
+        return [
+          ...residuals,
+          ...secretlintResiduals,
+          ...encodedResiduals,
+          ...knownTokenResiduals.map(hit => ({ ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` })),
+        ];
       });
     // A later scanner can change the context seen by an earlier one, for
     // example when hex masking changes an escaped JSON string. Retry only

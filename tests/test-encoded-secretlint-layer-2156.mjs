@@ -27,9 +27,10 @@
  */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeOutput } from '../src/token-sanitization.lib.mjs';
+import { findCredentialResiduals, maskToken, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
 
 // Reading the machine's real tokens is neither needed nor wanted here; these
 // cases are about pattern layers, not about the known-token list.
@@ -90,6 +91,23 @@ const base64 = value => Buffer.from(value).toString('base64');
   const decoded = Buffer.from(sanitized.replace('resp=', ''), 'base64').toString('utf8');
   assert.ok(!decoded.includes(SYNTHETIC_SHOPIFY), `the decoded payload must not carry the credential, got ${decoded}`);
   assert.equal(decoded, `rotating shop credential shp…000 for storefront sync`, 'surrounding text must survive re-encoding intact');
+}
+
+{
+  // The unmasked hex line joins the wrapped payload and makes the decoded
+  // group look binary. The final hex mask splits that group, so only a new
+  // decoded Secretlint scan can see the synthetic credential.
+  const hash = createHash('sha1').update('synthetic attachment identifier').digest('hex');
+  const payload = `rotating shop credential ${SYNTHETIC_SHOPIFY} for storefront sync`;
+  const wrapped = value => base64(value).match(/.{1,20}/g).join('\n');
+  const record = (identifier, value) => `attachment bytes:\n${identifier}\n${wrapped(value)}\n`;
+  const input = record(hash, payload);
+  const once = await sanitize(input);
+  assert.equal(once, record(maskToken(hash), payload));
+  assert.deepEqual(findCredentialResiduals(once), []);
+
+  const published = await sanitizeForPublication(input);
+  assert.equal(published, record(maskToken(hash), payload.replace(SYNTHETIC_SHOPIFY, maskToken(SYNTHETIC_SHOPIFY))));
 }
 
 {

@@ -140,6 +140,8 @@ The finalizer now prepares sanitized artifacts privately, verifies only those fi
 
 Both images built on `main` and their initial runtime checks passed. The first SQLite lifetime probe then failed at log lines 3816–3818. The container omitted `CODEX_PROBE_VERSION`, so the probe expected 0.164.0 from the legacy standalone experiment while the verified release package shipped 0.172.0. The Docker gate now reads the checked-out release recipe and supplies its version to both containers. The focused regression invokes the verification script with a mocked Docker CLI, a future recipe version and a conflicting ambient version. It fails on the original gate and passes when both containers receive the recipe pin. [Main Docker verification](https://github.com/link-assistant/hive-mind/actions/runs/47764653537/job/146511462341) · [Code regression](../../../../../../tests/issue-4238-docker-native-probe-version.test.mjs)
 
+The next PR check detected Gemini CLI 0.72.1 in the registry and `brace-expansion` 5.1.4 within the allowed npm range. The refresh updates the three image fallback versions and one lockfile entry. The repeated strict scan passed with zero stale declarations or lockfile entries, and npm audit found zero vulnerabilities. The independent native Gemini adapter remains on its tracked compatibility pin. [Hosted freshness check, lines 4124–4129](https://github.com/link-assistant/hive-mind/actions/runs/47790329044/job/146536828362) · [Gemini CLI 0.72.1](https://github.com/google-gemini/gemini-cli/releases/tag/v0.72.1)
+
 ## Evidence layout
 
 - `github/` contains the source issue, related work, pull request metadata, ruleset, run definitions, jobs, annotations, artifact inventories and the published release state.

@@ -64,7 +64,7 @@ export const resolveAntigravityEffort = argv => {
 
 export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, mcpWorkspace, settings = {}, planning = false }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
-  const args = planning ? ['--mode', 'plan', '--disable-slash-commands'] : [capability.permissionFlag];
+  const args = planning ? ['--mode', 'plan'] : [capability.permissionFlag];
   const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
   if (model && model.toLowerCase() !== 'auto') args.push('--model', model);
   const effort = resolveAntigravityEffort(argv);
@@ -99,9 +99,11 @@ export function buildAntigravityProviderSettings({ model, env }) {
 
 const readAntigravityConfig = async file => {
   try {
-    return JSON.parse(await readFile(file, 'utf8'));
+    const text = await readFile(file, 'utf8');
+    return text.trim() ? JSON.parse(text) : {};
   } catch (error) {
     if (error.code === 'ENOENT') return {};
+    if (error instanceof SyntaxError) throw new Error(`Invalid Antigravity configuration in ${file}: ${error.message}`);
     throw error;
   }
 };
@@ -328,6 +330,15 @@ export const executeAntigravity = async params => {
   const { argv, log, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
   let mcpWorkspace;
   try {
+    if (argv.promptSubagentsViaAgentCommander) {
+      try {
+        await params.$`which start-agent`;
+        argv.agentCommanderInstalled = true;
+      } catch {
+        argv.agentCommanderInstalled = false;
+        await log('⚠️ agent-commander is unavailable. Antigravity can use its native subagents.');
+      }
+    }
     const { buildUserPrompt, buildSystemPrompt } = await import('./codex.prompts.lib.mjs');
     const combinedPrompt = [buildSystemPrompt(params), buildUserPrompt({ ...params, promptTool: tool })].join('\n\n');
     const capability = await readAntigravityCapabilities(antigravityPath);

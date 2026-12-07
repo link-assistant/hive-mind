@@ -14,7 +14,7 @@ const planningDenyRules = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_
 export function buildAntigravityPlanningInvocation({ model, systemPrompt, userPrompt, schema, env, effort }) {
   const prompt = `<TRUSTED_SYSTEM_INSTRUCTIONS>\n${systemPrompt}\n</TRUSTED_SYSTEM_INSTRUCTIONS>\n${userPrompt}`;
   const settings = { ...buildAntigravityProviderSettings({ model, env }), allowNonWorkspaceAccess: false, toolPermission: 'strict', permissions: { deny: planningDenyRules } };
-  const args = ['--mode', 'plan', '--disable-slash-commands', '--settings', JSON.stringify(settings), '--input-format', 'stream-json', '--output-format', 'stream-json'];
+  const args = ['--disable-slash-commands', '--settings', JSON.stringify(settings), '--input-format', 'stream-json', '--output-format', 'stream-json'];
   if (model && model.toLowerCase() !== 'auto') args.push('--model', isFormalAiModel(model) ? FORMAL_AI_MODEL_ALIAS : model);
   if (effort) args.push('--effort', effort);
   if (schema) args.push('--json-schema', JSON.stringify(schema));
@@ -37,7 +37,8 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
     } else if (isFormalAiModel(model)) {
       if (argv.isolation === 'docker' && !env.HIVE_MIND_FORMAL_AI_BASE_URL) throw new Error('Antigravity Docker planning with Formal AI requires a container-reachable HIVE_MIND_FORMAL_AI_BASE_URL.');
       formalAi = await resolveFormalAiToolExecution({ tool: 'antigravity', model, toolPath: env.ANTIGRAVITY_PATH || 'agy', workdir: cwd, log, verbose: argv.verbose, env: baseEnv });
-      Object.assign(env, formalAi.env);
+      env.GEMINI_API_KEY = formalAi.env.GEMINI_API_KEY;
+      env.GOOGLE_GEMINI_BASE_URL = formalAi.env.GOOGLE_GEMINI_BASE_URL;
     }
     const invocation = buildAntigravityPlanningInvocation({ model, systemPrompt: withGeolocationPolicy(systemPrompt, argv), userPrompt: prompt, env });
     await logFinalPrompts({ log, tool: 'antigravity (task)', prompts: [{ kind: 'combined', text: invocation.prompt, delivery: 'stream-json stdin' }] });
@@ -59,7 +60,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
       invocation.args = ['-c', '"$@" || exit $?; cat result.ndjson || exit $?; exit "$(cat result.ndjson.status)"', 'agy-plan', invocation.command, ...invocation.args];
       invocation.command = 'sh';
     }
-    const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model } });
+    const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model }, log: argv.verbose ? log : undefined });
     if (!result.success) throw new Error(result.errorInfo.message);
     return result.resultSummary;
   } finally {

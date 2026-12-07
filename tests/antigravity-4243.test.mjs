@@ -93,6 +93,13 @@ test('rejects empty and failed turns even with an exit status of zero', { timeou
   assert.equal(failure.result.errorInfo.message, 'authentication required');
 });
 
+test('collects native tool and subagent progress', { timeout: 5000 }, async () => {
+  const { result } = await run({ scenario: 'progress' });
+  assert.equal(result.success, true);
+  assert.equal(result.toolUseCount, 1);
+  assert.deepEqual(result.subAgentCalls, [{ type: 'research', description: 'explore', sessionId: 'delegate-id' }]);
+});
+
 test('exposes native models, same-process input, and Gemini router protocol', async () => {
   assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity'), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'bundled' });
   assert.equal(getLiveInputCapability('antigravity').mode, 'stream');
@@ -120,6 +127,8 @@ test('configures managed Playwright for one workspace and preserves existing den
     const settings = {};
     const capability = await detect(help);
     let workspace;
+    await mkdir(join(root, '.gemini', 'config'), { recursive: true });
+    await writeFile(join(root, '.gemini', 'config', 'mcp_config.json'), '');
     await prepareAntigravityPlaywright({ capability, cwd: root, home: root, argv: {}, settings, makeWorkspace: async () => (workspace = await makeWorkspace()) });
     const config = JSON.parse(await readFile(join(workspace, '.agents', 'mcp_config.json'), 'utf8'));
     assert.ok(config.mcpServers.playwright.args.includes('@playwright/mcp'));
@@ -136,7 +145,7 @@ test('configures managed Playwright for one workspace and preserves existing den
 test('planning uses native JSON without automatic permission approval', () => {
   const plan = buildAntigravityPlanningInvocation({ env: { GEMINI_API_KEY: 'test-secret' }, systemPrompt: 'instructions', userPrompt: 'task', model: 'auto' });
   assert.equal(plan.input, JSON.stringify({ event: 'user', message: { content: '<TRUSTED_SYSTEM_INSTRUCTIONS>\ninstructions\n</TRUSTED_SYSTEM_INSTRUCTIONS>\ntask' } }) + '\n');
-  assert.equal(plan.args[plan.args.indexOf('--mode') + 1], 'plan');
+  assert.ok(plan.args.includes('--disable-slash-commands'));
   assert.ok(!plan.args.includes('--dangerously-skip-permissions'));
   const settings = JSON.parse(plan.args[plan.args.indexOf('--settings') + 1]);
   assert.equal(settings.modelProvider, 'gemini');
@@ -164,7 +173,7 @@ test('planning and execution build distinct native permission modes', async () =
   const argv = { model: 'gemini-fixture' };
   const plan = buildAntigravityInvocation({ capability, argv, prompt: 'plan', planning: true });
   const worker = buildAntigravityInvocation({ capability, argv, prompt: 'execute' });
-  assert.deepEqual(plan.args.slice(0, 3), ['--mode', 'plan', '--disable-slash-commands']);
+  assert.deepEqual(plan.args.slice(0, 2), ['--mode', 'plan']);
   assert.ok(!plan.args.includes('--dangerously-skip-permissions'));
   assert.equal(worker.args[0], '--dangerously-skip-permissions');
 });

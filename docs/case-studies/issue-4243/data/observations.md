@@ -22,7 +22,11 @@ The custom model probe sent requests to `/v1beta/models/formal-ai:streamGenerate
 
 Setting `HIVE_AGY_PROBE_PREFIX=/api/services/gemini` verified the Router request prefix and subsequent Gemini model RPC path. Setting `HIVE_AGY_PROBE_PLANNING=none` or `screen` completed a planning turn through the same executable in both local backends.
 
-The official install layer also built successfully on a minimal Debian image as an unprivileged user. The resulting container reported `agy` 1.5.25 and advertised the autonomous and JSON input flags. GitHub Actions covers the full production images.
+`HIVE_AGY_PROBE_ORGANIZE=1` exercises the schema-constrained organization classifier. `HIVE_AGY_PROBE_SOLVE_PLAN=1` verifies a planning turn followed by an autonomous worker turn and combined token accounting. `HIVE_AGY_PROBE_PLANNING=none HIVE_AGY_PROBE_DENY_COMMAND=1` exercises a model request to execute a command. The CLI returned a denial to the model and the command's marker file was absent.
+
+`HIVE_AGY_PROBE_FORMAL_PORT=28143` starts Formal AI 0.358.1 in its persistent agent mode and verifies `2 + 2 = 4` through the native API. The probe substitutes a GitHub authentication status check for the test profile and uses a loopback server with a fixture key. The optional Formal AI planning probe reached native initialization, then stalled after the longer planning prompt. The read-only planning checks passed against the deterministic Gemini fixture.
+
+The official install layer also built successfully on a minimal Debian image as an unprivileged user. The resulting container reported `agy` 1.5.25 and advertised the autonomous and JSON input flags. The planning adapter completed a turn in this image with `HIVE_AGY_PROBE_PLANNING=docker` and `HIVE_MIND_DOCKER_ISOLATION_IMAGE` set to the test image. The test Docker launcher attached the container to the host network so it could reach the loopback fixture. GitHub Actions covers the full production images.
 
 ## Models and session data
 

@@ -14,8 +14,11 @@ import { command as createCommand } from 'command-stream';
 import { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } from '../../src/antigravity.lib.mjs';
 import { planTaskWithAntigravity } from '../../src/antigravity-planning.lib.mjs';
 import { resolveFormalAiToolExecution } from '../../src/formal-ai.lib.mjs';
+import { runOrganizationClassifier } from '../../src/organize.ai.lib.mjs';
 
+let formalServer;
 const stop = setTimeout(() => {
+  formalServer?.kill();
   throw new Error('Antigravity probe exceeded 30 seconds');
 }, 30_000).unref();
 const workdir = await mkdtemp(join(tmpdir(), 'hive-agy-probe-'));
@@ -35,7 +38,9 @@ const server = createServer(async (request, reply) => {
   for await (const chunk of request) payload += chunk;
   if (url.pathname.endsWith(':streamGenerateContent')) {
     let result = response;
-    if (deniedCommandFlag && !attemptedCommand) {
+    if (process.env.HIVE_AGY_PROBE_ORGANIZE && payload.includes('Return an empty issue plan.')) {
+      result = { ...response, candidates: [{ content: { role: 'model', parts: [{ text: '{"issues":[]}' }] }, finishReason: 'STOP', index: 0 }] };
+    } else if (deniedCommandFlag && !attemptedCommand) {
       attemptedCommand = true;
       result = {
         ...response,
@@ -66,6 +71,12 @@ try {
     GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}${process.env.HIVE_AGY_PROBE_PREFIX || ''}`,
   };
   const command = process.argv[2] || 'agy';
+  if (process.env.HIVE_AGY_PROBE_ORGANIZE) {
+    Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0', ANTIGRAVITY_PATH: command });
+    const plan = await runOrganizationClassifier({ tool: 'antigravity', model, prompts: { system: 'Return an empty issue plan.', user: 'There are no outstanding issues.' } });
+    console.log(JSON.stringify({ organize: plan }));
+    if (plan.issues.length) throw new Error('Organize did not return an empty plan');
+  }
   if (process.env.HIVE_AGY_PROBE_SOLVE_PLAN) {
     Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0' });
     const result = await executeAntigravity({
@@ -88,7 +99,7 @@ try {
     await mkdir(fixtureBin);
     await writeFile(join(fixtureBin, 'gh'), '#!/bin/sh\n[ "$1 $2" = "auth status" ]\n', { mode: 0o700 });
     const formalEnv = { ...env, PATH: `${fixtureBin}:${env.PATH}`, HIVE_MIND_FORMAL_AI_BASE_URL: baseUrl };
-    const formal = spawn('formal-ai', ['serve', '--silent', '--agent-mode', '--host', '127.0.0.1', '--port', port], { env: { ...env, FORMAL_AI_AGENT_MODE: '1' }, stdio: 'inherit' });
+    const formal = (formalServer = spawn('formal-ai', ['serve', '--silent', '--agent-mode', '--host', '127.0.0.1', '--port', port], { env: { ...env, FORMAL_AI_AGENT_MODE: '1' }, stdio: 'inherit' }));
     const exited = once(formal, 'exit');
     exited.catch(() => {});
     try {
@@ -108,6 +119,13 @@ try {
       const result = await runAntigravitySession({ command, invocation, cwd: workdir, env: { ...formalEnv, ...runtime.env }, argv: { model: 'formal-ai' }, createCommand });
       console.log(JSON.stringify({ formalAi: result.success, response: result.resultSummary, error: result.errorInfo }));
       if (!result.success || !result.resultSummary?.includes('4')) throw new Error('Formal AI did not return the expected arithmetic answer');
+      if (process.env.HIVE_AGY_PROBE_FORMAL_PLAN) {
+        const verbose = process.env.HIVE_AGY_PROBE_VERBOSE === '1';
+        const plan = await planTaskWithAntigravity({ argv: { isolation: 'none', verbose }, model: 'formal-ai', prompt: 'What is 2 + 2?', systemPrompt: 'Return the answer directly.', log: verbose ? message => console.error(message) : async () => {}, baseEnv: { ...formalEnv, ANTIGRAVITY_PATH: command } });
+        console.log(JSON.stringify({ formalAiPlan: plan }));
+        if (!plan?.includes('4')) throw new Error('Formal AI planning did not return the expected arithmetic answer');
+      }
+      await runtime.stop();
     } finally {
       formal.kill();
       await exited;

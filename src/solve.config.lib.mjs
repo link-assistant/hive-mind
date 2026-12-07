@@ -765,7 +765,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'prompt-subagents-via-agent-commander': {
     type: 'boolean',
-    description: 'Guide AI to use agent-commander CLI (start-agent) instead of native tool-specific delegation for subagent work. Allows using any supported agent type (claude, opencode, codex, agent, qwen, gemini) with a unified API. Supported for --tool claude and --tool codex and requires agent-commander to be installed.',
+    description: 'Guide AI to delegate through the agent-commander CLI (start-agent) using supported agent types (claude, opencode, codex, agent, qwen, gemini). Supported for --tool claude, --tool codex, and --tool antigravity. Requires agent-commander.',
     default: false,
   },
   'use-agent-commander': {

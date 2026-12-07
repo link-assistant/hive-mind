@@ -18,6 +18,10 @@ if (scenario === 'empty') {
     if (frame.event !== 'user') throw new Error('Invalid event');
     turn++;
     const response = frame.message.content;
+    if (scenario === 'progress') {
+      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'tool', tool_info: { name: 'read_file', parameters: { file: 'README.md' } } } });
+      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'subagent', subagent_info: { subagents: [{ type_name: 'research', role: 'explore', conversation_id: 'delegate-id' }] } } });
+    }
     send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', text_delta: response } });
     send({
       event: 'result',

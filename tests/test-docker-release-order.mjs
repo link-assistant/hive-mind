@@ -41,6 +41,8 @@ assert.match(releaseYml, /needs\.docker-pr-check\.result == 'success' && github\
 assert.ok(dockerPrSection.includes('uses: ./.github/workflows/docker-image-check.yml'), 'Docker PR checks call the reusable image workflow');
 const imageCheck = await read('.github/workflows/docker-image-check.yml');
 assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps its finite job budget');
+assert.ok(imageCheck.includes(`image: \${{ fromJSON(inputs.coolify && '["coolify"]' || '["main", "dind"]') }}`), 'each worker build and daemon verification must run on its own runner');
+assert.ok(imageCheck.includes('fail-fast: false'), 'a failing variant must leave the other diagnostics available');
 
 // When explicitly enabled, docker-pr-check must (1) run the release-order contract test AND
 // (2) actually build the Docker image using a packed copy of the PR branch
@@ -52,9 +54,9 @@ assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps 
 // script still does the thing the job is named for. Asserting only the `bash ...`
 // line would pass against an empty script.
 assert.ok(imageCheck.includes('node tests/test-docker-release-order.mjs'), 'docker-pr-check should run this static release-order contract test');
-assert.match(imageCheck, /run: bash scripts\/docker-pr-build\.sh\n/u, 'docker-pr-check should build the Docker images on PRs');
-assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh'), 'docker-pr-check should verify the built containers on PRs');
-assert.ok(imageCheck.includes('bash scripts/docker-pr-build.sh coolify'), 'the reusable workflow can build the Coolify image');
+assert.ok(imageCheck.includes('IMAGE_VARIANT: ${{ matrix.image }}'), 'the reusable workflow should select the current image');
+assert.ok(imageCheck.includes('bash scripts/docker-pr-build.sh "$IMAGE_VARIANT"'), 'docker-pr-check should build the selected worker or Coolify image');
+assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"'), 'docker-pr-check should verify the selected worker image');
 
 const dockerPrBuild = await read('scripts/docker-pr-build.sh');
 assert.ok(dockerPrBuild.includes('docker build --progress=plain'), 'docker-pr-build.sh should build the Docker image on PRs');

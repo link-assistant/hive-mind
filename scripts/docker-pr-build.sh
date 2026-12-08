@@ -6,8 +6,9 @@
 # surface as a non-zero exit code.
 #
 # PR builds pack and install the checked-out branch through the same npm file
-# allowlist as a release. Both images require the installed runtime verifier.
-# Pass `coolify` to build the Coolify image alone on its own runner.
+# allowlist as a release. All images require the installed runtime verifier.
+# Pass `main`, `dind`, or `coolify` to build one image. With no argument, build
+# both worker images using the same daemon.
 # Release builds continue installing the exact version just published.
 #
 # Multi-platform builds (amd64+arm64) are exercised by docker-publish during a
@@ -26,6 +27,11 @@ set -euo pipefail
 
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
+variant="${1:-both}"
+case "$variant" in
+  both|main|dind|coolify) ;;
+  *) echo "Usage: $0 [main|dind|coolify]" >&2; exit 2 ;;
+esac
 
 # Read each image's configured base for the build and verification logs.
 BOX_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile)
@@ -61,9 +67,9 @@ trap on_exit EXIT
 trap 'echo "docker-pr-build.sh received SIGTERM"; exit 143' TERM
 
 # On GitHub Actions only, give the exports headroom: extra swap
-# (DOCKER_PR_EXTRA_SWAP_GB, 0 turns it off) and, between the two builds, a
-# dockerd restart that hands back what the first export kept. Images and the
-# build cache are on disk and survive the restart.
+# (DOCKER_PR_EXTRA_SWAP_GB, 0 turns it off) and, for two builds on one daemon,
+# a restart between exports to release retained memory. Images and the build
+# cache are on disk and survive the restart.
 ON_ACTIONS=false
 [ "${GITHUB_ACTIONS:-}" = "true" ] && sudo -n true 2>/dev/null && ON_ACTIONS=true
 EXTRA_SWAP_GB="${DOCKER_PR_EXTRA_SWAP_GB:-12}"
@@ -101,24 +107,30 @@ if [ "${ON_ACTIONS}" = "true" ]; then
 fi
 
 cli_refresh="${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
-if [[ ${1:-} == coolify ]]; then
+if [[ $variant == coolify ]]; then
   docker build --progress=plain -f coolify/Dockerfile --build-arg HIVE_MIND_INSTALL_SOURCE=true \
     --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t hive-mind-coolify:test . 2>&1 | tee build-coolify-output.log
   exit 0
 fi
 
-echo "Building Docker image from ${BOX_BASE} base..."
-echo "Note: General-purpose tools are inherited from pinned ${BOX_BASE}"
-echo "This image adds AI-specific tools on top of the Box base."
-echo "Installing the checked-out branch as an npm package; all runtime checks are required."
-echo ""
+build_logs=()
+if [[ $variant != dind ]]; then
+  echo "Building Docker image from ${BOX_BASE} base..."
+  echo "Note: General-purpose tools are inherited from pinned ${BOX_BASE}"
+  echo "This image adds AI-specific tools on top of the Box base."
+  echo "Installing the checked-out branch as an npm package; all runtime checks are required."
+  echo ""
+  docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
+  build_logs+=(build-output.log)
+fi
 
-docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
-
-echo ""
-restart_dockerd
-echo "Building Docker-in-Docker image from ${BOX_DIND_BASE} base..."
-docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
+if [[ $variant != main ]]; then
+  echo ""
+  if [[ $variant == both ]]; then restart_dockerd; fi
+  echo "Building Docker-in-Docker image from ${BOX_DIND_BASE} base..."
+  docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
+  build_logs+=(build-dind-output.log)
+fi
 
 echo ""
 echo "Docker images built successfully"
@@ -126,7 +138,7 @@ docker images | grep -E "${IMAGE_NAME}|${DIND_IMAGE_NAME}|REPOSITORY"
 
 echo ""
 echo "Checking build logs for critical errors..."
-if grep -E 'unbound variable' build-output.log build-dind-output.log; then
+if grep -E 'unbound variable' "${build_logs[@]}"; then
   echo "ERROR: Unbound variable error detected in Docker build"
   exit 1
 fi

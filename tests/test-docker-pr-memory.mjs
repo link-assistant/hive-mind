@@ -50,17 +50,25 @@ if (args[0] === 'build') {
 refuse('Unexpected Docker command: ' + args.join(' '));
 `;
   for (const name of ['sudo', 'docker']) fs.writeFileSync(path.join(bin, name), mock, { mode: 0o700 });
-  for (const onActions of [true, false]) {
-    const run = path.join(fixture, String(onActions));
+  for (const { variant, expected, onActions } of [
+    { variant: 'main', expected: ['konard/hive-mind:test'], onActions: true },
+    { variant: 'dind', expected: ['konard/hive-mind-dind:test'], onActions: true },
+    { variant: 'coolify', expected: ['hive-mind-coolify:test'], onActions: true },
+    { variant: undefined, expected: ['konard/hive-mind:test', 'konard/hive-mind-dind:test'], onActions: true },
+    { variant: undefined, expected: ['konard/hive-mind:test', 'konard/hive-mind-dind:test'], onActions: false },
+  ]) {
+    const run = path.join(fixture, `${variant ?? 'both'}-${onActions ? 'ci' : 'local'}`);
     fs.mkdirSync(run);
     fs.copyFileSync('Dockerfile', path.join(run, 'Dockerfile'));
     fs.copyFileSync('Dockerfile.dind', path.join(run, 'Dockerfile.dind'));
-    const result = spawnSync('bash', [path.resolve('scripts/docker-pr-build.sh')], {
+    const result = spawnSync('bash', [path.resolve('scripts/docker-pr-build.sh'), ...(variant ? [variant] : [])], {
       cwd: run,
       env: {
         ...process.env,
         PATH: `${bin}:${process.env.PATH}`,
         GITHUB_ACTIONS: String(onActions),
+        IMAGE_NAME: 'konard/hive-mind',
+        DIND_IMAGE_NAME: 'konard/hive-mind-dind',
         DOCKER_PR_EXTRA_SWAP_GB: '0',
         DOCKER_PR_RESOURCE_SAMPLE_SECONDS: '0',
         HIVE_DOCKER_MEMORY_FIXTURE: run,
@@ -69,24 +77,29 @@ refuse('Unexpected Docker command: ' + args.join(' '));
       timeout: 30_000,
       maxBuffer: 1024 * 1024,
     });
-    assert.equal(result.status, 0, `${onActions ? 'CI' : 'local'} build: ${result.error || ''}\n${result.stdout}\n${result.stderr}`);
+    assert.equal(result.status, 0, `${variant ?? 'local'} build: ${result.error || ''}\n${result.stdout}\n${result.stderr}`);
     const calls = fs.readFileSync(path.join(run, 'calls'), 'utf8').trim().split('\n').map(JSON.parse);
     const builds = calls.filter(call => call.name === 'docker' && call.args[0] === 'build');
-    assert.equal(builds.length, 2, 'Both image variants must still be built');
+    assert.deepEqual(
+      builds.map(call => call.args[call.args.indexOf('-t') + 1]),
+      expected,
+      'Build only the selected variant, or both worker images by default'
+    );
     assert.ok(
       builds.every(call => call.args.includes('HIVE_MIND_INSTALL_SOURCE=true')),
-      'Both variants must install the checked-out branch'
+      'Every variant must install the checked-out branch'
     );
     if (onActions) {
-      const firstBuild = calls.findIndex(call => call.name === 'docker' && call.args[0] === 'build');
       const reload = calls.findIndex(call => call.name === 'sudo' && call.args.includes('daemon-reload'));
-      const restart = calls.findIndex(call => call.name === 'sudo' && call.args.includes('restart'));
-      assert.ok(reload >= 0 && restart > reload && firstBuild > restart, 'Reload and restart must precede either exporter');
+      const restarts = calls.map((call, index) => (call.name === 'sudo' && call.args.includes('restart') ? index : -1)).filter(index => index >= 0);
+      assert.equal(restarts.length, expected.length, 'Restart once to apply the policy and between builds sharing a daemon');
+      assert.ok(reload >= 0 && restarts[0] > reload, 'Docker must restart after the exporter policy is loaded');
+      for (const [index, build] of builds.entries()) assert.ok(calls.indexOf(build) > restarts[index], 'Each exporter needs a daemon restart before it starts');
     } else {
       assert.ok(!calls.some(call => call.name === 'sudo'), 'Local builds must leave the user daemon unchanged');
     }
   }
-  console.log('PASS: CI exporter memory policy is active before both builds; local daemons remain unchanged.');
+  console.log('PASS: CI exporter memory policy is active before every selected build; local daemons remain unchanged.');
 } finally {
   fs.rmSync(fixture, { recursive: true, force: true });
 }

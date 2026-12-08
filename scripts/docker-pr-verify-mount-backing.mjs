@@ -1,4 +1,4 @@
-// Required integration gate after both release-shaped PR images are built.
+// Required integration gate after a release-shaped PR worker image is built.
 // This checks the installed launcher against the host and nested daemons;
 // Native controls cover credential publication, selected Claude history and
 // default-authority concurrent Claude refresh against a strict rotating provider.
@@ -17,6 +17,8 @@ import { resolveRouterSidecarImage } from '../src/router-isolation.lib.mjs';
 
 const execute = promisify(execFile);
 const docker = (args, budget = 60_000) => execute('docker', args, { maxBuffer: 1024 * 1024, signal: AbortSignal.timeout(budget) });
+const selected = process.argv[2] ?? 'both';
+if (!['main', 'dind', 'both'].includes(selected)) throw new Error('Expected main or dind as the worker image variant');
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-packaged-mounts-'));
 const probeImage = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine';
 // The Gemini native history adapter requires util-linux flock's timed locks.
@@ -37,7 +39,6 @@ const routerImage = resolveRouterSidecarImage(process.env);
 const lifecycleFixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-lifecycle-parent-'));
 await fs.chmod(lifecycleFixture, 0o777);
 const socket = '/var/run/docker.sock';
-const socketGroup = String((await fs.stat(socket)).gid);
 try {
   const historyDirectories = ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'];
   for (const directory of historyDirectories) await fs.mkdir(path.join(fixture, 'home/.codex', directory), { recursive: true });
@@ -50,13 +51,16 @@ try {
       await startDetachedDockerPull(['pull', image], { timeoutMs: TASK_IMAGE_PULL_TIMEOUT_MS });
     }
   }
-  await docker(['image', 'save', '-o', path.join(fixture, 'probe-image.tar'), probeImage]);
-  await docker(['image', 'save', '-o', path.join(fixture, 'gemini-image.tar'), geminiImage]);
-  await docker(['image', 'save', '-o', path.join(fixture, 'router-image.tar'), routerImage], 300_000);
-  for (const [variant, image] of [
-    ['host', `${process.env.IMAGE_NAME || 'konard/hive-mind'}:test`],
-    ['nested', `${process.env.DIND_IMAGE_NAME || 'konard/hive-mind-dind'}:test`],
+  if (selected !== 'main') {
+    await docker(['image', 'save', '-o', path.join(fixture, 'probe-image.tar'), probeImage]);
+    await docker(['image', 'save', '-o', path.join(fixture, 'gemini-image.tar'), geminiImage]);
+    await docker(['image', 'save', '-o', path.join(fixture, 'router-image.tar'), routerImage], 300_000);
+  }
+  for (const [imageVariant, variant, image] of [
+    ['main', 'host', `${process.env.IMAGE_NAME || 'konard/hive-mind'}:test`],
+    ['dind', 'nested', `${process.env.DIND_IMAGE_NAME || 'konard/hive-mind-dind'}:test`],
   ]) {
+    if (selected !== 'both' && selected !== imageVariant) continue;
     for (const directory of historyDirectories) for (const index of [0, 1]) await fs.rm(path.join(fixture, `home/.codex/${directory}/task-${index}`), { force: true });
     const name = `hive-packaged-mount-${randomUUID()}`;
     try {
@@ -70,7 +74,7 @@ try {
       args.push('--mount', `type=bind,source=${geminiFixture},target=/verify-gemini-storage-fixture,readonly`);
       for (const [source, target] of lifecycleScripts) args.push('--mount', `type=bind,source=${source},target=${target},readonly`);
       if (variant === 'host') args.push('--mount', `type=bind,source=${lifecycleFixture},target=${lifecycleFixture}`);
-      if (variant === 'host') args.push('--group-add', socketGroup, '--mount', `type=bind,source=${socket},target=${socket}`);
+      if (variant === 'host') args.push('--group-add', String((await fs.stat(socket)).gid), '--mount', `type=bind,source=${socket},target=${socket}`);
       else args.push('--privileged');
       args.push(image, 'sleep', 'infinity');
       await docker(args);
@@ -131,6 +135,7 @@ try {
       // Last: it installs previous CLI releases into its own synthetic home and
       // restarts the Router sidecar on an internal-only upstream network.
       const lifecycleParent = variant === 'host' ? lifecycleFixture : '/tmp';
+      console.log(`${variant}: starting capability lifecycle gate`);
       const lifecycleResult = await docker(['exec', '--env', `HIVE_LIFECYCLE_FIXTURE=${lifecycleParent}`, '--env', 'HIVE_LIFECYCLE_BASELINE_HOME=/home/box', '--env', `HIVE_MIND_ROUTER_IMAGE=${routerImage}`, name, 'bash', '-lc', 'node --max-old-space-size=256 /verify-capability-lifecycle.mjs "$(command -v hive)"'], 1_200_000).catch(error => {
         process.stdout.write(`${variant}: ${error.stdout ?? ''}`);
         throw error;

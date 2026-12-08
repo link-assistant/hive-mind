@@ -86,7 +86,7 @@ for (const job of ['docker-pr-check', 'release', 'instant-release']) {
   });
 }
 
-test('Docker probes receive the native recipe version for both images', { timeout: 10000 }, async t => {
+test('Docker probes receive the native recipe version for each selected image', { timeout: 10000 }, async t => {
   const directory = await fs.mkdtemp(path.join(tmpdir(), 'hive-native-image-probe-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const version = '12.34.56';
@@ -94,7 +94,7 @@ test('Docker probes receive the native recipe version for both images', { timeou
   const dockerStub = String.raw`#!/bin/sh
 for arg do
   case "$arg" in
-    CODEX_PROBE_VERSION=*) printf '%s\n' "$arg";;
+    CODEX_PROBE_VERSION=*|konard/*:test) printf '%s\n' "$arg";;
   esac
 done
 `;
@@ -103,13 +103,31 @@ done
     Dockerfile: baseImage,
     'Dockerfile.dind': baseImage,
     'src/native-codex/recipe.json': JSON.stringify({ version }),
-    'scripts/verify-dind-exec-defaults.sh': '',
-    'scripts/docker-pr-verify-mount-backing.mjs': '',
+    'scripts/verify-dind-exec-defaults.sh': 'echo "DINd $1"\n',
+    'scripts/docker-pr-verify-mount-backing.mjs': 'console.log(`MOUNT ${process.argv[2]}`);\n',
   };
   await Promise.all(Object.entries(fixture).map(([name, content]) => fs.writeFile(path.join(directory, name), content)));
   await fs.writeFile(path.join(directory, 'docker'), dockerStub, { mode: 0o700 });
   const script = fileURLToPath(new URL('../scripts/docker-pr-verify-containers.sh', import.meta.url));
-  const { stdout } = await promisify(execFile)('bash', [script], { cwd: directory, env: { ...process.env, PATH: `${directory}${path.delimiter}${process.env.PATH}` }, timeout: 5000 });
-  const probeVersions = stdout.split('\n').filter(line => line.startsWith('CODEX_PROBE_VERSION='));
-  assert.deepEqual(probeVersions, [`CODEX_PROBE_VERSION=${version}`, `CODEX_PROBE_VERSION=${version}`]);
+  const main = 'konard/hive-mind:test';
+  const dind = 'konard/hive-mind-dind:test';
+  for (const [variant, images] of [
+    ['main', [main]],
+    ['dind', [dind]],
+    [undefined, [main, dind]],
+  ]) {
+    const { stdout } = await promisify(execFile)('bash', [script, ...(variant ? [variant] : [])], { cwd: directory, env: { ...process.env, PATH: `${directory}${path.delimiter}${process.env.PATH}`, IMAGE_NAME: 'konard/hive-mind', DIND_IMAGE_NAME: 'konard/hive-mind-dind' }, timeout: 5000 });
+    const lines = stdout.split('\n');
+    assert.deepEqual(
+      lines.filter(line => line.startsWith('konard/')),
+      [...images, ...images],
+      'run the smoke and native CLI probes only for selected images'
+    );
+    assert.deepEqual(
+      lines.filter(line => line.startsWith('CODEX_PROBE_VERSION=')),
+      images.map(() => `CODEX_PROBE_VERSION=${version}`)
+    );
+    assert.equal(lines.includes(`DINd ${dind}`), images.includes(dind));
+    assert.ok(lines.includes(`MOUNT ${variant ?? 'both'}`));
+  }
 });

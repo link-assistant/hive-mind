@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # docker-pr-verify-containers.sh
 #
-# Runs scripts/verify-docker-image.sh inside both freshly built images, plus the
-# nested-Docker default checks against the DinD image.
+# Runs scripts/verify-docker-image.sh inside the selected freshly built image,
+# plus nested-Docker default checks for DinD. With no argument, verify both.
 #
 # Verifies box user setup (/home/box access), development tools, AI tools, and
 # configure-claude and the installed stock-runtime baseline (required).
@@ -18,6 +18,11 @@ set -euo pipefail
 
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
+variant="${1:-both}"
+case "$variant" in
+  both|main|dind) ;;
+  *) echo "Usage: $0 [main|dind]" >&2; exit 2 ;;
+esac
 codex_probe_version=$(node -p "require('./src/native-codex/recipe.json').version")
 
 # Read each image's configured base for the build and verification logs.
@@ -26,24 +31,30 @@ BOX_DIND_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile.dind)
 [ -n "${BOX_BASE}" ] || { echo "ERROR: no box base image found in Dockerfile" >&2; exit 1; }
 [ -n "${BOX_DIND_BASE}" ] || { echo "ERROR: no box-dind base image found in Dockerfile.dind" >&2; exit 1; }
 
-echo "=== Verifying hive-mind Docker image ==="
-echo "Base: ${BOX_BASE} (pinned) + AI-specific tools"
-echo ""
+verified_images=()
+if [[ $variant != dind ]]; then
+  echo "=== Verifying hive-mind Docker image ==="
+  echo "Base: ${BOX_BASE} (pinned) + AI-specific tools"
+  echo ""
+  docker run --rm \
+    -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
+    "${IMAGE_NAME}:test" \
+    bash /verify-docker-image.sh
+  verified_images+=("${IMAGE_NAME}:test")
+fi
 
-docker run --rm \
-  -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
-  "${IMAGE_NAME}:test" \
-  bash /verify-docker-image.sh
+if [[ $variant != main ]]; then
+  echo ""
+  echo "=== Verifying hive-mind Docker-in-Docker image ==="
+  echo "Base: ${BOX_DIND_BASE} (pinned) + AI-specific tools"
+  docker run --rm --privileged \
+    -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
+    "${DIND_IMAGE_NAME}:test" \
+    bash /verify-docker-image.sh
+  verified_images+=("${DIND_IMAGE_NAME}:test")
+fi
 
-echo ""
-echo "=== Verifying hive-mind Docker-in-Docker image ==="
-echo "Base: ${BOX_DIND_BASE} (pinned) + AI-specific tools"
-docker run --rm --privileged \
-  -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
-  "${DIND_IMAGE_NAME}:test" \
-  bash /verify-docker-image.sh
-
-for verified_image in "${IMAGE_NAME}:test" "${DIND_IMAGE_NAME}:test"; do
+for verified_image in "${verified_images[@]}"; do
   echo "Checking installed Formal AI configuration and native Codex usage authority: ${verified_image}"
   docker run --rm --network none \
     --env "CODEX_PROBE_VERSION=${codex_probe_version}" \
@@ -70,9 +81,11 @@ for verified_image in "${IMAGE_NAME}:test" "${DIND_IMAGE_NAME}:test"; do
     '
 done
 
-bash scripts/verify-dind-exec-defaults.sh "${DIND_IMAGE_NAME}:test"
+if [[ $variant != main ]]; then
+  bash scripts/verify-dind-exec-defaults.sh "${DIND_IMAGE_NAME}:test"
+fi
 
-node scripts/docker-pr-verify-mount-backing.mjs
+node scripts/docker-pr-verify-mount-backing.mjs "$variant"
 
 echo ""
-echo "All system, development, and nested Docker verification checks passed!"
+echo "All selected system and development tool checks passed ($variant)!"

@@ -42,7 +42,7 @@ export const USE_M_PACKAGE_VERSIONS = Object.freeze({
   'links-notation': '0.32.0',
   'lino-arguments': '0.4.1',
   telegraf: '4.16.3',
-  yargs: '18.2.0',
+  yargs: '18.2.1',
   zx: '8.8.5',
 });
 

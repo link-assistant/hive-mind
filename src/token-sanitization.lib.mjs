@@ -454,6 +454,10 @@ const maskKnownTokens = (text, values) => {
   return { text: output, masked: Math.max(verbatim, 1) };
 };
 
+// Scan each payload independently. Joining them could match across a boundary
+// and mask an innocent payload.
+const detectEncodedSecretsWithSecretlint = async (text, options) => Promise.all(findDecodableRuns(text).map(async ({ decoded }) => ({ decoded, findings: await detectSecretsWithSecretlint(decoded, options) })));
+
 /**
  * Mask encoded runs whose *decoded* payload Secretlint recognises.
  *
@@ -475,23 +479,14 @@ const maskKnownTokens = (text, values) => {
  * @returns {Promise<{text: string, masked: number, ruleIds: Array<string>}>}
  */
 const maskEncodedSecretsWithSecretlint = async (text, excludedSet) => {
-  const runs = findDecodableRuns(text);
-  if (runs.length === 0) return { text, masked: 0, ruleIds: [] };
-
-  // Each payload is scanned on its own rather than as one joined document: a
-  // rule that matched across a join boundary would blame a run that is
-  // innocent, and masking an innocent run destroys log content.
-  const verdicts = await Promise.all(runs.map(run => detectSecretsWithSecretlint(run.decoded)));
-
   // Keyed by decoded content, because that is what the sync layer hands back
   // when it re-walks the same runs below. Two runs that decode identically are
   // masked identically, which is what we want.
   const maskedPayloads = new Map();
   const ruleIds = new Set();
-  for (const [index, findings] of verdicts.entries()) {
+  for (const { decoded, findings } of await detectEncodedSecretsWithSecretlint(text)) {
     const usable = findings.filter(finding => !excludedSet?.has(finding.token));
     if (usable.length === 0) continue;
-    const { decoded } = runs[index];
 
     // Mask inside the decoded payload so the surrounding structure survives.
     // Ranges are spliced from the end so earlier offsets stay valid.
@@ -815,26 +810,38 @@ export const sanitizeForPublication = async (input, options = {}) => {
         }
         return sanitized;
       });
-    const sanitized = String(await scanner(String(input ?? '')));
-    stage = 'residual-scan';
     const residualScanner =
       options.residualScanner ||
       (async value => {
         const residuals = findCredentialResiduals(value);
         stage = 'secretlint';
-        const secretlintResiduals = await detectSecretsWithSecretlint(value, { required: true });
+        const secretlintOptions = { required: true };
+        const secretlintResiduals = await detectSecretsWithSecretlint(value, secretlintOptions);
+        const encodedResiduals = (await detectEncodedSecretsWithSecretlint(value, secretlintOptions)).flatMap(({ findings: hits }) => hits.map(({ ruleId }) => ({ ruleId })));
         stage = 'known-token-scan';
-        const knownTokenResiduals = await containsKnownToken(value);
+        const knownTokenResiduals = (await containsKnownToken(value)).map(hit => ({ ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` }));
         stage = 'residual-scan';
-        return [...residuals, ...secretlintResiduals, ...knownTokenResiduals.map(hit => ({ ...hit, ruleId: `known-token:${hit.name || 'unnamed'}${hit.encoding && hit.encoding !== 'plaintext' ? `:${hit.encoding}` : ''}` }))];
+        return [...residuals, ...secretlintResiduals, ...encodedResiduals, ...knownTokenResiduals];
       });
-    const residuals = await residualScanner(sanitized);
-    if (!Array.isArray(residuals) || residuals.length > 0) {
+    // A later scanner can change the context seen by an earlier one, for
+    // example when hex masking changes an escaped JSON string. Retry only
+    // with the built-in policy and require all verifiers to pass on the
+    // final bytes. A scan error or non-converging result still blocks upload.
+    const maxPasses = options.scanner || options.residualScanner ? 1 : 3;
+    let sanitized = String(input ?? '');
+    for (let pass = 0; pass < maxPasses; pass++) {
+      stage = 'primary';
+      findings = [];
+      const previous = sanitized;
+      sanitized = String(await scanner(previous));
+      stage = 'residual-scan';
+      const residuals = await residualScanner(sanitized);
+      if (Array.isArray(residuals) && residuals.length === 0) return sanitized;
       stage = 'residual';
       findings = summarizeResidualFindings(residuals);
-      throw new Error('Residual credential material detected.');
+      if (!Array.isArray(residuals) || sanitized === previous) break;
     }
-    return sanitized;
+    throw new Error('Residual credential material detected.');
   } catch (cause) {
     reportError(new Error('Credential publication boundary blocked unsafe output.'), {
       context: 'credential_publication_boundary',

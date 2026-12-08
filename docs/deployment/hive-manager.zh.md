@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/link-assistant/hive-mind/main/src/h
 
 ## JavaScript 库
 
-在项目中安装 `@link-assistant/hive-mind`，在 Node.js 24 或更新版本中导入公共入口 `@link-assistant/hive-mind/hive-manager`。软件包附有 TypeScript 声明。仅导入入口不会执行命令、写文件或产生输出。
+在项目中安装 `@link-assistant/hive-mind`，在 Node.js 24.15.0 或更新版本中导入公共入口 `@link-assistant/hive-mind/hive-manager`。软件包附有 TypeScript 声明。仅导入入口不会执行命令、写文件或产生输出。
 
 ```js
 import { HiveManagerError, previewTaskRecordRepair } from '@link-assistant/hive-mind/hive-manager';
@@ -207,7 +207,7 @@ hive-manager deploy --profile ./production.conf --force update
 
 ### 按配置执行自动修复
 
-在 Linux Docker 守护进程的主机上用 Node.js 24+ 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 或 0.45.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
+在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 或 0.45.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
 
 预览以 JSON 返回，读取主机运行时长、有限的日志计数和 Docker 状态。检查内存以及主机、部署状态、回执和守护进程文件系统的可用块和 inode。它从执行存储盘点任务，报告已观察到的监视进程与已记录的连接，以及缺少记录的活动 Docker 容器。监视观察是即时检查。执行中记录若未发现监视进程，需要运营者复核。现有任务容器和监视进程会保留。
 
@@ -292,7 +292,7 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `hive-manager deploy disk` 报告容量及 inode、镜像和卷、部分守护进程元数据、主机目录，以及各容器可写层及日志，包括暂停和停止的任务。在 `disk` 前传 `--name` 和配置，便于匹配机器人的 start-command 记录及 issue 或 PR 链接。直接读执行存储，上限 16 MiB。`--budget SECONDS` 设置总测量时间，默认 60 秒，最多 180 秒。JSON 中 `null` 表示不可用，原因在 `issues`。层和卷测量需在有存储读取权限的 Linux 守护进程主机执行。`disk --docker-summary` 提供 Docker 自身的详细统计。
 
-限定清理在 Linux 守护进程主机以 root 执行。需要 Node.js 24+、本地 Docker Unix 套接字和 `flock`。要删除任务文件，任务需有 Node.js 24+、经验证的 overlay 可写层及可验证的 cgroup v2 freezer。工作进程扫描前核验固定的 disk-space-saviour 归档，每次处理一个范围。
+限定清理在 Linux 守护进程主机以 root 执行。需要 Node.js 24.15.0 或更新版本、本地 Docker Unix 套接字和 `flock`。要删除任务文件，任务需有 Node.js 24.15.0 或更新版本、经验证的 overlay 可写层及可验证的 cgroup v2 freezer。工作进程扫描前核验固定的 disk-space-saviour 归档，每次处理一个范围。
 
 ```sh
 hive-manager deploy cleanup --scoped --dry-run

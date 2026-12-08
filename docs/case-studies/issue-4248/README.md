@@ -29,6 +29,17 @@ Codex still initializes a refresh lock from the lexical home and its logout remo
 
 For the fallback build, caching the exact artifact avoids a cold Rust build when a recipe and architecture are unchanged. Cache misses keep Cargo's inputs and build with `sccache`. Verification still runs on restored artifacts. Stock package installation eliminates the Rust jobs from routine CI and release runs. [sccache](https://github.com/mozilla/sccache) · [Original build timings](../issue-4029/README.md)
 
+## Collected observations
+
+| Probe                                                            | Observed result                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Docker 29.10.1 with a live bind of a synthetic credential file   | A task's in-directory replacement returned `EBUSY`. After the operator's atomic replacement, the running task read the old value through its file mount and the new value through its directory mount.                                     |
+| Direct and routed task launch arguments on the same daemon       | Both task containers wrote sentinels to all four rollout directories, SQLite storage and the task audit directory. The root saw both sets of writes. Only the direct task could see the credential.                                        |
+| Stock Codex 0.174.0 with a loopback Responses fixture            | Two independent homes replaced the same synthetic login. Both resolved the same refresh lock. Operator logout removed the shared credential, and a subsequent login recreated it.                                                          |
+| Stock Codex 0.174.0 after deleting the task home's private files | A query against `state_5.sqlite` returned an absolute rollout path that still resolved to the shared JSONL file with the synthetic response.                                                                                               |
+| Operator database upgrade with an open WAL writer                | The online backup imported committed state still in the WAL. Concurrent imports kept one canonical database, and a later import preserved data already written at the new location.                                                        |
+| Earlier custom builds on `main`                                  | x64 took 77–105 minutes, and arm64 took 103–110 minutes. The exact-runtime cache is keyed on the build recipe, helper and source patches for each platform. [Issue investigation](https://github.com/link-assistant/hive-mind/issues/4248) |
+
 ## Reproduction
 
 ```sh

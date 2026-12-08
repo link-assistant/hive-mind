@@ -84,10 +84,8 @@ test('Docker persists migration recovery separately from private configuration',
   await fs.rm(source, { recursive: true });
   await assert.rejects(getDockerIsolationAuthMounts({ tool: 'codex', homeDir: root, env: {}, existsSync: file => file !== source }), /history.*unavailable/iu);
   const routed = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: root, env: {}, existsSync: () => true, useRouter: true });
-  assert.equal(
-    routed.some(mount => mount.target.startsWith('/home/box/.codex/')),
-    false
-  );
+  assert.ok(routed.some(mount => mount.source === source && mount.target === `/home/box/.codex/${directory}`));
+  assert.ok(!routed.some(mount => mount.target.endsWith('/codex-auth')));
 });
 
 for (const role of ['canonical', 'private']) {

@@ -138,16 +138,16 @@ export const getRouterCredentialMounts = async ({ homeDir = os.homedir(), exists
 };
 
 export async function prepareRouterCodexMounts({ homeDir, env, tool, exists = pathExists }) {
-  const codexHome = path.join(homeDir, '.codex');
+  const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
   if (tool !== 'codex' && !(await exists(codexHome))) return [];
   const source = codexStatePaths(homeDir);
   const target = codexStatePaths(TASK_CONTAINER_HOME);
   const mounts = [{ source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
   for (const mount of mounts) await prepareStorageDirectory(mount.source);
-  if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(env.CODEX_HOME || codexHome, source.sqlite);
+  if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, source.sqlite);
   mounts.push(...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(dockerCodexExecutionHome(TASK_CONTAINER_HOME), name), readOnly: true })));
   if (env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH !== '0') {
-    await prepareCodexOperatorAuth(env.CODEX_HOME || codexHome, source.auth);
+    await prepareCodexOperatorAuth(codexHome, source.auth);
     mounts.push({ source: source.auth, target: target.auth, envVar: 'CODEX_HOME', credentialPresent: await exists(path.join(source.auth, 'auth.json')) });
   }
   return mounts;

@@ -28,7 +28,7 @@ function claudeHistoryRoot(env, homeDir) {
   return configuration;
 }
 function toolMountSource(entry, tool, env, homeDir) {
-  if (tool === 'codex') return path.join(env.CODEX_HOME ?? path.join(homeDir, '.codex'), path.basename(entry.relativePath));
+  if (tool === 'codex') return path.join(env.CODEX_HOME || path.join(homeDir, '.codex'), path.basename(entry.relativePath));
   if (tool !== 'claude' || entry.role !== 'sessions') return path.join(homeDir, entry.relativePath);
   return path.join(claudeHistoryRoot(env, homeDir), path.basename(entry.relativePath));
 }
@@ -212,6 +212,6 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       missingAuth.push(hostPath);
     }
   }
-  if (normalizedTool === 'codex') await prepareCodexRolloutAliases(homeDir, env.CODEX_HOME ?? path.join(homeDir, '.codex'));
+  if (normalizedTool === 'codex') await prepareCodexRolloutAliases(homeDir, env.CODEX_HOME || path.join(homeDir, '.codex'));
   return { created, missingAuth, ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
 }

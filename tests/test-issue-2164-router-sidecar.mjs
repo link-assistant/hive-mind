@@ -55,7 +55,7 @@ console.log('\n=== issue #2164: router sidecar run arguments ===');
 
 const credentialMounts = [
   { home: '.claude', target: '/data/claude', envVar: 'CLAUDE_CODE_HOME', source: '/home/box/.claude' },
-  { home: '.codex', target: '/data/codex', envVar: 'CODEX_HOME', source: '/home/box/.codex' },
+  { target: '/home/box/.hive-mind/codex-auth', envVar: 'CODEX_HOME', source: '/home/box/.hive-mind/codex-auth' },
 ];
 credentialMounts.push({ home: '.config/gh', target: '/data/gh', envVar: 'GH_CONFIG_DIR', source: '/home/box/.config/gh', readOnly: true });
 const runArgs = buildRouterSidecarRunArgs({ image: ROUTER_SIDECAR_IMAGE, tokenSecret: 'deadbeef', credentialMounts, env: {} });
@@ -102,7 +102,7 @@ assertEqual(
 );
 assertEqual(flagValue(runArgs, '--env', 'GH_CONFIG_DIR=').join(''), '/data/gh', 'and named through GH_CONFIG_DIR, which is where the router looks for it');
 assertEqual(flagValue(runArgs, '--env', 'CLAUDE_CODE_HOME=').join(''), '/data/claude', 'the router is told where each credential home landed');
-assertEqual(flagValue(runArgs, '--env', 'CODEX_HOME=').join(''), '/data/codex', 'the codex credential home is wired too');
+assertEqual(flagValue(runArgs, '--env', 'CODEX_HOME=').join(''), '/home/box/.hive-mind/codex-auth', 'the Codex credential home uses the shared backing path');
 assertEqual(runArgs.slice(-3, -1).join(' '), `${ROUTER_SIDECAR_IMAGE} -c`, 'the image runs the bind script through the sh entrypoint');
 assertEqual(flagValue(runArgs, '--entrypoint', '').join(''), 'sh', 'because the router has no bind-to-network option of its own yet (issue #2190)');
 assertEqual(carries(runArgs.at(-1), `router serve --host "$addr" --port ${ROUTER_SIDECAR_PORT}`), true, 'the router is started in serve mode on 443, the only port an unmodified gh will build an api.github.com endpoint for');

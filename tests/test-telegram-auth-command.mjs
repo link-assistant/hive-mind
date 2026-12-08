@@ -74,8 +74,9 @@ function makeCtx({ chatType = 'private', chatId = 111, userId = 42, text = '/aut
 
 console.log('Running telegram /auth command tests...\n');
 
-test('providers are gh, claude, codex', () => {
-  assert.deepEqual([...AUTH_PROVIDERS], ['gh', 'claude', 'codex']);
+test('Antigravity auth status also accepts the agy alias', () => {
+  assert.ok(AUTH_PROVIDERS.includes('antigravity'));
+  assert.deepEqual(parseAuthRequest('/auth --status agy'), { action: 'status', provider: 'antigravity', error: null });
 });
 
 test('parseAuthRequest accepts --status provider', () => {
@@ -220,6 +221,25 @@ await asyncTest('registerAuthCommand starts login with cancellation capture', as
   await handleAuthCommand(ctx);
   assert.equal(calls[0].mode, 'login');
   assert.match(ctx.replies[0].text, /ABCD-1234/);
+});
+
+await asyncTest('registerAuthCommand checks Antigravity subscription status and sends terminal sign-in instructions', async () => {
+  const calls = [];
+  const { handleAuthCommand } = registerAuthCommand(makeMockBot(), {
+    allowedChats: ['-1001'],
+    runCommand: async (command, args) => {
+      calls.push({ command, args });
+      return { code: 0, stdout: 'Account quota available' };
+    },
+  });
+  const status = makeCtx({ text: '/auth --status antigravity' });
+  await handleAuthCommand(status);
+  assert.deepEqual(calls, [{ command: process.env.ANTIGRAVITY_PATH || 'agy', args: ['usage'] }]);
+  assert.match(status.replies[0].text, /Account quota available/);
+  const login = makeCtx({ text: '/auth --login agy' });
+  await handleAuthCommand(login);
+  assert.equal(calls.length, 1);
+  assert.match(login.replies[0].text, /deploy --tty auth antigravity/);
 });
 
 console.log(`\nTotal: ${passed + failed}`);

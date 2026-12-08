@@ -63,15 +63,14 @@ export function extractShowLimitsFlag(args) {
 }
 
 /**
- * Pick a tool key for limits selection. Codex-like tools route to Codex, the
- * rest of the supported tools (claude, opencode, agent, gemini, qwen) route to
- * Claude. This mirrors how solve.mjs selects which CLI to invoke.
+ * Select the limits source for a tool.
  *
  * @param {string|null|undefined} tool
- * @returns {'codex'|'claude'}
+ * @returns {'codex'|'claude'|'antigravity'}
  */
 export function pickLimitsToolKey(tool) {
-  return String(tool || '').toLowerCase() === 'codex' ? 'codex' : 'claude';
+  const key = String(tool || '').toLowerCase();
+  return ['codex', 'antigravity'].includes(key) ? key : 'claude';
 }
 
 /**
@@ -82,13 +81,13 @@ export function pickLimitsToolKey(tool) {
  * @param {Object} options
  * @param {string} [options.tool='claude']
  * @param {boolean} [options.verbose=false]
- * @param {{ getCachedClaudeLimits: Function, getCachedCodexLimits: Function }} options.limitsLib
- * @returns {Promise<{ toolKey: 'codex'|'claude', success: boolean, usage?: any, error?: string, capturedAt: Date, additionalRateLimits?: any[], credits?: any, planType?: any }>}
+ * @param {{ getCachedClaudeLimits: Function, getCachedCodexLimits: Function, getCachedAntigravityLimits: Function }} options.limitsLib
+ * @returns {Promise<{ toolKey: 'codex'|'claude'|'antigravity', success: boolean, usage?: any, error?: string, capturedAt: Date, additionalRateLimits?: any[], credits?: any, planType?: any }>}
  */
 export async function captureLimitsSnapshot({ tool = 'claude', verbose = false, limitsLib } = {}) {
   if (!limitsLib) throw new Error('captureLimitsSnapshot requires limitsLib');
   const toolKey = pickLimitsToolKey(tool);
-  const fetcher = toolKey === 'codex' ? limitsLib.getCachedCodexLimits : limitsLib.getCachedClaudeLimits;
+  const fetcher = { codex: limitsLib.getCachedCodexLimits, claude: limitsLib.getCachedClaudeLimits, antigravity: limitsLib.getCachedAntigravityLimits }[toolKey];
   const result = await fetcher(verbose);
   return {
     toolKey,
@@ -161,6 +160,7 @@ export function formatLimitsSnapshotBlock(snapshot, { title = null, locale = nul
   const heading = snapshot.toolKey === 'codex' ? 'Codex' : 'Claude';
   // telegram-markdown-ok: titles are fixed emoji + locale strings from callers
   const localizedTitle = title || `📊 ${lt('limits_at_start', {}, { locale })}`;
+  if (snapshot.toolKey === 'antigravity') return `${localizedTitle} (Antigravity)\n\`\`\`\n${snapshot.usage?.report || snapshot.error}\n\`\`\``;
   const body = snapshot.toolKey === 'codex' ? formatCodexSnapshotCompact(snapshot, { locale }) : formatClaudeSnapshotCompact(snapshot, { locale });
   return `${localizedTitle} (${heading})\n\`\`\`\n${body}\n\`\`\``;
 }
@@ -192,6 +192,9 @@ export function formatLimitsDeltaBlock(startSnapshot, endSnapshot, options = {})
   if (!startSnapshot || !endSnapshot) return '';
   if (startSnapshot.toolKey !== endSnapshot.toolKey) return '';
   const locale = resolveLimitLocale(options);
+  if (startSnapshot.toolKey === 'antigravity') {
+    return [formatLimitsSnapshotBlock(startSnapshot, { title: lt('start', {}, { locale }), locale }), formatLimitsSnapshotBlock(endSnapshot, { title: lt('end', {}, { locale }), locale })].join('\n\n');
+  }
   const heading = startSnapshot.toolKey === 'codex' ? 'Codex' : 'Claude';
   const lines = [];
 

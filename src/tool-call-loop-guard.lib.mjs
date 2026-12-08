@@ -111,7 +111,10 @@ export const createToolCallLoopGuard = ({ log = async () => {}, stopSession = as
     // Claude / Qwen stream-json (`message.content` tool_use + tool_result).
     const claudeVerdict = breaker.observe(record);
     if (claudeVerdict) return trip(claudeVerdict);
-    for (const call of [...codexCalls(record), ...partCalls(record, seenParts), ...geminiCalls(record, pendingGeminiCalls)]) {
+    const step = record.event === 'step_update' ? record.step_update : null;
+    const tool = step?.state === 'DONE' && step.step_type === 'tool' ? step.tool_info : null;
+    const agyCalls = tool?.name ? [{ tool: tool.name, input: tool.parameters ?? null, output: tool.error?.message ?? tool.output ?? null, isError: !!tool.error }] : [];
+    for (const call of [...codexCalls(record), ...partCalls(record, seenParts), ...geminiCalls(record, pendingGeminiCalls), ...agyCalls]) {
       const verdict = breaker.recordCall(call);
       if (verdict) return trip(verdict);
     }

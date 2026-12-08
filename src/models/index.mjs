@@ -39,7 +39,7 @@ export { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID, canonicalFormalAiMo
 // import site for callers. The named import is what the functions below read —
 // `export *` re-exports without binding the names locally.
 export * from './catalog.mjs';
-import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels } from './catalog.mjs';
+import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, antigravityModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels } from './catalog.mjs';
 // "Latest version" aliases derived from model IDs (issue #2591).
 export { clearRuntimeModelAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveFamilyAliasesForTool, deriveQwenFamilyAliases, expandClaudeVersionShorthand, getRuntimeModelAlias, listClaudeFamilies, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
 import { compareNumericVersions, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
@@ -61,6 +61,8 @@ export const getModelMapForTool = tool => {
       return opencodeModels;
     case 'codex':
       return CODEX_MODEL_VARIANTS;
+    case 'antigravity':
+      return antigravityModels;
     case 'gemini':
       return geminiModels;
     case 'qwen':
@@ -239,6 +241,8 @@ export const getValidModelsForTool = tool => {
       return Object.keys(opencodeModels);
     case 'codex':
       return Object.keys(CODEX_MODEL_VARIANTS);
+    case 'antigravity':
+      return Object.keys(antigravityModels);
     case 'gemini':
       return Object.keys(geminiModels);
     case 'qwen':
@@ -272,6 +276,7 @@ export const primaryModelNames = {
   codex: [...listCodexModelNames(), FORMAL_AI_MODEL_ALIAS],
   agent: [defaultModels.agent, 'big-pickle', 'gpt-5-nano', FORMAL_AI_MODEL_ALIAS],
   qwen: ['qwen3-coder-plus', 'coder-model', 'max', 'plus', 'flash', FORMAL_AI_MODEL_ALIAS],
+  antigravity: ['auto', 'gemini-4-neon-high', 'gemini-3.8-flash-medium'],
   gemini: ['flash', 'pro', 'flash-lite', 'auto', FORMAL_AI_MODEL_ALIAS],
 };
 
@@ -320,6 +325,8 @@ const getValidationModelMapForTool = tool => {
       return OPENCODE_MODELS;
     case 'codex':
       return CODEX_MODELS;
+    case 'antigravity':
+      return antigravityModels;
     case 'gemini':
       return GEMINI_MODELS;
     case 'agent':
@@ -532,6 +539,11 @@ export const validateModelName = (model, tool = 'claude') => {
     };
   }
 
+  // Antigravity's account, effort and custom model identifiers are resolved
+  // by the installed CLI. Let it report unsupported ids using its own list.
+  if (tool === 'antigravity' && !has1mSuffix && /^[a-z0-9][a-z0-9._:/-]*$/i.test(baseModel) && !isFormalAiModel(baseModel)) {
+    return { valid: true, mappedModel: baseModel, has1mSuffix: false };
+  }
   return buildUnrecognizedModelResult(model, tool);
 };
 
@@ -862,6 +874,8 @@ export const getToolDisplayName = tool => {
       return 'OpenCode';
     case 'agent':
       return 'Agent CLI';
+    case 'antigravity':
+      return 'Google Antigravity CLI';
     case 'gemini':
       return 'Google Gemini CLI';
     case 'qwen':

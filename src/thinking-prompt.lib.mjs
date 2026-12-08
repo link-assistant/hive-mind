@@ -31,7 +31,7 @@ export const toolSupportsStructuredThinkingBudget = ({ tool = 'claude', claudeVe
   }
 
   // Codex maps --think/--thinking-budget to model_reasoning_effort instead of prompt text.
-  return tool === 'codex';
+  return tool === 'codex' || tool === 'antigravity';
 };
 
 export const shouldAddThinkingPromptInstruction = ({ tool = 'claude', argv, claudeVersion } = {}) => {

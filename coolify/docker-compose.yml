@@ -19,6 +19,7 @@ services:
       # Claude/AI Configuration
       - CLAUDE_API_KEY
       - ANTHROPIC_API_KEY
+      - GEMINI_API_KEY
 
       # YouTrack Configuration
       - YOUTRACK_URL
@@ -62,6 +63,7 @@ services:
       # Claude Code persistent storage - IMPORTANT for Max plan users
       - ./claude-config:/home/box/.claude
       - ./codex-config:/home/box/.codex
+      - antigravity-state:/home/box/.gemini/antigravity-cli
       - ./hive-state:/home/box/.hive-mind
       - ./config:/home/box/.config
 
@@ -102,6 +104,9 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+
+volumes:
+  antigravity-state:
 
 # Optional: Add a network if you need to connect to other services
 networks:

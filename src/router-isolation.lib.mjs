@@ -373,7 +373,7 @@ export function buildRouterTaskEnv({ tool = 'claude', baseUrl, token, githubMode
     if (serviceUrl) taskEnv.ANTHROPIC_BASE_URL = serviceUrl;
     taskEnv.ANTHROPIC_AUTH_TOKEN = token;
     taskEnv.ANTHROPIC_API_KEY = token;
-  } else if (normalizedTool === 'gemini') {
+  } else if (['gemini', 'antigravity'].includes(normalizedTool)) {
     // gemini-cli reads neither of the two variables above. Before issue #2202 it
     // was handed OPENAI_BASE_URL and ignored it, which meant a "routed" gemini
     // task quietly called Google directly — an isolation hole, not a detail.
@@ -530,6 +530,8 @@ export function getRouterSuppressedCredentialPaths({ tool = 'claude', ghRouted =
     suppressed.push('.claude', '.claude.json');
   } else if (normalizedTool === 'agent' || normalizedTool === 'opencode') {
     suppressed.push(`.local/share/${normalizedTool === 'agent' ? 'link-assistant-agent' : normalizedTool}`);
+  } else if (normalizedTool === 'antigravity') {
+    suppressed.push('.gemini');
   }
   // gh config is only withheld when gh actually has somewhere else to go;
   // otherwise the task would lose GitHub access entirely (see resolveRouterGitHubRouting).

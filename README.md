@@ -43,6 +43,8 @@ Hive Mind is a **generalist AI** (mini-AGI) capable of working on a wide range o
 
 Both tools can be combined in the same hive. Workers can run different tools in parallel, and `/codex` or `/solve --tool codex` routes tasks to ChatGPT Pro while the default routes to Claude MAX. There is no requirement to pick one: either single subscription is enough to operate, and using both unlocks per-tool/model concurrency mode (#1474).
 
+Hive Mind also supports Google's Antigravity CLI with `--tool antigravity`. Docker images include `agy`. Set `GEMINI_API_KEY` for Docker workers or sign in by running `agy` on a local worker. List available models with `hive-models --tool antigravity` and resume a run with `solve --tool antigravity --resume <session-id> <github-url>`. [Antigravity setup and verification](./docs/case-studies/issue-4243/README.md).
+
 Hive Mind has high creativity indistinguishable from average programmers. It asks questions if requirements are unclear, and you can clarify on the go via PR comments.
 
 Hive Mind’s Sentry error reporting is off by default. You can opt in for troubleshooting through [Sentry settings](./docs/CONFIGURATION.md#9-sentry-error-tracking).
@@ -282,13 +284,13 @@ solve <issue-url> [options]
 
 **Other useful options:**
 
-| Option                   | Alias | Description                                            | Default |
-| ------------------------ | ----- | ------------------------------------------------------ | ------- |
-| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini) | claude  |
-| `--verbose`              | `-v`  | Enable verbose logging                                 | false   |
-| `--attach-logs`          |       | Attach logs to PR (⚠️ may expose sensitive data)       | false   |
-| `--auto-init-repository` |       | Auto-initialize empty repos (creates README.md)        | false   |
-| `--help`                 | `-h`  | Show all available options                             | -       |
+| Option                   | Alias | Description                                                         | Default |
+| ------------------------ | ----- | ------------------------------------------------------------------- | ------- |
+| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini, antigravity) | claude  |
+| `--verbose`              | `-v`  | Enable verbose logging                                              | false   |
+| `--attach-logs`          |       | Attach logs to PR (⚠️ may expose sensitive data)                    | false   |
+| `--auto-init-repository` |       | Auto-initialize empty repos (creates README.md)                     | false   |
+| `--help`                 | `-h`  | Show all available options                                          | -       |
 
 > **📖 Full options list**: See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#solve-options) for all available options including forking, auto-continue, watch mode, and experimental features.
 
@@ -309,14 +311,14 @@ hive <github-url> [options]
 
 **Other useful options:**
 
-| Option                   | Alias | Description                                            | Default |
-| ------------------------ | ----- | ------------------------------------------------------ | ------- |
-| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini) | claude  |
-| `--concurrency`          | `-c`  | Number of parallel workers                             | 2       |
-| `--skip-issues-with-prs` | `-s`  | Skip issues with existing PRs                          | false   |
-| `--verbose`              | `-v`  | Enable verbose logging                                 | false   |
-| `--attach-logs`          |       | Attach logs to PRs (⚠️ may expose sensitive data)      | false   |
-| `--help`                 | `-h`  | Show all available options                             | -       |
+| Option                   | Alias | Description                                                         | Default |
+| ------------------------ | ----- | ------------------------------------------------------------------- | ------- |
+| `--tool`                 |       | AI tool (claude, opencode, codex, agent, qwen, gemini, antigravity) | claude  |
+| `--concurrency`          | `-c`  | Number of parallel workers                                          | 2       |
+| `--skip-issues-with-prs` | `-s`  | Skip issues with existing PRs                                       | false   |
+| `--verbose`              | `-v`  | Enable verbose logging                                              | false   |
+| `--attach-logs`          |       | Attach logs to PRs (⚠️ may expose sensitive data)                   | false   |
+| `--help`                 | `-h`  | Show all available options                                          | -       |
 
 > **📖 Full options list**: See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#hive-options) for all available options including project monitoring, YouTrack integration, and experimental features.
 
@@ -415,6 +417,7 @@ Aliases:
 /agent is equivalent to /solve --tool agent
 /qwen is equivalent to /solve --tool qwen
 /gemini is equivalent to /solve --tool gemini
+/antigravity and /agy are equivalent to /solve --tool antigravity
 
 Tool alias examples:
 /codex https://github.com/owner/repo/issues/123 --model gpt-5.5

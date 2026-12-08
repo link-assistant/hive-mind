@@ -2,10 +2,10 @@ import { spawn } from 'child_process';
 import { parseCommandArgs } from './telegram-solve-command.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
-export const AUTH_PROVIDERS = Object.freeze(['gh', 'claude', 'codex']);
+export const AUTH_PROVIDERS = Object.freeze(['gh', 'claude', 'codex', 'antigravity']);
 
 const AUTH_PROVIDER_SET = new Set(AUTH_PROVIDERS);
-const AUTH_USAGE = 'Usage: /auth --status <gh|claude|codex> or /auth --login <gh|claude|codex>';
+const AUTH_USAGE = `Usage: /auth --status <${AUTH_PROVIDERS.join('|')}> or /auth --login <${AUTH_PROVIDERS.join('|')}>`;
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
 
@@ -20,9 +20,10 @@ function escapeCodeFence(text) {
 }
 
 function normalizeProvider(provider) {
-  return String(provider || '')
+  const name = String(provider || '')
     .trim()
     .toLowerCase();
+  return name === 'agy' ? 'antigravity' : name;
 }
 
 function readActionValue(arg) {
@@ -73,6 +74,7 @@ export function buildAuthCommand(action, provider) {
     if (provider === 'gh') return { command: 'gh', args: ['auth', 'status', '--hostname', 'github.com'] };
     if (provider === 'claude') return { command: 'claude', args: ['auth', 'status'] };
     if (provider === 'codex') return { command: 'codex', args: ['login', 'status'] };
+    if (provider === 'antigravity') return { command: process.env.ANTIGRAVITY_PATH || 'agy', args: ['usage'] };
   }
   if (action === 'login') {
     if (provider === 'gh') return { command: 'gh', args: ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web'] };
@@ -267,6 +269,10 @@ export function registerAuthCommand(bot, options = {}) {
     const request = parseAuthRequest(ctx.message.text || '');
     if (request.error) {
       await reply(ctx, request.error, { reply_to_message_id: ctx.message.message_id });
+      return;
+    }
+    if (request.action === 'login' && request.provider === 'antigravity') {
+      await reply(ctx, 'Sign in to Antigravity from a terminal on the worker. Run `hive-manager auth antigravity` locally or `hive-manager deploy --tty auth antigravity` for a managed container.', { parse_mode: 'Markdown', reply_to_message_id: ctx.message.message_id });
       return;
     }
 

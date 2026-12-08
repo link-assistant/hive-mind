@@ -65,6 +65,7 @@ assert.match(imageCheck, /^ {6}fail-fast: false$/m, 'both image checks must repo
 // script still does the thing the job is named for. Asserting only the `bash ...`
 // line would pass against an empty script.
 assert.ok(imageCheck.includes('node tests/test-docker-release-order.mjs'), 'docker-pr-check should run this static release-order contract test');
+assert.ok(imageCheck.includes('IMAGE_VARIANT: ${{ matrix.variant }}'), 'the reusable workflow should pass its matrix variant to both scripts');
 assert.match(imageCheck, /run: bash scripts\/docker-pr-build\.sh "\$IMAGE_VARIANT"\n/u, 'docker-pr-check should build the selected Docker image');
 assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"'), 'docker-pr-check should verify the selected image on the runner that built it');
 

@@ -4,8 +4,8 @@
  * Tests for Telegram /solve aliases.
  *
  * /do and /continue are plain /solve aliases.
- * /claude, /codex, /opencode, /agent, /qwen, and /gemini are per-tool aliases equivalent to
- * /solve --tool <tool>.
+ * Per-tool commands are equivalent to /solve --tool <tool>. Both /antigravity
+ * and /agy select --tool antigravity.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/525
  * @see https://github.com/link-assistant/hive-mind/issues/1618
@@ -81,6 +81,18 @@ const tests = [
     expectedToolAlias: 'qwen',
   },
   {
+    name: '/antigravity injects --tool antigravity',
+    input: '/antigravity https://github.com/test/repo/issues/4243',
+    expectedArgs: ['https://github.com/test/repo/issues/4243', '--tool', 'antigravity'],
+    expectedToolAlias: 'antigravity',
+  },
+  {
+    name: '/agy selects Antigravity and overrides an explicit tool',
+    input: '/agy@SwarmMindBot https://github.com/test/repo/issues/4243 --tool codex',
+    expectedArgs: ['https://github.com/test/repo/issues/4243', '--tool', 'antigravity'],
+    expectedToolAlias: 'antigravity',
+  },
+  {
     name: '/gemini with explicit --model gemini still injects --tool gemini only',
     input: '/gemini https://github.com/test/repo/issues/12 --model gemini',
     expectedArgs: ['https://github.com/test/repo/issues/12', '--model', 'gemini', '--tool', 'gemini'],
@@ -131,11 +143,12 @@ for (const test of tests) {
 }
 
 for (const [command, tool] of Object.entries(TOOL_SOLVE_COMMAND_ALIASES)) {
+  const expectedTool = command === 'agy' ? 'antigravity' : command;
   if (!SOLVE_COMMAND_NAMES.includes(command)) {
     console.log(`FAIL: /${command} is missing from SOLVE_COMMAND_NAMES`);
     failed++;
-  } else if (tool !== command) {
-    console.log(`FAIL: /${command} should map to --tool ${command}, got ${tool}`);
+  } else if (tool !== expectedTool) {
+    console.log(`FAIL: /${command} should map to --tool ${expectedTool}, got ${tool}`);
     failed++;
   } else {
     console.log(`PASS: /${command} is registered as a per-tool solve alias`);

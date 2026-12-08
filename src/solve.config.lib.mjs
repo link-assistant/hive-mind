@@ -11,7 +11,7 @@ import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 import { detectMalformedFlags } from './option-suggestions.lib.mjs';
 import { defaultModels, buildModelOptionDescription, resolveDefaultFallbackModel } from './models/index.mjs';
 import { validateBranchName } from './solve.branch.lib.mjs';
-import { resolveEscalationConfig, isEscalateEnabled, DEFAULT_ESCALATE_RANGE } from './solve.escalate.lib.mjs';
+import { getDefaultEscalationRange, isEscalateEnabled, resolveEscalationConfig, supportsModelEscalation } from './solve.escalate.lib.mjs';
 import { getLinoYargsFactory, hideBin, normalizeCliArgs, parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
 import { normalizeThinkLevel, ADAPTIVE_THINK_LEVEL } from './think-level.lib.mjs';
 import { supportsAdaptiveThinking } from './config.lib.mjs';
@@ -352,12 +352,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
     default: true,
   },
   // Issue #1708/#2007: streaming-first feedback into the running tool session.
-  // Claude and Agent are wired through bidirectional stream-json stdin pipes;
+  // Claude, Agent, and Antigravity can use bidirectional stream-json stdin pipes;
   // other tools retain restart/resume fallback behavior until a verified
   // mid-session input protocol is wired into their solve runners.
   'auto-input-until-mergeable': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] Keep feeding new issue/PR events (uncommitted changes, CI/CD failures, PR/issue comments, issue title/description edits) into the running AI session, in all ways possible. For --tool claude and --tool agent this streams the events directly into the live process via stream-json stdin (implies --accept-incomming-comments-as-input and --queue-comments-to-input by default, deferring comments until the AI finishes the current step). For codex, opencode, gemini, qwen, and unknown tools, it uses the universal restart/resume fallback: wait for the current turn to finish in the JSON output, stop the process, then resume/restart the AI session with the new events via --auto-restart-until-mergeable. Codex live streaming should be wired in a future runner through Codex app-server turn/steer. Disabled by default.',
+    description: '[EXPERIMENTAL] Feed new issue and PR events into the AI session. With --tool claude, --tool agent, or --tool antigravity and native stream-json input, this enables --accept-incomming-comments-as-input and queues events by default until the current step finishes. Tools without live JSON input use the restart/resume fallback through --auto-restart-until-mergeable. Codex app-server turn/steer is a candidate live input protocol. Disabled by default.',
     default: false,
   },
   'wait-for-all-actions-in-repository-before-mergeable': {
@@ -422,6 +422,11 @@ export const SOLVE_OPTION_DEFINITIONS = {
     type: 'string',
     description: 'Directory to save log files (defaults to current working directory)',
     alias: 'l',
+  },
+  'native-goal': {
+    type: 'boolean',
+    description: 'For --tool antigravity, run the worker in native /goal mode and require its completion marker. Default: false.',
+    default: false,
   },
   think: {
     type: 'string',
@@ -489,7 +494,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'prompt-plan-sub-agent': {
     type: 'boolean',
-    description: 'Encourage AI to use a planning sub-agent or planning workflow for initial planning. Supported for --tool claude and --tool codex.',
+    description: 'Encourage AI to use a planning sub-agent or planning workflow for initial planning. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   'base-branch': {
@@ -540,7 +545,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   tool: {
     type: 'string',
     description: 'AI tool to use for solving issues',
-    choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini'],
+    choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'],
     default: 'claude',
   },
   // Issue #2229: commits authored by Formal AI have to carry the trailers and
@@ -554,12 +559,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   plan: {
     type: 'boolean',
-    description: 'Enable plan mode: uses opus for planning, sonnet for execution (shortcut for --plan-model opus --worker-model sonnet). Only works with --tool claude.',
+    description: 'Run a planning phase before execution. Claude defaults to Opus for planning and Sonnet for execution. Antigravity defaults to the selected worker model for both phases.',
     default: false,
   },
   'plan-model': {
     type: 'string',
-    description: 'Model to use for plan mode (e.g., opus). When specified, auto-switches to opusplan mode and sets ANTHROPIC_DEFAULT_OPUS_MODEL. Use with --model/--worker-model to set separate plan and execution models (e.g., --plan-model opus --model sonnet). Only works with --tool claude.',
+    description: 'Model to use for the planning phase with Claude or Antigravity. Use --model or --worker-model to select a separate execution model.',
     default: undefined,
   },
   'worker-model': {
@@ -574,12 +579,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'enable-workspaces': {
     type: 'boolean',
-    description: 'Use separate workspace directory structure with repository/ and tmp/ folders. Works with all tools (claude, opencode, codex, agent, qwen, gemini). Experimental feature.',
+    description: 'Use separate workspace directory structure with repository/ and tmp/ folders. Works with all tools. Experimental feature.',
     default: false,
   },
   'interactive-mode': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] Post tool output as PR comments in real-time. Supported for --tool claude and --tool codex.',
+    description: '[EXPERIMENTAL] Post tool output as PR comments in real-time. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   // Issue #1843: render images that Claude/Codex read/write inline in the PR
@@ -594,7 +599,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   // Issue #817: Bidirectional interactive options
   'accept-incomming-comments-as-input': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] Accept new PR/issue comments as input for the running stream-json tool during execution (excludes outgoing comments generated by solve itself). Does not require --interactive-mode; disabled by default. Only supported for --tool claude and --tool agent.',
+    description: '[EXPERIMENTAL] Accept new PR/issue comments as input for the running stream-json tool during execution, excluding comments generated by solve itself. Supported for claude, agent, and antigravity with native stream-json input. Disabled by default.',
     default: false,
   },
   'exclude-all-own-incomming-comments-from-input': {
@@ -604,7 +609,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'bidirectional-interactive-mode': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] Convenience flag that enables --interactive-mode, --accept-incomming-comments-as-input and --exclude-all-own-incomming-comments-from-input together. Only supported for --tool claude and --tool agent.',
+    description: '[EXPERIMENTAL] Enable --interactive-mode, --accept-incomming-comments-as-input and --exclude-all-own-incomming-comments-from-input together. Supported for claude, agent, and antigravity with native stream-json input.',
     default: false,
   },
   // Issue #1708: Comment delivery mode for --accept-incomming-comments-as-input.
@@ -619,12 +624,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   // The two flags are mutually exclusive; if both are set, queue mode wins.
   'stream-comments-to-input': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] When --accept-incomming-comments-as-input is enabled, forward each new PR/issue comment to the AI immediately as it arrives (real-time streaming). This is the default behavior for --accept-incomming-comments-as-input on its own. Mutually exclusive with --queue-comments-to-input; queue mode wins if both are set. Only supported for --tool claude and --tool agent.',
+    description: '[EXPERIMENTAL] Forward each new PR/issue comment to a tool that accepts live input. This is the default for --accept-incomming-comments-as-input on its own. Antigravity delivers the comment on the next turn. If both delivery flags are set, --queue-comments-to-input takes precedence.',
     default: false,
   },
   'queue-comments-to-input': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] When --accept-incomming-comments-as-input is enabled, queue new PR/issue comments and only flush them once the AI signals it is idle (waiting for input). This is the default mode implied by --auto-input-until-mergeable so the AI completes the current step before being interrupted with new instructions. Mutually exclusive with --stream-comments-to-input; queue mode wins if both are set. Only supported for --tool claude and --tool agent.',
+    description: '[EXPERIMENTAL] Queue new PR/issue comments until the AI signals it is idle. This is the default delivery mode for --auto-input-until-mergeable on tools that accept live input. If both delivery flags are set, queue mode takes precedence.',
     default: false,
   },
   // Issue #2164: route the task's model traffic through a `hive-mind-router`
@@ -641,12 +646,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'prompt-explore-sub-agent': {
     type: 'boolean',
-    description: 'Encourage AI to use Explore-style sub-agent workflow for codebase exploration. Supported for --tool claude and --tool codex.',
+    description: 'Encourage AI to use Explore-style sub-agent workflow for codebase exploration. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   'prompt-general-purpose-sub-agent': {
     type: 'boolean',
-    description: 'Prompt AI to use general-purpose sub agents for processing large tasks with multiple files/folders. Supported for --tool claude and --tool codex.',
+    description: 'Prompt AI to use general-purpose sub agents for processing large tasks with multiple files/folders. Supported for --tool claude, --tool codex, and --tool antigravity.',
     default: false,
   },
   'tokens-budget-stats': {
@@ -671,22 +676,22 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'development-log': {
     type: 'boolean',
-    description: 'Prompt for issue-data collection under ./dev/log/issues/{issue-id}/pulls/{pull-id}, preserve native tool state under sessions/{UUID}, and commit the artifacts when solve finishes. Supported for --tool claude, --tool codex, --tool opencode, --tool agent, --tool qwen, and --tool gemini.',
+    description: 'Prompt for issue-data collection under ./dev/log/issues/{issue-id}/pulls/{pull-id}, preserve native tool state under sessions/{UUID}, and commit the artifacts when solve finishes. Supported for every tool.',
     default: false,
   },
   'deep-analysis': {
     type: 'boolean',
-    description: 'Prompt for issue-type-aware deep analysis, online research, complete requirement coverage, and solution planning. Data collection under ./dev/log is included only when --development-log is also enabled. Supported for --tool claude, --tool codex, --tool opencode, --tool agent, --tool qwen, and --tool gemini.',
+    description: 'Prompt for issue-type-aware deep analysis, online research, complete requirement coverage, and solution planning. Data collection under ./dev/log is included only when --development-log is also enabled. Supported for every tool.',
     default: false,
   },
   'update-all-dependencies': {
     type: 'boolean',
-    description: 'Prompt for updating every dependency of every ecosystem in the repository to its latest version (manifests, lockfiles, base images, GitHub Actions and toolchain pins), crossing major versions deliberately and adopting the new upstream features instead of hand-rolled equivalents. Disabled by default. Supported for --tool claude, --tool codex, --tool opencode, --tool agent, --tool qwen, and --tool gemini.',
+    description: 'Prompt for updating every dependency of every ecosystem in the repository to its latest version (manifests, lockfiles, base images, GitHub Actions and toolchain pins), crossing major versions deliberately and adopting the new upstream features instead of hand-rolled equivalents. Disabled by default. Supported for every tool.',
     default: false,
   },
   'report-dependencies-issues': {
     type: 'boolean',
-    description: 'Prompt for reporting general logic, duplicated code, missing features and bugs that require local workarounds to dependency upstreams, while keeping workarounds so the pull request can proceed. Enabled by --update-all-dependencies; use --no-report-dependencies-issues to disable separately. Supported for --tool claude, --tool codex, --tool opencode, --tool agent, --tool qwen, and --tool gemini.',
+    description: 'Prompt for reporting general logic, duplicated code, missing features and bugs that require local workarounds to dependency upstreams, while keeping workarounds so the pull request can proceed. Enabled by --update-all-dependencies; use --no-report-dependencies-issues to disable separately. Supported for every tool.',
     // Preserve an omitted value so the dependency-update default cannot
     // overwrite an explicit false during solve/hive/Telegram passthrough.
     default: undefined,
@@ -694,12 +699,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'use-handoff': {
     type: 'boolean',
-    description: '[EXPERIMENTAL] Enable the HANDOFF.md continuity Agent Skill so a session can continue the work of a previous session — even when a different AI tool is used (e.g. Claude and Codex continuing each other in the same pull request). A real SKILL.md (the open Agent Skills standard) is deployed into the working directory so each tool loads it natively (.claude/skills/handoff/ for Claude, .agents/skills/handoff/ for Codex). The AI reads HANDOFF.md (repository root) first when present and keeps it updated with task, current state, decisions, next steps, gotchas, and critical files. HANDOFF.md is committed to the PR branch so it persists across the ephemeral per-session working directories; the SKILL.md itself is re-deployed each session and git-excluded so it never pollutes the PR. The same skill file is used identically for --tool claude and --tool codex. Disabled by default.',
+    description: '[EXPERIMENTAL] Enable the HANDOFF.md continuity Agent Skill so a session can continue the work of a previous session — even when a different AI tool is used (e.g. Claude and Codex continuing each other in the same pull request). A real SKILL.md (the open Agent Skills standard) is deployed into the working directory so each tool loads it natively (.claude/skills/handoff/ for Claude, .agents/skills/handoff/ for Codex and Antigravity). The AI reads HANDOFF.md (repository root) first when present and keeps it updated with task, current state, decisions, next steps, gotchas, and critical files. HANDOFF.md is committed to the PR branch so it persists across the ephemeral per-session working directories; the SKILL.md itself is re-deployed each session and git-excluded so it never pollutes the PR. The same skill file is used for --tool claude, --tool codex, and --tool antigravity. Disabled by default.',
     default: false,
   },
   'prompt-playwright-mcp': {
     type: 'boolean',
-    description: 'Enable Playwright MCP browser automation hints in system prompt (enabled by default, only takes effect if Playwright MCP is installed). Use --no-prompt-playwright-mcp to disable. Supported for --tool claude, --tool codex, --tool opencode, --tool agent, --tool qwen, and --tool gemini.',
+    description: 'Enable Playwright MCP browser automation hints in system prompt (enabled by default, only takes effect if Playwright MCP is installed). Use --no-prompt-playwright-mcp to disable. Supported for claude, codex, opencode, agent, qwen, gemini, and antigravity.',
     default: true,
   },
   'prompt-check-sibling-pull-requests': {
@@ -724,7 +729,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'playwright-mcp': {
     type: 'boolean',
-    description: 'Enable Playwright MCP server connection for this session (enabled by default). Use --no-playwright-mcp to physically disable the Playwright MCP server without affecting the global MCP registration. When disabled, also disables --prompt-playwright-mcp and --playwright-mcp-auto-cleanup. Supported for --tool claude, --tool codex, --tool opencode, --tool agent, --tool qwen, and --tool gemini.',
+    description: 'Enable Playwright MCP for this session (enabled by default). Use --no-playwright-mcp to physically disable the Playwright server for claude, codex, opencode, agent, qwen, and gemini. Antigravity skips managed server registration and denies tool access on Playwright servers configured globally or in the workspace. Also disables --prompt-playwright-mcp and --playwright-mcp-auto-cleanup.',
     default: true,
   },
   'playwright-mcp-auto-cleanup': {
@@ -744,13 +749,13 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'agent-memory-disabled': {
     type: 'boolean',
-    description: "Disable every AI tool's own cross-task memory and permission classifier, so the repository stays the only memory a task keeps. For --tool codex: -c features.memories=false and -c features.external_agent_memory_import=false. For --tool gemini: tools.exclude=[save_memory] and experimental.autoMemory=false. For --tool qwen: the same, plus memory.enableManagedAutoMemory=false and memory.enableManagedAutoDream=false. --tool opencode and --tool agent have no cross-session memory feature. Default: true; --no-agent-memory-disabled lets those tools keep their own memory. For --tool claude the same switches (CLAUDE_CODE_DISABLE_AUTO_MEMORY, CLAUDE_CODE_DISABLE_ORG_MEMORY, autoMemoryEnabled=false, permissions.disableAutoMode=disable) are part of the quiet configuration baked into the Docker image, so they stay off regardless of this flag.",
+    description: 'Disable cross-task memory and the permission classifier where the tool exposes controls. Antigravity has no documented cross-task memory switch. For --tool codex: -c features.memories=false and -c features.external_agent_memory_import=false. For --tool gemini: tools.exclude=[save_memory] and experimental.autoMemory=false. For --tool qwen: the same, plus memory.enableManagedAutoMemory=false and memory.enableManagedAutoDream=false. --tool opencode and --tool agent have no cross-session memory feature. Default: true; --no-agent-memory-disabled lets those tools keep their own memory. For --tool claude the same switches (CLAUDE_CODE_DISABLE_AUTO_MEMORY, CLAUDE_CODE_DISABLE_ORG_MEMORY, autoMemoryEnabled=false, permissions.disableAutoMode=disable) are part of the quiet configuration baked into the Docker image, so they stay off regardless of this flag.',
     default: true,
   },
   'auxiliary-model-calls-disabled': {
     type: 'boolean',
     description:
-      "Disable every AI tool's non-essential auxiliary model calls — the safety classifier, conversation-title generation, recap, narration, next-prompt suggestion and per-tool-batch summaries — so a run pays only for the task. Summarization is the exception and stays on: auto-compaction is what lets a long-horizon task survive its context window, and no compaction switch is ever touched. For --tool codex: -c features.personality=false (native goals stay on). For --tool gemini: model.skipNextSpeakerCheck=true and tools.disableLLMCorrection=true. For --tool qwen: model.skipNextSpeakerCheck=true, experimental.emitToolUseSummaries=false and ui.enableFollowupSuggestions=false. For --tool opencode: the built-in `title` and `summary` agents are disabled in the per-task opencode.json, while `compaction` stays enabled. --tool agent makes none of these calls by default (--generate-title defaults to false, --summarize-session stays on). Default: true; --no-auxiliary-model-calls-disabled lets those tools make the calls. For --tool claude the same switches (CLAUDE_CODE_CLASSIFIER_SUMMARY, CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES, CLAUDE_CODE_ENABLE_NARRATION, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION, CLAUDE_CODE_ENABLE_REMOTE_RECAP, all pinned to 0) are part of the quiet configuration baked into the Docker image, so they stay off regardless of this flag.",
+      'Disable supported auxiliary model calls for safety classification, conversation titles, recap, narration, next-prompt suggestions, and per-tool-batch summaries. Antigravity exposes no documented switch for auxiliary model calls. Summarization is the exception and stays on: auto-compaction is what lets a long-horizon task survive its context window, and no compaction switch is ever touched. For --tool codex: -c features.personality=false (native goals stay on). For --tool gemini: model.skipNextSpeakerCheck=true and tools.disableLLMCorrection=true. For --tool qwen: model.skipNextSpeakerCheck=true, experimental.emitToolUseSummaries=false and ui.enableFollowupSuggestions=false. For --tool opencode: the built-in `title` and `summary` agents are disabled in the per-task opencode.json, while `compaction` stays enabled. --tool agent makes none of these calls by default (--generate-title defaults to false, --summarize-session stays on). Default: true; --no-auxiliary-model-calls-disabled lets those tools make the calls. For --tool claude the same switches (CLAUDE_CODE_CLASSIFIER_SUMMARY, CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES, CLAUDE_CODE_ENABLE_NARRATION, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION, CLAUDE_CODE_ENABLE_REMOTE_RECAP, all pinned to 0) are part of the quiet configuration baked into the Docker image, so they stay off regardless of this flag.',
     default: true,
   },
   'agent-config-auto-repair': {
@@ -765,7 +770,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'prompt-subagents-via-agent-commander': {
     type: 'boolean',
-    description: 'Guide AI to use agent-commander CLI (start-agent) instead of native tool-specific delegation for subagent work. Allows using any supported agent type (claude, opencode, codex, agent, qwen, gemini) with a unified API. Supported for --tool claude and --tool codex and requires agent-commander to be installed.',
+    description: 'Guide AI to delegate through the agent-commander CLI (start-agent) using supported agent types (claude, opencode, codex, agent, qwen, gemini). Supported for --tool claude, --tool codex, and --tool antigravity. Requires agent-commander.',
     default: false,
   },
   'use-agent-commander': {
@@ -853,12 +858,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   escalate: {
     type: 'string',
-    description: '[EXPERIMENTAL] Start solving with a cheaper/lower-tier model and automatically escalate to a more capable (more expensive) model while unfinished work remains. Accepts a model range "<lower>-<upper>" using short Claude tier names (ladder: haiku < sonnet < opus < fable), e.g. "sonnet-opus". A single name (e.g. "opus") means just that tier. Bare flag means "sonnet-fable". The idea: iterate cheaply first so expensive models do more reading and less writing.',
+    description: '[EXPERIMENTAL] Start with a smaller model and escalate while work remains. Use a single tier or a "<lower>-<upper>" range. Claude tiers are haiku, sonnet, opus, and fable (default sonnet-fable). Antigravity tiers are flash and neon (default flash-neon).',
     default: undefined,
   },
   'escalate-from': {
     type: 'string',
-    description: '[EXPERIMENTAL] Shortcut for --escalate <model>-fable: start solving from the given model (haiku/sonnet/opus/fable, aliases accepted) and escalate up to the top of the ladder while unfinished work remains. Takes precedence over --escalate when both are given.',
+    description: "[EXPERIMENTAL] Start solving from the given model tier or model alias and escalate to the top of the selected tool's ladder while unfinished work remains. Takes precedence over --escalate when both are given.",
     default: undefined,
   },
   'escalate-steps': {
@@ -1103,7 +1108,9 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   // --plan flag expansion (Issue #1223)
   // When --plan is set, it acts as a shortcut for --plan-model opus --worker-model sonnet
   // Explicit --plan-model and --model/--worker-model values take precedence
-  if (argv && argv.plan) {
+  if (argv.tool === 'antigravity' && argv.plan) {
+    argv.planModel ??= modelExplicitlyProvided ? argv.model : defaultModels.antigravity;
+  } else if (argv && argv.plan) {
     if (!planModelExplicitlyProvided) {
       argv.planModel = 'opus';
     }
@@ -1201,7 +1208,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
     if (escalateProvided) {
       const current = argv.escalate;
       if (current === true || current === '' || current === undefined || current === null) {
-        argv.escalate = DEFAULT_ESCALATE_RANGE;
+        argv.escalate = getDefaultEscalationRange(argv.tool);
       } else if (typeof current === 'string') {
         argv.escalate = current.trim().toLowerCase();
       }
@@ -1252,7 +1259,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   // solve.escalate.lib.mjs then escalates upward while unfinished work remains.
   // An explicit --model always wins (the user pinned the worker model on
   // purpose), so only override the resolved default.
-  if (isEscalateEnabled(argv) && !modelExplicitlyProvided && (argv.tool || 'claude') === 'claude') {
+  if (isEscalateEnabled(argv) && !modelExplicitlyProvided && supportsModelEscalation(argv.tool)) {
     const escalationConfig = resolveEscalationConfig(argv);
     if (escalationConfig && escalationConfig.plan.length > 0) {
       argv.model = escalationConfig.plan[0];

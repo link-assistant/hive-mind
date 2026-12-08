@@ -253,7 +253,7 @@ const executeToolIterationNow = async params => {
   // failure draft rather than converting corrupted/unverified work to ready.
   let toolResult = null;
   try {
-    if (argv.useAgentCommander) {
+    if (argv.useAgentCommander && argv.tool !== 'antigravity') {
       const agentCommanderLib = await import('./agent-commander.lib.mjs');
       await agentCommanderLib.resolvePlaywrightMcpForAgentCommander({ argv, log, tool: argv.tool || 'claude' });
 
@@ -403,6 +403,19 @@ const executeToolIterationNow = async params => {
         setLogFile,
         getLogFile,
         agentPath,
+        $,
+      });
+    } else if (argv.tool === 'antigravity') {
+      const { executeAntigravity } = await import('./antigravity.lib.mjs');
+      toolResult = await executeAntigravity({
+        ...params,
+        argv,
+        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        isContinueMode: true,
+        forkedRepo: argv.fork,
+        feedbackLines,
+        log,
+        formatAligned,
         $,
       });
     } else if (argv.tool === 'gemini') {

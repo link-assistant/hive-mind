@@ -274,9 +274,9 @@ argv.model = canonicalFormalAiModel(argv.model) ?? argv.model;
 if (argv.fallbackModel) argv.fallbackModel = canonicalFormalAiModel(argv.fallbackModel) ?? argv.fallbackModel;
 // Validate --plan-model if provided (Issue #1223)
 if (argv.planModel) {
-  if (tool !== 'claude') {
-    await log(`❌ --plan-model is only supported with --tool claude (current tool: ${tool})`, { level: 'error' });
-    await safeExit(1, '--plan-model requires --tool claude');
+  if (!['claude', 'antigravity'].includes(tool)) {
+    await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
+    await safeExit(1, '--plan-model requires Claude or Antigravity');
   }
   await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
 }
@@ -577,8 +577,8 @@ try {
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
     (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
   }
-  // If --use-agent-commander is enabled, use agent-commander for all tools
-  if (argv.useAgentCommander) {
+  if (argv.useAgentCommander && argv.tool === 'antigravity') await log('[agent-commander] Antigravity uses the native adapter because start-agent does not support agy.');
+  if (argv.useAgentCommander && argv.tool !== 'antigravity') {
     // Ensure agent-commander is available
     if (!agentCommanderLib) {
       agentCommanderLib = await import('./agent-commander.lib.mjs');
@@ -615,11 +615,12 @@ try {
       getResourceSnapshot,
       $,
     });
-  } else if (['opencode', 'codex', 'agent', 'gemini', 'qwen'].includes(argv.tool)) {
+  } else if (['opencode', 'codex', 'agent', 'gemini', 'qwen', 'antigravity'].includes(argv.tool)) {
     const toolDispatch = {
       opencode: { lib: './opencode.lib.mjs', execFn: 'executeOpenCode', envVar: 'OPENCODE_PATH', defaultBin: 'opencode', pathKey: 'opencodePath' },
       codex: { lib: './codex.lib.mjs', execFn: 'executeCodex', envVar: 'CODEX_PATH', defaultBin: 'codex', pathKey: 'codexPath' },
       agent: { lib: './agent.lib.mjs', execFn: 'executeAgent', envVar: 'AGENT_PATH', defaultBin: 'agent', pathKey: 'agentPath' },
+      antigravity: { lib: './antigravity.lib.mjs', execFn: 'executeAntigravity', envVar: 'ANTIGRAVITY_PATH', defaultBin: 'agy', pathKey: 'antigravityPath' },
       gemini: { lib: './gemini.lib.mjs', execFn: 'executeGemini', envVar: 'GEMINI_PATH', defaultBin: 'gemini', pathKey: 'geminiPath' },
       qwen: { lib: './qwen.lib.mjs', execFn: 'executeQwen', envVar: 'QWEN_PATH', defaultBin: 'qwen', pathKey: 'qwenPath' },
     }[argv.tool];

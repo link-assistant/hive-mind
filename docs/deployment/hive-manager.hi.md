@@ -146,18 +146,20 @@ Codex स्टोरेज के साथ स्टॉक मोड रखे
 
 ## हेडलेस साइन-इन
 
-चुने होस्ट के वर्तमान खाते के लिए `auth` और कंटेनर के `box` खाते के लिए `deploy auth` लें। चयनित परिवेश के Claude, Codex या GitHub CLI इस्तेमाल होते हैं। GitHub को `gh-setup-git-identity` भी चाहिए। Hive Mind इमेज में ये टूल हैं। मैनेज किए डिप्लॉयमेंट में अपडेट वाली प्रोफ़ाइल या नाम लें ताकि क्रेडेंशियल स्टेट माउंट में रहें। साइन-इन सामान्य stdin/stdout और जंप होस्ट समेत SSH पर चलता है।
+चुने होस्ट के वर्तमान खाते के लिए `auth` और कंटेनर के `box` खाते के लिए `deploy auth` लें। चयनित परिवेश के Claude, Codex, GitHub या Antigravity CLI इस्तेमाल होते हैं। GitHub को `gh-setup-git-identity` भी चाहिए। Hive Mind इमेज में ये टूल हैं। मैनेज किए डिप्लॉयमेंट में अपडेट वाली प्रोफ़ाइल या नाम लें ताकि क्रेडेंशियल स्टेट माउंट में रहें। Antigravity टर्मिनल में इंटरैक्टिव मेनू खोलता है। बाकी साइन-इन कमांड सामान्य stdin/stdout और जंप होस्ट समेत SSH पर चलते हैं।
 
 ```bash
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth codex
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth github
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude status
+hive-manager --host hive-production --tty deploy --tty --profile ./hive/production.conf auth antigravity
 ```
 
 - **Claude**। ब्राउज़र में अनुमति का URL खोलें, कोड चल रहे कमांड में पेस्ट करें और कहने पर Enter दबाएँ।
 - **Codex**। ChatGPT सुरक्षा या वर्कस्पेस अनुमतियों में डिवाइस कोड चालू करें। लिंक खोलें और कोड ब्राउज़र में डालें। कमांड अनुमति का इंतज़ार करता है। [Codex प्रमाणीकरण](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 - **GitHub**। [GitHub डिवाइस सक्रियण](https://github.com/login/device) पर एक बार वाला कोड दें। कमांड लक्ष्य परिवेश में Git पहचान और HTTPS क्रेडेंशियल भी सेट करता है।
+- **Antigravity**। `agy` मेनू में साइन-इन का तरीका चुनें। `auth antigravity status` Google खाते का कोटा जाँचता है। Linux पर खाते में साइन-इन के लिए `agy` चलाने वाले परिवेश में Secret Service कीरिंग और D-Bus चाहिए। मैनेज किए डिप्लॉयमेंट में सेटिंग और बातचीत का डेटा स्टेट डायरेक्टरी के `antigravity` फ़ोल्डर में रहता है। समीक्षा किए गए बैकअप में इसे शामिल करने के लिए `--provider antigravity` दें। अलग Docker वर्कर के लिए डिप्लॉयमेंट परिवेश में `GEMINI_API_KEY` सेट करें ताकि टास्क लॉन्चर उसे कंटेनर में भेज सके। [Antigravity प्रमाणीकरण](https://antigravity.google/docs/install/?tab=cli)
 
 चुने परिवेश की जाँच के लिए साइन-इन कमांड में `status` जोड़ें। एक बार के कोड निजी टर्मिनल में रखें। सीधे प्रोवाइडर कमांड और मैनेजर के बिना डिप्लॉयमेंट के लिए [मैन्युअल संचालन](hive-manager-manual.hi.md) देखें।
 

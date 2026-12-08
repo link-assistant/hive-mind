@@ -47,7 +47,7 @@ const HIVE_CUSTOM_SOLVE_OPTIONS = {
   tool: {
     type: 'string',
     description: 'AI tool to use for solving issues',
-    choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini'],
+    choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'],
     default: 'claude',
   },
   // Issue #1823: hive enables the experimental working-session guard for every /solve worker by

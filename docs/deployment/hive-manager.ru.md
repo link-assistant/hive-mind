@@ -146,18 +146,20 @@ HIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs
 
 ## Вход без графического интерфейса
 
-Используйте `auth` для текущего пользователя цели, `deploy auth` — для `box` в контейнере. Вход использует CLI Claude, Codex или GitHub выбранного окружения. Для GitHub также нужен `gh-setup-git-identity`. Эти инструменты есть в образах. Используйте те же профиль или имя, что и при обновлении, чтобы сохранить данные в монтированиях состояния. Вход работает через SSH со стандартным вводом и выводом, включая переходные хосты.
+Используйте `auth` для текущего пользователя цели, `deploy auth` — для `box` в контейнере. Вход использует CLI Claude, Codex, GitHub или Antigravity выбранного окружения. Для GitHub также нужен `gh-setup-git-identity`. Эти инструменты есть в образах. Используйте те же профиль или имя, что и при обновлении, чтобы сохранить данные в монтированиях состояния. Antigravity открывает интерактивное меню в терминале. Остальные команды входа работают через SSH со стандартным вводом и выводом, включая переходные хосты.
 
 ```bash
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth codex
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth github
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude status
+hive-manager --host hive-production --tty deploy --tty --profile ./hive/production.conf auth antigravity
 ```
 
 - **Claude**. Откройте ссылку в браузере, вставьте код авторизации в запущенную команду и нажмите Enter по запросу.
 - **Codex**. Разрешите вход по коду устройства в безопасности ChatGPT или настройках рабочего пространства. Откройте ссылку и введите показанный код. Команда ждёт подтверждения. [Аутентификация Codex](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 - **GitHub**. Введите одноразовый код на [странице активации](https://github.com/login/device). Команда также настраивает идентификацию Git и HTTPS в целевом окружении.
+- **Antigravity**. Выберите способ входа в меню `agy`. Команда `auth antigravity status` проверяет квоту аккаунта Google. Для входа в Linux среде выполнения `agy` нужны хранилище Secret Service и D-Bus. В управляемом развёртывании настройки и данные бесед хранятся в подкаталоге `antigravity` каталога состояния. Укажите `--provider antigravity`, чтобы включить его в проверенную резервную копию. Для отдельных исполнителей Docker задайте `GEMINI_API_KEY` в окружении развёртывания, чтобы запускатель задач передал ключ контейнеру. [Аутентификация Antigravity](https://antigravity.google/docs/install/?tab=cli)
 
 Добавьте `status` к команде входа для проверки окружения. Для одноразовых кодов используйте закрытый терминал. Штатные команды и развёртывание без менеджера описаны в [ручном управлении](hive-manager-manual.ru.md).
 

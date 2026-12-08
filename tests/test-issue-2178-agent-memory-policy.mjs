@@ -53,12 +53,16 @@ check('every --tool choice has a policy entry', () => {
   }
 });
 
-check('every policy tool either has a knob or is recorded as having no memory feature', () => {
+check('every policy tool documents its cross-task memory behavior', () => {
   for (const tool of AGENT_MEMORY_POLICY_TOOLS) {
     const description = describeAgentMemoryPolicy(tool);
-    assert.notEqual(description, 'no policy recorded for this tool', `${tool} needs either a knob or a TOOLS_WITHOUT_MEMORY_FEATURE entry`);
+    assert.notEqual(description, 'no policy recorded for this tool', `${tool} needs a memory policy description`);
   }
   assert.deepEqual([...TOOLS_WITHOUT_MEMORY_FEATURE], ['opencode', 'agent'], 'opencode and agent were checked and have no cross-session memory feature; changing this list means re-checking them');
+});
+
+check('the Antigravity policy documents conversation resume and the unavailable memory switch', () => {
+  assert.match(describeAgentMemoryPolicy('antigravity'), /conversation resume.*no documented cross-task memory switch/);
 });
 
 // ---------------------------------------------------------------------------

@@ -29,6 +29,7 @@ const KNOWN_TOOL_IDS = new Set(AGENTIC_CLI_TARGETS.map(target => target.id));
 
 /** Tool aliases Hive Mind commands use that are not the updater's target id. */
 export const FRESHNESS_TOOL_ALIASES = Object.freeze({
+  agy: 'antigravity',
   'claude-code': 'claude',
   'gemini-cli': 'gemini',
   'qwen-code': 'qwen',

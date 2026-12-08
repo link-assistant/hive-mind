@@ -94,10 +94,11 @@ refuse('Unexpected Docker command: ' + args.join(' '));
       'Both variants must install the checked-out branch'
     );
     if (onActions) {
-      const firstBuild = calls.findIndex(call => call.name === 'docker' && call.args[0] === 'build');
       const reload = calls.findIndex(call => call.name === 'sudo' && call.args.includes('daemon-reload'));
-      const restart = calls.findIndex(call => call.name === 'sudo' && call.args.includes('restart'));
-      assert.ok(reload >= 0 && restart > reload && firstBuild > restart, 'Reload and restart must precede either exporter');
+      const restarts = calls.map((call, index) => (call.name === 'sudo' && call.args.includes('restart') ? index : -1)).filter(index => index >= 0);
+      assert.equal(restarts.length, builds.length, 'restart to apply the policy and between builds sharing a daemon');
+      assert.ok(reload >= 0 && restarts[0] > reload, 'reload the daemon policy before the first restart');
+      for (const [index, build] of builds.entries()) assert.ok(calls.indexOf(build) > restarts[index], 'restart Docker before each exporter starts');
     } else {
       assert.ok(!calls.some(call => call.name === 'sudo'), 'Local builds must leave the user daemon unchanged');
     }

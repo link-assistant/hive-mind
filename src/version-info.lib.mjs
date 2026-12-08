@@ -28,6 +28,7 @@ const VERSION_COMMANDS = [
   { key: 'opencode', command: 'opencode --version 2>&1' },
   { key: 'qwenCode', command: 'qwen --version 2>&1' },
   { key: 'gemini', command: 'gemini --version 2>&1' },
+  { key: 'antigravity', command: 'agy --version 2>&1' },
   { key: 'copilot', command: 'copilot --version 2>&1' },
 
   // Browser Automation
@@ -308,6 +309,7 @@ export async function getVersionInfo(verbose = false, processVersion = null, { r
         opencode: versions.opencode,
         qwenCode: versions.qwenCode,
         gemini: versions.gemini,
+        antigravity: versions.antigravity,
         copilot: versions.copilot,
 
         // Browser Automation
@@ -510,6 +512,7 @@ export function formatVersionMessage(versions, options = {}) {
   addVersionLine(agentLines, 'OpenAI Codex', versions.codex, 'codex');
   addVersionLine(agentLines, 'OpenCode', versions.opencode, 'opencode');
   addVersionLine(agentLines, 'Qwen Code', versions.qwenCode, 'qwenCode');
+  addVersionLine(agentLines, 'Antigravity CLI', versions.antigravity, 'antigravity');
   addVersionLine(agentLines, 'Gemini CLI', versions.gemini, 'gemini');
   addVersionLine(agentLines, 'GitHub Copilot', versions.copilot, 'copilot');
 

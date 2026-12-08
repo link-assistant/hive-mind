@@ -58,3 +58,13 @@ test('handles help and rejects invalid auth arguments before invoking a provider
   assert.match(run(['deploy', 'auth', 'unknown']).stderr, /Unknown auth provider or action/);
   assert.match(run(['auth', 'claude', 'login', '--code', 'fixture']).stderr, /Unexpected auth arguments/);
 });
+
+test('opens native Antigravity sign-in on a terminal and reports account status', t => {
+  const { executable, run } = fixture(t);
+  executable('agy', 'if [[ $# == 0 ]]; then printf "Native sign-in\\n"; else [[ "$*" == usage ]]; exit 17; fi');
+  executable('docker', ['[[ "$1 $2 $3 $4 $5 $6" == "exec --user box -i -t production" ]]', 'shift 6', 'exec "$@"'].join('\n'));
+  const result = run(['deploy', '--name', 'production', '--tty', 'auth', 'antigravity']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, 'Native sign-in\n');
+  assert.equal(run(['auth', 'agy', 'status']).status, 17);
+});

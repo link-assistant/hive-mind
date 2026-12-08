@@ -20,6 +20,8 @@ export const TOOL_SOLVE_COMMAND_ALIASES = Object.freeze({
   agent: 'agent',
   qwen: 'qwen',
   gemini: 'gemini',
+  antigravity: 'antigravity',
+  agy: 'antigravity',
 });
 
 export const SOLVE_COMMAND_NAMES = Object.freeze(['solve', 'do', 'continue', ...Object.keys(TOOL_SOLVE_COMMAND_ALIASES)]);

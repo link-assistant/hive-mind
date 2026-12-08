@@ -2,7 +2,7 @@ import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 import { buildModelOptionDescription, defaultModels } from './models/index.mjs';
 import { parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
 
-export const TASK_TOOL_CHOICES = ['claude', 'codex', 'opencode', 'agent', 'gemini', 'qwen'];
+export const TASK_TOOL_CHOICES = ['claude', 'codex', 'opencode', 'agent', 'gemini', 'qwen', 'antigravity'];
 
 export function getDefaultTaskModel(tool) {
   return defaultModels[tool] || defaultModels.claude;
@@ -50,7 +50,7 @@ export const createYargsConfig = yargsInstance =>
     .option('share-geolocation', SHARE_GEOLOCATION_OPTION)
     .option('tool', {
       type: 'string',
-      description: 'AI tool to use through agent-commander read-only mode',
+      description: 'AI tool to use in read-only mode',
       choices: TASK_TOOL_CHOICES,
       default: 'claude',
     })
@@ -61,7 +61,7 @@ export const createYargsConfig = yargsInstance =>
     })
     .option('isolation', {
       type: 'string',
-      description: 'agent-commander isolation mode',
+      description: 'Isolation mode',
       choices: ['screen', 'none', 'docker'],
       default: 'docker',
     })

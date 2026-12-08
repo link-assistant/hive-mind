@@ -33,7 +33,8 @@
  * @module interactive-mode.lib.mjs
  * @experimental
  */
-import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, safeJsonStringify, sanitizeUnicode, truncateMiddle } from './interactive-mode.shared.lib.mjs';
+import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, isInteractiveModeSupported, safeJsonStringify, sanitizeUnicode, truncateMiddle, validateInteractiveModeConfig } from './interactive-mode.shared.lib.mjs';
+import { createAntigravityEventHandler } from './interactive-antigravity-events.lib.mjs';
 import { createCodexEventHandlers } from './interactive-codex-events.lib.mjs';
 import { createSystemLifecycleHandlers } from './interactive-system-events.lib.mjs';
 // Issue #1843: turn base64 image tool-results into inline PR-comment images.
@@ -1098,6 +1099,9 @@ ${createRawJsonSection(data)}`;
     handleAssistantText,
     imageRenderer,
   });
+
+  const processAntigravityEvent = createAntigravityEventHandler({ state, postComment, handleAssistantText, imageRenderer, processQueue });
+
   /**
    * Handle unrecognized event types
    * @param {Object} data - Event data
@@ -1258,6 +1262,7 @@ ${createRawJsonSection(data)}`;
 
   return {
     processEvent,
+    processAntigravityEvent,
     flush,
     getState,
     imageUploader: imageRenderer.uploader, // Issue #1843: exposed for callers/tests.
@@ -1291,41 +1296,8 @@ ${createRawJsonSection(data)}`;
     },
   };
 };
-/**
- * Check if interactive mode is supported for the given tool
- *
- * @param {string} tool - Tool name (claude, opencode, codex, agent, gemini)
- * @returns {boolean} Whether interactive mode is supported
- */
-export const isInteractiveModeSupported = tool => {
-  return tool === 'claude' || tool === 'codex';
-};
 
-/**
- * Validate interactive mode configuration
- *
- * @param {Object} argv - Parsed command line arguments
- * @param {Function} log - Logging function
- * @returns {Promise<boolean>} Whether configuration is valid
- */
-export const validateInteractiveModeConfig = async (argv, log) => {
-  if (!argv.interactiveMode) {
-    return true; // Not enabled, nothing to validate
-  }
-
-  // Check tool support
-  if (!isInteractiveModeSupported(argv.tool)) {
-    await log(`⚠️ --interactive-mode is only supported for --tool claude and --tool codex (current: ${argv.tool})`, {
-      level: 'warning',
-    });
-    await log('   Interactive mode will be disabled for this session.', { level: 'warning' });
-    return false;
-  }
-  await log('🔌 Interactive mode: ENABLED (experimental)', { level: 'info' });
-  await log(`   ${argv.tool || 'claude'} output will be posted as PR comments in real-time.`, { level: 'info' });
-
-  return true;
-};
+export { isInteractiveModeSupported, validateInteractiveModeConfig };
 
 // Export utilities for testing
 export const utils = {

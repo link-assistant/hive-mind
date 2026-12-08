@@ -401,6 +401,7 @@ test('deployment profiles resolve target-relative paths, allow CLI overrides and
   assert.equal(preview.status, 0, preview.stderr);
   assert.match(preview.stdout, /^Instance demo\nImage konard\/hive-mind:latest\nState .*profile files\/state folder/m);
   assert.match(preview.stdout, /hive-telegram-bot/);
+  assert.match(preview.stdout, /\/antigravity\\,target=\/home\/box\/\.gemini\/antigravity-cli/);
   assert.doesNotMatch(preview.stdout, /example-secret|--privileged/);
 
   writeFileSync(join(cwd, 'bad-profile'), 'name=$(touch unexpected)\n');

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { locateNativeCommand } from './native-agent-command.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 // Playwright MCP session-level disable/restore utilities.
 if (typeof globalThis.use === 'undefined') {
@@ -141,6 +142,7 @@ const SOLVE_PLAYWRIGHT_MCP_CHECKS = {
   opencode: checkPlaywrightMcpPackageAvailability,
   agent: checkPlaywrightMcpPackageAvailability,
   gemini: checkPlaywrightMcpPackageAvailability,
+  antigravity: async options => Boolean(await locateNativeCommand('playwright-mcp', process.env.PATH).catch(() => null)) || checkPlaywrightMcpPackageAvailability(options),
   qwen: checkPlaywrightMcpPackageAvailability,
 };
 
@@ -150,6 +152,7 @@ const SOLVE_PLAYWRIGHT_MCP_LABELS = {
   opencode: 'OpenCode',
   agent: 'Agent',
   gemini: 'Gemini',
+  antigravity: 'Antigravity CLI',
   qwen: 'Qwen Code',
 };
 

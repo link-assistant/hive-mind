@@ -330,6 +330,13 @@ export const geminiModels = {
   'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite',
 };
 
+export const antigravityModels = {
+  ...formalAiNativeModelAliases,
+  auto: 'auto',
+  'gemini-4-neon-high': 'gemini-4-neon-high',
+  'gemini-3.8-flash-medium': 'gemini-3.8-flash-medium',
+};
+
 // Default model for each tool (Issue #1473: centralized to avoid scattered hardcoded defaults)
 export const defaultModels = {
   claude: 'opus', // Rolling Claude Code alias; direct execution intentionally does not pin it to this catalogue snapshot (Issue #2290)
@@ -338,6 +345,7 @@ export const defaultModels = {
   codex: 'gpt-6.2-sol', // Prefer the newest Sol in the installed CLI catalogue when available.
   qwen: 'qwen3-coder-plus',
   gemini: 'flash',
+  antigravity: 'auto',
 };
 
 // Models that support 1M token context window via [1m] suffix (Issue #1221, Issue #1238, Issue #1329, Issue #1832)

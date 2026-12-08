@@ -8,11 +8,11 @@ import { resolveClaudeCredentialDirectory } from './claude-paths.lib.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from './claude-auth-authority.lib.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from './claude-canonical-auth.lib.mjs';
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import { classifyCodexRateLimitWindows } from './codex-rate-limit-windows.lib.mjs';
@@ -20,6 +20,8 @@ import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from
 import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
 import { getSelectedRouterLimits } from './limits-router.lib.mjs';
+import { isRouterEnabled } from './router-isolation.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
 import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './limits-window-format.lib.mjs';
@@ -39,6 +41,7 @@ export { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
 import { DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 /**
  * Default path to Claude credentials file
  */
@@ -1206,6 +1209,32 @@ export async function getCachedCodexLimits(verbose = false, { authPath = resolve
   if (routed) return routed;
   return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
 }
+
+export async function getCachedAntigravityLimits(_verbose = false, { env = process.env, run = execFileAsync } = {}) {
+  if (isRouterEnabled({ env })) return { success: false, error: 'Check the upstream provider quota in Router.' };
+  if (env.GEMINI_API_KEY) return { success: false, error: 'Check Gemini API key usage in Google AI Studio.' };
+  const command = env.ANTIGRAVITY_PATH || 'agy';
+  const key = `antigravity:${env.HOME || homedir()}:${command}`;
+  const cache = getLimitCache();
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const display = text =>
+    stripVTControlCharacters(sanitizeCredentialText(String(text ?? '')))
+      .trim()
+      .replaceAll('`', "'")
+      .slice(0, 900);
+  try {
+    const { stdout, stderr } = await run(command, ['usage', '--output-format', 'text'], { env, timeout: 10_000, maxBuffer: 64 * 1024 });
+    const report = display(stdout);
+    if (!report || /^error:/i.test(report)) return { success: false, error: report || display(stderr) || 'No account quota was returned.' };
+    const result = { success: true, usage: { report } };
+    cache.set(key, result, CACHE_TTL.API);
+    return result;
+  } catch (error) {
+    if (error.code === 'ENOENT') return { success: false, unavailable: true, error: 'Install the Antigravity CLI to view account quota.' };
+    return { success: false, error: display(error.stderr || error.stdout) || 'Antigravity account quota is unavailable.' };
+  }
+}
 export async function getCachedGitHubLimits(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('github', CACHE_TTL.API);
@@ -1253,8 +1282,8 @@ export async function getCachedDiskInfo(verbose = false) {
   return result;
 }
 export async function getAllCachedLimits(verbose = false) {
-  const [claude, codex, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram] = await Promise.all([getCachedClaudeLimits(verbose), getCachedCodexLimits(verbose), getCachedGitHubLimits(verbose), getCachedMemoryInfo(verbose), getCachedCpuInfo(verbose), getCachedDiskInfo(verbose), getCachedClaudeSubscription(verbose), getCachedCodexSubscription(verbose), getTelegramRateLimits(verbose)]);
-  return { claude, codex, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram };
+  const [claude, codex, antigravity, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram] = await Promise.all([getCachedClaudeLimits(verbose), getCachedCodexLimits(verbose), getCachedAntigravityLimits(verbose), getCachedGitHubLimits(verbose), getCachedMemoryInfo(verbose), getCachedCpuInfo(verbose), getCachedDiskInfo(verbose), getCachedClaudeSubscription(verbose), getCachedCodexSubscription(verbose), getTelegramRateLimits(verbose)]);
+  return { claude, codex, antigravity, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram };
 }
 export default {
   // Raw functions (no caching)
@@ -1280,6 +1309,7 @@ export default {
   // Cached functions
   getCachedClaudeLimits,
   getCachedCodexLimits,
+  getCachedAntigravityLimits,
   getCachedClaudeSubscription,
   getCachedCodexSubscription,
   getCachedGitHubLimits,

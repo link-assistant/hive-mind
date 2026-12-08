@@ -21,6 +21,10 @@ export const isRetryProgressEvent = (tool, data) => {
     if (data.type === 'text') return hasText(data.text ?? data.part?.text);
     return data.type === 'tool_use' && !!(data.id || data.part?.callID);
   }
+  if (tool === 'antigravity' && data.event === 'step_update') {
+    const step = data.step_update;
+    return (step?.step_type === 'agent_response' && hasText(step.text_delta)) || (step?.state === 'DONE' && !!step.tool_info && !step.tool_info.error);
+  }
   if (tool === 'gemini') {
     return data.type === 'message' && data.role === 'assistant' && hasText(data.content);
   }

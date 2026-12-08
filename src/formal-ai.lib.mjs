@@ -6,8 +6,7 @@ import { promisify } from 'node:util';
 import { findFormalAiClient, loadFormalAiClientRegistry, prepareFormalAiRuntime } from './formal-ai-runtime.lib.mjs';
 import { SECRET_TOOL_ENV_NAMES } from './tool-env-gh-auth.lib.mjs';
 import { assertSupportedFormalAiVersion, parseFormalAiVersion, readFormalAiBinaryVersion } from './formal-ai-version.lib.mjs';
-import { FORMAL_AI_SUPPORTED_TOOLS } from './formal-ai-model.lib.mjs';
-import { isFormalAiModel } from './models/index.mjs';
+import { FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from './formal-ai-model.lib.mjs';
 
 export { FORMAL_AI_SUPPORTED_TOOLS };
 
@@ -41,6 +40,8 @@ export const normalizeFormalAiBaseUrl = value => {
 };
 
 export const resolveFormalAiPath = (env = process.env) => env.HIVE_MIND_FORMAL_AI_PATH?.trim() || DEFAULT_FORMAL_AI_PATH;
+
+const formalAiClientTool = tool => (tool === 'antigravity' ? 'gemini' : tool);
 
 const nativeInvocation = toolPath => ({
   command: toolPath,
@@ -79,7 +80,7 @@ export const resolveFormalAiToolExecution = async ({ tool, model, toolPath, work
   }
 
   const runtime = await (deps.prepareRuntimeImpl || prepareFormalAiRuntime)({
-    tool,
+    tool: formalAiClientTool(tool),
     workdir,
     log,
     verbose,
@@ -94,7 +95,8 @@ export const resolveFormalAiToolExecution = async ({ tool, model, toolPath, work
     baseUrl: runtime.baseUrl,
     // A copy: callers pin CODEX_HOME and add capability variables per
     // iteration, and those edits must not leak into the cached runtime.
-    env: { ...runtime.env },
+    // agy gives ADC priority over the Gemini key configured by Formal AI.
+    env: { ...runtime.env, ...(tool === 'antigravity' ? { AGY_ADC_AUTH: 'false', GOOGLE_APPLICATION_CREDENTIALS: '' } : {}) },
     home: runtime.home,
     client: runtime.client,
     // Issue #2208: provenance names the backend that answered, and the local
@@ -166,7 +168,7 @@ export const validateFormalAiToolConnection = async (tool, { env = process.env, 
     };
   }
 
-  const client = findFormalAiClient(clients, tool);
+  const client = findFormalAiClient(clients, formalAiClientTool(tool));
   if (!client) {
     return {
       valid: false,
@@ -178,7 +180,8 @@ export const validateFormalAiToolConnection = async (tool, { env = process.env, 
   }
 
   try {
-    const result = await run(tool, ['--version'], { encoding: 'utf8', env: { ...process.env, ...env }, timeout: timeoutMs });
+    const binary = tool === 'antigravity' ? env.ANTIGRAVITY_PATH || 'agy' : tool;
+    const result = await run(binary, ['--version'], { encoding: 'utf8', env: { ...process.env, ...env }, timeout: timeoutMs });
     return {
       valid: true,
       command,

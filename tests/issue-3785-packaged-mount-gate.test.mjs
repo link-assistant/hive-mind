@@ -85,7 +85,9 @@ if(args[0]==='run'){
         assert.ok(commands.indexOf(native) > commands.indexOf(args));
       }
       const launch = commands.find(command => command[0] === 'run' && command.includes(name));
-      const historyNetwork = launch.includes('--privileged') ? 'host' : `container:${name}`;
+      const nested = expectedImages[index] === 'konard/hive-mind-dind:test';
+      assert.equal(launch.includes('--privileged'), nested, 'only DinD starts a nested daemon');
+      const historyNetwork = nested ? 'host' : `container:${name}`;
       const history = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-history.mjs'));
       assert.equal(history.length, 2, 'each daemon requires the actual native before and after history controls');
       assert.ok(history[0].at(-1).endsWith(' --expect-legacy-history-gap'));

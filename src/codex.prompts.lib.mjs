@@ -83,7 +83,7 @@ export const buildUserPrompt = params => {
     promptLines.push(issueResearchPrompt, '');
   }
 
-  const thinkingPromptInstruction = getThinkingPromptInstruction({ tool: 'codex', argv });
+  const thinkingPromptInstruction = getThinkingPromptInstruction({ tool: params.promptTool || 'codex', argv });
   if (thinkingPromptInstruction) {
     promptLines.push(thinkingPromptInstruction);
   }

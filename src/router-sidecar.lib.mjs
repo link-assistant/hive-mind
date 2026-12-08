@@ -317,10 +317,11 @@ export const decodeRouterTokenId = token => {
  *
  * @returns {Promise<{token: string|null, tokenId: string|null, error: string|null}>}
  */
-export const issueRouterTaskToken = async ({ sessionId, containerName = ROUTER_SIDECAR_CONTAINER_NAME, ttlHours = ROUTER_TOKEN_TTL_HOURS, maxRequests = ROUTER_TOKEN_MAX_REQUESTS, githubRepo = null, run = execFileAsync, timeoutMs, log = null, verbose = false } = {}) => {
+export const issueRouterTaskToken = async ({ sessionId, containerName = ROUTER_SIDECAR_CONTAINER_NAME, ttlHours = ROUTER_TOKEN_TTL_HOURS, maxRequests = ROUTER_TOKEN_MAX_REQUESTS, githubRepo = null, client, run = execFileAsync, timeoutMs, log = null, verbose = false } = {}) => {
   if (!sessionId) return { token: null, tokenId: null, error: 'no sessionId' };
   const issueArgs = ['exec', containerName, 'router', 'tokens', 'issue', '--label', `hive-mind:${sessionId}`, '--ttl-hours', String(ttlHours)];
   if (maxRequests) issueArgs.push('--max-requests', String(maxRequests));
+  if (client) issueArgs.push('--client', client);
   // Confining the token to one repository is enforced by the router itself: a
   // call about any other repository is refused with "outside this token's
   // repositories", for the git transport as well as the REST surface.
@@ -539,7 +540,10 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     const storage = await verifyStorage();
     if (!storage.valid) return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: storage.error };
 
-    const issued = await issueRouterTaskToken({ sessionId, githubRepo, run, timeoutMs, log, verbose });
+    // The recorder's Router image requires a token bound to the client dialect.
+    // Agent uses the Anthropic route, and Antigravity uses the Gemini route.
+    const client = env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1' ? ({ agent: 'claude', antigravity: 'gemini' }[tool] ?? tool) : undefined;
+    const issued = await issueRouterTaskToken({ sessionId, githubRepo, client, run, timeoutMs, log, verbose });
     if (issued.error || !issued.token) {
       return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: issued.error || 'router issued no token' };
     }

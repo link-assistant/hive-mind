@@ -324,8 +324,8 @@ export const collectDependencyRecords = async ({ root = process.cwd() } = {}) =>
     for (const [name, current] of Object.entries(manifest[section] ?? {})) {
       if (!parseVersion(current)) continue;
       const record = { kind: 'npm', name, current, policy: 'exact', location: `package.json#${section}` };
-      // The sanitizer is loaded in the shipped Node application. Its 2.x
-      // release raised the minimum runtime above the one we support.
+      // The shipped application loads the sanitizer under Node, so it must
+      // support the minimum runtime declared by Hive Mind.
       if (name === '@link-foundation/sensitive-data-sanitizer') {
         record.minimumNode = minimumNodeVersion(manifest.engines?.node);
         if (!record.minimumNode) throw new Error(`Cannot determine the minimum supported Node version from ${manifest.engines?.node}`);

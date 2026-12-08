@@ -12,7 +12,7 @@
 
 import { StringDecoder } from 'node:string_decoder';
 import { previousRecordSeparator, wrappedBase64HoldStart } from './encoded-credential-detection.lib.mjs';
-import { credentialEnvironmentValues, sanitizeWithPolicy } from './sensitive-data-sanitizer.lib.mjs';
+import { credentialEnvironmentValues, findCredentialFindings, sanitizeWithPolicy } from './sensitive-data-sanitizer.lib.mjs';
 
 export const CREDENTIAL_SANITIZATION_ERROR_CODE = 'ERR_CREDENTIAL_SANITIZATION';
 export const CREDENTIAL_SANITIZATION_FAILURE_MESSAGE = 'Credential sanitization failed; publication was blocked.';
@@ -81,7 +81,9 @@ export const sanitizeCredentialText = (input, options = {}) => {
  */
 export const findCredentialResiduals = input => {
   const text = String(input ?? '');
-  return sanitizeCredentialText(text) === text ? [] : [{ ruleId: 'credential-pattern' }];
+  if (sanitizeCredentialText(text) === text) return [];
+  const findings = findCredentialFindings(text, { knownSecrets: collectKnownTokenValues({}) });
+  return findings.length ? findings.map(({ rule }) => ({ ruleId: rule })) : [{ ruleId: 'credential-pattern' }];
 };
 
 /**

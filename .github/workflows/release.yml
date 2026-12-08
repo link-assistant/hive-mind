@@ -444,7 +444,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
+          version: v4.3.3
       - name: Get package version
         id: package-version
         run: |
@@ -858,7 +858,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
+          version: v4.3.3
       - name: Release Helm chart
         run: node scripts/helm-release.mjs --release-version "${{ needs.release.outputs.published_version }}"
       - name: Upload chart to release
@@ -1225,7 +1225,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
+          version: v4.3.3
       - name: Release Helm chart
         run: node scripts/helm-release.mjs --release-version "${{ needs.instant-release.outputs.published_version }}"
       - name: Upload chart to release

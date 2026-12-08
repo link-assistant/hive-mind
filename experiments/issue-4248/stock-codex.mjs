@@ -16,6 +16,7 @@ const { CODEX_SESSION_DIRECTORIES } = await import(new URL('codex-sessions.lib.m
 const { dockerCodexExecutionHome, prepareCodexRolloutAliases } = await import(new URL('codex-task-scope.lib.mjs', source));
 
 const codex = process.argv[2] || 'codex';
+const imageWrapper = process.argv.includes('--image-wrapper');
 const run = promisify(execFile);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-stock-codex-'));
 const operator = path.join(root, '.codex');
@@ -64,12 +65,20 @@ try {
   assert.notEqual((await fs.stat(credential)).ino, firstInode);
   assert.equal((await fs.stat(path.join(operator, 'auth.lock'))).ino, (await fs.stat(path.join(task, 'auth.lock'))).ino);
   assert.equal(JSON.parse(await fs.readFile(path.join(operator, 'auth.json'), 'utf8')).OPENAI_API_KEY, 'synthetic-task-key');
-  // The image dispatcher sends logout through the actual directory, allowing
-  // stock Codex to delete the credential while keeping both task links intact.
-  await run(codex, ['logout'], { ...options, env: { ...env, CODEX_HOME: state.auth } });
-  await assert.rejects(fs.stat(credential), { code: 'ENOENT' });
-  assert.ok((await fs.lstat(path.join(task, 'auth.json'))).isSymbolicLink());
-  await login(task, 'synthetic-task-key');
+  // The operator may have set routing defaults for new tasks.
+  const logoutEnvs = imageWrapper
+    ? [
+        { ...env, HIVE_MIND_USE_ROUTER: '1' },
+        { ...env, HIVE_MIND_USE_ROUTER: '1', HIVE_MIND_ROUTER_TOKEN: 'synthetic-external-router-token' },
+      ]
+    : [{ ...env, CODEX_HOME: state.auth }];
+  for (const logoutEnv of logoutEnvs) {
+    await run(codex, ['logout'], { ...options, env: logoutEnv });
+    await assert.rejects(fs.stat(credential), { code: 'ENOENT' });
+    assert.ok((await fs.lstat(path.join(operator, 'auth.json'))).isSymbolicLink());
+    assert.ok((await fs.lstat(path.join(task, 'auth.json'))).isSymbolicLink());
+    await login(task, 'synthetic-task-key');
+  }
 
   const providerUrl = `http://127.0.0.1:${provider.address().port}/v1`;
   await fs.writeFile(path.join(task, 'config.toml'), `model = "gpt-5.4"\nopenai_base_url = "${providerUrl}"\n[features]\nmemories = false\nexternal_agent_memory_import = false\nplugins = false\nremote_plugin = false\napps = false\n`);

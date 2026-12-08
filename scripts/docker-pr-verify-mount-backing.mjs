@@ -106,7 +106,7 @@ try {
         throw error;
       });
       process.stdout.write(`${variant}: ${dataResult.stdout}`);
-      const stockCodexResult = await docker(['exec', name, 'bash', '-lc', 'export HIVE_MOUNT_TEST_HIVE_SOURCE="$(dirname "$(readlink -f "$(command -v hive)")")"; node --max-old-space-size=128 /verify-stock-codex.mjs codex'], 120_000);
+      const stockCodexResult = await docker(['exec', name, 'bash', '-lc', 'export HIVE_MOUNT_TEST_HIVE_SOURCE="$(dirname "$(readlink -f "$(command -v hive)")")"; node --max-old-space-size=128 /verify-stock-codex.mjs codex --image-wrapper'], 120_000);
       process.stdout.write(`${variant}: ${stockCodexResult.stdout}`);
       if (process.env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') {
         const codexAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-codex-auth.mjs "$(command -v hive)"'], 120_000);

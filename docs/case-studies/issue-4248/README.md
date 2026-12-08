@@ -50,7 +50,7 @@ node experiments/issue-4248/router-http-recording.mjs
 node --test tests/issue-4248-codex-state.test.mjs tests/test-issue-2164-router-sidecar.mjs tests/issue-3785-release-image-gate.test.mjs
 ```
 
-The stock probe uses synthetic keys and a loopback Responses fixture. The Router probe uses a synthetic Claude credential and a loopback Anthropic SSE fixture in a container with no external network. The image workflow checks the packaged launcher in both standard Docker and Docker-in-Docker layouts.
+The stock probe uses synthetic keys and a loopback Responses fixture. The image workflow checks the packaged launcher in both standard Docker and Docker-in-Docker layouts, including operator logout with routing enabled for new tasks and with a configured external Router token. The Router probe uses a synthetic Claude credential and a loopback Anthropic SSE fixture in a container with no external network.
 
 ## Deployment
 

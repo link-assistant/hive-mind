@@ -21,7 +21,7 @@ case "$tool" in
       hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
       sqlite_config=$(node "$hive_src/codex-state/operator.mjs")
       export CODEX_SQLITE_HOME="${CODEX_SQLITE_HOME:-$HOME/.hive-mind/codex-sqlite}"
-      if [[ ${1-} == logout && ${HIVE_MIND_USE_ROUTER-} != 1 ]]; then
+      if [[ ${1-} == logout ]] && [[ -z ${HIVE_MIND_PARENT_SESSION_ID-} || ${HIVE_MIND_USE_ROUTER-} != 1 || -z ${HIVE_MIND_ROUTER_TOKEN-} ]]; then
         export CODEX_HOME="$HOME/.hive-mind/codex-auth"
       fi
       exec /home/box/.bun/bin/codex -c cli_auth_credentials_store=file \

@@ -57,6 +57,7 @@ mod platform_flags {
     }
 }
 '''
+FIXTURE_LINTS = '#![allow(dead_code, reason = "The open-flag fixture excludes application callers.")]\n'
 
 
 def main():
@@ -73,9 +74,10 @@ def main():
         for module in MODULES:
             source = root / (module + '.rs')
             tests = TESTS.replace('DIRECTORY', 'O_DIRECTORY').replace('NOFOLLOW', 'O_NOFOLLOW') if module == 'canonical_auth' else TESTS
-            source.write_text(source.read_text() + tests)
+            source.write_text(FIXTURE_LINTS + source.read_text() + tests)
             binary = root / (module + '-tests')
-            command = ['rustc', '+1.99.1', '--edition', '2024', '--test', str(source), '-C', 'debuginfo=0', '-o', str(binary)]
+            command = ['rustc', '+1.99.1', '--edition', '2024', '--test', '-D', 'warnings',
+                       str(source), '-C', 'debuginfo=0', '-o', str(binary)]
             if args.target:
                 command.extend(['--target', args.target])
                 if args.target.endswith('-musl'):

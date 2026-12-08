@@ -12,8 +12,16 @@ import { promisify } from 'node:util';
 const execute = promisify(execFile);
 const command = path.resolve(process.argv[2]);
 const model = process.argv[3] ?? 'gpt-5.5';
-const home = await fs.mkdtemp(path.join(os.tmpdir(), 'native-code-mode-'));
-const runCodex = args => execute('prlimit', ['--data=1610612736', '--stack=16777216', '--core=0', '--', command, ...args], { cwd: home, env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, CODEX_HOME: home }, maxBuffer: 2 * 1024 * 1024, timeout: 30000 });
+const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-code-mode-'));
+const home = path.join(root, 'home');
+const scratch = path.join(root, 'scratch');
+const runCodex = args =>
+  execute('prlimit', ['--data=1610612736', '--stack=16777216', '--core=0', '--', command, ...args], {
+    cwd: home,
+    env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, CODEX_HOME: home, TMPDIR: scratch },
+    maxBuffer: 2 * 1024 * 1024,
+    timeout: 30000,
+  });
 const marker = `codex-host-ok-${randomUUID()}`;
 const requests = [];
 const call = {
@@ -42,9 +50,12 @@ const server = http.createServer(async (request, response) => {
 });
 
 try {
+  await fs.mkdir(home, { mode: 0o700 });
+  await fs.mkdir(scratch, { mode: 0o700 });
   const catalogue = runCodex(['debug', 'models']);
   catalogue.child.stdin.end();
-  const { stdout: models } = await catalogue;
+  const { stdout: models, stderr: catalogueDiagnostics } = await catalogue;
+  assert.doesNotMatch(catalogueDiagnostics, /Refusing to create helper binaries under temporary dir/u);
   assert.ok(
     JSON.parse(models).models.some(({ slug }) => slug === model),
     `${model} is missing from the installed Codex catalogue`
@@ -78,6 +89,7 @@ stream_max_retries = 0
   const running = runCodex(['exec', '--model', model, '--json', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'danger-full-access', 'Run the requested local smoke test.']);
   running.child.stdin.end();
   const { stdout, stderr } = await running;
+  assert.doesNotMatch(stderr, /Refusing to create helper binaries under temporary dir/u);
   assert.equal(requests.length, 2, stdout);
   assert.deepEqual(
     requests.map(body => body.model),
@@ -96,5 +108,5 @@ stream_max_retries = 0
 } finally {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
-  await fs.rm(home, { recursive: true, force: true });
+  await fs.rm(root, { recursive: true, force: true });
 }

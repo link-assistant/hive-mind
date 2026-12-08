@@ -1,4 +1,4 @@
-// Required integration gate after both release-shaped PR images are built.
+// Required integration gate for the selected release-shaped PR images.
 // This checks the installed launcher against the host and nested daemons;
 // Native controls cover credential publication, selected Claude history and
 // default-authority concurrent Claude refresh against a strict rotating provider.
@@ -17,6 +17,13 @@ import { resolveRouterSidecarImage } from '../src/router-isolation.lib.mjs';
 
 const execute = promisify(execFile);
 const docker = (args, budget = 60_000) => execute('docker', args, { maxBuffer: 1024 * 1024, signal: AbortSignal.timeout(budget) });
+const selectedImage = process.argv[2] ?? 'all';
+const imageVariants = [
+  { name: 'standard', variant: 'host', image: `${process.env.IMAGE_NAME || 'konard/hive-mind'}:test` },
+  { name: 'dind', variant: 'nested', image: `${process.env.DIND_IMAGE_NAME || 'konard/hive-mind-dind'}:test` },
+].filter(({ name }) => selectedImage === 'all' || selectedImage === name);
+if (!imageVariants.length) throw new Error(`Unknown Docker image variant ${selectedImage}`);
+
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-packaged-mounts-'));
 const probeImage = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine';
 // The Gemini native history adapter requires util-linux flock's timed locks.
@@ -50,13 +57,12 @@ try {
       await startDetachedDockerPull(['pull', image], { timeoutMs: TASK_IMAGE_PULL_TIMEOUT_MS });
     }
   }
-  await docker(['image', 'save', '-o', path.join(fixture, 'probe-image.tar'), probeImage]);
-  await docker(['image', 'save', '-o', path.join(fixture, 'gemini-image.tar'), geminiImage]);
-  await docker(['image', 'save', '-o', path.join(fixture, 'router-image.tar'), routerImage], 300_000);
-  for (const [variant, image] of [
-    ['host', `${process.env.IMAGE_NAME || 'konard/hive-mind'}:test`],
-    ['nested', `${process.env.DIND_IMAGE_NAME || 'konard/hive-mind-dind'}:test`],
-  ]) {
+  if (imageVariants.some(({ variant }) => variant === 'nested')) {
+    await docker(['image', 'save', '-o', path.join(fixture, 'probe-image.tar'), probeImage]);
+    await docker(['image', 'save', '-o', path.join(fixture, 'gemini-image.tar'), geminiImage]);
+    await docker(['image', 'save', '-o', path.join(fixture, 'router-image.tar'), routerImage], 300_000);
+  }
+  for (const { variant, image } of imageVariants) {
     for (const directory of historyDirectories) for (const index of [0, 1]) await fs.rm(path.join(fixture, `home/.codex/${directory}/task-${index}`), { force: true });
     const name = `hive-packaged-mount-${randomUUID()}`;
     try {

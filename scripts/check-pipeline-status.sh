@@ -2,27 +2,26 @@
 # Turn failures and unexplained cancellations into a failing Pipeline Status.
 #
 # GitHub reports a job killed by `timeout-minutes` as "cancelled", not
-# "failed". A cancellation is only harmless when a newer commit superseded
-# this run (the workflow's `cancel-in-progress` on non-main refs). Anything
-# else - a timeout, or a cancellation on main, where runs queue instead of
-# cancelling - fails the gate (issue #3785 made every cancellation fail after
-# a checkout timeout passed as "superseded"; issue #4025 keeps that, fails
-# closed when the head is unknown, and excuses only runs a newer commit really
-# replaced, as link-foundation/js-ai-driven-development-pipeline-template does).
+# "failed". Only a synchronize run can be replaced by a newer commit. A
+# missing head, a timeout or a cancellation in an independent run must fail
+# the gate (issues #3785 and #4025).
 #
 # Inputs (environment):
 #   NEEDS_JSON      toJSON(needs) (required)
-#   IS_MAIN         "true" on refs/heads/main, for every event
+#   IS_MAIN         "true" on refs/heads/main in the release workflow
+#   ALLOW_COMMIT_SUPERSESSION  "true" where a newer commit can cancel this run
 #   RUN_SHA         the commit this run tests (the PR head for pull requests)
 #   HEAD_REF        the ref whose head is compared with RUN_SHA
 #                   (refs/pull/N/head for pull requests, refs/heads/X otherwise)
 #   BRANCH_HEAD_SHA overrides the `git ls-remote` lookup (tests)
 #   GIT_REMOTE      remote to query (default: origin)
 #   PIPELINE_STATUS_VERBOSE=1 prints the gate's reasoning to stderr (off by default)
+#   GITHUB_OUTPUT   receives superseded=true for a run cancelled by a newer commit
 set -euo pipefail
 
 : "${NEEDS_JSON:?NEEDS_JSON is required (pass toJSON(needs))}"
 IS_MAIN="${IS_MAIN:-false}"
+allow_commit_supersession="${ALLOW_COMMIT_SUPERSESSION:-false}"
 git_remote="${GIT_REMOTE:-origin}"
 verbose="${PIPELINE_STATUS_VERBOSE:-0}"
 
@@ -81,6 +80,7 @@ echo "Cancelled jobs: ${cancelled:-<none>}"
 [ -z "$unknown" ] || echo "Other results:  ${unknown}"
 
 status=0
+superseded=false
 
 if [ -n "$failed" ]; then
   echo "::error::Pipeline failed. Failing jobs: ${failed}"
@@ -94,10 +94,14 @@ fi
 
 if [ -n "$cancelled" ]; then
   if [ "$IS_MAIN" = "true" ]; then
-    echo "::error::Pipeline has cancelled jobs on main: ${cancelled}. Runs on main queue instead of cancelling, so this is a timeout ('timeout-minutes' is reported as cancelled) or a manual cancel."
+    echo "::error::Pipeline has cancelled jobs on main: ${cancelled}. A newer commit cannot cancel this run. Check its job logs for a timeout or manual cancellation."
+    status=1
+  elif [ "$allow_commit_supersession" != "true" ]; then
+    echo "::error::Pipeline has cancelled jobs: ${cancelled}. A newer commit cannot explain this cancellation because this run is in a separate concurrency group. Check its job logs for a timeout or manual cancellation."
     status=1
   elif run_is_superseded; then
-    echo "::warning::Cancelled jobs: ${cancelled}. A newer commit superseded this run."
+    echo "::notice::Cancelled jobs: ${cancelled}. A newer commit superseded this run."
+    superseded=true
   else
     echo "::error::Pipeline has cancelled jobs: ${cancelled}, but no newer commit superseded this run. A job that hits 'timeout-minutes' is reported as cancelled; see its log."
     status=1
@@ -105,7 +109,11 @@ if [ -n "$cancelled" ]; then
 fi
 
 if [ "$status" -eq 0 ]; then
-  echo "All required jobs succeeded or were legitimately skipped."
+  if [ "$superseded" = "false" ]; then
+    echo "All required jobs succeeded or were legitimately skipped."
+  elif [ -n "${GITHUB_OUTPUT:-}" ]; then
+    echo 'superseded=true' >> "$GITHUB_OUTPUT"
+  fi
 fi
 
 exit "$status"

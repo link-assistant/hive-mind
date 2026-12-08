@@ -183,6 +183,7 @@ jobs:
           FORMAL_AI_DRAFT_BINARY: ${{ inputs.formal_ai_binary_artifact != '' && format('{0}/formal-ai-binary/formal-ai', runner.temp) || '' }}
           FORMAL_AI_INSTALL_GRANT: workspace
           FORMAL_AI_DRAFT_LOG_DIR: ${{ runner.temp }}/formal-ai-draft-logs
+          HIVE_MIND_CI_VERBOSE: ${{ vars.HIVE_MIND_CI_VERBOSE || 'false' }}
           RUNNER_NAME: ${{ runner.name }}
           AUTOMATION_LAYER: ${{ steps.gh.outputs.layer }}
           GH_TOKEN: ${{ steps.gh.outputs.token }}

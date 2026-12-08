@@ -8,6 +8,7 @@
  *                                 run, well before the 15-minute job timeout
  *                                 (issue #4025)
  * CLEANUP_VERBOSE=true            log every API call and its duration
+ * CLEANUP_REQUIRE_BRANCH_DELETION=true  fail if rulesets retain stale branches
  */
 import { appendFileSync } from 'node:fs';
 import { ghApi, ghList } from './github-actions.lib.mjs';
@@ -22,6 +23,7 @@ const { errors } = await cleanupStaleFixtures({
   list: ghList,
   graphql: (query, variables) => ghApi('graphql', { method: 'POST', body: { query, variables } }),
   dryRun: process.env.CLEANUP_DRY_RUN === 'true',
+  requireBranchDeletion: process.env.CLEANUP_REQUIRE_BRANCH_DELETION === 'true',
   maxAgeHours: Number(process.env.CLEANUP_MAX_AGE_HOURS || 24),
   deadline: Date.now() + budgetMinutes * 60_000,
   verbose: process.env.CLEANUP_VERBOSE === 'true',

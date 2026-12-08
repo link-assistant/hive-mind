@@ -100,7 +100,12 @@ export async function pullDraftImage({ override, version, run, sleep, delays = P
   const pulled = await pullImageWithRetry({ image, run, sleep, delays, log });
   if (pulled.ok) return image;
   const code = pulled.missing ? 'DRAFT_IMAGE_UNAVAILABLE' : 'DRAFT_IMAGE_PULL_FAILED';
-  const error = new Error(`[${code}] Could not pull ${image} after ${pulled.attempts} attempt${pulled.attempts === 1 ? '' : 's'}: ${pulled.error}`);
+  let message = `[${code}] Could not pull ${image} after ${pulled.attempts} attempt${pulled.attempts === 1 ? '' : 's'}: ${pulled.error}`;
+  if (pulled.missing) {
+    const remedy = String(override || '').trim() ? "Verify the image reference and the runner's registry access, then rerun the draft." : 'Publish the versioned release image or specify a compatible image through the image input or FORMAL_AI_DRAFT_IMAGE, then rerun the draft.';
+    message += `. ${remedy}`;
+  }
+  const error = new Error(message);
   Object.assign(error, { code, image, attempts: pulled.attempts });
   throw error;
 }

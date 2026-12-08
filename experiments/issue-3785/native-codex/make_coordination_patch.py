@@ -98,7 +98,7 @@ end = source.index('\n// Requests refreshed ChatGPT OAuth tokens', start)
 part = source[start:end]
 signature, body = part.split('    let _commit = auth_storage_commit_guard()?;', 1)
 inner_signature = signature.replace('pub(super) fn persist_tokens(', 'fn persist_tokens_unlocked(', 1)
-wrapper = signature + '''    let canonical = canonical_transaction::Transaction::acquire()?;
+wrapper = '#[cfg(test)]\n' + signature + '''    let canonical = canonical_transaction::Transaction::acquire()?;
     canonical.assert_current()?;
     persist_tokens_unlocked(storage, expected, provenance, id_token, access_token, refresh_token)
 }

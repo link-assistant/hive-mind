@@ -119,4 +119,12 @@ import { findJobs, findJobsUsingAlways, inspectConcurrency } from '../scripts/wo
   assert.deepEqual(offenders, [], `use !cancelled() instead of always() except for the tested terminal status observer.\nOffending jobs:\n  ${offenders.join('\n  ')}`);
 }
 
+for (const file of ['release.yml', 'links.yml', 'security.yml', 'workflows.yml']) {
+  const yaml = readFileSync(path.join(process.cwd(), '.github', 'workflows', file), 'utf8');
+  assert.match(yaml, /types: \[[^\n]*\bready_for_review\b/, `${file} must run when a draft is marked ready`);
+  assert.match(yaml, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' && github\.event\.action == 'synchronize' \}\}/, `${file} only cancels superseded commit checks`);
+  assert.match(yaml, /github\.event\.action == 'synchronize' && github\.ref\) \|\| github\.run_id/, `${file} assigns a separate concurrency group to each ready and manual check`);
+  assert.match(yaml, /ALLOW_COMMIT_SUPERSESSION: \$\{\{ github\.event_name == 'pull_request' && github\.event\.action == 'synchronize' \}\}/, `${file} only excuses cancellations when the event tier allows supersession`);
+}
+
 console.log('ci-workflow-cancellation-2082.test.mjs: all assertions passed');

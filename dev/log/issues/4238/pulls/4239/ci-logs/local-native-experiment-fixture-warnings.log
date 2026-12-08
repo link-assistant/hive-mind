@@ -1,0 +1,62 @@
+# Standalone native auth experiment fixtures, Rust 1.99.1
+
+canonical_rollout_paths before, compiler diagnostics only
+warning: function `persisted_path` is never used
+warning: 1 warning emitted
+canonical_rollout_paths after, compiled with -D warnings -A dead_code
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+canonical_migration_journals before, compiler diagnostics only
+warning: function `configured` is never used
+warning: function `validate` is never used
+warning: function `write` is never used
+warning: function `remove` is never used
+warning: 4 warnings emitted
+canonical_migration_journals after, compiled with -D warnings -A dead_code
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+canonical_migration_stages before, compiler diagnostics only
+warning: function `configured` is never used
+warning: function `validate_rollout` is never used
+warning: function `open_write` is never used
+warning: function `open_existing` is never used
+warning: function `remove` is never used
+warning: function `publish` is never used
+warning: 6 warnings emitted
+canonical_migration_stages after, compiled with -D warnings -A dead_code
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+canonical_sqlite_authority before, compiler diagnostics only
+warning: function `admit` is never used
+warning: 1 warning emitted
+canonical_sqlite_authority after, compiled with -D warnings -A dead_code
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+Refresh-intent storage before
+warning: method `conflicts_with` is never used
+warning: 1 warning emitted
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s
+Refresh-intent storage after
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+Transaction before, hosted artifact 16010273824
+warning: method `conflicts_with` is never used
+warning: function `selected` is never used
+warning: associated items `assert_current` and `acquire_async` are never used
+warning: 3 warnings emitted
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+Transaction after
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+Identity negative control before, hosted artifact 16010273824
+warning: method `resolved_mode` is never used
+warning: 1 warning emitted
+test result: FAILED. 8 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Identity negative control after, exact pinned native source before the identity repair
+test api_key_login_refuses ... FAILED
+test api_key_with_stale_tokens_refuses ... FAILED
+test legacy_account_switch_refuses ... FAILED
+test legacy_fresh_owned_login_refuses ... FAILED
+test result: FAILED. 8 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Identity after applying the native repair
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

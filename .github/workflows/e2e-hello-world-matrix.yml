@@ -33,6 +33,15 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  disabled:
+    name: Report that automatic real GitHub E2E is disabled
+    if: ${{ github.event_name != 'workflow_dispatch' && vars.ENABLE_REAL_GITHUB_E2E != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo '::notice::The real GitHub matrix was skipped because ENABLE_REAL_GITHUB_E2E is not true. Manual dispatch remains available.'
+
   prepare:
     if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_REAL_GITHUB_E2E == 'true' }}
     runs-on: ubuntu-24.04
@@ -89,6 +98,7 @@ jobs:
             model: formal-ai
           - tool: agent
             model: kilo/nemotron-3.5-lightning-free
+            artifact_model: kilo-nemotron-3.5-lightning-free
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -125,6 +135,7 @@ jobs:
           tar -xzf "$ACT_DIR/act_Linux_x86_64.tar.gz" -C "$ACT_DIR" act
           echo "$ACT_DIR" >> "$GITHUB_PATH"
       - name: Build the task overlay for the shipped Formal AI version
+        shell: bash
         env:
           FORMAL_AI_VERSION: ${{ needs.prepare.outputs.formal_ai_tag }}
           E2E_IMAGE_OVERRIDE: ${{ vars.E2E_IMAGE }}
@@ -160,7 +171,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-hello-world-${{ matrix.tool }}-${{ matrix.model }}
+          name: e2e-hello-world-${{ matrix.tool }}-${{ matrix.artifact_model || matrix.model }}
           path: ${{ runner.temp }}/e2e-hello-world-logs
           if-no-files-found: warn
           retention-days: 30

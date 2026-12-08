@@ -255,8 +255,8 @@ assert.equal(
   'the runtime loader bootstrap is checked'
 );
 
-// Dependabot opens one coordinated PR across every dependency surface it
-// supports. The custom gate covers the declarations Dependabot cannot update.
+// Dependabot updates each supported ecosystem independently. The custom gate
+// covers the declarations Dependabot cannot update.
 const dependabot = fs.readFileSync(path.join(repositoryRoot, '.github', 'dependabot.yml'), 'utf8');
 for (const ecosystem of ['npm', 'github-actions', 'docker', 'helm']) {
   assert.match(dependabot, new RegExp(`package-ecosystem: ["']?${ecosystem}["']?`), `${ecosystem} updates must be configured`);
@@ -274,8 +274,13 @@ const composeRegistryImages = ['docker-compose.yml', 'coolify/docker-compose.yml
     .map(service => `${file}: ${service.split(':')[0]}`)
 );
 assert.equal(/package-ecosystem: ["']?docker-compose/.test(dependabot), composeRegistryImages.length > 0, `docker-compose updates are configured exactly when a compose service pulls a registry image (${composeRegistryImages.join(', ') || 'none'})`);
-assert.match(dependabot, /multi-ecosystem-groups:/);
-assert.match(dependabot, /interval: daily/);
+assert.doesNotMatch(dependabot, /multi-ecosystem-group[s]?:/);
+const updates = dependabot.split(/^ {2}- package-ecosystem: /m).slice(1);
+for (const update of updates) {
+  const name = update.split(/\r?\n/, 1)[0];
+  assert.match(update, /interval: daily/, `${name} must check daily`);
+  assert.match(update, new RegExp(`groups:\\s*\n {6}${name}-dependencies:`), `${name} needs an independent update group`);
+}
 assert.equal((dependabot.match(/cooldown:\s*\n\s*exclude: \['\*'\]/g) ?? []).length, (dependabot.match(/package-ecosystem:/g) ?? []).length, "each ecosystem opts out of GitHub's default three-day delay so its update PR agrees with the immediate freshness gate");
 
 const releaseWorkflow = fs.readFileSync(path.join(repositoryRoot, '.github', 'workflows', 'release.yml'), 'utf8');

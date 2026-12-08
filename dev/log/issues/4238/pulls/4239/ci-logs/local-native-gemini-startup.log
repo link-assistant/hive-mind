@@ -1,0 +1,34 @@
+Gemini CLI 0.65.0 synthetic startup diagnostics, 2026-12-06 UTC
+npm distribution SHA-512 verified against experiments/issue-3785/native-gemini/stock-cli/package-lock.json.
+Pinned source tag v0.65.0 at 6006c14a4decfe4b891c6263ad6ad5992e404b5b.
+Hosted run 47716306376 on 2a0e3b897 included these three successful jobs.
+artifact	log count	headless color	PTY color	ripgrep fallback
+16015897396	229	48	0	48
+16016346651	311	24	15	17
+16015732710	270	0	105	0
+
+Local guard-only controls with original fixture settings fail against the real pinned CLI.
+headless: AssertionError: Unexpected Gemini startup diagnostic: 256-color support not detected
+terminal: AssertionError: Unexpected Gemini startup diagnostic: True color (24-bit) support not detected
+
+The original headless child log also begins with the optional search fallback:
+Ripgrep is not available. Falling back to GrepTool.
+Gemini rejected a user-owned managed-settings fixture under /tmp. The final change uses the synthetic user settings and leaves the system-settings search on an absent file.
+
+After applying the final fixture settings, the real CLI passed these loopback-only controls.
+PASS: actual Gemini CLI discovers and resumes prior user/model content after private configuration disposal; conversation_requests=2.
+PASS: actual native TUI executes a shell command, disposes its private home, recalls and executes the same command in a fresh native TUI.
+PASS: actual native TUI refuses unsafe shell history before inference or command execution without changing protected audit data: symlink
+PASS: actual native shell offload survives private-home disposal and a fresh native read_file restores its complete content during resume.
+PASS: actual native TUI records its restorable checkpoint before approval and completes the real write_file edit.
+PASS: fresh actual native TUI restores the original project and conversation, then replays its stored native tool after complete private-home disposal.
+12 after-control logs checked with zero matching diagnostics.
+
+Focused Node tests for Docker projection, launch admission and the packaged mount gate.
+ℹ tests 60
+ℹ pass 60
+ℹ fail 0
+
+The original and patched runs use synthetic credentials, finite CLI processes and a local TLS proxy.
+The optional full Docker image gate was not executed locally. The required Node base image is absent from the daemon.
+Upstream headless reproducer: https://github.com/google-gemini/gemini-cli/issues/30658

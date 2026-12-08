@@ -7,7 +7,8 @@
 #
 # PR builds pack and install the checked-out branch through the same npm file
 # allowlist as a release. Both images require the installed runtime verifier.
-# Pass `coolify` to build the Coolify image alone on its own runner.
+# Pass `standard`, `dind` or `coolify` to build one image per runner. Local runs
+# without an argument build standard and DinD together.
 # Release builds continue installing the exact version just published.
 #
 # Multi-platform builds (amd64+arm64) are exercised by docker-publish during a
@@ -23,6 +24,12 @@
 # 1500-line limit enforced by scripts/check-file-line-limits.sh (issue #2082).
 
 set -euo pipefail
+
+image_variant=${1:-all}
+case "$image_variant" in
+  all|standard|dind|coolify) ;;
+  *) printf 'ERROR: Unknown Docker image variant %s.\n' "$image_variant" >&2; exit 1 ;;
+esac
 
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
@@ -100,35 +107,56 @@ if [ "${ON_ACTIONS}" = "true" ]; then
   restart_dockerd
 fi
 
+check_build_logs() {
+  echo "Checking build logs for critical errors..."
+  if grep -E 'unbound variable' "$@"; then
+    echo "ERROR: Unbound variable error detected in Docker build"
+    return 1
+  fi
+  echo "Build log check completed"
+}
+
 cli_refresh="${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
-if [[ ${1:-} == coolify ]]; then
+if [[ "$image_variant" == coolify ]]; then
   docker build --progress=plain -f coolify/Dockerfile --build-arg HIVE_MIND_INSTALL_SOURCE=true \
     --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t hive-mind-coolify:test . 2>&1 | tee build-coolify-output.log
+  check_build_logs build-coolify-output.log
+
+  echo "Checking Formal AI attachment OCR in the Coolify image..."
+  docker run --rm --network none --user box --entrypoint bash hive-mind-coolify:test -euc '
+    ocr_languages=$(tesseract --list-langs)
+    for language in eng rus; do
+      if ! grep -Fxq "$language" <<< "$ocr_languages"; then
+        printf "ERROR: Coolify image is missing Tesseract language data for %s.\n" "$language" >&2
+        exit 1
+      fi
+    done
+  '
+  echo "Coolify runtime OCR check passed"
   exit 0
 fi
 
-echo "Building Docker image from ${BOX_BASE} base..."
-echo "Note: General-purpose tools are inherited from pinned ${BOX_BASE}"
-echo "This image adds AI-specific tools on top of the Box base."
 echo "Installing the checked-out branch as an npm package; all runtime checks are required."
-echo ""
+build_logs=()
+if [[ "$image_variant" == all || "$image_variant" == standard ]]; then
+  echo "Building Docker image from ${BOX_BASE} base..."
+  docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
+  build_logs+=(build-output.log)
+fi
 
-docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
+if [[ "$image_variant" == all ]]; then
+  restart_dockerd
+fi
+
+if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
+  echo "Building Docker-in-Docker image from ${BOX_DIND_BASE} base..."
+  docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
+  build_logs+=(build-dind-output.log)
+fi
 
 echo ""
-restart_dockerd
-echo "Building Docker-in-Docker image from ${BOX_DIND_BASE} base..."
-docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
-
-echo ""
-echo "Docker images built successfully"
+echo "Docker build completed for ${image_variant}"
 docker images | grep -E "${IMAGE_NAME}|${DIND_IMAGE_NAME}|REPOSITORY"
 
 echo ""
-echo "Checking build logs for critical errors..."
-if grep -E 'unbound variable' build-output.log build-dind-output.log; then
-  echo "ERROR: Unbound variable error detected in Docker build"
-  exit 1
-fi
-
-echo "Build log check completed"
+check_build_logs "${build_logs[@]}"

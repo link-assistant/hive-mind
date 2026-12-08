@@ -11,6 +11,8 @@ import signal
 import subprocess
 import tempfile
 
+from native_process_group import native_scratch
+
 parser = argparse.ArgumentParser()
 parser.add_argument('binary', type=Path)
 parser.add_argument('--expect-ignored-marker', action='store_true')
@@ -38,7 +40,7 @@ for case in ('healthy', 'wrong', 'malformed', 'replaced', 'missing'):
             canonical.mkdir(mode=0o700)
             auth.write_bytes((root / 'retired/auth.json').read_bytes())
             auth.chmod(0o600)
-        env = {'PATH': os.defpath, 'HOME': str(home), 'CODEX_HOME': str(config),
+        env = {'PATH': os.defpath, 'HOME': str(home), 'CODEX_HOME': str(config), 'TMPDIR': native_scratch(root),
                'CODEX_AUTH_HOME': str(canonical), marker: identity,
                'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null',
                'RUST_LOG': 'off', 'HTTP_PROXY': 'http://127.0.0.1:1',

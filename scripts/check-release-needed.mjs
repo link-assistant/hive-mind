@@ -8,8 +8,8 @@
  *   changeset_count  - number of pending changeset files
  *   should_release   - the job should proceed (bump and/or publish)
  *   skip_bump        - publish the current package.json version as-is, because
- *                      it is not on npm yet, or it is but has no GitHub release
- *                      (issue #2923), and there is nothing to bump
+ *                      npm, the GitHub release, or the terminal Helm asset is
+ *                      missing and there is nothing to bump
  *
  * The logic lives in scripts/check-release-needed.lib.mjs so it can be
  * unit-tested (see tests/check-release-needed-2175.test.mjs). This file only
@@ -39,7 +39,8 @@ const decision = await decideRelease({
   changesetCount: countChangesets(),
   version,
   isPublished: candidate => isVersionPublished((command, args) => runCommand(command, args, { verbose }), candidate),
-  hasGithubRelease: candidate => githubReleaseExists({ runner: (command, args) => runCommand(command, args, { verbose }), repository: process.env.GITHUB_REPOSITORY, version: candidate }),
+  // Both image manifests and the Helm index are published before this asset.
+  hasGithubRelease: candidate => githubReleaseExists({ runner: (command, args) => runCommand(command, args, { verbose }), repository: process.env.GITHUB_REPOSITORY, version: candidate, requiredAsset: `hive-mind-${candidate}.tgz` }),
 });
 
 emitDecision(decision, setOutput);

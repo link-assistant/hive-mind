@@ -19,11 +19,12 @@ try {
   const canonical = path.join(root, 'canonical');
   const config = path.join(root, 'config');
   const otherConfig = path.join(root, 'other-config');
+  const scratch = await fs.mkdtemp(path.join(root, 'scratch-'));
   for (const dir of [home, canonical, config, otherConfig]) await fs.mkdir(dir, { mode: 0o700 });
   const credential = JSON.stringify({ OPENAI_API_KEY: 'sk-SYNTHETIC-NOT-A-PROVIDER-KEY' });
   const auth = path.join(canonical, 'auth.json');
   await fs.writeFile(auth, credential, { mode: 0o600 });
-  const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: config, CODEX_AUTH_HOME: canonical, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', RUST_LOG: 'off' };
+  const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: config, TMPDIR: scratch, CODEX_AUTH_HOME: canonical, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', RUST_LOG: 'off' };
   const run = async (args, extra = {}, input = '') => {
     try {
       const pending = execute('prlimit', ['--data=536870912', '--stack=16777216', '--core=0', '--', binary, ...args], { env: { ...env, ...extra }, cwd: home, maxBuffer: 64 * 1024, signal: globalThis.AbortSignal.timeout(15_000), killSignal: 'SIGKILL' });

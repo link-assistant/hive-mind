@@ -1,0 +1,45 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 381B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/ubuntu:24.04
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/6] FROM docker.io/library/ubuntu:24.04
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 256.45kB done
+#5 DONE 0.0s
+
+#6 [2/6] COPY install.sh /tmp/install.sh
+#6 CACHED
+
+#7 [3/6] RUN sh /tmp/install.sh && sh /tmp/install.sh
+#7 CACHED
+
+#8 [4/6] RUN tesseract --list-langs
+#8 CACHED
+
+#9 [5/6] COPY attachment.png /tmp/attachment.png
+#9 DONE 0.0s
+
+#10 [6/6] RUN --network=none OMP_THREAD_LIMIT=1 tesseract /tmp/attachment.png stdout -l eng+rus > /tmp/recognized.txt && grep -F 'Будем дружить?' /tmp/recognized.txt
+#10 0.794 Estimating resolution as 358
+#10 1.660 Будем дружить?
+#10 1.660 Будем дружить? Нет аккаунта / issue Не хочет запускать задачи
+#10 DONE 1.7s
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 3.8s done
+#11 writing image sha256:c3e67d97e29a682294f87c4b150fec224439dc809b04123ec0bc65bf28553eca
+#11 writing image sha256:c3e67d97e29a682294f87c4b150fec224439dc809b04123ec0bc65bf28553eca done
+#11 naming to docker.io/library/hive-issue-4238-ocr:probe done
+#11 DONE 3.8s

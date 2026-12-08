@@ -171,7 +171,8 @@ export async function runPreflight({ mode, targets, probes = {}, env = process.e
     else if (target.kind === 'pull') result = await pull({ reference: target.reference, fetchImpl });
     else result = await oidc({ env, audience: target.audience, fetchImpl });
 
-    const row = { ...target, state: result.state, detail: result.detail };
+    const detail = target.kind === 'push' && DEFINITE_WRITE_FAILURES.has(result.state) ? `${result.detail}. Update the GitHub Actions credential (${target.credentialSource}) so it can push ${target.registry}/${target.repository}, then rerun the workflow.` : result.detail;
+    const row = { ...target, state: result.state, detail };
     row.severity = severityOf(row, mode);
     rows.push(row);
   }

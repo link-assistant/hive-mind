@@ -551,8 +551,8 @@ async function detectChanges() {
   const docsChanged = changedFiles.some(file => file.endsWith('.md'));
   setOutput('docs', docsChanged ? 'true' : 'false');
 
-  // Detect workflow changes
-  const workflowChanged = changedFiles.some(file => file.startsWith('.github/workflows/'));
+  // Workflows and local actions can both change the checks they run.
+  const workflowChanged = changedFiles.some(file => file.startsWith('.github/workflows/') || file.startsWith('.github/actions/'));
   setOutput('workflow', workflowChanged ? 'true' : 'false');
 
   // PR builds install this branch's package. Changes to installed source or
@@ -561,7 +561,7 @@ async function detectChanges() {
   // the stock/runtime and both-daemon mount gates (issue #3785). Helpers the
   // gates mount into the image under test count too: the capability lifecycle
   // verifier and its libraries, and the mounted native runtime (issue #4029).
-  const dockerPattern = /^(Dockerfile|Dockerfile\.dind|coolify\/(Dockerfile|start\.sh)|\.dockerignore|src\/.+|scripts\/(dind\/.+|docker-[^/]+|verify-(docker|dind|mounted|capability)[^/]+|capability-lifecycle-[^/]+|mounted-[^/]+|check-docker-[^/]+|install-image-[^/]+|detect-code-changes\.mjs))$/;
+  const dockerPattern = /^(Dockerfile|Dockerfile\.dind|coolify\/(Dockerfile|start\.sh)|\.dockerignore|src\/.+|scripts\/(dind\/.+|docker-[^/]+|verify-(docker|dind|mounted|capability)[^/]+|capability-lifecycle-[^/]+|mounted-[^/]+|check-docker-[^/]+|install-image-[^/]+|image-agentic-cli\.sh|detect-code-changes\.mjs))$/;
   const dockerChanged = packageChanged || changedFiles.some(file => dockerPattern.test(file) || isNativeCodexBuildInput(file) || file === 'experiments/issue-3785/probe-formal-ai-codex-auth.mjs');
   setOutput('docker', dockerChanged ? 'true' : 'false');
 
@@ -579,10 +579,10 @@ async function detectChanges() {
   // without needing explicit exclusion rules for each one.
   const nonExcludedFiles = changedFiles.filter(file => !isExcludedFromCodeChanges(file));
 
-  // Check if any code files changed (.mjs, .js, .json, .yml, .yaml, workflow files)
+  // Include execution smoke-test scripts so a change to either runs the test.
   // Note: Docker files (Dockerfile etc.) are NOT included here — they are detected separately via
   // docker=true. The release job is configured to also trigger on docker-changed=true. (see issue #1423)
-  const codePattern = /\.(mjs|js|json|yml|yaml)$|\.github\/workflows\//;
+  const codePattern = /\.(mjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/test-(docker-task-pause|rolling-tool-catalogue)\.sh$/;
   const codeChangedFiles = nonExcludedFiles.filter(file => codePattern.test(file));
 
   console.log('\nFiles considered as code changes:');

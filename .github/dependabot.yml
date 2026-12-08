@@ -1,35 +1,28 @@
 version: 2
 
-# Keep supported ecosystems in one reviewable update. The release workflow's
-# dependency-freshness job covers use-m pins and setup-action inputs that
-# Dependabot cannot update by itself.
-#
-# No docker-compose entry: every compose service builds a Dockerfile listed
-# under docker, so it matched nothing and warned daily (issue #4055). Add it
-# back when a service pulls a registry image; the freshness test enforces this.
-#
-# An open group pull request blocks every newer group update
-# (dependabot/dependabot-core#16791); the Dependabot Health workflow fails
-# when one stays open too long.
-multi-ecosystem-groups:
-  all-dependencies:
-    schedule:
-      interval: daily
-
+# Each ecosystem gets its own PR so a stuck rebase cannot hold up unrelated
+# updates (dependabot/dependabot-core#16791). The freshness gate covers use-m
+# pins and setup-action inputs that Dependabot cannot update.
+# Track each Dockerfile via docker. Enable docker-compose when a service
+# starts pulling a registry image directly.
 updates:
   - package-ecosystem: npm
     directory: /
-    patterns: ['*']
-    multi-ecosystem-group: all-dependencies
-    # Issue #2264 requires the freshness gate and update PR to converge on the
-    # same newest release. GitHub otherwise delays version updates by 3 days.
+    schedule:
+      interval: daily
+    groups:
+      npm-dependencies:
+        patterns: ['*']
     cooldown:
       exclude: ['*']
 
   - package-ecosystem: github-actions
     directory: /
-    patterns: ['*']
-    multi-ecosystem-group: all-dependencies
+    schedule:
+      interval: daily
+    groups:
+      github-actions-dependencies:
+        patterns: ['*']
     cooldown:
       exclude: ['*']
 
@@ -38,14 +31,20 @@ updates:
       - /
       - /coolify
       - /experiments/solve-dockerize
-    patterns: ['*']
-    multi-ecosystem-group: all-dependencies
+    schedule:
+      interval: daily
+    groups:
+      docker-dependencies:
+        patterns: ['*']
     cooldown:
       exclude: ['*']
 
   - package-ecosystem: helm
     directory: /helm/hive-mind
-    patterns: ['*']
-    multi-ecosystem-group: all-dependencies
+    schedule:
+      interval: daily
+    groups:
+      helm-dependencies:
+        patterns: ['*']
     cooldown:
       exclude: ['*']

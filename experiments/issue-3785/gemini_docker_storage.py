@@ -11,18 +11,14 @@ from native_process_group import stop_process_group
 
 
 def verify_docker_storage(*, args, package, home, canonical, history, workspace,
-                          certificate, managed, settings, env, first_prompt,
+                          certificate, settings, env, first_prompt,
                           second_prompt, children, completions, errors):
     launcher = (args.docker_launcher or Path(__file__).resolve().parents[2] / 'src/hive.mjs').resolve(strict=True)
     script = Path(__file__).with_name('verify-gemini-docker-storage.mjs')
-    # The ordinary fixture selects a nonexistent managed-settings path. Docker
-    # requires an existing file to bind, so preserve the same empty settings.
-    managed.write_text('{}')
-    managed.chmod(0o600)
     payload = {'launcher': str(launcher), 'nativePackage': str(package),
                'homeDir': str(home), 'canonical': str(canonical),
                'history': str(history), 'workspace': str(workspace),
-               'certificate': str(certificate), 'managed': str(managed),
+               'certificate': str(certificate),
                'settings': settings, 'env': env, 'firstPrompt': first_prompt,
                'secondPrompt': second_prompt,
                'image': os.environ.get('HIVE_MOUNT_TEST_GEMINI_IMAGE', 'node:24-bookworm-slim'),

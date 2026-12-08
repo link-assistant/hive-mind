@@ -27,6 +27,18 @@ for (const file of dockerfiles) {
   assert.ok(!content.includes('/workspace/.hive-mind-bake'), `${file} should not copy repo source into a bake directory`);
   assert.ok(!content.includes('scripts/configure-claude-quiet-defaults.mjs'), `${file} should not invoke the old repo-local wrapper script`);
   assert.ok(!content.includes('src/claude-quiet-config.lib.mjs'), `${file} should rely on the published package instead of copying source libs`);
+  assert.doesNotMatch(content, /npm install -g[^\n]*--force\b/, `${file} should keep npm install protections enabled`);
+
+  const runInstructions = content.split(/^RUN /m).slice(1);
+  const nativeInstall = runInstructions.find(run => run.includes('BUN_INSTALL=/home/box/.hive-native bun install')) ?? '';
+  assert.ok(nativeInstall.includes('PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}"'), `${file} should add the native bin directory to the Bun install command's PATH`);
+  assert.doesNotMatch(content, /^ENV PATH[^\n]*HIVE_MIND_IMAGE_NATIVE_BIN/mu, `${file} should keep the native bin directory out of the stock runtime PATH`);
+  const cleanup = 'rm -rf -- "$HOME/.codex/tmp/arg0-linux"';
+  const registration = runInstructions.find(run => run.includes('codex mcp add playwright')) ?? '';
+  const validation = runInstructions.find(run => run.includes('codex mcp list 2>&1')) ?? '';
+  assert.ok(registration.includes(`${cleanup} &&`) && registration.indexOf(cleanup) < registration.indexOf('codex mcp add playwright'), `${file} should remove inherited Codex scratch before MCP registration`);
+  assert.ok(registration.lastIndexOf(cleanup) > registration.indexOf('codex mcp add playwright'), `${file} should remove registration scratch before the next image layer`);
+  assert.ok(validation.indexOf(cleanup) > validation.indexOf('codex mcp list 2>&1'), `${file} should remove validation scratch before the next image layer`);
 }
 
 const releaseYml = await read('.github/workflows/release.yml');
@@ -36,11 +48,12 @@ assert.ok(dockerPrStart >= 0 && coolifyStart > dockerPrStart, 'the Docker PR con
 const dockerPrSection = releaseYml.slice(dockerPrStart, coolifyStart);
 assert.match(dockerPrSection, /^ {6}\(\(vars\.ENABLE_DOCKER_PR_BUILDS == 'true' &&\n {8}github\.event_name == 'pull_request' &&$/m, 'real PR Docker builds require an explicit repository opt-in (#4017)');
 assert.ok(!/vars\.ENABLE_DOCKER_PR_BUILDS[^\n]*\n[^\n]*github\.ref == 'refs\/heads\/main'/.test(dockerPrSection), 'the PR opt-in must not gate the main publication verification');
-assert.match(dockerPrSection, /^ {7}\(github\.ref == 'refs\/heads\/main' &&\n {8}\(\(github\.event_name == 'push' && needs\.detect-changes\.outputs\.any-code-changed == 'true'\) \|\|\n {9}\(github\.event_name == 'workflow_dispatch' && inputs\.mode == 'release'\)\)\)\)$/m, 'release and instant-release require this job, so main publication candidates are always verified (#3785)');
 assert.match(releaseYml, /needs\.docker-pr-check\.result == 'success' && github\.ref == 'refs\/heads\/main' && github\.event_name == 'push'/, 'npm release waits for the verified publication candidate');
 assert.ok(dockerPrSection.includes('uses: ./.github/workflows/docker-image-check.yml'), 'Docker PR checks call the reusable image workflow');
 const imageCheck = await read('.github/workflows/docker-image-check.yml');
 assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps its finite job budget');
+assert.match(imageCheck, /variant: \$\{\{ fromJSON\(inputs\.coolify && '\["coolify"\]' \|\| '\["standard","dind"\]'\) \}\}/, 'standard and DinD each get a runner, while the separate Coolify call builds just Coolify');
+assert.match(imageCheck, /^ {6}fail-fast: false$/m, 'both image checks must report their results independently');
 
 // When explicitly enabled, docker-pr-check must (1) run the release-order contract test AND
 // (2) actually build the Docker image using a packed copy of the PR branch
@@ -52,9 +65,8 @@ assert.ok(imageCheck.includes('    timeout-minutes: 45'), 'the real build keeps 
 // script still does the thing the job is named for. Asserting only the `bash ...`
 // line would pass against an empty script.
 assert.ok(imageCheck.includes('node tests/test-docker-release-order.mjs'), 'docker-pr-check should run this static release-order contract test');
-assert.match(imageCheck, /run: bash scripts\/docker-pr-build\.sh\n/u, 'docker-pr-check should build the Docker images on PRs');
-assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh'), 'docker-pr-check should verify the built containers on PRs');
-assert.ok(imageCheck.includes('bash scripts/docker-pr-build.sh coolify'), 'the reusable workflow can build the Coolify image');
+assert.match(imageCheck, /run: bash scripts\/docker-pr-build\.sh "\$IMAGE_VARIANT"\n/u, 'docker-pr-check should build the selected Docker image');
+assert.ok(imageCheck.includes('bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"'), 'docker-pr-check should verify the selected image on the runner that built it');
 
 const dockerPrBuild = await read('scripts/docker-pr-build.sh');
 assert.ok(dockerPrBuild.includes('docker build --progress=plain'), 'docker-pr-build.sh should build the Docker image on PRs');

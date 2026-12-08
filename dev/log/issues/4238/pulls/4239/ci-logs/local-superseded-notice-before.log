@@ -1,0 +1,48 @@
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /::notice::Cancelled jobs: test\. A newer commit superseded this run/. Input:
+
+'Failed jobs:    <none>\n' +
+  'Cancelled jobs: test\n' +
+  'This run tests aaa; refs/pull/1/head is at bbb.\n' +
+  '::warning::Cancelled jobs: test. A newer commit superseded this run.\n' +
+  'All required jobs succeeded or were legitimately skipped.\n'
+
+    at file:///tmp/gh-issue-solver-1796572939972/tests/ci-integrity-2150.test.mjs:127:8
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)
+    at node:internal/modules/esm/loader:383:11
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'Failed jobs:    <none>\n' +
+    'Cancelled jobs: test\n' +
+    'This run tests aaa; refs/pull/1/head is at bbb.\n' +
+    '::warning::Cancelled jobs: test. A newer commit superseded this run.\n' +
+    'All required jobs succeeded or were legitimately skipped.\n',
+  expected: /::notice::Cancelled jobs: test\. A newer commit superseded this run/,
+  operator: 'match',
+  diff: 'simple'
+}
+
+Node.js v26.14.0
+✖ tests/ci-integrity-2150.test.mjs (1133.389056ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1141.726366
+
+✖ failing tests:
+
+test at tests/ci-integrity-2150.test.mjs:1:1
+✖ tests/ci-integrity-2150.test.mjs (1133.389056ms)
+  'test failed'

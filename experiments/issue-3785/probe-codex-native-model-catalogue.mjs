@@ -31,13 +31,15 @@ try {
   const home = path.join(root, 'home');
   const privateHome = path.join(root, 'private');
   const canonical = path.join(root, 'canonical');
-  for (const directory of [home, privateHome, canonical]) await fs.mkdir(directory, { mode: 0o700 });
+  const scratch = path.join(root, 'scratch');
+  for (const directory of [home, privateHome, canonical, scratch]) await fs.mkdir(directory, { mode: 0o700 });
   const config = 'model = [ deliberately invalid TOML\n';
   await fs.writeFile(path.join(privateHome, 'config.toml'), config, { mode: 0o600 });
   const env = {
     PATH: process.env.PATH,
     HOME: home,
     CODEX_HOME: privateHome,
+    TMPDIR: scratch,
     ...(development ? {} : { CODEX_AUTH_HOME: canonical }),
     TOKIO_WORKER_THREADS: '2',
     RUST_LOG: 'off',
@@ -50,7 +52,14 @@ try {
   };
   const pending = execute(command, ['debug', 'models'], { env, detached: true, maxBuffer: 262144, signal: globalThis.AbortSignal.timeout(20000), killSignal: 'SIGKILL' });
   try {
-    await assert.rejects(pending, error => error.code === 1 && /config\.toml|TOML/u.test(error.stderr), 'The control without --bundled must reject malformed private configuration.');
+    await assert.rejects(
+      pending,
+      error => {
+        assert.doesNotMatch(error.stderr, /Refusing to create helper binaries under temporary dir/u);
+        return error.code === 1 && /config\.toml|TOML/u.test(error.stderr);
+      },
+      'The control without --bundled must reject malformed private configuration.'
+    );
   } finally {
     stopGroup(pending.child);
   }

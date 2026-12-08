@@ -1,0 +1,44 @@
+Hosted run 47709171977, job 146274452969, revision 423b758f6f276c56b4257c5b89987f4410fa79cc
+2026-12-06T22:33:54.4308039Z STALE .github/workflows/release.yml:1230: helm/helm 4.3.2 -> v4.3.3 (exact)
+2026-12-06T22:33:54.4308471Z STALE .github/workflows/release.yml:455: helm/helm 4.3.2 -> v4.3.3 (exact)
+2026-12-06T22:33:54.4308970Z STALE .github/workflows/release.yml:865: helm/helm 4.3.2 -> v4.3.3 (exact)
+2026-12-06T22:33:54.4309381Z Dependency freshness failed: 3 stale, 0 unresolved.
+2026-12-06T22:33:54.4372907Z ##[error]Process completed with exit code 1.
+
+Signed Helm 4.3.3 Git tag
+{"tag":"v4.3.3","date":"2026-12-06T22:06:48Z","commit":"cd79a8946f4c14b5c153fe988f14d0b2fe32f11c","verified":true}
+
+Official Linux binaries and checksums from get.helm.sh
+amd64
+HTTP/2 200
+content-type: application/x-tar
+content-length: 20379432
+last-modified: Sun, 06 Dec 2026 22:15:58 GMT
+6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+arm64
+HTTP/2 200
+content-type: application/x-tar
+content-length: 17923148
+last-modified: Sun, 06 Dec 2026 22:15:53 GMT
+4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637
+
+Verified amd64 binary and chart checks
+helm.tar.gz: OK
+v4.3.3+gcd79a89
+==> Linting helm/hive-mind
+
+1 chart(s) linted, 0 chart(s) failed
+Verifying Chart.yaml structure...
+Chart.yaml structure is valid
+
+Strict dependency scan and focused CI contracts
+Dependency freshness: 247/260 declarations current, 0 lockfile entries behind their allowed range
+All tracked dependency declarations are current.
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1185.253938

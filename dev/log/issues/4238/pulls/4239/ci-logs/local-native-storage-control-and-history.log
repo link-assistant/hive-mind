@@ -1,0 +1,137 @@
+Native pre-coordination and runtime warning controls (Codex 0.164.0)
+Hosted reference: https://github.com/link-assistant/hive-mind/actions/runs/47711177903
+
+Storage-only rustc 1.99.1, with -D warnings and 512 MiB data / 16 MiB stack.
+
+Before: compile the original module with the storage-only callers.
+error: constant `LOCK` is never used
+  --> control/canonical_auth.rs:25:7
+   |
+25 | const LOCK: &str = ".hive-mind-refresh.lock";
+   |       ^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: method `try_lock` is never used
+   --> control/canonical_auth.rs:219:19
+    |
+ 56 | impl CanonicalAuth {
+    | ------------------ method in this implementation
+...
+219 |     pub(crate) fn try_lock(self) -> io::Result<Result<RefreshLock, Self>> {
+    |                   ^^^^^^^^
+
+error: struct `RefreshLock` is never constructed
+   --> control/canonical_auth.rs:245:19
+    |
+245 | pub(crate) struct RefreshLock {
+    |                   ^^^^^^^^^^^
+
+error: method `assert_current` is never used
+   --> control/canonical_auth.rs:251:19
+    |
+250 | impl RefreshLock {
+    | ---------------- method in this implementation
+251 |     pub(crate) fn assert_current(&self) -> io::Result<()> {
+    |                   ^^^^^^^^^^^^^^
+
+error: aborting due to 4 previous errors
+
+
+After: the staged storage-only module compiled with zero diagnostics.
+Coordination --check verified the exact staged module and original patch.
+The fully applied canonical module matches the original byte for byte immediately after the coordination patch.
+Applied the experimental auth-directory adapter to the immutable Codex source.
+Applied native manager coordination experiment; production is unchanged.
+Applied synchronous read experiment; production is unchanged.
+Applied canonical session index experiment; production is unchanged.
+Applied canonical maintenance experiment; production is unchanged.
+Applied canonical prompt-history experiment; production is unchanged.
+Applied native refresh-intent experiment; production is unchanged.
+Applied canonical request auth experiment; production is unchanged.
+Applied canonical TUI prompt publication experiment; production is unchanged.
+Applied canonical identity publication experiment; production is unchanged.
+Applied canonical SQLite rollout-path experiment; production is unchanged.
+Applied canonical migration journal experiment; production is unchanged.
+Applied canonical SQLite configuration admission; production selection is unchanged.
+Applied native account usage generation admission; default selection is unchanged.
+Attached selected SQLite VFS to all pool, read-only, cleanup and reclamation connections.
+Selected native SQLite startup errors refuse execution; ordinary fallback is preserved.
+Scoped upstream Codex debug code to the builds that use it.
+Prepared the pinned native Codex release source and checked inventory.
+Verified the complete prepared native source inventory.
+Complete prepared source file count: 46
+
+Stock native history fixture on Alpine 3.22, with network disabled and finite process, data and stack limits.
+
+Before: the two history contracts passed even though all four readers fell back without PATH aliases.
+Native history Docker cgroup driver: cgroupfs.
+PASS: native writer-ownership is preserved across fresh configuration scopes.
+PASS: native archive is preserved across fresh configuration scopes.
+WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("fixture/config-2"))
+
+WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("fixture/config-1"))
+
+WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("fixture/config-3"))
+
+WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("fixture/config-4"))
+
+With the regression assertion alone, both controls fail.
+Native history Docker cgroup driver: cgroupfs.
+FAIL: native writer-ownership contract (ERR_ASSERTION).
+FAIL: native archive contract (ERR_ASSERTION).
+
+After: a private TMPDIR beside the configuration preserves the history results and removes the fallback.
+Native history Docker cgroup driver: cgroupfs.
+PASS: native writer-ownership is preserved across fresh configuration scopes.
+PASS: native archive is preserved across fresh configuration scopes.
+Native history Docker cgroup driver: cgroupfs.
+PASS: native named-thread metadata loss is reproduced across fresh configuration scopes.
+Native history Docker cgroup driver: cgroupfs.
+PASS: native named-thread metadata loss is reproduced across fresh configuration scopes.
+Native history Docker cgroup driver: cgroupfs.
+PASS: native plain rollout is read/resumed before and after stopped-container recovery into fresh configuration.
+PASS: native compressed rollout is read/resumed before and after stopped-container recovery into fresh configuration.
+PASS: native reverted rollout is read/resumed before and after stopped-container recovery into fresh configuration.
+PASS: native reverted-compressed rollout is read/resumed before and after stopped-container recovery into fresh configuration.
+
+Additional pinned stock CLI controls:
+PASS: installed Codex ran a shell command through its external Code Mode host.
+CHECK: api-key both live clients made their initial G0 model request.
+CHECK: api-key both live clients completed replacement requests.
+CHECK: api-key both live clients completed logout requests.
+PASS: api-key actual model requests reproduce stale native authorization after logout in two live CLI processes.
+CHECK: chatgpt both live clients made their initial G0 model request.
+CHECK: chatgpt both live clients completed replacement requests.
+CHECK: chatgpt both live clients completed logout requests.
+PASS: chatgpt actual model requests reproduce stale native authorization after logout in two live CLI processes.
+PASS: fixture forwarded zero external tunnels; blocked 3 declared background origins.
+PASS: actual native request contained the override; admission refused it and preserved auth identity; automatic registration repair restored native instructions.
+PASS: actual native request contained the override; admission refused it and preserved auth identity; dotenv refusal preserved environment data, explicit quarantine removed redirected skill discovery.
+PASS: actual native request contained the override; admission refused it and preserved auth identity; catalog refusal preserved model/security settings, explicit fixture reconciliation restored native instructions.
+
+Focused script and workflow checks:
+.
+----------------------------------------------------------------------
+Ran 27 tests in 7.939s
+
+OK
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.249s
+
+OK
+Python syntax verified for 12 changed sources
+✔ the workflow helper repeats lost races, gives up after five, and keeps real outcomes (815.583745ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1813.416241
+Checking formatting...
+All matched files use Prettier code style!
+Actionlint, rustfmt and whitespace checks passed

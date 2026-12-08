@@ -15,6 +15,8 @@ import tempfile
 import threading
 import time
 
+from native_process_group import native_scratch
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('binary', type=Path)
 parser.add_argument('--mutation', choices=['none', 'logout', 'replace', 'malformed'], default='logout')
@@ -119,7 +121,7 @@ try:
             replacement.replace(auth)
 
         commit('G0')
-        env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'CODEX_HOME': str(config),
+        env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'CODEX_HOME': str(config), 'TMPDIR': native_scratch(root),
                'CODEX_AUTH_HOME': str(canonical), 'GIT_CONFIG_GLOBAL': '/dev/null',
                'GIT_CONFIG_NOSYSTEM': '1', 'TOKIO_WORKER_THREADS': '2', 'RUST_LOG': 'off',
                'HTTP_PROXY': endpoint, 'HTTPS_PROXY': endpoint, 'ALL_PROXY': endpoint,

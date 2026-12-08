@@ -23,16 +23,21 @@ ARG CARGO_BUILD_JOBS=2
 # 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
 # openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends pkg-config libssl-dev && \
+    apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
+COPY scripts/install-image-formal-ai.sh /tmp/install-image-formal-ai.sh
+RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"
 
 FROM konard/hive-mind-dind:${HIVE_MIND_VERSION}
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).
 ENV FORMAL_AI_INSTALL_GRANT=workspace
+# The overlay also supports older released DinD parents without OCR packages.
+ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
 
 USER root
+COPY scripts/install-image-formal-ai-ocr.sh /tmp/install-image-formal-ai-ocr.sh
+RUN sh /tmp/install-image-formal-ai-ocr.sh
 COPY --from=formal-ai-builder /usr/local/cargo/bin/formal-ai /usr/local/bin/formal-ai
 RUN chmod 0755 /usr/local/bin/formal-ai && formal-ai --version
 

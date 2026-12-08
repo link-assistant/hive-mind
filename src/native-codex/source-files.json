@@ -5,9 +5,9 @@
     "sha256": "eb74f10149aa3c96fc6db7ad8999fb7d6f7b37947bd8369cfadd05e6f9073ead"
   },
   "codex-rs/app-server/src/lib.rs": {
-    "bytes": 66379,
+    "bytes": 66465,
     "mode": 420,
-    "sha256": "4555b75d417d2690275f2c8ec72a26c607ba638efdb3b3ca7096a99b4bcc5d32"
+    "sha256": "3a46d95674c5be84d4f4f30dc002d2e9f50bb7b4e0b08f5023a593ca919d6f98"
   },
   "codex-rs/app-server/src/request_processors/account_processor.rs": {
     "bytes": 66100,

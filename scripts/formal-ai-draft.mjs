@@ -37,12 +37,16 @@ import { pullDraftImage, resolveDraftImages } from './formal-ai-draft-image.lib.
 import { binaryDigest, draftRunLinks, publishDraftOutcome, readDraftSessionLog, saveDraftOutcome } from './formal-ai-draft-evidence.lib.mjs';
 import { draftChangeEvidence, makeDraftOutcome } from './formal-ai-draft-outcome.lib.mjs';
 import { gh, ghJson, ghList } from './github-actions.lib.mjs';
+import { isVerbose } from './run-command.lib.mjs';
 
 const flags = new Set(process.argv.slice(2));
 const decideOnly = flags.has('--decide');
 const dryRun = flags.has('--dry-run');
 
 const env = process.env;
+const traceVerification = message => {
+  if (isVerbose(env)) console.log(`[draft verification] ${message}`);
+};
 const repository = env.GITHUB_REPOSITORY || '';
 const serverUrl = env.GITHUB_SERVER_URL || 'https://github.com';
 
@@ -240,10 +244,8 @@ const status = processResult.exitCode ?? 1;
 
 // --- The failure policy ---------------------------------------------------
 //
-// This runs whether the attempt succeeded or failed, and its own failures are
-// never fatal. #2233: the draft "stays open and red until a later run
-// succeeds"; a labelling error must not close it, and must not turn a red
-// draft into a red *workflow* that hides why the draft is red.
+// Keep the draft open and preserve the solver's failure code. Draft labelling
+// is best effort. A solver exit of zero still needs verified implementation paths.
 
 let change = null;
 try {
@@ -251,6 +253,7 @@ try {
   const view = ['pr', 'view', String(number), '--repo', repository, '--json', 'number,headRefName,isDraft,state,createdAt,headRefOid,baseRefOid,changedFiles'];
   const pullRequest = number ? await ghJson(view) : null;
   if (!isAttemptPullRequest(pullRequest, { number, issueNumber: issue.number, startedAt, previousNumbers })) {
+    traceVerification(`reportedPullRequest=${number ?? 'none'} verifiedAttempt=false`);
     console.log(`Could not verify a new draft pull request from this attempt on issue #${issue.number}. See the session log.`);
   } else {
     console.log(`Draft pull request: ${serverUrl}/${repository}/pull/${pullRequest.number}`);
@@ -265,7 +268,10 @@ try {
               .map(line => JSON.parse(line))
           : [];
         const current = await ghJson(view);
-        if (current.headRefOid === pullRequest.headRefOid && current.baseRefOid === pullRequest.baseRefOid && paths.length === current.changedFiles && paths.length === pullRequest.changedFiles) change = draftChangeEvidence(paths);
+        const headStable = current.headRefOid === pullRequest.headRefOid;
+        const baseStable = current.baseRefOid === pullRequest.baseRefOid;
+        traceVerification(`pullRequest=${number} paths=${paths.length} initialCount=${pullRequest.changedFiles} currentCount=${current.changedFiles} headStable=${headStable} baseStable=${baseStable}`);
+        if (headStable && baseStable && paths.length === current.changedFiles && paths.length === pullRequest.changedFiles) change = draftChangeEvidence(paths);
       } catch {
         console.log('Could not verify the pull request diff for the attempt outcome.');
       }
@@ -280,10 +286,11 @@ try {
 const { log, session } = await readDraftSessionLog(hostLogDir);
 const infrastructure = [125, 126, 127].includes(status) && !log ? { status: 'failed', stage: 'setup', code: 'docker_run_failed' } : {};
 const outcome = await record({ process: processResult, infrastructure, change, session, log });
+traceVerification(`solverExit=${status} evidenceSource=${outcome.solver.source} change=${change ?? 'unverified'} outcome=${outcome.primary.code}`);
+process.exitCode = status;
 if (!outcome.task.usefulChange && outcome.task.acceptance !== 'accepted') {
   const terminal = outcome.solver.terminalState;
   const message = outcome.primary.code === 'no_requested_implementation' && terminal ? `${outcome.primary.message} (${terminal})` : outcome.primary.code === 'no_requested_implementation' && status === EXIT_CODE_SOLVE_NO_CHANGES && log.includes('the session produced no change: no new commit, no file change and no comment') ? 'Finished without changes: the session produced no change: no new commit, no file change and no comment' : outcome.primary.message;
-  console.log(formatWorkflowAnnotation(status ? 'error' : 'warning', DRAFT_FAILURE_ANNOTATION_TITLE, message));
+  console.log(formatWorkflowAnnotation('error', DRAFT_FAILURE_ANNOTATION_TITLE, message));
+  process.exitCode = status || (outcome.primary.code === 'no_requested_implementation' ? EXIT_CODE_SOLVE_NO_CHANGES : 1);
 }
-
-process.exitCode = status;

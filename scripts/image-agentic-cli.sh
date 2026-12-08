@@ -5,10 +5,28 @@ set -eu
 tool=${0##*/}
 case "$tool" in
   codex)
-    if [[ ${HIVE_MIND_ALLOW_STOCK_CODEX-1} != 1 || -v CODEX_AUTH_HOME || -v HIVE_MIND_CODEX_AUTH_IDENTITY || -v CODEX_SQLITE_HOME ||
+    if [[ ${HIVE_MIND_ALLOW_STOCK_CODEX-1} != 1 || -v CODEX_AUTH_HOME || -v HIVE_MIND_CODEX_AUTH_IDENTITY ||
           -v CODEX_ROLLOUT_HOME || -v CODEX_SESSION_INDEX_HOME ||
           -v CODEX_MESSAGE_HISTORY_HOME || -v CODEX_ROLLOUT_MAINTENANCE_HOME ]]; then
+      if [[ ! -x /home/box/.hive-native/bin/codex ]]; then
+        echo 'The selected Codex options require an image built with HIVE_MIND_BUILD_CUSTOM_CODEX=true.' >&2
+        exit 1
+      fi
       exec /home/box/.hive-native/bin/codex "$@"
+    fi
+    case "${1-}" in
+      -V|--version|-h|--help|update) exec /home/box/.bun/bin/codex "$@" ;;
+    esac
+    if [[ ${CODEX_HOME:-$HOME/.codex} == "$HOME/.codex" ]]; then
+      hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
+      node "$hive_src/codex-state/operator.mjs" "${1-}"
+      export CODEX_SQLITE_HOME="${CODEX_SQLITE_HOME:-$HOME/.hive-mind/codex-sqlite}"
+      if [[ ${1-} == logout && ${HIVE_MIND_USE_ROUTER-} != 1 ]]; then
+        export CODEX_HOME="$HOME/.hive-mind/codex-auth"
+      fi
+      exec /home/box/.bun/bin/codex -c cli_auth_credentials_store=file \
+        -c features.memories=false -c features.external_agent_memory_import=false \
+        -c "sqlite_home=\"$CODEX_SQLITE_HOME\"" "$@"
     fi
     ;;
   gemini)

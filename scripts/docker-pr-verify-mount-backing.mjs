@@ -32,6 +32,7 @@ const geminiFixture = fileURLToPath(new URL('../experiments/issue-3785', import.
 const script = fileURLToPath(new URL('./verify-mounted-task-backing.mjs', import.meta.url));
 const dataScript = fileURLToPath(new URL('./verify-mounted-tool-data.mjs', import.meta.url));
 const codexAuthScript = fileURLToPath(new URL('./verify-mounted-codex-auth.mjs', import.meta.url));
+const stockCodexScript = fileURLToPath(new URL('../experiments/issue-4248/stock-codex.mjs', import.meta.url));
 const claudeAuthScript = fileURLToPath(new URL('./verify-mounted-claude-auth.mjs', import.meta.url));
 const claudeHistoryScript = fileURLToPath(new URL('./verify-mounted-claude-history.mjs', import.meta.url));
 const claudeRefreshScript = fileURLToPath(new URL('./verify-mounted-claude-refresh.mjs', import.meta.url));
@@ -49,7 +50,6 @@ try {
   const historyDirectories = ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'];
   for (const directory of historyDirectories) await fs.mkdir(path.join(fixture, 'home/.codex', directory), { recursive: true });
   for (const relative of ['', 'home', 'home/.codex', ...historyDirectories.map(directory => `home/.codex/${directory}`)]) await fs.chmod(path.join(fixture, relative), 0o777);
-  await fs.writeFile(path.join(fixture, 'home/.codex/auth.json'), '{"synthetic":"canonical"}', { mode: 0o644 });
   for (const image of new Set([probeImage, geminiImage, routerImage])) {
     try {
       await docker(['image', 'inspect', '--format', '{{.Id}}', image]);
@@ -69,6 +69,7 @@ try {
       const args = ['run', '--detach', '--pull', 'never', '--name', name, '--env', 'DIND_HOST_PASSTHROUGH=off', '--mount', `type=bind,source=${fixture},target=/mount-fixture`, '--mount', `type=bind,source=${script},target=/verify-mounted-task-backing.mjs,readonly`];
       args.push('--mount', `type=bind,source=${dataScript},target=/verify-mounted-tool-data.mjs,readonly`);
       args.push('--mount', `type=bind,source=${codexAuthScript},target=/verify-mounted-codex-auth.mjs,readonly`);
+      args.push('--mount', `type=bind,source=${stockCodexScript},target=/verify-stock-codex.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeAuthScript},target=/verify-mounted-claude-auth.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeHistoryScript},target=/verify-mounted-claude-history.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeRefreshScript},target=/verify-mounted-claude-refresh.mjs,readonly`);
@@ -105,8 +106,12 @@ try {
         throw error;
       });
       process.stdout.write(`${variant}: ${dataResult.stdout}`);
-      const codexAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-codex-auth.mjs "$(command -v hive)"'], 120_000);
-      process.stdout.write(`${variant}: ${codexAuthResult.stdout}`);
+      const stockCodexResult = await docker(['exec', name, 'bash', '-lc', 'export HIVE_MOUNT_TEST_HIVE_SOURCE="$(dirname "$(readlink -f "$(command -v hive)")")"; node --max-old-space-size=128 /verify-stock-codex.mjs codex'], 120_000);
+      process.stdout.write(`${variant}: ${stockCodexResult.stdout}`);
+      if (process.env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') {
+        const codexAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-codex-auth.mjs "$(command -v hive)"'], 120_000);
+        process.stdout.write(`${variant}: ${codexAuthResult.stdout}`);
+      }
       const claudeAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-claude-auth.mjs "$(command -v hive)"'], 120_000);
       process.stdout.write(`${variant}: ${claudeAuthResult.stdout}`);
       // Peers must reach the synthetic provider in the root's loopback namespace.

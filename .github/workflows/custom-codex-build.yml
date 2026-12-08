@@ -1,4 +1,4 @@
-name: Native Codex release build
+name: Custom Codex release build
 
 on:
   workflow_call:
@@ -8,10 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A reusable workflow sees the caller's event. Keep ready and manual
-  # builds outside the group that a newer PR commit can cancel.
-  group: native-codex-release-build-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+  group: custom-codex-release-build-${{ github.workflow }}-${{ github.run_id }}
 
 # Quiets the `git init` "Using 'master'" hint from checkout (issue #4029).
 env:
@@ -20,6 +17,7 @@ env:
   GIT_CONFIG_VALUE_0: main
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch'
     name: Build and exercise ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     # Issue #4029: successful arm64 builds take 103-110 minutes (x64: 77-105),
@@ -36,6 +34,7 @@ jobs:
             runner: ubuntu-24.04-arm
     env:
       PYTHONDONTWRITEBYTECODE: '1'
+      SCCACHE_CACHE_SIZE: 1G
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,19 +51,38 @@ jobs:
           console.log(`CODEX_UPSTREAM_COMMIT=${recipe.upstreamCommit}`);
           console.log(`CODEX_RUST_TOOLCHAIN=${recipe.rustToolchain}`);
           NODE
+      - name: Restore the exact custom runtime for this recipe
+        id: runtime-cache
+        uses: actions/cache@v6
+        with:
+          key: custom-codex-${{ matrix.platform }}-${{ hashFiles('src/native-codex/recipe.json', 'scripts/build-native-codex.py') }}
+          path: ${{ runner.temp }}/native-codex-runtime
+      - name: Restore Cargo and sccache inputs
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          key: custom-codex-cargo-${{ matrix.platform }}-${{ hashFiles('src/native-codex/recipe.json') }}
+          restore-keys: custom-codex-cargo-${{ matrix.platform }}-
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/sccache
       - name: Test build input and executable admission
         run: python3 experiments/issue-3785/test_native_codex_build.py
       - name: Install the pinned compiler and native build prerequisites
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: |
           rustup toolchain install "$CODEX_RUST_TOOLCHAIN" --profile minimal --component rustfmt
           {
             sudo apt-get update
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libcap-dev
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libcap-dev sccache
           } > "$RUNNER_TEMP/native-release-prerequisites.log" 2>&1 &
           wait "$!"
       - name: Verify native storage flags before compiling the full CLI
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: python3 experiments/issue-3785/probe-codex-native-platform-flags.py > "$RUNNER_TEMP/native-release-platform-flags.log" 2>&1
       - name: Prepare the immutable native source and all verified adapters
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: |
           native_source="$RUNNER_TEMP/codex-release-source"
           git init "$native_source"
@@ -73,14 +91,21 @@ jobs:
           git -C "$native_source" checkout --detach FETCH_HEAD
           python3 scripts/build-native-codex.py prepare "$native_source" "$RUNNER_TEMP/native-release-source.json" > "$RUNNER_TEMP/native-release-prepare.log" 2>&1
       - name: Verify native release and debug warning fixes
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: python3 experiments/issue-3785/probe-codex-native-release-warnings.py "$RUNNER_TEMP/codex-release-source" > "$RUNNER_TEMP/native-release-warning-check.log" 2>&1
       - name: Verify Cargo executable hardlink handoff
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: python3 experiments/issue-3785/probe-cargo-executable-hardlink.py > "$RUNNER_TEMP/native-release-cargo-handoff.log" 2>&1
       - name: Build the optimized native CLI and verify the packaged identity
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         env:
           NATIVE_PLATFORM: ${{ matrix.platform }}
         run: |
-          python3 scripts/build-native-codex.py build "$RUNNER_TEMP/codex-release-source" "$RUNNER_TEMP/native-release-source.json" "$NATIVE_PLATFORM" "$RUNNER_TEMP/native-codex-runtime" > "$RUNNER_TEMP/native-release-build.log" 2>&1
+          python3 scripts/build-native-codex.py build "$RUNNER_TEMP/codex-release-source" "$RUNNER_TEMP/native-release-source.json" "$NATIVE_PLATFORM" "$RUNNER_TEMP/native-codex-runtime" --sccache > "$RUNNER_TEMP/native-release-build.log" 2>&1
+      - name: Verify runtime provenance before executing probes
+        env:
+          NATIVE_PLATFORM: ${{ matrix.platform }}
+        run: python3 scripts/build-native-codex.py verify-artifact "$RUNNER_TEMP/native-codex-runtime" "$NATIVE_PLATFORM"
       - name: Exercise actual packaged authentication and model request authority
         env:
           CODEX_NATIVE_EXPERIMENT: ${{ runner.temp }}/native-codex-runtime/codex
@@ -125,7 +150,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: native-codex-build-logs-${{ matrix.platform }}
+          name: custom-codex-build-logs-${{ matrix.platform }}
           path: |
             ${{ runner.temp }}/native-release-*.log
             ${{ runner.temp }}/native-release-source.json

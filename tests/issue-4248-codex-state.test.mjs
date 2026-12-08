@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { parse } from 'smol-toml';
 import { runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
 import { codexStatePaths } from '../src/codex-state/shared.mjs';
 import { mergeRouterCodexConfig } from '../src/codex-state/router-config.mjs';
+import { importCodexSqliteState } from '../src/codex-state/sqlite.mjs';
+import { resolveRouterTaskRoute } from '../src/router-isolation.lib.mjs';
 import { prepareRouterCodexMounts } from '../src/router-sidecar.lib.mjs';
 import { seedFormalAiClientHome } from '../src/formal-ai-runtime.lib.mjs';
 
@@ -60,6 +63,40 @@ test('Router keeps MCPs and feature flags when replacing its provider', async t 
   assert.equal(actual.model_providers.custom.name, 'custom');
   assert.equal(actual.mcp_servers.playwright.command, 'npx');
   assert.equal(actual.features.apps, false);
+  const outside = path.join(root, 'outside.toml');
+  await fs.writeFile(outside, 'model = "operator"\n');
+  await fs.unlink(path.join(codex, 'config.toml'));
+  await fs.symlink(outside, path.join(codex, 'config.toml'));
+  await assert.rejects(mergeRouterCodexConfig(root, 'model_provider = "router"'), { code: 'ELOOP' });
+  assert.equal(await fs.readFile(outside, 'utf8'), 'model = "operator"\n');
+});
+
+test('operator databases migrate from live WAL and preserve existing shared state', async t => {
+  const root = await fixture(t);
+  const codexHome = path.join(root, '.codex');
+  const { sqlite } = codexStatePaths(root);
+  await fs.mkdir(codexHome);
+  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
+  const original = new DatabaseSync(path.join(codexHome, 'state_5.sqlite'));
+  t.after(() => original.close());
+  original.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE threads (name TEXT); INSERT INTO threads VALUES ('previous');");
+  await fs.writeFile(path.join(codexHome, 'memories_1.sqlite'), 'private memory fixture');
+  await Promise.all([importCodexSqliteState(codexHome, sqlite), importCodexSqliteState(codexHome, sqlite)]);
+  assert.deepEqual(await fs.readdir(sqlite), ['state_5.sqlite']);
+  const shared = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
+  t.after(() => shared.close());
+  assert.equal(shared.prepare('SELECT name FROM threads').get().name, 'previous');
+  shared.exec("UPDATE threads SET name = 'shared'");
+  await importCodexSqliteState(codexHome, sqlite);
+  assert.equal(shared.prepare('SELECT name FROM threads').get().name, 'shared');
+  assert.equal(original.prepare('SELECT name FROM threads').get().name, 'previous');
+});
+
+test('Router recording detects unsupported image and transparent GitHub routing', () => {
+  const env = { HIVE_MIND_ROUTER_RECORD_CONVERSATIONS: '1' };
+  assert.match(resolveRouterTaskRoute({ tool: 'codex', env }).error, /GitHub adapter/u);
+  assert.match(resolveRouterTaskRoute({ tool: 'codex', env: { ...env, HIVE_MIND_ROUTER_IMAGE: 'ghcr.io/link-assistant/router:0.125.4' } }).error, /Router 1\.x/u);
+  assert.equal(resolveRouterTaskRoute({ tool: 'codex', env: { ...env, HIVE_MIND_ROUTER_GITHUB: '0' } }).error, null);
 });
 
 test('sidecar sees the shared auth and history while API-only mode omits authority', async t => {

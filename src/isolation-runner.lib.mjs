@@ -235,6 +235,7 @@ async function prepareDockerIsolationStart(command, args, options) {
   if (normalizeTool(tool) === 'codex') {
     const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
+    if (env.HIVE_MIND_ALLOW_STOCK_CODEX === '0') startArgs.push('-e', 'HIVE_MIND_ALLOW_STOCK_CODEX=0');
   }
   if (nativeAuth) for (const [name, value] of Object.entries(nativeAuth.env)) startArgs.push('-e', `${name}=${value}`);
   // Issue #2164 (R13): a routed task also loses the ability to destroy remote

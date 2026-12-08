@@ -1,5 +1,6 @@
 /** Merge only the router's provider into the private task configuration. */
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -10,10 +11,19 @@ export async function mergeRouterCodexConfig(home, providerToml) {
   await fs.mkdir(codexHome, { recursive: true, mode: 0o700 });
   if (!(await fs.lstat(codexHome)).isDirectory()) throw new Error('The task Codex home must be a directory.');
   const file = path.join(codexHome, 'config.toml');
-  const input = await fs.readFile(file, 'utf8').catch(error => {
-    if (error.code === 'ENOENT') return '';
+  const existing = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => {
+    if (error.code === 'ENOENT') return null;
     throw error;
   });
+  let input = '';
+  if (existing) {
+    try {
+      if (!(await existing.stat()).isFile()) throw new Error('The task Codex config must be a regular file.');
+      input = await existing.readFile('utf8');
+    } finally {
+      await existing.close();
+    }
+  }
   const config = parse(input, { integersAsBigInt: 'asNeeded' });
   const provider = parse(providerToml);
   config.model_provider = provider.model_provider;

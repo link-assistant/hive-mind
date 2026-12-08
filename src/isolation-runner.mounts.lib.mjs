@@ -10,6 +10,7 @@ import { resolveClaudeConfigDirectory } from './claude-paths.lib.mjs';
 import { ensureClaudeAuthAuthority } from './claude-auth-authority.lib.mjs';
 import { DOCKER_CONTAINER_HOME, pathExists, planDockerGitConfig } from './isolation-runner.git-config.lib.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
+import { importCodexSqliteState } from './codex-state/sqlite.mjs';
 import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
 import { prepareCodexRolloutAliases } from './codex-task-scope.lib.mjs';
 
@@ -79,7 +80,7 @@ export function codexTaskStorage({ homeDir, sessionId, env = process.env }) {
   if (sessionId !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw historyUnavailable('codex');
   return {
     auth: { source: source.auth, target: target.auth },
-    sqlite: { source: env.CODEX_SQLITE_HOME ?? source.sqlite, target: target.sqlite },
+    sqlite: { source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite },
     audit: { source: path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
   };
 }
@@ -184,8 +185,10 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
         throw historyUnavailable('codex');
       }
     }
+    const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
+    if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, sqlite.source, { io: fsImpl.promises });
     if (!useRouter && !nativeAuth) {
-      await prepareCodexOperatorAuth(env.CODEX_HOME ?? path.join(homeDir, '.codex'), auth.source);
+      await prepareCodexOperatorAuth(codexHome, auth.source);
       if (!(await pathExists(path.join(auth.source, 'auth.json')))) missingAuth.push(path.join(auth.source, 'auth.json'));
     }
   }

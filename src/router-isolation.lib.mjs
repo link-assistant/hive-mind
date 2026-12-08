@@ -105,6 +105,10 @@ export function resolveRouterTaskRoute({ tool = 'claude', env = process.env } = 
   if (endpoint.error || !endpoint.baseUrl) return { error: 'Router isolation requires a valid HTTP(S) origin; check HIVE_MIND_ROUTER_URL.' };
   const routes = resolveRouterDialect({ env });
   if (routes.error) return { error: 'Router isolation requires a valid route dialect; check HIVE_MIND_ROUTER_ROUTES.' };
+  if (!endpoint.external && env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1') {
+    if (/:0\./u.test(resolveRouterSidecarImage(env))) return { error: 'Router conversation recording requires a Router 1.x image.' };
+    if (routes.dialect.ghReachable === false && resolveRouterGitHubRouting({ env }).mode === 'transparent') return { error: 'Router conversation recording requires HIVE_MIND_ROUTER_GITHUB=0 or a configured GitHub adapter host.' };
+  }
   if (!buildRouterToolServiceUrl({ baseUrl: endpoint.baseUrl, dialect: routes.dialect, tool })) return { error: `Router isolation has no provider route for ${tool}; select a backend dialect supporting this tool.` };
   return { ...endpoint, dialect: routes.dialect, error: null };
 }

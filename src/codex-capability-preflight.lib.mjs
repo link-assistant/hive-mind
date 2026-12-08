@@ -24,6 +24,7 @@ import { createCodexTaskScopeAllocator, dockerCodexExecutionHome } from './codex
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
+import { importCodexSqliteState } from './codex-state/sqlite.mjs';
 import { prepareStorageDirectory } from './storage-directory.lib.mjs';
 import { CODEX_MEMORY_DISABLE_FEATURES } from './agent-memory-policy.lib.mjs';
 
@@ -777,7 +778,7 @@ const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
   }
   // Quoted keys, dotted assignments, inline and nested tables all represent
   // the same plugin authority. Headers embedded in strings are ordinary data.
-  for (const key of ['plugins', 'marketplaces', 'mcp_servers', 'skills', 'projects', 'sqlite_home', 'log_dir']) delete config[key];
+  for (const key of ['plugins', 'marketplaces', 'mcp_servers', 'skills', 'projects', 'profile', 'profiles', 'sqlite_home', 'log_dir']) delete config[key];
   config.cli_auth_credentials_store = 'file';
   config.features = { ...config.features, daemon_auto_start: false };
   for (const feature of CODEX_MEMORY_DISABLE_FEATURES) config.features[feature] = false;
@@ -795,6 +796,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   const { auth, sqlite, audit } = codexStatePaths(path.dirname(baseCodexHome));
   const sqliteHome = env.CODEX_SQLITE_HOME || sqlite;
   await prepareStorageDirectory(sqliteHome);
+  if (!env.CODEX_SQLITE_HOME && !env.HIVE_MIND_PARENT_SESSION_ID) await importCodexSqliteState(baseCodexHome, sqliteHome);
   if (!selectedAuth && !isRoutedCodex(env)) {
     if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(baseCodexHome, auth);
     await linkCodexTaskAuth(codexHome, auth);

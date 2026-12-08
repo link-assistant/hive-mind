@@ -47,9 +47,7 @@ on:
         description: 'Manual release description (optional)'
         required: false
         type: string
-# Least privilege by default (zizmor excessive-permissions): `read-all` also
-# grants read access to actions, packages, security events and more. Every job
-# that needs to write declares its own `permissions:` block below.
+# Grant repository reads by default. Jobs that need to write declare their own permissions.
 permissions:
   contents: read
 # Serialize the main release graph through publication. Its newest pending

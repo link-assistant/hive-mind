@@ -157,6 +157,6 @@ test('wait-for-npm checks the pinned variants and the image build explains a ref
   assert.match(script, /waitUntilInstallable\(variants, options\)/);
   for (const file of ['Dockerfile', 'Dockerfile.dind']) {
     const dockerfile = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    assert.match(dockerfile, /RUN --network=none HIVE_MIND_NATIVE_CODEX_DEBUG=1 node .*install-native-codex\.mjs/, file);
+    assert.match(dockerfile, /RUN --network=none if \[ "\$\{HIVE_MIND_BUILD_CUSTOM_CODEX\}" = "true" \]; then \\\n\s+HIVE_MIND_NATIVE_CODEX_DEBUG=1 node .*install-native-codex\.mjs/u, file);
   }
 });

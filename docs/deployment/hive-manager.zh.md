@@ -146,18 +146,20 @@ Codex 存储配合原版模式。使用 Hive Mind 原生 Codex 存储路径的
 
 ## 无界面登录
 
-`auth` 使用所选主机的当前账户，`deploy auth` 使用容器内的 `box` 账户。登录调用目标环境中的 Claude、Codex 或 GitHub CLI。GitHub 流还需 `gh-setup-git-identity`。Hive Mind 镜像自带这些工具。托管部署登录时使用与更新相同的配置或容器名，保证凭据留在状态挂载中。登录支持普通 stdin/stdout 的 SSH，也可经跳板。
+`auth` 使用所选主机的当前账户，`deploy auth` 使用容器内的 `box` 账户。登录调用目标环境中的 Claude、Codex、GitHub 或 Antigravity CLI。GitHub 流还需 `gh-setup-git-identity`。Hive Mind 镜像自带这些工具。托管部署登录时使用与更新相同的配置或容器名，保证凭据留在状态挂载中。Antigravity 会打开交互式终端菜单。其他登录命令支持普通 stdin/stdout 的 SSH，也可经跳板。
 
 ```bash
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth codex
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth github
 hive-manager --host hive-production deploy --profile ./hive/production.conf auth claude status
+hive-manager --host hive-production --tty deploy --tty --profile ./hive/production.conf auth antigravity
 ```
 
 - **Claude**。在浏览器打开授权链接。把授权码粘贴到运行中的命令，出现提示时按 Enter。
 - **Codex**。在 ChatGPT 安全设置或工作区权限中启用设备码登录。打开链接并在浏览器输入显示的验证码。命令等待批准。[Codex 身份验证](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 - **GitHub**。在 [GitHub 设备激活页](https://github.com/login/device) 输入一次性验证码。命令还会在目标环境设置 Git 身份和 HTTPS 凭据。
+- **Antigravity**。在 `agy` 菜单中选择登录方式。`auth antigravity status` 会查看 Google 账号的配额。在 Linux 上登录时，运行 `agy` 的环境需要 Secret Service 密钥环和 D-Bus。托管部署将设置和会话数据保存在状态目录下的 `antigravity` 子目录中。使用 `--provider antigravity` 将该目录纳入经审查的备份。对于单独的 Docker 工作容器，请在部署环境中设置 `GEMINI_API_KEY`，以便任务启动器将其传给容器。[Antigravity 身份验证](https://antigravity.google/docs/install/?tab=cli)
 
 给登录命令附加 `status` 可检查选定环境。处理一次性代码时用私有终端。供应商原生命令和无 Manager 的部署见 [手动操作](hive-manager-manual.zh.md)。
 

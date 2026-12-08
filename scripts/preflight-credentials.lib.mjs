@@ -41,6 +41,8 @@ const DEFINITE_WRITE_FAILURES = new Set(['missing-credentials', 'invalid-credent
 /** Images this repository publishes. Overridable so the templates can reuse the script. */
 export const DEFAULT_PUSH_TARGETS = ['docker.io/konard/hive-mind', 'docker.io/konard/hive-mind-dind'];
 
+const DOCKERHUB_CREDENTIAL_SOURCE = 'DOCKERHUB_USERNAME / DOCKERHUB_TOKEN';
+
 /**
  * `release` blocks the run on a definite failure; `report` never does.
  *
@@ -87,7 +89,7 @@ function envList(value, fallback) {
  */
 function credentialsFor(registry, env) {
   if (registry === 'ghcr.io') return { username: env.GITHUB_ACTOR || 'github-actions', secret: env.GHCR_TOKEN || env.GITHUB_TOKEN, source: 'GITHUB_TOKEN' };
-  return { username: env.DOCKERHUB_USERNAME, secret: env.DOCKERHUB_TOKEN, source: 'DOCKERHUB_USERNAME / DOCKERHUB_TOKEN' };
+  return { username: env.DOCKERHUB_USERNAME, secret: env.DOCKERHUB_TOKEN, source: DOCKERHUB_CREDENTIAL_SOURCE };
 }
 
 /**
@@ -173,6 +175,9 @@ export async function runPreflight({ mode, targets, probes = {}, env = process.e
 
     const row = { ...target, state: result.state, detail: result.detail };
     row.severity = severityOf(row, mode);
+    if (row.severity === 'error' && row.credentialSource === DOCKERHUB_CREDENTIAL_SOURCE) {
+      row.detail += ' Update the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN GitHub Actions secrets with a Docker Hub username and a token that can push this image, then rerun the release.';
+    }
     rows.push(row);
   }
 

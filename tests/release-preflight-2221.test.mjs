@@ -230,6 +230,11 @@ describe('preflight decision', () => {
     assert.equal(result.rows.length, 2, 'both credentials are reported in one run, not one per run');
     assert.equal(result.failures, 2);
     assert.equal(result.ok, false);
+    const remediation = /Update the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN GitHub Actions secrets .*then rerun the release/;
+    for (const annotation of renderAnnotations(result)) {
+      assert.match(annotation, remediation);
+    }
+    assert.match(renderSummary(result), remediation);
   });
 
   it('never blocks a pull request, and says what it found anyway', async () => {

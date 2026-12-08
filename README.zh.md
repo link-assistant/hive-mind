@@ -45,7 +45,11 @@ Hive Mind 是一款**通用 AI**（迷你 AGI），能够处理广泛的任务�
 
 Hive Mind 具备与普通程序员无异的高度创造力。当需求不明确时，它会主动提问，您也可以随时通过 PR 评论进行说明补充。
 
+Hive Mind 默认关闭 Sentry 错误报告。排查问题时，可以在 [Sentry 设置](./docs/CONFIGURATION.zh.md#9-sentry-错误跟踪)中启用。
+
 关于项目的愿景和示例用户旅程，请参见 [docs/VISION.zh.md](./docs/VISION.zh.md)。详细功能和对比信息，请参见 [docs/FEATURES.zh.md](./docs/FEATURES.zh.md) 和 [docs/COMPARISON.zh.md](./docs/COMPARISON.zh.md)。
+
+[销售与转售指南](./docs/SALES.zh.md) · [路线图](./docs/ROADMAP.zh.md) · [众筹文案草稿](./docs/CROWDFUNDING.zh.md)
 
 ## ⚠️ 警告
 
@@ -148,9 +152,11 @@ sudo docker run hello-world
 
 **其他操作系统**或详细安装说明，请参阅 [Docker 官方文档](https://docs.docker.com/engine/install/)。
 
+<a name="using-docker"></a>
+
 ### 使用 Docker
 
-在已安装 Docker 的主机上使用 [Hive Mind Manager](./docs/deployment/hive-manager.md)。如果已安装软件包，请从部署命令开始。
+在已安装 Docker 的主机上使用 [Hive Mind Manager](./docs/deployment/hive-manager.zh.md)。如果已安装软件包，请从部署命令开始。
 
 ```bash
 mkdir -p "$HOME/.local/bin" && curl -fsSL https://raw.githubusercontent.com/link-assistant/hive-mind/main/src/hive-manager/cli.sh -o "$HOME/.local/bin/hive-manager" && chmod +x "$HOME/.local/bin/hive-manager" && export PATH="$HOME/.local/bin:$PATH"
@@ -160,7 +166,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-在自己的电脑上打开命令显示的链接。将 Claude 授权码粘贴到正在运行的命令中。在 Codex 的浏览器页面输入其验证码，在 [GitHub 设备激活页面](https://github.com/login/device) 输入 GitHub 验证码。请登录要使用的服务。参阅[远程部署](./docs/deployment/hive-manager.md#profiles-and-remote-use)和[手动 Docker 和登录命令](./docs/deployment/hive-manager-manual.md)。
+在自己的电脑上打开命令显示的链接。将 Claude 授权码粘贴到正在运行的命令中。在 Codex 的浏览器页面输入其验证码，在 [GitHub 设备激活页面](https://github.com/login/device) 输入 GitHub 验证码。请登录要使用的服务。参阅[远程部署](./docs/deployment/hive-manager.zh.md#profiles-and-remote-use)和[手动 Docker 和登录命令](./docs/deployment/hive-manager-manual.zh.md)。
 
 ```bash
 # 在实例中运行命令
@@ -191,6 +197,8 @@ hive-manager deploy status
 hive-manager deploy disk
 hive-manager deploy remove
 ```
+
+<a name="helm-installation-kubernetes-experimental"></a>
 
 ### Helm 安装（Kubernetes）（实验性）
 
@@ -327,6 +335,8 @@ Hive Mind 内置 Telegram 机器人接口（SwarmMindBot），支持远程命令
 想亲眼看看 Hive Mind 的实际效果？欢迎直接在 Telegram 上联系开发者，申请免费演示或获得更快的支持：
 
 **[在 Telegram 上联系 @drakonard](https://t.me/drakonard)**
+
+与潜在用户一起试做真实的 GitHub Issue 时，请参考[演示和邀请话术](./docs/SALES.zh.md)。
 
 ### 设置
 
@@ -627,7 +637,7 @@ Shows:
 - 可通过 `TELEGRAM_ALLOWED_CHATS` 配置可选的聊天 ID 限制
 - 如果未设置 `TELEGRAM_ALLOWED_CHATS`，私聊 `/auth` 会被禁用，且只有所列聊天的所有者可以使用
 - 命令以运行机器人的系统用户身份执行
-- 请以运行机器人的用户身份登录所启用的服务。[无界面登录](./docs/deployment/hive-manager.md#headless-sign-in)
+- 请以运行机器人的用户身份登录所启用的服务。[无界面登录](./docs/deployment/hive-manager.zh.md#headless-sign-in)
 
 ## 🏆 最佳实践
 
@@ -852,7 +862,7 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 **身份验证：**
 
-请以运行 Hive Mind 的用户身份执行 `hive-manager auth github`、`hive-manager auth claude` 或 `hive-manager auth codex`。[远程登录和手动命令](./docs/deployment/hive-manager.md#headless-sign-in)
+请以运行 Hive Mind 的用户身份执行 `hive-manager auth github`、`hive-manager auth claude` 或 `hive-manager auth codex`。[远程登录和手动命令](./docs/deployment/hive-manager.zh.md#headless-sign-in)
 
 **OpenRouter 集成：**
 
@@ -880,212 +890,15 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 ## 🛡️ 文件大小限制
 
-所有文档文件均会自动检查：
-
-```bash
-find docs/ -name "*.md" -exec wc -l {} + | awk '$1 > 1000 {print "ERROR: " $2 " has " $1 " lines (max 1000)"}'
-```
+持续集成检查 README 和维护中的指南是否在 1,000 行以内。超出限制时，把详细步骤移到单独的指南并附上链接。
 
 ## 服务器诊断
 
-将繁忙的 `claude`、`codex`、`gemini`、`qwen` 或 `opencode` PID 关联回启动它的
-hive 任务时，优先使用内置进程诊断命令：
-
-```bash
-# 显示 agent PID、start-command 会话 ID、GitHub 任务 URL、工作区、匹配原因和可能的孤立 agent。
-hive-manager cleanup --processes
-
-# 在同一报告中包含任意 PID。
-hive-manager cleanup --pid 62220
-
-# 只停止已完成任务中的孤立 agent。
-hive-manager cleanup --kill-orphaned-agents --dry-run
-hive-manager cleanup --kill-orphaned-agents --force
-```
-
-手动兜底：识别消耗资源的进程所属的 Screen 会话。
-
-```bash
-TARGETS="62220 65988 63094 66606 1028071 4127023"
-
-# build screen PID -> session name map
-declare -A NAME
-while read -r id; do spid=${id%%.*}; NAME[$spid]="$id"; done \
-  < <(screen -ls | awk '/(Detached|Attached)/{print $1}')
-
-# check each PID's environment for STY and map back to session
-for p in $TARGETS; do
-  sty=$(tr '\0' '\n' < /proc/$p/environ 2>/dev/null | awk -F= '$1=="STY"{print $2}')
-  if [ -n "$sty" ]; then
-    spid=${sty%%.*}
-    echo "$p  ->  ${NAME[$spid]:-$sty}"
-  else
-    echo "$p  ->  (no STY; not from screen or env cleared / double-forked)"
-  fi
-done
-```
-
-显示进程详细信息：
-
-```bash
-procinfo() {
-  local pid=$1
-  if [ -z "$pid" ]; then
-    echo "Usage: procinfo <pid>"
-    return 1
-  fi
-  if [ ! -d "/proc/$pid" ]; then
-    echo "Process $pid not found."
-    return 1
-  fi
-
-  echo "=== Process $pid ==="
-  # Basic process info
-  ps -p "$pid" -o user=,uid=,pid=,ppid=,c=,stime=,etime=,tty=,time=,cmd=
-
-  echo
-  # Working directory
-  echo "CWD: $(readlink -f /proc/$pid/cwd 2>/dev/null)"
-
-  # Executable path
-  echo "EXE: $(readlink -f /proc/$pid/exe 2>/dev/null)"
-
-  # Root directory of the process
-  echo "ROOT: $(readlink -f /proc/$pid/root 2>/dev/null)"
-
-  # Command line (full, raw)
-  echo "CMDLINE:"
-  tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null
-  echo
-
-  # Environment variables
-  echo
-  echo "ENVIRONMENT (key=value):"
-  tr '\0' '\n' < /proc/$pid/environ 2>/dev/null | head -n 20
-
-  # Open files (first few)
-  echo
-  echo "OPEN FILES:"
-  ls -l /proc/$pid/fd 2>/dev/null | head -n 10
-
-  # Child processes
-  echo
-  echo "CHILDREN:"
-  ps --ppid "$pid" -o pid=,cmd= 2>/dev/null
-}
-procinfo 62220
-```
+参阅[服务器运维手册](./docs/SERVER-OPERATIONS.zh.md#服务器诊断)，检查活动会话和任务进程。
 
 ## 维护
 
-### 进入最新 Screen 会话
-
-```bash
-s=$(screen -ls | awk '/Detached/ {print $1; exit}'); echo "Entering $s"; screen -r "$s"; echo "Left $s";
-```
-
-### 进入最旧 Screen 会话
-
-```bash
-s=$(screen -ls | awk '/Detached/ {last=$1} END{print last}'); echo "Entering $s"; screen -r "$s"; echo "Left $s";
-```
-
-### 管理 Screen 会话的脚本
-
-`hive-manager screens` 管理已完成的 solve 会话。它随 `@link-assistant/hive-mind` 一起发布，因此安装该包后（全局安装、通过 `npx` 或在项目中）即可在 `PATH` 中使用。
-
-它会扫描已分离的 GNU screen 会话，查找已完成且 PR 可合并的 solve 运行（回滚内容同时包含 `process completed` 以及 `PR is mergeable!` 或 `PR merged!`），然后列出、进入或关闭它们。`--list`、`--enter` 和 `--close` 使用**相同的匹配条件**，因此 `--list` 显示的内容正是 `--close` 将要处理的集合——先用 `--list` 排查，再用 `--close` 重新运行。
-
-```bash
-# 安全预览——显示所有已完成且可合并的 solve 会话。
-hive-manager screens --list
-
-# 关闭最旧的已完成会话。
-hive-manager screens --close
-
-# 进入最新的已完成会话。
-hive-manager screens --enter --newest
-
-# 关闭所有已完成会话。
-hive-manager screens --close --all
-
-# 扫描时输出诊断信息（匹配失败时很有用）。
-hive-manager screens --list --verbose
-```
-
-`--list` 默认使用 `--all`，因此单独的 `hive-manager screens --list` 会显示所有匹配项。`--enter` 和 `--close` 默认使用 `--oldest`，因为它们会改变状态。可传入 `--oldest`、`--newest` 或 `--all` 覆盖默认值。运行 `hive-manager screens --help` 查看完整选项列表。
-
-### 重启服务器
-
-```bash
-sudo reboot
-```
-
-这将清除所有悬空的未使用进程和 Screen 会话，从而释放 RAM 并降低 CPU 负载。另外，重启可能会清除所有临时文件，因此如果已重启，下一步可能不需要执行任何操作。
-
-### 清理磁盘空间
-
-```bash
-df -h
-
-rm -rf /tmp
-
-df -h
-```
-
-这些命令应在 `hive` 用户下执行。如果您不小心以 `root` 用户身份删除了 `/tmp` 目录本身，需要通过以下方式恢复：
-
-```bash
-sudo mkdir -p /tmp
-sudo chown root:root /tmp
-sudo chmod 1777 /tmp
-```
-
-### 关闭所有 Screen 会话以释放 RAM
-
-```bash
-# close all (Attached or Detached) sessions
-screen -ls | awk '/(Detached|Attached)/{print $1}' \
-| while read s; do screen -S "$s" -X quit; done
-
-# remove any zombie sockets
-screen -wipe
-
-# verify
-screen -ls
-```
-
-### 显示完整命令参数的 Top
-
-```bash
-top -c
-```
-
-### 查看完整进程树
-
-```bash
-ps -eo pid,ppid,user,args --forest
-```
-
-或
-
-```bash
-ps axjf
-```
-
-### 终止由特定任务派生的所有命令
-
-```bash
-pkill -f gh-issue-solver-1773073065743
-```
-
-### 终止由 ms-playwright 派生的所有无头浏览器
-
-```bash
-pkill -f ms-playwright/chromium_headless_shell-1200
-```
-
-此操作可以执行，但不推荐，因为重启服务器效果更好。
+参阅[维护手册](./docs/SERVER-OPERATIONS.zh.md#维护)，了解 Screen 会话、重启、清理和进程恢复。
 
 ## 📄 许可证
 

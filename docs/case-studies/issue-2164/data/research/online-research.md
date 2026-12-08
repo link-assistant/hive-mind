@@ -36,7 +36,7 @@ Relevance: this is the closest existing component to requirement R13's `git
 push` half, and it is the strongest argument that intercepting the _git
 transport_ is a separate concern from intercepting the _GitHub REST/GraphQL
 API_. Link.Assistant.Router only does the latter and says so (see
-`../upstream/router-README.md`).
+`../upstream/router-README.md.txt`).
 
 ## 2. Per-agent credential isolation in LLM gateways
 
@@ -95,7 +95,7 @@ project itself, and Hive Mind already implements the backstop.
 
 - Router README: "branch protection remains necessary because a force-push over
   the git transport never reaches these routes"
-  (`../upstream/router-README.md`, line 700).
+  (`../upstream/router-README.md.txt`, line 700).
 - Hive Mind already ships `src/protect-branch.mjs`, which PUTs
   `allow_force_pushes: false` and `allow_deletions: false` on the default branch
   via `repos/{owner}/{repo}/branches/{branch}/protection`.

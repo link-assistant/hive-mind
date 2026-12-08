@@ -60,7 +60,7 @@ The new collector stores only status and a validated request ID for the Messages
 
 ## Online research and related implementations
 
-Research date: 2026-10-24. Primary sources are archived in `data/claude-api-errors.md`, `claude-errors.md` and `claude-cli-reference.md`.
+Research date: 2026-10-24. Primary sources are archived in `data/claude-api-errors.md`, `claude-errors.md.txt` and `claude-cli-reference.md`.
 
 - [Anthropic API errors](https://platform.claude.com/docs/en/api/errors): 403 represents a permission refusal; billing and rate limits have distinct error categories. Error envelopes normally contain readable type/message fields and request IDs help support investigate. This supports the status-only fallback and retaining the request ID, not inferring a confirmed cancellation.
 - [Claude Code troubleshooting](https://code.claude.com/docs/en/errors#your-organization-has-disabled-claude-subscription-access): organization policy can disable subscription access. The same documentation describes environment API keys taking precedence over a saved subscription login and checking the active credential with `/status`. These are alternative explanations worth checking if billing is active.

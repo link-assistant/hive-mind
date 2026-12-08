@@ -79,7 +79,7 @@ The three runs report 656 515, 910 232 and 9 241 801 input tokens with long-cont
 
 Reviewing the router path against the issue's security wording found three gaps, all now closed:
 
-- The sidecar bound `0.0.0.0` and was attached to `bridge` for upstream access, so any container on `bridge` could reach it. The router has no way to bind by network alias (`--host` takes only an IP; `data/upstream/router-README.md`), hence the sh entrypoint wrapper and router#545.
+- The sidecar bound `0.0.0.0` and was attached to `bridge` for upstream access, so any container on `bridge` could reach it. The router has no way to bind by network alias (`--host` takes only an IP; `data/upstream/router-README.md.txt`), hence the sh entrypoint wrapper and router#545.
 - Token revocation happened only on the normal release path; a `solve` process killed with its container left the token valid until its 24 h / 5000-request limits.
 - Nothing watched the credential files inside a routed container, so a task could log in with an OAuth account or point `model_provider` elsewhere without being stopped.
 
@@ -105,7 +105,7 @@ Alternatives considered and rejected:
 
 - Codex CLI documentation now points to `developers.openai.com/codex/{auth,config-basic,config-reference,skills}`; the in-repo docs are stubs (`data/upstream/codex-docs-*.md`). The auth storage implementation is `codex-rs/login/src/auth/storage.rs` (`data/upstream/storage-login.rs`): `auth.json` holds either `OPENAI_API_KEY` or `tokens.{id_token,access_token,refresh_token}` and is rewritten in place.
 - Superpowers 6.3.0 skill texts (`data/upstream/superpowers-*-SKILL.md`) as shipped in the curated remote catalog.
-- Router `0.125.4` README (`data/upstream/router-README.md`): `--host` / `ROUTER_HOST` default `0.0.0.0`, no alias binding; open and closed issues at capture time (`data/upstream/router-issues.txt`, 544 entries) contain no request for it.
+- Router `0.125.4` README (`data/upstream/router-README.md.txt`): `--host` / `ROUTER_HOST` default `0.0.0.0`, no alias binding; open and closed issues at capture time (`data/upstream/router-issues.txt`, 544 entries) contain no request for it.
 - Docker: an `--internal` network has no gateway and no masquerade; `docker network connect` can be applied to a running container and does not affect existing listening sockets.
 - `@playwright/cli` 0.1.19: `playwright-cli --help` prints its `Agent skill: <path>` hint only when `CLAUDECODE` or `COPILOT_CLI` is set (`playwright-core/lib/tools/cli-client/program.js`). The first image build of `--playwright-skill` grepped for that line and failed in CI (run 34202031772, `docker-pr-check`) because the build has neither variable; the skill is now located by path under the global npm root (`@playwright/cli/skills/playwright-cli`), with the env-gated hint only as a fallback. `playwright-cli install --skills` was rejected as the locator: it also initialises a `.playwright/` workspace, tries to provision a browser, and writes to `~/.cache/ms-playwright`.
 

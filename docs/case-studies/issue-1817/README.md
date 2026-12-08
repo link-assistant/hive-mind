@@ -42,14 +42,14 @@ All times UTC on 2026-05-20.
 | Time     | Event                                                                                                          | Evidence                                                                      |
 | -------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | 16:00:00 | `ideav/crm#2746` is opened.                                                                                    | `raw/linked-issue-ideav-crm-2746.json`                                        |
-| 16:00:30 | Solver run starts for `https://github.com/ideav/crm/issues/2746` with `--attach-logs --verbose`.               | `raw/linked-comment-4500248720.md`, line 23                                   |
-| 16:00:46 | Existing PRs for the issue are skipped because their branches do not match `issue-2746-*`.                     | `raw/linked-comment-4500248720.md`, lines 1049-1055                           |
-| 16:00:49 | The solver creates local branch `issue-2746-7b9af1dbec7d` from `main`.                                         | `raw/linked-comment-4500248720.md`, lines 1070-1077                           |
-| 16:00:49 | The solver creates bootstrap commit `198c7516` on the issue branch.                                            | `raw/linked-comment-4500248720.md`, lines 1093-1102                           |
-| 16:00:51 | `git push` reports `remote rejected` because `refs/heads/issue-2746-7b9af1dbec7d` already exists.              | `raw/linked-comment-4500248720.md`, lines 1111-1119                           |
-| 16:00:51 | The solver fetches the remote branch and prints `0` ahead and `0` behind.                                      | `raw/linked-comment-4500248720.md`, lines 1120-1131                           |
-| 16:00:51 | The solver incorrectly reports "Branch has diverged from remote".                                              | `raw/linked-comment-4500248720.md`, lines 1125-1131                           |
-| 16:00:51 | The solver prints duplicate generic failures: `FATAL ERROR: PR creation failed` and `Error executing command`. | `raw/linked-comment-4500248720.md`, lines 1153-1178                           |
+| 16:00:30 | Solver run starts for `https://github.com/ideav/crm/issues/2746` with `--attach-logs --verbose`.               | `raw/linked-comment-4500248720.md.txt`, line 23                               |
+| 16:00:46 | Existing PRs for the issue are skipped because their branches do not match `issue-2746-*`.                     | `raw/linked-comment-4500248720.md.txt`, lines 1049-1055                       |
+| 16:00:49 | The solver creates local branch `issue-2746-7b9af1dbec7d` from `main`.                                         | `raw/linked-comment-4500248720.md.txt`, lines 1070-1077                       |
+| 16:00:49 | The solver creates bootstrap commit `198c7516` on the issue branch.                                            | `raw/linked-comment-4500248720.md.txt`, lines 1093-1102                       |
+| 16:00:51 | `git push` reports `remote rejected` because `refs/heads/issue-2746-7b9af1dbec7d` already exists.              | `raw/linked-comment-4500248720.md.txt`, lines 1111-1119                       |
+| 16:00:51 | The solver fetches the remote branch and prints `0` ahead and `0` behind.                                      | `raw/linked-comment-4500248720.md.txt`, lines 1120-1131                       |
+| 16:00:51 | The solver incorrectly reports "Branch has diverged from remote".                                              | `raw/linked-comment-4500248720.md.txt`, lines 1125-1131                       |
+| 16:00:51 | The solver prints duplicate generic failures: `FATAL ERROR: PR creation failed` and `Error executing command`. | `raw/linked-comment-4500248720.md.txt`, lines 1153-1178                       |
 | 16:35:26 | The branch is later visible on PR #2747.                                                                       | `raw/linked-branch-prs.json`                                                  |
 | 16:35:14 | A later run lists `issue-2746-7b9af1dbec7d` before cloning and decides to reuse it.                            | `raw/counterexample-solution-draft-log-pr-1779295404334.txt`, lines 1004-1020 |
 | 16:35:18 | The later run checks out the existing branch from `origin/issue-2746-7b9af1dbec7d`.                            | `raw/counterexample-solution-draft-log-pr-1779295404334.txt`, lines 1035-1044 |
@@ -178,7 +178,7 @@ hive-mind's classification, recovery decision, and duplicate error wrapping.
 - `raw/pr-1818-ci-runs.json` - recent CI runs for the prepared PR branch.
 - `raw/linked-issue-ideav-crm-2746.json` - related external issue metadata.
 - `raw/linked-comment-4500248720.json` - related failure comment metadata.
-- `raw/linked-comment-4500248720.md` - full failure comment body with the solver log.
+- `raw/linked-comment-4500248720.md.txt` - full failure comment body with the solver log.
 - `raw/counterexample-comment-4500578664.json` - linked successful-run comment
   from `ideav/crm#2747`.
 - `raw/counterexample-solution-draft-log-pr-1779295404334.txt` - full linked

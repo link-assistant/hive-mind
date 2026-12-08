@@ -66,7 +66,7 @@ Raw output: [`ci-logs/compare-router-routes.log`](../../../../../ci-logs/compare
    gone on `1.2.0`, where the proxy lives under `/api/services/github/api/…`.
    `gh` builds a custom host's REST base as `https://<host>/api/v3/` and exposes
    **no path-prefix option**; the router's own release notes state this twice
-   (`data/upstream/router-releases-since-0.119.0.md`, lines 1641 and 1649). So
+   (`data/upstream/router-releases-since-0.119.0.md.txt`, lines 1641 and 1649). So
    no client-side configuration can reach the new prefix. This is a real
    capability loss for `gh` specifically, and it is why the pin bump is not a
    one-line change — see G1 and Part 7 of [`../../README.md`](../../README.md).

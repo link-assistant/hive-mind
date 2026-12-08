@@ -127,4 +127,4 @@ hive-manager auth codex
 hive-manager auth codex status
 ```
 
-Без менеджера используйте `codex login --device-auth` и `codex login status` напрямую. См. [руководство по входу в Codex](deployment/hive-manager.md#headless-sign-in).
+Без менеджера используйте `codex login --device-auth` и `codex login status` напрямую. См. [руководство по входу в Codex](./deployment/hive-manager.ru.md#headless-sign-in).

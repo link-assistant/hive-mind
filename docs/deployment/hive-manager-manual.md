@@ -1,4 +1,4 @@
-# Manual Hive Mind operations
+# Manual Hive Mind operations (languages: en • [zh](hive-manager-manual.zh.md) • [hi](hive-manager-manual.hi.md) • [ru](hive-manager-manual.ru.md))
 
 Run these commands directly if the `hive-manager` launcher is unavailable. Deployment, Docker daemon and proxy commands run on the Docker host. For a remote host, first make a regular SSH connection, using its normal SSH configuration or `ssh -J gateway,edge-bastion deploy@hive.internal`. The commands below use Bash on Linux. Use the paths, image and name from your deployment profile. Relative paths in a profile are relative to that profile.
 

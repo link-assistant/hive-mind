@@ -248,7 +248,10 @@ try {
   const authority = await ensureClaudeAuthAuthority({ env, homeDir: home, establish: true });
   assert.equal(authority.mode, 'shared', 'P0: the synthetic Claude login must migrate into the default shared authority');
   const authorityCredentials = path.relative(home, path.join(defaultClaudeAuthorityHome(env, home), '.credentials.json'));
-  canonicalPaths = [authorityCredentials, '.codex/auth.json', ...Object.values(HISTORY)];
+  const { codexStatePaths, prepareCodexOperatorAuth } = await lib('codex-state/shared.mjs');
+  const codexAuth = codexStatePaths(home).auth;
+  await prepareCodexOperatorAuth(path.join(home, '.codex'), codexAuth);
+  canonicalPaths = [authorityCredentials, path.relative(home, path.join(codexAuth, 'auth.json')), ...Object.values(HISTORY)];
   canonicalBefore = await captureCanonicalState(home, canonicalPaths);
   assert.ok([...canonicalBefore.values()].every(Boolean), 'P0: every canonical fixture file must exist');
   beginPhase();

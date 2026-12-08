@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
+import { DEFAULT_PLAYWRIGHT_MCP } from '../src/codex-repository-config.lib.mjs';
 import { buildCodexTaskScopeNamespace, runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
 
 const parseConfig = text => parse(text, { integersAsBigInt: 'asNeeded' });
@@ -27,7 +28,7 @@ async function fixture(t, content) {
     await fs.writeFile(skill, '---\nname: imagegen\n---\n');
     return { code: 0, stdout: JSON.stringify({ text: `<skills_instructions>\n### Available skills\n- imagegen: Fixture. (file: ${skill})\n</skills_instructions>` }), stderr: '' };
   };
-  return { calls, baseCodexHome, run: () => runCodexCapabilityPreflight({ owner: 'fixture', repo: 'task', baseCodexHome, projectDir, env: {}, runCommand }) };
+  return { calls, baseCodexHome, run: () => runCodexCapabilityPreflight({ owner: 'fixture', repo: 'task', baseCodexHome, projectDir, env: { HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, runCommand }) };
 }
 
 for (const declaration of ['[plugins."unrequested@fixture"]\nenabled = true', "[plugins.'unrequested@fixture']\nenabled = true", '[ "plugins" . "unrequested@fixture" ]\nenabled = true', 'plugins."unrequested@fixture".enabled = true', 'plugins = { "unrequested@fixture" = { enabled = true } }', '[plugins]\n"unrequested@fixture" = { enabled = true }', '[plugins."unrequested@fixture".nested]\nsetting = true']) {
@@ -53,8 +54,14 @@ test('task config preserves header-looking string data and typed runtime setting
   expected.features.plugins = false;
   // ...and the hosted ChatGPT connectors MCP server off.
   expected.features.apps = false;
+  expected.features.memories = false;
+  expected.features.external_agent_memory_import = false;
+  expected.features.daemon_auto_start = false;
+  expected.cli_auth_credentials_store = 'file';
   const actual = parseConfig(await fs.readFile(path.join(result.codexHome, 'config.toml'), 'utf8'));
-  const { skills } = actual;
+  const { skills, mcp_servers: mcp } = actual;
+  assert.deepEqual({ ...mcp.playwright }, DEFAULT_PLAYWRIGHT_MCP);
+  delete actual.mcp_servers;
   delete actual.skills;
   // Issue #3785: bundled system skills are disabled inside the task scope only.
   assert.ok(skills.config.length > 0 && skills.config.every(entry => entry.enabled === false && entry.path.includes(path.join('skills', '.system'))));

@@ -596,30 +596,30 @@ export const executeCodex = async params => {
   // the requirement corpus, so the preflight needs the checkout; `--require-codex-plugin`
   // is the explicit escape hatch for requirements no document states.
   const capabilityPreflight = await runCodexCapabilityPreflight({ owner, repo, issueNumber, projectDir: tempDir, codexPath, log, env: codexBaseEnv, requiredPlugins: argv.requireCodexPlugin });
-  // Retain the execution home until native history metadata/SQLite also have a
-  // verified canonical projection (issue #3785). A later task always allocates
-  // fresh configuration; deleting this home would discard unprojected data.
-  // Execute the Codex command
-  return await executeCodexCommand({
-    tempDir,
-    branchName,
-    prompt,
-    systemPrompt,
-    argv,
-    log,
-    formatAligned,
-    getResourceSnapshot,
-    forkedRepo,
-    feedbackLines,
-    codexPath,
-    $,
-    owner,
-    repo,
-    prNumber,
-    issueNumber, // Issue #3279: attribution evidence path and trailers
-    prUrl,
-    capabilityPreflight: { ...capabilityPreflight, codexBaseEnv },
-  });
+  try {
+    return await executeCodexCommand({
+      tempDir,
+      branchName,
+      prompt,
+      systemPrompt,
+      argv,
+      log,
+      formatAligned,
+      getResourceSnapshot,
+      forkedRepo,
+      feedbackLines,
+      codexPath,
+      $,
+      owner,
+      repo,
+      prNumber,
+      issueNumber, // Issue #3279: attribution evidence path and trailers
+      prUrl,
+      capabilityPreflight: { ...capabilityPreflight, codexBaseEnv },
+    });
+  } finally {
+    await capabilityPreflight.dispose({ preserveAudit: true });
+  }
 };
 
 export const executeCodexCommand = async params => {
@@ -688,6 +688,7 @@ export const executeCodexCommand = async params => {
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
       baseCodexHome: capabilityPreflight?.baseCodexHome,
+      sqliteHome: capabilityPreflight?.sqliteHome,
     });
     Object.assign(codexEnv, buildGeolocationEnv(argv));
     const { reasoningEffort, source: reasoningEffortSource, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ ...argv, model: mappedModel, codexPath }, { log, env: codexEnv });

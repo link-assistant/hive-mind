@@ -9,6 +9,9 @@ import { nativeAuthDockerProjection } from './native-auth-docker.lib.mjs';
 import { resolveClaudeConfigDirectory } from './claude-paths.lib.mjs';
 import { ensureClaudeAuthAuthority } from './claude-auth-authority.lib.mjs';
 import { DOCKER_CONTAINER_HOME, pathExists, planDockerGitConfig } from './isolation-runner.git-config.lib.mjs';
+import { codexStatePaths, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
+import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
+import { prepareCodexRolloutAliases } from './codex-task-scope.lib.mjs';
 
 export { DOCKER_CONTAINER_HOME, pathExists };
 function normalizeTool(tool) {
@@ -24,11 +27,12 @@ function claudeHistoryRoot(env, homeDir) {
   return configuration;
 }
 function toolMountSource(entry, tool, env, homeDir) {
+  if (tool === 'codex') return path.join(env.CODEX_HOME ?? path.join(homeDir, '.codex'), path.basename(entry.relativePath));
   if (tool !== 'claude' || entry.role !== 'sessions') return path.join(homeDir, entry.relativePath);
   return path.join(claudeHistoryRoot(env, homeDir), path.basename(entry.relativePath));
 }
 const nativeStorageSelectors = new Map([
-  ['codex', ['CODEX_AUTH_HOME', 'CODEX_SQLITE_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME']],
+  ['codex', ['CODEX_AUTH_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME']],
   ['qwen', ['QWEN_AUTH_HOME']],
 ]);
 function admitNativeStorageProjection(tool, env, useRouter) {
@@ -66,8 +70,19 @@ async function maybeAddMount(mounts, source, target, exists) {
 export const DOCKER_ISOLATION_TOOL_MOUNTS = Object.freeze({
   antigravity: Object.freeze(['brain', 'conversations', 'presence'].map(directory => Object.freeze({ relativePath: path.join('.gemini', 'antigravity-cli', directory), kind: 'dir', role: 'sessions' }))),
   claude: Object.freeze([Object.freeze({ relativePath: path.join('.claude', '.credentials.json'), kind: 'file', role: 'auth' }), Object.freeze({ relativePath: path.join('.claude', 'projects'), kind: 'dir', role: 'sessions' }), Object.freeze({ relativePath: path.join('.claude', 'sessions'), kind: 'dir', role: 'sessions' })]),
-  codex: Object.freeze([Object.freeze({ relativePath: path.join('.codex', 'auth.json'), kind: 'file', role: 'auth' }), Object.freeze({ relativePath: path.join('.codex', 'sessions'), kind: 'dir', role: 'sessions' }), Object.freeze({ relativePath: path.join('.codex', 'archived_sessions'), kind: 'dir', role: 'sessions' }), Object.freeze({ relativePath: path.join('.codex', 'thread-writer-locks'), kind: 'dir', role: 'coordination' }), Object.freeze({ relativePath: path.join('.codex', 'rollout-migrations'), kind: 'dir', role: 'coordination' })]),
+  codex: Object.freeze(CODEX_SESSION_DIRECTORIES.map(name => Object.freeze({ relativePath: path.join('.codex', name), kind: 'dir', role: 'sessions' }))),
 });
+
+export function codexTaskStorage({ homeDir, sessionId, env = process.env }) {
+  const source = codexStatePaths(homeDir);
+  const target = codexStatePaths(DOCKER_CONTAINER_HOME);
+  if (sessionId !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw historyUnavailable('codex');
+  return {
+    auth: { source: source.auth, target: target.auth },
+    sqlite: { source: env.CODEX_SQLITE_HOME ?? source.sqlite, target: target.sqlite },
+    audit: { source: path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
+  };
+}
 /**
  * Is `relativePath` covered by one of the router-suppressed credential paths?
  * Suppression is by prefix so that `.claude` withholds `.claude/.credentials.json`
@@ -98,7 +113,7 @@ function isSuppressedPath(relativePath, suppressed) {
  * (issue #1939). The gh config is only withheld when `ghRouted` says gh has
  * somewhere else to go; otherwise the task would lose GitHub access entirely.
  */
-export async function getDockerIsolationAuthMounts({ tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig } = {}) {
+export async function getDockerIsolationAuthMounts({ tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig, sessionId } = {}) {
   const mounts = [];
   const normalizedTool = normalizeTool(tool);
   admitNativeStorageProjection(normalizedTool, env, useRouter);
@@ -123,6 +138,14 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
     }
   }
   if (nativeAuth) mounts.push(...(nativeAuth.mounts || [nativeAuth.mount]));
+  if (normalizedTool === 'codex') {
+    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    const requiredMounts = useRouter || nativeAuth ? [sqlite, audit] : [sqlite, audit, auth];
+    for (const mount of requiredMounts) {
+      if (!(await exists(mount.source))) throw historyUnavailable('codex');
+      mounts.push(mount);
+    }
+  }
   const dataMount = !useRouter && toolDataMount({ tool: normalizedTool, homeDir, env });
   if (dataMount) {
     if (!(await exists(dataMount.source))) throw new Error('Shared tool data storage is missing; private data fallback is prohibited.');
@@ -140,17 +163,32 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
  *
  * @returns {Promise<{ created: string[], missingAuth: string[] }>}
  */
-export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false } = {}) {
+export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId } = {}) {
   const created = [];
   const missingAuth = [];
-  if (useRouter) return { created, missingAuth };
   const normalizedTool = normalizeTool(tool);
+  if (useRouter && normalizedTool !== 'codex') return { created, missingAuth };
   admitNativeStorageProjection(normalizedTool, env, useRouter);
   // Issue #3785: move a conventional Claude credential file into the shared
   // authority so the task shares its refresh locks, not only its bytes.
   if (normalizedTool === 'claude') claudeHistoryRoot(env, homeDir);
   if (normalizedTool === 'claude') await ensureClaudeAuthAuthority({ env, homeDir, establish: true, io: fsImpl.promises });
-  const nativeAuth = await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir });
+  const nativeAuth = !useRouter && (await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir }));
+  if (normalizedTool === 'codex') {
+    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    for (const mount of [sqlite, audit]) {
+      try {
+        const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
+        if (directory.created) created.push(mount.source);
+      } catch {
+        throw historyUnavailable('codex');
+      }
+    }
+    if (!useRouter && !nativeAuth) {
+      await prepareCodexOperatorAuth(env.CODEX_HOME ?? path.join(homeDir, '.codex'), auth.source);
+      if (!(await pathExists(path.join(auth.source, 'auth.json')))) missingAuth.push(path.join(auth.source, 'auth.json'));
+    }
+  }
   const data = await prepareToolDataMount({ tool: normalizedTool, homeDir, env, io: fsImpl.promises });
   if (data) return { ...data, missingAuth };
   for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
@@ -171,5 +209,6 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       missingAuth.push(hostPath);
     }
   }
+  if (normalizedTool === 'codex') await prepareCodexRolloutAliases(homeDir, env.CODEX_HOME ?? path.join(homeDir, '.codex'));
   return { created, missingAuth, ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
 }

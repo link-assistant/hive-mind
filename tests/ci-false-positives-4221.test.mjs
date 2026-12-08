@@ -292,11 +292,11 @@ test('F11: npm-audit covers every committed npm lockfile', () => {
         ...readdirSync(join(repoRoot, '.github/workflows'))
           .map(file => read(`.github/workflows/${file}`))
           .join('\n')
-          .matchAll(/npm ci --prefix (\S+)/g),
+          .matchAll(/(?:\bnpm|\bnode scripts\/npm-install-with-retry\.mjs) ci --prefix (\S+)/g),
       ].map(match => `${match[1]}/package-lock.json`)
     ),
   ];
-  assert.ok(used.length > 0);
+  assert.ok(used.length > 0, 'at least one workflow installs a nested npm lockfile');
   for (const lockfile of used) assert.ok(audited.includes(lockfile), `${lockfile} is installed by a workflow and must be audited`);
   assert.match(job, /check-npm-audit\.mjs "\$RUNNER_TEMP\/npm-audit\.json" "\$RUNNER_TEMP\/no-npm-audit-exceptions\.json"/);
 });

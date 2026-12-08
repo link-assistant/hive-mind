@@ -233,7 +233,11 @@ let routerNetwork = null;
 let routerVolumeExisted = true;
 let routerTouched = false;
 let routerLib = null;
-const routerEnv = () => ({ ...process.env, HIVE_MIND_STATE_DIR: stateDir, HIVE_MIND_ROUTER_UPSTREAM_NETWORK: routerNetwork });
+const routerEnv = () =>
+  baseEnv(home, {
+    HIVE_MIND_ROUTER_IMAGE: process.env.HIVE_MIND_ROUTER_IMAGE,
+    HIVE_MIND_ROUTER_UPSTREAM_NETWORK: routerNetwork,
+  });
 
 try {
   await fs.mkdir(work, { recursive: true });

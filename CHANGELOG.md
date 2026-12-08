@@ -1,5 +1,27 @@
 # @link-assistant/hive-mind
 
+## 2.52.0
+
+### Minor Changes
+
+- 080e377: Support Google Antigravity CLI with `solve --tool antigravity` and `hive --tool antigravity`. Include `agy` in Docker images and use its headless JSON protocol for autonomous work, resumable conversations, and live issue and pull request feedback.
+- a9e1b47: Bundle the Codex 0.172.0 native storage adapter on Linux x64 and ARM64. For regular Codex and Claude Code tasks, default to the latest Sol and Opus available on the selected backend. Accept equivalent Codex version spellings such as `gpt-6-2-sol` and `gpt-6.2-sol`, preserve explicit model pins, and report model discovery failures and fallbacks.
+
+  Ship current agentic CLIs in Docker task images and refresh them before new tasks and model listings. Verify staged updates before activation and retain the working executable when a candidate fails. Keep native storage adapters isolated from the rolling upstream tools and pull refreshed task tags during managed deployments.
+
+  Make image tool and base versions configurable, refresh the supported tools and model inventories, and check dependency and public model catalogue freshness at the start and end of pull request validation.
+
+  Update the rolling Claude Fable alias to 5.2, match Claude Code's `best` alias to `opus`, and default Agent to the free Nemotron 3.5 Lightning model on Kilo Gateway.
+
+- 8b4f45b: Document the Hive Mind sales and resale conversation, voluntary profit contributions, roadmap and crowdfunding drafts in English, Chinese, Hindi and Russian.
+
+  Translate the Hive Mind Manager deployment guides, move server operations into linked guides, correct Docker and Sentry documentation, and enforce the 1,000-line Markdown limit.
+
+- 21192be: Keep Docker and Helm publishing independent of Sentry, pin the source-map CLI, and retry incomplete releases. Check registry credentials before building native release binaries and identify which credentials to update when a publisher rejects them. Isolate Dependabot update groups by ecosystem and report unsuccessful Formal AI drafts and blocked fixture cleanup as failures. Explain how to recover a draft when the selected image is unavailable. Install Formal AI 0.359.8 and English and Russian OCR support in the task and service images. Preserve existing audit files when publishing development logs. Support provider-qualified model names in the Hello World CI matrix and surface Docker build failures in its logs.
+- 38b90c7: Use sensitive-data-sanitizer 2.3.0 for credential publication and update the
+  minimum Node.js version to 24.15.0. Retry the full publication scan when masking
+  changes detector context and include rule IDs in residual diagnostics.
+
 ## 2.51.2
 
 ### Patch Changes

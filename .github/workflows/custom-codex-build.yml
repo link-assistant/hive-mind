@@ -55,7 +55,7 @@ jobs:
         id: runtime-cache
         uses: actions/cache@v6
         with:
-          key: custom-codex-${{ matrix.platform }}-${{ hashFiles('src/native-codex/recipe.json', 'scripts/build-native-codex.py') }}
+          key: custom-codex-${{ matrix.platform }}-${{ hashFiles('src/native-codex/recipe.json', 'scripts/build-native-codex.py', 'experiments/issue-3785/native-codex/**') }}
           path: ${{ runner.temp }}/native-codex-runtime
       - name: Restore Cargo and sccache inputs
         if: steps.runtime-cache.outputs.cache-hit != 'true'

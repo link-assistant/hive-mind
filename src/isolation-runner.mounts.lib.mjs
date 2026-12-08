@@ -51,9 +51,9 @@ async function maybeAddMount(mounts, source, target, exists) {
 /**
  * Per-tool host paths that a Docker-isolated task receives (issue #2190).
  *
- * Only the credential *file* and the session/transcript *directories* are
- * mounted — never the whole `~/.claude` / `~/.codex` application directory and
- * never `~/.claude.json` or `~/.agents`:
+ * The table lists legacy credential files and shared history directories.
+ * The launcher also projects canonical auth, SQLite, and audit directories
+ * where supported. Application homes stay private to the task.
  *
  *   - a credential file mount shares its initial inode. Atomic replacement and
  *     scoped-home copies can still diverge (issue #3785); this list alone does
@@ -175,23 +175,6 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
   if (normalizedTool === 'claude') claudeHistoryRoot(env, homeDir);
   if (normalizedTool === 'claude') await ensureClaudeAuthAuthority({ env, homeDir, establish: true, io: fsImpl.promises });
   const nativeAuth = !useRouter && (await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir }));
-  if (normalizedTool === 'codex') {
-    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
-    for (const mount of [sqlite, audit]) {
-      try {
-        const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
-        if (directory.created) created.push(mount.source);
-      } catch {
-        throw historyUnavailable('codex');
-      }
-    }
-    const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
-    if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, sqlite.source, { io: fsImpl.promises });
-    if (!useRouter && !nativeAuth) {
-      await prepareCodexOperatorAuth(codexHome, auth.source);
-      if (!(await pathExists(path.join(auth.source, 'auth.json')))) missingAuth.push(path.join(auth.source, 'auth.json'));
-    }
-  }
   const data = await prepareToolDataMount({ tool: normalizedTool, homeDir, env, io: fsImpl.promises });
   if (data) return { ...data, missingAuth };
   for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
@@ -212,6 +195,23 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       missingAuth.push(hostPath);
     }
   }
-  if (normalizedTool === 'codex') await prepareCodexRolloutAliases(homeDir, env.CODEX_HOME || path.join(homeDir, '.codex'));
+  if (normalizedTool === 'codex') {
+    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    for (const mount of [sqlite, audit]) {
+      try {
+        const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
+        if (directory.created) created.push(mount.source);
+      } catch {
+        throw historyUnavailable('codex');
+      }
+    }
+    const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
+    if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, sqlite.source, { io: fsImpl.promises });
+    if (!useRouter && !nativeAuth) {
+      await prepareCodexOperatorAuth(codexHome, auth.source);
+      if (!(await pathExists(path.join(auth.source, 'auth.json')))) missingAuth.push(path.join(auth.source, 'auth.json'));
+    }
+    await prepareCodexRolloutAliases(homeDir, codexHome);
+  }
   return { created, missingAuth, ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
 }

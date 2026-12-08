@@ -92,6 +92,18 @@ test('operator databases migrate from live WAL and preserve existing shared stat
   assert.equal(original.prepare('SELECT name FROM threads').get().name, 'previous');
 });
 
+test('operator database import refuses a linked source directory', async t => {
+  const root = await fixture(t);
+  const original = path.join(root, 'foreign');
+  const codexHome = path.join(root, '.codex');
+  const { sqlite } = codexStatePaths(root);
+  await fs.mkdir(original);
+  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
+  await fs.symlink(original, codexHome);
+  await assert.rejects(importCodexSqliteState(codexHome, sqlite), /physical Codex home directory/u);
+  assert.deepEqual(await fs.readdir(sqlite), []);
+});
+
 test('Router recording detects unsupported image and transparent GitHub routing', () => {
   const env = { HIVE_MIND_ROUTER_RECORD_CONVERSATIONS: '1' };
   assert.match(resolveRouterTaskRoute({ tool: 'codex', env }).error, /GitHub adapter/u);

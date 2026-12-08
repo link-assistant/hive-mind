@@ -9,7 +9,10 @@ const missing = error => {
 /** Snapshot existing operator databases without copying a live SQLite WAL. */
 export async function importCodexSqliteState(codexHome, sqliteHome, { io = fs } = {}) {
   if (codexHome === sqliteHome) return;
-  const entries = (await io.readdir(codexHome, { withFileTypes: true }).catch(missing)) ?? [];
+  const directory = await io.lstat(codexHome).catch(missing);
+  if (!directory) return;
+  if (!directory.isDirectory()) throw new Error('Codex SQLite import requires a physical Codex home directory.');
+  const entries = await io.readdir(codexHome, { withFileTypes: true });
   for (const entry of entries) {
     // Agent memory stays private and disabled in shared task homes.
     if (!entry.isFile() || !/^(?:state|thread_history|logs|goals|queue)_\d+\.sqlite$/u.test(entry.name)) continue;

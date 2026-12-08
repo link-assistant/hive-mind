@@ -418,7 +418,7 @@ kubectl describe pvc hive-mind
    kubectl exec -i deployment/hive-mind -- hive-manager auth codex
    ```
 
-   [手动登录命令](deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container)
+   [手动登录命令](./deployment/hive-manager-manual.zh.md#sign-in-on-the-host-or-in-the-container)
 
 #### 内存不足
 

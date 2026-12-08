@@ -313,7 +313,7 @@ docker pull "konard/hive-mind-dind:${TAG:-latest}"
 image as the deployment, pulls it during `prepare`/`apply`, and passes the full
 reference both as `HIVE_MIND_DOCKER_ISOLATION_IMAGE` and as the
 `DIND_HOST_PASSTHROUGH_IMAGES` allowlist. See
-[hive-manager](deployment/hive-manager.md) and
+[hive-manager](./deployment/hive-manager.md) and
 [issue #4144](https://github.com/link-assistant/hive-mind/issues/4144).
 
 **Startup preflight.** When `--isolation docker` is enabled, the bot probes the
@@ -457,7 +457,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-For SSH, profiles, or login without the manager, see the [sign-in guide](deployment/hive-manager.md#headless-sign-in) and the [manual commands](deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container).
+For SSH, profiles, or login without the manager, see the [sign-in guide](./deployment/hive-manager.md#headless-sign-in) and the [manual commands](./deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container).
 
 ## Router isolation (experimental)
 
@@ -516,6 +516,7 @@ If the first command shows `playwright` and the second does not, the host-mounte
 ```
 .
 ├── Dockerfile                    # Production image based on ghcr.io/link-foundation/box
+├── Dockerfile.dind               # Docker-in-Docker image based on ghcr.io/link-foundation/box-dind
 ├── experiments/
 │   └── solve-dockerize/
 │       └── Dockerfile            # Legacy Gitpod-compatible image (archived)

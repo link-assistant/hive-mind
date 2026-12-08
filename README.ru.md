@@ -47,7 +47,11 @@ Hive Mind также поддерживает Google Antigravity CLI через 
 
 Hive Mind обладает высоким уровнем творчества, неотличимым от среднего программиста. Он задаёт вопросы, если требования неясны, и вы можете уточнять их на ходу через комментарии к PR.
 
+Отправка отчётов об ошибках в Sentry по умолчанию отключена. Для диагностики её можно включить в [настройках Sentry](./docs/CONFIGURATION.ru.md#9-отслеживание-ошибок-sentry).
+
 Видение проекта и примеры пользовательских сценариев см. в [docs/VISION.ru.md](./docs/VISION.ru.md). Подробные возможности и сравнения см. в [docs/FEATURES.ru.md](./docs/FEATURES.ru.md) и [docs/COMPARISON.ru.md](./docs/COMPARISON.ru.md).
+
+[Продажи и перепродажа](./docs/SALES.ru.md) · [Дорожная карта](./docs/ROADMAP.ru.md) · [Черновики краудфандинговых кампаний](./docs/CROWDFUNDING.ru.md)
 
 ## ⚠️ ПРЕДУПРЕЖДЕНИЕ
 
@@ -150,9 +154,11 @@ sudo docker run hello-world
 
 **Для других операционных систем** или подробных инструкций см. [официальную документацию Docker](https://docs.docker.com/engine/install/).
 
+<a name="using-docker"></a>
+
 ### Использование Docker
 
-Запустите [Hive Mind Manager](./docs/deployment/hive-manager.md) на хосте с Docker. Если пакет уже установлен, начните с команды развёртывания.
+Запустите [Hive Mind Manager](./docs/deployment/hive-manager.ru.md) на хосте с Docker. Если пакет уже установлен, начните с команды развёртывания.
 
 ```bash
 mkdir -p "$HOME/.local/bin" && curl -fsSL https://raw.githubusercontent.com/link-assistant/hive-mind/main/src/hive-manager/cli.sh -o "$HOME/.local/bin/hive-manager" && chmod +x "$HOME/.local/bin/hive-manager" && export PATH="$HOME/.local/bin:$PATH"
@@ -162,7 +168,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Откройте показанные ссылки в браузере на своей машине. Вставьте код авторизации Claude в запущенную команду. Введите код Codex в браузере, а код GitHub — на [странице активации GitHub](https://github.com/login/device). Войдите в нужные сервисы. См. [удалённое развёртывание](./docs/deployment/hive-manager.md#profiles-and-remote-use) и [ручные команды Docker и входа](./docs/deployment/hive-manager-manual.md).
+Откройте показанные ссылки в браузере на своей машине. Вставьте код авторизации Claude в запущенную команду. Введите код Codex в браузере, а код GitHub — на [странице активации GitHub](https://github.com/login/device). Войдите в нужные сервисы. См. [удалённое развёртывание](./docs/deployment/hive-manager.ru.md#profiles-and-remote-use) и [ручные команды Docker и входа](./docs/deployment/hive-manager-manual.ru.md).
 
 ```bash
 # Выполните команду в экземпляре
@@ -193,6 +199,8 @@ hive-manager deploy status
 hive-manager deploy disk
 hive-manager deploy remove
 ```
+
+<a name="helm-installation-kubernetes-experimental"></a>
 
 ### Установка через Helm (Kubernetes) (Экспериментально)
 
@@ -329,6 +337,8 @@ Hive Mind включает интерфейс Telegram-бота (SwarmMindBot) �
 Хотите увидеть Hive Mind в действии? Запросите бесплатную демонстрацию или получите более быструю поддержку, написав разработчику напрямую в Telegram:
 
 **[Написать @drakonard в Telegram](https://t.me/drakonard)**
+
+Чтобы показать работу на реальной задаче GitHub, следуйте [сценарию демонстрации и приглашения](./docs/SALES.ru.md).
 
 ### Настройка
 
@@ -658,7 +668,7 @@ Shows:
 - Приватная `/auth` отключена, если `TELEGRAM_ALLOWED_CHATS` не задан, и
   доступна только владельцам перечисленных чатов
 - Команды выполняются от имени системного пользователя, запустившего бота
-- Настройте учётные данные используемых провайдеров для пользователя, от имени которого работает бот. [Вход без интерфейса агента](./docs/deployment/hive-manager.md#headless-sign-in)
+- Настройте учётные данные используемых провайдеров для пользователя, от имени которого работает бот. [Вход без интерфейса агента](./docs/deployment/hive-manager.ru.md#headless-sign-in)
 
 ## 🏆 Лучшие практики
 
@@ -889,7 +899,7 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 **Аутентификация:**
 
-Выполните `hive-manager auth github`, `hive-manager auth claude` или `hive-manager auth codex` от имени пользователя Hive Mind. [Удалённый вход и ручные команды](./docs/deployment/hive-manager.md#headless-sign-in)
+Выполните `hive-manager auth github`, `hive-manager auth claude` или `hive-manager auth codex` от имени пользователя Hive Mind. [Удалённый вход и ручные команды](./docs/deployment/hive-manager.ru.md#headless-sign-in)
 
 **Интеграция с OpenRouter:**
 
@@ -917,214 +927,15 @@ grep -E '\(cd /tmp/gh-issue-solver-[0-9]+ && claude --resume [0-9a-f-]{36}\)' hi
 
 ## 🛡️ Контроль размера файлов
 
-Все файлы документации автоматически проверяются:
-
-```bash
-find docs/ -name "*.md" -exec wc -l {} + | awk '$1 > 1000 {print "ERROR: " $2 " has " $1 " lines (max 1000)"}'
-```
+CI проверяет, что в README и поддерживаемых руководствах не больше 1 000 строк. Если документ достигает предела, вынесите подробные инструкции в отдельное руководство и добавьте ссылку.
 
 ## Диагностика сервера
 
-Чтобы связать загруженный `claude`, `codex`, `gemini`, `qwen` или `opencode` PID с
-запустившей его задачей hive, сначала используйте встроенную диагностику процессов:
-
-```bash
-# Показать agent PID, start-command session ID, GitHub task URL, workspace,
-# причины совпадения и возможные orphaned agents.
-hive-manager cleanup --processes
-
-# Включить произвольный PID в тот же отчёт.
-hive-manager cleanup --pid 62220
-
-# Остановить только orphaned agents, чья задача уже завершена.
-hive-manager cleanup --kill-orphaned-agents --dry-run
-hive-manager cleanup --kill-orphaned-agents --force
-```
-
-Ручной fallback: определите screen-сессии, являющиеся родительскими для процессов,
-потребляющих ресурсы.
-
-```bash
-TARGETS="62220 65988 63094 66606 1028071 4127023"
-
-# build screen PID -> session name map
-declare -A NAME
-while read -r id; do spid=${id%%.*}; NAME[$spid]="$id"; done \
-  < <(screen -ls | awk '/(Detached|Attached)/{print $1}')
-
-# check each PID's environment for STY and map back to session
-for p in $TARGETS; do
-  sty=$(tr '\0' '\n' < /proc/$p/environ 2>/dev/null | awk -F= '$1=="STY"{print $2}')
-  if [ -n "$sty" ]; then
-    spid=${sty%%.*}
-    echo "$p  ->  ${NAME[$spid]:-$sty}"
-  else
-    echo "$p  ->  (no STY; not from screen or env cleared / double-forked)"
-  fi
-done
-```
-
-Показать подробную информацию о процессе
-
-```bash
-procinfo() {
-  local pid=$1
-  if [ -z "$pid" ]; then
-    echo "Usage: procinfo <pid>"
-    return 1
-  fi
-  if [ ! -d "/proc/$pid" ]; then
-    echo "Process $pid not found."
-    return 1
-  fi
-
-  echo "=== Process $pid ==="
-  # Basic process info
-  ps -p "$pid" -o user=,uid=,pid=,ppid=,c=,stime=,etime=,tty=,time=,cmd=
-
-  echo
-  # Working directory
-  echo "CWD: $(readlink -f /proc/$pid/cwd 2>/dev/null)"
-
-  # Executable path
-  echo "EXE: $(readlink -f /proc/$pid/exe 2>/dev/null)"
-
-  # Root directory of the process
-  echo "ROOT: $(readlink -f /proc/$pid/root 2>/dev/null)"
-
-  # Command line (full, raw)
-  echo "CMDLINE:"
-  tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null
-  echo
-
-  # Environment variables
-  echo
-  echo "ENVIRONMENT (key=value):"
-  tr '\0' '\n' < /proc/$pid/environ 2>/dev/null | head -n 20
-
-  # Open files (first few)
-  echo
-  echo "OPEN FILES:"
-  ls -l /proc/$pid/fd 2>/dev/null | head -n 10
-
-  # Child processes
-  echo
-  echo "CHILDREN:"
-  ps --ppid "$pid" -o pid=,cmd= 2>/dev/null
-}
-procinfo 62220
-```
+Как проверить активные сессии и процессы задач, описано в [руководстве по эксплуатации](./docs/SERVER-OPERATIONS.ru.md#диагностика-сервера).
 
 ## Обслуживание
 
-### Войти в последнюю screen-сессию
-
-```bash
-s=$(screen -ls | awk '/Detached/ {print $1; exit}'); echo "Entering $s"; screen -r "$s"; echo "Left $s";
-```
-
-### Войти в старейшую screen-сессию
-
-```bash
-s=$(screen -ls | awk '/Detached/ {last=$1} END{print last}'); echo "Entering $s"; screen -r "$s"; echo "Left $s";
-```
-
-### Скрипт для управления screen-сессиями
-
-`hive-manager screens` управляет завершёнными solve-сессиями. Команда входит в `@link-assistant/hive-mind`, поэтому после установки пакета (глобально, через `npx` или в проекте) она доступна в `PATH`.
-
-Она просматривает отсоединённые сессии GNU screen, ищет завершённые solve-запуски, PR которых можно слить (в истории есть и `process completed`, и `PR is mergeable!` или `PR merged!`), и выводит их список, входит в них или закрывает их. `--list`, `--enter` и `--close` используют **одно и то же условие отбора**, поэтому всё, что показывает `--list`, — ровно то, с чем будет работать `--close`: сначала проверьте `--list`, затем повторите с `--close`.
-
-```bash
-# Безопасный просмотр — все завершённые solve-сессии, PR которых можно слить.
-hive-manager screens --list
-
-# Закрыть самую старую завершённую сессию.
-hive-manager screens --close
-
-# Войти в самую новую завершённую сессию.
-hive-manager screens --enter --newest
-
-# Закрыть все завершённые сессии.
-hive-manager screens --close --all
-
-# Выводить диагностику при просмотре (полезно, если отбор не срабатывает).
-hive-manager screens --list --verbose
-```
-
-`--list` по умолчанию использует `--all`, поэтому `hive-manager screens --list` показывает все совпадения. `--enter` и `--close` по умолчанию используют `--oldest`, так как они меняют состояние. Укажите `--oldest`, `--newest` или `--all`, чтобы переопределить это. Полный список опций — `hive-manager screens --help`.
-
-### Перезагрузить сервер.
-
-```bash
-sudo reboot
-```
-
-Это удалит все зависшие неиспользуемые процессы и screen-сессии, что освободит ОЗУ и снизит нагрузку на CPU. Перезагрузка также может очистить все временные файлы, поэтому следующий шаг может не дать результата, если перезагрузка уже была выполнена.
-
-### Очистить дисковое пространство.
-
-```bash
-df -h
-
-rm -rf /tmp
-
-df -h
-```
-
-Эти команды следует выполнять от имени пользователя `hive`. Если вы случайно удалили папку `/tmp` под пользователем `root`, восстановите её следующим образом:
-
-```bash
-sudo mkdir -p /tmp
-sudo chown root:root /tmp
-sudo chmod 1777 /tmp
-```
-
-### Закрыть все screen-сессии для освобождения ОЗУ
-
-```bash
-# close all (Attached or Detached) sessions
-screen -ls | awk '/(Detached|Attached)/{print $1}' \
-| while read s; do screen -S "$s" -X quit; done
-
-# remove any zombie sockets
-screen -wipe
-
-# verify
-screen -ls
-```
-
-### Top с полными аргументами каждой команды
-
-```bash
-top -c
-```
-
-### Показать полное дерево процессов
-
-```bash
-ps -eo pid,ppid,user,args --forest
-```
-
-или
-
-```bash
-ps axjf
-```
-
-### Завершить все команды, порождённые конкретной задачей
-
-```bash
-pkill -f gh-issue-solver-1773073065743
-```
-
-### Завершить все headless-браузеры, порождённые ms-playwright
-
-```bash
-pkill -f ms-playwright/chromium_headless_shell-1200
-```
-
-Это можно сделать, но не рекомендуется, так как перезагрузка даёт лучший эффект.
+Работа с Screen, перезагрузка, очистка и восстановление описаны в [руководстве по обслуживанию](./docs/SERVER-OPERATIONS.ru.md#обслуживание).
 
 ## 📄 Лицензия
 

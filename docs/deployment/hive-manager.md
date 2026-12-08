@@ -1,4 +1,4 @@
-# Hive Mind Manager
+# Hive Mind Manager (languages: en • [zh](hive-manager.zh.md) • [hi](hive-manager.hi.md) • [ru](hive-manager.ru.md))
 
 `hive-manager` runs on a local deployment host, over SSH from a developer machine, and inside Hive Mind images. It ships with `@link-assistant/hive-mind`. To use a single copy without installing the package, download the script or stream it into Bash.
 
@@ -14,7 +14,7 @@ For interactive commands, redirects, or repeated use, save the file and invoke i
 
 ## JavaScript library
 
-Install `@link-assistant/hive-mind` in your project and import the public `@link-assistant/hive-mind/hive-manager` entry point from Node.js 24 or later. The package includes TypeScript declarations. Importing the entry point runs no commands, writes no files, and produces no output.
+Install `@link-assistant/hive-mind` in your project and import the public `@link-assistant/hive-mind/hive-manager` entry point from Node.js 24.15.0 or later. The package includes TypeScript declarations. Importing the entry point runs no commands, writes no files, and produces no output.
 
 ```js
 import { HiveManagerError, previewTaskRecordRepair } from '@link-assistant/hive-mind/hive-manager';
@@ -191,7 +191,7 @@ Each package operation is available locally and inside a managed deployment. Use
 
 ### Profile-scoped auto-fix
 
-Run `deploy auto-fix` on the Linux Docker daemon host with Node.js 24+ and a local Docker Unix socket. Use the same manager release on the host and in the existing deployment. The task checks run as the deployment's `box` user. Docker task recovery needs access to the task daemon and its storage from that instance. Record repair also needs start-command 0.44.0 or 0.45.0. Run apply and status as root with `flock`. The optional daemon startup needs systemd and the default system socket. Pass your deployment profile and any OpenSSH routing options as usual. The profile file is read on the selected host.
+Run `deploy auto-fix` on the Linux Docker daemon host with Node.js 24.15.0 or later and a local Docker Unix socket. Use the same manager release on the host and in the existing deployment. The task checks run as the deployment's `box` user. Docker task recovery needs access to the task daemon and its storage from that instance. Record repair also needs start-command 0.44.0 or 0.45.0. Run apply and status as root with `flock`. The optional daemon startup needs systemd and the default system socket. Pass your deployment profile and any OpenSSH routing options as usual. The profile file is read on the selected host.
 
 The preview returns JSON and reads host uptime, bounded journal counts and Docker state. It checks host memory and available blocks and inodes on the host, deployment state, receipt and daemon filesystems. It inventories tasks from the saved execution store, including observed watchers and previously recorded attachments, and shows active Docker task containers with missing records. Watcher observation is a point-in-time process check. An unobserved watcher on an executing record calls for operator review. The lifecycle leaves existing task containers and watchers in place.
 
@@ -272,7 +272,7 @@ To preserve a failed Docker task before removing its container, run `tasks backu
 
 `hive-manager deploy disk` reports filesystem capacity and inodes, Docker images and volumes, selected daemon metadata and host directories, and individual writable layers and Docker logs. It includes paused and stopped tasks. Pass `--name` and the deployment profile before `disk` to match Docker containers to the bot's saved start-command records and issue or pull request URLs. The report reads the execution store directly, with a 16 MiB read limit. Use `--budget SECONDS` to set the total measurement budget (60 seconds by default, up to 180). The JSON lists unavailable measurements as `null` and explains them in `issues`. Run on the Linux daemon host with read access to its storage for layer and volume measurements. Use `disk --docker-summary` for Docker's separate verbose storage walk.
 
-Run scoped cleanup as root on the Linux daemon host. It uses Node.js 24+, a local Docker Unix socket and `flock`. A task needs Node.js 24+, a verified overlay writable layer, and a verifiable cgroup v2 freezer for removal. The worker verifies the pinned disk-space-saviour archive before scanning and does one scope at a time.
+Run scoped cleanup as root on the Linux daemon host. It uses Node.js 24.15.0 or later, a local Docker Unix socket and `flock`. A task needs Node.js 24.15.0 or later, a verified overlay writable layer, and a verifiable cgroup v2 freezer for removal. The worker verifies the pinned disk-space-saviour archive before scanning and does one scope at a time.
 
 ```sh
 hive-manager deploy cleanup --scoped --dry-run

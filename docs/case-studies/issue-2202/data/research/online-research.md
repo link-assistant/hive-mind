@@ -147,7 +147,7 @@ where it is not, and never authoritative over the vendor's own page.
 - Latest release on 2026-09-04: **v1.2.0**. Hive Mind pins
   `ghcr.io/link-assistant/router:0.119.0` (2026-08-26) — 26 releases behind.
   Full list: `../upstream/router-releases.json` and
-  `../upstream/router-releases-since-0.119.0.md`.
+  `../upstream/router-releases-since-0.119.0.md.txt`.
 - Router **v1.0.0** reclassified every public route into `/api/health`,
   `/api/management/*` and `/api/services/*`, and split the inference-only
   listener from the management listener. The authoritative table is

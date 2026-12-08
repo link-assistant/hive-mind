@@ -131,7 +131,7 @@ hive-manager auth codex
 hive-manager auth codex status
 ```
 
-Without the manager, use `codex login --device-auth` and `codex login status` directly. For device authorization settings and browser callback alternatives, see the [Codex sign-in guide](deployment/hive-manager.md#headless-sign-in).
+Without the manager, use `codex login --device-auth` and `codex login status` directly. For device authorization settings and browser callback alternatives, see the [Codex sign-in guide](./deployment/hive-manager.md#headless-sign-in).
 
 Codex stores its data in `~/.codex` on a regular server. The most important paths are:
 

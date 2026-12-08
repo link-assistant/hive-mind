@@ -127,4 +127,4 @@ hive-manager auth codex
 hive-manager auth codex status
 ```
 
-मैनेजर के बिना `codex login --device-auth` और `codex login status` सीधे चलाएँ। [Codex साइन-इन गाइड](deployment/hive-manager.md#headless-sign-in) देखें।
+मैनेजर के बिना `codex login --device-auth` और `codex login status` सीधे चलाएँ। [Codex साइन-इन गाइड](./deployment/hive-manager.hi.md#headless-sign-in) देखें।

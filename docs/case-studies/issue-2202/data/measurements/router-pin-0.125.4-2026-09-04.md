@@ -13,7 +13,7 @@ arguments `src/router-sidecar.lib.mjs` actually uses:
 
 `0.119.0` cannot reach the newest Codex models. The `version` header that the
 ChatGPT backend gates them behind landed in **v0.120.0**, one release *after* the
-pin ([`../upstream/router-releases-since-0.119.0.md`](../upstream/router-releases-since-0.119.0.md),
+pin ([`../upstream/router-releases-since-0.119.0.md.txt`](../upstream/router-releases-since-0.119.0.md.txt),
 line 875):
 
 > Codex subscriptions now send a `version` header (default `0.144.1`,

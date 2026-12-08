@@ -12,7 +12,7 @@ if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=T
     raise SystemExit("Refusing unpinned native source.")
 manager = root / 'codex-rs/login/src/auth/manager.rs'
 source = manager.read_text()
-if hashlib.sha256(source.encode()).hexdigest() != "128b16e8a93bf428658828f027db2d43c53d2f3cae26726be19e3f982bfb9cfb":
+if hashlib.sha256(source.encode()).hexdigest() != "5be4b390c732dc1997136b3877eeae68e9d944c52e7d7c4db44e40a2e08c0ba5":
     raise SystemExit("Refusing changed native manager; cached-read repair is required first.")
 for name in ['canonical_auth.rs', 'canonical_transaction.rs']:
     if manager.with_name(name).read_bytes() != (package / name).read_bytes():

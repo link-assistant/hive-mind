@@ -136,7 +136,7 @@ export const describeRetainedBranches = branches => {
  *   left for the next run instead of being killed by the job timeout.
  * @param {boolean} [options.verbose] Log every API call and its duration.
  */
-export async function cleanupStaleFixtures({ repository, api, list, graphql, dryRun = false, maxAgeHours = 24, now = Date.now(), clock = Date.now, deadline = Infinity, verbose = false, log = console.log, warn = console.warn, appendSummary = () => {} }) {
+export async function cleanupStaleFixtures({ repository, api, list, graphql, dryRun = false, requireBranchDeletion = false, maxAgeHours = 24, now = Date.now(), clock = Date.now, deadline = Infinity, verbose = false, log = console.log, warn = console.warn, appendSummary = () => {} }) {
   const cutoff = now - maxAgeHours * 3600_000;
   const stale = date => new Date(date).getTime() < cutoff;
   const errors = [];
@@ -244,10 +244,9 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   // as a miscount; the difference is pull request heads based on a fixture.
   log(`Stale fixture branches: ${owned.length} (${staleFixtureCount} e2e/ fixtures, ${owned.length - staleFixtureCount} pull request heads based on them) (${elapsed()})`);
   if (retainedBranches.length) {
-    // Still a warning: the retained branches pile up until someone with admin
-    // rights excludes them from the ruleset, and only a person can do that.
     const message = describeRetainedBranches(retainedBranches);
-    warn(`::warning title=Fixture branches retained::${message}`);
+    if (requireBranchDeletion && !dryRun) errors.push(message);
+    else warn(`::warning title=Fixture branches retained::${message}`);
     appendSummary(`${message}\n\n`);
   }
   if (incomplete) {

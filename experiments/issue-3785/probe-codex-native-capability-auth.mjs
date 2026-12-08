@@ -30,7 +30,8 @@ try {
   const canonical = path.join(root, 'canonical');
   const home = path.join(root, 'home');
   const projectDir = path.join(root, 'checkout');
-  for (const directory of [canonical, home, projectDir]) await fs.mkdir(directory, { mode: 0o700 });
+  const scratch = path.join(root, 'scratch');
+  for (const directory of [canonical, home, projectDir, scratch]) await fs.mkdir(directory, { mode: 0o700 });
   const config = 'model="gpt-5.5"\nmodel_provider="offline"\n[features]\nremote_plugin=false\napps=false\n[model_providers.offline]\nname="Offline"\nbase_url="http://127.0.0.1:1/v1"\nwire_api="responses"\nrequires_openai_auth=false\n';
   await fs.writeFile(path.join(canonical, 'config.toml'), config);
   const auth = path.join(canonical, 'auth.json');
@@ -41,6 +42,7 @@ try {
     PATH: process.env.PATH,
     HOME: home,
     CODEX_HOME: canonical,
+    TMPDIR: scratch,
     CODEX_AUTH_HOME: canonical,
     TOKIO_WORKER_THREADS: '2',
     RUST_LOG: 'off',
@@ -66,6 +68,7 @@ try {
         });
         try {
           const result = await pending;
+          assert.doesNotMatch(result.stderr, /Refusing to create helper binaries under temporary dir/u);
           return { code: 0, stdout: result.stdout, stderr: result.stderr };
         } finally {
           stopGroup(pending.child);

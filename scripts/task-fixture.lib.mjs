@@ -4,9 +4,10 @@ import { ghApi, gh } from './github-actions.lib.mjs';
 import { isBranchDeletionRuleViolation } from './cleanup-task-fixtures.lib.mjs';
 
 export function fixtureBranch({ kind = 'hello-world', runId, tool, model }) {
-  const branch = `e2e/${kind}/${runId}/${tool}-${model}`;
-  if (!/^e2e\/[a-z-]+\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+$/.test(branch) || branch.includes('..') || branch.endsWith('.')) throw new Error('Invalid fixture branch components');
-  return branch;
+  const prefix = `e2e/${kind}/${runId}/${tool}`;
+  if (typeof model !== 'string' || !/^e2e\/[a-z-]+\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+$/.test(prefix) || !/^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(model) || `${tool}-${model}`.includes('..') || model.endsWith('.')) throw new Error('Invalid fixture branch components');
+  // Keep the provider in the same ref segment. A literal plus is excluded from model IDs here.
+  return `${prefix}-${model.replaceAll('/', '+')}`;
 }
 
 export async function createBranchFixture({ repository, baseBranch, readme, title, body, label = 'e2e-task', api = ghApi, runGh = gh, onResource = () => {} }) {

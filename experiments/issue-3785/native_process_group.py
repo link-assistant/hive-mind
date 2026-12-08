@@ -1,8 +1,15 @@
-"""Stop an isolated native probe and its descendant process group before cleanup."""
+"""Process setup and cleanup for disposable native Codex fixtures."""
 import os
 from pathlib import Path
 import signal
+import tempfile
 import time
+
+
+def native_scratch(root):
+    # Release builds refuse to place helper binaries in CODEX_HOME when it is
+    # under the process temp directory. Keep scratch alongside configuration.
+    return tempfile.mkdtemp(prefix="native-scratch-", dir=root)
 
 
 def _has_live_members(group):

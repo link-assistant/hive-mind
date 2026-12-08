@@ -230,11 +230,10 @@ describe('preflight decision', () => {
     assert.equal(result.rows.length, 2, 'both credentials are reported in one run, not one per run');
     assert.equal(result.failures, 2);
     assert.equal(result.ok, false);
-    const remediation = /Update the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN GitHub Actions secrets .*then rerun the release/;
-    for (const annotation of renderAnnotations(result)) {
-      assert.match(annotation, remediation);
+    const annotations = renderAnnotations(result);
+    for (const [index, repository] of ['hive-mind', 'hive-mind-dind'].entries()) {
+      assert.ok(annotations[index].endsWith(`Update the GitHub Actions credential (DOCKERHUB_USERNAME / DOCKERHUB_TOKEN) so it can push docker.io/konard/${repository}, then rerun the workflow.`));
     }
-    assert.match(renderSummary(result), remediation);
   });
 
   it('never blocks a pull request, and says what it found anyway', async () => {
@@ -340,6 +339,12 @@ describe('release.yml', () => {
       assert.match(job, /needs: \[[^\]]*release-preflight/, `${name} needs the preflight`);
       assert.match(job, /needs\.release-preflight\.result == 'success'/, `${name} does not start unless the preflight passed`);
     }
+  });
+
+  it('waits for the credential preflight before building the native release binaries', () => {
+    const job = jobOf('native-codex-build');
+    assert.match(job, /needs: \[[^\]]*release-preflight/);
+    assert.match(job, /needs\.release-preflight\.result == 'success'/);
   });
 
   it('lets the preflight report on pull requests instead of blocking them', () => {

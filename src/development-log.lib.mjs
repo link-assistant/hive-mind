@@ -2,7 +2,6 @@ import { promptText } from './prompt-text.lib.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { sanitizeForPublication } from './token-sanitization.lib.mjs';
 import { findResidualCredentialBlock } from './log-sanitize-stream.lib.mjs';
 import { sanitizeLogFileToFileBounded } from './log-sanitize-worker.lib.mjs';
@@ -11,7 +10,7 @@ import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-on
 const sanitizePathSegment = (value, fallback) => {
   const raw = value === null || value === undefined || value === '' ? fallback : String(value);
   const sanitized = raw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
-  return sanitized || fallback;
+  return sanitized && sanitized !== '.' && sanitized !== '..' ? sanitized : fallback;
 };
 
 const stripDotSlash = value => value.replace(/^\.\//, '');
@@ -160,10 +159,9 @@ const copyLogSlice = async ({ logFile, destinationPath, logStartByte = 0 }) => {
   return { logStartByte: start, logEndByte: stat.size };
 };
 
-const copyKnownSessionFiles = async ({ repositoryPath, sessionRelativeDirectory, logFile, sessionId, tool, homeDir }) => {
+const copyKnownSessionFiles = async ({ repositoryPath, sessionDirectory, sessionRelativeDirectory, logFile, sessionId, tool, homeDir }) => {
   if (!sessionId) return [];
 
-  const sessionDirectory = path.join(repositoryPath, sessionRelativeDirectory);
   const candidates = [];
   const logDirectory = logFile ? path.dirname(logFile) : null;
 
@@ -217,7 +215,7 @@ const copyKnownSessionFiles = async ({ repositoryPath, sessionRelativeDirectory,
   return copied;
 };
 
-export const writeDevelopmentLogArtifacts = async ({ repositoryPath, logFile, issueNumber, prNumber, tool, sessionId, branchName, rawCommand, logStartByte = 0, now = new Date(), homeDir = os.homedir() }) => {
+export const writeDevelopmentLogArtifacts = async ({ repositoryPath, artifactRoot = repositoryPath, logFile, issueNumber, prNumber, tool, sessionId, branchName, rawCommand, logStartByte = 0, now = new Date(), homeDir = os.homedir() }) => {
   if (!repositoryPath) {
     throw new Error('repositoryPath is required to write development-log artifacts');
   }
@@ -228,7 +226,7 @@ export const writeDevelopmentLogArtifacts = async ({ repositoryPath, logFile, is
   const timestamp = now.toISOString().replace(/[:.]/g, '-');
   const sessionDirectoryName = safeFileName(sessionId || `run-${timestamp}`);
   const sessionRelativeDirectory = `${relativeDirectory}/sessions/${sessionDirectoryName}`;
-  const sessionDirectory = path.join(repositoryPath, sessionRelativeDirectory);
+  const sessionDirectory = path.join(artifactRoot, sessionRelativeDirectory);
 
   await fs.mkdir(sessionDirectory, { recursive: true });
 
@@ -238,13 +236,14 @@ export const writeDevelopmentLogArtifacts = async ({ repositoryPath, logFile, is
     copiedLogRelativePath = `${sessionRelativeDirectory}/solve.log`;
     logSlice = await copyLogSlice({
       logFile,
-      destinationPath: path.join(repositoryPath, copiedLogRelativePath),
+      destinationPath: path.join(artifactRoot, copiedLogRelativePath),
       logStartByte,
     });
   }
 
   const sessionFiles = await copyKnownSessionFiles({
     repositoryPath,
+    sessionDirectory,
     sessionRelativeDirectory,
     logFile,
     sessionId,
@@ -273,7 +272,7 @@ export const writeDevelopmentLogArtifacts = async ({ repositoryPath, logFile, is
     },
   };
 
-  await writePrivatePublicationFile(path.join(repositoryPath, metadataRelativePath), `${JSON.stringify(metadata, null, 2)}\n`);
+  await writePrivatePublicationFile(path.join(artifactRoot, metadataRelativePath), `${JSON.stringify(metadata, null, 2)}\n`);
 
   return {
     developmentLogDirectory,
@@ -288,96 +287,47 @@ export const writeDevelopmentLogArtifacts = async ({ repositoryPath, logFile, is
   };
 };
 
-export const verifyDevelopmentLogDirectory = async (directoryPath, { repair = true } = {}) => {
-  const entries = await fs.readdir(directoryPath, { recursive: true, withFileTypes: true });
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const parentPath = entry.parentPath || entry.path;
-    const filePath = path.join(parentPath, entry.name);
-    // Issue #2189: rescan block by block. Reading each artifact back whole made
-    // the verification cost as much heap as the artifact — on top of the copy
-    // that had just been written.
-    let residual = await findResidualCredentialBlock(filePath);
-    if (residual && repair) {
-      // #2841: evidence written by the AI belongs to the staged directory too.
-      // Sanitize in bounded memory to a private sibling, verify it, then replace
-      // atomically. A failure preserves the original evidence for diagnosis.
-      const temporaryPath = `${filePath}.${randomUUID()}.sanitized`;
-      try {
-        await sanitizeIntoPublicationFile({ sourcePath: filePath, destinationPath: temporaryPath });
-        const remaining = await findResidualCredentialBlock(temporaryPath);
-        if (!remaining) {
-          await fs.rename(temporaryPath, filePath);
-          residual = null;
-        } else residual = remaining;
-      } catch {
-        throw new Error(`Development-log credential repair failed for ${filePath}:${residual.line} (rule ${residual.ruleId}).`);
-      } finally {
-        await fs.rm(temporaryPath, { force: true });
-      }
-    }
-    if (residual) {
-      throw new Error(`Development-log publication rescan found residual credential material in ${filePath}:${residual.line} (rule ${residual.ruleId}).`);
-    }
-    await fs.chmod(filePath, 0o600);
+export const verifyDevelopmentLogFile = async (filePath, displayPath = filePath) => {
+  const residual = await findResidualCredentialBlock(filePath);
+  if (residual) {
+    throw new Error(`Development-log publication rescan found residual credential material in ${displayPath}:${residual.line} (rule ${residual.ruleId}).`);
   }
 };
 
 const getCommandOutput = result => (result?.stderr?.toString?.() || result?.stdout?.toString?.() || '').trim();
 
-/**
- * Issue #2135: leave no untracked residue behind when publication fails.
- *
- * The artifacts are written into the user's workspace *before* they can be
- * verified, staged and committed. When any of those steps fails the copies stay
- * on disk, and every later `git status --porcelain` reports them:
- *
- *     ⚠️  Development log collection failed: Development-log publication rescan
- *         found residual credential material.
- *     ?? dev/log/issues/191/pulls/192/sessions/
- *     📝 Found uncommitted changes
- *     🔄 AUTO-RESTART: Restarting Claude to handle uncommitted changes...
- *
- * The restarted session is then told it MUST commit those changes - so hive-mind
- * asks the AI to commit hive-mind's own session log into the user's branch, and
- * the next `gh pr diff` carries it (docs/case-studies/issue-2135, RC6).
- *
- * The copies are exactly that - copies; the originals stay in the session log
- * and the tool's own state directory, so discarding them loses nothing. Only
- * this run's session directory is removed, and only while it is still
- * uncommitted.
- *
- * @param {object} params
- * @param {string} params.repositoryPath
- * @param {string} params.sessionRelativeDirectory - this run's session directory
- * @param {string} params.relativeDirectory - the development-log directory that may hold staged paths
- * @param {Function} [params.$]
- * @param {Function} [params.log]
- * @returns {Promise<{discarded: boolean, reason?: string}>}
- */
-export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, sessionRelativeDirectory, relativeDirectory, $, log }) => {
+// Restore only this publication's files on failure (#2135, #4195). A retry
+// can extend an already committed session and must preserve its prior files.
+export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, sessionRelativeDirectory, sessionPrepared = false, publicationPaths = [], installedFiles = [], $, log }) => {
   if (!repositoryPath || !sessionRelativeDirectory) {
     return { discarded: false, reason: 'nothing-to-discard' };
   }
 
-  if ($ && relativeDirectory) {
-    // Unstage first: `git add -f` may already have run, and a staged-but-uncommitted
-    // path is just as good at triggering the restart loop as an untracked one.
+  if ($ && publicationPaths.length) {
     try {
-      await $({ cwd: repositoryPath })`git reset -q -- ${relativeDirectory}`;
+      const result = await $({ cwd: repositoryPath })`git reset -q -- ${publicationPaths}`;
+      if (result.code !== 0) throw new Error(getCommandOutput(result));
     } catch (error) {
       await log?.(`⚠️  Could not unstage development log artifacts: ${error.message}`, { level: 'warning' });
     }
   }
 
   try {
-    await fs.rm(path.join(repositoryPath, sessionRelativeDirectory), { recursive: true, force: true });
+    for (const { destination, previous, installed } of installedFiles) {
+      if (previous) await fs.rename(previous, destination);
+      else if (installed) await fs.rm(destination, { force: true });
+    }
+    if (sessionPrepared) {
+      await fs.rmdir(path.join(repositoryPath, sessionRelativeDirectory)).catch(error => {
+        if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error;
+      });
+    }
   } catch (error) {
-    await log?.(`⚠️  Could not remove unpublished development log artifacts in ${sessionRelativeDirectory}: ${error.message}`, { level: 'warning' });
+    await log?.(`⚠️  Could not restore unpublished development log artifacts in ${sessionRelativeDirectory}: ${error.message}`, { level: 'warning' });
     return { discarded: false, reason: 'unremovable' };
   }
 
-  await log?.(`🧹 Discarded unpublished development log artifacts in ${sessionRelativeDirectory} so they cannot be mistaken for the AI's uncommitted work (issue #2135)`);
+  await log?.(`🧹 Discarded unpublished development log artifacts in ${sessionRelativeDirectory}`);
   return { discarded: true };
 };
 
@@ -394,25 +344,32 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
   // Issue #2048: verbose trace so the commit timing (relative to PR readiness signals) is diagnosable from logs.
   await log?.(`🔍 Development log finalize: issue #${issueNumber ?? '?'}, PR #${prNumber ?? 'pending'}, branch ${branchName ?? 'none'}, session ${sessionId ?? 'none'}, log slice from byte ${logStartByte}`, { verbose: true });
 
-  // Kept outside the try so the failure paths below (and the catch) can clean up
-  // the copies this run wrote into the workspace - see issue #2135, RC6.
   let artifacts = null;
-  // Unstaging is only meaningful once staging has been attempted, and issue
-  // #2111 requires that no git command run before the residual-credential
-  // rescan - so the cleanup gets `$` only after `git add` was reached.
+  let artifactRoot;
+  let publicationPaths = [];
+  const installedFiles = [];
+  let sessionPrepared = false;
   let stagingAttempted = false;
-  const discardArtifacts = async () =>
-    discardUnpublishedDevelopmentLog({
+  let keepPreparation = false;
+  const discardArtifacts = async () => {
+    const cleanup = await discardUnpublishedDevelopmentLog({
       repositoryPath,
       sessionRelativeDirectory: artifacts?.sessionRelativeDirectory,
-      relativeDirectory: artifacts?.relativeDirectory,
+      sessionPrepared,
+      publicationPaths,
+      installedFiles,
       $: stagingAttempted ? $ : null,
       log,
     });
+    keepPreparation = cleanup.reason === 'unremovable';
+    return cleanup;
+  };
 
   try {
+    artifactRoot = await fs.mkdtemp(path.join(repositoryPath, '.development-log-'));
     artifacts = await writeDevelopmentLogArtifacts({
       repositoryPath,
+      artifactRoot,
       logFile,
       issueNumber,
       prNumber,
@@ -423,27 +380,56 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       logStartByte,
     });
 
+    // Verify only the UTF-8 files produced by this invocation. The PR log root
+    // can contain existing binary evidence and ignored archives (#4188, #4195).
+    publicationPaths = [artifacts.metadataRelativePath, artifacts.copiedLogRelativePath, ...artifacts.sessionFiles.map(stripDotSlash)].filter(Boolean);
+    for (const relativePath of publicationPaths) {
+      await verifyDevelopmentLogFile(path.join(artifactRoot, relativePath), relativePath);
+    }
+
+    let sessionDirectory = repositoryPath;
+    for (const segment of artifacts.sessionRelativeDirectory.split('/')) {
+      sessionDirectory = path.join(sessionDirectory, segment);
+      await fs.mkdir(sessionDirectory).catch(error => {
+        if (error.code !== 'EEXIST') throw error;
+      });
+      if (!(await fs.lstat(sessionDirectory)).isDirectory()) {
+        throw new Error(`Expected a regular directory in development-log session path ${artifacts.sessionRelativeDirectory}`);
+      }
+    }
+    sessionPrepared = true;
+    for (const relativePath of publicationPaths) {
+      const destination = path.join(repositoryPath, relativePath);
+      const previous = path.join(artifactRoot, `previous-${path.basename(relativePath)}`);
+      const file = { destination, previous: null, installed: false };
+      installedFiles.push(file);
+      const existing = await fs.lstat(destination).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (existing) {
+        if (!existing.isFile()) throw new Error(`Expected a regular development-log file at ${relativePath}`);
+        await fs.rename(destination, previous);
+        file.previous = previous;
+      }
+      await fs.rename(path.join(artifactRoot, relativePath), destination);
+      file.installed = true;
+    }
+
     await log?.(`🧾 Development log artifacts written to ${artifacts.sessionRelativeDirectory} (log bytes ${artifacts.logStartByte}-${artifacts.logEndByte})`, { verbose: true });
     await log?.(`🧾 Development log artifacts written to ${artifacts.developmentLogDirectory}`);
 
-    if (!$) {
-      return { ...artifacts, committed: false, pushed: false };
-    }
-
-    // Scan the exact directory bytes immediately before staging. This catches
-    // future artifacts added by this workflow even if their writer forgot to
-    // call the publication helper.
-    await verifyDevelopmentLogDirectory(path.join(repositoryPath, artifacts.relativeDirectory));
+    if (!$) return { ...artifacts, committed: false, pushed: false };
 
     stagingAttempted = true;
-    const addResult = await $({ cwd: repositoryPath })`git add -f -- ${artifacts.relativeDirectory}`;
+    const addResult = await $({ cwd: repositoryPath })`git add -f -- ${publicationPaths}`;
     if (addResult.code !== 0) {
       await log?.(`⚠️  Could not stage development log: ${getCommandOutput(addResult)}`, { level: 'warning' });
       await discardArtifacts();
       return { ...artifacts, committed: false, pushed: false, discarded: true };
     }
 
-    const diffResult = await $({ cwd: repositoryPath })`git diff --cached --quiet -- ${artifacts.relativeDirectory}`;
+    const diffResult = await $({ cwd: repositoryPath })`git diff --cached --quiet -- ${publicationPaths}`;
     if (diffResult.code === 0) {
       await log?.('ℹ️  Development log artifacts already committed');
       return { ...artifacts, committed: false, pushed: false };
@@ -455,13 +441,17 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     }
 
     const commitMessage = prNumber ? `Add development log for issue #${issueNumber} PR #${prNumber}` : `Add development log for issue #${issueNumber}`;
-    const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${artifacts.relativeDirectory}`;
+    const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${publicationPaths}`;
     if (commitResult.code !== 0) {
       await log?.(`⚠️  Could not commit development log: ${getCommandOutput(commitResult)}`, { level: 'warning' });
       await discardArtifacts();
       return { ...artifacts, committed: false, pushed: false, discarded: true };
     }
 
+    // Preserve the files if later logging or pushing fails after the commit.
+    installedFiles.length = 0;
+    sessionPrepared = false;
+    stagingAttempted = false;
     await log?.('✅ Development log committed');
 
     if (!branchName) {
@@ -481,5 +471,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     await log?.(`⚠️  Development log collection failed: ${error.message}`, { level: 'warning' });
     const cleanup = await discardArtifacts();
     return { skipped: 'error', error, discarded: cleanup.discarded };
+  } finally {
+    if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true });
   }
 };

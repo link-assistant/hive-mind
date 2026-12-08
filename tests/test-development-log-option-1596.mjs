@@ -207,7 +207,7 @@ try {
   const fakeGit =
     ({ cwd }) =>
     async (strings, ...values) => {
-      const command = strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, '');
+      const command = strings.reduce((text, part, index) => `${text}${part}${[values[index]].flat().join(' ')}`, '');
       calls.push({ cwd, command });
       return { code: command.startsWith('git diff') ? 1 : 0, stdout: '', stderr: '' };
     };
@@ -228,9 +228,10 @@ try {
 
   assert.equal(commitResult.committed, true);
   assert.equal(commitResult.pushed, true);
-  assert.equal(calls[0].command, 'git add -f -- dev/log/issues/1596/pulls/1996');
-  assert.equal(calls[1].command, 'git diff --cached --quiet -- dev/log/issues/1596/pulls/1996');
-  assert.equal(calls[2].command, 'git commit -m Add development log for issue #1596 PR #1996 -- dev/log/issues/1596/pulls/1996');
+  const sessionPaths = [commitResult.metadataRelativePath, commitResult.copiedLogRelativePath, ...commitResult.sessionFiles.map(file => file.slice(2))].join(' ');
+  assert.equal(calls[0].command, `git add -f -- ${sessionPaths}`);
+  assert.equal(calls[1].command, `git diff --cached --quiet -- ${sessionPaths}`);
+  assert.equal(calls[2].command, `git commit -m Add development log for issue #1596 PR #1996 -- ${sessionPaths}`);
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }

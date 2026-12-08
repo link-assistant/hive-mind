@@ -16,7 +16,7 @@ import termios
 import threading
 import time
 
-from native_process_group import stop_process_group
+from native_process_group import native_scratch, stop_process_group
 from native_network_fixture import background, environment, refuse_connect
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -116,7 +116,7 @@ trust_level = "trusted"
     (private / "config.toml").write_text(config)
     (private / "config.toml").chmod(0o600)
     env = {**environment(server.server_port), "PATH": os.environ["PATH"], "HOME": str(private), "CODEX_HOME": str(private),
-           "CODEX_AUTH_HOME": str(root / "auth"), "CODEX_MESSAGE_HISTORY_HOME": str(canonical),
+           "TMPDIR": native_scratch(root), "CODEX_AUTH_HOME": str(root / "auth"), "CODEX_MESSAGE_HISTORY_HOME": str(canonical),
            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "TERM": "xterm-256color",
            "COLORTERM": "truecolor", "TOKIO_WORKER_THREADS": "2", "RUST_LOG": "off"}
     if args.without_selector:

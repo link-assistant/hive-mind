@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
 import { computeReleaseBoundary, findResidualCredentialBlock } from '../src/log-sanitize-stream.lib.mjs';
-import { verifyDevelopmentLogDirectory } from '../src/development-log.lib.mjs';
+import { verifyDevelopmentLogFile } from '../src/development-log.lib.mjs';
 
 const secret = ['ghp_', 'Zx9Qw7Er5Ty3Ui1Op0As', '2Df4Gh6Jk8Lz0Xc2Vb4N'].join('');
 const sanitize = text => sanitizeCredentialText(text, { includeEnvironmentCredentials: false });
@@ -100,7 +100,7 @@ test('closed JSON image lines and wrapped binary streams drain promptly and byte
   }
 });
 
-test('development evidence is repaired in place and residual diagnostics identify file/line/rule (#2841)', { timeout: 30000 }, async () => {
+test('the development log rescan preserves content and identifies residual file, line and rule (#2841)', { timeout: 30000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanitizer-2841-'));
   try {
     await mkdir(join(root, 'data'));
@@ -111,10 +111,8 @@ test('development evidence is repaired in place and residual diagnostics identif
     const residual = await findResidualCredentialBlock(file);
     assert.equal(residual.line, 6);
     assert.match(residual.ruleId, /authorization|github|context/);
-    await assert.rejects(verifyDevelopmentLogDirectory(root, { repair: false }), error => error.message.includes(`${file}:6`) && error.message.includes('rule ') && !error.message.includes(secret));
-    await verifyDevelopmentLogDirectory(root);
-    assert.equal(await readFile(file, 'utf8'), `${workflow}Authorization: token ghp…b4N\n`);
-    assert.equal(await findResidualCredentialBlock(file), null);
+    await assert.rejects(verifyDevelopmentLogFile(file), error => error.message.includes(`${file}:6`) && error.message.includes('rule ') && !error.message.includes(secret));
+    assert.equal(await readFile(file, 'utf8'), `${workflow}Authorization: token ${secret}\n`);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

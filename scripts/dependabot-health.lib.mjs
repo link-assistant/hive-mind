@@ -36,5 +36,5 @@ export function findStuckDependabotPullRequests(pulls, { now = Date.now(), maxOp
 }
 
 export function formatStuckReport(stuck) {
-  return [`${stuck.length} Dependabot pull request(s) block newer updates:`, ...stuck.map(pull => `- #${pull.number} ${pull.title}: ${pull.reasons.join('; ')} (${pull.url})`), 'Dependabot defers every new group update to an open group pull request and never adds newer updates to it (dependabot/dependabot-core#16791).', 'Merge it if it is still current, otherwise close it; the next scheduled run opens a fresh one.'].join('\n');
+  return [`${stuck.length} Dependabot pull request(s) block newer updates:`, ...stuck.map(pull => `- #${pull.number} ${pull.title}: ${pull.reasons.join('; ')} (${pull.url})`), 'Dependabot defers newer updates within a group while its pull request is open (dependabot/dependabot-core#16791).', 'Merge it if it is still current, otherwise close it; the next scheduled run opens a fresh one.'].join('\n');
 }

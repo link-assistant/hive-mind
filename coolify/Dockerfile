@@ -38,10 +38,11 @@ ARG FORMAL_AI_VERSION
 # 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
 # openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends pkg-config libssl-dev && \
+    apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
+COPY scripts/install-image-formal-ai.sh /tmp/install-image-formal-ai.sh
+RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"
 
 # Issue #4143: link-cli (`clink`) keeps the binary doublets copy of the bot
 # state (hive-mind-state.links, transactions log on) next to the indented
@@ -49,6 +50,8 @@ RUN cargo install formal-ai --version "${FORMAL_AI_VERSION}" --locked
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
 ARG LINK_CLI_VERSION=3.6.2
 RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
+
+FROM ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486 AS jq-distribution
 
 # Box 2.10.5 retains the box#112 one-toolchain invariant and the base
 # runtimes: Node.js v24.21.0, Bun 1.4.2 and stable Rust 1.98.1. Box PR #120
@@ -66,6 +69,12 @@ ARG HIVE_MIND_VERSION=latest
 ARG HIVE_MIND_INSTALL_SOURCE=false
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).
 ENV FORMAL_AI_INSTALL_GRANT=workspace
+# Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
+ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
+USER root
+COPY scripts/install-image-formal-ai-ocr.sh /tmp/install-image-formal-ai-ocr.sh
+RUN sh /tmp/install-image-formal-ai-ocr.sh
+USER box
 # Release builds pass the exact published package version here. Bake it as the
 # default child isolation image tag so a parent started via :latest still runs
 # Docker-isolated tasks on the same immutable release image.
@@ -128,8 +137,6 @@ ENV OCAML_TOPLEVEL_PATH="/home/box/.opam/default/lib/toplevel"
 # Note: ~/.local/bin is included for user-installed binaries (Claude Code and opam)
 ENV PATH="/home/linuxbrew/.linuxbrew/opt/php@8.3/bin:/home/linuxbrew/.linuxbrew/opt/php@8.3/sbin:/home/linuxbrew/.linuxbrew/bin:/home/box/.pyenv/bin:/home/box/.pyenv/shims:/home/box/.rbenv/bin:/home/box/.rbenv/shims:/home/box/.swift/usr/bin:/home/box/.elan/bin:/home/box/.opam/default/bin:/home/box/.local/bin:/home/box/.cargo/bin:/home/box/.deno/bin:/home/box/.bun/bin:/home/box/.go/bin:/home/box/.go/path/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-# Run tool installation steps as box user — no USER root needed (see issue #1505)
-USER box
 WORKDIR /home/box
 
 # Use bash for every subsequent RUN. nvm is sourced below and the build steps
@@ -143,10 +150,10 @@ SHELL ["/bin/bash", "-c"]
 # Box's runtime does not guarantee this utility (issue #2687).
 RUN command -v file >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install file
 
-# AI tools pipe JSON through jq, and the solver's printed "Raw command" ends in
-# `| jq -c .`. Box's runtime does not guarantee this utility either; without it
-# those commands exit 127 with `jq: command not found` (issue #2846).
-RUN command -v jq >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install jq
+# AI tools and the solver's printed commands need jq (issue #2846).
+# The upstream image ships a static binary for each target architecture.
+COPY --from=jq-distribution /jq /usr/local/bin/jq
+COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 
 # --- Current Node.js and Bun (issue #2187) ---
 # Box bases up to 2.4.0 installed Node.js 20 (`nvm install 20` in box's
@@ -198,7 +205,7 @@ RUN set -e && \
     nvm install "${HIVE_MIND_NODE_VERSION}" && \
     nvm alias default "${HIVE_MIND_NODE_VERSION}" && \
     nvm use default && \
-    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund --force; fi && \
+    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund; fi && \
     for version_dir in "$NVM_DIR"/versions/node/*; do \
       [ -d "$version_dir" ] || continue; \
       if [ "$(basename "$version_dir")" = "v${HIVE_MIND_NODE_VERSION}" ]; then continue; fi; \
@@ -251,6 +258,7 @@ ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.hive-native/bin
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
+    PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
 ARG START_COMMAND_VERSION=0.46.0
 
@@ -316,9 +324,8 @@ COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
 
 # --- Playwright MCP Setup ---
 # Box 2.1.1 pre-installs Playwright browsers and @playwright/test.
-# We only add @playwright/mcp (AI-specific MCP server for Claude/Codex).
-# --force handles the shared 'playwright' binary conflict between packages.
-RUN npm install -g @playwright/mcp@latest --no-fund --force
+# The MCP package exposes its own executable.
+RUN npm install -g @playwright/mcp@latest --no-fund
 
 # Verify both the Playwright CLI fallback and the locally installed MCP package.
 RUN playwright --version && \
@@ -349,8 +356,11 @@ RUN if command -v codex &>/dev/null; then \
     fi
 
 # Configure Playwright MCP for Codex CLI with the same server settings
+# Discard build-time arg0 helpers before Codex tries to rename lower-layer directories.
 RUN if command -v codex &>/dev/null; then \
-      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080; \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux" && \
+      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 && \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
 # Fail the image build if MCP registration is merely present but unavailable.
@@ -364,7 +374,8 @@ RUN if command -v claude >/dev/null 2>&1; then \
       CODEX_MCP_OUTPUT="$(codex mcp list 2>&1)" && \
       echo "$CODEX_MCP_OUTPUT" && \
       echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(connected|enabled)' && \
-      ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))'; \
+      ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))' && \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
 # --- Disable noisy/unused Claude Code features and tools (issue #1627, issue #1642) ---

@@ -18,6 +18,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { installWithRetry } from '../scripts/npm-install-with-retry.mjs';
 
 let passed = 0;
@@ -65,6 +66,24 @@ await test('retries ECONNRESET then succeeds', async () => {
   assert.equal(result.attempt, 3);
   assert.equal(runner.calls.length, 3);
   assert.deepEqual(runner.calls[0], ['ci']);
+});
+
+await test('retries a transient npm registry ENETUNREACH during a pinned install', async () => {
+  const unavailable = { code: 1, stderr: 'npm error code ENETUNREACH\nnpm error errno ENETUNREACH', stdout: '', message: '' };
+  const runner = makeRunner([unavailable, SUCCESS]);
+  const args = ['ci', '--prefix', 'experiments/issue-3785/native-gemini/stock-cli', '--ignore-scripts', '--omit=optional', '--no-audit', '--no-fund'];
+  const result = await installWithRetry({ args, runner, sleeper: noSleep });
+  assert.deepEqual(result, { ok: true, attempt: 2 });
+  assert.deepEqual(runner.calls, [args, args]);
+});
+
+await test('native package workflows route registry installs through the retry wrapper', async () => {
+  const workflows = ['native-gemini-auth-experiment', 'native-qwen-auth-experiment', 'native-codex-auth-experiment', 'native-codex-build'];
+  for (const name of workflows) {
+    const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
+    assert.match(workflow, /node scripts\/npm-install-with-retry\.mjs (ci|install) --/, `${name} should use the retry wrapper`);
+    assert.doesNotMatch(workflow, /^\s*npm (ci|install) --/m, `${name} should retry every native npm registry install`);
+  }
 });
 
 await test('does not retry a non-retryable error (E404)', async () => {

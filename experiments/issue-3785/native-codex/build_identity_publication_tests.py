@@ -39,7 +39,10 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Debug, PartialEq)] struct AuthDotJson {
     mode: AuthMode, tokens: Option<TokenData>, agent_identity: Option<AgentIdentityStorage>,
 }
-impl AuthDotJson { fn resolved_mode(&self) -> AuthMode { self.mode.clone() } }
+impl AuthDotJson {
+    #[allow(dead_code, reason = "Only the repaired writer calls this fixture method.")]
+    fn resolved_mode(&self) -> AuthMode { self.mode.clone() }
+}
 trait AuthStorageBackend {
     fn load(&self) -> std::io::Result<Option<AuthDotJson>>;
     fn save(&self, auth: &AuthDotJson) -> std::io::Result<()>;
@@ -106,6 +109,7 @@ with tempfile.TemporaryDirectory(prefix="hive-native-identity-tests-") as tempor
     harness = Path(temporary) / "harness.rs"
     binary = Path(temporary) / "identity-tests"
     harness.write_text(fixtures + writer + comparison + account_comparison)
-    subprocess.run(["rustc", "+1.99.1", "--edition", "2024", "--test", str(harness), "-o", str(binary)], check=True)
+    subprocess.run(["rustc", "+1.99.1", "--edition", "2024", "--test", "-D", "warnings",
+                    str(harness), "-o", str(binary)], check=True)
     subprocess.run(["prlimit", "--data=134217728", "--stack=8388608", "--core=0", "--", str(binary),
                     "--test-threads=1"], check=True)

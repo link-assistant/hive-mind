@@ -63,12 +63,17 @@ for (const dockerfile of BOX_BASED_IMAGES) {
     assert.match(read(dockerfile), /^ARG HIVE_MIND_BOX_IMAGE=ghcr\.io\/link-foundation\/box(?:-dind)?:\S+$/m);
   });
 
-  for (const utility of UTILITIES) {
-    test(`${dockerfile} installs ${utility} when the Box base lacks it`, () => {
-      const install = new RegExp(`^RUN command -v ${utility} >/dev/null \\|\\| HOMEBREW_NO_AUTO_UPDATE=1 brew install ${utility}$`, 'm');
-      assert.match(read(dockerfile), install);
-    });
-  }
+  test(`${dockerfile} installs file when the Box base lacks it`, () => {
+    assert.match(read(dockerfile), /^RUN command -v file >\/dev\/null \|\| HOMEBREW_NO_AUTO_UPDATE=1 brew install file$/m);
+  });
+
+  test(`${dockerfile} installs jq and its license from the official multi-platform image`, () => {
+    const source = read(dockerfile);
+    assert.match(source, /^FROM ghcr\.io\/jqlang\/jq:\d+\.\d+\.\d+@sha256:[a-f0-9]{64} AS jq-distribution$/m);
+    assert.match(source, /^COPY --from=jq-distribution \/jq \/usr\/local\/bin\/jq$/m);
+    assert.match(source, /^COPY --from=jq-distribution \/AUTHORS \/COPYING \/usr\/local\/share\/doc\/hive-mind\/jq\/$/m);
+    assert.doesNotMatch(source, /brew install jq\b/);
+  });
 }
 
 for (const [dockerfile, { from, parent }] of Object.entries(DERIVED_IMAGES)) {

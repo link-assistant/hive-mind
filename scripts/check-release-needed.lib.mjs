@@ -59,15 +59,22 @@ export function readPackageInfo({ path = './package.json', readFile = readFileSy
 }
 
 /**
- * Whether the GitHub release `v<version>` exists.
- * @param {{runner: (command: string, args: string[]) => Promise<{code: number, stdout?: string, stderr?: string}>, repository: string, version: string}} opts
+ * Whether the GitHub release `v<version>` and its required asset exist.
+ * @param {{runner: (command: string, args: string[]) => Promise<{code: number, stdout?: string, stderr?: string}>, repository: string, version: string, requiredAsset?: string}} opts
  * @returns {Promise<boolean|null>} null when the state is unknown (no repository, network or 5xx failure).
  */
-export async function githubReleaseExists({ runner, repository, version }) {
+export async function githubReleaseExists({ runner, repository, version, requiredAsset }) {
   if (!repository) return null;
-  const result = await runner('gh', ['api', `repos/${repository}/releases/tags/v${version}`, '--jq', '.id']);
-  if (result.code === 0) return true;
-  return /HTTP 404|Not Found/i.test(`${result.stderr || ''}${result.stdout || ''}`) ? false : null;
+  const query = requiredAsset ? '{assets: [.assets[] | {name, state}]}' : '.id';
+  const result = await runner('gh', ['api', `repos/${repository}/releases/tags/v${version}`, '--jq', query]);
+  if (result.code !== 0) return /HTTP 404|Not Found/i.test(`${result.stderr || ''}${result.stdout || ''}`) ? false : null;
+  if (!requiredAsset) return true;
+  try {
+    const { assets } = JSON.parse(result.stdout);
+    return Array.isArray(assets) ? assets.some(asset => asset.name === requiredAsset && asset.state === 'uploaded') : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -98,10 +105,10 @@ export async function decideRelease({ changesetCount, version, isPublished, hasG
     if (released === false) {
       // publish-to-npm.mjs reports an existing version as published, so the
       // GitHub release, Docker images and Helm chart run for it (issue #2923).
-      logger.log(`Version ${version} is on npm but has no GitHub release v${version}. Releasing it without a version bump (self-healing release).`);
+      logger.log(`Version ${version} is on npm but GitHub release v${version} is incomplete. Releasing it without a version bump (self-healing release).`);
       return { hasChangesets, changesetCount, shouldRelease: true, skipBump: true, version };
     }
-    if (released === null) logger.warn(`Could not check the GitHub release v${version}; not releasing. Re-run the job if the release is missing.`);
+    if (released === null) throw new Error(`Could not check GitHub release v${version} and its assets. Re-run the release check once GitHub is reachable.`);
     logger.log(`Version ${version} is already published. Nothing to release.`);
     return { hasChangesets, changesetCount, shouldRelease: false, skipBump: false, version };
   }

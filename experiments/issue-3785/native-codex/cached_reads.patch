@@ -1,10 +1,10 @@
 --- a/codex-rs/login/src/auth/manager.rs
 +++ b/codex-rs/login/src/auth/manager.rs
-@@ -2523 +2523,2 @@
+@@ -2524 +2524,2 @@
 -    /// Current cached auth (clone) without attempting a refresh.
 +    /// Current auth without refresh or network I/O. Canonical mode reads the
 +    /// selected file on every call, including synchronous request-header paths.
-@@ -2524,0 +2526,21 @@
+@@ -2525,0 +2527,21 @@
 +        if canonical_transaction::selected() {
 +            for _ in 0..2 {
 +                let generation = self.auth_change_state_tx.borrow().generation;
@@ -26,7 +26,7 @@
 +    // guard with the one read under it. A public read here would overwrite the
 +    // predecessor and make a waiter consume the already-rotated token again.
 +    fn auth_cached_unchecked(&self) -> Option<CodexAuth> {
-@@ -2893,0 +2916,57 @@
+@@ -2894,0 +2917,57 @@
 +    // API-key and managed ChatGPT file credentials require no async work to
 +    // reconstruct. Other auth modes are explicitly unsupported by this adapter,
 +    // rather than permitting a request-path fallback or nested Tokio runtime.
@@ -84,11 +84,11 @@
 +        Some(auth)
 +    }
 +
-@@ -2895,2 +2974,2 @@
+@@ -2896,2 +2975,2 @@
 -        if canonical_transaction::selected() && self.has_external_auth() {
 -            return None;
 +        if canonical_transaction::selected() {
 +            return self.load_canonical_auth();
-@@ -3236 +3315 @@
+@@ -3237 +3316 @@
 -        let auth_before_reload = self.auth_cached();
 +        let auth_before_reload = self.auth_cached_unchecked();

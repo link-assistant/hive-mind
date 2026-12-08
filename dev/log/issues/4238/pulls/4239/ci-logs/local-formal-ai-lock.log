@@ -1,0 +1,43 @@
+Original hosted Docker builder warning (run 47651491148, line 67184)
+docker-pr-check	Build Docker images and check build logs	2026-12-06T14:57:03.6733582Z #14 1.898 warning: package `pin-project-lite v0.2.17` in Cargo.lock is yanked in registry `crates-io`
+
+Published Formal AI 0.358.1 crate and locked dependency repair
+{"name":"formal-ai","vers":"0.358.1","cksum":"99d830536c6a8437185434b4b38b1dab94b9b3ceede5d8fa15d18af97e48a728","yanked":false}
+cargo 1.100.0 (3acc79c0c 2026-11-05)
+    Updating crates.io index
+    Updating pin-project-lite v0.2.17 -> v0.2.19
+note: pass `--verbose` to see 131 unchanged dependencies behind latest
+--- published/Cargo.lock
++++ repaired/Cargo.lock
+@@ -2356,9 +2356,9 @@
+
+ [[package]]
+ name = "pin-project-lite"
+-version = "0.2.17"
++version = "0.2.19"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
++checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+
+ [[package]]
+ name = "platform-data"
+
+Before the four Docker builders were changed
+  AssertionError [ERR_ASSERTION]: Dockerfile must use the shared Formal AI install with the verified lockfile repair
+
+After the four Docker builders were changed
+✔ Formal AI crate install keeps overrides locked and rejects altered archives (59.89746ms)
+✔ Docker assets install the wrapper and define a persistent Formal AI service (3.112025ms)
+ℹ tests 57
+ℹ suites 0
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2835.037736
+
+Real local install using the bounded Cargo build
+/tmp/tmp.qzPlTiWxAK/formal-ai.crate: OK
+/tmp/tmp.qzPlTiWxAK/formal-ai-0.358.1/Cargo.lock: OK
+   Compiling pin-project-lite v0.2.19

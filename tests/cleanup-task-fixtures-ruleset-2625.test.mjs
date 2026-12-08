@@ -20,12 +20,14 @@ const repository = 'o/r';
 const ruleError = 'gh: Repository rule violations found\n\nCannot delete this branch\n\n (HTTP 422)';
 const deletionRule = { type: 'deletion', ruleset_source_type: 'Repository', ruleset_source: repository, ruleset_id: 21204104 };
 
-const scenario = ({ rules, bypass = 'never', deleteError = null, rulesError = null }) => {
+const scenario = ({ rules, bypass = 'never', deleteError = null, rulesError = null, requireBranchDeletion, dryRun }) => {
   const calls = [];
   const warnings = [];
   const summary = [];
   const run = cleanupStaleFixtures({
     repository,
+    requireBranchDeletion,
+    dryRun,
     log() {},
     warn: message => warnings.push(message),
     appendSummary: text => summary.push(text),
@@ -72,6 +74,17 @@ test('a rule that cannot be detected beforehand is still classified from the DEL
   assert.deepEqual(result.errors, []);
   assert.equal(result.retainedBranches.length, 3);
   assert.equal(calls.filter(call => call.method === 'DELETE').length, 3);
+});
+
+test('required branch deletion fails with instructions while a dry run can preview the same ruleset', async () => {
+  const options = { rules: [deletionRule], requireBranchDeletion: true };
+  const { result, calls } = await scenario(options);
+  assert.match(result.errors.join('\n'), /3 fixture branch\(es\) retained.*ruleset exclusion/);
+  assert.equal(calls.filter(call => call.method === 'DELETE').length, 0);
+  const preview = await scenario({ ...options, dryRun: true });
+  assert.deepEqual(preview.result.errors, []);
+  assert.equal(preview.warnings.length, 1);
+  assert.equal(preview.calls.filter(call => ['PATCH', 'DELETE'].includes(call.method)).length, 0);
 });
 
 test('an unreadable rules API falls back to attempting the DELETE', async () => {

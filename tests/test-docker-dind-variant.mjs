@@ -62,7 +62,7 @@ assertIncludes(dindDockerfile, 'bun install --backend=copyfile -g "@link-assista
 assertIncludes(dindDockerfile, 'test "$(hive --version)" = "${HIVE_MIND_VERSION}"', 'Dockerfile.dind');
 assertIncludes(dindDockerfile, 'configure-claude --settings-path /home/box/.claude/settings.json', 'Dockerfile.dind');
 assertIncludes(dindDockerfile, 'configure-claude --settings-path /home/box/.claude/settings.json --verify', 'Dockerfile.dind');
-assertExcludes(dindDockerfile, 'USER root', 'Dockerfile.dind');
+assert.equal(Array.from(dindDockerfile.matchAll(/^USER (\S+)$/gm)).at(-1)?.[1], 'box', 'Dockerfile.dind must run as box');
 assertExcludes(dindDockerfile, 'Keep the final image as root', 'Dockerfile.dind');
 
 const detectCodeChanges = await read('scripts/detect-code-changes.mjs');

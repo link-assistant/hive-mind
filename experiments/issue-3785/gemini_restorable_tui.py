@@ -14,6 +14,13 @@ import time
 from native_process_group import stop_process_group
 
 
+def require_clean_startup_diagnostics(output):
+    warnings = (b'256-color support not detected', b'True color (24-bit) support not detected',
+                b'Ripgrep is not available. Falling back to GrepTool.')
+    for warning in warnings:
+        assert warning not in output, f'Unexpected Gemini startup diagnostic: {warning.decode()}'
+
+
 class NativeTerminal:
     """Drive an actual native CLI process through a finite PTY session."""
 
@@ -32,7 +39,7 @@ class NativeTerminal:
                  '--model', 'gemini-2.5-flash', '--skip-trust',
                  *(['--resume', resume] if resume else []),
                  *(['--prompt-interactive', prompt] if prompt is not None else [])],
-                env={**env, 'TERM': 'xterm-256color', 'COLUMNS': '120', 'LINES': '40'},
+                env={**env, 'TERM': 'xterm-256color', 'COLORTERM': 'truecolor', 'COLUMNS': '120', 'LINES': '40'},
                 cwd=workspace, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         except BaseException:
             self.close()
@@ -77,6 +84,7 @@ class NativeTerminal:
                 os.close(self.master)
             finally:
                 self.log.close()
+        require_clean_startup_diagnostics(self.output)
 
 
 def verify_restorable_lifetime(*, native, root, home, workspace, history, env,

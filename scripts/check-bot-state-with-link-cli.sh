@@ -3,7 +3,8 @@ set -euo pipefail
 
 version=$(sed -n 's/^ARG LINK_CLI_VERSION=//p' Dockerfile)
 install_dir="$RUNNER_TEMP/link-cli"
-CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_OPT_LEVEL=1 cargo install link-cli --version "=$version" --locked --root "$install_dir"
+PATH="$PATH:$install_dir/bin" CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_OPT_LEVEL=1 \
+  cargo install link-cli --version "=$version" --locked --root "$install_dir"
 
 export HIVE_MIND_CLINK="$install_dir/bin/clink"
 export HIVE_MIND_REQUIRE_CLINK=1

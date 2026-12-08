@@ -10,7 +10,7 @@ import tempfile
 import threading
 
 from native_network_fixture import background, environment, refuse_connect
-from native_process_group import stop_process_group
+from native_process_group import native_scratch, stop_process_group
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binary", type=Path)
@@ -90,7 +90,7 @@ repository = Path(__file__).resolve().parents[2]
 
 def native(root, home):
     endpoint = f"http://127.0.0.1:{server.server_port}"
-    env = dict(PATH=os.environ["PATH"], HOME=str(home), CODEX_HOME=str(home / ".codex"),
+    env = dict(PATH=os.environ["PATH"], HOME=str(home), CODEX_HOME=str(home / ".codex"), TMPDIR=native_scratch(root),
                TOKIO_WORKER_THREADS="2", RUST_LOG="off", GIT_CONFIG_GLOBAL="/dev/null",
                GIT_CONFIG_NOSYSTEM="1", **environment(server.server_port))
     before = len(observed)
@@ -110,6 +110,7 @@ def native(root, home):
             descriptor = os.open(args.diagnostics, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
             with os.fdopen(descriptor, "ab") as log:
                 log.write(diagnostic)
+        assert b"Refusing to create helper binaries under temporary dir" not in diagnostic
         assert child.returncode == 1, f"The synthetic provider deliberately refuses inference (exit {child.returncode})."
         assert endpoint.encode() in diagnostic, "Native diagnostics must identify the loopback provider."
     assert len(observed) == before + 1, "One real native model request is required per control."

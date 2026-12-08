@@ -14,6 +14,7 @@ try {
   const mock = `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const name = path.basename(process.argv[1]);
 let args = process.argv.slice(2);
 const root = process.env.HIVE_DOCKER_MEMORY_FIXTURE;
@@ -45,17 +46,26 @@ if (args[0] === 'build') {
     refuse('CI exporter starts before the daemon memory policy is active');
   }
   console.log('Mock image build completed');
+  if (process.env.HIVE_DOCKER_BUILD_LOG_ERROR === 'true') console.log('installer.sh: 17: VERSION: unbound variable');
   process.exit(0);
+}
+if (args[0] === 'run') {
+  const image = args.indexOf('hive-mind-coolify:test');
+  if (image === -1) refuse('Expected the Coolify image');
+  const result = spawnSync('bash', args.slice(image + 1), { stdio: 'inherit' });
+  process.exit(result.status ?? 1);
 }
 refuse('Unexpected Docker command: ' + args.join(' '));
 `;
   for (const name of ['sudo', 'docker']) fs.writeFileSync(path.join(bin, name), mock, { mode: 0o700 });
-  for (const onActions of [true, false]) {
-    const run = path.join(fixture, String(onActions));
+  fs.writeFileSync(path.join(bin, 'tesseract'), '#!/bin/sh\n[ "$1" = --list-langs ] && printf "%s\\n" "$HIVE_COOLIFY_OCR_LANGUAGES"\n', { mode: 0o700 });
+
+  const runBuild = (name, onActions, args = [], overrides = {}) => {
+    const run = path.join(fixture, name);
     fs.mkdirSync(run);
     fs.copyFileSync('Dockerfile', path.join(run, 'Dockerfile'));
     fs.copyFileSync('Dockerfile.dind', path.join(run, 'Dockerfile.dind'));
-    const result = spawnSync('bash', [path.resolve('scripts/docker-pr-build.sh')], {
+    const result = spawnSync('bash', [path.resolve('scripts/docker-pr-build.sh'), ...args], {
       cwd: run,
       env: {
         ...process.env,
@@ -64,13 +74,19 @@ refuse('Unexpected Docker command: ' + args.join(' '));
         DOCKER_PR_EXTRA_SWAP_GB: '0',
         DOCKER_PR_RESOURCE_SAMPLE_SECONDS: '0',
         HIVE_DOCKER_MEMORY_FIXTURE: run,
+        ...overrides,
       },
       encoding: 'utf8',
       timeout: 30_000,
       maxBuffer: 1024 * 1024,
     });
-    assert.equal(result.status, 0, `${onActions ? 'CI' : 'local'} build: ${result.error || ''}\n${result.stdout}\n${result.stderr}`);
     const calls = fs.readFileSync(path.join(run, 'calls'), 'utf8').trim().split('\n').map(JSON.parse);
+    return { result, calls };
+  };
+
+  for (const onActions of [true, false]) {
+    const { result, calls } = runBuild(String(onActions), onActions);
+    assert.equal(result.status, 0, `${onActions ? 'CI' : 'local'} build: ${result.error || ''}\n${result.stdout}\n${result.stderr}`);
     const builds = calls.filter(call => call.name === 'docker' && call.args[0] === 'build');
     assert.equal(builds.length, 2, 'Both image variants must still be built');
     assert.ok(
@@ -87,6 +103,38 @@ refuse('Unexpected Docker command: ' + args.join(' '));
     }
   }
   console.log('PASS: CI exporter memory policy is active before both builds; local daemons remain unchanged.');
+
+  for (const [variant, tag] of [
+    ['standard', 'konard/hive-mind:test'],
+    ['dind', 'konard/hive-mind-dind:test'],
+  ]) {
+    const { result, calls } = runBuild(variant, true, [variant]);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const builds = calls.filter(call => call.name === 'docker' && call.args[0] === 'build');
+    assert.deepEqual(
+      builds.map(call => call.args[call.args.indexOf('-t') + 1]),
+      [tag]
+    );
+    assert.equal(calls.filter(call => call.name === 'sudo' && call.args.includes('restart')).length, 1, 'a one-image job only restarts Docker to configure its memory policy');
+  }
+
+  const badBuild = runBuild('coolify-build-error', false, ['coolify'], { HIVE_DOCKER_BUILD_LOG_ERROR: 'true' });
+  assert.equal(badBuild.result.status, 1, 'Coolify rejects a build log with an unbound variable even when Docker exits zero');
+  assert.match(badBuild.result.stdout, /ERROR: Unbound variable error detected/u);
+  assert.ok(
+    badBuild.calls.every(call => call.args[0] !== 'run'),
+    'Coolify stops before runtime checks when its build log fails'
+  );
+
+  const missingLanguage = runBuild('coolify-missing-language', false, ['coolify'], { HIVE_COOLIFY_OCR_LANGUAGES: 'eng' });
+  assert.equal(missingLanguage.result.status, 1, 'Coolify rejects the finished image when Russian OCR data is missing');
+  assert.match(missingLanguage.result.stderr, /Coolify image is missing Tesseract language data for rus/u);
+
+  const healthy = runBuild('coolify-healthy', false, ['coolify'], { HIVE_COOLIFY_OCR_LANGUAGES: 'eng\nrus' });
+  assert.equal(healthy.result.status, 0, `${healthy.result.stdout}\n${healthy.result.stderr}`);
+  const runtime = healthy.calls.find(call => call.name === 'docker' && call.args[0] === 'run');
+  assert.deepEqual(runtime?.args.slice(0, 9), ['run', '--rm', '--network', 'none', '--user', 'box', '--entrypoint', 'bash', 'hive-mind-coolify:test']);
+  console.log('PASS: Coolify checks the build log and OCR packages in the finished image.');
 } finally {
   fs.rmSync(fixture, { recursive: true, force: true });
 }

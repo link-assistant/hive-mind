@@ -14,7 +14,7 @@ on:
       - '.github/workflows/links.yml'
   pull_request:
     branches-ignore: ['e2e/**']
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**.md'
       - '**.html'
@@ -30,6 +30,11 @@ on:
         type: choice
         default: checks
         options: [checks]
+
+# A new commit only displaces an older commit check on the same PR.
+concurrency:
+  group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 
 # Least-privilege default; jobs escalate individually when needed.
 permissions:
@@ -49,9 +54,6 @@ jobs:
     # Typical run: about a minute with a warm lychee cache. 10min prevents
     # slow external hosts or Wayback Machine probes from hanging the workflow.
     timeout-minutes: 10
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-link-checker
-      cancel-in-progress: true
     permissions:
       contents: read
     steps:
@@ -198,8 +200,7 @@ jobs:
 
   # GitHub reports a job killed by timeout-minutes as cancelled, which leaves
   # the run grey instead of red. Fail on any failure, and on any cancellation
-  # that a newer commit on the same ref does not explain (issue #4025; the
-  # jobs above cancel superseded runs on every ref, main included).
+  # that a newer commit did not supersede (issue #4025).
   pipeline-status:
     name: Links Status
     runs-on: ubuntu-24.04
@@ -214,6 +215,7 @@ jobs:
       - name: Fail the run when a job failed or timed out
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh

@@ -1,4 +1,8 @@
 // Actual storage and intent modules, without a replacement storage implementation.
+#[allow(
+    dead_code,
+    reason = "This fixture exercises the refresh intent storage only."
+)]
 #[path = "canonical_auth.rs"]
 mod canonical_auth;
 

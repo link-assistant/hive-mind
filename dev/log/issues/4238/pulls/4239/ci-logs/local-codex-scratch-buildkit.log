@@ -1,0 +1,32 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from codex-scratch-layers.Dockerfile
+#1 transferring dockerfile: 974B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alpine:3.23
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/6] FROM docker.io/library/alpine:3.23
+#4 CACHED
+
+#5 [2/6] RUN mkdir -p "/home/box/.codex/tmp/arg0-linux/inherited" &&     touch "/home/box/.codex/tmp/arg0-linux/inherited/.lock" &&     chown -R 65534:65534 "/home/box"
+#5 DONE 0.1s
+
+#6 [3/6] RUN test -e "/home/box/.codex/tmp/arg0-linux/inherited/.lock"
+#6 DONE 0.1s
+
+#7 [4/6] RUN rm -rf -- "/home/box/.codex/tmp/arg0-linux" &&     test ! -e "/home/box/.codex/tmp/arg0-linux/inherited" &&     mkdir -p "/home/box/.codex/tmp/arg0-linux/registration" &&     printf '[mcp_servers.playwright]\ncommand = "npx"\n' > "/home/box/.codex/config.toml" &&     rm -rf -- "/home/box/.codex/tmp/arg0-linux"
+#7 DONE 0.1s
+
+#8 [5/6] RUN test ! -e "/home/box/.codex/tmp/arg0-linux" &&     mkdir -p "/home/box/.codex/tmp/arg0-linux/verification" &&     grep -Fx '[mcp_servers.playwright]' "/home/box/.codex/config.toml" &&     rm -rf -- "/home/box/.codex/tmp/arg0-linux"
+#8 0.127 [mcp_servers.playwright]
+#8 DONE 0.1s
+
+#9 [6/6] RUN grep -Fx '[mcp_servers.playwright]' "/home/box/.codex/config.toml" &&     test ! -e "/home/box/.codex/tmp/arg0-linux"
+#9 0.088 [mcp_servers.playwright]
+#9 DONE 0.1s

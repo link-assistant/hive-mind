@@ -24,9 +24,11 @@ for name in ['canonical_refresh_intent.rs', 'canonical_refresh_transaction.rs']:
 source = f'''
 mod auth {{
     pub mod storage {{
+        #[allow(dead_code, reason = "This fixture omits the native auth manager callers.")]
         #[path = "{native / 'canonical_auth.rs'}"] pub mod canonical_auth;
     }}
     mod manager {{
+        #[allow(dead_code, reason = "This fixture omits the native auth manager callers.")]
         #[path = "{native / 'canonical_transaction.rs'}"] mod canonical_transaction;
         #[cfg(test)] #[path = "{package / 'canonical_refresh_transaction_tests.rs'}"] mod tests;
     }}
@@ -37,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='hive-refresh-transaction-build-') as te
     harness = directory / 'harness.rs'
     harness.write_text(source)
     binary = directory / 'transaction-tests'
-    command = ['rustc', '+1.99.1', '--edition', '2024', '--test', str(harness),
+    command = ['rustc', '+1.99.1', '--edition', '2024', '--test', '-D', 'warnings', str(harness),
                '-L', f'dependency={deps}', '-o', str(binary)]
     # Native builds contain multiple sha2 versions. Inspect compiler depfiles
     # rather than accidentally selecting a different version by filename hash.

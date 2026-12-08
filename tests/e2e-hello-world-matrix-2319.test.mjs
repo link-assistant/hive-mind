@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { buildE2eSolveArgv, checkBodyFinalized, checkDiffShape, E2E_MATRIX, escapeTableCell, evaluateE2eRun, formatE2eReport, logPrintsHelloWorld, parseIssue, parseIssueUrl, selectPullRequest, summariseChecks } from '../scripts/e2e-hello-world.lib.mjs';
+import { fixtureBranch } from '../scripts/task-fixture.lib.mjs';
 import { AUTOMATION_STOPPED_MARKER } from '../src/tool-comments.lib.mjs';
 import { createYargsConfig } from '../src/solve.config.lib.mjs';
 import { resolveYargsFactory } from '../src/yargs-factory.lib.mjs';
@@ -152,12 +153,20 @@ test('the matrix covers formal-ai on claude, agent and codex, plus one LLM model
   assert.equal(E2E_MATRIX.filter(row => row.model !== 'formal-ai').length, 1);
 });
 
+test('every matrix model can create a distinct isolated fixture branch', () => {
+  const branches = E2E_MATRIX.map(row => fixtureBranch({ ...row, runId: '12345' }));
+  assert.equal(new Set(branches).size, E2E_MATRIX.length);
+  assert.ok(branches.includes('e2e/hello-world/12345/agent-kilo+nemotron-3.5-lightning-free'));
+});
+
 test('the workflow runs the tested script for exactly the E2E_MATRIX rows, manually, without leaking secrets', () => {
   const workflow = readFileSync('.github/workflows/e2e-hello-world-matrix.yml', 'utf8');
   assert.match(workflow, /^on:[^\n]*\n {2}workflow_dispatch:/m, 'manual only: every row creates a repository');
   assert.match(workflow, /^ {2}schedule:/m);
   assert.match(workflow, /^ {2}workflow_run:/m);
   assert.doesNotMatch(workflow, /^ {2}(push|pull_request):/m);
+  assert.match(workflow, /github\.event_name != 'workflow_dispatch' && vars\.ENABLE_REAL_GITHUB_E2E != 'true'/);
+  assert.match(workflow, /::notice::The real GitHub matrix was skipped because ENABLE_REAL_GITHUB_E2E is not true/);
   assert.match(workflow, /node scripts\/e2e-hello-world\.mjs/);
   assert.match(workflow, /fail-fast: false/, 'one failing row must not hide the others');
   const rows = [...workflow.matchAll(/- tool: (\S+)\n\s+model: (\S+)/g)].map(match => ({ tool: match[1], model: match[2] }));
@@ -168,6 +177,16 @@ test('the workflow runs the tested script for exactly the E2E_MATRIX rows, manua
   for (const line of workflow.split('\n').filter(line => /\$\{\{\s*(secrets|inputs)\./.test(line))) {
     assert.doesNotMatch(line, /^\s*(run:|node |if \[)/, `secrets and inputs reach run: only through env: ${line.trim()}`);
   }
+});
+
+test('the matrix can upload every artifact and propagates Docker build failures', () => {
+  const workflow = readFileSync('.github/workflows/e2e-hello-world-matrix.yml', 'utf8');
+  const rows = [...workflow.matchAll(/- tool: (\S+)\n\s+model: (\S+)(?:\n\s+artifact_model: (\S+))?/g)];
+  assert.match(workflow, /name: e2e-hello-world-\$\{\{ matrix\.tool \}\}-\$\{\{ matrix\.artifact_model \|\| matrix\.model \}\}/);
+  const names = rows.map(([, tool, model, artifactModel]) => `${tool}-${artifactModel ?? model}`);
+  assert.ok(names.every(name => /^[a-zA-Z0-9._-]+$/.test(name)));
+  assert.equal(new Set(names).size, E2E_MATRIX.length);
+  assert.match(workflow, /name: Build the task overlay for the shipped Formal AI version\n\s+shell: bash\n/);
 });
 
 test('the report is a table with one row per assertion', () => {

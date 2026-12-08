@@ -60,10 +60,11 @@ describe('issue #2198: the dependency tree is audited on every run', () => {
     assert.ok(['low', 'moderate', 'high'].includes(level), `--audit-level=${level} would let high-severity advisories pass`);
   });
 
-  it('is bounded and cancellable like every other job here', () => {
+  it('has a timeout and inherits the workflow cancellation policy', () => {
     const job = npmAudit();
     assert.match(job, /timeout-minutes: \d+/, 'a hanging registry cannot burn the 6-hour default');
-    assert.match(job, /concurrency:\n\s+group: /, 'the job joins a concurrency group');
+    assert.match(workflow, /^concurrency:\n {2}group: /m, 'the workflow controls job cancellation');
+    assert.doesNotMatch(job, /^\s+concurrency:/m, 'the audit inherits the workflow policy');
   });
 
   it('runs outside pull requests too', () => {

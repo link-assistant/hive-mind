@@ -53,6 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
           CLEANUP_DRY_RUN: ${{ inputs.dry_run }}
+          CLEANUP_REQUIRE_BRANCH_DELETION: ${{ github.ref_name == github.event.repository.default_branch }}
           CLEANUP_TIME_BUDGET_MINUTES: '10'
           # 'true' logs every API call with its duration.
           CLEANUP_VERBOSE: ${{ vars.CLEANUP_VERBOSE || 'false' }}

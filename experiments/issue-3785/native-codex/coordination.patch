@@ -142,9 +142,11 @@
      // API key via env var takes precedence over any other auth method.
      if enable_codex_api_key_env
          && auth_mode_is_allowed(allowed_login_methods, AuthMode::ApiKey)
-@@ -1646,6 +1700,26 @@
+@@ -1645,7 +1699,28 @@
+ }
  
  // Persist refreshed tokens into auth storage and update last_refresh.
++#[cfg(test)]
  pub(super) fn persist_tokens(
 +    storage: &Arc<dyn AuthStorageBackend>,
 +    expected: &TokenData,
@@ -169,7 +171,7 @@
      storage: &Arc<dyn AuthStorageBackend>,
      expected: &TokenData,
      provenance: Option<AccountOAuthProvenance>,
-@@ -1668,6 +1742,16 @@
+@@ -1668,6 +1743,16 @@
      {
          return Err(std::io::Error::other(
              "Account credentials changed during refresh.",
@@ -186,7 +188,7 @@
          ));
      }
      let tokens = auth_dot_json
-@@ -2478,6 +2562,9 @@
+@@ -2478,6 +2563,9 @@
      /// a guarded reload and then refreshes only if the on-disk auth is unchanged.
      #[instrument(level = "trace", skip_all)]
      pub async fn auth(&self) -> Option<CodexAuth> {
@@ -196,7 +198,7 @@
          if self.has_external_auth() {
              self.reload().await;
              return self.auth_cached();
-@@ -2488,7 +2575,11 @@
+@@ -2488,7 +2576,11 @@
              && let Err(err) = self.refresh_token_with_reason(reason, Some(&auth)).await
          {
              tracing::error!("Failed to refresh token: {}", err);
@@ -209,7 +211,7 @@
          }
          self.auth_cached()
      }
-@@ -2496,7 +2587,7 @@
+@@ -2496,7 +2588,7 @@
      /// Refreshes auth, then captures credentials and their account-bound factory together.
      /// The auth read lock prevents an identity change between the two snapshots.
      pub async fn auth_with_http_client_factory(&self) -> Option<(CodexAuth, HttpClientFactory)> {
@@ -218,7 +220,7 @@
          let cached = self.inner.read().ok()?;
          Some((cached.auth.clone()?, self.http_client_factory()))
      }
-@@ -2573,6 +2664,10 @@
+@@ -2573,6 +2665,10 @@
              .acquire_owned()
              .await
              .map_err(|_| std::io::Error::other("Account refresh coordination is unavailable."))?;
@@ -229,7 +231,7 @@
          let login_generation = self.auth_change_state_tx.borrow().login_generation;
          let Some(tokens) = self.read_account_grant_tokens().await? else {
              return Ok(None);
-@@ -2585,7 +2680,11 @@
+@@ -2585,7 +2681,11 @@
          if !grant.owner_is_current() {
              return Ok(None);
          }
@@ -242,7 +244,7 @@
      }
  
      /// Checks the persisted account owner without requiring an EMA-eligible account grant.
-@@ -2793,6 +2892,9 @@
+@@ -2793,6 +2893,9 @@
      }
  
      async fn load_auth(&self) -> Option<CodexAuth> {
@@ -252,7 +254,7 @@
          if let Some(external_auth) = self.external_auth_provider() {
              let cached_auth = self.auth_cached();
              if cached_auth
-@@ -2929,6 +3031,11 @@
+@@ -2929,6 +3032,11 @@
          &self,
          external_auth: Arc<dyn ExternalAuth>,
      ) -> Result<(), RefreshTokenError> {
@@ -264,7 +266,7 @@
          let auth = self.resolve_external_auth(external_auth.as_ref()).await?;
          let mut external_auth_slot = self.external_auth.write().map_err(|_| {
              RefreshTokenError::Transient(std::io::Error::other("external auth lock is poisoned"))
-@@ -3123,14 +3230,42 @@
+@@ -3123,14 +3231,42 @@
                  REFRESH_TOKEN_UNKNOWN_MESSAGE.to_string(),
              ))
          })?;
@@ -308,7 +310,7 @@
          }
          if auth_before_reload
              .as_ref()
-@@ -3150,7 +3285,10 @@
+@@ -3150,7 +3286,10 @@
                  tracing::info!("Skipping token refresh because auth changed after guarded reload.");
                  Ok(())
              }
@@ -320,7 +322,7 @@
              ReloadOutcome::Skipped => {
                  Err(RefreshTokenError::Permanent(RefreshTokenFailedError::new(
                      RefreshTokenFailedReason::Other,
-@@ -3172,18 +3310,26 @@
+@@ -3172,18 +3311,26 @@
          &self,
          reason: RefreshReason,
      ) -> Result<(), RefreshTokenError> {
@@ -348,7 +350,7 @@
      ) -> Result<(), RefreshTokenError> {
          tracing::info!("Refreshing token");
  
-@@ -3210,6 +3356,7 @@
+@@ -3210,6 +3357,7 @@
                          chatgpt_auth,
                          token_data,
                          reason,
@@ -356,7 +358,7 @@
                      ))
                      .await
                  }
-@@ -3239,7 +3386,9 @@
+@@ -3239,7 +3387,9 @@
      /// callers immediately observe the unauthenticated state.
      pub async fn logout(&self) -> std::io::Result<bool> {
          self.ensure_logout_allowed()?;
@@ -367,7 +369,7 @@
              &self.codex_home,
              self.auth_credentials_store_mode,
              self.keyring_backend_kind,
-@@ -3253,14 +3402,23 @@
+@@ -3253,14 +3403,23 @@
  
      pub async fn logout_with_revoke(&self) -> std::io::Result<bool> {
          self.ensure_logout_allowed()?;
@@ -395,7 +397,7 @@
              &self.codex_home,
              self.auth_credentials_store_mode,
              self.keyring_backend_kind,
-@@ -3386,6 +3544,7 @@
+@@ -3386,6 +3545,7 @@
          auth: &ChatgptAuth,
          tokens: TokenData,
          reason: RefreshReason,
@@ -403,7 +405,7 @@
      ) -> Result<(), RefreshTokenError> {
          let endpoint = refresh_token_endpoint(tokens.oauth_provenance.as_ref());
          let client_id = tokens
-@@ -3393,14 +3552,31 @@
+@@ -3393,14 +3553,31 @@
              .as_ref()
              .map(|provenance| provenance.client_id.clone())
              .unwrap_or_else(oauth_client_id);
@@ -438,7 +440,7 @@
  
          // An explicit override may send refresh to another authority. Retain provenance
          // only when the endpoint used by this request matches the recorded issuer.
-@@ -3408,7 +3584,7 @@
+@@ -3408,7 +3585,7 @@
              endpoint == format!("{}/oauth/token", provenance.issuer.trim_end_matches('/'))
          });
  

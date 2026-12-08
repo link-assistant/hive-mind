@@ -5,7 +5,7 @@ on:
       - main
   pull_request:
     branches-ignore: ['e2e/**']
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     # Do not use workflow-level path filters here. The detect-changes job must
     # run for every PR update so non-code-only changes still produce completed
     # checks while expensive jobs are skipped by job-level conditions.
@@ -48,19 +48,13 @@ on:
 # that needs to write declares its own `permissions:` block below.
 permissions:
   contents: read
-# Concurrency: Only one workflow run per branch at a time.
-# - main (releases): QUEUE. A run on main publishes to npm and then pushes the
-#   version bump back to main. Cancelling it in between leaves the registry ahead
-#   of the repository — the same split-brain state as issues #2082/F4 and #2082/F5,
-#   reached by a different route. A newer release waits; it is never lost.
-# - Other branches: CANCEL. Nothing is published from a PR run, so a superseded run
-#   is only spending runners. (The original policy was the inverse: cancel on main.)
-# IMPORTANT: jobs must use !cancelled() rather than always() in `if:`, or they keep running
-# after a cancellation and defeat the policy above. Both enforced by tests/ci-workflow-cancellation-2082.test.mjs.
-# See: docs/case-studies/issue-1274/README.md and docs/case-studies/issue-1278/README.md
+# Serialize the main release graph through publication. Its newest pending
+# push checks from the last green head, covering any superseded pending push.
+# Only superseded PR commit checks can be interrupted. Opening, marking ready,
+# and checks-only dispatches keep their own runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && 'main-release') || (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 env: # Force Node.js 24 for actions without native support. See issue #1417.
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   GIT_CONFIG_COUNT: '1'
@@ -402,8 +396,15 @@ jobs:
           node tests/test-docs-language-sync.mjs
   native-codex-build:
     name: Verified native Codex package
-    needs: [detect-changes, changeset-check]
-    if: ${{ !cancelled() && (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_docker) || (github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')))) }}
+    needs: [detect-changes, changeset-check, release-preflight]
+    if: |
+      !cancelled() &&
+      needs.release-preflight.result == 'success' &&
+      (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
+      (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.build_docker) ||
+       (github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true') ||
+        (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))))
     uses: ./.github/workflows/native-codex-build.yml
   docker-pr-check:
     needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits, native-codex-build]
@@ -421,7 +422,7 @@ jobs:
         (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
        (github.event_name == 'workflow_dispatch' && inputs.build_docker) ||
        (github.ref == 'refs/heads/main' &&
-        ((github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true') ||
+        ((github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
          (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))))
     uses: ./.github/workflows/docker-image-check.yml
   docker-coolify-check:
@@ -560,17 +561,15 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
         run: node scripts/format-github-release.mjs --release-version "${{ steps.publish.outputs.published_version }}" --repository "${{ github.repository }}" --commit-sha "${{ github.sha }}"
-      - name: Post-publish - Upload Source Maps to Sentry
-        if: steps.publish.outputs.published == 'true'
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: |
-          echo "Uploading source maps to Sentry for published packages..."
-          chmod +x scripts/upload-sourcemaps.mjs
-          node scripts/upload-sourcemaps.mjs
-  # Multi-platform builds using native runners (no QEMU). See: docs/case-studies/issue-982/
-  # ARM64 may be slow: actions/runner-images#11790, actions/partner-runner-images#101
-  # See also: docs/case-studies/issue-998/README.md
+  sentry-source-maps:
+    needs: [release, instant-release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' && needs.release.outputs.published == 'true' || needs.instant-release.result == 'success' && needs.instant-release.outputs.published == 'true') }}
+    uses: ./.github/workflows/sentry-source-maps.yml
+    with:
+      version: ${{ needs.release.outputs.published_version || needs.instant-release.outputs.published_version }}
+    secrets:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+  # Build on native runners. See docs/case-studies/issue-982/ and issue-998/.
   docker-publish:
     name: Docker Publish (${{ matrix.platform }})
     needs: [release]
@@ -1295,9 +1294,6 @@ jobs:
     name: Pipeline Status
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-pipeline-status
-      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     if: always()
     needs:
       - detect-changes
@@ -1327,22 +1323,25 @@ jobs:
       - docker-publish-dind-instant
       - docker-publish-dind-instant-merge
       - helm-release-instant
+      - sentry-source-maps
       - changeset-pr
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Fail the run when a required job was cancelled or failed
+        id: pipeline_status
         env: # The script uses the runner's Node; see its header for the policy (#4025).
           NEEDS_JSON: ${{ toJSON(needs) }}
-          IS_MAIN: ${{ github.ref == 'refs/heads/main' }} # every event; main runs queue
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh
       - uses: actions/setup-node@v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.pipeline_status.outputs.superseded != 'true'
         with: { node-version: 24.x }
       - name: Recheck dependency and model freshness after long-running builds
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.pipeline_status.outputs.superseded != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-dependency-freshness.mjs

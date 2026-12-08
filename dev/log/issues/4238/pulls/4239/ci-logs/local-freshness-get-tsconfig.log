@@ -1,0 +1,6 @@
+STALE package-lock.json#get-tsconfig: get-tsconfig 4.14.6 -> 4.14.7 (npm update)
+Dependency freshness failed: 1 stale, 0 unresolved.
+
+up to date in 655ms
+All tracked dependency declarations are current.
+npm audit: no unaccepted high or critical advisories.

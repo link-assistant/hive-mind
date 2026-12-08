@@ -18,7 +18,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
   await git(['init', '--initial-branch=main']);
   await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-m', 'base']);
   const base = (await git(['rev-parse', 'HEAD'])).stdout.trim();
-  for (const [file, expected] of [
+  for (const [file, docker, otherOutputs = {}] of [
     ['src/isolation-runner.lib.mjs', true],
     ['src/codex-stock-skills-0.164.0.json', true],
     ['src/codex-stock-skills-0.172.0.json', true],
@@ -28,6 +28,9 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/verify-mounted-task-backing.mjs', true],
     ['scripts/verify-mounted-tool-data.mjs', true],
     ['scripts/verify-docker-image.sh', true],
+    ['scripts/image-agentic-cli.sh', true],
+    ['scripts/install-image-formal-ai.sh', true],
+    ['scripts/install-image-formal-ai-ocr.sh', true],
     ['scripts/install-image-package.sh', true],
     ['scripts/install-image-ripgrep.mjs', true],
     ['scripts/verify-dind-exec-defaults.sh', true],
@@ -38,6 +41,9 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/capability-lifecycle-state.lib.mjs', true],
     ['scripts/capability-lifecycle-provider.lib.mjs', true],
     ['scripts/mounted-native-runtime.lib.mjs', true],
+    ['.github/actions/assemble-native-codex/action.yml', false, { workflow: true }],
+    ['scripts/test-docker-task-pause.sh', false, { code: true }],
+    ['scripts/test-rolling-tool-catalogue.sh', false, { code: true }],
     ['scripts/free-disk-space.mjs', false],
     ['docs/case-studies/issue-3785/README.md', false],
     ['experiments/issue-3785/probe-mount-namespace.mjs', false],
@@ -49,7 +55,9 @@ test('the real detector requires image checks for packaged runtime and gate upda
     await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'candidate']);
     const head = (await git(['rev-parse', 'HEAD'])).stdout.trim();
     const { stdout } = await execute(process.execPath, [detector], { cwd: root, env: { ...env, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_ACTION: 'opened', GITHUB_BASE_SHA: base, GITHUB_HEAD_SHA: head }, maxBuffer: 128 * 1024 });
-    assert.match(stdout, new RegExp(`^docker=${expected}$`, 'mu'), file);
+    for (const [output, expected] of Object.entries({ docker, ...otherOutputs })) {
+      assert.match(stdout, new RegExp(`^${output}=${expected}$`, 'mu'), file);
+    }
     await git(['reset', '--hard', base]);
   }
 });

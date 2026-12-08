@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import sys
 
+from apply_release_warning_cleanup import cleanup_app_server
+
 
 PIN = "3d86e43b075adeba2193ec5c22ac92f55afd82e6"
 VERSION = "0.172.0"
@@ -53,6 +55,7 @@ def apply(root):
     patches = [str(INPUTS / f"release_0_172_{group}.patch") for group in PATCHES]
     subprocess.run(["git", "apply", "--check", *patches], cwd=root, check=True)
     subprocess.run(["git", "apply", *patches], cwd=root, check=True)
+    cleanup_app_server(rust)
 
     # Upstream release tags leave workspace package versions at 0.0.0 in
     # Cargo.lock. Match the release manifest and include the existing VFS

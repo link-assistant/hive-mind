@@ -65,15 +65,19 @@ check_tool() {
   local name="$1"
   local cmd="$2"
   local ver_flag="${3:---version}"
+  local version_output
   echo ""
   echo "Checking ${name}..."
-  if command -v "$cmd" &>/dev/null; then
-    "$cmd" $ver_flag 2>&1 | head -n1 || true
-    echo "${name} is accessible"
-  else
-    echo "${name} command not found in container"
-    exit 1
+  if ! command -v "$cmd" &>/dev/null; then
+    echo "${name} command not found in container" >&2
+    return 1
   fi
+  if ! version_output=$("$cmd" "$ver_flag" 2>&1); then
+    printf 'ERROR: %s version check failed.\n%s\n' "$name" "$version_output" >&2
+    return 1
+  fi
+  printf '%s\n' "$version_output"
+  echo "${name} is accessible"
 }
 
 # ---------------------------------------------------------------------------
@@ -158,7 +162,7 @@ check_tool "Clang"     clang     --version
 check_tool "Clang++"   clang++   --version
 check_tool "CMake"     cmake     --version
 check_tool "Deno"      deno      --version
-# Unlike check_tool's informational version pipeline, a broken client must fail.
+# Check the image client without requiring a running daemon.
 docker --version
 check_tool "Elan"      elan      --version
 check_tool "File"      file      --version
@@ -172,7 +176,7 @@ check_tool "Java"      java      -version
 check_tool "jq"        jq        --version
 check_tool "Lake"      lake      --version
 check_tool "Lean"      lean      --version
-check_tool "LLD Linker" lld      --version
+check_tool "LLD Linker" ld.lld   --version
 check_tool "LLVM"      llvm-config --version
 
 check_tool "Make"      make      --version
@@ -182,16 +186,13 @@ check_tool "NPM"       npm       --version
 check_tool "Corepack"  corepack  --version   # issue #4082: Node >= 25 ships without it
 check_tool "Opam"      opam      --version
 
-echo ""
-echo "Checking PHP..."
 if command -v php &>/dev/null; then
-  php --version | head -n1
-  echo "PHP is accessible"
+  check_tool "PHP" php --version
 elif [ -x /home/linuxbrew/.linuxbrew/opt/php@8.3/bin/php ]; then
-  /home/linuxbrew/.linuxbrew/opt/php@8.3/bin/php --version | head -n1
+  check_tool "PHP" /home/linuxbrew/.linuxbrew/opt/php@8.3/bin/php --version
   echo "PHP is installed but not in PATH (may need shell restart)"
 else
-  echo "PHP not found in container"
+  echo "PHP not found in container" >&2
   exit 1
 fi
 
@@ -232,7 +233,7 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "amd64" ]; then
   if [ -n "$CHROME_DIR" ] && [ -d "$CHROME_DIR" ]; then
     echo "  chrome: OK ($(basename "$CHROME_DIR"))"
   elif command -v google-chrome &>/dev/null; then
-    echo "  chrome: OK ($(google-chrome --version 2>/dev/null || echo 'installed'))"
+    check_tool "Google Chrome" google-chrome --version
   else
     echo "  chrome: MISSING"
     BROWSERS_MISSING="$BROWSERS_MISSING chrome"
@@ -254,7 +255,7 @@ MSEDGE_DIR=$(ls -d "${PLAYWRIGHT_CACHE}/msedge"* 2>/dev/null | head -1 || true)
 if [ -n "$MSEDGE_DIR" ] && [ -d "$MSEDGE_DIR" ]; then
   echo "  msedge: OK ($(basename "$MSEDGE_DIR"))"
 elif command -v microsoft-edge &>/dev/null; then
-  echo "  msedge: OK ($(microsoft-edge --version 2>/dev/null || echo 'installed'))"
+  check_tool "Microsoft Edge" microsoft-edge --version
 else
   echo "  msedge: not installed (optional)"
 fi
@@ -286,16 +287,16 @@ set -u
 # Verify Rocq installation
 # Rocq 9.0+ provides: rocq (CLI tool), rocqc (compiler alias), coqc (legacy compiler)
 ROCQ_VERIFIED=false
-if rocq -v &>/dev/null; then
-  rocq -v | head -n1
+if rocq_version=$(rocq -v 2>&1); then
+  printf '%s\n' "$rocq_version"
   echo "Rocq is accessible (verified with rocq -v)"
   ROCQ_VERIFIED=true
-elif command -v rocqc &>/dev/null && rocqc --version &>/dev/null; then
-  rocqc --version | head -n1
+elif rocq_version=$(rocqc --version 2>&1); then
+  printf '%s\n' "$rocq_version"
   echo "Rocq is accessible (verified with rocqc)"
   ROCQ_VERIFIED=true
-elif command -v coqc &>/dev/null && coqc --version &>/dev/null; then
-  coqc --version | head -n1
+elif rocq_version=$(coqc --version 2>&1); then
+  printf '%s\n' "$rocq_version"
   echo "Coq is accessible (legacy compiler)"
   ROCQ_VERIFIED=true
 fi
@@ -322,7 +323,12 @@ if [ "$ROCQ_VERIFIED" = false ]; then
 fi
 
 check_tool "Rust"      rustc     --version
-check_tool "SDKMAN"    sdk       version
+# SDKMAN reads optional arguments directly and probes its online service
+# before dispatching commands. Its installed version only needs local files.
+(
+  set +u
+  sdkman_healthcheck_enable=false check_tool "SDKMAN" sdk version
+)
 
 echo ""
 echo "=== All system & development tools verification checks PASSED ==="
@@ -387,6 +393,10 @@ echo ""
 echo "=== Verifying AI-specific tools (hive-mind additions) ==="
 
 check_tool "Formal AI" formal-ai --version
+echo "Checking Formal AI attachment OCR language data..."
+ocr_languages=$(tesseract --list-langs)
+grep -Fxq eng <<< "$ocr_languages"
+grep -Fxq rus <<< "$ocr_languages"
 
 # Global bun packages
 if bun pm ls -g &>/dev/null; then
@@ -416,10 +426,14 @@ echo "Checking Playwright MCP registration in Claude and Codex..."
 PLAYWRIGHT_MCP_UNAVAILABLE_RE='pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-])|enabled[[:space:]]*[:=]?[[:space:]]*false'
 PLAYWRIGHT_MCP_CONNECTED_RE='connected|enabled'
 
-verify_playwright_mcp_rows() {
+verify_playwright_mcp_registration() {
   local tool_name="$1"
-  local output="$2"
-  local rows
+  local command_name="$2"
+  local output rows
+  if ! output=$("$command_name" mcp list 2>&1); then
+    printf 'ERROR: %s MCP list failed.\n%s\n' "$tool_name" "$output" >&2
+    return 1
+  fi
   rows=$(grep -i 'playwright' <<< "$output" || true)
 
   if [ -z "$rows" ]; then
@@ -466,23 +480,9 @@ else
 fi
 rm -f /tmp/playwright-mcp-help.txt
 
-if command -v claude &>/dev/null; then
-  CLAUDE_MCP_OUTPUT=$(claude mcp list 2>&1 || true)
-  verify_playwright_mcp_rows "Claude" "$CLAUDE_MCP_OUTPUT" || exit 1
-else
-  echo "ERROR: Claude CLI command not found while verifying Playwright MCP registration"
-  exit 1
-fi
-
-if command -v codex &>/dev/null; then
-  CODEX_MCP_OUTPUT=$(codex mcp list 2>&1 || true)
-  if ! verify_playwright_mcp_rows "Codex" "$CODEX_MCP_OUTPUT"; then
-    echo "$CODEX_MCP_OUTPUT"
-    echo "If this happens only in a runtime container with mounted /home/box/.codex, the mount may be overriding the image-baked Codex config."
-    exit 1
-  fi
-else
-  echo "ERROR: Codex CLI command not found while verifying Playwright MCP registration"
+verify_playwright_mcp_registration "Claude" claude
+if ! verify_playwright_mcp_registration "Codex" codex; then
+  echo "If this happens only in a runtime container with mounted /home/box/.codex, the mount may be overriding the image-baked Codex config."
   exit 1
 fi
 

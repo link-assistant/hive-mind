@@ -9,8 +9,13 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
 
-for (const { variant, failed, layouts } of [{ variant: 'main', layouts: ['host'] }, { variant: 'dind', layouts: ['nested'] }, { layouts: ['host', 'nested'] }, { failed: true }]) {
-  test(`image gates ${failed ? 'preserve synthetic diagnostics before failed-container cleanup' : `exercise the ${layouts.join(' and ')} daemon layouts`}`, { timeout: 10000 }, async t => {
+for (const [selection, failed] of [
+  ['all', false],
+  ['standard', false],
+  ['dind', false],
+  ['dind', true],
+]) {
+  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}`, { timeout: 10000 }, async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-image-search-gate-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const calls = path.join(root, 'calls.jsonl');
@@ -38,7 +43,9 @@ if(args[0]==='run'){
 `,
       { mode: 0o700 }
     );
-    const pending = execute(process.execPath, [fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url)), ...(variant ? [variant] : [])], { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root }, maxBuffer: 64 * 1024 });
+    const args = [fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
+    if (selection !== 'all') args.push(selection);
+    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else await pending;
     const commands = (await fs.readFile(calls, 'utf8'))
@@ -46,6 +53,13 @@ if(args[0]==='run'){
       .split('\n')
       .map(line => JSON.parse(line));
     const copies = commands.filter(args => args[0] === 'cp');
+    const expectedImages = selection === 'all' ? ['konard/hive-mind:test', 'konard/hive-mind-dind:test'] : [selection === 'standard' ? 'konard/hive-mind:test' : 'konard/hive-mind-dind:test'];
+    const launches = commands.filter(args => args[0] === 'run');
+    assert.deepEqual(
+      launches.map(args => args.at(-3)),
+      expectedImages
+    );
+    assert.equal(commands.filter(args => args[0] === 'image' && args[1] === 'save').length, selection === 'standard' ? 0 : 3);
     if (failed) {
       const diagnostic = copies.find(args => args[1].endsWith('/hive-tool-data-gate-private.log'));
       assert.ok(diagnostic, 'copy the bounded synthetic log out of the failing container');
@@ -55,10 +69,9 @@ if(args[0]==='run'){
       assert.ok(commands.findIndex(args => args[0] === 'rm' && args.at(-1) === name) > commands.indexOf(diagnostic), 'preserve the diagnostic before container removal');
       return;
     }
-    assert.equal(copies.length, layouts.length, 'each selected worker image must supply its own installed search executable');
-    assert.equal(commands.filter(args => args[0] === 'image' && args[1] === 'save').length, layouts.includes('nested') ? 3 : 0, 'only a nested daemon needs the fixture archives');
+    assert.equal(copies.length, expectedImages.length, 'each selected image must supply its own installed search executable');
     const gates = commands.filter(args => args[0] === 'exec' && args.at(-1).includes('/verify-mounted-tool-data.mjs'));
-    assert.equal(gates.length, layouts.length);
+    assert.equal(gates.length, expectedImages.length);
     for (const [index, args] of gates.entries()) {
       const name = args[args.indexOf('bash') - 1];
       assert.equal(copies[index][1], `${name}:/home/box/.local/bin/rg`);
@@ -72,17 +85,18 @@ if(args[0]==='run'){
         assert.ok(commands.indexOf(native) > commands.indexOf(args));
       }
       const launch = commands.find(command => command[0] === 'run' && command.includes(name));
-      assert.equal(launch.includes('--privileged'), layouts[index] === 'nested');
-      const expectedNetwork = layouts[index] === 'host' ? `container:${name}` : 'host';
+      const nested = expectedImages[index] === 'konard/hive-mind-dind:test';
+      assert.equal(launch.includes('--privileged'), nested, 'only DinD starts a nested daemon');
+      const historyNetwork = nested ? 'host' : `container:${name}`;
       const history = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-history.mjs'));
       assert.equal(history.length, 2, 'each daemon requires the actual native before and after history controls');
       assert.ok(history[0].at(-1).endsWith(' --expect-legacy-history-gap'));
       assert.ok(!history[1].at(-1).includes('--expect-legacy-history-gap'));
-      for (const control of history) assert.ok(control.includes(`HIVE_MOUNT_TEST_NETWORK=${expectedNetwork}`), 'native peers must reach the synthetic provider in the root namespace');
+      for (const control of history) assert.ok(control.includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'native peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-history.mjs,readonly')));
       const refresh = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-refresh.mjs'));
       assert.equal(refresh.length, 1, 'each daemon requires the default-authority concurrent native refresh control');
-      assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${expectedNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
+      assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-refresh.mjs,readonly')));
       assert.ok(
         launch.some(arg => arg.endsWith('target=/mounted-native-runtime.lib.mjs,readonly')),

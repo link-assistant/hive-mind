@@ -11,7 +11,7 @@ import vm from 'node:vm';
 
 const workflow = await fs.readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
 const conditions = Object.fromEntries(
-  ['docker-pr-check', 'docker-coolify-check', 'release', 'instant-release'].map(name => {
+  ['native-codex-build', 'docker-pr-check', 'docker-coolify-check', 'release', 'instant-release'].map(name => {
     const block = workflow.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z][a-z-]*:\n/u)[0];
     const condition = block?.match(/^ {4}if: (.+(?:\n {6}.+)*)/mu)?.[1];
     assert.ok(condition, `missing ${name} condition`);
@@ -25,9 +25,11 @@ const conditions = Object.fromEntries(
   })
 );
 
-function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', mode = 'checks', buildDocker = false, gate = 'success', nativeGate = 'success', prBuilds = 'true' } = {}) {
-  const needs = Object.fromEntries(['changeset-check', 'test-compilation', 'lint', 'check-file-line-limits', 'test-suites', 'test-execution', 'memory-check-linux', 'validate-docs', 'version-check', 'helm-pr-check', 'release-preflight', 'docker-pr-check'].map(name => [name, { result: name === 'docker-pr-check' ? gate : 'success' }]));
-  needs['detect-changes'] = { result: 'success', outputs: { 'docker-changed': imageChanges, 'workflow-changed': 'false', 'any-code-changed': codeChanges } };
+function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', workflowChanges = 'false', mode = 'checks', buildDocker = false, gate = 'success', nativeGate = 'success', preflightGate = 'success', prBuilds = 'true' } = {}) {
+  const needs = Object.fromEntries(['changeset-check', 'test-compilation', 'lint', 'check-file-line-limits', 'test-suites', 'test-execution', 'memory-check-linux', 'validate-docs', 'version-check', 'helm-pr-check'].map(name => [name, { result: 'success' }]));
+  needs['docker-pr-check'] = { result: gate };
+  needs['release-preflight'] = { result: preflightGate };
+  needs['detect-changes'] = { result: 'success', outputs: { 'docker-changed': imageChanges, 'workflow-changed': workflowChanges, 'any-code-changed': codeChanges } };
   needs['native-codex-build'] = { result: nativeGate };
   const inputs = { mode, build_docker: buildDocker, release_mode: 'instant' };
   const expression = conditions[job]
@@ -37,9 +39,13 @@ function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 
   return vm.runInNewContext(expression, { vars: prBuilds === null ? {} : { ENABLE_DOCKER_PR_BUILDS: prBuilds }, needs, inputs, results: Object.values(needs).map(item => item.result), github: { ref, event_name: event, event: { inputs } }, contains: (list, item) => list.includes(item), cancelled: () => false }, { timeout: 100 });
 }
 
-test('packaged image checks run on main before source and test-only releases', () => {
-  assert.equal(allowed('docker-pr-check', { imageChanges: 'true' }), true);
+test('packaged image checks run for every main push eligible for a release', () => {
   assert.equal(allowed('docker-pr-check'), true, 'test-only releases still require packaged checks');
+  for (const changes of [{ imageChanges: 'true' }, { workflowChanges: 'true' }]) {
+    const options = { ...changes, codeChanges: 'false' };
+    assert.equal(allowed('release', options), true, JSON.stringify(changes));
+    assert.equal(allowed('docker-pr-check', options), true, JSON.stringify(changes));
+  }
 });
 
 test('manual main release cannot skip image checks when change detection is empty', () => {
@@ -53,6 +59,13 @@ test('manual branch checks can request all image layouts', () => {
     assert.equal(allowed(job, { ...options, buildDocker: true }), true);
     assert.equal(allowed(job, { ...options, buildDocker: true, nativeGate: 'failure' }), false);
   }
+});
+
+test('a failed release preflight prevents the optimized native build', () => {
+  assert.equal(allowed('native-codex-build'), true);
+  assert.equal(allowed('native-codex-build', { preflightGate: 'failure' }), false);
+  assert.equal(allowed('native-codex-build', { event: 'workflow_dispatch', ref: 'refs/heads/feature', buildDocker: true }), true);
+  assert.equal(allowed('native-codex-build', { event: 'pull_request', ref: 'refs/pull/1/merge', imageChanges: 'true' }), true);
 });
 
 test('PR image selection and docs-only main pushes retain their existing behavior', () => {
@@ -112,7 +125,7 @@ done
   const main = 'konard/hive-mind:test';
   const dind = 'konard/hive-mind-dind:test';
   for (const [variant, images] of [
-    ['main', [main]],
+    ['standard', [main]],
     ['dind', [dind]],
     [undefined, [main, dind]],
   ]) {
@@ -128,6 +141,6 @@ done
       images.map(() => `CODEX_PROBE_VERSION=${version}`)
     );
     assert.equal(lines.includes(`DINd ${dind}`), images.includes(dind));
-    assert.ok(lines.includes(`MOUNT ${variant ?? 'both'}`));
+    assert.ok(lines.includes(`MOUNT ${variant ?? 'all'}`));
   }
 });

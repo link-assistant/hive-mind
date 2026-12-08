@@ -12,7 +12,8 @@
   },
   "steps": ["release_0_172"],
   "inputs": {
-    "apply_release_0_172.py": "7cb67fe08ef472a81654283efedaedb72e13ab034eabee5fd2672fb220932408",
+    "apply_release_0_172.py": "82e9dd0af7d9e8a8a04ca555a3bb3d39be8e378b9acdca12820e35d2fcd73a92",
+    "apply_release_warning_cleanup.py": "e9b4e4f96f4cc8198d2ccb897fe39705ce70e12ced52dd47308b4891243a47a8",
     "canonical_auth.rs": "25f4a01f78b364a02dad86c13a1bc7c211dff93e63949fb779ae46708fd29b3f",
     "canonical_message_history.rs": "e425fc516afe5392a48c203f202dbf98723a0b75fa8c7ac35ab2b4fdae9a8f16",
     "canonical_migration_journals.rs": "a9744d13e09e601b1e1ff83ab57fc2f4dc7dffe7a44a6334d7295295e51eca68",
@@ -79,5 +80,5 @@
     "third_party/voice/licenses/zlib.txt": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
     "third_party/wezterm/LICENSE": "331312c214f14dc1455a0e45e3a66f4b70bbc73916cffd525570e8cdb9d63bf4"
   },
-  "sourceInventorySha256": "b2320222d6d758ea583dfcf1f6c2763929b6f66912e17b12e7099dd8f11dc6ae"
+  "sourceInventorySha256": "934bd80ee86692f6aec0f98a067fb0d5eaa8452d1a8a773691f3002fc7e19539"
 }

@@ -37,6 +37,8 @@ on:
       - 'experiments/issue-3785/verify-gemini-docker-storage.mjs'
       - 'src/isolation-runner*.mjs'
       - 'src/native-auth-docker.lib.mjs'
+      - 'scripts/npm-install-with-retry.mjs'
+      - 'scripts/preinstall-use-m-packages.mjs'
       - '.github/workflows/native-gemini-auth-experiment.yml'
   workflow_dispatch:
 permissions:
@@ -64,7 +66,7 @@ jobs:
           node-version: 24.x
       - name: Install the exact native package without lifecycle scripts or optional binaries
         run: |
-          npm ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-dependencies.log" 2>&1 &
           wait "$!"
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"
       - name: Reproduce actual native factory and retained-client stale headers
@@ -314,7 +316,7 @@ jobs:
           node-version: 24.x
       - name: Rebuild the exact preceding terminal restore package
         run: |
-          npm ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-acp-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-acp-dependencies.log" 2>&1 &
           wait "$!"
           package=experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/$package/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"
@@ -633,7 +635,7 @@ jobs:
           node-version: 24.x
       - name: Build the exact preceding native Git service package
         run: |
-          npm ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-restorable-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-restorable-dependencies.log" 2>&1 &
           wait "$!"
           package=experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/$package/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"
@@ -721,7 +723,7 @@ jobs:
           node-version: 24.x
       - name: Build the exact native shell-history package for independent regressions
         run: |
-          npm ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-regressions-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-regressions-dependencies.log" 2>&1 &
           wait "$!"
           package=experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/$package/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"
@@ -801,7 +803,7 @@ jobs:
           node-version: 24.x
       - name: Build the exact preceding disposable native shell-history package
         run: |
-          npm ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-tracker-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-tracker-dependencies.log" 2>&1 &
           wait "$!"
           package=experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/$package/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"
@@ -909,7 +911,7 @@ jobs:
           node-version: 24.x
       - name: Build the exact preceding native tracker package
         run: |
-          npm ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-git-dependencies.log" 2>&1 &
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-git-dependencies.log" 2>&1 &
           wait "$!"
           package=experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/$package/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"

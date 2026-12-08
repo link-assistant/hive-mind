@@ -329,9 +329,9 @@ try {
       if (command.startsWith('git push ')) return { code: 0, stdout: '', stderr: '' };
 
       let args;
-      if (command.startsWith('git add ')) args = ['add', '-f', '--', String(values[0])];
-      else if (command.startsWith('git diff ')) args = ['diff', '--cached', '--quiet', '--', String(values[0])];
-      else if (command.startsWith('git commit ')) args = ['commit', '-m', String(values[0]), '--', String(values[1])];
+      if (command.startsWith('git add ')) args = ['add', '-f', '--', ...values[0]];
+      else if (command.startsWith('git diff ')) args = ['diff', '--cached', '--quiet', '--', ...values[0]];
+      else if (command.startsWith('git commit ')) args = ['commit', '-m', String(values[0]), '--', ...values[1]];
       else throw new Error(`Unexpected git command in regression: ${command}`);
 
       const result = await runProcess('git', args, { cwd });
@@ -359,12 +359,11 @@ try {
   assert.ok(stagedBytes.includes('API_TOKEN=SYN…456'));
   assert.equal(await readFile(sourceLog, 'utf8'), `API_TOKEN=${alpha}\n`, 'staging must not modify the local audit source');
 
-  // #2841: evidence added by the AI is sanitized and verified before staging,
-  // so a repairable credential does not discard the whole session.
+  // Evidence outside the collector's own file set must stay out of automatic
+  // publication, even when it lives in the development-log directory.
   const roguePath = join(repositoryPath, committed.relativeDirectory, 'raw-retry.log');
   await writeFile(roguePath, `API_TOKEN=${alpha}\n`, { mode: 0o600 });
-  let stagingAttempted = false;
-  const repaired = await collectAndCommitDevelopmentLogArtifacts({
+  const nextPublication = await collectAndCommitDevelopmentLogArtifacts({
     enabled: true,
     repositoryPath,
     logFile: sourceLog,
@@ -374,19 +373,13 @@ try {
     sessionId: 'blocked-session',
     branchName: 'issue-2111-test',
     rawCommand: 'solve --development-log',
-    $: options => {
-      stagingAttempted = true;
-      const run = gitRunner(options);
-      return async (strings, ...values) => {
-        assertSanitized(await readFile(roguePath, 'utf8'), [alpha]);
-        return run(strings, ...values);
-      };
-    },
+    $: gitRunner,
     log: async () => {},
   });
-  assert.equal(repaired.committed, true);
-  assert.equal(stagingAttempted, true);
-  assert.equal(await readFile(roguePath, 'utf8'), 'API_TOKEN=SYN…456\n');
+  assert.equal(nextPublication.committed, true);
+  assertSanitized(stagedBytes, [alpha, beta, databasePassword]);
+  assert.ok(!stagedBytes.includes('raw-retry.log'));
+  assert.equal(await readFile(roguePath, 'utf8'), `API_TOKEN=${alpha}\n`);
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 PIN = "6aaac694803004a63c6f393d153c96d22521a6b9"
-COORDINATED = "e40e4a670f95fa7904631399b5f2eec7296d60e60f5d16b967335d48af2c5850"
+COORDINATED = "0af33558bae9c578d92b5fcaa1630f2ffb86f23d74d28c9ca910776cb32ce366"
 root = Path(sys.argv[1]).resolve(strict=True)
 package = Path(__file__).resolve().parent
 if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() != PIN:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # docker-pr-verify-containers.sh
 #
-# Runs scripts/verify-docker-image.sh inside the selected freshly built image,
-# plus nested-Docker default checks for DinD. With no argument, verify both.
+# Runs scripts/verify-docker-image.sh for a selected image, or both when run
+# without an argument. DinD also runs the nested-Docker default checks.
 #
 # Verifies box user setup (/home/box access), development tools, AI tools, and
 # configure-claude and the installed stock-runtime baseline (required).
@@ -16,13 +16,14 @@
 
 set -euo pipefail
 
+image_variant=${1:-all}
+case "$image_variant" in
+  all|standard|dind) ;;
+  *) printf 'ERROR: Unknown Docker image variant %s.\n' "$image_variant" >&2; exit 1 ;;
+esac
+
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
-variant="${1:-both}"
-case "$variant" in
-  both|main|dind) ;;
-  *) echo "Usage: $0 [main|dind]" >&2; exit 2 ;;
-esac
 codex_probe_version=$(node -p "require('./src/native-codex/recipe.json').version")
 
 # Read each image's configured base for the build and verification logs.
@@ -32,10 +33,8 @@ BOX_DIND_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile.dind)
 [ -n "${BOX_DIND_BASE}" ] || { echo "ERROR: no box-dind base image found in Dockerfile.dind" >&2; exit 1; }
 
 verified_images=()
-if [[ $variant != dind ]]; then
-  echo "=== Verifying hive-mind Docker image ==="
-  echo "Base: ${BOX_BASE} (pinned) + AI-specific tools"
-  echo ""
+if [[ "$image_variant" == all || "$image_variant" == standard ]]; then
+  echo "=== Verifying hive-mind Docker image built from ${BOX_BASE} ==="
   docker run --rm \
     -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
     "${IMAGE_NAME}:test" \
@@ -43,10 +42,8 @@ if [[ $variant != dind ]]; then
   verified_images+=("${IMAGE_NAME}:test")
 fi
 
-if [[ $variant != main ]]; then
-  echo ""
-  echo "=== Verifying hive-mind Docker-in-Docker image ==="
-  echo "Base: ${BOX_DIND_BASE} (pinned) + AI-specific tools"
+if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
+  echo "=== Verifying hive-mind Docker-in-Docker image built from ${BOX_DIND_BASE} ==="
   docker run --rm --privileged \
     -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
     "${DIND_IMAGE_NAME}:test" \
@@ -58,17 +55,15 @@ for verified_image in "${verified_images[@]}"; do
   echo "Checking installed Formal AI configuration and native Codex usage authority: ${verified_image}"
   docker run --rm --network none \
     --env "CODEX_PROBE_VERSION=${codex_probe_version}" \
-    -v "$(pwd)/experiments/issue-3785/probe-formal-ai-codex-auth.mjs:/probe-formal-ai-codex-auth.mjs:ro" \
-    -v "$(pwd)/experiments/issue-3785/probe-codex-native-limits-generation.py:/probe-codex-native-limits-generation.py:ro" \
-    -v "$(pwd)/experiments/issue-3785/probe-codex-native-auth-identity.py:/probe-codex-native-auth-identity.py:ro" \
+    --env PYTHONDONTWRITEBYTECODE=1 \
     -v "$(pwd)/experiments/issue-3785:/hive-native-probes:ro" \
     --entrypoint bash "${verified_image}" -c '
       set -euo pipefail
       native_hive_root=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
-      node --max-old-space-size=128 /probe-formal-ai-codex-auth.mjs "$(command -v formal-ai)" "$native_hive_root"
-      python3 /probe-codex-native-auth-identity.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
+      node --max-old-space-size=128 /hive-native-probes/probe-formal-ai-codex-auth.mjs "$(command -v formal-ai)" "$native_hive_root"
+      python3 /hive-native-probes/probe-codex-native-auth-identity.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
       for mutation in none logout replace malformed; do
-        python3 /probe-codex-native-limits-generation.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex" --mutation "$mutation"
+        python3 /hive-native-probes/probe-codex-native-limits-generation.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex" --mutation "$mutation"
       done
       for scenario in directory database; do
         python3 /hive-native-probes/probe-codex-native-sqlite-lifetime.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex" --case "$scenario"
@@ -81,11 +76,11 @@ for verified_image in "${verified_images[@]}"; do
     '
 done
 
-if [[ $variant != main ]]; then
+if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
   bash scripts/verify-dind-exec-defaults.sh "${DIND_IMAGE_NAME}:test"
 fi
 
-node scripts/docker-pr-verify-mount-backing.mjs "$variant"
+node scripts/docker-pr-verify-mount-backing.mjs "$image_variant"
 
 echo ""
-echo "All selected system and development tool checks passed ($variant)!"
+echo "Docker verification passed for ${image_variant}."

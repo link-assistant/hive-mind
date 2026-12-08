@@ -11,7 +11,7 @@ if subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=T
 manager = root / 'codex-rs/login/src/auth/manager.rs'
 account = root / 'codex-rs/app-server/src/request_processors/account_processor.rs'
 sources = {manager: manager.read_text(), account: account.read_text()}
-pins = {manager: 'ec69f361a1fdd1380a51c3423b810766c0586bf6a9102a12a20bc9face51fa5b',
+pins = {manager: '96de999cf97ca09f0f70da314340bdc58880b7a69ad73faf6c70fa0a541e0077',
         account: 'f462380b847d6f895f587063cb71a07aec14cf33d46c13298a3940a9647a48d6'}
 if any(hashlib.sha256(source.encode()).hexdigest() != pins[target]
        for target, source in sources.items()):

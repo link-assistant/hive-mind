@@ -14,7 +14,7 @@ import { Buffer } from 'node:buffer';
 const { AbortSignal } = globalThis;
 
 export async function verifyMountedGeminiStorage(options) {
-  const { launcher, nativePackage, homeDir, canonical, history, workspace, certificate, managed, settings, env, firstPrompt, secondPrompt, image = 'node:24-bookworm-slim', network = 'host', experimental = false } = options;
+  const { launcher, nativePackage, homeDir, canonical, history, workspace, certificate, settings, env, firstPrompt, secondPrompt, image = 'node:24-bookworm-slim', network = 'host', experimental = false } = options;
   assert.match(network, /^(host|container:[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/u);
   const executeFile = promisify(execFile);
   const execute = (command, args, executionOptions) => {
@@ -97,6 +97,7 @@ export async function verifyMountedGeminiStorage(options) {
   };
   const response = result => {
     if (process.env.HIVE_MOUNT_TEST_DIAGNOSTICS === '1') console.error(JSON.stringify({ phase: 'native-gemini-output', stdout: result.stdout.slice(0, 8192), stderr: result.stderr.slice(0, 8192) }));
+    assert.doesNotMatch(result.stderr, /256-color support not detected|True color \(24-bit\) support not detected|Ripgrep is not available\. Falling back to GrepTool\./u);
     // Native JSON output is pretty printed and can follow startup warnings.
     const start = result.stdout.search(/^\{/mu);
     assert.notEqual(start, -1, 'The actual native CLI emitted no JSON result.');
@@ -142,7 +143,6 @@ export async function verifyMountedGeminiStorage(options) {
           { source: nativePackage, target: '/__gemini_runtime', readOnly: true },
           { source: workspace, target: workspace, readOnly: true },
           { source: certificate, target: '/__gemini_ca.pem', readOnly: true },
-          { source: managed, target: '/__gemini_managed.json', readOnly: true },
         ];
         if (process.env.HIVE_MOUNT_TEST_DIAGNOSTICS === '1') {
           for (const mount of [...options.mounts, ...runtimeMounts]) {

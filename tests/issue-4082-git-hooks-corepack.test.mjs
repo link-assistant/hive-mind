@@ -134,7 +134,7 @@ test('case 7: both images install a pinned corepack before the inherited globals
   for (const file of ['Dockerfile', 'Dockerfile.dind']) {
     const source = readFileSync(join(root, file), 'utf8');
     assert.match(source, /^ARG HIVE_MIND_COREPACK_VERSION=\d+\.\d+\.\d+$/m, file);
-    const install = source.indexOf('npm install -g "corepack@${HIVE_MIND_COREPACK_VERSION}" --no-fund --force && \\\n    corepack --version && \\');
+    const install = source.indexOf('npm install -g "corepack@${HIVE_MIND_COREPACK_VERSION}" --no-fund && \\\n    corepack --version && \\');
     const globals = source.indexOf('if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS');
     assert.ok(install !== -1, `${file}: corepack is installed and checked`);
     assert.ok(globals !== -1 && install < globals, `${file}: an inherited pnpm/yarn is installed after corepack, so its shims do not replace it`);

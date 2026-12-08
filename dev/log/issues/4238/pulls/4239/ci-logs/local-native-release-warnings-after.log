@@ -1,0 +1,9 @@
+Checking native release fragments
+Checking native debug fragments
+Checking native test fragments
+
+running 2 tests
+test configured_behavior ... ok
+test manager::test_entry_point ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

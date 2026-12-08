@@ -1,0 +1,42 @@
+# Native platform storage flags, Rust 1.99.1
+
+before (^warning: count and final flag result)
+53 warning-prefixed lines
+PASS: all 16 storage flag controls across eight exact native modules.
+
+after (^warning: count and final flag result)
+0 warning-prefixed lines
+PASS: all 16 storage flag controls across eight exact native modules.
+
+# SQLite lifetime fixture, original exact amd64 release artifact 15992662845
+Archive SHA-256 06d2a7728190454c41daf5ef2542d7470abc89795c481f026f7ba0dfabf7de90
+
+before database
+{"binarySha256": "f14696f6e4d8bba6ba0162374c7e58bba35fa0393216002c398ec10d7d0c0143", "case": "database"}
+WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("/tmp/hive-codex-sqlite-lifetime-<fixture>/configuration"))
+PASS: actual native SQLite operations refuse the replaced authority without writing.
+
+before directory
+{"binarySha256": "f14696f6e4d8bba6ba0162374c7e58bba35fa0393216002c398ec10d7d0c0143", "case": "directory"}
+WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("/tmp/hive-codex-sqlite-lifetime-<fixture>/configuration"))
+PASS: actual native SQLite operations refuse the replaced authority without writing.
+
+after database
+{"binarySha256": "f14696f6e4d8bba6ba0162374c7e58bba35fa0393216002c398ec10d7d0c0143", "case": "database"}
+PASS: actual native SQLite operations refuse the replaced authority without writing.
+
+after directory
+{"binarySha256": "f14696f6e4d8bba6ba0162374c7e58bba35fa0393216002c398ec10d7d0c0143", "case": "directory"}
+PASS: actual native SQLite operations refuse the replaced authority without writing.
+
+# Divergent-push fixture, with ambient init.defaultBranch=main
+
+before
+33:warning: remote HEAD refers to nonexistent ref, unable to checkout
+34:   ❌ Test 4 failed: Clone must check out the fixture default branch
+36:❌ Push Strategy failed with error: Clone must check out the fixture default branch
+49:📊 Test Results: 5 passed, 1 failed
+
+after
+46:   ✅ Regular push correctly rejects diverged branches
+61:📊 Test Results: 6 passed, 0 failed

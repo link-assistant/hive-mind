@@ -77,11 +77,12 @@ server.on('connect', (request, socket) => {
 async function startClient({ home, config, canonical, selectCanonical = true, provider = {}, providerEnv = {} }) {
   await fs.mkdir(home, { mode: 0o700 });
   await fs.mkdir(config, { mode: 0o700, recursive: true });
+  const scratch = await fs.mkdtemp(path.join(root, 'scratch-'));
   const endpoint = `http://127.0.0.1:${server.address().port}`;
   // Initialization starts catalog discovery before thread/start overrides are
   // applied. Select the loopback provider in the startup configuration too.
   await fs.writeFile(path.join(config, 'config.toml'), `model_provider="offline"\nchatgpt_base_url="${endpoint}/backend-api"\n[model_providers.offline]\nname="Offline"\nbase_url="${endpoint}/v1"\nmodel_catalog_url="${endpoint}/v1/models"\nwire_api="responses"\nrequires_openai_auth=true\n[features]\nremote_plugin=false\napps=false\n`, { mode: 0o600 });
-  const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: config, CODEX_AUTH_HOME: canonical, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', TOKIO_WORKER_THREADS: '2', RUST_LOG: diagnosticsDirectory ? 'codex_login=debug,codex_model_provider=debug' : 'off', HTTP_PROXY: endpoint, HTTPS_PROXY: endpoint, ALL_PROXY: endpoint, NO_PROXY: '127.0.0.1,localhost', CODEX_REFRESH_TOKEN_URL_OVERRIDE: `${endpoint}/forbidden-refresh`, CODEX_AUTHAPI_BASE_URL: `${endpoint}/forbidden-auth`, CODEX_AGENT_IDENTITY_AUTHAPI_BASE_URL: `${endpoint}/forbidden-identity`, CODEX_AGENT_IDENTITY_JWKS_BASE_URL: `${endpoint}/forbidden-jwks`, ...providerEnv };
+  const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: config, TMPDIR: scratch, CODEX_AUTH_HOME: canonical, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', TOKIO_WORKER_THREADS: '2', RUST_LOG: diagnosticsDirectory ? 'codex_login=debug,codex_model_provider=debug' : 'off', HTTP_PROXY: endpoint, HTTPS_PROXY: endpoint, ALL_PROXY: endpoint, NO_PROXY: '127.0.0.1,localhost', CODEX_REFRESH_TOKEN_URL_OVERRIDE: `${endpoint}/forbidden-refresh`, CODEX_AUTHAPI_BASE_URL: `${endpoint}/forbidden-auth`, CODEX_AGENT_IDENTITY_AUTHAPI_BASE_URL: `${endpoint}/forbidden-identity`, CODEX_AGENT_IDENTITY_JWKS_BASE_URL: `${endpoint}/forbidden-jwks`, ...providerEnv };
   if (!selectCanonical) delete env.CODEX_AUTH_HOME;
   const child = spawn('prlimit', ['--data=536870912', '--stack=16777216', '--core=0', '--', binary, 'app-server'], { cwd: root, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const killGroup = () => {

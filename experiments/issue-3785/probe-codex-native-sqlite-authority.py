@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+from native_process_group import native_scratch
+
 REFUSAL = "Canonical SQLite configuration is unavailable or unsafe."
 
 
@@ -31,7 +33,7 @@ def exercise(binary, root, override, prepare=None, strict_config=False):
     if prepare is not None:
         prepare(canonical, configuration, redirected)
     environment = {
-        "PATH": os.environ.get("PATH", ""), "HOME": str(root),
+        "PATH": os.environ.get("PATH", ""), "HOME": str(root), "TMPDIR": native_scratch(root),
         "CODEX_HOME": str(configuration), "CODEX_SQLITE_HOME": str(canonical),
         "CODEX_ROLLOUT_HOME": str(canonical),
         "TOKIO_WORKER_THREADS": "2", "RUST_LOG": "off",

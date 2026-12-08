@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 
+from uncoordinated_auth import storage_only
+
 PIN = "6aaac694803004a63c6f393d153c96d22521a6b9"
 root = Path(sys.argv[1]).resolve(strict=True)
 revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
@@ -115,7 +117,7 @@ probe = root / "codex-rs/login/src/bin/hive-canonical-auth-probe.rs"
 if probe.exists():
     raise SystemExit("Refusing to overwrite an existing native process driver.")
 # Check every source anchor before writing either file.
-shutil.copyfile(Path(__file__).with_name("canonical_auth.rs"), module)
+module.write_text(storage_only(Path(__file__).with_name("canonical_auth.rs").read_text()))
 probe.parent.mkdir(exist_ok=True)
 shutil.copyfile(Path(__file__).with_name("native_lifecycle_probe.rs"), probe)
 target.write_text(source)

@@ -176,7 +176,7 @@ function testPushStrategy() {
   try {
     // Set up remote (using local path as remote)
     const remoteDir = mkdtempSync(join(tmpdir(), 'remote-'));
-    exec('git init --bare', { cwd: remoteDir });
+    exec('git init --bare --initial-branch=master', { cwd: remoteDir });
     exec(`git remote add origin ${remoteDir}`, { cwd: testDir });
 
     // Push master to remote
@@ -192,6 +192,7 @@ function testPushStrategy() {
     // Simulate remote having additional commits (another contributor)
     const anotherClone = mkdtempSync(join(tmpdir(), 'another-'));
     exec(`git clone ${remoteDir} .`, { cwd: anotherClone });
+    assert.equal(exec('git symbolic-ref --short HEAD', { cwd: anotherClone }).trim(), 'master', 'Clone must check out the fixture default branch');
     // Issue #4221: CI runners have no global git identity, so without these the
     // "Remote commit" below silently failed (exec() swallows errors) and the
     // branch was never 1 commit behind.

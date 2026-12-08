@@ -7,7 +7,9 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const workflow = readFileSync('.github/workflows/release.yml', 'utf8').replaceAll('\r\n', '\n');
 const cleanupWorkflow = readFileSync('.github/workflows/cleanup-test-repos.yml', 'utf8').replaceAll('\r\n', '\n');
@@ -47,9 +49,8 @@ assert.match(gate, /NEEDS_JSON: \$\{\{ toJSON\(needs\) \}\}/, 'terminal gate rec
 assert.deepEqual(listNeededJobs(gate).sort(), jobs.filter(job => job !== 'pipeline-status').sort(), 'terminal gate observes every other release job');
 
 // Issue #4025: Links, Security and Workflows had no status gate, so a job
-// killed by timeout-minutes left the run grey. Their jobs cancel superseded
-// runs on every ref, main included, so they rely on the supersede check
-// rather than IS_MAIN.
+// killed by timeout-minutes left the run grey. Only a synchronize run can
+// be superseded, even when a newer commit arrives during a ready check.
 for (const file of ['links.yml', 'security.yml', 'workflows.yml']) {
   const source = readFileSync(`.github/workflows/${file}`, 'utf8').replaceAll('\r\n', '\n');
   const block = getJobBlock(source, 'pipeline-status');
@@ -58,7 +59,6 @@ for (const file of ['links.yml', 'security.yml', 'workflows.yml']) {
   assert.match(block, /NEEDS_JSON: \$\{\{ toJSON\(needs\) \}\}/, `${file} gate receives every dependency result`);
   assert.match(block, /RUN_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/, `${file} gate compares the PR head`);
   assert.match(block, /HEAD_REF: /, `${file} gate knows which ref to compare`);
-  assert.doesNotMatch(block, /IS_MAIN/, `${file} cancels superseded main runs, so it must not apply the main-only policy`);
   assert.match(block, /run: bash scripts\/check-pipeline-status\.sh/, `${file} gate uses the shared script`);
   const others = listWorkflowJobs(source).filter(job => job !== 'pipeline-status');
   assert.deepEqual(listNeededJobs(block).sort(), others.sort(), `${file} gate observes every other job`);
@@ -91,14 +91,24 @@ assert.match(verifyLogScript, /SOLVE_STATUS" -ne 1/, "log smoke test requires th
 assert.match(verifyLogScript, /Not a GitHub URL/, 'log smoke test requires the expected terminal validation reason');
 assert.doesNotMatch(verifyLogScript, /SOLVE_STATUS" -ne 124/, 'log smoke test cannot accept a timeout as success');
 
-const runGate = (needs, isMain = false, extraEnv = {}) =>
-  spawnSync('bash', ['scripts/check-pipeline-status.sh'], {
-    encoding: 'utf8',
-    env: { ...process.env, NEEDS_JSON: JSON.stringify(needs), IS_MAIN: String(isMain), RUN_SHA: '', HEAD_REF: '', BRANCH_HEAD_SHA: '', ...extraEnv },
-  });
+const runGate = (needs, isMain = false, extraEnv = {}) => {
+  const directory = mkdtempSync(join(tmpdir(), 'pipeline-status-'));
+  const stepOutput = join(directory, 'output');
+  try {
+    writeFileSync(stepOutput, '');
+    const result = spawnSync('bash', ['scripts/check-pipeline-status.sh'], {
+      encoding: 'utf8',
+      env: { ...process.env, NEEDS_JSON: JSON.stringify(needs), IS_MAIN: String(isMain), ALLOW_COMMIT_SUPERSESSION: 'false', RUN_SHA: '', HEAD_REF: '', BRANCH_HEAD_SHA: '', GITHUB_OUTPUT: stepOutput, ...extraEnv },
+    });
+    return { ...result, stepOutput: readFileSync(stepOutput, 'utf8') };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+};
 
 let result = runGate({ lint: { result: 'success' }, release: { result: 'skipped' } });
 assert.equal(result.status, 0, result.stderr);
+assert.equal(result.stepOutput, '', 'completed pipelines still run the final freshness check');
 
 result = runGate({ lint: { result: 'failure' } });
 assert.equal(result.status, 1, 'failed jobs fail the terminal gate on every ref');
@@ -117,18 +127,30 @@ result = runGate({ lint: {} });
 assert.equal(result.status, 1, 'a job without a result fails the terminal gate');
 assert.match(result.stdout, /lint \(no result\)/);
 
-// Issue #4025: a cancellation off main passes only when a newer commit
-// superseded the run; a timeout with nothing newer is a failure.
-result = runGate({ test: { result: 'cancelled' } }, false, { RUN_SHA: 'aaa', HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'bbb' });
-assert.equal(result.status, 0, 'superseded PR cancellations remain non-fatal');
-assert.match(result.stdout, /::warning::Cancelled jobs: test\. A newer commit superseded this run/);
+// Only a synchronize run may be replaced. A later commit cannot explain a
+// cancellation on a ready or manual run in its own concurrency group.
+const replacedHead = { RUN_SHA: 'aaa', HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'bbb' };
+result = runGate({ test: { result: 'cancelled' } }, false, replacedHead);
+assert.equal(result.status, 1, 'a newer commit cannot excuse a cancelled ready or manual run');
+assert.match(result.stdout, /this run is in a separate concurrency group/);
+assert.equal(result.stepOutput, '');
 
-result = runGate({ test: { result: 'cancelled' } }, false, { RUN_SHA: 'aaa', HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'aaa' });
+result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true' });
+assert.equal(result.status, 0, 'superseded PR cancellations remain non-fatal');
+assert.match(result.stdout, /::notice::Cancelled jobs: test\. A newer commit superseded this run/);
+assert.equal(result.stepOutput, 'superseded=true\n', 'the obsolete commit must not rerun the live freshness check');
+
+result = runGate({ lint: { result: 'failure' }, test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true' });
+assert.equal(result.status, 1, 'a real failure still fails a superseded run');
+assert.equal(result.stepOutput, '');
+
+result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', BRANCH_HEAD_SHA: 'aaa' });
 assert.equal(result.status, 1, 'a PR job cancelled by its timeout fails the gate');
 assert.match(result.stdout, /::error::Pipeline has cancelled jobs: test, but no newer commit superseded this run/);
+assert.equal(result.stepOutput, '');
 
 // Issue #3785: a checkout timeout once passed as a superseded PR run.
-result = runGate({ test: { result: 'cancelled' } });
+result = runGate({ test: { result: 'cancelled' } }, false, { ALLOW_COMMIT_SUPERSESSION: 'true' });
 assert.equal(result.status, 1, 'a PR job timeout must fail the terminal gate, including without a replacement run');
 assert.match(result.stdout, /::error::Pipeline has cancelled jobs.*test/);
 assert.match(result.stdout, /cannot tell whether a newer commit superseded this run/, 'an unknown run head fails closed');
@@ -137,5 +159,9 @@ const gateStep = workflow.slice(workflow.indexOf('  pipeline-status:'));
 assert.match(gateStep, /IS_MAIN: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/, 'workflow_dispatch runs on main are held to the main policy');
 assert.match(gateStep, /RUN_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/, 'the gate compares the PR head, not the merge commit');
 assert.match(gateStep, /HEAD_REF: .*refs\/pull\/\{0\}\/head.*github\.ref \}\}/, 'the gate reads the PR head ref');
+assert.match(gateStep, /id: pipeline_status/, 'the release workflow exposes the status step output');
+const freshnessCondition = /if: github\.event_name == 'pull_request' && steps\.pipeline_status\.outputs\.superseded != 'true'/;
+assert.match(gateStep.split('uses: actions/setup-node@v7')[1]?.split('- name:')[0] ?? '', freshnessCondition, 'superseded runs skip Node setup for the final freshness check');
+assert.match(gateStep.split('- name: Recheck dependency and model freshness after long-running builds')[1] ?? '', freshnessCondition, 'current and independently completed PR runs still recheck freshness');
 
 console.log('ci-integrity-2150.test.mjs: all assertions passed');

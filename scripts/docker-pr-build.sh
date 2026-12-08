@@ -6,9 +6,9 @@
 # surface as a non-zero exit code.
 #
 # PR builds pack and install the checked-out branch through the same npm file
-# allowlist as a release. All images require the installed runtime verifier.
-# Pass `main`, `dind`, or `coolify` to build one image. With no argument, build
-# both worker images using the same daemon.
+# allowlist as a release. Both images require the installed runtime verifier.
+# Pass `standard`, `dind` or `coolify` to build one image per runner. Local runs
+# without an argument build standard and DinD together.
 # Release builds continue installing the exact version just published.
 #
 # Multi-platform builds (amd64+arm64) are exercised by docker-publish during a
@@ -25,13 +25,14 @@
 
 set -euo pipefail
 
+image_variant=${1:-all}
+case "$image_variant" in
+  all|standard|dind|coolify) ;;
+  *) printf 'ERROR: Unknown Docker image variant %s.\n' "$image_variant" >&2; exit 1 ;;
+esac
+
 IMAGE_NAME="${IMAGE_NAME:-konard/hive-mind}"
 DIND_IMAGE_NAME="${DIND_IMAGE_NAME:-konard/hive-mind-dind}"
-variant="${1:-both}"
-case "$variant" in
-  both|main|dind|coolify) ;;
-  *) echo "Usage: $0 [main|dind|coolify]" >&2; exit 2 ;;
-esac
 
 # Read each image's configured base for the build and verification logs.
 BOX_BASE=$(sed -n 's/^ARG HIVE_MIND_BOX_IMAGE=//p' Dockerfile)
@@ -67,9 +68,9 @@ trap on_exit EXIT
 trap 'echo "docker-pr-build.sh received SIGTERM"; exit 143' TERM
 
 # On GitHub Actions only, give the exports headroom: extra swap
-# (DOCKER_PR_EXTRA_SWAP_GB, 0 turns it off) and, for two builds on one daemon,
-# a restart between exports to release retained memory. Images and the build
-# cache are on disk and survive the restart.
+# (DOCKER_PR_EXTRA_SWAP_GB, 0 turns it off) and, between the two builds, a
+# dockerd restart that hands back what the first export kept. Images and the
+# build cache are on disk and survive the restart.
 ON_ACTIONS=false
 [ "${GITHUB_ACTIONS:-}" = "true" ] && sudo -n true 2>/dev/null && ON_ACTIONS=true
 EXTRA_SWAP_GB="${DOCKER_PR_EXTRA_SWAP_GB:-12}"
@@ -106,41 +107,56 @@ if [ "${ON_ACTIONS}" = "true" ]; then
   restart_dockerd
 fi
 
+check_build_logs() {
+  echo "Checking build logs for critical errors..."
+  if grep -E 'unbound variable' "$@"; then
+    echo "ERROR: Unbound variable error detected in Docker build"
+    return 1
+  fi
+  echo "Build log check completed"
+}
+
 cli_refresh="${GITHUB_RUN_ID:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
-if [[ $variant == coolify ]]; then
+if [[ "$image_variant" == coolify ]]; then
   docker build --progress=plain -f coolify/Dockerfile --build-arg HIVE_MIND_INSTALL_SOURCE=true \
     --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t hive-mind-coolify:test . 2>&1 | tee build-coolify-output.log
+  check_build_logs build-coolify-output.log
+
+  echo "Checking Formal AI attachment OCR in the Coolify image..."
+  docker run --rm --network none --user box --entrypoint bash hive-mind-coolify:test -euc '
+    ocr_languages=$(tesseract --list-langs)
+    for language in eng rus; do
+      if ! grep -Fxq "$language" <<< "$ocr_languages"; then
+        printf "ERROR: Coolify image is missing Tesseract language data for %s.\n" "$language" >&2
+        exit 1
+      fi
+    done
+  '
+  echo "Coolify runtime OCR check passed"
   exit 0
 fi
 
+echo "Installing the checked-out branch as an npm package; all runtime checks are required."
 build_logs=()
-if [[ $variant != dind ]]; then
+if [[ "$image_variant" == all || "$image_variant" == standard ]]; then
   echo "Building Docker image from ${BOX_BASE} base..."
-  echo "Note: General-purpose tools are inherited from pinned ${BOX_BASE}"
-  echo "This image adds AI-specific tools on top of the Box base."
-  echo "Installing the checked-out branch as an npm package; all runtime checks are required."
-  echo ""
   docker build --progress=plain --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${IMAGE_NAME}:test" . 2>&1 | tee build-output.log
   build_logs+=(build-output.log)
 fi
 
-if [[ $variant != main ]]; then
-  echo ""
-  if [[ $variant == both ]]; then restart_dockerd; fi
+if [[ "$image_variant" == all ]]; then
+  restart_dockerd
+fi
+
+if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
   echo "Building Docker-in-Docker image from ${BOX_DIND_BASE} base..."
   docker build --progress=plain -f Dockerfile.dind --build-arg HIVE_MIND_INSTALL_SOURCE=true --build-arg HIVE_MIND_AGENTIC_CLI_REFRESH="$cli_refresh" -t "${DIND_IMAGE_NAME}:test" . 2>&1 | tee build-dind-output.log
   build_logs+=(build-dind-output.log)
 fi
 
 echo ""
-echo "Docker images built successfully"
+echo "Docker build completed for ${image_variant}"
 docker images | grep -E "${IMAGE_NAME}|${DIND_IMAGE_NAME}|REPOSITORY"
 
 echo ""
-echo "Checking build logs for critical errors..."
-if grep -E 'unbound variable' "${build_logs[@]}"; then
-  echo "ERROR: Unbound variable error detected in Docker build"
-  exit 1
-fi
-
-echo "Build log check completed"
+check_build_logs "${build_logs[@]}"

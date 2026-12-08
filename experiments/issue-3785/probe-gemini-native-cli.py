@@ -26,6 +26,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
+from gemini_restorable_tui import require_clean_startup_diagnostics
 from native_process_group import stop_process_group
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -299,7 +300,11 @@ try:
     history.mkdir(mode=0o700)
     private = home / '.gemini'
     private.mkdir(mode=0o700)
+    # These synthetic sessions exercise storage and authentication. The pinned
+    # CLI checks terminal rendering in JSON mode and the npm bundle omits rg.
     settings = {'security': {'auth': {'selectedType': 'oauth-personal'}},
+                'ui': {'showCompatibilityWarnings': False},
+                'tools': {'useRipgrep': False},
                 'privacy': {'usageStatisticsEnabled': False},
                 'model': {'maxSessionTurns': 1},
                 'telemetry': {'enabled': False},
@@ -323,7 +328,7 @@ try:
     if args.history_plan:
         settings['model']['maxSessionTurns'] = 4
     if args.history_tool_output:
-        settings['tools'] = {'truncateToolOutputThreshold': 1024}
+        settings['tools']['truncateToolOutputThreshold'] = 1024
         (workspace / 'bounded-output.txt').write_text(tool_content)
     if args.history_blob:
         settings['experimental'] = {'generalistProfile': True}
@@ -574,7 +579,9 @@ try:
                     time.sleep(0.05)
             finally:
                 stop_process_group(child)
-            return child.returncode, diagnostic.read_text()
+            output = diagnostic.read_bytes()
+            require_clean_startup_diagnostics(output)
+            return child.returncode, output.decode()
 
     def check_live_retention():
         transcripts = [p for p in history.rglob('*.jsonl') if first_prompt in p.read_text()]
@@ -652,7 +659,8 @@ try:
                                               shutil.which('node'), '--max-old-space-size=256', str(native / 'bundle/gemini.js'),
                                               '--model', 'gemini-2.5-flash', '--skip-trust', '--approval-mode', 'yolo',
                                               '--prompt-interactive', prompt],
-                                             env={**child_env, 'TERM': 'xterm-256color', 'COLUMNS': '120', 'LINES': '40'},
+                                             env={**child_env, 'TERM': 'xterm-256color', 'COLORTERM': 'truecolor',
+                                                  'COLUMNS': '120', 'LINES': '40'},
                                              cwd=workspace, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
                     children.append(child)
                     os.close(slave)
@@ -705,6 +713,7 @@ try:
                         settle()
                     finally:
                         stop_process_group(child)
+                        require_clean_startup_diagnostics(output)
             finally:
                 os.close(master)
                 if slave is not None:
@@ -888,7 +897,7 @@ try:
         from gemini_docker_storage import verify_docker_storage
         verify_docker_storage(args=args, package=native, home=home, canonical=canonical,
                               history=history, workspace=workspace, certificate=certificate,
-                              managed=managed, settings=settings, env=env,
+                              settings=settings, env=env,
                               first_prompt=first_prompt, second_prompt=second_prompt,
                               children=children, completions=completions, errors=errors)
         safe_cleanup = True

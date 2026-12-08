@@ -1,0 +1,28 @@
+✖ Sentry uploads the released checkout with the pinned v3 commands (190.329029ms)
+✔ both release modes report Sentry failures without making Docker publication depend on Sentry (6.020192ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 276.612493
+
+✖ failing tests:
+
+test at tests/sentry-release-4238.test.mjs:14:1
+✖ Sentry uploads the released checkout with the pinned v3 commands (190.329029ms)
+  AssertionError [ERR_ASSERTION]: Sentry must skip guessing maps for untransformed src sources
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1796572939972/tests/sentry-release-4238.test.mjs:46:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'exec --yes --package=@sentry/cli@3.8.3 -- sentry-cli sourcemaps upload ./src --release 2.51.2 --org deepassistant --project hive-mind --url-prefix ~/src',
+    expected: / --no-sourcemap-reference /,
+    operator: 'match',
+    diff: 'simple'
+  }

@@ -15,17 +15,17 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    # Verify each worker against one Docker daemon layout on its own runner.
+    # Give each image's build and lifecycle checks their own runner budget.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        image: ${{ fromJSON(inputs.coolify && '["coolify"]' || '["main", "dind"]') }}
+        variant: ${{ fromJSON(inputs.coolify && '["coolify"]' || '["standard","dind"]') }}
     env:
       REGISTRY: docker.io
       IMAGE_NAME: konard/hive-mind
       DIND_IMAGE_NAME: konard/hive-mind-dind
-      IMAGE_VARIANT: ${{ matrix.image }}
+      IMAGE_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -34,16 +34,16 @@ jobs:
           node-version: 24.x
       - uses: ./.github/actions/assemble-native-codex # zizmor: ignore[self-repository] Checkout supplies this action; actionlint 1.7.12 cannot parse `$/`.
       - name: Verify Docker release-order contract
-        if: matrix.image != 'coolify'
+        if: ${{ !inputs.coolify }}
         run: node tests/test-docker-release-order.mjs && node tests/test-docker-pr-memory.mjs
       - name: Free up disk space
         run: node scripts/free-disk-space.mjs
-      - name: Build and verify the image
+      - name: Build image and check build log
         run: bash scripts/docker-pr-build.sh "$IMAGE_VARIANT"
-      - name: Verify system & development tools in running containers
-        if: matrix.image != 'coolify'
+      - name: Verify system & development tools in the running container
+        if: ${{ !inputs.coolify }}
         run: bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"
       - name: Preserve synthetic tool-data gate diagnostics
-        if: ${{ failure() && matrix.image != 'coolify' }}
+        if: ${{ failure() && !inputs.coolify }}
         uses: actions/upload-artifact@v7
-        with: { name: 'synthetic-tool-data-gate-${{ matrix.image }}', path: '${{ runner.temp }}/hive-tool-data-*.log', if-no-files-found: ignore, retention-days: 7 }
+        with: { name: 'synthetic-tool-data-gate-${{ matrix.variant }}', path: '${{ runner.temp }}/hive-tool-data-*.log', if-no-files-found: ignore, retention-days: 7 }

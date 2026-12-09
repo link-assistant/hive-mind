@@ -3,7 +3,9 @@
 // footer prints the sticky container-wide OOMKilled flag as the Reason.
 // Usage: node experiments/issue-4261-start-command-stop-reason.cjs <start-command package dir>
 const { join } = require('path');
-const pkg = process.argv[2] || join(process.env.HOME, '.bun/install/global/node_modules/start-command');
+// Default: the local install, then the global npm and bun installs.
+const pkg = process.argv[2] || [join(__dirname, '../node_modules/start-command'), join(require('child_process').execSync('npm root -g', { encoding: 'utf8' }).trim(), 'start-command'), join(require('os').homedir(), '.bun/install/global/node_modules/start-command')].find(dir => require('fs').existsSync(join(dir, 'package.json')));
+if (!pkg) throw new Error('start-command not found: pass its package directory as the first argument');
 const { resolveExitReason } = require(join(pkg, 'src/lib/exit-reason.js'));
 const { buildDockerKeptReasonSnippet } = require(join(pkg, 'src/lib/docker-cleanup.js'));
 // Record of a session stopped with `$ --stop` (stopRequestedAt recorded), whose

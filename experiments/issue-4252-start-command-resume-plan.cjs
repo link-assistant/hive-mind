@@ -4,7 +4,9 @@
 // container's environment.
 // Usage: node experiments/issue-4252-start-command-resume-plan.cjs <path-to-start-command-package>
 const { join } = require('path');
-const pkg = process.argv[2] || join(__dirname, '../node_modules/start-command');
+// Default: the local install, then the global npm and bun installs.
+const pkg = process.argv[2] || [join(__dirname, '../node_modules/start-command'), join(require('child_process').execSync('npm root -g', { encoding: 'utf8' }).trim(), 'start-command'), join(require('os').homedir(), '.bun/install/global/node_modules/start-command')].find(dir => require('fs').existsSync(join(dir, 'package.json')));
+if (!pkg) throw new Error('start-command not found: pass its package directory as the first argument');
 const { buildResumePlan } = require(join(pkg, 'src/lib/execution-resume.js'));
 const record = env => ({
   uuid: 'demo',

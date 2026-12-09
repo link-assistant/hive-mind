@@ -182,6 +182,21 @@ test('YAML: non-PR events never run for a pull request', () => {
   }
 });
 
+test('YAML: an unparseable workflow counts as triggered (fail safe), a valid one beside it is still judged', () => {
+  const result = analyzeWorkflowFiles(
+    [
+      { name: 'broken.yml', content: 'on: [pull_request\njobs: {' },
+      { name: 'dispatch.yml', content: 'on: workflow_dispatch\njobs: {}' },
+    ],
+    mangoPr
+  );
+  const [broken, dispatch] = result.workflows;
+  assert.equal(broken.wouldTrigger, true);
+  assert.match(broken.assumed[0], /could not be parsed/);
+  assert.equal(dispatch.wouldTrigger, false);
+  assert.equal(result.wouldTrigger, true);
+});
+
 test('YAML: push runs only for a same-repository PR, never for a fork; tags-only push never runs', () => {
   assert.equal(eventTriggersForPullRequest('push', {}, mangoPr).triggers, true);
   assert.equal(eventTriggersForPullRequest('push', { branches: ['main'] }, mangoPr).triggers, false, 'head branch is not main');

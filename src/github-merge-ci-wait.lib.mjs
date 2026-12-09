@@ -12,10 +12,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2072
  */
 
-import { checkPRCIStatus, getActiveBranchRuns } from './github-merge.lib.mjs';
+import { checkPRCIStatus, getActiveBranchRuns, getWorkflowRunsForSha } from './github-merge.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
-import { assessActionsForPullRequest } from './ci-state/lib/pull-request-ci.mjs';
-import { buildActionsDisabledMessage, buildApprovalRequiredMessage } from './ci-state/lib/decision.mjs';
+import { findTerminalCommitCiBlocker } from './ci-state/lib/pull-request-ci.mjs';
+import { CI_STOP_REASONS, buildActionsDisabledMessage, buildApprovalRequiredMessage } from './ci-state/lib/decision.mjs';
 import { ACTIONS_STATES, probeActionsAvailability } from './ci-state/lib/actions-availability.mjs';
 import { isOutOfBandRun } from './ci-state/lib/states.mjs';
 
@@ -40,8 +40,10 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
     // Issue #1269: Add timeout for callback to prevent infinite blocking
     callbackTimeout = 60 * 1000, // 1 minute max for callback
     isCancelled = null, // Issue #1407: Support early exit when cancellation is requested
-    // Issue #4258: injectable for tests; asks whether CI can start when no check is registered
-    assessActions = assessActionsForPullRequest,
+    // Issue #4258: injectable for tests; when no check is registered, the HEAD runs decide whether
+    // CI can still report (a run waiting for approval, GitHub Actions disabled)
+    getRuns = getWorkflowRunsForSha,
+    findTerminalBlocker = findTerminalCommitCiBlocker,
   } = options;
 
   const startTime = Date.now();
@@ -102,13 +104,16 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
       return { success: false, status: 'approval_required', error: buildApprovalRequiredMessage({ owner, repo, names: items.map(item => item.name), urls: items.map(item => item.html_url) }) };
     }
 
-    // Issue #4258: no check registered at all — with GitHub Actions disabled none ever will be.
-    if (ciStatus.noChecksRegistered && typeof assessActions === 'function') {
+    // Issue #4258: no check registered at all. A run waiting for approval (fork PRs get no check
+    // run until approved) or disabled GitHub Actions means none ever will be; out-of-band
+    // dispatch/schedule runs on the same commit are ignored.
+    if (ciStatus.noChecksRegistered && typeof findTerminalBlocker === 'function') {
       try {
-        const { blocker } = await assessActions({ owner, repo, prNumber, sha: ciStatus.sha || null, verbose });
-        if (blocker) return { success: false, status: 'actions_disabled', error: blocker.message };
+        const runs = ciStatus.sha && typeof getRuns === 'function' ? await getRuns(owner, repo, ciStatus.sha, verbose) : [];
+        const { blocker } = await findTerminalBlocker({ owner, repo, prNumber, sha: ciStatus.sha || null, runs: runs || [], verbose });
+        if (blocker) return { success: false, status: blocker.type === CI_STOP_REASONS.APPROVAL_REQUIRED ? 'approval_required' : 'actions_disabled', error: blocker.message };
       } catch (assessError) {
-        verbose && console.log(`[VERBOSE] /merge: Could not check GitHub Actions availability: ${assessError.message}`);
+        verbose && console.log(`[VERBOSE] /merge: Could not check whether CI can still report: ${assessError.message}`);
       }
     }
 

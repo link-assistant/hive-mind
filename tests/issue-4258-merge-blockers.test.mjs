@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fixtures = join(repoRoot, 'tests/fixtures');
 
-const runGetMergeBlockers = ({ scenario, actions }) => {
+const runGetMergeBlockers = ({ scenario, actions, driver = 'getMergeBlockers' }) => {
   const bin = mkdtempSync(join(tmpdir(), 'fake-gh-4258-'));
   const callLog = join(bin, 'calls.log');
   try {
@@ -29,13 +29,13 @@ const runGetMergeBlockers = ({ scenario, actions }) => {
     const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...base } = process.env;
     const child = spawnSync(process.execPath, [join(fixtures, 'issue-4258-merge-blockers-driver.mjs')], {
       cwd: repoRoot,
-      env: { ...base, PATH: `${bin}:${process.env.PATH}`, FAKE_GH_DATA: join(repoRoot, 'dev/log/issues/4258/pulls/4259/github/mango_ba_prompts'), FAKE_GH_SCENARIO: scenario, FAKE_GH_LOG: callLog, FAKE_ACTIONS: actions },
+      env: { ...base, PATH: `${bin}:${process.env.PATH}`, FAKE_GH_DATA: join(repoRoot, 'dev/log/issues/4258/pulls/4259/github/mango_ba_prompts'), FAKE_GH_SCENARIO: scenario, FAKE_GH_LOG: callLog, FAKE_ACTIONS: actions, FAKE_DRIVER: driver },
       encoding: 'utf8',
       timeout: 90_000,
     });
     const output = `${child.stdout}${child.stderr}`;
     const resultLine = output.split('\n').find(line => line.startsWith('RESULT '));
-    assert.ok(resultLine, `getMergeBlockers printed no result:\n${output}`);
+    assert.ok(resultLine, `${driver} printed no result:\n${output}`);
     return { ...JSON.parse(resultLine.slice('RESULT '.length)), output, calls: readFileSync(callLog, 'utf8').split('\n').filter(Boolean) };
   } finally {
     rmSync(bin, { recursive: true, force: true });
@@ -73,4 +73,28 @@ test('a pull_request run with status action_required → ci_approval_required, w
   );
   assert.ok(!result.calls.some(call => call.endsWith('/actions/permissions')), 'an approval needs no Actions probe');
   assert.deepEqual(result.pagesRequested, []);
+});
+
+// /merge, the merge queue and --auto-merge wait with waitForCI: before the fix it polled
+// `pending` (no checks registered) until its 30-minute (merge queue: longer) timeout.
+test('waitForCI on mango PR #520 with Actions disabled stops after one poll with actions_disabled', { timeout: 120_000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'disabled', actions: 'disabled', driver: 'waitForCI' });
+  assert.equal(result.status, 'actions_disabled', result.output);
+  assert.equal(result.success, false);
+  assert.equal(result.polls, 1);
+  assert.match(result.error, /GitHub Actions is disabled for G-Ivan-A\/mango_ba_prompts/);
+  assert.match(result.error, /--auto-merge is blocked/);
+});
+
+test('waitForCI: a pull_request run waiting for approval (no check run yet) stops with approval_required', { timeout: 120_000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'approval', actions: 'enabled', driver: 'waitForCI' });
+  assert.equal(result.status, 'approval_required', result.output);
+  assert.equal(result.polls, 1);
+  assert.ok(!result.calls.some(call => call.endsWith('/actions/permissions')), 'an approval needs no Actions probe');
+});
+
+test('waitForCI: with Actions enabled and only out-of-band runs queued, it keeps waiting (bounded by its timeout)', { timeout: 120_000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'disabled', actions: 'enabled', driver: 'waitForCI' });
+  assert.equal(result.status, 'timeout', result.output);
+  assert.ok(result.polls > 1);
 });

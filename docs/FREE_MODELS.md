@@ -33,6 +33,8 @@ Earlier model listings are historical. Consult the live catalogues for current a
 
 On 2026-12-06, OpenCode Zen advertised `subq-savant-1.4-free` and `tinsel-alpha-free` at zero input and output price. `beam-free` had left the public catalogue.
 
+On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and output price. `tinsel-alpha-free` had left the public catalogue.
+
 ## OpenCode Zen historical model listings
 
 ### 2. opencode/minimax-m2.5-free
@@ -83,11 +85,11 @@ Served free by the live OpenCode Zen catalogue on 2026-12-06. Each short alias m
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
+| `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
 | `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
-| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
+import { fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.mjs';
 
 /**
  * Unified models module for hive-mind
@@ -896,31 +897,9 @@ let modelsDevCache = null;
  */
 const fetchModelsDevApi = async () => {
   if (modelsDevCache) return modelsDevCache;
-  try {
-    const https = (await globalThis.use('https')).default;
-    return new Promise((resolve, reject) => {
-      https
-        .get('https://models.dev/api.json', res => {
-          let data = '';
-          res.on('data', chunk => {
-            data += chunk;
-          });
-          res.on('end', () => {
-            try {
-              modelsDevCache = JSON.parse(data);
-              resolve(modelsDevCache);
-            } catch (parseError) {
-              reject(parseError);
-            }
-          });
-        })
-        .on('error', err => {
-          reject(err);
-        });
-    });
-  } catch {
-    return null;
-  }
+  // Shares the bounded fetcher, so a stalled models.dev cannot hold a comment or a run open.
+  modelsDevCache = await fetchSharedModelsDevApi();
+  return modelsDevCache;
 };
 
 /**

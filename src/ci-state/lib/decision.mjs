@@ -40,19 +40,24 @@ export const buildApprovalRequiredMessage = ({ owner, repo, names = [], urls = [
   return [`CI on ${owner}/${repo} is waiting for a maintainer to approve the workflow run${list ? ` (${list})` : ''}.`, 'Manual action required: the AI cannot approve workflow runs, so a CI-verified mergeable state cannot be reached and --auto-merge is blocked.', `Approve the run${where ? ` at ${where}` : ' on the Actions tab'}, or review, test and merge the pull request manually.`].join(' ');
 };
 
-/** Merge blocker for disabled Actions (getMergeBlockers shape). */
+/** Merge blocker for disabled Actions (getMergeBlockers shape: `details` are display lines). */
 export const buildActionsDisabledBlocker = ({ owner, repo, workflowNames = [], probe = null } = {}) => ({
   type: CI_STOP_REASONS.ACTIONS_DISABLED,
   message: buildActionsDisabledMessage({ owner, repo, workflowNames }),
-  details: { workflows: [...new Set(workflowNames)], source: probe?.source || null, evidence: probe?.evidence || [] },
+  details: [...(probe?.evidence || [])],
+  workflows: [...new Set(workflowNames)],
+  source: probe?.source || null,
   terminal: true,
 });
 
-/** Merge blocker for `action_required` runs/checks (getMergeBlockers shape). */
+const itemUrl = item => item?.html_url || item?.url || item?.workflowRunUrl || null;
+
+/** Merge blocker for `action_required` runs/checks (getMergeBlockers shape: `details` are display lines). */
 export const buildApprovalRequiredBlocker = ({ owner, repo, items = [] } = {}) => ({
   type: CI_STOP_REASONS.APPROVAL_REQUIRED,
-  message: buildApprovalRequiredMessage({ owner, repo, names: items.map(item => item?.name), urls: items.map(item => item?.html_url || item?.url || item?.workflowRunUrl) }),
-  details: items.map(item => ({ name: item?.name || null, status: item?.status || null, conclusion: item?.conclusion ?? null, url: item?.html_url || item?.url || item?.workflowRunUrl || null })),
+  message: buildApprovalRequiredMessage({ owner, repo, names: items.map(item => item?.name), urls: items.map(itemUrl) }),
+  details: items.map(item => `${item?.name || 'workflow run'}: ${item?.status === 'action_required' ? 'status' : 'conclusion'} action_required${itemUrl(item) ? ` (${itemUrl(item)})` : ''}`),
+  runs: items.map(item => ({ name: item?.name || null, status: item?.status || null, conclusion: item?.conclusion ?? null, url: itemUrl(item) })),
   terminal: true,
 });
 

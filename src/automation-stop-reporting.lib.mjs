@@ -158,9 +158,14 @@ export const STOP_REASONS = {
     nextSteps: ['Check which runs hold the concurrency group of this workflow (the links below) and let them finish, or cancel them.', 'Once the runs have finished, merge this pull request or re-run the command to continue monitoring.'],
   },
   ci_approval_required: {
-    title: 'workflow runs on the HEAD commit wait for an approval',
-    detail: 'Every check run passed, but workflow runs on the HEAD commit stayed `waiting` / `action_required` for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES`. Approval needed: only a maintainer can approve them (pending deployment / environment review, or a first-time contributor run).',
-    nextSteps: ['Approve the runs linked below (or reject them), then re-run the command to continue monitoring.'],
+    title: 'CI waits for a maintainer to approve the workflow runs',
+    detail: 'Workflow runs or check runs on the HEAD commit are `action_required` (first-time contributor or fork pull request), or stayed `waiting` for a deployment review longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES`. Manual action required: the AI cannot approve them, so a CI-verified mergeable state cannot be reached and `--auto-merge` is blocked. Restarting the AI would not change that.',
+    nextSteps: ['Approve the runs linked below (or reject them), then re-run the command to continue monitoring.', 'Or review, test and merge the pull request manually.'],
+  },
+  actions_disabled: {
+    title: 'GitHub Actions is disabled for the repository',
+    detail: 'This pull request would trigger CI workflows, but GitHub Actions is disabled for the repository, so no workflow run will ever start or report a result. Manual action required: a CI-verified mergeable state cannot be reached, so `--auto-merge` is blocked. Waiting or restarting the AI would not change that.',
+    nextSteps: ['Enable GitHub Actions in the repository settings (Settings → Actions → General), then re-run the command to continue monitoring.', 'Or review, test and merge the pull request manually.'],
   },
   watch_timeout: {
     title: 'the watch timeout was reached',

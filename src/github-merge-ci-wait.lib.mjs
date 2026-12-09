@@ -14,6 +14,8 @@
 
 import { checkPRCIStatus, getActiveBranchRuns } from './github-merge.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
+import { assessActionsForPullRequest } from './ci-state/lib/pull-request-ci.mjs';
+import { buildApprovalRequiredMessage } from './ci-state/lib/decision.mjs';
 
 /**
  * Wait for CI/CD to complete with polling
@@ -25,7 +27,8 @@ import { cancellableSleep } from './interruptible-sleep.lib.mjs';
  * @param {number} options.pollInterval - Polling interval in ms (default: 30 seconds)
  * @param {Function} options.onStatusUpdate - Callback for status updates
  * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, status: string, error: string|null}>}
+ * @returns {Promise<{success: boolean, status: string, error: string|null}>} `status` is also
+ *   `approval_required` or `actions_disabled` (issue #4258): waiting cannot help, a person has to act
  */
 export async function waitForCI(owner, repo, prNumber, options = {}, verbose = false) {
   const {
@@ -35,6 +38,8 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
     // Issue #1269: Add timeout for callback to prevent infinite blocking
     callbackTimeout = 60 * 1000, // 1 minute max for callback
     isCancelled = null, // Issue #1407: Support early exit when cancellation is requested
+    // Issue #4258: injectable for tests; asks whether CI can start when no check is registered
+    assessActions = assessActionsForPullRequest,
   } = options;
 
   const startTime = Date.now();
@@ -87,6 +92,22 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
         status: 'terminal_github_entity_error',
         error: ciStatus.error || 'GitHub repository, pull request, issue, or branch is no longer accessible',
       };
+    }
+
+    // Issue #4258: a run waiting for a maintainer's approval never completes on its own.
+    if (ciStatus.status === 'approval_required') {
+      const items = ciStatus.approvalChecks || [];
+      return { success: false, status: 'approval_required', error: buildApprovalRequiredMessage({ owner, repo, names: items.map(item => item.name), urls: items.map(item => item.html_url) }) };
+    }
+
+    // Issue #4258: no check registered at all — with GitHub Actions disabled none ever will be.
+    if (ciStatus.noChecksRegistered && typeof assessActions === 'function') {
+      try {
+        const { blocker } = await assessActions({ owner, repo, prNumber, sha: ciStatus.sha || null, verbose });
+        if (blocker) return { success: false, status: 'actions_disabled', error: blocker.message };
+      } catch (assessError) {
+        verbose && console.log(`[VERBOSE] /merge: Could not check GitHub Actions availability: ${assessError.message}`);
+      }
     }
 
     if (ciStatus.status === 'pending') {

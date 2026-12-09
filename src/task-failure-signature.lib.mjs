@@ -49,13 +49,61 @@ function solveFailureSignature(text) {
   return signature;
 }
 
+const oomText = /oom_kill=[1-9]|OOM killer has killed [1-9]|"oomKills":\s*[1-9]/;
+const childToolExit = /\b(Claude|Codex|Agent|OpenCode|Gemini) (?:exited|command failed) with exit code (\d{1,3})\b(?: \((SIG[A-Z\d]{2,10})\))?/g;
+// Operator stops, as written by solve's interrupt handler and by the bot.
+const interruptLine = /^(?:\S+Z\s+)?(?:⚠️\s+Session interrupted by user \(CTRL\+C\)|🛑 Stopped by operator \(CTRL\+C or \/stop\))/mu;
+const recoveryStopLine = /^\[HIVE-MIND RECOVERY\] \{[^\n]*"phase":"stopped"[^\n]*"reason":"stopped-by-user"/m;
+
+/**
+ * The last AI tool exit the solver logged, such as `Claude command failed with
+ * exit code 137 (SIGKILL)`. solve reports that child as its own exit 1.
+ * Pass `exitCode` to find the last exit with that code.
+ */
+export function findChildToolExit(text = '', { exitCode } = {}) {
+  let found;
+  for (const [, tool, code, signal] of text.matchAll(childToolExit)) {
+    if (exitCode === undefined || Number(code) === exitCode) found = { tool: tool.toLowerCase(), exitCode: Number(code), ...(signal ? { signal } : {}) };
+  }
+  return found;
+}
+
+const timeOf = value => (typeof value === 'string' ? Date.parse(value) : NaN);
+
+/** Whether start-command or Hive Mind recorded an operator stop for this attempt. */
+export function recordedUserStop(attempt) {
+  if (attempt?.stopRequestedByUser === true) return true;
+  const requestedAt = timeOf(attempt?.options?.stopRequestedAt);
+  if (!Number.isFinite(requestedAt)) return false;
+  // A stop requested after the attempt had already ended did not end it.
+  const endedAt = timeOf(attempt.endTime ?? attempt.finishedAt);
+  return !Number.isFinite(endedAt) || endedAt >= requestedAt;
+}
+
+/** Whether the attempt's own log shows that an operator stopped it. */
+export function loggedUserStop(attempt, text = '') {
+  if (recoveryStopLine.test(text)) return true;
+  return (attempt?.exitCode === null || [130, 137, 143].includes(attempt?.exitCode)) && interruptLine.test(text);
+}
+
+export const isUserStopped = (attempt, text) => recordedUserStop(attempt) || loggedUserStop(attempt, text);
+
+const memoryEvidence = (attempt, text) => attempt.oomKilled === true || attempt.memoryExhausted === true || attempt.cgroupMemory?.oomKills > 0 || oomText.test(text);
+
 /** Classify a bounded log excerpt from a single completed attempt. */
 export function classifyTaskFailure(attempt, text = '') {
-  if (!(attempt.exitCode > 0)) return undefined;
+  // #4261: an operator stop is not a failure, even after an earlier child OOM.
+  if (!(attempt.exitCode > 0) || isUserStopped(attempt, text)) return undefined;
   if (attempt.exitCode === 127 && /^\s*\/[\w-]+\s/.test(attempt.command || '')) return 'alias-127';
   if (/no rollout found for thread id/i.test(text)) return 'codex-no-rollout';
   if (text.includes('Result event received') && text.includes('Stream timeout') && text.includes('failed with exit code 143')) return 'stream-close-timeout';
   const memoryExhausted = attempt.oomKilled === true || attempt.memoryExhausted === true;
-  if (/Codex (?:exited|command failed) with exit code 137/.test(text) && (memoryExhausted || /oom_kill=[1-9]|OOM killer has killed [1-9]|"oomKills":\s*[1-9]/.test(text))) return 'codex-oom';
+  // #4052 named Codex OOM kills. #4261: Claude and Agent runs die the same way.
+  const killedChild = findChildToolExit(text, { exitCode: 137 });
+  if (killedChild && memoryEvidence(attempt, text)) return `${killedChild.tool}-oom`;
+  const exitEvidence = attempt.exitEvidence ?? attempt.options?.exitEvidence;
+  // start-command keeps a Docker daemon restart, which also exits 137, apart from OOM.
+  const daemonRestart = exitEvidence?.daemonRestart === true && exitEvidence.mainOom !== true;
+  if (attempt.exitCode === 137 && !daemonRestart && (exitEvidence?.mainOom === true || memoryEvidence(attempt, text))) return 'container-oom';
   return attempt.exitCode === 1 && !memoryExhausted ? solveFailureSignature(text) : undefined;
 }

@@ -15,6 +15,7 @@ import { githubLimits } from './config.lib.mjs';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from './github-rate-limit.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
 import { describeConsensusDisagreement, findGhostQueuedRuns, formatDuration, isAuthoritativeCleanMergeState, partitionOutOfBandChecks, queuedForMs } from './github-ci-stuck-runs.lib.mjs'; // Issue #4048
+import { isOutOfBandRun, splitRunsByRelevance } from './ci-state/lib/states.mjs'; // Issue #4258
 const execRaw = promisify(execCallback);
 // Issue #1722: raise exec maxBuffer above Node's 1 MB default for paginated gh
 // API responses (workflow runs can easily exceed that on busy repos).
@@ -241,7 +242,8 @@ export async function checkAllPRCommitsCI(owner, repo, prNumber, verbose, getWor
   for (const sha of shas) {
     // A failed lookup cannot establish that stale queues are the only blocker.
     const runs = await getWorkflowRunsForSha(owner, repo, sha, false, { throwOnError: canInspectStaleQueue });
-    let inProgress = runs.filter(r => r.status !== 'completed');
+    // Issue #4258: an out-of-band run (workflow_dispatch, schedule, …) never decides the PR merge state.
+    let inProgress = runs.filter(r => r.status !== 'completed' && !isOutOfBandRun(r));
     if (inProgress.length > 0 && sha !== headSha && Number.isFinite(ghostMinAgeMs) && typeof getJobsCount === 'function') {
       const ghosts = await findGhostQueuedRuns(inProgress, { minAgeMs: ghostMinAgeMs, getJobsCount, now });
       if (ghosts.length > 0) {
@@ -305,7 +307,8 @@ export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllR
   let checkRunsNote = headChanged ? `PR HEAD changed from ${sha} to ${ciStatus.sha}` : null;
   let relevantChecks = [];
   let outOfBandChecks = [];
-  if (!headChanged && sha && !checkRunsOK && (ciStatus.status === 'failure' || ciStatus.status === 'cancelled')) {
+  // Issue #4258: an action_required check is judged like a failed one: only an out-of-band one is ignored.
+  if (!headChanged && sha && !checkRunsOK && (ciStatus.status === 'failure' || ciStatus.status === 'cancelled' || ciStatus.status === 'approval_required')) {
     const partition = partitionOutOfBandChecks(ciStatus.checks, workflowRuns);
     relevantChecks = partition.relevant;
     outOfBandChecks = partition.outOfBand;
@@ -318,7 +321,11 @@ export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllR
     }
   }
 
-  const incompleteRuns = workflowRuns.filter(r => r.status !== 'completed');
+  // Issue #4258: queued out-of-band runs (e.g. workflow_dispatch runs that never start while
+  // GitHub Actions is disabled) are reported, never waited on.
+  const { relevant: prRuns, outOfBand: outOfBandRuns } = splitRunsByRelevance(workflowRuns);
+  const incompleteRuns = prRuns.filter(r => r.status !== 'completed');
+  const ignoredOutOfBandRuns = outOfBandRuns.filter(r => r.status !== 'completed');
   const workflowsOK = incompleteRuns.length === 0;
   const canDetectGhosts = Number.isFinite(ghostMinAgeMs) && typeof getWorkflowRunJobsCount === 'function';
   const getJobsCount = canDetectGhosts ? runId => getWorkflowRunJobsCount(owner, repo, runId, false) : null;
@@ -346,7 +353,7 @@ export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllR
   const allAgree = checkRunsOK && workflowsOK && allCommitsOK && repoOK;
   const mechanisms = {
     checkRunsAPI: { complete: checkRunsOK, status: headChanged ? 'head_changed' : ciStatus.status, note: checkRunsNote, relevantChecks, outOfBandChecks },
-    workflowRunsAPI: { complete: workflowsOK, total: workflowRuns.length, inProgress: incompleteRuns.length, ghostRuns: headGhostRuns },
+    workflowRunsAPI: { complete: workflowsOK, total: workflowRuns.length, inProgress: incompleteRuns.length, ghostRuns: headGhostRuns, ignoredOutOfBandRuns },
     allCommitsCI: allCommitsInfo ? { complete: allCommitsOK, totalCommits: allCommitsInfo.totalCommits, pendingCommits, ignoredGhostRuns: allCommitsInfo.ignoredGhostRuns, ignoredStaleQueuedRuns } : { skipped: true },
     repoActions: repoInfo ? { complete: repoOK, count: repoInfo.count } : { skipped: true },
   };
@@ -360,6 +367,7 @@ export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllR
     }
     console.log(`[VERBOSE] consensus: CheckRuns=${checkRunsOK}(${ciStatus.status}${checkRunsNote ? `; ${checkRunsNote}` : ''}), WorkflowRuns=${workflowsOK}(${workflowRuns.length}${incompleteRuns.length ? `, ${incompleteRuns.length} not completed` : ''}${headGhostRuns.length ? `, ${headGhostRuns.length} ghost` : ''}), AllCommits=${commitsLabel}, RepoActions=${repoLabel} → ${allAgree ? 'AGREE' : 'DISAGREE'}`);
     for (const check of outOfBandChecks) console.log(`[VERBOSE] consensus:   out-of-band ${check.event} check ignored: ${check.name} [${check.conclusion || check.status}] ${check.html_url || ''}`);
+    for (const run of ignoredOutOfBandRuns) console.log(`[VERBOSE] consensus:   out-of-band ${run.event} run ignored: ${run.name} [${run.status}] ${run.html_url || ''}`);
   }
   return { allAgree, mechanisms, ciStatus, workflowRuns, reasons };
 }

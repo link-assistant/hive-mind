@@ -96,6 +96,7 @@ try {
   await safeExit(1, 'Invalid command-line arguments');
 }
 const prepareOnly = isPrepareOnly(argv);
+if (argv.autoCommitToRecoveryBranch) process.env.HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH = 'true'; // Issue #4252: opt-in; failure auto-commits go to the PR branch by default
 global.verboseMode = argv.verbose;
 argv._solveResumeExtraArgs = (await import('./solve.forwarded-args.lib.mjs')).getManualResumeSolveCliArgs(); // Issue #3190: printed resume commands keep every original option
 await (await import('./solve.log-dir.lib.mjs')).moveLogFileToLogDir(argv.logDir, { getLogFile, setLogFile, log }); // Issue #2625: --log-dir was parsed but never applied
@@ -961,10 +962,8 @@ try {
       const { criticalErrorRecovery } = await import('./config.lib.mjs');
       if (criticalErrorRecovery.autoCommitUncommittedChanges) {
         const { commitUncommittedChangesOnCriticalError, describePreservedWork } = await import('./critical-error-commit.lib.mjs');
-        // Issue #2161: when the subscription is gone it is unknown whether/when it
-        // will be restored, so the emergency commit is the only thing standing
-        // between the operator and hours of lost work — name it as such.
-        preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079: the failure comment names the recovery branch
+        // Issue #2161: a lost subscription may not return soon, so this emergency commit is what saves hours of work — name it as such.
+        preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079/#4252: the failure comment names where the work went
       }
     } catch (preserveError) {
       await log(`  ⚠️  Could not auto-commit before failure exit: ${preserveError.message}`, { verbose: true });
@@ -978,6 +977,7 @@ try {
         tempDir,
         branchName,
         committed: preservedWork ? preservedWork.committed : null,
+        preservedTarget: preservedWork?.target || null,
         resumeCommand: sessionId && argv.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null,
       });
       for (const line of reportLines) await log(line, { level: 'error' });
@@ -1059,7 +1059,9 @@ try {
   const criticalError = (success === false || errorDuringExecution === true) && !toolResult.restartWithFeedback;
   const shouldAutoCommit = argv['auto-commit-uncommitted-changes'] || limitReached || (criticalError && criticalErrorRecovery.autoCommitUncommittedChanges);
   const autoRestartEnabled = argv['autoRestartOnUncommittedChanges'] !== false;
-  const shouldRestart = await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
+  const useSharedAutoCommit = shouldAutoCommit && !argv['auto-commit-uncommitted-changes']; // Issue #4252: limit/failure auto-commits use the shared filtered helper (PR branch first), not the tool's unfiltered `git add -A`
+  if (useSharedAutoCommit) await (await import('./critical-error-commit.lib.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
+  const shouldRestart = useSharedAutoCommit ? false : await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
   // Issue #1516: cleanupClaudeFile() moved to after completion signals (before endWorkSession) Show summary of session and log file
   await showSessionSummary(sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs);
   // Issue #1571: Defense-in-depth guard — skip post-processing if auto-continue is handling it (prevents "Solution Draft Log" / "Ready to merge" comments before "Auto Resume")

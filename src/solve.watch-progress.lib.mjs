@@ -29,6 +29,7 @@ const BLOCKER_LABELS = {
   ci_cancelled: 'cancelled CI',
   ci_not_started: 'CI runs that have not started',
   ci_approval_required: 'CI approval',
+  actions_disabled: 'GitHub Actions disabled',
   merge_conflict: 'merge conflict',
   draft: 'draft state',
   checking: 'the next GitHub check',

@@ -33,7 +33,10 @@ const configure = dir => {
   git(dir, 'config', 'user.email', 'hive-mind-test@example.invalid');
 };
 
-/** A PR branch pushed to a bare remote, and a failed run that preserved `work` on recovery/<branch>. */
+/**
+ * A PR branch pushed to a bare remote, and a failed run that preserved `work` on recovery/<branch>.
+ * Since #4252 that only happens on request or when the PR branch cannot take the commit.
+ */
 const failedRun = async work => {
   const root = await mkdtemp(join(tmpdir(), 'hive-4079-'));
   roots.push(root);
@@ -49,8 +52,9 @@ const failedRun = async work => {
   git(first, 'remote', 'add', 'origin', remote);
   git(first, 'push', '-q', 'origin', BRANCH);
   await work(first);
-  const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: first, branchName: BRANCH, $: quiet$, log: silentLog, reason: 'max_output_tokens' });
+  const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: first, branchName: BRANCH, $: quiet$, log: silentLog, reason: 'max_output_tokens', useRecoveryBranch: true });
   assert.equal(preserved.pushed, true);
+  assert.equal(preserved.target, 'recovery-branch');
   return { root, remote, preserved };
 };
 

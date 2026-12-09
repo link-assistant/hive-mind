@@ -1,0 +1,2 @@
+CHANGELOG.md
+docs/report/2026-12-09-bcreq-agent-management-report.md

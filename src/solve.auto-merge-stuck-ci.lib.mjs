@@ -31,7 +31,8 @@ import { stuckCiRuns } from './config.lib.mjs';
 import { createGhostRunState, decideGhostRunAction, describeConsensusDisagreement, formatDuration, retriggerGhostRuns, rerunSettledGhostRuns } from './github-ci-stuck-runs.lib.mjs';
 import { fetchProviderIncidents, fetchProviderStatus, formatProviderStatusSummary } from './provider-status.lib.mjs';
 import { CI_WAIT_STUCK_MARKER } from './tool-comments.lib.mjs';
-import { RUN_KINDS, buildUnstartedRunNoticeComment, classifyIncompleteRuns, decideUnstartedRunWait, describeIncompleteRun, isoMinute, summarizeUnstartedRuns } from './github-ci-unstarted-runs.lib.mjs';
+import { RUN_KINDS, buildUnstartedRunNoticeComment, classifyIncompleteRuns, decideGhostRunStop, decideUnstartedRunWait, describeIncompleteRun, isoMinute, summarizeUnstartedRuns } from './github-ci-unstarted-runs.lib.mjs';
+import { splitRunsByRelevance } from './ci-state/lib/states.mjs';
 
 /**
  * Pure: the PR comment posted when the CI wait has been stuck for a while.
@@ -68,6 +69,7 @@ export const createStuckCiMonitor = ({ owner, repo, prNumber, log, formatAligned
   const ghostMinAgeMs = config.queuedMinutes * 60 * 1000;
   const unstartedNotices = new Map(); // Issue #4091: sha → when the "not started" notice was posted
   const notifiedShas = new Set();
+  const reportedOutOfBand = new Set(); // Issue #4258: "sha:run ids" already logged as ignored
   let streak = { key: null, count: 0 };
   let lastGhostSummary = { key: null, githubStatusLine: '', incidents: [], action: null };
 
@@ -168,7 +170,15 @@ export const createStuckCiMonitor = ({ owner, repo, prNumber, log, formatAligned
      */
     async onPendingWorkflowRuns({ sha }) {
       if (!sha) return { action: 'none' };
-      const headRuns = await getWorkflowRunsForSha(owner, repo, sha, false);
+      // Issue #4258: out-of-band runs (workflow_dispatch, schedule, …) are not part of the PR
+      // merge state. Their ghost runs are reported once, never waited on or re-triggered.
+      const { relevant: headRuns, outOfBand } = splitRunsByRelevance(await getWorkflowRunsForSha(owner, repo, sha, false));
+      const ignored = outOfBand.filter(run => run.status !== 'completed');
+      const ignoredKey = ignored.map(run => run.id).join(',');
+      if (ignoredKey && !reportedOutOfBand.has(`${sha}:${ignoredKey}`)) {
+        reportedOutOfBand.add(`${sha}:${ignoredKey}`);
+        for (const run of ignored) await say('ℹ️', 'Ignoring out-of-band run:', `${run.name} (${run.event}, ${run.status}) — not part of the pull request merge state — ${run.html_url || run.id}`, 4);
+      }
       const incomplete = headRuns.filter(run => run.status !== 'completed');
       const classified = await classifyIncompleteRuns(incomplete, { getJobsCount: runId => getWorkflowRunJobsCount(owner, repo, runId, false), now: now() });
       for (const run of classified) {
@@ -180,10 +190,13 @@ export const createStuckCiMonitor = ({ owner, repo, prNumber, log, formatAligned
         streak = { key: null, count: 0 };
         return unstarted;
       }
-      await recoverGhostRuns({ ghostRuns, headRuns });
+      const ghostDecision = await recoverGhostRuns({ ghostRuns, headRuns });
       if (ghostRuns.length === 0) return unstarted;
       const mechanisms = { workflowRunsAPI: { complete: false, total: headRuns.length, inProgress: incomplete.length, ghostRuns } };
       await trackStreak({ sha, mechanisms, reasons: describeConsensusDisagreement(mechanisms), ghostRuns });
+      // Issue #4258: ghost runs get a bounded wait too, not the 24 h watch timeout.
+      const ghostStop = decideGhostRunStop({ runs: classified, ghostRuns, ghostAction: ghostDecision?.action || null, awaitingRerun: ghostState.awaitingRerun.size, config });
+      if (ghostStop.action === 'stop') return { ...ghostStop, summary: unstarted.summary || `${ghostRuns.length} run(s) queued with no jobs for ${formatDuration(ghostStop.ageMs)}` };
       return unstarted;
     },
     /** The consensus agreed or the loop moved on: start counting from zero. */

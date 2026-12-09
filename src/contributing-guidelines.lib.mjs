@@ -282,14 +282,14 @@ export async function checkWorkflowApprovalStatus(owner, repo, { sha = null, prN
 
 async function resolvePullRequestHeadSha(owner, repo, prNumber) {
   const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq .head.sha`;
-  if (result.code !== 0) throw new Error(`could not read pull request #${prNumber}: ${(result.stderr || '').toString().trim()}`);
-  return (result.stdout || '').toString().trim() || null;
+  if (result.code !== 0) throw new Error(`could not read pull request #${prNumber}: ${result.stderr?.toString().trim() ?? ''}`);
+  return result.stdout?.toString().trim() || null;
 }
 
 async function listCommitRuns(owner, repo, sha) {
   const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100 --paginate --slurp`;
-  if (result.code !== 0) throw new Error(`could not list workflow runs of ${sha}: ${(result.stderr || '').toString().trim()}`);
-  return JSON.parse((result.stdout || '').toString().trim() || '[]')
+  if (result.code !== 0) throw new Error(`could not list workflow runs of ${sha}: ${result.stderr?.toString().trim() ?? ''}`);
+  return JSON.parse(result.stdout?.toString().trim() || '[]')
     .flatMap(page => page.workflow_runs || [])
     .map(run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, event: run.event, html_url: run.html_url, checkSuiteId: run.check_suite_id ?? null }));
 }

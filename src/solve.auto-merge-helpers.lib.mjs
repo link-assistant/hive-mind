@@ -43,6 +43,7 @@ import { stripHtmlComments } from './merge-prerequisites.lib.mjs';
 const { checkPRMergeable, checkForBillingLimitError, getDetailedCIStatus, getWorkflowRunsForSha, getWorkflowRunJobsCount, getActiveRepoWorkflows, getCommitDate, checkWorkflowsHavePRTriggers, checkPreviousPRCommitsHadCI } = githubMergeLib;
 import { describeWorkflowTriggers } from './github-merge-ci-signals.lib.mjs'; // Issue #3922
 import { findTerminalCommitCiBlocker } from './ci-state/lib/pull-request-ci.mjs'; // Issue #4258
+import { findTerminalCiBlocker } from './ci-state/lib/decision.mjs'; // Issue #4258
 
 // Issue #1952: Cross-reference cancelled check-runs against workflow-run conclusions so a
 // job that hit `timeout-minutes` (check-run cancelled + workflow_run failed) is treated as a
@@ -564,6 +565,28 @@ export const reconcileStaleCIBlockers = (blockers, ciStatus, mergeStatus) => {
     return blockers;
   }
   return blockers.filter(blocker => blocker.type !== 'ci_failure' && blocker.type !== 'ci_cancelled');
+};
+
+/**
+ * Issue #4258: GitHub Actions disabled for a pull request that would trigger CI, or a workflow
+ * run waiting for a maintainer's approval: no wait and no AI restart can change that. Warn on
+ * the console and hand the blocker back so the caller stops (the stop then reports it in
+ * Telegram and on the pull request).
+ *
+ * @param {Array} blockers - getMergeBlockers result
+ * @param {string} mode - the automation mode being stopped, for the log line
+ * @param {{ log?: Function }} [deps] - tests
+ * @returns {Promise<Object|null>} the terminal CI blocker, or null when there is none
+ */
+export const logTerminalCiBlocker = async (blockers, mode, { log: write = log } = {}) => {
+  const blocker = findTerminalCiBlocker(blockers);
+  if (!blocker) return null;
+  await write('');
+  await write(formatAligned('🛑', 'MANUAL ACTION REQUIRED:', blocker.message, 2), { level: 'warning' });
+  for (const detail of blocker.details || []) await write(formatAligned('', 'Detail:', detail, 4), { level: 'warning' });
+  await write(formatAligned('', 'Action:', `Stopping ${mode} mode`, 2), { level: 'warning' });
+  await write('');
+  return blocker;
 };
 
 export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, checkCount = 1, prBranchRef = null) => {

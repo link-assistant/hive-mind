@@ -266,7 +266,10 @@ test('decideGhostRunStop: bounded, and never while a re-trigger is in flight or 
 test('parity: the streaming handler and the restart loop treat the same blockers as terminal', () => {
   const autoMerge = readFileSync(join(root, 'src/solve.auto-merge.lib.mjs'), 'utf8');
   const bidirectional = readFileSync(join(root, 'src/bidirectional-interactive.lib.mjs'), 'utf8');
-  assert.match(autoMerge, /findTerminalCiBlocker\(blockers\)/, 'the restart loop stops on a terminal CI blocker');
+  const helpers = readFileSync(join(root, 'src/solve.auto-merge-helpers.lib.mjs'), 'utf8');
+  assert.match(autoMerge, /const terminalCiBlocker = await logTerminalCiBlocker\(blockers, 'auto-restart-until-mergeable'\);/, 'the restart loop asks for a terminal CI blocker');
+  assert.match(autoMerge, /if \(terminalCiBlocker\) return await stopWatch\(terminalCiBlocker\.type/, 'the restart loop stops on it');
+  assert.match(helpers, /const blocker = findTerminalCiBlocker\(blockers\);/, 'the helper uses the shared decision');
   assert.match(bidirectional, /import \{ TERMINAL_CI_BLOCKER_TYPES \} from '\.\/ci-state\/lib\/decision\.mjs'/);
   assert.match(bidirectional, /TERMINAL_CI_BLOCKER_TYPES\.includes\(b\.type\)/, 'the streaming handler forwards a terminal CI blocker');
   assert.match(bidirectional, /b\.type !== 'billing_limit'/, 'the streaming handler forwards a billing limit');

@@ -793,7 +793,9 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   // installation metadata. Remove them before copying any runtime state.
   await Promise.all([fs.rm(path.join(codexHome, 'plugins'), { recursive: true, force: true }), fs.rm(path.join(codexHome, 'skills'), { recursive: true, force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins'), { recursive: true, force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins.sha'), { force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins.sync.lock'), { force: true })]);
   await syncScopedConfig({ baseConfigPath: path.join(baseCodexHome, 'config.toml'), scopedConfigPath: path.join(codexHome, 'config.toml') });
-  const { auth, sqlite, audit } = codexStatePaths(path.dirname(baseCodexHome));
+  // Docker, Router and the image wrapper mount these roots from HOME, so a
+  // relocated CODEX_HOME must not move them (issue #4248).
+  const { auth, sqlite, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
   const sqliteHome = env.CODEX_SQLITE_HOME || sqlite;
   await prepareStorageDirectory(sqliteHome);
   if (!env.CODEX_SQLITE_HOME && !env.HIVE_MIND_PARENT_SESSION_ID) await importCodexSqliteState(baseCodexHome, sqliteHome);

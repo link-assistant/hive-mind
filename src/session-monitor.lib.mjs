@@ -1058,6 +1058,13 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           // a second recovery for the same kill.
           sessionInfo.killRecoverySessionId = killRecovery.sessionId;
           persistSessionSnapshot(sessionName, sessionInfo);
+          // Issue #4261: the recovery's heartbeat re-edits this Telegram reply;
+          // it keeps saying why this session ended instead of overwriting it.
+          const recoveryInfo = activeSessions.get(killRecovery.sessionId);
+          if (recoveryInfo) {
+            recoveryInfo.killRecoveryPreviousCause = `exit code ${finalExitCode ?? 'unknown'} — ${killReport.diagnosis?.summary || killReport.diagnosis?.cause || 'cause unknown'}`;
+            persistSessionSnapshot(killRecovery.sessionId, recoveryInfo);
+          }
           logEvent('session_kill_recovery_launched', { sessionName, recoverySessionId: killRecovery.sessionId, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts, policy: killRecovery.policy || null });
         }
         if (recovered.section) killReport.sections.push(recovered.section);

@@ -184,7 +184,8 @@ test('case A, /merge queue: checkPRCIStatus drops out-of-band checks before deci
   const body = source.slice(source.indexOf('export async function checkPRCIStatus'), source.indexOf('export async function checkPRCIStatus') + 6000);
   assert.match(body, /checkSuiteId: check\.check_suite\?\.id/);
   assert.match(body, /dropOutOfBandChecks\(allChecks/);
-  assert.match(body, /prChecks\.some\(c => c\.conclusion === 'failure'/);
+  // Issue #4258: the decision comes from the shared CI-state summary of the filtered checks.
+  assert.match(body, /summarizeCheckStates\(prChecks\)/);
 });
 
 // ---------------------------------------------------------------- case B ---

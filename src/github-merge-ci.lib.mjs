@@ -15,6 +15,9 @@ import { ghWithRateLimitRetry, isReadOnlyGhCommand } from './github-rate-limit.l
 import { githubLimits } from './config.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
 import { evaluateBranchCIHealth, BRANCH_CI_LOOKBACK_COMMITS, BRANCH_CI_START_GRACE_MS } from './github-branch-ci-health.lib.mjs';
+import { summarizeRunStates, splitRunsByRelevance } from './ci-state/lib/states.mjs';
+import { findTerminalCommitCiBlocker } from './ci-state/lib/pull-request-ci.mjs';
+import { CI_STOP_REASONS } from './ci-state/lib/decision.mjs';
 
 const execRaw = promisify(execCallback);
 // Issue #1726: every gh call must be rate-limit safe.
@@ -28,6 +31,10 @@ const exec = (cmd, opts) =>
 /**
  * Wait for all workflow runs triggered by a specific commit to complete
  * Issue #1341: Used to wait for post-merge CI before processing the next PR
+ * Issue #4258: runs are classified by the shared CI-state module: out-of-band runs
+ * (workflow_dispatch, schedule, ...) never hold the wait, `startup_failure` is a failure,
+ * a run waiting for approval (`action_required`) stops the wait at once, and a commit
+ * whose CI cannot start because GitHub Actions is disabled stops it too.
  *
  * @param {string} owner - Repository owner
  * @param {string} repo - Repository name
@@ -36,32 +43,57 @@ const exec = (cmd, opts) =>
  * @param {number} options.timeout - Maximum wait time in ms (default: 60 minutes)
  * @param {number} options.pollInterval - Polling interval in ms (default: 30 seconds)
  * @param {Function} options.onStatusUpdate - Callback for status updates
+ * @param {Function} [options.getRuns] - `(owner, repo, sha, verbose) => runs` (tests)
+ * @param {Function} [options.findTerminalBlocker] - findTerminalCommitCiBlocker replacement (tests)
  * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, status: string, runs: Array, failedRuns: Array, error: string|null}>}
+ * @returns {Promise<{success: boolean, status: string, runs: Array, failedRuns: Array, error: string|null, blocker?: Object}>}
+ *   status: success | no_runs | failure | approval_required | actions_disabled | cancelled | timeout
  */
 export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = false) {
-  const { timeout = 60 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null } = options;
+  const { timeout = 60 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null, getRuns = getWorkflowRunsForSha, findTerminalBlocker = findTerminalCommitCiBlocker } = options;
 
   const startTime = Date.now();
   let noRunsIterations = 0;
   const MAX_NO_RUNS_ITERATIONS = 10; // Wait up to ~5 minutes for runs to appear
+  let actionsProbed = false;
+  const reportedOutOfBand = new Set();
 
   if (verbose) {
     console.log(`[VERBOSE] /merge: Waiting for CI runs on commit ${sha.substring(0, 7)} to complete...`);
   }
 
+  const stopFor = (blocker, runs) => {
+    console.log(`[WARN] /merge: CI on commit ${sha.substring(0, 7)} cannot report: ${blocker.message}`);
+    return { success: false, status: blocker.type === CI_STOP_REASONS.ACTIONS_DISABLED ? 'actions_disabled' : 'approval_required', runs, failedRuns: [], error: blocker.message, blocker };
+  };
+
   while (Date.now() - startTime < timeout) {
     // Issue #1588: Check for cancellation before each poll to allow early exit
     if (isCancelled?.()) return { success: false, status: 'cancelled', runs: [], failedRuns: [], error: 'Operation was cancelled' };
 
-    let runs;
+    let allRuns;
     try {
-      runs = await getWorkflowRunsForSha(owner, repo, sha, verbose);
+      allRuns = await getRuns(owner, repo, sha, verbose);
     } catch (error) {
       console.error(`[ERROR] /merge: Error checking commit CI: ${error.message}`);
       await cancellableSleep(pollInterval, isCancelled);
       continue;
     }
+
+    // Issue #4258: dispatch/schedule runs on the same SHA are not the commit's CI.
+    const summary = summarizeRunStates(allRuns);
+    const runs = summary.relevantRuns;
+    const ignored = summary.outOfBandRuns.filter(run => run.status !== 'completed' && !reportedOutOfBand.has(run.id));
+    for (const run of ignored) {
+      reportedOutOfBand.add(run.id);
+      if (verbose) console.log(`[VERBOSE] /merge: Ignoring out-of-band run ${run.name} (${run.event}, ${run.status}): ${run.html_url}`);
+    }
+
+    // Issue #4258: an approval, or disabled Actions while nothing has started, never resolves by waiting.
+    const probeActions = !actionsProbed && !runs.some(run => run.status === 'in_progress' || run.status === 'completed');
+    const terminal = await findTerminalBlocker({ owner, repo, sha, runs: allRuns, probeActions, verbose });
+    if (probeActions && terminal?.actions) actionsProbed = true;
+    if (terminal?.blocker) return stopFor(terminal.blocker, runs);
 
     // Handle case where no runs exist yet (CI hasn't started)
     if (runs.length === 0) {
@@ -84,10 +116,11 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
     noRunsIterations = 0;
 
     // Check run statuses
-    const completedRuns = runs.filter(r => r.status === 'completed');
-    const inProgressRuns = runs.filter(r => r.status === 'in_progress' || r.status === 'queued' || r.status === 'waiting' || r.status === 'requested' || r.status === 'pending');
-    const failedRuns = completedRuns.filter(r => r.conclusion === 'failure' || r.conclusion === 'timed_out' || r.conclusion === 'cancelled');
-    const successRuns = completedRuns.filter(r => r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral');
+    const completedRuns = summary.completedRuns;
+    const inProgressRuns = [...summary.pendingChecks, ...summary.queuedChecks];
+    // A cancelled run on the merge commit still means the commit was not verified.
+    const failedRuns = [...summary.failedChecks, ...summary.cancelledChecks];
+    const successRuns = summary.passedChecks;
 
     // Report status
     if (onStatusUpdate) {
@@ -152,7 +185,7 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
   return {
     success: false,
     status: 'timeout',
-    runs: await getWorkflowRunsForSha(owner, repo, sha, verbose),
+    runs: splitRunsByRelevance(await getRuns(owner, repo, sha, verbose)).relevant,
     failedRuns: [],
     error: `Timeout waiting for CI runs on commit ${sha.substring(0, 7)}`,
   };

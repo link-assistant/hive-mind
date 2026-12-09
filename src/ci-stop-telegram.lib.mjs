@@ -1,0 +1,93 @@
+// Issue #4258: Telegram surface for CI stops that need a person.
+//
+// reportAutomationStop() prints one `🛑 Automation stopped [reason]: title` line
+// into the session log for every stop. The session monitor captures that log,
+// so a stop that no amount of waiting or restarting can resolve (GitHub Actions
+// disabled, workflow runs waiting for approval, runs that never started) is
+// replayed into the Telegram completion message, next to the pull request
+// comment that reportAutomationStop posts.
+
+import { readLogTextBounded } from './log-bounded-read.lib.mjs';
+import { AUTOMATION_STOP_LOG_PREFIX, AUTOMATION_STOP_LOG_MESSAGE_PREFIX, describeStopReason } from './automation-stop-reporting.lib.mjs';
+
+/** Stop reasons that mean "manual action required" for CI; only these reach Telegram. */
+export const CI_TELEGRAM_STOP_REASONS = Object.freeze(['actions_disabled', 'ci_approval_required', 'ci_not_started']);
+
+const MAX_MESSAGE_LENGTH = 400;
+const MAX_STEPS = 3;
+
+const truncate = (value, limit = MAX_MESSAGE_LENGTH) => {
+  const text = String(value || '').trim();
+  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
+};
+
+/**
+ * Find the last CI stop reported in a captured session log.
+ * @param {string} logText
+ * @returns {{reason: string, title: string, message: string|null}|null}
+ */
+export function parseCiStopFromLog(logText) {
+  if (!logText) return null;
+  const lines = String(logText).split(/\r?\n/);
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index];
+    const start = line.indexOf(AUTOMATION_STOP_LOG_PREFIX);
+    if (start === -1) continue;
+    const rest = line.slice(start + AUTOMATION_STOP_LOG_PREFIX.length);
+    const close = rest.indexOf(']: ');
+    if (close === -1) continue;
+    const reason = rest.slice(0, close).trim();
+    // The last stop decides how the run ended; an earlier CI stop that was
+    // followed by a different stop is not the reason this session ended.
+    if (!CI_TELEGRAM_STOP_REASONS.includes(reason)) return null;
+    const next = lines[index + 1] || '';
+    const messageAt = next.indexOf(AUTOMATION_STOP_LOG_MESSAGE_PREFIX);
+    const message = messageAt === -1 ? null : next.slice(messageAt + AUTOMATION_STOP_LOG_MESSAGE_PREFIX.length).trim() || null;
+    return { reason, title: rest.slice(close + 3).trim(), message };
+  }
+  return null;
+}
+
+/**
+ * Format a parsed CI stop for the Telegram completion message.
+ * @param {{reason: string, title: string, message: string|null}|null} parsed
+ * @returns {string}
+ */
+export function formatCiStopSection(parsed) {
+  if (!parsed) return '';
+  const description = describeStopReason(parsed.reason);
+  const body = [`Manual action required: ${parsed.title || description.title}.`];
+  if (parsed.message) body.push(truncate(parsed.message));
+  body.push(truncate(description.detail));
+  body.push('');
+  body.push('Next steps:');
+  for (const step of description.nextSteps.slice(0, MAX_STEPS)) body.push(`  • ${step}`);
+  return `🛑 CI blocked — the automation stopped\n\`\`\`\n${body.join('\n')}\n\`\`\``;
+}
+
+/**
+ * Build the Telegram completion section for a CI stop found in the session log.
+ * @param {string} logText
+ * @returns {string}
+ */
+export const buildCiStopSectionFromLog = logText => formatCiStopSection(parseCiStopFromLog(logText));
+
+/**
+ * Read the session log (bounded head+tail: the stop is printed as the run ends)
+ * and build the CI stop section. Never throws; returns '' when nothing applies.
+ * @param {string|null} logPath
+ * @param {{readFile?: Function, verbose?: boolean}} [options]
+ * @returns {Promise<string>}
+ */
+export async function buildCiStopExtraSection(logPath, { readFile = null, verbose = false } = {}) {
+  if (!logPath) return '';
+  try {
+    const logText = await readLogTextBounded(logPath, { readFile, verbose });
+    return buildCiStopSectionFromLog(logText);
+  } catch (error) {
+    if (verbose) console.log(`[VERBOSE] Could not build CI stop section for ${logPath}: ${error?.message || error}`);
+    return '';
+  }
+}
+
+export default { CI_TELEGRAM_STOP_REASONS, parseCiStopFromLog, formatCiStopSection, buildCiStopSectionFromLog, buildCiStopExtraSection };

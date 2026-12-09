@@ -160,6 +160,40 @@ export const decideUnstartedRunWait = ({ runs = [], noticePostedAt = null, confi
 };
 
 /**
+ * Issue #4258: a ghost `queued` run (no jobs) on the HEAD commit is re-triggered
+ * by the #4048 monitor, but only boundedly. When re-triggering is exhausted,
+ * disabled, or blocked by a GitHub incident or an unreachable status page, the
+ * runs still must not hold the loop until the 24 h watch timeout: once every
+ * incomplete PR run is a ghost (or otherwise not started) and the youngest has
+ * been queued for `pendingStopMinutes`, the loop stops with `ci_not_started`.
+ * Pure.
+ *
+ * @param {Object} options
+ * @param {Array} options.runs - classifyIncompleteRuns result (PR runs only, no out-of-band runs)
+ * @param {Array} options.ghostRuns - ghost runs old enough for the #4048 recovery
+ * @param {string|null} options.ghostAction - decideGhostRunAction action of this check
+ * @param {number} [options.awaitingRerun] - runs cancelled by us and not re-run yet
+ * @param {Object} options.config - { pendingStopMinutes }
+ * @returns {{ action: 'none'|'stop', reason?: string, message?: string, details?: string[], ageMs?: number }}
+ */
+export const decideGhostRunStop = ({ runs = [], ghostRuns = [], ghostAction = null, awaitingRerun = 0, config = {} } = {}) => {
+  const stopMinutes = Number(config.pendingStopMinutes) || 0;
+  if (ghostRuns.length === 0 || stopMinutes <= 0 || awaitingRerun > 0 || ghostAction === 'retrigger') return { action: 'none' };
+  const notStarted = [RUN_KINDS.GHOST_QUEUED, ...UNSTARTED_KINDS];
+  if (!runs.every(run => notStarted.includes(run.kind))) return { action: 'none' };
+  const ageMs = Math.min(...ghostRuns.map(run => run.ageMs ?? run.queuedForMs ?? 0));
+  if (ageMs < stopMinutes * 60 * 1000) return { action: 'none' };
+  const why = ghostAction === 'exhausted' ? 'automatic cancel and re-run did not help' : ghostAction === 'wait-for-github' ? 'GitHub reports an active Actions incident' : 'they were not re-triggered';
+  return {
+    action: 'stop',
+    reason: 'ci_not_started',
+    ageMs,
+    message: `${ghostRuns.length} workflow run(s) on the HEAD commit have stayed queued with no jobs for ${formatDuration(ageMs)} and never started (${why}). GitHub Actions may be disabled, out of runners, or degraded.`,
+    details: ghostRuns.map(describeIncompleteRun),
+  };
+};
+
+/**
  * Pure: the PR comment posted once per commit when HEAD runs have not started.
  */
 export const buildUnstartedRunNoticeComment = ({ sha, runs = [], kind, ageMs = 0, stopAt = null }) => {
@@ -188,6 +222,7 @@ export default {
   describeIncompleteRun,
   summarizeUnstartedRuns,
   decideUnstartedRunWait,
+  decideGhostRunStop,
   buildUnstartedRunNoticeComment,
   isoMinute,
 };

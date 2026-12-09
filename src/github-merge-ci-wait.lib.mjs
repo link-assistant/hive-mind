@@ -12,8 +12,12 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2072
  */
 
-import { checkPRCIStatus, getActiveBranchRuns } from './github-merge.lib.mjs';
+import { checkPRCIStatus, getActiveBranchRuns, getWorkflowRunsForSha } from './github-merge.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
+import { findTerminalCommitCiBlocker } from './ci-state/lib/pull-request-ci.mjs';
+import { CI_STOP_REASONS, buildActionsDisabledMessage, buildApprovalRequiredMessage } from './ci-state/lib/decision.mjs';
+import { ACTIONS_STATES, probeActionsAvailability } from './ci-state/lib/actions-availability.mjs';
+import { isOutOfBandRun } from './ci-state/lib/states.mjs';
 
 /**
  * Wait for CI/CD to complete with polling
@@ -25,7 +29,8 @@ import { cancellableSleep } from './interruptible-sleep.lib.mjs';
  * @param {number} options.pollInterval - Polling interval in ms (default: 30 seconds)
  * @param {Function} options.onStatusUpdate - Callback for status updates
  * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, status: string, error: string|null}>}
+ * @returns {Promise<{success: boolean, status: string, error: string|null}>} `status` is also
+ *   `approval_required` or `actions_disabled` (issue #4258): waiting cannot help, a person has to act
  */
 export async function waitForCI(owner, repo, prNumber, options = {}, verbose = false) {
   const {
@@ -35,6 +40,10 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
     // Issue #1269: Add timeout for callback to prevent infinite blocking
     callbackTimeout = 60 * 1000, // 1 minute max for callback
     isCancelled = null, // Issue #1407: Support early exit when cancellation is requested
+    // Issue #4258: injectable for tests; when no check is registered, the HEAD runs decide whether
+    // CI can still report (a run waiting for approval, GitHub Actions disabled)
+    getRuns = getWorkflowRunsForSha,
+    findTerminalBlocker = findTerminalCommitCiBlocker,
   } = options;
 
   const startTime = Date.now();
@@ -89,6 +98,25 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
       };
     }
 
+    // Issue #4258: a run waiting for a maintainer's approval never completes on its own.
+    if (ciStatus.status === 'approval_required') {
+      const items = ciStatus.approvalChecks || [];
+      return { success: false, status: 'approval_required', error: buildApprovalRequiredMessage({ owner, repo, names: items.map(item => item.name), urls: items.map(item => item.html_url) }) };
+    }
+
+    // Issue #4258: no check registered at all. A run waiting for approval (fork PRs get no check
+    // run until approved) or disabled GitHub Actions means none ever will be; out-of-band
+    // dispatch/schedule runs on the same commit are ignored.
+    if (ciStatus.noChecksRegistered && typeof findTerminalBlocker === 'function') {
+      try {
+        const runs = ciStatus.sha && typeof getRuns === 'function' ? await getRuns(owner, repo, ciStatus.sha, verbose) : [];
+        const { blocker } = await findTerminalBlocker({ owner, repo, prNumber, sha: ciStatus.sha || null, runs: runs || [], verbose });
+        if (blocker) return { success: false, status: blocker.type === CI_STOP_REASONS.APPROVAL_REQUIRED ? 'approval_required' : 'actions_disabled', error: blocker.message };
+      } catch (assessError) {
+        verbose && console.log(`[VERBOSE] /merge: Could not check whether CI can still report: ${assessError.message}`);
+      }
+    }
+
     if (ciStatus.status === 'pending') {
       if (verbose) {
         console.log(`[VERBOSE] /merge: Waiting for CI... (${Math.round((Date.now() - startTime) / 1000)}s elapsed)`);
@@ -105,6 +133,24 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
 }
 
 /**
+ * Issue #4258: a dispatch/schedule run that never started is not the branch's CI and may stay
+ * queued forever (GitHub Actions disabled, no runner); once it runs it is waited for.
+ */
+const withoutUnstartedOutOfBandRuns = (activeRuns, branch, verbose) => {
+  const runs = activeRuns?.runs || [];
+  const kept = runs.filter(run => !(isOutOfBandRun(run) && run.status !== 'in_progress'));
+  if (kept.length === runs.length) return activeRuns;
+  if (verbose)
+    console.log(
+      `[VERBOSE] /merge: Ignoring ${runs.length - kept.length} queued out-of-band run(s) on ${branch}: ${runs
+        .filter(run => !kept.includes(run))
+        .map(run => `${run.name} (${run.event})`)
+        .join(', ')}`
+    );
+  return { ...activeRuns, runs: kept, hasActiveRuns: kept.length > 0, count: kept.length };
+};
+
+/**
  * Wait for all active workflow runs on a branch to complete
  * Issue #1307: Ensures all CI runs on target branch are complete before merging
  * @param {string} owner - Repository owner
@@ -114,14 +160,17 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
  * @param {number} options.timeout - Maximum wait time in ms (default: 45 minutes)
  * @param {number} options.pollInterval - Polling interval in ms (default: 30 seconds)
  * @param {Function} options.onStatusUpdate - Callback for status updates
+ * @param {Function} [options.getActiveRuns] - getActiveBranchRuns replacement (tests)
+ * @param {Function|null} [options.probeActions] - probeActionsAvailability replacement; null disables the probe
  * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, waitedForRuns: boolean, completedRuns: number, error: string|null}>}
+ * @returns {Promise<{success: boolean, waitedForRuns: boolean, completedRuns: number, error: string|null, actionsDisabled?: boolean}>}
  */
 export async function waitForBranchCI(owner, repo, branch = 'main', options = {}, verbose = false) {
-  const { timeout = 45 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null } = options;
+  const { timeout = 45 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null, getActiveRuns = getActiveBranchRuns, probeActions = params => probeActionsAvailability({ ...params, log: verbose ? message => console.log(`[VERBOSE] /merge: ${message}`) : null }) } = options;
 
   const startTime = Date.now();
   let totalWaitedRuns = 0;
+  let actionsProbed = false;
 
   if (verbose) {
     console.log(`[VERBOSE] /merge: Checking for active CI runs on ${owner}/${repo} branch ${branch}...`);
@@ -131,7 +180,7 @@ export async function waitForBranchCI(owner, repo, branch = 'main', options = {}
     if (isCancelled?.()) return { success: false, waitedForRuns: totalWaitedRuns > 0, completedRuns: totalWaitedRuns, error: 'Operation was cancelled' };
     let activeRuns;
     try {
-      activeRuns = await getActiveBranchRuns(owner, repo, branch, verbose);
+      activeRuns = withoutUnstartedOutOfBandRuns(await getActiveRuns(owner, repo, branch, verbose), branch, verbose);
     } catch (error) {
       // Log and continue on errors
       console.error(`[ERROR] /merge: Error checking branch CI: ${error.message}`);
@@ -165,6 +214,17 @@ export async function waitForBranchCI(owner, repo, branch = 'main', options = {}
       };
     }
 
+    // Issue #4258: runs that never started on a repository whose Actions are disabled never will.
+    if (!actionsProbed && probeActions && !activeRuns.runs.some(run => run.status === 'in_progress')) {
+      actionsProbed = true;
+      const actions = await Promise.resolve(probeActions({ owner, repo, runs: activeRuns.runs })).catch(() => null);
+      if (actions?.state === ACTIONS_STATES.DISABLED) {
+        const message = buildActionsDisabledMessage({ owner, repo, workflowNames: activeRuns.runs.map(run => run.name) });
+        console.warn(`[WARN] /merge: ${activeRuns.count} run(s) on ${branch} are queued and will never start: ${message}`);
+        return { success: false, waitedForRuns: false, completedRuns: 0, actionsDisabled: true, error: message };
+      }
+    }
+
     totalWaitedRuns = Math.max(totalWaitedRuns, activeRuns.count);
 
     if (verbose) {
@@ -185,7 +245,7 @@ export async function waitForBranchCI(owner, repo, branch = 'main', options = {}
   // waits/retries instead of merging on top of a still-running CI run.
   let finalCheck;
   try {
-    finalCheck = await getActiveBranchRuns(owner, repo, branch, verbose);
+    finalCheck = withoutUnstartedOutOfBandRuns(await getActiveRuns(owner, repo, branch, verbose), branch, false);
   } catch (error) {
     return {
       success: false,

@@ -23,6 +23,7 @@ import { ghWithRateLimitRetry, isReadOnlyGhCommand } from './github-rate-limit.l
 import { getTerminalGitHubEntityErrorMessage, isTerminalGitHubEntityError } from './github-terminal-state.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
 import { dropOutOfBandChecks } from './github-ci-stuck-runs.lib.mjs';
+import { summarizeCheckStates } from './ci-state/lib/states.mjs';
 // Issue #2182: draft detection and merge-failure classification live in one
 // pure module shared by every merge call site.
 import { classifyMergeError, evaluatePullRequestMergeability } from './merge-error-classification.lib.mjs';
@@ -360,6 +361,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
         conclusion: check.conclusion,
         type: 'check_run',
         description: check.output?.title || check.output?.summary || null,
+        html_url: check.html_url || check.details_url || null,
         checkSuiteId: check.check_suite?.id ?? null,
       })),
       ...statuses.map(status => ({
@@ -386,25 +388,22 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
         checks: [],
         allPassed: false,
         hasPending: true,
+        // Issue #4258: lets waitForCI ask whether CI can start at all (Actions disabled).
+        noChecksRegistered: true,
+        sha,
       };
     }
 
     // Issue #4048: a failed/running workflow_dispatch or schedule run is not part of the PR merge state.
     const { checks: prChecks, outOfBand } = await dropOutOfBandChecks(allChecks, () => getWorkflowRunsForSha(owner, repo, sha, verbose));
-    const hasPending = prChecks.some(c => c.status !== 'completed' || c.conclusion === null);
-    const allPassed = !hasPending && prChecks.every(c => c.conclusion === 'success' || c.conclusion === 'skipped' || c.conclusion === 'neutral');
-    const hasFailed = prChecks.some(c => c.conclusion === 'failure' || c.conclusion === 'error' || c.conclusion === 'cancelled' || c.conclusion === 'timed_out');
-
-    let status;
-    if (hasPending) {
-      status = 'pending';
-    } else if (allPassed) {
-      status = 'success';
-    } else if (hasFailed) {
-      status = 'failure';
-    } else {
-      status = 'unknown';
-    }
+    // Issue #4258: the shared classification. `action_required` is `approval_required` (was
+    // `unknown`, which waitForCI polled for 30 minutes), `startup_failure` is a failure. A merge
+    // queue keeps treating `cancelled` as a failure and stale-only checks as `unknown`, as before.
+    const summary = summarizeCheckStates(prChecks);
+    const hasPending = summary.hasPending || summary.hasQueued;
+    const allPassed = summary.allPassed;
+    let status = prChecks.length === 0 ? 'success' : summary.status;
+    if (status === 'cancelled') status = summary.hasCancelled ? 'failure' : 'unknown';
 
     if (verbose) {
       console.log(`[VERBOSE] /merge: PR #${prNumber} CI status: ${status}`);
@@ -414,7 +413,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
       }
     }
 
-    return { status, checks: prChecks, allPassed, hasPending, outOfBandChecks: outOfBand };
+    return { status, checks: prChecks, allPassed: allPassed || prChecks.length === 0, hasPending, approvalChecks: summary.approvalChecks, outOfBandChecks: outOfBand };
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
@@ -686,6 +685,7 @@ export async function getActiveBranchRuns(owner, repo, branch = 'main', verbose 
           id: run.id,
           name: run.name,
           status: run.status,
+          event: run.event || null,
           created_at: run.created_at,
           html_url: run.html_url,
         });
@@ -965,7 +965,9 @@ export async function rerunFailedJobs(owner, repo, runId, verbose = false) {
  *
  * Possible returned statuses:
  * - 'success': All checks passed
- * - 'failure': Some checks failed (genuine code failures, timed_out, or action_required)
+ * - 'failure': Some checks failed (genuine code failures, timed_out, startup_failure)
+ * - 'approval_required': A check waits for a maintainer to approve its workflow run
+ *   (`action_required`) and none failed — issue #4258, the AI cannot resolve it
  * - 'cancelled': Some checks were cancelled or stale (need re-triggering)
  * - 'pending': Some checks are still running, queued, waiting, or requested
  * - 'billing_limit': Failures are due to billing/spending limits (determined by caller)
@@ -1034,6 +1036,8 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
         checks: [],
         sha,
         hasFailures: false,
+        hasApproval: false,
+        approvalChecks: [],
         hasCancelled: false,
         hasStale: false,
         hasPending: false,
@@ -1048,48 +1052,14 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
       };
     }
 
-    // Categorize checks
-    // Note: GitHub check run conclusions include: success, failure, cancelled, timed_out, skipped,
-    // neutral, action_required, stale, null (not yet completed)
-    // GitHub check run statuses include: queued, in_progress, completed, waiting, requested, pending
-    const passedChecks = allChecks.filter(c => c.conclusion === 'success' || c.conclusion === 'skipped' || c.conclusion === 'neutral');
-    const failedChecks = allChecks.filter(c => c.conclusion === 'failure' || c.conclusion === 'error' || c.conclusion === 'timed_out' || c.conclusion === 'action_required');
-    const cancelledChecks = allChecks.filter(c => c.conclusion === 'cancelled');
-    const staleChecks = allChecks.filter(c => c.conclusion === 'stale');
-    const pendingChecks = allChecks.filter(c => (c.status === 'in_progress' || c.status === 'waiting' || c.status === 'requested' || c.status === 'pending') && c.conclusion === null);
-    const queuedChecks = allChecks.filter(c => c.status === 'queued' && c.conclusion === null);
-
-    const hasFailures = failedChecks.length > 0;
-    const hasCancelled = cancelledChecks.length > 0;
-    const hasStale = staleChecks.length > 0;
-    const hasPending = pendingChecks.length > 0;
-    const hasQueued = queuedChecks.length > 0;
-    const allPassed = !hasFailures && !hasCancelled && !hasStale && !hasPending && !hasQueued && passedChecks.length === allChecks.length;
-
-    // Determine overall status
-    let status;
-    if (allPassed) {
-      status = 'success';
-    } else if (hasPending || hasQueued) {
-      // Some checks are still running, queued, or waiting for a runner - wait for completion
-      status = 'pending';
-    } else if (hasStale && !hasFailures && !hasCancelled) {
-      // Stale checks need to be re-triggered (similar to cancelled)
-      status = 'cancelled';
-    } else if (hasFailures && !hasCancelled && !hasStale) {
-      status = 'failure';
-    } else if ((hasCancelled || hasStale) && !hasFailures) {
-      status = 'cancelled';
-    } else if (hasFailures && (hasCancelled || hasStale)) {
-      // Mixed: some failed, some cancelled/stale - report as failure (the failures need attention)
-      status = 'failure';
-    } else {
-      status = 'unknown';
-    }
+    // Issue #4258: one shared classification (src/ci-state). `action_required` (as status or
+    // conclusion) is no longer a failure the AI is restarted for: it is `approval_required`, a
+    // maintainer has to approve the run. `startup_failure` is a failure.
+    const { status, passedChecks, failedChecks, approvalChecks, cancelledChecks, staleChecks, pendingChecks, queuedChecks, hasFailures, hasApproval, hasCancelled, hasStale, hasPending, hasQueued, allPassed } = summarizeCheckStates(allChecks);
 
     if (verbose) {
       console.log(`[VERBOSE] /merge: PR #${prNumber} detailed CI status: ${status}`);
-      console.log(`[VERBOSE] /merge:   Total: ${allChecks.length}, Passed: ${passedChecks.length}, Failed: ${failedChecks.length}, Cancelled: ${cancelledChecks.length}, Stale: ${staleChecks.length}, Pending: ${pendingChecks.length}, Queued: ${queuedChecks.length}`);
+      console.log(`[VERBOSE] /merge:   Total: ${allChecks.length}, Passed: ${passedChecks.length}, Failed: ${failedChecks.length}, Approval required: ${approvalChecks.length}, Cancelled: ${cancelledChecks.length}, Stale: ${staleChecks.length}, Pending: ${pendingChecks.length}, Queued: ${queuedChecks.length}`);
     }
 
     return {
@@ -1097,6 +1067,8 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
       checks: allChecks,
       sha,
       hasFailures,
+      hasApproval,
+      approvalChecks,
       hasCancelled,
       hasStale,
       hasPending,
@@ -1118,6 +1090,8 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
         checks: [],
         sha: null,
         hasFailures: false,
+        hasApproval: false,
+        approvalChecks: [],
         hasCancelled: false,
         hasStale: false,
         hasPending: false,
@@ -1140,6 +1114,8 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
       checks: [],
       sha: null,
       hasFailures: false,
+      hasApproval: false,
+      approvalChecks: [],
       hasCancelled: false,
       hasStale: false,
       hasPending: false,

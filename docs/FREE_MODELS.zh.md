@@ -33,6 +33,8 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 截至 2026-12-09，OpenCode Zen 公共目录中的 `muse-ember-1.1-free` 输入及输出价格均为零，`tinsel-alpha-free` 已从目录移除。
 
+截至 2026-12-09，OpenCode Zen 公共目录中的 `muse-ember-1.1-free` 输入及输出价格均为零，`tinsel-alpha-free` 已从目录移除。
+
 ## OpenCode Zen 历史模型列表
 
 ### 2. opencode/minimax-m2.5-free

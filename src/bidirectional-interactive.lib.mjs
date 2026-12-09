@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { promptText } from './prompt-text.lib.mjs';
+import { TERMINAL_CI_BLOCKER_TYPES } from './ci-state/lib/decision.mjs';
 /**
  * Bidirectional Interactive Mode Library
  *
@@ -230,6 +231,10 @@ export const createBidirectionalHandler = options => {
     // failing check doesn't generate a frame on every poll.
     statusPollIntervalId: null,
     statusSignatures: new Set(),
+    // Issue #4258: consecutive CI polls without workflow runs, the same safety-valve
+    // counter the auto-merge watch loop passes to getMergeBlockers (was a constant 1).
+    ciNoRunsChecks: 0,
+    ciHeadSha: null,
     lastIssueSnapshot: null,
     lastPrSnapshot: null,
     totalStatusFramesSent: 0,
@@ -611,11 +616,20 @@ export const createBidirectionalHandler = options => {
       try {
         const helpers = await import('./solve.auto-merge-helpers.lib.mjs');
         if (helpers && typeof helpers.getMergeBlockers === 'function') {
-          const { blockers } = await helpers.getMergeBlockers(owner, repo, prNumber, false, 1, null);
+          state.ciNoRunsChecks++;
+          const { blockers, ciStatus, noWorkflowRunsForCommit } = await helpers.getMergeBlockers(owner, repo, prNumber, false, state.ciNoRunsChecks, null);
+          if (ciStatus?.sha && ciStatus.sha !== state.ciHeadSha) {
+            if (state.ciHeadSha !== null) state.ciNoRunsChecks = 0;
+            state.ciHeadSha = ciStatus.sha;
+          }
+          if (typeof helpers.shouldResetNoRunsCounter === 'function' && helpers.shouldResetNoRunsCounter(ciStatus, noWorkflowRunsForCommit)) state.ciNoRunsChecks = 0;
           for (const b of blockers || []) {
             // Only stream actionable failures (not "ci_pending" or "ci_cancelled"
-            // — those don't need AI involvement and would be noise).
-            if (b.type !== 'ci_failure' && b.type !== 'not_mergeable') continue;
+            // — those don't need AI involvement and would be noise). Issue #4258:
+            // CI that cannot report (Actions disabled, a run waiting for approval,
+            // a billing limit) is streamed once too, so the AI stops waiting for
+            // checks that never come.
+            if (b.type !== 'ci_failure' && b.type !== 'not_mergeable' && b.type !== 'billing_limit' && !TERMINAL_CI_BLOCKER_TYPES.includes(b.type)) continue;
             const sig = `ci::${b.type}::${(b.details && b.details[0]) || b.message}`;
             if (state.statusSignatures.has(sig)) continue;
             state.statusSignatures.add(sig);

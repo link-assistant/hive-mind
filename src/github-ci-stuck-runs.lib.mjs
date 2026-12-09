@@ -26,9 +26,11 @@
  * request. Their results never reach the PR's merge state (statusCheckRollup),
  * so they must not decide whether the PR is mergeable either.
  */
-export const OUT_OF_BAND_EVENTS = Object.freeze(['workflow_dispatch', 'schedule', 'repository_dispatch', 'workflow_run']);
+import { OUT_OF_BAND_EVENTS, FAILED_CONCLUSIONS, APPROVAL_CONCLUSIONS, CANCELLED_CONCLUSIONS, STALE_CONCLUSIONS } from './ci-state/lib/states.mjs';
 
-const NON_PASSING_CONCLUSIONS = new Set(['failure', 'error', 'timed_out', 'action_required', 'cancelled', 'stale']);
+export { OUT_OF_BAND_EVENTS };
+
+const NON_PASSING_CONCLUSIONS = new Set([...FAILED_CONCLUSIONS, ...APPROVAL_CONCLUSIONS, ...CANCELLED_CONCLUSIONS, ...STALE_CONCLUSIONS]);
 
 /** True when GitHub itself says the PR can be merged right now (#2031). */
 export const isAuthoritativeCleanMergeState = mergeStatus => mergeStatus?.mergeable === true && mergeStatus?.mergeableState === 'MERGEABLE' && mergeStatus?.mergeStateStatus === 'CLEAN';

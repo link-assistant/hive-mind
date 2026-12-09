@@ -201,6 +201,15 @@ export const attemptAutoMerge = async params => {
     argv.verbose
   );
 
+  // Issue #4258: CI that can never report (Actions disabled, runs waiting for an approval) is a
+  // stop that needs a person, reported everywhere instead of a bare "failed or timed out" line.
+  const manualCiStop = { actions_disabled: 'actions_disabled', approval_required: 'ci_approval_required' }[ciWaitResult.status];
+  if (manualCiStop) {
+    await log(formatAligned('🛑', 'MANUAL ACTION REQUIRED:', ciWaitResult.error, 2), { level: 'warning' });
+    await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: manualCiStop, mode: 'auto-merge', message: ciWaitResult.error, verbose: argv.verbose, log });
+    return { success: false, reason: manualCiStop, error: ciWaitResult.error };
+  }
+
   if (!ciWaitResult.success) {
     await log(formatAligned('⚠️', 'CI check failed or timed out:', ciWaitResult.error || ciWaitResult.status, 2));
     return { success: false, reason: ciWaitResult.status, error: ciWaitResult.error };

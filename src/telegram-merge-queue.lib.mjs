@@ -506,6 +506,15 @@ export class MergeQueueProcessor {
         this.log(`Failed PR #${item.pr.number}: ${item.error}`);
         return;
       }
+      // Issue #4258: a run that waits for a maintainer's approval never completes on its own.
+      if (ciStatus.status === 'approval_required') {
+        const names = (ciStatus.approvalChecks || []).map(check => check.name).filter(Boolean);
+        item.status = MergeItemStatus.FAILED;
+        item.error = `CI is waiting for a maintainer to approve the workflow run${names.length ? ` (${names.join(', ')})` : ''}; approve it or merge manually`;
+        this.stats.failed++;
+        this.log(`Failed PR #${item.pr.number}: ${item.error}`);
+        return;
+      }
       // Step 3: Wait for CI if pending
       if (ciStatus.status === 'pending') {
         item.status = MergeItemStatus.WAITING_CI;

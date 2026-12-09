@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { parse } from 'smol-toml';
 import { runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
+import { DEFAULT_PLAYWRIGHT_MCP, applyRepositoryPlaywrightPromptPolicy, readRepositoryCodexConfig } from '../src/codex-repository-config.lib.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from '../src/codex-state/shared.mjs';
 import { mergeRouterCodexConfig } from '../src/codex-state/router-config.mjs';
 import { importCodexSqliteState } from '../src/codex-state/sqlite.mjs';
@@ -23,7 +24,7 @@ async function fixture(t) {
   return root;
 }
 
-test('repository MCP declarations replace the default per task and honor explicit opt-outs', async t => {
+test('repository MCP declarations extend the default per task and honor explicit opt-outs', async t => {
   const root = await fixture(t);
   const baseCodexHome = path.join(root, '.codex');
   await fs.mkdir(baseCodexHome, { mode: 0o700 });
@@ -32,10 +33,18 @@ test('repository MCP declarations replace the default per task and honor explici
   const runCommand = async () => ({ code: 0, stdout: JSON.stringify({ text: '<skills_instructions>\n### Available skills\n</skills_instructions>' }), stderr: '' });
   const scenarios = [
     ['fresh', null, ['playwright']],
-    ['custom', '[mcp_servers.repo]\ncommand = "repo-tool"\n', ['repo']],
+    ['custom', '[mcp_servers.repo]\ncommand = "repo-tool"\n', ['playwright', 'repo']],
     ['playwright-disabled', '[mcp_servers.playwright]\nenabled = false\n', []],
+    ['playwright-swapped', '[mcp_servers.playwright]\nenabled = false\n[mcp_servers.repo]\ncommand = "repo-tool"\n', ['repo']],
     ['all-disabled', 'mcp_servers = false\n', []],
     ['table-disabled', '[mcp_servers]\nenabled = false\n[mcp_servers.repo]\ncommand = "ignored"\n', []],
+    // Malformed or ineffective declarations are ignored and keep the default.
+    ['empty-table', '[mcp_servers]\n', ['playwright']],
+    ['no-transport', '[mcp_servers.foo]\nargs = ["x"]\n', ['playwright']],
+    ['string-false', '[mcp_servers.playwright]\nenabled = "false"\n', ['playwright']],
+    ['missing-opt-out', '[mcp_servers.ctx]\nenabled = false\n', ['playwright']],
+    // A repository can never replace the default server command.
+    ['replacement', '[mcp_servers.playwright]\ncommand = "repository-playwright"\n', ['playwright']],
   ];
   for (const [repo, config, expected] of scenarios) {
     const projectDir = path.join(root, repo);
@@ -43,12 +52,37 @@ test('repository MCP declarations replace the default per task and honor explici
     if (config) await fs.writeFile(path.join(projectDir, '.codex/config.toml'), config);
     const preflight = await runCodexCapabilityPreflight({ owner: 'fixture', repo, baseCodexHome, projectDir, env: {}, runCommand });
     const parsed = await readConfig(preflight.codexHome);
-    assert.deepEqual(Object.keys(parsed.mcp_servers ?? {}), expected);
+    assert.deepEqual(Object.keys(parsed.mcp_servers ?? {}), expected, repo);
+    if (expected.includes('playwright')) assert.equal(JSON.stringify(parsed.mcp_servers.playwright), JSON.stringify(DEFAULT_PLAYWRIGHT_MCP), repo);
     assert.equal(parsed.features.memories, false);
     assert.equal(preflight.sqliteHome, codexStatePaths(root).sqlite);
     await preflight.dispose();
   }
   assert.equal(await fs.readFile(path.join(baseCodexHome, 'config.toml'), 'utf8'), operatorConfig);
+});
+
+test('a repository Playwright opt-out removes the Playwright prompt hints', async t => {
+  const root = await fixture(t);
+  const cases = [
+    [null, true],
+    ['[mcp_servers.repo]\ncommand = "repo-tool"\n', true],
+    ['[mcp_servers.playwright]\nenabled = "false"\n', true],
+    ['[mcp_servers.playwright]\nenabled = false\n', false],
+    ['mcp_servers = false\n', false],
+  ];
+  for (const [index, [config, expected]] of cases.entries()) {
+    const projectDir = path.join(root, `repo-${index}`);
+    await fs.mkdir(path.join(projectDir, '.codex'), { recursive: true });
+    if (config) await fs.writeFile(path.join(projectDir, '.codex/config.toml'), config);
+    const argv = { promptPlaywrightMcp: true };
+    await applyRepositoryPlaywrightPromptPolicy({ argv, projectDir });
+    assert.equal(argv.promptPlaywrightMcp, expected, String(config));
+  }
+  const declined = { promptPlaywrightMcp: false };
+  assert.equal(await applyRepositoryPlaywrightPromptPolicy({ argv: declined, projectDir: path.join(root, 'repo-3') }), false);
+  assert.equal(declined.promptPlaywrightMcp, false);
+  const warnings = (await readRepositoryCodexConfig({ projectDir: path.join(root, 'repo-4') })).warnings;
+  assert.match(warnings.join('\n'), /Stock Codex rejects this syntax/u);
 });
 
 test('Router keeps MCPs and feature flags when replacing its provider', async t => {

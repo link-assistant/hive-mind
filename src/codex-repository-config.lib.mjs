@@ -6,8 +6,11 @@
  * provider, base URL or sandbox policy of the operator account. Instead, an
  * allowlisted subset is copied into the disposable per-task CODEX_HOME:
  *
- *   - `mcp_servers.*` the repository declares (never replacing an operator
- *     server such as the default Playwright registration);
+ *   - `mcp_servers.*` the repository declares, added next to the default
+ *     Playwright registration and never replacing it (issue #4248);
+ *   - `[mcp_servers.<name>] enabled = false` opt-outs, plus the Hive Mind-only
+ *     `mcp_servers = false` / `[mcp_servers] enabled = false` that disable
+ *     every MCP server for the task;
  *   - `[[skills.config]]` entries whose path stays inside the checkout;
  *   - `[plugins."name@marketplace"] enabled = true` declarations, returned as
  *     advisory plugin requirements so the existing scoped installer provisions
@@ -67,7 +70,7 @@ const isPlainObject = value => value !== null && typeof value === 'object' && !A
  * task or widen its authority through this file.
  */
 export async function readRepositoryCodexConfig({ projectDir } = {}) {
-  const empty = { mcpServers: {}, mcpConfigured: false, mcpDisabled: false, skillConfigs: [], plugins: [], warnings: [], found: false };
+  const empty = { mcpServers: {}, mcpDisabled: false, skillConfigs: [], plugins: [], warnings: [], found: false };
   if (!projectDir) return empty;
   const root = await realpathOrNull(projectDir);
   const file = path.join(projectDir, REPOSITORY_CODEX_CONFIG);
@@ -88,10 +91,15 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
   const mcpServers = Object.create(null);
   const serverTable = isPlainObject(parsed.mcp_servers) ? parsed.mcp_servers : {};
   const mcpDisabled = parsed.mcp_servers === false || serverTable.enabled === false;
+  // Stock Codex parses `mcp_servers` as a map of server tables, so these two
+  // spellings stop it from loading a trusted checkout (codex-rs/config
+  // `config_toml.rs`). Hive Mind tasks never trust the checkout and still honor
+  // them, but point repository authors at the portable per-server switch.
+  if (mcpDisabled) warnings.push(`${REPOSITORY_CODEX_CONFIG} disables every MCP server for this task. Stock Codex rejects this syntax when it trusts the project; prefer [mcp_servers.<name>] enabled = false.`);
   for (const [name, server] of Object.entries(mcpDisabled ? {} : serverTable)) {
     if (SERVER_NAME.test(name) && isPlainObject(server) && server.enabled === false) mcpServers[name] = { enabled: false };
     else if (SERVER_NAME.test(name) && isPlainObject(server) && (typeof server.command === 'string' || typeof server.url === 'string')) mcpServers[name] = server;
-    else warnings.push(`MCP server '${String(name).slice(0, 80)}' in ${REPOSITORY_CODEX_CONFIG} has no command or url and was ignored.`);
+    else warnings.push(`MCP server '${String(name).slice(0, 80)}' in ${REPOSITORY_CODEX_CONFIG} has no command, url or enabled = false and was ignored.`);
   }
 
   const skillConfigs = [];
@@ -111,7 +119,25 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
 
   const ignoredKeys = Object.keys(parsed).filter(key => !['mcp_servers', 'skills', 'plugins'].includes(key));
   if (ignoredKeys.length > 0) warnings.push(`${REPOSITORY_CODEX_CONFIG} keys ${ignoredKeys.sort().join(', ')} were not applied: they could change account, provider or sandbox authority.`);
-  return { mcpServers: { ...mcpServers }, mcpConfigured: isPlainObject(parsed.mcp_servers) || mcpDisabled, mcpDisabled, skillConfigs, plugins, warnings, found: true };
+  return { mcpServers: { ...mcpServers }, mcpDisabled, skillConfigs, plugins, warnings, found: true };
+}
+
+/**
+ * Whether a repository declaration switches off the Playwright MCP server, so
+ * prompts stop advertising browser tools the task will not have.
+ */
+export const isRepositoryPlaywrightMcpDisabled = declaration => Boolean(declaration?.mcpDisabled || declaration?.mcpServers?.playwright?.enabled === false);
+
+/**
+ * Drop the Playwright prompt hints when the checkout opts out of the server
+ * (issue #4248). The host check only sees the operator's home, which still has
+ * Playwright, so without this the model is told to use tools it does not have.
+ */
+export async function applyRepositoryPlaywrightPromptPolicy({ argv, projectDir, log = async () => {} } = {}) {
+  if (!argv?.promptPlaywrightMcp || !isRepositoryPlaywrightMcpDisabled(await readRepositoryCodexConfig({ projectDir }))) return false;
+  argv.promptPlaywrightMcp = false;
+  await log(`ℹ️  ${REPOSITORY_CODEX_CONFIG} disables Playwright MCP - browser automation hints will be disabled`, { verbose: true });
+  return true;
 }
 
 /**
@@ -129,7 +155,9 @@ export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = 
   }
 
   const servers = Object.assign(Object.create(null), !declaration.mcpDisabled && isPlainObject(config.mcp_servers) ? config.mcp_servers : {});
-  if (defaultPlaywright && !declaration.mcpConfigured && !Object.hasOwn(servers, 'playwright')) servers.playwright = DEFAULT_PLAYWRIGHT_MCP;
+  // Playwright is the task default. Repository servers are added next to it,
+  // malformed entries leave it in place, and only an explicit opt-out drops it.
+  if (defaultPlaywright && !declaration.mcpDisabled && !Object.hasOwn(servers, 'playwright')) servers.playwright = DEFAULT_PLAYWRIGHT_MCP;
   const addedServers = [];
   const shadowedServers = [];
   const disabledServers = [];
@@ -167,8 +195,9 @@ export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = 
   await fs.writeFile(configPath, stringifyToml(config));
   for (const warning of declaration.warnings) await log(`   ⚠️  ${warning}`);
   if (addedServers.length > 0) await log(`   🔌 Repository MCP servers enabled for this task only: ${addedServers.join(', ')}`);
+  if (declaration.mcpDisabled) await log('   🔌 Repository MCP opt-out applied: every MCP server is disabled for this task');
   if (disabledServers.length > 0) await log(`   🔌 Repository MCP opt-outs applied: ${disabledServers.join(', ')}`);
-  if (shadowedServers.length > 0) await log(`   ⏭️  Repository MCP servers not applied because the operator already defines them: ${shadowedServers.join(', ')}`);
+  if (shadowedServers.length > 0) await log(`   ⏭️  Repository MCP servers not applied because the task already defines them: ${shadowedServers.join(', ')}`);
   if (declaration.plugins.length > 0) await log(`   🔌 Repository Codex plugins requested by ${REPOSITORY_CODEX_CONFIG}: ${declaration.plugins.join(', ')}`);
   await log(`   🧩 Codex system skills: ${disabledSystemSkills.length > 0 ? `disabled for this task (${disabledSystemSkills.join(', ')}); set HIVE_MIND_CODEX_SYSTEM_SKILLS=1 to keep them` : 'enabled'}`, { verbose: true });
   return { addedServers, shadowedServers, disabledServers, disabledSystemSkills, repositorySkillConfigs: declaration.skillConfigs.length, plugins: declaration.plugins };

@@ -126,6 +126,14 @@ test('attachLogInChildProcess passes serializable options on stdin and reads the
   assert.deepEqual(lines, ['uploading x.log']);
   const missing = await attachLogInChildProcess({ logFile: 'x.log' }, { execPath: path.join(dir, 'no-such-node') });
   assert.equal(missing.started, false);
+  // An `error` after `spawn` (e.g. a failed kill) must not look like "never started",
+  // or the caller would upload the same log a second time in-process.
+  const { EventEmitter } = await import('node:events');
+  const fake = Object.assign(new EventEmitter(), { stdin: { on() {}, end() {} } });
+  const afterSpawn = attachLogInChildProcess({ logFile: 'x.log' }, { spawnImpl: () => fake, timeoutMs: 1000 });
+  fake.emit('spawn');
+  fake.emit('error', new Error('kill EPERM'));
+  assert.equal((await afterSpawn).started, true);
   assert.deepEqual(Object.keys(serializableAttachOptions({ a: 1, f: () => {}, d: new Date(), o: { x: 1 }, u: undefined })), ['a', 'o']);
   await fs.rm(dir, { recursive: true, force: true });
 });

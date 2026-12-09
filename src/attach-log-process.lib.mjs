@@ -49,6 +49,7 @@ export function serializableAttachOptions(options = {}) {
 export function attachLogInChildProcess(options, { spawnImpl = spawn, execPath = process.execPath, entryPath = ENTRY_PATH, heapMb = ATTACH_LOG_CHILD_HEAP_MB, timeoutMs = ATTACH_LOG_CHILD_TIMEOUT_MS, env = process.env, log = message => console.log(message) } = {}) {
   return new Promise(resolve => {
     let settled = false;
+    let spawned = false;
     let result = null;
     let stderr = '';
     let pending = '';
@@ -90,8 +91,13 @@ export function attachLogInChildProcess(options, { spawnImpl = spawn, execPath =
     child.stderr?.on('data', chunk => {
       stderr = (stderr + chunk.toString()).slice(-4000);
     });
-    // `error` before any output means the child never started (ENOENT, EACCES…).
-    child.on('error', error => finish({ started: false, ok: false, error: error?.message || String(error) }));
+    // `error` before `spawn` means the child never started (ENOENT, EACCES…), so
+    // the caller may upload in-process. After `spawn` (e.g. a failed kill) the
+    // child may already have uploaded, so it must not be retried.
+    child.on('spawn', () => {
+      spawned = true;
+    });
+    child.on('error', error => finish({ started: spawned, ok: false, error: error?.message || String(error) }));
     child.on('close', (code, signal) => {
       if (pending) onLine(pending);
       if (result) finish({ started: true, ok: result.ok === true, error: result.ok === true ? null : result.error || null });

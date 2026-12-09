@@ -31,7 +31,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 下文中的旧模型列表仅供参考。请在提供商的实时目录中确认当前可用性。 [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
 
-截至 2026-12-06，OpenCode Zen 公共目录中的 `subq-savant-1.4-free` 和 `tinsel-alpha-free` 输入及输出价格均为零，`beam-free` 已从目录移除。
+截至 2026-12-09，OpenCode Zen 公共目录中的 `muse-ember-1.1-free` 输入及输出价格均为零，`tinsel-alpha-free` 已从目录移除。
 
 ## OpenCode Zen 历史模型列表
 
@@ -73,7 +73,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ### 5. 其他免费 OpenCode Zen 模型（Issue #2591）
 
-截至 2026-12-06，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
+截至 2026-12-09，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
 
 | 短别名                        | 模型 ID                                |
 | ----------------------------- | -------------------------------------- |
@@ -83,11 +83,11 @@ Hive-mind 支持来自两个提供商的免费模型：
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
+| `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
 | `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
-| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

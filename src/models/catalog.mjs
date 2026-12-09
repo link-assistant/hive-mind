@@ -120,8 +120,8 @@ const GOOGLE_LATEST_PRO_MODEL = 'google/gemini-3.1-pro-preview';
 
 // OpenCode Zen advertises its free models at https://opencode.ai/zen/v1/models.
 // big-pickle is also OpenCode's own default when no provider key is configured.
-export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free', 'subq-savant-1.4-free', 'tinsel-alpha-free'];
-const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free'];
+export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free', 'subq-savant-1.4-free'];
+const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free', 'tinsel-alpha-free'];
 const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, ...OPENCODE_ZEN_RETIRED_FREE_MODELS].map(model => [model, `opencode/${model}`]));
 
 // Agent models (OpenCode API and Kilo Gateway via agent CLI)

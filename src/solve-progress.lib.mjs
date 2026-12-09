@@ -55,9 +55,10 @@ let lastEmittedEvent = null;
 /**
  * Print a `/solve` progress marker on stdout (the session log the Telegram
  * monitor tails) and remember it, so the interrupt handler can name the phase
- * it interrupted.
+ * it interrupted. Issue #4261: `heartbeat` (options for
+ * `startSolveProgressHeartbeat`) keeps re-marking the phase while it runs.
  */
-export function emitSolveProgress(event, { write = line => console.log(line) } = {}) {
+export function emitSolveProgress(event, { write = line => console.log(line), heartbeat = null } = {}) {
   const stamped = { ...event, at: event.at || new Date().toISOString() };
   lastEmittedEvent = stamped;
   try {
@@ -65,15 +66,50 @@ export function emitSolveProgress(event, { write = line => console.log(line) } =
   } catch {
     // Progress reporting never breaks the session.
   }
+  if (heartbeat) startSolveProgressHeartbeat(heartbeat);
   return stamped;
 }
 
 /** The last marker this process printed, or null. */
 export const getLastSolveProgress = () => lastEmittedEvent;
 
+/**
+ * Issue #4261: `executing` was marked once at entry and never again, so a stop
+ * three hours later reported a "last heartbeat" one millisecond after the phase
+ * started and resource readings frozen at `after_clone`. While the AI runs, the
+ * same phase is re-marked (same `since`, fresh `at`) and `onBeat` may log a
+ * resource snapshot. The Telegram key is phase + `since`, so a heartbeat never
+ * redraws the reply. The timer is unref'd and never keeps solve alive.
+ */
+export const SOLVE_PROGRESS_HEARTBEAT_MS = 5 * 60 * 1000;
+let heartbeatTimer = null;
+
+export function stopSolveProgressHeartbeat() {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+}
+
+export function startSolveProgressHeartbeat({ intervalMs = SOLVE_PROGRESS_HEARTBEAT_MS, onBeat = null, emit = emitSolveProgress } = {}) {
+  stopSolveProgressHeartbeat();
+  const timer = setInterval(() => {
+    const last = lastEmittedEvent;
+    if (!last || last.phase !== 'executing') return;
+    const { at: _previousAt, ...event } = last;
+    emit(event);
+    if (typeof onBeat === 'function')
+      Promise.resolve()
+        .then(onBeat)
+        .catch(() => {});
+  }, intervalMs);
+  timer.unref?.();
+  heartbeatTimer = timer;
+  return stopSolveProgressHeartbeat;
+}
+
 /** Tests only. */
 export const resetSolveProgressForTests = () => {
   lastEmittedEvent = null;
+  stopSolveProgressHeartbeat();
 };
 
 /** The latest valid `/solve` progress event in `logText`, or `null`. */
@@ -171,6 +207,10 @@ export function describeSolveProgressForDiagnostics(event) {
   if (blocker) parts.push(`waiting for ${blocker}`);
   if (event.since) parts.push(`since ${event.since}`);
   if (event.deadline) parts.push(`deadline ${event.deadline}`);
-  if (event.at) parts.push(`last heartbeat ${event.at}`);
+  // Issue #4261: a marker written once at phase entry is not a heartbeat.
+  const sinceMs = Date.parse(event.since || '');
+  const atMs = Date.parse(event.at || '');
+  if (event.at && (!Number.isFinite(sinceMs) || !Number.isFinite(atMs) || atMs - sinceMs >= 1000)) parts.push(`last heartbeat ${event.at}`);
+  else if (event.at) parts.push('no heartbeat since the phase started');
   return parts.join(', ');
 }

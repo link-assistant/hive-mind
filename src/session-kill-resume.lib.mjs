@@ -236,6 +236,11 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         containerFilesystemInheritedBytes: inPlace.resumed && Number.isFinite(inPlace.containerFilesystemInheritedBytes) ? inPlace.containerFilesystemInheritedBytes : undefined,
         containerFilesystemLastBytes: undefined,
         containerFilesystemLastObservedAt: undefined,
+        // Issue #4261: a fresh launch writes a NEW log and is a new execution.
+        // The dead session's live-PR scan offset (83 KB into the OLD log) made
+        // the scan skip the new log's `PR URL:` line, and its launch
+        // observations described the old container.
+        ...(inPlace.resumed ? {} : { livePullRequest: undefined, launchedAt: new Date().toISOString(), containerSeenAt: undefined, launchPending: undefined }),
       },
       verbose
     );

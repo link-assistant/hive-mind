@@ -77,30 +77,9 @@ const { buildIssueReference } = prIssueLinking;
 // Issue #2119: the one place that decides whether a pull request changed anything.
 const { formatChangesSection, getPullRequestChangeStats } = await import('./pull-request-changes.lib.mjs');
 const { buildNoChangesNotice, capWorkingSessionSummary, formatWorkingSessionSummaryMarkdown, redactWorkspacePaths, replaceEchoedToolOutputSummary } = await import('./working-session-summary.lib.mjs');
-/**
- * Placeholder patterns used to detect auto-generated PR content that was not updated by the agent.
- * These patterns match the initial WIP PR created by solve.auto-pr.lib.mjs.
- */
-export const PR_TITLE_PLACEHOLDER_PREFIX = '[WIP]';
-
-export const PR_BODY_PLACEHOLDER_PATTERNS = ['_Details will be added as the solution draft is developed..._', '**Work in Progress** - The AI assistant is currently analyzing and implementing the solution draft.', '### 🚧 Status'];
-/**
- * Check if PR title still contains auto-generated placeholder content
- * @param {string} title - PR title
- * @returns {boolean} - true if title has placeholder content
- */
-export const hasPRTitlePlaceholder = title => {
-  return title && title.startsWith(PR_TITLE_PLACEHOLDER_PREFIX);
-};
-
-/**
- * Check if PR body still contains auto-generated placeholder content
- * @param {string} body - PR body
- * @returns {boolean} - true if body has placeholder content
- */
-export const hasPRBodyPlaceholder = body => {
-  return body && PR_BODY_PLACEHOLDER_PATTERNS.some(pattern => body.includes(pattern));
-};
+// Issue #1162 placeholder detection lives in pr-placeholder.lib.mjs (shared with the #4261 run-end draft restore).
+export { PR_TITLE_PLACEHOLDER_PREFIX, PR_BODY_PLACEHOLDER_PATTERNS, hasPRTitlePlaceholder, hasPRBodyPlaceholder } from './pr-placeholder.lib.mjs';
+import { hasPRTitlePlaceholder, hasPRBodyPlaceholder } from './pr-placeholder.lib.mjs';
 /**
  * Build a short factual hint for auto-restart when PR title/description was not updated.
  * Uses neutral, fact-stating language (no forcing words).

@@ -44,7 +44,7 @@ test('task inspection shares report summaries, attempt windows and bounded evide
   writeFileSync(join(cwd, '$'), '#!/bin/bash\nif [[ "$*" == "--list --output-format json" ]]; then cat tasks.json; else exit 91; fi\n', { mode: 0o700 });
 
   const summary = inspectTasks(tasks);
-  assert.deepEqual(summary.counts, { running: 0, paused: 0, succeeded: 0, failed: 1, unknown: 0 });
+  assert.deepEqual(summary.counts, { running: 0, paused: 0, stopped: 0, succeeded: 0, failed: 1, unknown: 0 });
   assert.deepEqual(jsonOutput(cli(['report'])), summary);
   const grouped = groupTaskFailures(tasks, { limit: 1 });
   assert.equal(grouped.groups[0].backend, 'docker');

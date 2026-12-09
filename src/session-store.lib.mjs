@@ -100,6 +100,8 @@ const PERSISTABLE_FIELDS = [
   'recoveryLifecycle',
   'stopRequestedByUser',
   'stopRequestedBy',
+  'stopRequestedAt',
+  'killRecoveryPreviousCause', // Issue #4261
   'paused',
   'pausedAt',
   'pausedBy',

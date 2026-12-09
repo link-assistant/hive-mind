@@ -6,7 +6,7 @@
  *  - c: the Telegram `/solve` reply shows elapsed monitoring time on one line.
  *  - e: the log footer explains that monitoring continues. The terminal
  *    watch marker is emitted without a separate GitHub comment.
- *  - f: `/stop` (CTRL+C, then SIGKILL after start-command's grace) during the
+ *  - f: `/stop` (SIGTERM, then SIGKILL after start-command's grace) during the
  *    watch loop: the loop parks before its next GitHub call, the interrupt
  *    handler uploads only the log tail and says "stopped by operator" with the
  *    last phase and blocker; the kill notice says the same.
@@ -215,7 +215,9 @@ test('(f) the kill notice after /stop says "stopped by operator" with the last p
   const diagnosis = describeKillCause({ logText, exitCode: 137 });
   assert.equal(diagnosis.stoppedByOperator, true);
   assert.match(diagnosis.lastPhase, /^phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);
-  assert.match(diagnosis.summary, /^stopped by operator \(\/stop\) — CTRL\+C was sent, then the process was killed during phase `watch_until_mergeable`/);
+  // #4261: `$ --stop` sends SIGTERM (then SIGKILL), not CTRL+C.
+  assert.match(diagnosis.summary, /^stopped by operator \(\/stop\) — `\$ --stop` interrupted the process, which was then killed with SIGKILL during phase `watch_until_mergeable`/);
+  assert.doesNotMatch(diagnosis.summary, /CTRL\+C/);
   const notice = buildKillRecoveryNotice({ diagnosis, exitCode: 137, sessionName: 's1' });
   assert.match(notice, /## 🛑 Working session stopped by operator \(\/stop\)/);
   assert.match(notice, /- \*\*Last phase:\*\* phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);

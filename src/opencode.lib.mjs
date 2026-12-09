@@ -23,6 +23,7 @@ const os = (await use('os')).default;
 
 // Import log from general lib
 import { log, isMeaningfulErrorText, buildToolErrorMessage } from './lib.mjs';
+import { describeExitCode } from './claude.process-exit.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 import { timeouts, retryLimits } from './config.lib.mjs';
 import { formatUsageLimitMessage } from './usage-limit.lib.mjs';
@@ -620,7 +621,7 @@ export const executeOpenCodeCommand = async params => {
           resultSummary: lastTextContent || null, // Issue #1263: Use last text content from JSON output stream
           // Issue #1845: surface the actual error so callers can show it to users
           // Issue #1941: reject meaningless stream fragments (e.g. a lone "}").
-          errorInfo: { message: buildToolErrorMessage({ lastMessage: isMeaningfulErrorText(lastMessage) ? lastMessage : allOutput, exitCode, fallback: `OpenCode command failed with exit code ${exitCode}`, toolLabel: 'OpenCode' }), exitCode },
+          errorInfo: { message: buildToolErrorMessage({ lastMessage: errorRecordTexts.length > 0 ? errorRecordTexts[errorRecordTexts.length - 1] : isMeaningfulErrorText(lastMessage) ? lastMessage : allOutput, exitCode, fallback: `OpenCode command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'OpenCode', assistantProse: lastTextContent, lastMessageIsError: errorRecordTexts.length > 0 || null }), exitCode }, // Issue #4261: a signal exit or the agent's own text is not the failure reason
         };
       }
 

@@ -15,17 +15,35 @@ export interface TaskAttemptRecord {
   command?: string;
   oomKilled?: boolean;
   memoryExhausted?: boolean;
+  exitReason?: string | null;
+  cgroupMemory?: { limitBytes?: number | null; peakBytes?: number | null; oomEvents?: number | null; oomKills?: number | null } | null;
+  /** Archived attempts carry start-command's exit evidence here. */
+  exitEvidence?: { daemonRestart?: boolean; mainOom?: boolean } | null;
+  /** Set by `withSessionContext` from Hive Mind's sessions.json. */
+  stopRequestedByUser?: boolean;
 }
 
 export interface TaskRecord extends TaskAttemptRecord {
   uuid: string;
   startTime?: string | null;
   paused?: boolean;
-  exitReason?: string | null;
   logPath?: string | null;
-  options?: { isolated?: string; resumeCount?: number | string; recoveryAttempts?: number | string };
+  options?: { isolated?: string; resumeCount?: number | string; recoveryAttempts?: number | string; stopRequestedAt?: string; exitEvidence?: { daemonRestart?: boolean; mainOom?: boolean } };
+  /** Set by `withSessionContext` from Hive Mind's sessions.json. */
+  session?: TaskSessionContext;
   attempt?: { number?: number; startedAt?: string | null; logOffset?: number | null };
   attemptHistory?: readonly (TaskAttemptRecord & { number: number })[];
+}
+
+export interface TaskSessionContext {
+  command?: string;
+  tool?: string;
+  previousExecutionUuids?: string[];
+}
+
+export interface TaskSessionRecord {
+  sessionName: string;
+  sessionInfo: { executionUuid?: string; stopRequestedByUser?: boolean; command?: string; tool?: string; previousExecutionUuids?: readonly string[] };
 }
 
 export interface TaskReportOptions {
@@ -33,7 +51,8 @@ export interface TaskReportOptions {
 }
 
 export interface TaskReport {
-  counts: { running: number; paused: number; succeeded: number; failed: number; unknown: number };
+  /** `stopped` counts executions an operator stopped. They are not failures. */
+  counts: { running: number; paused: number; stopped: number; succeeded: number; failed: number; unknown: number };
   failures: { id: string; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
 }
 
@@ -48,7 +67,7 @@ export interface TaskFailureGroups {
   }[];
 }
 
-export type TaskFailureSignature = 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'codex-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-failure';
+export type TaskFailureSignature = 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'codex-oom' | 'claude-oom' | 'agent-oom' | 'opencode-oom' | 'gemini-oom' | 'container-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-failure';
 
 export interface TaskSelection {
   uuid: string;
@@ -80,6 +99,10 @@ export interface TaskEvidence {
     repeatedCommands?: number[];
     repeatedToolCalls?: number[];
     repeatedMessages?: number[];
+    /** The AI tool exit behind a solve exit 1, such as Claude killed with 137. */
+    childExit?: { tool: string; exitCode: number; signal?: string };
+    /** Present when the record or the log shows an operator stop. */
+    stoppedByUser?: true;
   };
 }
 
@@ -95,6 +118,7 @@ export interface TaskRecordRepairPreview {
   outcomes: ({ uuid: string; state: 'eligible'; container: string } | { uuid: string; state: 'ambiguous' })[];
 }
 
+export function withSessionContext(tasks: readonly TaskRecord[], sessions?: readonly TaskSessionRecord[]): TaskRecord[];
 export function inspectTasks(tasks: readonly TaskRecord[], options?: TaskReportOptions): TaskReport;
 export function groupTaskFailures(tasks: readonly TaskRecord[], options?: TaskReportOptions): TaskFailureGroups;
 export function groupTaskFailuresBySignature(tasks: readonly TaskRecord[], options?: TaskReportOptions): Promise<TaskFailureGroups>;

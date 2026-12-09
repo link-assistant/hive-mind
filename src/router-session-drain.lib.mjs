@@ -47,7 +47,7 @@ export const TASK_SESSION_ARCHIVE_DIR = `${ROUTER_DATA_MOUNT}/task-sessions`;
  * OAuth block it would normally hold is absent in a routed task, which never
  * logged in.
  */
-export const DRAINABLE_SESSION_PATHS = Object.freeze([Object.freeze({ label: 'claude', source: `${TASK_CONTAINER_HOME}/.claude` }), Object.freeze({ label: 'claude.json', source: `${TASK_CONTAINER_HOME}/.claude.json` }), Object.freeze({ label: 'codex', source: `${TASK_CONTAINER_HOME}/.codex` })]);
+export const DRAINABLE_SESSION_PATHS = Object.freeze([Object.freeze({ label: 'claude', source: `${TASK_CONTAINER_HOME}/.claude` }), Object.freeze({ label: 'claude.json', source: `${TASK_CONTAINER_HOME}/.claude.json` })]);
 
 /**
  * Is draining switched on?

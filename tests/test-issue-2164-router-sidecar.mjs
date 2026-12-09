@@ -55,7 +55,7 @@ console.log('\n=== issue #2164: router sidecar run arguments ===');
 
 const credentialMounts = [
   { home: '.claude', target: '/data/claude', envVar: 'CLAUDE_CODE_HOME', source: '/home/box/.claude' },
-  { home: '.codex', target: '/data/codex', envVar: 'CODEX_HOME', source: '/home/box/.codex' },
+  { target: '/home/box/.hive-mind/codex-auth', envVar: 'CODEX_HOME', source: '/home/box/.hive-mind/codex-auth' },
 ];
 credentialMounts.push({ home: '.config/gh', target: '/data/gh', envVar: 'GH_CONFIG_DIR', source: '/home/box/.config/gh', readOnly: true });
 const runArgs = buildRouterSidecarRunArgs({ image: ROUTER_SIDECAR_IMAGE, tokenSecret: 'deadbeef', credentialMounts, env: {} });
@@ -102,7 +102,7 @@ assertEqual(
 );
 assertEqual(flagValue(runArgs, '--env', 'GH_CONFIG_DIR=').join(''), '/data/gh', 'and named through GH_CONFIG_DIR, which is where the router looks for it');
 assertEqual(flagValue(runArgs, '--env', 'CLAUDE_CODE_HOME=').join(''), '/data/claude', 'the router is told where each credential home landed');
-assertEqual(flagValue(runArgs, '--env', 'CODEX_HOME=').join(''), '/data/codex', 'the codex credential home is wired too');
+assertEqual(flagValue(runArgs, '--env', 'CODEX_HOME=').join(''), '/home/box/.hive-mind/codex-auth', 'the Codex credential home uses the shared backing path');
 assertEqual(runArgs.slice(-3, -1).join(' '), `${ROUTER_SIDECAR_IMAGE} -c`, 'the image runs the bind script through the sh entrypoint');
 assertEqual(flagValue(runArgs, '--entrypoint', '').join(''), 'sh', 'because the router has no bind-to-network option of its own yet (issue #2190)');
 assertEqual(carries(runArgs.at(-1), `router serve --host "$addr" --port ${ROUTER_SIDECAR_PORT}`), true, 'the router is started in serve mode on 443, the only port an unmodified gh will build an api.github.com endpoint for');
@@ -153,7 +153,7 @@ console.log('\n=== issue #2164: acquire and release against a fake docker ===');
  * boolean because the assertions here are about the command sequence, not about
  * reproducing Docker's own semantics.
  */
-const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liveContainers = [] } = {}) => {
+const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liveContainers = [], recording = false } = {}) => {
   const calls = [];
   let containerRunning = false;
   const run = async (binary, args) => {
@@ -170,7 +170,11 @@ const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liv
         // fake that answered the running|image|digest triple there would look
         // like a legacy 0.0.0.0 container and be replaced on every acquire.
         if (args.includes('{{.HostConfig.NetworkMode}}')) return { stdout: `${ROUTER_SIDECAR_NETWORK_NAME}\n` };
-        if (args.includes(ROUTER_STORAGE_INSPECT_FORMAT)) return { stdout: JSON.stringify({ env: [`DATA_DIR=${ROUTER_DATA_MOUNT}`, `AUDIT_LOG=${ROUTER_DATA_MOUNT}/audit.jsonl`], mounts: [{ Type: 'volume', Name: ROUTER_DATA_VOLUME_NAME, Destination: ROUTER_DATA_MOUNT, RW: true }] }) };
+        if (args.includes(ROUTER_STORAGE_INSPECT_FORMAT)) {
+          const env = [`DATA_DIR=${ROUTER_DATA_MOUNT}`, `AUDIT_LOG=${ROUTER_DATA_MOUNT}/audit.jsonl`];
+          if (recording) env.push(`CONVERSATION_RECORD=${ROUTER_DATA_MOUNT}/codex-conversations.lino`);
+          return { stdout: JSON.stringify({ env, mounts: [{ Type: 'volume', Name: ROUTER_DATA_VOLUME_NAME, Destination: ROUTER_DATA_MOUNT, RW: true }] }) };
+        }
         return { stdout: `true|ghcr.io/link-assistant/router:latest|sha256:abc\n` };
       }
       // Anything else inspected is a task container; only the ones the test
@@ -252,6 +256,29 @@ assertEqual(
 const { rmSync } = await import('node:fs');
 rmSync(stateDir, { recursive: true, force: true });
 
+const recordedDocker = makeDocker({ recording: true });
+const recordingEnv = { ...testEnv, HIVE_MIND_ROUTER_RECORD_CONVERSATIONS: '1', HIVE_MIND_ROUTER_GITHUB: '0' };
+try {
+  const recordedLease = await acquireRouterSidecar({
+    sessionId: 'session-recorded',
+    tool: 'codex',
+    env: recordingEnv,
+    run: recordedDocker.run,
+    homeDir: stateDir,
+    existsSync: target => target.endsWith('.claude'),
+    resolveCodexMounts: async () => [],
+    healthAttempts: 1,
+  });
+  assertEqual(recordedLease.error, null, 'the recording sidecar issues a usable lease');
+  assertEqual(
+    recordedDocker.calls.some(call => call.includes('tokens issue') && call.includes('--client codex')),
+    true,
+    'the recorder image receives a managed Codex client binding'
+  );
+} finally {
+  rmSync(stateDir, { recursive: true, force: true });
+}
+
 console.log('\n=== issue #2164: the token is confined to one repository ===');
 
 const scopeCalls = [];
@@ -267,6 +294,7 @@ await issueRouterTaskToken({
 // refused with "outside this token's repositories" on REST and at
 // GET /info/refs for git, so a leaked task token is worth one repository.
 assertEqual(scopeCalls[0].join(' ').includes('--github-repo link-assistant/hive-mind'), true, "the task's token names the repository it may touch, so it cannot be replayed against another (R13)");
+assertEqual(scopeCalls[0].includes('--client'), false, 'the legacy router receives its existing token options');
 assertEqual((await issueRouterTaskToken({ sessionId: 's', run: async () => ({ stdout: 'ghp_a_real_github_token\n' }) })).token, null, 'and anything that is not a router token is refused rather than handed to a task');
 
 console.log('\n=== issue #2164: the task container is finished off from the host ===');

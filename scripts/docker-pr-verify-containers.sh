@@ -51,6 +51,7 @@ if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
   verified_images+=("${DIND_IMAGE_NAME}:test")
 fi
 
+if [[ ${HIVE_MIND_BUILD_CUSTOM_CODEX:-false} == true ]]; then
 for verified_image in "${verified_images[@]}"; do
   echo "Checking installed Formal AI configuration and native Codex usage authority: ${verified_image}"
   docker run --rm --network none \
@@ -75,6 +76,7 @@ for verified_image in "${verified_images[@]}"; do
       python3 /hive-native-probes/probe-codex-native-sqlite-performance.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
     '
 done
+fi
 
 if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
   bash scripts/verify-dind-exec-defaults.sh "${DIND_IMAGE_NAME}:test"

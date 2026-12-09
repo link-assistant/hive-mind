@@ -270,12 +270,14 @@ def stage_v8_artifacts(root, target, directory):
     return environment
 
 
-def build(root, state, platform, output):
+def build(root, state, platform, output, sccache=False):
     recipe, digest = load_recipe()
     prepared = verify_source(root, state, recipe, digest)
     if output.exists() or output.is_symlink():
         raise ValueError("Native output must be a fresh directory.")
     env = build_environment(recipe)
+    if sccache:
+        env["RUSTC_WRAPPER"] = "/usr/bin/sccache"
     if compiler(recipe, env) != prepared["compiler"]:
         raise ValueError("Compiler changed after native source preparation.")
     target = recipe["targets"][platform]["target"]
@@ -515,6 +517,9 @@ def main():
     variant.add_argument("platform", choices=("linux-x64", "linux-arm64"))
     variant.add_argument("name")
     variant.add_argument("version")
+    artifact = subcommands.add_parser("verify-artifact")
+    artifact.add_argument("directory", type=Path)
+    artifact.add_argument("platform", choices=("linux-x64", "linux-arm64"))
     for command in ("prepare", "verify-source", "build"):
         sub = subcommands.add_parser(command)
         sub.add_argument("source", type=Path)
@@ -522,6 +527,7 @@ def main():
         if command == "build":
             sub.add_argument("platform", choices=("linux-x64", "linux-arm64"))
             sub.add_argument("output", type=Path)
+            sub.add_argument("--sccache", action="store_true")
     arguments = parser.parse_args()
     if arguments.command == "assemble":
         assemble(arguments.artifacts.resolve(strict=True), arguments.output.absolute())
@@ -532,6 +538,10 @@ def main():
     if arguments.command == "verify-variant":
         verify_variant(arguments.archive.resolve(strict=True), arguments.platform,
                        arguments.name, arguments.version)
+        return
+    if arguments.command == "verify-artifact":
+        recipe, digest = load_recipe()
+        verify_artifact(arguments.directory.absolute(), recipe, digest, arguments.platform)
         return
     root = arguments.source.resolve(strict=True)
     state = arguments.state.absolute()
@@ -544,7 +554,7 @@ def main():
         verify_source(root, state, recipe, digest)
         print("Verified the complete prepared native source inventory.")
     else:
-        build(root, state, arguments.platform, arguments.output.absolute())
+        build(root, state, arguments.platform, arguments.output.absolute(), sccache=arguments.sccache)
 
 
 if __name__ == "__main__":

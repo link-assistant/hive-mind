@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { parse } from 'smol-toml';
 
 import { applyCodexCapabilityEnv, buildPluginCachePath, readMaterializedPluginSkills, runCodexCapabilityPreflight, setTomlTableBoolean, verifyCodexCapabilityExecutionCatalog } from '../src/codex-capability-preflight.lib.mjs';
 import { executeCodexCommand } from '../src/codex.lib.mjs';
@@ -24,7 +25,7 @@ const VERSION = '5.1.3';
 const SKILLS = ['brainstorming', 'dispatching-parallel-agents', 'executing-plans', 'finishing-a-development-branch', 'receiving-code-review', 'requesting-code-review', 'subagent-driven-development', 'systematic-debugging', 'test-driven-development', 'using-git-worktrees', 'using-superpowers', 'verification-before-completion', 'writing-plans', 'writing-skills'];
 // Production builds the Codex base environment with the geolocation policy
 // (issue #4023), so the fixture mirrors `codexBaseEnv` in src/codex.lib.mjs.
-const CODEX_BASE_ENV = { PATH: '/bin', RUST_LOG: 'codex_core_plugins=trace,codex_core_skills=trace', ...buildGeolocationEnv({}) };
+const CODEX_BASE_ENV = { PATH: '/bin', RUST_LOG: 'codex_core_plugins=trace,codex_core_skills=trace', HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...buildGeolocationEnv({}) };
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
@@ -195,11 +196,12 @@ const preflight = async ({ fixture, codex }) =>
   // Docker execution shares auth and canonical history/locks with the
   // task; the operator home (and with it the repaired repository scope) stays
   // per container, so the scope is rebuilt from the image defaults every task.
-  const dockerMounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: fixture.root, existsSync: candidate => ['auth.json', 'sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'].some(entry => candidate === path.join(fixture.baseCodexHome, entry)) });
+  const sharedPaths = ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.hive-mind/codex-sqlite', '.hive-mind/codex-audit', '.hive-mind/codex-auth'];
+  const dockerMounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: fixture.root, env: {}, existsSync: candidate => sharedPaths.some(entry => candidate === path.join(fixture.root, entry)) });
   assert.deepEqual(
     dockerMounts,
-    ['auth.json', 'sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'].map(entry => ({ source: path.join(fixture.baseCodexHome, entry), target: `/home/box/.codex/${entry}` })),
-    'Docker execution mounts the credential file, not the whole operator home (issue #2190)'
+    sharedPaths.map(entry => ({ source: path.join(fixture.root, entry), target: `/home/box/${entry}` })),
+    'Docker execution mounts only the shared Codex state directories'
   );
   assert.equal(path.dirname(first.codexHome), path.join(path.dirname(fixture.baseCodexHome), '.hive-mind', 'codex-tasks', 'CEHR2005', 'GCS-TS'), 'task discovery lives outside the mounted operator tool home');
 
@@ -226,8 +228,9 @@ const preflight = async ({ fixture, codex }) =>
   const result = await preflight({ fixture, codex });
   const scopedConfig = await readFile(path.join(result.codexHome, 'config.toml'), 'utf8');
 
-  assert.match(scopedConfig, /\[features\]\nremote_plugin = false/u, 'the scoped override is explicit when the stable feature was implicit');
-  assert.match(scopedConfig, /^model = "gpt-5"$/mu, 'top-level operator settings survive insertion of the feature table');
+  const parsed = parse(scopedConfig);
+  assert.equal(parsed.features.remote_plugin, false, 'the scoped override is explicit when the stable feature was implicit');
+  assert.equal(parsed.model, 'gpt-5', 'top-level operator settings survive insertion of the feature table');
 
   await rm(fixture.root, { recursive: true, force: true });
 }

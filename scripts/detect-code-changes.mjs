@@ -562,7 +562,7 @@ async function detectChanges() {
   // gates mount into the image under test count too: the capability lifecycle
   // verifier and its libraries, and the mounted native runtime (issue #4029).
   const dockerPattern = /^(Dockerfile|Dockerfile\.dind|coolify\/(Dockerfile|start\.sh)|\.dockerignore|src\/.+|scripts\/(dind\/.+|docker-[^/]+|verify-(docker|dind|mounted|capability)[^/]+|capability-lifecycle-[^/]+|mounted-[^/]+|check-docker-[^/]+|install-image-[^/]+|image-agentic-cli\.sh|detect-code-changes\.mjs))$/;
-  const dockerChanged = packageChanged || changedFiles.some(file => dockerPattern.test(file) || isNativeCodexBuildInput(file) || file === 'experiments/issue-3785/probe-formal-ai-codex-auth.mjs');
+  const dockerChanged = packageChanged || changedFiles.some(file => dockerPattern.test(file) || isNativeCodexBuildInput(file) || ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', 'experiments/issue-4248/stock-codex.mjs'].includes(file));
   setOutput('docker', dockerChanged ? 'true' : 'false');
 
   // Detect helm chart changes

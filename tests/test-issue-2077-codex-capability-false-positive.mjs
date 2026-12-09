@@ -97,7 +97,7 @@ const degraded = await runCodexCapabilityPreflight({
   issueNumber: 81,
   baseCodexHome: fallbackHome,
   runCommand,
-  env: {},
+  env: { HIVE_MIND_CODEX_SYSTEM_SKILLS: '1' },
   log: async message => logs.push(String(message)),
 });
 

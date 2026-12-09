@@ -1,0 +1,134 @@
+/** Stock Codex shares storage by directory, while each task owns its configuration. */
+import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
+import { withSharedAuthRefreshLock } from '../shared-auth-refresh-lock.lib.mjs';
+
+export const CODEX_AUTH_FILES = ['auth.json', 'auth.lock'];
+const routerAuthSuffixes = ['router-transaction.lock', 'router-rollback', 'router-commit'];
+const allowedAuthEntry = name => [...CODEX_AUTH_FILES, 'auth.json.lock', ...routerAuthSuffixes.map(suffix => `auth.json.${suffix}`)].includes(name) || /^\.auth-[a-zA-Z0-9]+$/u.test(name) || /^\.auth\.json(?:\.router-(?:rollback|commit))?\.\d+\.[a-f0-9-]+\.tmp$/u.test(name);
+const authError = () => new Error('Shared Codex authentication has an unexpected file, link, or permission. Check the persisted codex-auth directory.');
+const inspect = file =>
+  fs.lstat(file).catch(error => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+
+export const codexStatePaths = home => ({
+  auth: path.join(home, '.hive-mind', 'codex-auth'),
+  sqlite: path.join(home, '.hive-mind', 'codex-sqlite'),
+  audit: path.join(home, '.hive-mind', 'codex-audit'),
+});
+
+export const isRoutedCodex = env => env.HIVE_MIND_USE_ROUTER === '1' && Boolean(env.HIVE_MIND_ROUTER_TOKEN);
+
+const safeFile = info => info?.isFile() && info.nlink === 1 && info.uid === process.getuid() && (info.mode & 0o077) === 0;
+async function checkAuthority(directory) {
+  const info = await inspect(directory);
+  if (!info?.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077) !== 0) throw authError();
+  for (const name of await fs.readdir(directory)) {
+    if (!allowedAuthEntry(name)) throw authError();
+    const entry = await inspect(path.join(directory, name));
+    // Stock Codex can atomically replace or remove a scratch file during inspection.
+    if (entry && !safeFile(entry)) throw authError();
+  }
+}
+
+async function linkAuthFile(home, directory, name, verifyOnly = false) {
+  const link = path.join(home, name);
+  const target = path.join(directory, name);
+  const existing = await inspect(link);
+  if (existing?.isSymbolicLink() && path.resolve(home, await fs.readlink(link)) === target) return;
+  if (existing || verifyOnly) throw authError();
+  await fs.symlink(target, link).catch(async error => {
+    if (error.code !== 'EEXIST' || path.resolve(home, await fs.readlink(link)) !== target) throw authError();
+  });
+}
+
+export async function linkCodexTaskAuth(home, directory, { verifyOnly = false } = {}) {
+  await checkAuthority(directory);
+  for (const name of CODEX_AUTH_FILES) await linkAuthFile(home, directory, name, verifyOnly);
+}
+
+export async function prepareCodexOperatorAuth(home, directory) {
+  await prepareStorageDirectory(home);
+  const auth = path.join(home, 'auth.json');
+  if ((await inspect(auth))?.isFile() && process.platform === 'linux') {
+    const escaped = auth.replace(/[\t\n \\]/gu, char => `\\${char.charCodeAt(0).toString(8).padStart(3, '0')}`);
+    const mounts = (await fs.readFile('/proc/self/mountinfo', 'utf8')).split('\n');
+    if (mounts.some(line => line.split(' ', 6)[4] === escaped)) throw new Error('Codex auth.json is mounted as a file. Persist the Codex home and shared auth directories to migrate atomic authentication.');
+  }
+  await prepareStorageDirectory(directory);
+  // Serialize the initial import and account replacement with stock writers.
+  await withSharedAuthRefreshLock({ directory, lockName: 'auth.lock' }, async ({ assertCurrent }) => {
+    await checkAuthority(directory);
+    const target = path.join(directory, 'auth.json');
+    const current = await inspect(auth);
+    // A regular file is an operator login, including a login following stock
+    // logout (which currently removes the operator's link).
+    if (current?.isFile()) {
+      if (current.nlink !== 1 || current.uid !== process.getuid() || (current.mode & 0o022) !== 0) throw authError();
+      const stage = path.join(directory, `.auth-${randomUUID().replaceAll('-', '')}`);
+      const stagedLink = path.join(home, `.hive-auth-${randomUUID()}`);
+      const input = await fs.open(auth, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try {
+        const original = await input.stat();
+        if (!original.isFile() || original.size > 1024 * 1024) throw authError();
+        const data = Buffer.alloc(original.size + 1);
+        const { bytesRead } = await input.read(data);
+        const visible = await fs.lstat(auth);
+        if (bytesRead !== original.size || original.ino !== visible.ino || original.dev !== visible.dev || original.ctimeMs !== visible.ctimeMs) throw authError();
+        await fs.symlink(target, stagedLink);
+        const output = await fs.open(stage, 'wx', 0o600);
+        try {
+          await output.writeFile(data.subarray(0, bytesRead));
+          await output.sync();
+        } finally {
+          await output.close();
+        }
+        await assertCurrent();
+        await fs.rename(stage, target);
+        await fs.rename(stagedLink, auth);
+      } finally {
+        await input.close();
+        await fs.rm(stage, { force: true });
+        await fs.rm(stagedLink, { force: true });
+      }
+    } else {
+      await linkAuthFile(home, directory, 'auth.json');
+    }
+    const localLock = path.join(home, 'auth.lock');
+    const previousLock = await inspect(localLock);
+    if (previousLock?.isFile()) {
+      if (previousLock.uid !== process.getuid() || previousLock.nlink !== 1) throw authError();
+      const stagedLock = path.join(home, `.hive-auth-${randomUUID()}`);
+      await fs.symlink(path.join(directory, 'auth.lock'), stagedLock);
+      try {
+        await fs.rename(stagedLock, localLock);
+      } finally {
+        await fs.rm(stagedLock, { force: true });
+      }
+    }
+    await linkAuthFile(home, directory, 'auth.lock');
+  });
+}
+
+// Keep human history and generated files live outside the disposable scope.
+// Codex opens history/index for append and creates generated files under these directories.
+export async function linkCodexTaskAudit(codexHome, auditRoot) {
+  await prepareStorageDirectory(auditRoot);
+  const audit = await fs.mkdtemp(path.join(auditRoot, 'run-'));
+  for (const name of ['log', 'generated_images', 'artifacts']) {
+    const target = path.join(audit, name);
+    await fs.mkdir(target, { mode: 0o700 });
+    await fs.symlink(target, path.join(codexHome, name), 'dir');
+  }
+  for (const name of ['history.jsonl', 'session_index.jsonl']) {
+    const target = path.join(audit, name);
+    await fs.writeFile(target, '', { flag: 'wx', mode: 0o600 });
+    await fs.symlink(target, path.join(codexHome, name));
+  }
+  return audit;
+}

@@ -77,10 +77,9 @@ test('Docker tasks mount native archives and writer locks from host-backed paren
     assert.ok(mounts.some(mount => mount.source === source && mount.target === `/home/box/.codex/${directory}`));
   }
   const routed = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: root, env: {}, existsSync: () => true, useRouter: true });
-  assert.equal(
-    routed.some(mount => mount.target.startsWith('/home/box/.codex')),
-    false
-  );
+  assert.ok(routed.some(mount => mount.target === '/home/box/.codex/sessions'));
+  assert.ok(routed.some(mount => mount.target === '/home/box/.hive-mind/codex-sqlite'));
+  assert.ok(!routed.some(mount => mount.target.endsWith('/auth.json') || mount.target.endsWith('/codex-auth')));
 });
 
 test('fresh recovery and execution retain resume for a canonical archived rollout', async t => {

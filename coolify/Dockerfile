@@ -67,6 +67,7 @@ COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
 RUN docker --version
 ARG HIVE_MIND_VERSION=latest
 ARG HIVE_MIND_INSTALL_SOURCE=false
+ARG HIVE_MIND_BUILD_CUSTOM_CODEX=false
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).
 ENV FORMAL_AI_INSTALL_GRANT=workspace
 # Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
@@ -276,7 +277,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # available in the base image or install them separately.
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
-      bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
+      HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
     else \
       bun install --backend=copyfile -g "@link-assistant/hive-mind@${HIVE_MIND_VERSION}"; \
     fi && \
@@ -297,10 +298,10 @@ ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
 ARG CLAUDE_CODE_VERSION=2.1.337
 ARG CODEX_CLI_VERSION=0.174.0
-ARG QWEN_CODE_VERSION=0.29.6
+ARG QWEN_CODE_VERSION=0.29.7
 ARG GEMINI_CLI_VERSION=0.72.1
 ARG OPENCODE_VERSION=1.19.6
-ARG COPILOT_CLI_VERSION=1.0.122
+ARG COPILOT_CLI_VERSION=1.0.123
 ARG AGENT_CLI_VERSION=0.29.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_CODEX_CLI_VERSION="${CODEX_CLI_VERSION}" \
@@ -326,7 +327,9 @@ RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-antigra
 
 # Verify and activate the adapters from the installed Hive Mind package.
 RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
-RUN --network=none HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
+RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
+      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
+    fi
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
 
@@ -446,7 +449,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

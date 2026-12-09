@@ -67,7 +67,7 @@ export { inspectDockerTaskLaunch, pruneStoppedContainerCaches, removeReplacedRes
 export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_ACTIONS, RESUME_MODES } from './isolation-runner.resume.lib.mjs';
 // Valid isolation backends
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
-import { DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
+import { codexTaskStorage, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './isolation-runner.git-config.lib.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
 export { resolveHostGitIdentityPaths };
@@ -231,7 +231,12 @@ async function prepareDockerIsolationStart(command, args, options) {
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
-  const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
+  const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
+  if (normalizeTool(tool) === 'codex') {
+    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
+    if (env.HIVE_MIND_ALLOW_STOCK_CODEX === '0') startArgs.push('-e', 'HIVE_MIND_ALLOW_STOCK_CODEX=0');
+  }
   if (nativeAuth) for (const [name, value] of Object.entries(nativeAuth.env)) startArgs.push('-e', `${name}=${value}`);
   // Issue #2164 (R13): a routed task also loses the ability to destroy remote
   // history by accident. The hook lives on the host and is mounted read-only, so
@@ -458,7 +463,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // shared with the task; make sure the directories exist on the host and say
     // so when the credential file does not.
     try {
-      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router) });
+      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId });
       effectiveOptions.sharedDataIdentity = prepared.identity;
       effectiveOptions.nativeAuthIdentity = prepared.nativeAuthIdentity;
       for (const dir of prepared.created) if (verbose) console.log(`[VERBOSE] isolation-runner: created host directory for task mounts: ${dir}`);

@@ -24,7 +24,7 @@ export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand
     [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.29.0'],
     [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '1.19.6'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
-    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.29.6'],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.29.7'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     const version = stdout.trim();
@@ -57,7 +57,7 @@ async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 
   if (requireAdmission) {
     reportPhase('Codex command admission');
     const stock = isStockCodexAllowed(env) ? await verifyStockCodexCommand(selected) : null;
-    if (!stock || env.HIVE_MIND_IMAGE_NATIVE_BIN) nativeRuntime = await verifyNativeCodexCommand(selected);
+    if (!stock || env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') nativeRuntime = await verifyNativeCodexCommand(selected);
     codexRuntime = stock ?? nativeRuntime;
   }
   await withRuntimeProbe(async context => {

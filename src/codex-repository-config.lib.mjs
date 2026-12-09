@@ -30,6 +30,10 @@ export const REPOSITORY_CODEX_CONFIG = path.join('.codex', 'config.toml');
 const MAX_REPOSITORY_CONFIG_BYTES = 256 * 1024;
 const PLUGIN_ID = /^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9._-]*$/iu;
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]*$/iu;
+export const DEFAULT_PLAYWRIGHT_MCP = Object.freeze({
+  command: 'npx',
+  args: ['-y', '@playwright/mcp@latest', '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'],
+});
 
 const systemSkillNames = ({ files }) =>
   Object.keys(files)
@@ -63,7 +67,7 @@ const isPlainObject = value => value !== null && typeof value === 'object' && !A
  * task or widen its authority through this file.
  */
 export async function readRepositoryCodexConfig({ projectDir } = {}) {
-  const empty = { mcpServers: {}, skillConfigs: [], plugins: [], warnings: [], found: false };
+  const empty = { mcpServers: {}, mcpConfigured: false, mcpDisabled: false, skillConfigs: [], plugins: [], warnings: [], found: false };
   if (!projectDir) return empty;
   const root = await realpathOrNull(projectDir);
   const file = path.join(projectDir, REPOSITORY_CODEX_CONFIG);
@@ -81,9 +85,12 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
   }
 
   const warnings = [];
-  const mcpServers = {};
-  for (const [name, server] of Object.entries(isPlainObject(parsed.mcp_servers) ? parsed.mcp_servers : {})) {
-    if (SERVER_NAME.test(name) && isPlainObject(server) && (typeof server.command === 'string' || typeof server.url === 'string')) mcpServers[name] = server;
+  const mcpServers = Object.create(null);
+  const serverTable = isPlainObject(parsed.mcp_servers) ? parsed.mcp_servers : {};
+  const mcpDisabled = parsed.mcp_servers === false || serverTable.enabled === false;
+  for (const [name, server] of Object.entries(mcpDisabled ? {} : serverTable)) {
+    if (SERVER_NAME.test(name) && isPlainObject(server) && server.enabled === false) mcpServers[name] = { enabled: false };
+    else if (SERVER_NAME.test(name) && isPlainObject(server) && (typeof server.command === 'string' || typeof server.url === 'string')) mcpServers[name] = server;
     else warnings.push(`MCP server '${String(name).slice(0, 80)}' in ${REPOSITORY_CODEX_CONFIG} has no command or url and was ignored.`);
   }
 
@@ -104,14 +111,14 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
 
   const ignoredKeys = Object.keys(parsed).filter(key => !['mcp_servers', 'skills', 'plugins'].includes(key));
   if (ignoredKeys.length > 0) warnings.push(`${REPOSITORY_CODEX_CONFIG} keys ${ignoredKeys.sort().join(', ')} were not applied: they could change account, provider or sandbox authority.`);
-  return { mcpServers, skillConfigs, plugins, warnings, found: true };
+  return { mcpServers: { ...mcpServers }, mcpConfigured: isPlainObject(parsed.mcp_servers) || mcpDisabled, mcpDisabled, skillConfigs, plugins, warnings, found: true };
 }
 
 /**
  * Apply the per-task skill policy and the repository declaration to the scoped
  * `config.toml`. Returns what was applied, for logging and tests.
  */
-export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = process.env, requiredSkills = [], repositoryConfig, log = async () => {} } = {}) {
+export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = process.env, requiredSkills = [], repositoryConfig, defaultPlaywright = false, log = async () => {} } = {}) {
   const declaration = repositoryConfig || (await readRepositoryCodexConfig({ projectDir }));
   const configPath = path.join(codexHome, 'config.toml');
   let config = {};
@@ -121,17 +128,23 @@ export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = 
     if (error.code !== 'ENOENT') throw error;
   }
 
-  const servers = isPlainObject(config.mcp_servers) ? config.mcp_servers : {};
+  const servers = Object.assign(Object.create(null), !declaration.mcpDisabled && isPlainObject(config.mcp_servers) ? config.mcp_servers : {});
+  if (defaultPlaywright && !declaration.mcpConfigured && !Object.hasOwn(servers, 'playwright')) servers.playwright = DEFAULT_PLAYWRIGHT_MCP;
   const addedServers = [];
   const shadowedServers = [];
+  const disabledServers = [];
   for (const [name, server] of Object.entries(declaration.mcpServers)) {
-    if (Object.hasOwn(servers, name)) shadowedServers.push(name);
+    if (server.enabled === false) {
+      delete servers[name];
+      disabledServers.push(name);
+    } else if (Object.hasOwn(servers, name)) shadowedServers.push(name);
     else {
       servers[name] = server;
       addedServers.push(name);
     }
   }
-  if (Object.keys(servers).length > 0) config.mcp_servers = servers;
+  if (Object.keys(servers).length > 0) config.mcp_servers = { ...servers };
+  else delete config.mcp_servers;
 
   const skillEntries = [];
   const required = new Set(requiredSkills.map(skill => String(skill).toLowerCase()));
@@ -154,10 +167,11 @@ export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = 
   await fs.writeFile(configPath, stringifyToml(config));
   for (const warning of declaration.warnings) await log(`   ⚠️  ${warning}`);
   if (addedServers.length > 0) await log(`   🔌 Repository MCP servers enabled for this task only: ${addedServers.join(', ')}`);
+  if (disabledServers.length > 0) await log(`   🔌 Repository MCP opt-outs applied: ${disabledServers.join(', ')}`);
   if (shadowedServers.length > 0) await log(`   ⏭️  Repository MCP servers not applied because the operator already defines them: ${shadowedServers.join(', ')}`);
   if (declaration.plugins.length > 0) await log(`   🔌 Repository Codex plugins requested by ${REPOSITORY_CODEX_CONFIG}: ${declaration.plugins.join(', ')}`);
   await log(`   🧩 Codex system skills: ${disabledSystemSkills.length > 0 ? `disabled for this task (${disabledSystemSkills.join(', ')}); set HIVE_MIND_CODEX_SYSTEM_SKILLS=1 to keep them` : 'enabled'}`, { verbose: true });
-  return { addedServers, shadowedServers, disabledSystemSkills, repositorySkillConfigs: declaration.skillConfigs.length, plugins: declaration.plugins };
+  return { addedServers, shadowedServers, disabledServers, disabledSystemSkills, repositorySkillConfigs: declaration.skillConfigs.length, plugins: declaration.plugins };
 }
 
 /**

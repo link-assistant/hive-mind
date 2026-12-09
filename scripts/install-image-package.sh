@@ -24,6 +24,15 @@ if grep -q '^package/src/native-codex/runtime/' <<<"$package_files"; then
   echo "ERROR: the main npm tarball bundles native Codex executables; see src/native-codex/PACKAGES.md" >&2
   exit 1
 fi
+# Native byte admission requires independent files, including package metadata;
+# Bun's default hardlinks would alias its writable package cache.
+bun install --backend=copyfile -g "$package_archive"
+package_version=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$package_source/package.json")
+test "$(hive --version)" = "$package_version"
+test "$(hive-manager --version)" = "$package_version"
+if [[ ${HIVE_MIND_BUILD_CUSTOM_CODEX:-false} != true ]]; then
+  exit 0
+fi
 case "$(uname -m)" in
   x86_64 | amd64) native_platform=linux-x64 ;;
   aarch64 | arm64) native_platform=linux-arm64 ;;
@@ -32,12 +41,6 @@ esac
 node "$package_source/scripts/native-codex-packages.mjs" pack "$package_stage/variants" --runtime "$package_source/src/native-codex/runtime" --platform "$native_platform" --no-verify
 variant_archive=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))[0].archive' "$package_stage/variants/variants.json")
 variant_alias=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))[0].alias' "$package_stage/variants/variants.json")
-# Native byte admission requires independent files, including package metadata;
-# Bun's default hardlinks would alias its writable package cache.
-bun install --backend=copyfile -g "$package_archive"
-package_version=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$package_source/package.json")
-test "$(hive --version)" = "$package_version"
-test "$(hive-manager --version)" = "$package_version"
 # Place the variant where the registry install would: next to the main package
 # in Bun's global node_modules. Extraction writes independent (nlink 1) files.
 hive_root=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")

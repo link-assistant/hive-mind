@@ -78,30 +78,13 @@ import { CODEX_SEEDED_FILES, seedFormalAiClientHome, stripCodexMcpServers } from
 
   assert.deepEqual(made, [{ dir: '/tmp/isolated-home/.codex', options: { recursive: true } }]);
 
-  // The defect: a single recursive copy of the whole operator home.
-  assert.deepEqual(
-    copied,
-    [
-      {
-        source: '/tmp/hive-codex-home-abc/auth.json',
-        destination: '/tmp/isolated-home/.codex/auth.json',
-        options: { verbatimSymlinks: true, force: true },
-      },
-    ],
-    'exactly one file is copied verbatim, and it is the credential'
-  );
-  assert.equal(
-    copied.some(call => call.options?.recursive),
-    false,
-    'no recursive copy of ~/.codex — plugins/, skills/, sessions/ and history.jsonl stay with the operator'
-  );
-
+  assert.deepEqual(copied, [], 'no Codex state is copied from the operator');
   assert.equal(written.length, 1);
   assert.equal(written[0].path, '/tmp/isolated-home/.codex/config.toml');
   assert.equal(written[0].contents.includes('mcp_servers'), false, 'the seeded config declares no MCP server');
   assert.ok(written[0].contents.includes('remote_plugin = false'), 'unrelated operator settings are preserved');
 
-  assert.deepEqual(seeded, ['/tmp/hive-codex-home-abc/auth.json → .codex/auth.json', '/tmp/hive-codex-home-abc/config.toml → .codex/config.toml (mcp_servers removed)'], 'the notes say what was seeded and that MCP servers were dropped');
+  assert.deepEqual(seeded, ['/tmp/hive-codex-home-abc/config.toml → .codex/config.toml (mcp_servers removed)'], 'the notes say what was seeded and that MCP servers were dropped');
 
   assert.deepEqual([...CODEX_SEEDED_FILES], ['auth.json', 'config.toml']);
 }

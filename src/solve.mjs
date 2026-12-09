@@ -576,6 +576,7 @@ try {
     await (await import('./session-changes.lib.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
     (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
+    (await import('./solve-progress.lib.mjs')).startSolveProgressHeartbeat({ onBeat: () => recordResourceSnapshot({ phase: 'executing', log, diskPath: '/', label: 'during AI execution' }) }); // Issue #4261
   }
   if (argv.useAgentCommander && argv.tool === 'antigravity') await log('[agent-commander] Antigravity uses the native adapter because start-agent does not support agy.');
   if (argv.useAgentCommander && argv.tool !== 'antigravity') {
@@ -694,6 +695,7 @@ try {
   } catch (diskError) {
     await log(`⚠️  Disk-size measurement failed: ${cleanErrorMessage(diskError)}`, { level: 'warning', verbose: true });
   }
+  (await import('./solve-progress.lib.mjs')).stopSolveProgressHeartbeat(); // Issue #4261
   await recordResourceSnapshot({ phase: RESOURCE_PHASE_AFTER_AGENT, log, diskPath: '/', label: 'after AI execution' });
   // Issue #1823: Mark the end of the AI working session. If a graceful-shutdown interrupt arrived during the session (deferred by the working-session guard), honor it now: auto-commit any uncommitted changes and exit gracefully — only AFTER the AI tool has fully finished its turn.
   const workingSessionState = endWorkingSession();

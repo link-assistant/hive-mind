@@ -46,7 +46,7 @@ const { buildUncommittedChangesFeedback } = await import('./uncommitted-changes-
 import { ensurePullRequestIsDraft, ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure } from './pr-draft-state.lib.mjs';
 // Issue #2247 (H3): fingerprint each restart session so an identical repeat can be detected.
 import { captureSessionOutcome, noteSessionInput, takeRepeatedSessionFeedback } from './session-progress.lib.mjs';
-import { emitSolveProgress } from './solve-progress.lib.mjs'; // Issue #4091
+import { emitSolveProgress, startSolveProgressHeartbeat, stopSolveProgressHeartbeat } from './solve-progress.lib.mjs'; // Issue #4091, #4261
 
 // Import Sentry integration
 const sentryLib = await import('./sentry.lib.mjs');
@@ -201,9 +201,11 @@ export const executeToolIteration = async params => {
   const timestamps = lib.isConsoleTimestampsEnabled?.() === true;
   lib.setConsoleTimestamps?.(false);
   emitSolveProgress({ phase: 'executing', since: new Date().toISOString() });
+  startSolveProgressHeartbeat({ onBeat: () => recordResourceSnapshot({ phase: 'executing', log, diskPath: '/', label: 'during AI execution' }) }); // Issue #4261
   try {
     return await executeToolIterationNow(params);
   } finally {
+    stopSolveProgressHeartbeat();
     lib.setConsoleTimestamps?.(timestamps);
   }
 };

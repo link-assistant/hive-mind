@@ -27,7 +27,7 @@ import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from './i18n.lib.mjs';
 import { formatBytes, formatHeapUsage, parseResourceMarkers } from './solve.resource-diagnostics.lib.mjs';
-import { findFatalMemoryMarker } from './child-exit.lib.mjs';
+import { findAgentSignalExit, findFatalMemoryMarker } from './child-exit.lib.mjs';
 import { readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from './solve-progress.lib.mjs'; // Issue #4091
 
@@ -360,7 +360,12 @@ function isDiskFull(disk) {
  * @returns {{cause: string, summary: string, evidence: string[], memory: Object|null, disk: Object|null, victims: Array}}
  */
 export function describeKillCause({ logText = null, resourceMarkers = null, oomKilled = false, exitCode = null, system = null, stopRequestedByUser = false, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
-  const parsed = resourceMarkers || (logText ? parseResourceMarkers(logText) : { markers: [], byPhase: {} });
+  // Issue #4261: `solve` survives its agent CLI's SIGKILL and exits 1 after saving
+  // the work; the kill moment is the log up to solve's next phase marker, so the
+  // phase/memory readings come from there, not from the later log upload.
+  const agentSignalExit = exitCode !== null && exitCode > 0 && exitCode < 128 ? findAgentSignalExit(logText) : null;
+  const killWindowText = agentSignalExit ? logText.slice(0, agentSignalExit.phaseEndOffset) : logText;
+  const parsed = resourceMarkers || (killWindowText ? parseResourceMarkers(killWindowText) : { markers: [], byPhase: {} });
   const memoryMarker = selectLastMemoryResourceMarker(parsed);
   const heapMarker = selectLastHeapResourceMarker(parsed);
   const diskMarker = selectLastDiskResourceMarker(parsed);
@@ -417,8 +422,9 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const abnormalExit = exitCode === null || exitCode !== 0;
   // Issue #4091: what the session was doing (its last `[HIVE-MIND SOLVE]` marker),
   // and whether its interrupt handler ran — `/stop` arrives as CTRL+C first.
-  const lastPhase = describeSolveProgressForDiagnostics(parseSolveProgressEvent(logText));
-  if (lastPhase) evidence.push(`last \`/solve\` phase marker: ${lastPhase}`);
+  const lastPhase = describeSolveProgressForDiagnostics(parseSolveProgressEvent(killWindowText));
+  if (lastPhase) evidence.push(`last \`/solve\` phase marker${agentSignalExit ? ` when the ${agentSignalExit.tool} CLI was killed` : ''}: ${lastPhase}`);
+  if (agentSignalExit) evidence.push(`the ${agentSignalExit.tool} CLI was killed by ${agentSignalExit.signal} (exit code ${agentSignalExit.exitCode}); \`solve\` kept running to save the work and then exited with code ${exitCode}`);
   const interruptLine = abnormalExit && [null, 130, 137, 143].includes(exitCode) && /Session interrupted by user \(CTRL\+C\)/.test(String(logText || '')) ? 'Session interrupted by user (CTRL+C)' : null;
   if (interruptLine) evidence.push(`the log shows the interrupt handler ran (\`${interruptLine}\`): the stop was requested with CTRL+C (\`/stop\` sends it through \`$ --stop\`) before the process was killed`);
   const stoppedByOperator = Boolean(stopRequestedByUser || interruptLine);
@@ -426,7 +432,10 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const diskFullMarker = abnormalExit ? findDiskFullMarker(logText) : null;
   if (diskFullMarker) evidence.push(`the log reports a full disk: \`${diskFullMarker.line}\``);
   if (fatalMemoryMarker) {
-    evidence.push(`the ${fatalMemoryMarker.runtime} runtime aborted on its own heap limit: \`${fatalMemoryMarker.line}\` (a self-abort is invisible to \`docker inspect\` and to cgroup OOM counters)`);
+    // Issue #4261: never call the abort "invisible to cgroup counters" next to
+    // counters that do report OOM kills — say both were seen.
+    const cgroupContext = oomKilled || taskCgroupOomObserved ? ' (the container cgroup ALSO reports OOM kills, so this abort is not the only memory event)' : ' (a self-abort is invisible to `docker inspect` and to cgroup OOM counters)';
+    evidence.push(`the ${fatalMemoryMarker.runtime} runtime aborted on its own heap limit: \`${fatalMemoryMarker.line}\`${cgroupContext}`);
   }
 
   // Issue #2189 also went upstream: start-command 0.33.0 (link-foundation/start
@@ -475,7 +484,13 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // earlier event. It cannot explain another signal: the OOM killer sends
   // SIGKILL, not SIGTERM/SIGABRT/SIGSEGV (start-command #180, issue #2498).
   const containerOomExplainsExit = containerOomObserved && (exitCode === null || exitCode < 128 || exitCode === 137);
-  const containerOomAtExit = containerOomObserved && (exitCode === null || exitCode === 137);
+  // Issue #4261: `solve` exits 1 after its agent CLI was SIGKILLed by the cgroup
+  // OOM killer; that child 137 is the kill at exit, not an "earlier" event.
+  const containerOomAtExit = containerOomObserved && (exitCode === null || exitCode === 137 || agentSignalExit?.exitCode === 137);
+  // A runtime heap abort is the explanation only when no container OOM kill
+  // competes with it, or when the exit itself was the abort (SIGABRT).
+  const runtimeSelfAbortPlausible = !containerOomObserved || exitCode === 134 || agentSignalExit?.exitCode === 134;
+  const taskOomKills = Math.max(finite(reportedCgroupMemory?.oomKills) ?? 0, finite(cgroupMarker?.cgroupMemory?.oomKills) ?? 0);
 
   let cause = KILL_CAUSE_UNKNOWN;
   if (stoppedByOperator) {
@@ -489,12 +504,12 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   }
 
   let summary;
-  if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0)) {
+  if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && runtimeSelfAbortPlausible && !containerOomAtExit && !(cgroupOomKills > 0)) {
     // Issue #2189: appending "10.3 GB of 11.7 GB RAM available" to "out of
     // memory" reads as a contradiction. For a runtime self-abort the host being
     // healthy is the whole point, so say which limit was actually hit.
     summary = `out of memory — the ${fatalMemoryMarker.runtime} runtime hit its own heap limit, not the machine's: \`${fatalMemoryMarker.line}\`${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
-  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && heapExhausted && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0) && !memoryExhausted) {
+  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && heapExhausted && victims.length === 0 && runtimeSelfAbortPlausible && !containerOomAtExit && !(cgroupOomKills > 0) && !memoryExhausted) {
     // Same shape as the fatal-marker case, but reconstructed from telemetry when
     // the fatal line itself was lost (truncated tail, killed before flushing).
     summary = `out of memory — the runtime's own heap was exhausted: ${heapLine}${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
@@ -503,6 +518,10 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     // Quote what it saw rather than falling back to the host-memory phrasing,
     // which would again read as a contradiction on a healthy machine.
     summary = `out of memory — start-command reported memory exhaustion${reportedMechanism ? ` (${reportedMechanism})` : ''}${reportedMemoryExhaustedReason ? `: \`${reportedMemoryExhaustedReason}\`` : ''}${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
+  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && containerOomAtExit && victims.length === 0) {
+    const killed = taskOomKills > 0 ? ` and the OOM killer terminated ${taskOomKills} process(es)` : '';
+    const agent = agentSignalExit ? `; the ${agentSignalExit.tool} CLI was killed by ${agentSignalExit.signal} (exit code ${agentSignalExit.exitCode})` : '';
+    summary = `out of memory — the container hit its cgroup memory limit${killed}${agent}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && containerOomObserved && !memoryExhausted && victims.length === 0 && memoryLine) {
     summary = `container OOM event — a process in the task cgroup was killed earlier; the session-end memory reading was ${memoryLine}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY) {
@@ -522,7 +541,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     summary = 'unknown — no resource marker, cgroup counter or kernel OOM report was available';
   }
 
-  return { cause, summary, evidence, stoppedByOperator, lastPhase, memory, heap: heapMemory, heapUsedPercent, disk, observedDisk, diskFullMarker, victims, fatalMemoryMarker, reportedMemoryExhaustion, reportedExitReason: reportedExitReasonText };
+  return { cause, summary, evidence, stoppedByOperator, lastPhase, agentSignalExit, memory, heap: heapMemory, heapUsedPercent, disk, observedDisk, diskFullMarker, victims, fatalMemoryMarker, reportedMemoryExhaustion, reportedExitReason: reportedExitReasonText };
 }
 
 /**

@@ -86,7 +86,7 @@ export const ROUTER_SIDECAR_IMAGE = 'ghcr.io/link-assistant/router:0.125.4'; // 
  * Lives here rather than in `router-sidecar.lib.mjs` because the route dialect
  * is derived from it and this module is the leaf both sides import.
  */
-const ROUTER_HTTP_RECORDER_IMAGE = 'ghcr.io/link-assistant/router:1.31.3';
+const ROUTER_HTTP_RECORDER_IMAGE = 'ghcr.io/link-assistant/router:1.31.5';
 export const resolveRouterSidecarImage = (env = process.env) => String(env?.HIVE_MIND_ROUTER_IMAGE || '').trim() || (env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1' ? ROUTER_HTTP_RECORDER_IMAGE : ROUTER_SIDECAR_IMAGE);
 
 /**

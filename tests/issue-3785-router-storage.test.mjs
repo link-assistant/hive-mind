@@ -202,6 +202,7 @@ for (const valid of [false, true]) {
       sessionId: 'synthetic-task',
       env,
       homeDir: root,
+      resolveCodexMounts: async () => [],
       existsSync: candidate => candidate.endsWith('.claude'),
       lockOptions: { env },
       healthAttempts: 1,

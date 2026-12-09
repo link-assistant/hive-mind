@@ -12,7 +12,7 @@ import { codexStatePaths, prepareCodexOperatorAuth } from '../src/codex-state/sh
 import { mergeRouterCodexConfig } from '../src/codex-state/router-config.mjs';
 import { importCodexSqliteState } from '../src/codex-state/sqlite.mjs';
 import { resolveRouterTaskRoute } from '../src/router-isolation.lib.mjs';
-import { prepareRouterCodexMounts } from '../src/router-sidecar.lib.mjs';
+import { isRouterCodexApiKeyDeployment, prepareRouterCodexMounts } from '../src/router-sidecar.lib.mjs';
 import { seedFormalAiClientHome } from '../src/formal-ai-runtime.lib.mjs';
 import { withSharedAuthRefreshLock } from '../src/shared-auth-refresh-lock.lib.mjs';
 
@@ -197,7 +197,7 @@ test('Router recording detects unsupported image and transparent GitHub routing'
 
 test('sidecar sees the shared auth and history while API-only mode omits authority', async t => {
   const homeDir = await fixture(t);
-  const configured = await prepareRouterCodexMounts({ homeDir, tool: 'codex', env: {} });
+  const configured = await prepareRouterCodexMounts({ homeDir, env: {} });
   const auth = configured.find(entry => entry.envVar === 'CODEX_HOME');
   assert.equal(auth.source, codexStatePaths(homeDir).auth);
   assert.equal(auth.target, '/home/box/.hive-mind/codex-auth');
@@ -205,11 +205,28 @@ test('sidecar sees the shared auth and history while API-only mode omits authori
   assert.ok(configured.some(entry => entry.envVar === 'CODEX_SQLITE_HOME' && entry.source === codexStatePaths(homeDir).sqlite));
   assert.ok(configured.some(entry => entry.target === '/home/box/.hive-mind/codex-execution/sessions' && entry.readOnly));
   assert.ok(configured.some(entry => entry.target === '/home/box/.hive-mind/codex-audit' && entry.readOnly));
-  const apiOnly = await prepareRouterCodexMounts({ homeDir, tool: 'codex', env: { HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH: '0' } });
+  const apiOnly = await prepareRouterCodexMounts({ homeDir, env: { HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH: '0' } });
   assert.deepEqual(
     apiOnly,
     configured.filter(entry => entry !== auth)
   );
+});
+
+test('the shared sidecar gets the same Codex mounts whichever tool starts it', async t => {
+  const homeDir = await fixture(t);
+  // A non-Codex task on a host that never ran Codex used to start the sidecar
+  // without these mounts, so the next Codex task failed storage verification.
+  const fromClaude = await prepareRouterCodexMounts({ homeDir, tool: 'claude', env: {} });
+  const fromCodex = await prepareRouterCodexMounts({ homeDir, tool: 'codex', env: {} });
+  assert.ok(fromClaude.some(entry => entry.envVar === 'CODEX_HOME'));
+  assert.deepEqual(fromClaude, fromCodex);
+});
+
+test('only a Codex task may start the sidecar without a mounted vendor credential', () => {
+  const env = { HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH: '0' };
+  assert.equal(isRouterCodexApiKeyDeployment({ env, tool: 'codex' }), true);
+  for (const tool of ['claude', 'gemini', 'qwen', 'agent', 'antigravity']) assert.equal(isRouterCodexApiKeyDeployment({ env, tool }), false, tool);
+  assert.equal(isRouterCodexApiKeyDeployment({ env: {}, tool: 'codex' }), false);
 });
 
 test('Formal AI Codex seed links the shared authority without taking a snapshot', async t => {

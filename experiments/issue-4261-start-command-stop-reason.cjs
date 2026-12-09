@@ -1,7 +1,7 @@
 // Issue #4261 §9/§12: start-command@0.46.0 reports an operator `$ --stop` that
 // escalated to SIGKILL as "signal (SIGKILL; cause unknown)", and the kept-container
 // footer prints the sticky container-wide OOMKilled flag as the Reason.
-// Usage: node experiments/start-command-stop-sigkill-reason.cjs <start-command package dir>
+// Usage: node experiments/issue-4261-start-command-stop-reason.cjs <start-command package dir>
 const { join } = require('path');
 const pkg = process.argv[2] || join(process.env.HOME, '.bun/install/global/node_modules/start-command');
 const { resolveExitReason } = require(join(pkg, 'src/lib/exit-reason.js'));

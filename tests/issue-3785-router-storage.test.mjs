@@ -201,6 +201,9 @@ for (const valid of [false, true]) {
     const result = await acquireRouterSidecar({
       sessionId: 'synthetic-task',
       env,
+      homeDir: root,
+      resolveCodexMounts: async () => [],
+      existsSync: candidate => candidate.endsWith('.claude'),
       lockOptions: { env },
       healthAttempts: 1,
       run: async (_binary, args) => {
@@ -216,14 +219,14 @@ for (const valid of [false, true]) {
         }
         if (args[0] === 'network' && args[1] === 'inspect') return { stdout: 'true|1' };
         if (args.includes('issue')) {
-          assert.equal(inspected, 1);
+          assert.equal(inspected, 2);
           minted++;
           return { stdout: `la_sk_h.${Buffer.from(JSON.stringify({ sub: 'synthetic-task-id' })).toString('base64url')}.s` };
         }
         return { stdout: '' };
       },
     });
-    assert.equal(inspected, 1);
+    assert.equal(inspected, 2);
     assert.equal(minted, valid ? 1 : 0);
     assert.equal(result.error === null, valid);
     assert.equal(result.token === null, !valid);

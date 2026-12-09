@@ -20,6 +20,8 @@ import { spawn as spawnChild } from 'node:child_process';
 import { FORMAL_AI_SIDECAR_NETWORK_NAME, resolveFormalAiSidecarBaseUrl } from './formal-ai-sidecar.lib.mjs';
 import { buildRouterFormalAiProviderArgs, describeRouterCoverageGaps, isRouterEnabled, resolveRouterBaseUrl, resolveRouterGitHubRouting, resolveRouterTaskRoute, ROUTER_FORMAL_AI_PROVIDER_NAME } from './router-isolation.lib.mjs';
 import { acquireRouterSidecar, attachRouterToNetwork, attachTaskToRouterNetwork, registerRouterProvider, releaseRouterSidecar, wireRouterTaskContainer } from './router-sidecar.lib.mjs';
+import { getDockerIsolationImage } from './hive-mind-image.lib.mjs';
+import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
 
 const logToConsole = message => console.log(message);
 
@@ -38,7 +40,8 @@ export const acquireRouterForTask = async ({ backend, useRouter = false, model =
 
   let acquired;
   try {
-    acquired = await acquire({ sessionId, githubRepo, env, verbose, log });
+    const resolveCodexMounts = mounts => resolveDockerIsolationMountSources({ mounts, image: getDockerIsolationImage({ env }), env });
+    acquired = await acquire({ sessionId, githubRepo, tool, env, verbose, log, resolveCodexMounts });
   } catch (error) {
     acquired = { error: error?.message || String(error) };
   }

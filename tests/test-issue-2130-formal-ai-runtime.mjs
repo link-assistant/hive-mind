@@ -174,10 +174,8 @@ test('seedFormalAiClientHome seeds codex from the repository-scoped CODEX_HOME (
     writeFileImpl: async (path, contents) => void written.push({ path, contents }),
   });
 
-  // Issue #2247 (H7): the seeding is now per file rather than a recursive copy
-  // of the whole Codex home, but its source is still the repository-scoped
-  // CODEX_HOME. See tests/codex-home-seeding-2247.test.mjs.
-  assert.deepEqual(calls, [{ source: '/tmp/hive-codex-home-abc/auth.json', destination: '/tmp/isolated-home/.codex/auth.json' }]);
+  // Configuration still comes from the repository-scoped CODEX_HOME.
+  assert.deepEqual(calls, []);
   assert.deepEqual(written, [{ path: '/tmp/isolated-home/.codex/config.toml', contents: 'model = "gpt-5"\n' }]);
 });
 

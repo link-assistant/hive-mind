@@ -962,9 +962,7 @@ try {
       const { criticalErrorRecovery } = await import('./config.lib.mjs');
       if (criticalErrorRecovery.autoCommitUncommittedChanges) {
         const { commitUncommittedChangesOnCriticalError, describePreservedWork } = await import('./critical-error-commit.lib.mjs');
-        // Issue #2161: when the subscription is gone it is unknown whether/when it
-        // will be restored, so the emergency commit is the only thing standing
-        // between the operator and hours of lost work — name it as such.
+        // Issue #2161: a lost subscription may not return soon, so this emergency commit is what saves hours of work — name it as such.
         preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079/#4252: the failure comment names where the work went
       }
     } catch (preserveError) {

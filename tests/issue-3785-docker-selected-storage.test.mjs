@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
 
 const selectors = {
-  codex: ['CODEX_AUTH_HOME', 'CODEX_SQLITE_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'],
+  codex: ['CODEX_AUTH_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'],
   gemini: ['GEMINI_AUTH_HOME', 'GEMINI_HISTORY_HOME'],
   qwen: ['QWEN_AUTH_HOME'],
 };
@@ -54,15 +54,30 @@ test('an actual selected Codex authority cannot launch with an older conventiona
   assert.equal(JSON.parse(await fs.readFile(path.join(home, '.codex/auth.json'))).generation, 'synthetic-predecessor');
 });
 
-test('Router explicitly selects its own authority without touching selected vendor stores', async () => {
+test('Router shares Codex history and leaves selected vendor authentication stores untouched', async t => {
+  const operator = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-routed-storage-'));
+  t.after(() => fs.rm(operator, { recursive: true, force: true }));
   for (const [tool, names] of Object.entries(selectors)) {
-    const options = { tool, homeDir, env: Object.fromEntries(names.map(name => [name, '/synthetic/vendor'])), useRouter: true, existsSync: () => true };
-    assert.deepEqual(await prepareDockerIsolationHostPaths(options), { created: [], missingAuth: [] });
+    const options = { tool, homeDir: operator, env: Object.fromEntries(names.map(name => [name, '/synthetic/vendor'])), useRouter: true, existsSync: () => true };
+    const prepared = await prepareDockerIsolationHostPaths(options);
+    assert.equal(prepared.created.length > 0, tool === 'codex');
+    assert.deepEqual(prepared.missingAuth, []);
     const mounts = await getDockerIsolationAuthMounts(options);
+    assert.ok(!mounts.some(mount => mount.source.startsWith('/synthetic/vendor') || mount.target.endsWith('/codex-auth')));
     assert.equal(
-      mounts.some(mount => mount.source.startsWith('/synthetic/vendor') || mount.target.startsWith(`/home/box/.${tool}`)),
-      false
+      mounts.some(mount => mount.target.startsWith(`/home/box/.${tool}`)),
+      tool === 'codex'
     );
+  }
+});
+
+test('an explicit stock SQLite backing directory reaches the task under the canonical path', async () => {
+  const options = { tool: 'codex', homeDir, env: { CODEX_SQLITE_HOME: '/synthetic/shared-sqlite', HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, existsSync: () => true, installGuard: async () => ({ installed: false }), sessionId: 'explicit-sqlite' };
+  for (const useRouter of [false, true]) {
+    const args = await buildDockerIsolationStartArgs('solve', [], { ...options, useRouter, ...(useRouter ? { routerToken: 'synthetic-router-token' } : {}) });
+    assert.ok(args.includes('/synthetic/shared-sqlite:/home/box/.hive-mind/codex-sqlite'));
+    assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.hive-mind/codex-sqlite'));
+    assert.ok(args.includes('HIVE_MIND_ALLOW_STOCK_CODEX=0'));
   }
 });
 
@@ -77,6 +92,6 @@ test('an unrelated tool selector does not change another tool or Router selectio
 
 test('ordinary unselected Codex mounting retains the existing credential and history paths', async () => {
   const mounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir, env: {}, existsSync: () => true });
-  assert.ok(mounts.some(mount => mount.source === `${homeDir}/.codex/auth.json`));
+  assert.ok(mounts.some(mount => mount.source === `${homeDir}/.hive-mind/codex-auth`));
   assert.ok(mounts.some(mount => mount.source === `${homeDir}/.codex/sessions`));
 });

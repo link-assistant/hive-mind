@@ -112,7 +112,7 @@ const makeDocker = ({ networkMode = ROUTER_SIDECAR_NETWORK_NAME, running = false
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-mind-test-2190-'));
 const testEnv = { HIVE_MIND_STATE_DIR: stateDir, HOME: stateDir };
-const acquireWith = (docker, extra = {}) => acquireRouterSidecar({ sessionId: extra.sessionId || 'session-2190', env: testEnv, run: docker.run, homeDir: '/home/box', existsSync: target => target.endsWith('.claude'), healthAttempts: 1, sleepImpl: async () => {}, ...extra });
+const acquireWith = (docker, extra = {}) => acquireRouterSidecar({ sessionId: extra.sessionId || 'session-2190', env: testEnv, run: docker.run, homeDir: stateDir, resolveCodexMounts: async () => [], existsSync: target => target.endsWith('.claude'), healthAttempts: 1, sleepImpl: async () => {}, ...extra });
 const releaseWith = async (docker, sessionId = 'session-2190') => {
   const { releaseRouterSidecar } = await import('../src/router-sidecar.lib.mjs');
   return releaseRouterSidecar({ sessionId, env: testEnv, run: docker.run });
@@ -186,7 +186,7 @@ const releaseWith = async (docker, sessionId = 'session-2190') => {
   // Now pretend the router is legacy again while a lease is live.
   const legacy = makeDocker({ networkMode: 'bridge', running: true });
   const logs = [];
-  const second = await acquireRouterSidecar({ sessionId: 'second', env: testEnv, run: legacy.run, homeDir: '/home/box', existsSync: target => target.endsWith('.claude'), healthAttempts: 1, sleepImpl: async () => {}, log: async message => logs.push(message) });
+  const second = await acquireRouterSidecar({ sessionId: 'second', env: testEnv, run: legacy.run, homeDir: stateDir, resolveCodexMounts: async () => [], existsSync: target => target.endsWith('.claude'), healthAttempts: 1, sleepImpl: async () => {}, log: async message => logs.push(message) });
   assertEqual(second.error, null, 'a second task still gets a token');
   assertEqual(
     legacy.calls.some(call => call.startsWith('rm --force')),

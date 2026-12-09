@@ -62,9 +62,10 @@ function mountPairs(mounts) {
   return mounts.map(mount => `${mount.source}:${mount.target}`);
 }
 
-// Issue #2190: the split layout — credential file + session directories, never the whole application directory.
-const existingPaths = new Set(['/home/box/.config/gh', '/home/box/.codex/auth.json', '/home/box/.codex/sessions', '/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations', '/home/box/.claude/.credentials.json', '/home/box/.claude/projects', '/home/box/.claude/sessions']);
-const existsSync = path => existingPaths.has(path);
+// Share the separate credentials, rollout, and audit stores for the selected tool.
+const codexPaths = ['/home/box/.codex/sessions', '/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations', '/home/box/.hive-mind/codex-sqlite', '/home/box/.hive-mind/codex-audit', '/home/box/.hive-mind/codex-auth'];
+const existingPaths = new Set(['/home/box/.config/gh', ...codexPaths, '/home/box/.claude/.credentials.json', '/home/box/.claude/projects', '/home/box/.claude/sessions']);
+const existsSync = path => existingPaths.has(path) || path.startsWith('/home/box/.hive-mind/codex-audit/');
 
 console.log('\n--- Docker isolation image selection ---');
 
@@ -86,7 +87,7 @@ const codexMounts = await getDockerIsolationAuthMounts({
   env: {},
   existsSync,
 });
-assertDeepEqual(mountPairs(codexMounts), ['/home/box/.config/gh:/home/box/.config/gh', '/home/box/.codex/auth.json:/home/box/.codex/auth.json', '/home/box/.codex/sessions:/home/box/.codex/sessions', '/home/box/.codex/archived_sessions:/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks:/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations:/home/box/.codex/rollout-migrations'], 'codex tasks receive gh and Codex credentials only');
+assertDeepEqual(mountPairs(codexMounts), ['/home/box/.config/gh:/home/box/.config/gh', ...codexPaths.map(path => `${path}:${path}`)], 'codex tasks receive the shared Codex stores and GitHub credentials');
 
 const claudeMounts = await getDockerIsolationAuthMounts({
   tool: 'claude',
@@ -100,9 +101,9 @@ const envGhMounts = await getDockerIsolationAuthMounts({
   tool: 'codex',
   homeDir: '/home/box',
   env: { GH_CONFIG_DIR: '/run/gh-auth' },
-  existsSync: path => path === '/run/gh-auth' || path.startsWith('/home/box/.codex/'),
+  existsSync: path => path === '/run/gh-auth' || codexPaths.includes(path),
 });
-assertDeepEqual(mountPairs(envGhMounts), ['/run/gh-auth:/home/box/.config/gh', '/home/box/.codex/auth.json:/home/box/.codex/auth.json', ...codexMounts.filter(mount => mount.target !== '/home/box/.config/gh' && !mount.target.endsWith('auth.json')).map(mount => `${mount.source}:${mount.target}`)], 'GH_CONFIG_DIR is used when the host exposes gh auth outside the default path');
+assertDeepEqual(mountPairs(envGhMounts), ['/run/gh-auth:/home/box/.config/gh', ...mountPairs(codexMounts.slice(1))], 'GH_CONFIG_DIR is used when the host exposes gh auth outside the default path');
 
 console.log('\n--- start-command invocation shape ---');
 
@@ -128,7 +129,7 @@ assertEqual(valueAfter(dockerStartArgs, '--session'), '28b8eba8-14a6-4dd0-8782-a
 assertEqual(dockerStartArgs.includes('HOME=/home/box'), true, 'Docker isolation sets HOME so credential mounts under /home/box resolve');
 assertEqual(dockerStartArgs.includes('HIVE_MIND_IMAGE_VARIANT=dind'), true, 'Docker isolation records the dind image variant inside the container');
 assertEqual(dockerStartArgs.includes('/home/box/.config/gh:/home/box/.config/gh'), true, 'Docker isolation mounts gh credentials');
-assertEqual(dockerStartArgs.includes('/home/box/.codex/auth.json:/home/box/.codex/auth.json'), true, 'Docker isolation mounts Codex credentials');
+assertEqual(dockerStartArgs.includes('/home/box/.hive-mind/codex-auth:/home/box/.hive-mind/codex-auth'), true, 'Docker isolation mounts the Codex credential directory');
 assertNotIncludes(dockerStartArgs.join(' '), '.claude', 'Docker isolation does not mount Claude credentials for a Codex task');
 assertEqual(dockerStartArgs[dockerStartArgs.length - 2], '--', 'start-command receives an explicit command separator before the task command');
 assertIncludes(dockerStartArgs[dockerStartArgs.length - 1], "gate='/tmp/hive-mind-disk-baseline-28b8eba8-14a6-4dd0-8782-a87db8809c11'", 'Docker isolation gates the task until the writable-layer baseline is captured');

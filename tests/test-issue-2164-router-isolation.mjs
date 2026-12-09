@@ -50,7 +50,7 @@ const TASK_TOKEN = 'la_sk_x';
 
 const HOME = '/home/box';
 // Issue #2190: the split layout — credential file + session directories, never the whole application directory.
-const hostPaths = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.config/git/config`, `${HOME}/.codex/auth.json`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`]);
+const hostPaths = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.config/git/config`, `${HOME}/.hive-mind/codex-sqlite`, `${HOME}/.hive-mind/codex-audit`, `${HOME}/.hive-mind/codex-auth`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`]);
 const existsAll = candidate => hostPaths.has(candidate);
 const mountPairs = mounts => mounts.map(mount => `${mount.source}:${mount.target}`);
 // Matched as a whole hostname rather than with `includes`: a substring test on a
@@ -141,13 +141,13 @@ assertEqual(wiring.includes("printf '%s %s\\n' '172.31.0.2' 'api.github.com'"), 
 assertEqual(wiring.includes("if ! grep -q ' api.github.com$' /etc/hosts"), true, 'and the entry is added only once, so a reused sidecar does not duplicate it');
 assertEqual(wiring.includes('/etc/ssl/certs/ca-certificates.crt'), true, 'the replacement bundle starts from the system roots');
 assertEqual(wiring.includes('config.toml'), false, 'a claude task gets no codex provider entry');
-assertEqual(buildRouterTaskWiringScript({ routerIp: '172.31.0.2', caCertificate: CA_PEM, homeDir: HOME, tool: 'codex' }).includes(`${HOME}/.codex/config.toml`), true, 'a codex task does');
+assertEqual(buildRouterTaskWiringScript({ routerIp: '172.31.0.2', caCertificate: CA_PEM, homeDir: HOME, tool: 'codex' }).includes('codex-state/router-config.mjs'), true, 'a Codex task merges its provider config');
 assertEqual(HOSTS_ENTRY.test(buildRouterTaskWiringScript({ routerIp: '172.31.0.2', caCertificate: CA_PEM, githubMode: 'host' })), false, 'an externally-hosted gh endpoint needs no hosts entry');
 
 console.log('\n--- Vendor credentials are withheld from routed tasks (R2, R9) ---');
 
 assertDeepEqual(getRouterSuppressedCredentialPaths({ tool: 'claude' }), ['.claude', '.claude.json'], 'a routed claude task loses both Claude credential paths');
-assertDeepEqual(getRouterSuppressedCredentialPaths({ tool: 'codex' }), ['.codex', '.agents'], 'a routed codex task loses both Codex credential paths');
+assertDeepEqual(getRouterSuppressedCredentialPaths({ tool: 'codex' }), ['.codex/auth.json'], 'only the Codex credential path is suppressed');
 assertDeepEqual(getRouterSuppressedCredentialPaths({ tool: 'claude', ghRouted: true }), ['.claude', '.claude.json', '.config/gh'], 'the gh credential is withheld once GitHub is routed');
 
 const defaultClaudeMounts = mountPairs(await getDockerIsolationAuthMounts({ tool: 'claude', homeDir: HOME, env: {}, existsSync: existsAll }));
@@ -162,10 +162,11 @@ assertEqual(
 
 const routedCodexMounts = mountPairs(await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: HOME, env: {}, existsSync: existsAll, useRouter: true }));
 assertEqual(
-  routedCodexMounts.some(pair => pair.includes('.codex') || pair.includes('.agents')),
+  routedCodexMounts.some(pair => pair.includes('codex-auth') || pair.includes('auth.json') || pair.includes('.agents')),
   false,
-  'nothing named .codex or .agents survives into a routed container'
+  'no Codex credentials or operator skills reach the routed container'
 );
+assertEqual(routedCodexMounts.includes(`${HOME}/.codex/sessions:${HOME}/.codex/sessions`), true, 'routed Codex sessions remain shared');
 assertEqual(routedCodexMounts.includes(`${HOME}/.config/git:${HOME}/.config/git`), true, 'the Git config directory is available to routed tasks');
 
 const ghRoutedMounts = mountPairs(await getDockerIsolationAuthMounts({ tool: 'claude', homeDir: HOME, env: {}, existsSync: existsAll, useRouter: true, ghRouted: true }));

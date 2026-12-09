@@ -15,7 +15,9 @@
 import { checkPRCIStatus, getActiveBranchRuns } from './github-merge.lib.mjs';
 import { cancellableSleep } from './interruptible-sleep.lib.mjs';
 import { assessActionsForPullRequest } from './ci-state/lib/pull-request-ci.mjs';
-import { buildApprovalRequiredMessage } from './ci-state/lib/decision.mjs';
+import { buildActionsDisabledMessage, buildApprovalRequiredMessage } from './ci-state/lib/decision.mjs';
+import { ACTIONS_STATES, probeActionsAvailability } from './ci-state/lib/actions-availability.mjs';
+import { isOutOfBandRun } from './ci-state/lib/states.mjs';
 
 /**
  * Wait for CI/CD to complete with polling
@@ -126,6 +128,24 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
 }
 
 /**
+ * Issue #4258: a dispatch/schedule run that never started is not the branch's CI and may stay
+ * queued forever (GitHub Actions disabled, no runner); once it runs it is waited for.
+ */
+const withoutUnstartedOutOfBandRuns = (activeRuns, branch, verbose) => {
+  const runs = activeRuns?.runs || [];
+  const kept = runs.filter(run => !(isOutOfBandRun(run) && run.status !== 'in_progress'));
+  if (kept.length === runs.length) return activeRuns;
+  if (verbose)
+    console.log(
+      `[VERBOSE] /merge: Ignoring ${runs.length - kept.length} queued out-of-band run(s) on ${branch}: ${runs
+        .filter(run => !kept.includes(run))
+        .map(run => `${run.name} (${run.event})`)
+        .join(', ')}`
+    );
+  return { ...activeRuns, runs: kept, hasActiveRuns: kept.length > 0, count: kept.length };
+};
+
+/**
  * Wait for all active workflow runs on a branch to complete
  * Issue #1307: Ensures all CI runs on target branch are complete before merging
  * @param {string} owner - Repository owner
@@ -135,14 +155,17 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
  * @param {number} options.timeout - Maximum wait time in ms (default: 45 minutes)
  * @param {number} options.pollInterval - Polling interval in ms (default: 30 seconds)
  * @param {Function} options.onStatusUpdate - Callback for status updates
+ * @param {Function} [options.getActiveRuns] - getActiveBranchRuns replacement (tests)
+ * @param {Function|null} [options.probeActions] - probeActionsAvailability replacement; null disables the probe
  * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, waitedForRuns: boolean, completedRuns: number, error: string|null}>}
+ * @returns {Promise<{success: boolean, waitedForRuns: boolean, completedRuns: number, error: string|null, actionsDisabled?: boolean}>}
  */
 export async function waitForBranchCI(owner, repo, branch = 'main', options = {}, verbose = false) {
-  const { timeout = 45 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null } = options;
+  const { timeout = 45 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null, getActiveRuns = getActiveBranchRuns, probeActions = params => probeActionsAvailability({ ...params, log: verbose ? message => console.log(`[VERBOSE] /merge: ${message}`) : null }) } = options;
 
   const startTime = Date.now();
   let totalWaitedRuns = 0;
+  let actionsProbed = false;
 
   if (verbose) {
     console.log(`[VERBOSE] /merge: Checking for active CI runs on ${owner}/${repo} branch ${branch}...`);
@@ -152,7 +175,7 @@ export async function waitForBranchCI(owner, repo, branch = 'main', options = {}
     if (isCancelled?.()) return { success: false, waitedForRuns: totalWaitedRuns > 0, completedRuns: totalWaitedRuns, error: 'Operation was cancelled' };
     let activeRuns;
     try {
-      activeRuns = await getActiveBranchRuns(owner, repo, branch, verbose);
+      activeRuns = withoutUnstartedOutOfBandRuns(await getActiveRuns(owner, repo, branch, verbose), branch, verbose);
     } catch (error) {
       // Log and continue on errors
       console.error(`[ERROR] /merge: Error checking branch CI: ${error.message}`);
@@ -186,6 +209,17 @@ export async function waitForBranchCI(owner, repo, branch = 'main', options = {}
       };
     }
 
+    // Issue #4258: runs that never started on a repository whose Actions are disabled never will.
+    if (!actionsProbed && probeActions && !activeRuns.runs.some(run => run.status === 'in_progress')) {
+      actionsProbed = true;
+      const actions = await Promise.resolve(probeActions({ owner, repo, runs: activeRuns.runs })).catch(() => null);
+      if (actions?.state === ACTIONS_STATES.DISABLED) {
+        const message = buildActionsDisabledMessage({ owner, repo, workflowNames: activeRuns.runs.map(run => run.name) });
+        console.warn(`[WARN] /merge: ${activeRuns.count} run(s) on ${branch} are queued and will never start: ${message}`);
+        return { success: false, waitedForRuns: false, completedRuns: 0, actionsDisabled: true, error: message };
+      }
+    }
+
     totalWaitedRuns = Math.max(totalWaitedRuns, activeRuns.count);
 
     if (verbose) {
@@ -206,7 +240,7 @@ export async function waitForBranchCI(owner, repo, branch = 'main', options = {}
   // waits/retries instead of merging on top of a still-running CI run.
   let finalCheck;
   try {
-    finalCheck = await getActiveBranchRuns(owner, repo, branch, verbose);
+    finalCheck = withoutUnstartedOutOfBandRuns(await getActiveRuns(owner, repo, branch, verbose), branch, false);
   } catch (error) {
     return {
       success: false,

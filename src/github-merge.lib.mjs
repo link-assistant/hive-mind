@@ -685,6 +685,7 @@ export async function getActiveBranchRuns(owner, repo, branch = 'main', verbose 
           id: run.id,
           name: run.name,
           status: run.status,
+          event: run.event || null,
           created_at: run.created_at,
           html_url: run.html_url,
         });

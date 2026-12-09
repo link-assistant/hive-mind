@@ -53,7 +53,20 @@ const oomText = /oom_kill=[1-9]|OOM killer has killed [1-9]|"oomKills":\s*[1-9]/
 const childToolExit = /\b(Claude|Codex|Agent|OpenCode|Gemini) (?:exited|command failed) with exit code (\d{1,3})\b(?: \((SIG[A-Z\d]{2,10})\))?/g;
 // Operator stops, as written by solve's interrupt handler and by the bot.
 const interruptLine = /^(?:\S+Z\s+)?(?:⚠️\s+Session interrupted by user \(CTRL\+C\)|🛑 Stopped by operator \(CTRL\+C or \/stop\))/mu;
-const recoveryStopLine = /^\[HIVE-MIND RECOVERY\] \{[^\n]*"phase":"stopped"[^\n]*"reason":"stopped-by-user"/m;
+// A `[HIVE-MIND RECOVERY] {…"phase":"stopped"…"reason":"stopped-by-user"…}` line.
+// Checked per line with plain substring tests: a regex with two `[^\n]*` runs
+// backtracks polynomially on long lines (CodeQL js/polynomial-redos).
+const RECOVERY_LINE_PREFIX = '[HIVE-MIND RECOVERY] {';
+const hasRecoveryStopLine = text => {
+  for (let start = String(text).indexOf(RECOVERY_LINE_PREFIX); start !== -1; start = text.indexOf(RECOVERY_LINE_PREFIX, start + 1)) {
+    if (start > 0 && text[start - 1] !== '\n') continue;
+    const end = text.indexOf('\n', start);
+    const line = text.slice(start, end === -1 ? text.length : end);
+    const phaseAt = line.indexOf('"phase":"stopped"');
+    if (phaseAt !== -1 && line.indexOf('"reason":"stopped-by-user"', phaseAt) !== -1) return true;
+  }
+  return false;
+};
 
 /**
  * The last AI tool exit the solver logged, such as `Claude command failed with
@@ -82,7 +95,7 @@ export function recordedUserStop(attempt) {
 
 /** Whether the attempt's own log shows that an operator stopped it. */
 export function loggedUserStop(attempt, text = '') {
-  if (recoveryStopLine.test(text)) return true;
+  if (typeof text === 'string' && hasRecoveryStopLine(text)) return true;
   return (attempt?.exitCode === null || [130, 137, 143].includes(attempt?.exitCode)) && interruptLine.test(text);
 }
 

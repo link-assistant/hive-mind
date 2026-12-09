@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
 import { classifyTaskFailure, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, withSessionContext } from '../src/hive-manager/index.mjs';
@@ -219,4 +220,16 @@ test('incident bodies carry exit, memory, command and recovery context without t
   assert.match(body, /Log evidence: 3 turns, 1 retries, 1 reconnects/);
   assert.match(body, new RegExp(`Previous executions \`${previousId}\`\\n`));
   assert.doesNotMatch(body, /not-a-uuid|example\.invalid|secret-option|run\.log/);
+});
+
+test('the bot recovery stop line marks an operator stop, and a hostile line stays linear (CodeQL js/polynomial-redos)', async () => {
+  const { loggedUserStop } = await import('../src/task-failure-signature.lib.mjs');
+  const stopLine = '[HIVE-MIND RECOVERY] {"phase":"stopped","at":"2026-12-09T18:00:25Z","reason":"stopped-by-user"}';
+  assert.equal(loggedUserStop({ exitCode: 1 }, `earlier output\n${stopLine}\nlater output`), true);
+  assert.equal(loggedUserStop({ exitCode: 1 }, `prefix ${stopLine}`), false, 'the marker must start a line');
+  assert.equal(loggedUserStop({ exitCode: 1 }, '[HIVE-MIND RECOVERY] {"phase":"stopped","reason":"oom"}\n"reason":"stopped-by-user"'), false, 'both keys must be on the same line');
+  const hostile = `[HIVE-MIND RECOVERY] {${'"phase":"stopped"'.repeat(50_000)}`;
+  const startedAt = performance.now();
+  assert.equal(loggedUserStop({ exitCode: 1 }, hostile), false);
+  assert.ok(performance.now() - startedAt < 1000, 'linear scan');
 });

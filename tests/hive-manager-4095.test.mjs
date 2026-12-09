@@ -495,7 +495,7 @@ RECORDS`
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /secret argument|private\/log/);
   assert.deepEqual(JSON.parse(result.stdout), {
-    counts: { running: 1, paused: 1, succeeded: 1, failed: 2, unknown: 1 },
+    counts: { running: 1, paused: 1, stopped: 0, succeeded: 1, failed: 2, unknown: 1 },
     failures: [{ id: 'first', exitCode: 137, finishedAt: null, memoryExhausted: true, reason: 'out-of-memory' }],
   });
   const details = run(['tasks', 'report']);

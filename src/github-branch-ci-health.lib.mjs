@@ -19,6 +19,8 @@
  * @see https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#using-the-github_token-in-a-workflow
  */
 
+import { CHECK_STATES, classifyCheckState, isApprovalRequired, splitRunsByRelevance } from './ci-state/lib/states.mjs';
+
 // Workflow run events that represent the branch's own CI for a pushed commit. Runs started by
 // other events (issues, schedule, workflow_dispatch, ...) also carry the branch HEAD SHA, but
 // they say nothing about whether that commit builds.
@@ -28,10 +30,12 @@ export const BRANCH_CI_LOOKBACK_COMMITS = 10;
 // A HEAD commit younger than this without any runs is treated as "CI not registered yet".
 export const BRANCH_CI_START_GRACE_MS = 2 * 60 * 1000;
 
-const PENDING_STATUSES = new Set(['in_progress', 'queued', 'waiting', 'requested', 'pending']);
-// Issue #1952: `startup_failure` is a genuine failure. `cancelled` is intentionally not treated
-// as a failure on the branch (usually a superseded or manual cancellation).
-const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'startup_failure']);
+// Issue #4258: the shared CI-state classification. Issue #1952: `startup_failure` is a genuine
+// failure. `cancelled` is intentionally not treated as a failure on the branch (usually a
+// superseded or manual cancellation). A run waiting for approval (`action_required`) is neither
+// pending nor failed: waiting cannot finish it, so it never holds the branch gate.
+const isPendingRun = run => [CHECK_STATES.PENDING, CHECK_STATES.QUEUED].includes(classifyCheckState(run));
+const isFailedRun = run => classifyCheckState(run) === CHECK_STATES.FAILED;
 
 const isBranchCIRun = run => run.event === undefined || run.event === null || BRANCH_CI_EVENTS.has(run.event);
 const short = sha => (sha || '').substring(0, 7);
@@ -55,16 +59,20 @@ export function firstParentChain(commits) {
   return chain;
 }
 
-function judgeRuns({ branch, commit, runs, headSha, skipped, log }) {
+function judgeRuns({ branch, commit, runs: allRuns, headSha, skipped, log }) {
+  // Issue #4258: dispatch/schedule runs on the same SHA are not the commit's CI and may stay queued forever.
+  const { relevant: runs, outOfBand } = splitRunsByRelevance(allRuns);
+  if (outOfBand.length > 0) log(`Ignoring ${outOfBand.length} out-of-band run(s) on ${branch}: ${outOfBand.map(run => `${run.name} (${run.event}, ${run.status})`).join(', ')}`);
+  for (const run of runs.filter(isApprovalRequired)) log(`  - ${run.name} waits for a maintainer's approval (${run.html_url}); not waiting for it`);
   const base = { checkedSha: commit.sha, headSha, skippedCommits: skipped };
   const where = commit.sha === headSha ? `latest commit ${short(commit.sha)}` : `commit ${short(commit.sha)} (HEAD ${short(headSha)} has no CI of its own)`;
-  const pendingRuns = runs.filter(run => PENDING_STATUSES.has(run.status));
+  const pendingRuns = runs.filter(isPendingRun);
   if (pendingRuns.length > 0) {
     log(`${pendingRuns.length} CI run(s) still in progress on ${branch} (${where})`);
     for (const run of pendingRuns) log(`  - ${run.name}: ${run.status} (${run.html_url})`);
     return { healthy: true, pending: true, failedRuns: [], pendingRuns, error: null, ...base };
   }
-  const failedRuns = runs.filter(run => FAILED_CONCLUSIONS.has(run.conclusion));
+  const failedRuns = runs.filter(isFailedRun);
   if (failedRuns.length > 0) {
     log(`Found ${failedRuns.length} failed CI run(s) on ${branch} (${where}):`);
     for (const run of failedRuns) log(`  - ${run.name}: ${run.conclusion} (${run.html_url})`);

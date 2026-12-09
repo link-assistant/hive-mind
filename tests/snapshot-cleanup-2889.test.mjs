@@ -63,12 +63,12 @@ test('launch inspection: start-command handoff and the Hive Mind start gate are 
   assert.equal(describeDockerTaskLaunch(null), null);
 });
 
-test('a container with a command handoff resumes with docker start: no queue, no disk wait, no prune', async () => {
-  const runner = fakeRunner({ launch: { commandHandoff: true, startGate: 'fail-closed' }, mode: RESUME_MODES.DOCKER_START, freeGiB: 1 });
+test('a container with a command handoff resumes with docker start once $ supports it: no queue, no disk wait, no prune', async () => {
+  const runner = { ...fakeRunner({ launch: { commandHandoff: true, startGate: 'fail-closed' }, mode: RESUME_MODES.DOCKER_START, freeGiB: 1 }), getStartCommandVersion: async () => '9.0.0' };
   const notices = [];
   let queued = 0;
   const queue = { run: async task => (queued++, task()) };
-  const result = await resumeKilledSessionInPlace({ sessionName: 'c1', sessionInfo: info('c1'), plan, runner, notify: async event => notices.push(event), snapshotGuard: { queue } });
+  const result = await resumeKilledSessionInPlace({ sessionName: 'c1', sessionInfo: info('c1'), plan, runner, notify: async event => notices.push(event), snapshotGuard: { queue }, dockerStartMinVersion: '9.0.0' });
   assert.equal(result.resumed, true);
   assert.equal(result.mode, RESUME_MODES.DOCKER_START);
   assert.equal(queued, 0);

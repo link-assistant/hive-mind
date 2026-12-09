@@ -31,7 +31,7 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 पुरानी मॉडल सूचियाँ संदर्भ के लिए हैं। मौजूदा उपलब्धता के लिए प्रदाताओं के लाइव कैटलॉग देखें। [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
 
-2026-12-06 को OpenCode Zen के सार्वजनिक कैटलॉग में `subq-savant-1.4-free` और `tinsel-alpha-free` के इनपुट और आउटपुट की कीमत शून्य थी। `beam-free` अब कैटलॉग में नहीं था।
+2026-12-09 को OpenCode Zen के सार्वजनिक कैटलॉग में `muse-ember-1.1-free` के इनपुट और आउटपुट की कीमत शून्य थी। `tinsel-alpha-free` अब कैटलॉग में नहीं था।
 
 ## OpenCode Zen की पुरानी मॉडल सूची
 
@@ -73,7 +73,7 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 ### 5. अन्य free OpenCode Zen models (Issue #2591)
 
-2026-12-06 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
+2026-12-09 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
@@ -83,11 +83,11 @@ Hive-mind दो providers के free models का समर्थन कर�
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
+| `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
 | `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
-| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

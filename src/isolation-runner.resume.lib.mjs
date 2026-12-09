@@ -31,6 +31,7 @@ import { execFile } from 'node:child_process';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { recordTaskOwnerNamespace } from './task-owner-namespace.lib.mjs';
 
 const execFileAsync = promisify(execFile);
 export const RESUME_STARTUP_WINDOW_MS = 10000;
@@ -287,6 +288,8 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: $ --resume ${identifier} → mode=${parsed.mode || '(unknown)'} session=${parsed.sessionName || '(unknown)'} uuid=${parsed.uuid || '(unknown)'}`);
     }
+    // Issue #4261: the resumed wrapper runs in this process's PID namespace.
+    await recordTaskOwnerNamespace(parsed.uuid || identifier);
     return { ...base, ...parsed, success: true, output: stdout };
   } catch (error) {
     const { stdout, message, unsupported } = interpretStartCommandResult(null, error);

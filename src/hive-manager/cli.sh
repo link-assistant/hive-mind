@@ -173,6 +173,7 @@ maintenance_spec() {
     task-recover-queue) bin=hive-manager; module=hive-manager/task/recover-queue.mjs ;;
     task-repair-records) bin=hive-manager; module=hive-manager/task/repair-records.mjs ;;
     task-lifecycle) bin=hive-manager; module=hive-manager/task/lifecycle.mjs ;;
+    task-cleanup) bin=hive-manager; module=hive-manager/task/cleanup.mjs ;;
     close-linked-issues) bin=close-linked-issues; module=close-linked-issues.mjs ;;
     *) return 1 ;;
   esac
@@ -340,6 +341,7 @@ task_args() {
     printf 'Inspect: list, status, attach, report, report-batch, check-browser, check-uploads, recover-queue\n'
     printf 'Manage: resume, resume-all, recover-failed, repair-records, stop, terminate, pause, unpause, alias, rename\n'
     printf 'Maintain: cleanup-dry-run, cleanup, backup-container, cleanup-backed-up, upload-log\n'
+    printf '  cleanup[-dry-run] [UUID] [--discard-retained]: PID-namespace-aware stale check; --discard-retained removes a container kept for resume without a backup\n'
     return
   fi
   case "$action" in
@@ -2104,7 +2106,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|backup-container|cleanup-backed-up) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|backup-container|cleanup-backed-up|cleanup-dry-run|cleanup) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2152,6 +2154,8 @@ main() {
       shift
       case "${1-}" in
         report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
+        cleanup-dry-run) run_maintenance task-cleanup "${@:2}" ;;
+        cleanup) run_maintenance task-cleanup --apply "${@:2}" ;;
         backup-container) task_container_backup "${@:2}"; return ;;
         cleanup-backed-up) task_cleanup_backed_up "${@:2}"; return ;;
       esac

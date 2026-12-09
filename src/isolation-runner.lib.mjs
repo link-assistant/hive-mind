@@ -85,6 +85,7 @@ const DOCKER_ISOLATION_LOW_DISK_GIB = 40;
 // Docker-only start gate used to capture the container writable-layer baseline before the task command begins cloning or generating files. Unlimited tasks retain a timeout fallback so a parent exit cannot strand them. Resource-limited tasks fail closed and require an explicit release: a timeout could otherwise start user code after limit enforcement and container cleanup both failed.
 const DOCKER_START_GATE_WAIT_TENTHS = 300;
 import { shellQuote, buildShellCommand } from './shell-command.lib.mjs';
+import { recordTaskOwnerNamespace, resolveStartCommandFolder } from './task-owner-namespace.lib.mjs';
 function normalizeTool(tool) {
   return String(tool || 'claude')
     .trim()
@@ -607,6 +608,9 @@ export async function executeWithIsolation(command, args, options = {}) {
     if (verbose) {
       console.log(executionUuid ? `[VERBOSE] isolation-runner: start-command execution UUID for session ${sessionId}: ${executionUuid} (this is what '$ --list' shows)` : `[VERBOSE] isolation-runner: start-command reported no execution UUID for session ${sessionId}; '$ --list' cannot be correlated for this session`);
     }
+    // Issue #4261: note which host and PID namespace launched this task, so a
+    // stale check run from another namespace does not trust the wrapper PID.
+    if (executionUuid) await recordTaskOwnerNamespace(executionUuid, { folder: resolveStartCommandFolder(hostEnv) });
     // Issue #2190: the task's router token is revoked the instant its container
     // stops, however it stops. Not awaited — it resolves when the task ends.
     if (router) watchRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });

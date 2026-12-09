@@ -235,8 +235,12 @@ export const ciFailureRepeat = {
 // forces the tool to discard/restart a session, any uncommitted work on disk would be lost when the
 // session context resets. Auto-committing (and pushing) preserves it in the PR branch. On by default;
 // set HIVE_MIND_AUTO_COMMIT_ON_CRITICAL_ERROR=false to disable.
+// Issue #4252: the commit goes directly to the PR branch; `recovery/<branch>` is only a fallback when
+// that is impossible, or when HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH=true (or
+// --auto-commit-to-recovery-branch) explicitly asks for it. Off by default.
 export const criticalErrorRecovery = {
   autoCommitUncommittedChanges: getenv('HIVE_MIND_AUTO_COMMIT_ON_CRITICAL_ERROR', 'true').toLowerCase() === 'true',
+  useRecoveryBranch: getenv('HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH', 'false').toLowerCase() === 'true',
 };
 
 // Claude Code CLI configurations

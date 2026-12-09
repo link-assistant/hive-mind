@@ -256,6 +256,11 @@ export const SOLVE_OPTION_DEFINITIONS = {
     description: 'Automatically commit and push uncommitted changes made by Claude (disabled by default)',
     default: false,
   },
+  'auto-commit-to-recovery-branch': {
+    type: 'boolean',
+    description: 'On failures, preserve uncommitted work on a separate recovery/<branch> branch instead of committing it directly to the pull request branch (disabled by default; env HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH)',
+    default: false,
+  },
   'auto-restart-on-uncommitted-changes': {
     type: 'boolean',
     description: 'Automatically restart when uncommitted changes are detected to allow the tool to handle them (default: true, use --no-auto-restart-on-uncommitted-changes to disable)',

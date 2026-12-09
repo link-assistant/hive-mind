@@ -24,12 +24,8 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/contributing-guidelines.lib.mjs": {
-    "count": 3,
+    "count": 2,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
-  },
-  "src/critical-error-commit.lib.mjs": {
-    "count": 8,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/development-log.lib.mjs": {
     "count": 6,

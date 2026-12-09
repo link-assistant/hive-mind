@@ -216,7 +216,7 @@ async function main() {
     });
     ciOutcome = result.outcome;
     ciWaitedMs = result.waitedMs;
-    const summary = { idle: 'no CI/CD running', finished: `CI/CD finished after ${formatDurationShort(result.waitedMs)}`, timeout: `CI/CD still running after ${formatDurationShort(result.waitedMs)}; starting anyway`, unknown: 'could not check CI/CD; starting anyway' }[result.outcome];
+    const summary = { idle: 'no CI/CD running', finished: `CI/CD finished after ${formatDurationShort(result.waitedMs)}`, timeout: `CI/CD still running after ${formatDurationShort(result.waitedMs)}; starting anyway`, unknown: 'could not check CI/CD; starting anyway', actions_disabled: `${result.message} The queued runs will never start; starting anyway` }[result.outcome];
     console.log(`${result.outcome === 'idle' || result.outcome === 'finished' ? '✅' : '⚠️ '} ${summary}`);
     console.log(fixProgressLogLine({ phase: 'ci-finished', issueUrl: issue.url, branch, outcome: result.outcome, waitedMs: result.waitedMs, timeoutMs }));
     if (result.outcome === 'finished' || result.outcome === 'timeout') {

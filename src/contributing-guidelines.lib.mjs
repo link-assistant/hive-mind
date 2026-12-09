@@ -12,8 +12,9 @@ if (typeof globalThis.use === 'undefined') {
 
 const { $: __rawDollar$ } = await use('command-stream');
 import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
-import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const $ = wrapDollarWithGhRetry(__rawDollar$);
+import { isApprovalRequired, splitRunsByRelevance } from './ci-state/lib/states.mjs';
+import { githubLimits } from './config.lib.mjs';
 const { QUIET_PROBE } = await import('./quiet-probe.lib.mjs'); // issue #2135: keep large read-only probe payloads out of the attached log
 /**
  * Common paths where contributing guidelines might be found
@@ -243,29 +244,52 @@ export async function buildContributingSection(owner, repo) {
 }
 
 /**
- * Check for workflow approval requirements in GitHub Actions
+ * Check whether the CI of a pull request's HEAD commit waits for a maintainer's approval.
+ *
+ * Issue #4258: this used to read the 5 newest runs of the whole repository
+ * (`gh run list --limit 5`), so it answered for unrelated branches, missed the
+ * PR's runs once 5 newer ones existed, and only knew `action_required` as a
+ * conclusion. It now reads every run of the HEAD commit and classifies it with
+ * the shared CI-state module (`action_required` as status or conclusion,
+ * out-of-band dispatch/schedule runs ignored).
+ *
  * @param {string} owner - Repository owner
  * @param {string} repo - Repository name
- * @returns {Promise<Object>} Workflow status info
+ * @param {Object} [options]
+ * @param {string} [options.sha] - HEAD commit SHA
+ * @param {number} [options.prNumber] - pull request number, used to resolve the HEAD SHA when `sha` is missing
+ * @param {Function} [options.listRuns] - `(owner, repo, sha) => runs` (tests)
+ * @param {Function} [options.resolveHeadSha] - `(owner, repo, prNumber) => sha` (tests)
+ * @returns {Promise<{hasApprovalRequired: boolean, runs: Array, totalRuns?: number, sha?: string|null, error?: string}>}
  */
-export async function checkWorkflowApprovalStatus(owner, repo) {
+export async function checkWorkflowApprovalStatus(owner, repo, { sha = null, prNumber = null, listRuns = listCommitRuns, resolveHeadSha = resolvePullRequestHeadSha } = {}) {
   try {
-    // Get workflow runs for the PR
-    const runsResult = await quietProbe($)`gh run list --repo ${owner}/${repo} --json databaseId,status,conclusion,event --limit 5`.trim();
-
-    if (runsResult.exitCode !== 0) {
-      return { hasApprovalRequired: false, runs: [] };
-    }
-
-    const runs = JSON.parse(runsResult.text);
-    const approvalRequiredRuns = runs.filter(run => run.conclusion === 'action_required');
-
+    const headSha = sha || (prNumber != null ? await resolveHeadSha(owner, repo, prNumber) : null);
+    if (!headSha) return { hasApprovalRequired: false, runs: [], totalRuns: 0, sha: null, error: 'the HEAD commit SHA (or a pull request number) is required' };
+    const runs = await listRuns(owner, repo, headSha);
+    const { relevant } = splitRunsByRelevance(runs);
+    const approvalRequiredRuns = relevant.filter(isApprovalRequired);
     return {
       hasApprovalRequired: approvalRequiredRuns.length > 0,
       runs: approvalRequiredRuns,
-      totalRuns: runs.length,
+      totalRuns: relevant.length,
+      sha: headSha,
     };
   } catch (err) {
     return { hasApprovalRequired: false, runs: [], error: err.message };
   }
+}
+
+async function resolvePullRequestHeadSha(owner, repo, prNumber) {
+  const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq .head.sha`;
+  if (result.code !== 0) throw new Error(`could not read pull request #${prNumber}: ${result.stderr?.toString().trim() ?? ''}`);
+  return result.stdout?.toString().trim() || null;
+}
+
+async function listCommitRuns(owner, repo, sha) {
+  const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100 --paginate --slurp`;
+  if (result.code !== 0) throw new Error(`could not list workflow runs of ${sha}: ${result.stderr?.toString().trim() ?? ''}`);
+  return JSON.parse(result.stdout?.toString().trim() || '[]')
+    .flatMap(page => page.workflow_runs || [])
+    .map(run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, event: run.event, html_url: run.html_url, checkSuiteId: run.check_suite_id ?? null }));
 }

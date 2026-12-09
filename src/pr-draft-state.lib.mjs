@@ -205,6 +205,7 @@ export const describeFailedRunDraftToKeep = async ({ owner, repo, prNumber, $ })
   if (initial?.createdByThisRun) return { reason: 'failure_new_pull_request', detail: 'this run created the pull request, so it has no reviewed state to return to' };
   if (!initial) return { reason: 'failure_unknown_pre_run_state', detail: 'its state before the run is unknown' };
   try {
+    // hive-exec-timeout-ok: runs once in the solve process's run-end hook, like this file's other baselined solve-side gh reads (#3278).
     const result = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json title,body`;
     if (result?.code === 0) {
       const { title = '', body = '' } = JSON.parse(String(result.stdout || '{}'));

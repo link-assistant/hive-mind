@@ -506,7 +506,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
       // a model request with, so it does not count towards this check. Only a
       // Codex task may rely on an API-key provider in Router's durable store.
       if (!hasVendorCredential(credentialMounts) && !isRouterCodexApiKeyDeployment({ env, tool })) {
-        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.codex, ~/.gemini, ~/.qwen)' };
+        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.gemini, ~/.qwen and ~/.hive-mind/codex-auth)' };
       }
 
       try {

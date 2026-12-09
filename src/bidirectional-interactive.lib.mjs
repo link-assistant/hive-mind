@@ -626,9 +626,10 @@ export const createBidirectionalHandler = options => {
           for (const b of blockers || []) {
             // Only stream actionable failures (not "ci_pending" or "ci_cancelled"
             // — those don't need AI involvement and would be noise). Issue #4258:
-            // CI that cannot report (Actions disabled, a run waiting for approval)
-            // is streamed once too, so the AI stops waiting for checks that never come.
-            if (b.type !== 'ci_failure' && b.type !== 'not_mergeable' && !TERMINAL_CI_BLOCKER_TYPES.includes(b.type)) continue;
+            // CI that cannot report (Actions disabled, a run waiting for approval,
+            // a billing limit) is streamed once too, so the AI stops waiting for
+            // checks that never come.
+            if (b.type !== 'ci_failure' && b.type !== 'not_mergeable' && b.type !== 'billing_limit' && !TERMINAL_CI_BLOCKER_TYPES.includes(b.type)) continue;
             const sig = `ci::${b.type}::${(b.details && b.details[0]) || b.message}`;
             if (state.statusSignatures.has(sig)) continue;
             state.statusSignatures.add(sig);

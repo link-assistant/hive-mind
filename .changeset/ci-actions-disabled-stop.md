@@ -12,7 +12,7 @@ Out-of-band runs (`workflow_dispatch`, `schedule`, …) no longer block a pull r
 and queued runs that never start are bounded instead of polled for up to 24 hours.
 
 Refresh the pins that the dependency-freshness gate reported as stale: Node 26.15.0,
-Codex CLI 0.175.0, Qwen Code 0.29.7, Gemini CLI 0.73.0, Copilot CLI 1.0.124, Sentry
+Codex CLI 0.175.0, Qwen Code 0.29.8, Gemini CLI 0.73.0, Copilot CLI 1.0.124, Sentry
 11.25.0, command-stream 3.1.0, links-notation 0.33.0 and eslint-config-prettier 10.2.0,
 plus the lockfile. The OpenCode Zen free-model list drops `tinsel-alpha-free`, which
 Zen no longer serves, and adds `muse-ember-1.1-free`.

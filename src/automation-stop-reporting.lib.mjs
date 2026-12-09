@@ -154,8 +154,8 @@ export const STOP_REASONS = {
   },
   ci_not_started: {
     title: 'workflow runs on the HEAD commit never started',
-    detail: 'Every check run passed, but workflow runs on the HEAD commit stayed `pending` in a `concurrency` queue with no jobs for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES`. They were not cancelled or re-run, so they keep their place in the queue. Waiting longer would only hold this process without making progress.',
-    nextSteps: ['Check which runs hold the concurrency group of this workflow (the links below) and let them finish, or cancel them.', 'Once the runs have finished, merge this pull request or re-run the command to continue monitoring.'],
+    detail: 'Workflow runs on the HEAD commit stayed `queued` or `pending` with no jobs for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES` (a `concurrency` queue, no available runner, or GitHub Actions disabled or degraded for the repository). They were not cancelled or re-run, so they keep their place in the queue. Waiting longer would only hold this process without making progress.',
+    nextSteps: ['Open the runs linked below: check that GitHub Actions is enabled for the repository and runners are available, and which runs hold the concurrency group of this workflow; let them finish, or cancel them.', 'Once the runs have finished, merge this pull request or re-run the command to continue monitoring.'],
   },
   ci_approval_required: {
     title: 'CI waits for a maintainer to approve the workflow runs',
@@ -197,6 +197,11 @@ const MODE_LABELS = {
  * @param {string} reason
  * @returns {{reason: string, title: string, detail: string, nextSteps: string[], canComment: boolean, known: boolean}}
  */
+/** Log line printed by reportAutomationStop, parsed back by ci-stop-telegram.lib.mjs (issue #4258). */
+export const AUTOMATION_STOP_LOG_PREFIX = `🛑 ${AUTOMATION_STOPPED_MARKER} [`;
+export const AUTOMATION_STOP_LOG_MESSAGE_PREFIX = '   Stop details: ';
+export const formatAutomationStopLogLine = (reason, title) => `${AUTOMATION_STOP_LOG_PREFIX}${reason}]: ${title}`;
+
 export const describeStopReason = reason => {
   const key = String(reason || 'unknown');
   const known = Object.prototype.hasOwnProperty.call(STOP_REASONS, key);
@@ -330,6 +335,10 @@ export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reaso
   const write = async text => {
     if (typeof log === 'function') await log(text);
   };
+  // Issue #4258: one parseable line per stop, so the Telegram completion message
+  // can replay CI stops (see ci-stop-telegram.lib.mjs) from the captured log.
+  await write(formatAutomationStopLogLine(description.reason, description.title));
+  if (message) await write(`${AUTOMATION_STOP_LOG_MESSAGE_PREFIX}${String(message).split('\n')[0]}`);
 
   if (!$ || !owner || !repo || !targetNumber) {
     return { posted: false, reason: description.reason, skipped: 'missing_target' };

@@ -25,6 +25,26 @@ const AUTO_COMMIT_STARTED = /💾 Auto-committing changes|\[interrupt\] \+\d+ms 
 const PORCELAIN_LINE = /^ ?(?:[MADRCU?!]{1,2}|[MADRCU ][MADRCU]) \S/u;
 
 /**
+ * The first `lefthook … pre-commit`, `husky … pre-commit` or `pre-commit hook …`
+ * text, scanned line by line (a `[^\n]*?` regex here backtracks polynomially).
+ *
+ * @param {string} text
+ * @returns {string|null}
+ */
+function findPreCommitHookLine(text) {
+  for (const line of text.split('\n')) {
+    const runner = /lefthook|husky/iu.exec(line);
+    if (runner) {
+      const hookAt = line.slice(runner.index).search(/pre-commit/iu);
+      if (hookAt !== -1) return line.slice(runner.index, runner.index + hookAt + 'pre-commit'.length).trim();
+    }
+    const plain = line.search(/pre-commit hook/iu);
+    if (plain !== -1) return line.slice(plain).trim() || null;
+  }
+  return null;
+}
+
+/**
  * Find an interrupt-time auto-commit that never finished in the session log.
  *
  * @param {string|null} logText - The working-session log (or its tail)
@@ -36,7 +56,7 @@ export function findInterruptedAutoCommit(logText) {
   if (start < 0) return null;
   const tail = text.slice(start);
   if (!AUTO_COMMIT_STARTED.test(tail) || AUTO_COMMIT_FINISHED.test(tail)) return null;
-  const hook = /(lefthook[^\n]*?pre-commit|husky[^\n]*?pre-commit|pre-commit hook[^\n]*)/iu.exec(tail)?.[1]?.trim() || null;
+  const hook = findPreCommitHookLine(tail);
   // The porcelain listing solve echoes between "Checking" and "Found uncommitted changes".
   const listing = /🔍 Checking for uncommitted changes\.\.\.\n([\s\S]*?)📝 Found uncommitted changes/u.exec(tail)?.[1] || '';
   const files = listing.split('\n').filter(line => PORCELAIN_LINE.test(line)).length;

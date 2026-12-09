@@ -49,6 +49,16 @@ test('findInterruptedAutoCommit stays quiet when the auto-commit finished or nev
   assert.equal(findInterruptedAutoCommit(`${CUT_OFF_LOG}\n✅ Changes committed successfully`).stage, 'push');
 });
 
+test('findInterruptedAutoCommit names husky/plain hooks and scans a hostile line in linear time', () => {
+  const started = `⚠️  ${'Session interrupted by user (CTRL+C)'}\n💾 Auto-committing changes (2 files)...\n`;
+  assert.equal(findInterruptedAutoCommit(`${started}husky - pre-commit hook running\n`).hook, 'husky - pre-commit');
+  assert.equal(findInterruptedAutoCommit(`${started}running pre-commit hook: eslint\n`).hook, 'pre-commit hook: eslint');
+  const hostile = `${started}${'lefthook '.repeat(50000)}\n`;
+  const t0 = Date.now();
+  assert.equal(findInterruptedAutoCommit(hostile).hook, null);
+  assert.ok(Date.now() - t0 < 1000, 'hook lookup must not backtrack polynomially');
+});
+
 test('describeStopSignals says SIGTERM → SIGKILL for docker, never CTRL+C', () => {
   assert.match(describeStopSignals({ isolationBackend: 'docker', exitCode: 137 }), /SIGTERM, then SIGKILL/);
   assert.doesNotMatch(describeStopSignals({ isolationBackend: 'docker', exitCode: 137 }), /CTRL\+C/);

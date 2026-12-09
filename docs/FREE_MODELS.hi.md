@@ -33,6 +33,8 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 2026-12-06 को OpenCode Zen के सार्वजनिक कैटलॉग में `subq-savant-1.4-free` और `tinsel-alpha-free` के इनपुट और आउटपुट की कीमत शून्य थी। `beam-free` अब कैटलॉग में नहीं था।
 
+2026-12-09 को OpenCode Zen के सार्वजनिक कैटलॉग में `muse-ember-1.1-free` के इनपुट और आउटपुट की कीमत शून्य थी। `tinsel-alpha-free` अब कैटलॉग में नहीं था।
+
 ## OpenCode Zen की पुरानी मॉडल सूची
 
 ### 2. opencode/minimax-m2.5-free
@@ -83,11 +85,11 @@ Hive-mind दो providers के free models का समर्थन कर�
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
+| `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
 | `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
-| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

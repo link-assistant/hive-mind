@@ -33,6 +33,8 @@ Hive-mind поддерживает бесплатные модели от дву
 
 На 2026-12-06 в каталоге OpenCode Zen были `subq-savant-1.4-free` и `tinsel-alpha-free` с нулевой ценой входных и выходных токенов. Модель `beam-free` больше не отображалась в публичном каталоге.
 
+На 2026-12-09 в каталоге OpenCode Zen была `muse-ember-1.1-free` с нулевой ценой входных и выходных токенов. Модель `tinsel-alpha-free` больше не отображалась в публичном каталоге.
+
 ## Исторический список моделей OpenCode Zen
 
 ### 2. opencode/minimax-m2.5-free
@@ -83,11 +85,11 @@ Hive-mind поддерживает бесплатные модели от дву
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
 | `mimo-v2.6-flash-free`        | `opencode/mimo-v2.6-flash-free`        |
+| `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
 | `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
-| `tinsel-alpha-free`           | `opencode/tinsel-alpha-free`           |
 
 ---
 

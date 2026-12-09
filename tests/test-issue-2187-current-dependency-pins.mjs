@@ -29,7 +29,7 @@ const expected = {
   jscpd: '5.4.3',
   jscpdThreshold: 12,
   lintStaged: '17.7.0',
-  node: '26.14.0',
+  node: '26.15.0',
   prettier: '3.10.2',
   qwenCode: '0.29.7',
   sentry: '11.24.0',

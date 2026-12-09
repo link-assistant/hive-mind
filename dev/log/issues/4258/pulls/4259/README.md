@@ -87,6 +87,22 @@ node --test tests/issue-4258-merge-blockers.test.mjs
 
 `getMergeBlockers` returns `ci_pending` in both cases, the blocker the watch loop waited on for 184 minutes, and `waitForCI` runs into its timeout (`ci-logs/local-merge-blockers-main.log`, 4 of 5 fail; the fifth checks that a wait with Actions enabled stays a wait). On this branch the same tests return `actions_disabled` for the PR #520 data and `ci_approval_required` / `approval_required` for an `action_required` run (`ci-logs/local-merge-blockers-branch.log`).
 
+## A CI failure along the way: the models.dev request without a deadline
+
+The PR's `test-suites` job (run 48366507673) failed `tests/solve-dry-run-4161.test.mjs` once. Its orphan scenario printed everything up to `Switched to a new branch 'issue-16-abcd1234'` and was then killed by the test's 30 s timer (`143 !== 0`). Locally it passed.
+
+- **Investigation:**
+  - An active-handle dump of the dry-run process showed one open `TLSSocket` after all the output.
+  - Tracing `tls.connect` gave the chain `solve.mjs` → `executeAgent` (`src/agent.lib.mjs`) → `checkModelVisionCapability` → `fetchModelInfo` → `https.get('https://models.dev/api.json')`.
+  - That request had no deadline. Neither did the copy in `src/models/index.mjs`.
+- **Cause:** the code is the same on `main`. The failure shows up whenever models.dev stalls for the runner.
+- **Reproduction:** `experiments/issue-4258/stall-models-dev.preload.mjs` makes models.dev stall. With it, the orphan scenario fails at 30 s with exit 143 on the old code, and passes in 13 s with the deadline.
+- **Fix:**
+  - `fetchModelsDevApi` in `src/model-info.lib.mjs` now has one overall deadline: `HIVE_MIND_MODELS_DEV_TIMEOUT_MS`, 10 s by default. It also rejects on HTTP errors, and a `get()` that throws does not leave the timer running.
+  - `src/models/index.mjs` reuses it.
+  - The 4161 fixture preload now refuses models.dev, as it already refused `fetch`.
+- **Test:** `tests/model-info-deadline-4258.test.mjs` holds a real local HTTP connection open, once before the headers and once mid-body, and checks that the fetcher gives up at the deadline.
+
 ## Remaining limits
 
 - For a private repository with a non-admin token, nothing reliable tells whether Actions is disabled: the probe returns `unknown`. A PR there whose runs never start is still stopped by the ghost-run limit (`ci_not_started`), but only after `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES`, not immediately.

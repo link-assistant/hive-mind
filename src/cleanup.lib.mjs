@@ -435,6 +435,15 @@ export function formatEntryContext(item) {
   return details.length > 0 ? ` (${details.join('; ')})` : '';
 }
 
+// Issue #4261: the default stays `succeeded` on purpose. Failed and OOM-killed
+// task containers are the evidence an incident report is written from, and a
+// user-stopped container is only safe to remove when the bot's session store
+// (which says what is retained for resume) is readable from where cleanup runs.
+// From the host it often is not, so a broader default could delete a container
+// the bot still means to resume. Instead, every run ends with a summary of the
+// finished containers it left behind and the flag that removes them
+// (`--docker-isolation=all`, which still keeps paused, running and retained ones);
+// see summarizeDockerIsolationLeftBehind().
 export const DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE = 'succeeded';
 export const DOCKER_ISOLATION_CLEANUP_MODES = new Set(['succeeded', 'all', 'none']);
 
@@ -621,6 +630,27 @@ export function planDockerIsolationCleanup(options = {}) {
   }
 
   return { keep, remove, mode };
+}
+
+/**
+ * Finished task containers the plan keeps only because of the mode, and the
+ * flag that removes them (issue #4261). Null when nothing was left behind.
+ *
+ * @param {{keep: Array, mode: string}} plan - Result of planDockerIsolationCleanup
+ * @returns {{failed: number, unknown: number, names: string[], lines: string[]}|null}
+ */
+export function summarizeDockerIsolationLeftBehind(plan) {
+  if (plan?.mode !== 'succeeded') return null;
+  const leftBehind = (plan.keep || []).filter(item => ['failed-container-kept', 'unknown-outcome-kept'].includes(item.reason));
+  if (leftBehind.length === 0) return null;
+  const failed = leftBehind.filter(item => item.reason === 'failed-container-kept').length;
+  const unknown = leftBehind.length - failed;
+  return {
+    failed,
+    unknown,
+    names: leftBehind.map(item => item.name),
+    lines: [`⚠️  Left behind ${leftBehind.length} finished task container(s): ${failed} failed (non-zero exit, including OOM kills and stops), ${unknown} with an unknown outcome.`, '   They are kept for debugging by the default --docker-isolation=succeeded.', '   Remove them with --docker-isolation=all (paused, running and retained-for-resume containers are still kept).'],
+  };
 }
 
 /**

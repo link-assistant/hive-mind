@@ -36,8 +36,8 @@ import path from 'node:path';
 import { promises as fsp } from 'node:fs';
 
 import { isConfirmationYes, readConfirmationLine } from './confirmation.lib.mjs';
-import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup } from './cleanup.lib.mjs';
-import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainers, removeDockerContainer } from './cleanup.os.lib.mjs';
+import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup, summarizeDockerIsolationLeftBehind } from './cleanup.lib.mjs';
+import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainersWithStatus, removeDockerContainer, resolveCleanupLogFile } from './cleanup.os.lib.mjs';
 import { formatProcessDebugReport } from './process-debug.lib.mjs';
 import { classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from './agent-snapshot-store.lib.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
@@ -148,11 +148,19 @@ Docker isolation cleanup:
   --docker-isolation[=<mode>] Clean task containers named by session UUID
                               [default: ${DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE}]
                               modes: succeeded, all, none
+                              succeeded removes exit-0 containers and keeps
+                              failed/OOM/stopped ones for debugging (listed
+                              at the end); all removes every finished one.
+                              Paused, running and retained-for-resume
+                              containers are always kept.
   --no-docker-isolation       Disable Docker-isolation task container cleanup
 
   --verbose, -v               Verbose logging
   --version                   Show version number
   --help, -h                  Show this help
+
+The log is written to $HIVE_MIND_LOG_DIR or ~/.hive-mind/logs/cleanup-<time>.log
+(the OS temp directory when that is not writable).
 `);
   process.exit(0);
 }
@@ -187,7 +195,8 @@ if (options.targetPids.length > 0) options.debugProcesses = true;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 const scriptDir = path.dirname(process.argv[1]);
-const logFile = path.join(scriptDir, `cleanup-${timestamp}.log`);
+// Issue #4261: not scriptDir, which is inside the installed npm package.
+const logFile = await resolveCleanupLogFile({ timestamp });
 
 async function log(message, { level = 'info' } = {}) {
   const sanitizedMessage = sanitizeCredentialText(message);
@@ -353,15 +362,19 @@ async function main() {
   if (options.dockerIsolationMode === 'none') {
     await log('\n🐳 Docker isolation containers: disabled (--docker-isolation=none)');
   } else {
-    const dockerIsolationContainers = await listDockerIsolationContainers();
+    const dockerListing = await listDockerIsolationContainersWithStatus();
     dockerIsolationPlan = planDockerIsolationCleanup({
-      containers: dockerIsolationContainers,
+      containers: dockerListing.containers,
       sessionTasks,
       mode: options.dockerIsolationMode,
     });
 
     await log(`\n🐳 Docker isolation containers (${dockerIsolationPlan.mode}):`);
-    if (dockerIsolationPlan.keep.length === 0 && dockerIsolationPlan.remove.length === 0) {
+    if (dockerListing.error) {
+      // Issue #4261: an unreadable Docker socket is not "no containers".
+      dockerIsolationPlan.error = dockerListing.error;
+      await log(`   ❌ Could not list containers: ${dockerListing.error}`, { level: 'error' });
+    } else if (dockerIsolationPlan.keep.length === 0 && dockerIsolationPlan.remove.length === 0) {
       await log('   (none detected)');
     } else {
       await log('   KEPT:');
@@ -407,7 +420,9 @@ async function main() {
     }
   }
 
-  await log(`\n📊 Summary: keep ${totals.keepCount} (${formatBytes(totals.keepBytes)}), remove ${totals.removeCount} (${formatBytes(totals.removeBytes)}), docker keep ${dockerIsolationPlan.keep.length}, docker remove ${dockerIsolationPlan.remove.length}, agent snapshots remove ${agentSnapshotPlan.orphaned.length}`);
+  await log(`\n📊 Summary: keep ${totals.keepCount} (${formatBytes(totals.keepBytes)}), remove ${totals.removeCount} (${formatBytes(totals.removeBytes)}), docker ${dockerIsolationPlan.error ? 'not checked (see error above)' : `keep ${dockerIsolationPlan.keep.length}, docker remove ${dockerIsolationPlan.remove.length}`}, agent snapshots remove ${agentSnapshotPlan.orphaned.length}`);
+  const dockerLeftBehind = summarizeDockerIsolationLeftBehind(dockerIsolationPlan);
+  for (const line of dockerLeftBehind?.lines || []) await log(line);
 
   // 7. Execute deletion (unless dry-run).
   const hasTempRemovals = classified.remove.length > 0;

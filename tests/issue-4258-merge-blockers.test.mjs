@@ -1,0 +1,76 @@
+/**
+ * @hive-mind-test-suite default
+ *
+ * Issue #4258, end to end: the real getMergeBlockers against a fake `gh`
+ * replaying G-Ivan-A/mango_ba_prompts PR #520 — no checks on the HEAD commit,
+ * three `workflow_dispatch` runs queued with 0 jobs, GitHub Actions disabled
+ * and a non-admin token (403 on actions/permissions).
+ *
+ * Before the fix the `no_checks` branch saw "workflow runs exist" and returned
+ * a ci_pending blocker on every check until the 24 h watch timeout.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const fixtures = join(repoRoot, 'tests/fixtures');
+
+const runGetMergeBlockers = ({ scenario, actions }) => {
+  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-4258-'));
+  const callLog = join(bin, 'calls.log');
+  try {
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(fixtures, 'issue-4258-fake-gh.mjs')}" "$@"\n`, { mode: 0o755 });
+    writeFileSync(callLog, '');
+    const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...base } = process.env;
+    const child = spawnSync(process.execPath, [join(fixtures, 'issue-4258-merge-blockers-driver.mjs')], {
+      cwd: repoRoot,
+      env: { ...base, PATH: `${bin}:${process.env.PATH}`, FAKE_GH_DATA: join(repoRoot, 'dev/log/issues/4258/pulls/4259/github/mango_ba_prompts'), FAKE_GH_SCENARIO: scenario, FAKE_GH_LOG: callLog, FAKE_ACTIONS: actions },
+      encoding: 'utf8',
+      timeout: 90_000,
+    });
+    const output = `${child.stdout}${child.stderr}`;
+    const resultLine = output.split('\n').find(line => line.startsWith('RESULT '));
+    assert.ok(resultLine, `getMergeBlockers printed no result:\n${output}`);
+    return { ...JSON.parse(resultLine.slice('RESULT '.length)), output, calls: readFileSync(callLog, 'utf8').split('\n').filter(Boolean) };
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+};
+
+test('mango PR #520: no checks + queued workflow_dispatch runs + Actions disabled → actions_disabled, not ci_pending', { timeout: 120_000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'disabled', actions: 'disabled' });
+  assert.equal(result.ciStatus, 'no_checks');
+  assert.deepEqual(
+    result.blockers.map(blocker => blocker.type),
+    ['actions_disabled'],
+    result.output
+  );
+  const [blocker] = result.blockers;
+  assert.equal(blocker.terminal, true);
+  assert.match(blocker.message, /GitHub Actions is disabled for G-Ivan-A\/mango_ba_prompts/);
+  assert.match(blocker.message, /--auto-merge is blocked/);
+  assert.equal(result.outOfBandRuns.length, 3, 'the dispatch runs are reported as out-of-band');
+  assert.ok(result.outOfBandRuns.every(run => run.endsWith(':workflow_dispatch:queued')));
+  assert.match(result.output, /Ignoring out-of-band runs:/);
+  // The 403 on actions/permissions fell back to the public pages.
+  assert.ok(result.calls.includes('api repos/G-Ivan-A/mango_ba_prompts/actions/permissions'));
+  assert.ok(result.pagesRequested.includes('https://github.com/G-Ivan-A/mango_ba_prompts/actions'));
+  // The workflow files were matched against the PR (base main, same repository).
+  assert.ok(result.calls.some(call => call.startsWith('api repos/G-Ivan-A/mango_ba_prompts/contents/.github/workflows')));
+});
+
+test('a pull_request run with status action_required → ci_approval_required, without probing Actions', { timeout: 120_000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'approval', actions: 'enabled' });
+  assert.deepEqual(
+    result.blockers.map(blocker => blocker.type),
+    ['ci_approval_required'],
+    result.output
+  );
+  assert.ok(!result.calls.some(call => call.endsWith('/actions/permissions')), 'an approval needs no Actions probe');
+  assert.deepEqual(result.pagesRequested, []);
+});

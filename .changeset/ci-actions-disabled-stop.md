@@ -16,3 +16,5 @@ Codex CLI 0.175.0, Qwen Code 0.29.7, Gemini CLI 0.73.0, Copilot CLI 1.0.124, Sen
 11.25.0, command-stream 3.1.0, links-notation 0.33.0 and eslint-config-prettier 10.2.0,
 plus the lockfile. The OpenCode Zen free-model list drops `tinsel-alpha-free`, which
 Zen no longer serves, and adds `muse-ember-1.1-free`.
+
+The models.dev lookup behind the vision-capability check now has one overall deadline (10 s by default, `HIVE_MIND_MODELS_DEV_TIMEOUT_MS` to change it). A stalled models.dev used to keep `solve --only-prepare-command` running after it had finished. That was the intermittent 30 s SIGTERM in `tests/solve-dry-run-4161`.

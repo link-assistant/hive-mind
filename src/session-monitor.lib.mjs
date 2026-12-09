@@ -21,7 +21,7 @@
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from './session-recovery-lifecycle.lib.mjs';
 import { reportFixProgress } from './fix-progress.lib.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
 import { reportSolveProgress } from './solve-progress.lib.mjs'; // Issue #4091: show /solve's watch phase.
-import { getSessionIssueContext, reportLivePullRequestLink } from './session-live-pr-link.lib.mjs'; // Issue #3469: PR link while running.
+import { reportLivePullRequestLink } from './session-live-pr-link.lib.mjs'; // Issue #3469: PR link while running.
 import { getIsolationSessionState as getIsolationSessionStateImpl } from './session-monitor.isolation-state.lib.mjs';
 // Issue #2303: a docker exit docker never observed is a kill, and the host disk is sampled while the session runs.
 import { reclassifyUnobservedDockerExit } from './session-monitor.unobserved-exit.lib.mjs';
@@ -33,7 +33,7 @@ import { formatSessionCompletionMessage, getSessionCompletionExitCode, classifyS
 import { notifySubscribers, getSubscriberCount } from './telegram-subscribers.lib.mjs';
 import { safeSendMessage, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
 import { buildResumeCommand, formatResumeSection } from './session-resume.lib.mjs';
-import { readLogMarkerLines, readLogTextBounded, scanLogTextChunks } from './log-bounded-read.lib.mjs';
+import { readLogMarkerLines, readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { resolveFailedSessionPullRequestState } from './github-pr-state.lib.mjs';
 import { sessionStartMs } from './session-monitor.stale-executing.lib.mjs';
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
@@ -41,7 +41,8 @@ import { buildKillCompletionSections, announceKillOnPullRequest, hasContainerOom
 import { runKillRecoveryForCompletion } from './session-kill-resume.lib.mjs';
 import { isDiskRefusedRecovery } from './session-kill-resume.disk-retry.lib.mjs';
 import { detectFailedInPlaceStart } from './session-kill-resume.start-failure.lib.mjs';
-import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from './session-own-pr.lib.mjs';
+import { resolvePullRequestUrlForSession } from './session-monitor.pr-url.lib.mjs';
+export { extractPullRequestUrlFromText } from './session-monitor.pr-url.lib.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from './session-completion-state.lib.mjs';
 import { createSessionPauseControls, isSessionPaused } from './session-pause.lib.mjs';
@@ -385,46 +386,8 @@ function normalizeSessionUrl(url) {
   // Strip the fragment first, then any trailing slashes, so URLs that carry a fragment after a trailing slash (e.g. `.../issues/18/#comment`) normalize to the same value as the bare `.../issues/18`. Doing it in the other order would leave a dangling trailing slash. (Issue #1871.)
   return url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
 }
-const GITHUB_PULL_REQUEST_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([0-9]+)/g;
 /** Marker prefix parsed by `parseDiskMarkers` (issue #1945/#1988), used to collect just those lines. */
 const DISK_MARKER_LINE_RE = /📊 \[DISK\] /;
-export function extractPullRequestUrlFromText(text, { owner = null, repo = null } = {}) {
-  if (!text) return null;
-  const expectedOwner = owner ? String(owner).toLowerCase() : null;
-  const expectedRepo = repo ? String(repo).toLowerCase() : null;
-  const value = String(text);
-  GITHUB_PULL_REQUEST_URL_RE.lastIndex = 0;
-  let match;
-  while ((match = GITHUB_PULL_REQUEST_URL_RE.exec(value)) !== null) {
-    const [, matchOwner, matchRepo, pullNumber] = match;
-    if (expectedOwner && matchOwner.toLowerCase() !== expectedOwner) continue;
-    if (expectedRepo && matchRepo.toLowerCase() !== expectedRepo) continue;
-    return `https://github.com/${matchOwner}/${matchRepo}/pull/${pullNumber}`;
-  }
-  return null;
-}
-async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = false, readFile = fs.readFile, rejectedUrls = null } = {}) {
-  if (!logPath) return null;
-  try {
-    // Issue #2189: this used to be `readFile(logPath, 'utf8')`, run once per
-    // monitor tick for a session the bot never marked handled — a 134 MB
-    // transcript pulled into the bot's own heap over and over. The chunked scan
-    // still covers the whole log, one chunk at a time, and stops at the
-    // `PR URL:` line solve prints when it creates or reuses the PR. Issue #2891:
-    // that line wins over the first PR the agent merely mentioned.
-    const scanner = createSessionPullRequestUrlScanner(ctx, { rejectedUrls });
-    const pullRequestUrl = (await scanLogTextChunks(logPath, scanner.onText, { readFile, verbose })) || scanner.result();
-    if (pullRequestUrl && verbose) {
-      console.log(`[VERBOSE] Found PR ${pullRequestUrl} in completed session log ${logPath}`);
-    }
-    return pullRequestUrl;
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not inspect session log ${logPath} for PR URL: ${error?.message || error}`);
-    }
-    return null;
-  }
-}
 /**
  * Issue #1945/#1988: Parse `📊 [DISK]` repository-size checkpoint markers out
  * of the captured solve log, optionally add docker writable-layer sizes, and
@@ -1195,62 +1158,6 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
     }
   }
-}
-/**
- * Look up the URL of a pull request linked to the issue this session worked on.
- * Returns null when the session was already operating on a PR, the URL context
- * is missing, or no linked PR exists.
- *
- * Lazy-loads the GitHub batch helper so unrelated tests/imports don't pull
- * GitHub deps. Tests can override the lookup via `options.lookupLinkedPullRequest`.
- *
- * @param {Object} sessionInfo
- * @param {Object} [options]
- * @param {boolean} [options.verbose]
- * @param {Function} [options.lookupLinkedPullRequest] - Optional override `(ctx) => Promise<string|null>`
- * @param {Object} [options.statusResult] - Completed start-command status payload, including logPath
- * @param {Function} [options.readFile] - Optional test override for reading session logs
- * @returns {Promise<string|null>} PR URL or null
- *
- * @see https://github.com/link-assistant/hive-mind/issues/1688
- * @see https://github.com/link-assistant/hive-mind/issues/1905
- */
-async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, lookupLinkedPullRequest = null, statusResult = null, readFile = fs.readFile } = {}) {
-  // Issue #3469: `/fix` starts on a repository URL; its issue is the one it created.
-  const ctx = getSessionIssueContext(sessionInfo);
-  if (!ctx) return null;
-  // Issue #2189: a completion that has to be retried must not re-run the linked-PR
-  // lookup (an API round trip, then a scan of the session log). The answer cannot
-  // change for a session that has already finished, so remember it.
-  if (typeof sessionInfo.resolvedPullRequestUrl === 'string' && sessionInfo.resolvedPullRequestUrl) {
-    if (verbose) console.log(`[VERBOSE] Reusing resolved pull request ${sessionInfo.resolvedPullRequestUrl} for this session (not looked up again)`);
-    return sessionInfo.resolvedPullRequestUrl;
-  }
-  // Issue #2891: the session's own PR (branch `issue-<n>-*`), never the first
-  // linked one, which can be a parent plan PR on another issue's branch.
-  const rejectedUrls = new Set();
-  if (typeof lookupLinkedPullRequest === 'function') {
-    const linkedPullRequestUrl = await lookupLinkedPullRequest(ctx);
-    if (linkedPullRequestUrl) return linkedPullRequestUrl;
-  } else {
-    try {
-      const linkedPullRequestUrl = await lookupSessionPullRequestUrl(ctx, { rejectedUrls, verbose });
-      if (linkedPullRequestUrl) return linkedPullRequestUrl;
-    } catch (error) {
-      if (verbose) {
-        console.log(`[VERBOSE] batchCheckPullRequestsForIssues failed for ${ctx.owner}/${ctx.repo}#${ctx.number}: ${error?.message || error}`);
-      }
-    }
-  }
-  const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
-  const pullRequestUrlFromLog = await resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose, readFile, rejectedUrls });
-  if (pullRequestUrlFromLog) return pullRequestUrlFromLog;
-  if (verbose && logPath) {
-    console.log(`[VERBOSE] No PR URL found for issue ${ctx.owner}/${ctx.repo}#${ctx.number} in session log ${logPath}`);
-  } else if (verbose) {
-    console.log(`[VERBOSE] No session log path available for PR URL fallback for issue ${ctx.owner}/${ctx.repo}#${ctx.number}`);
-  }
-  return null;
 }
 /**
  * Start the session monitoring interval

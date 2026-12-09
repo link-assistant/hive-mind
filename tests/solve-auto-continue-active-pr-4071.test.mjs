@@ -30,7 +30,7 @@ globalThis.use = async name => {
 
 const { processAutoContinueForIssue } = await import('../src/solve.auto-continue.lib.mjs');
 
-async function resolveIssue({ branches, prs, markers }) {
+async function resolveIssue({ branches, prs, markers, comments = {} }) {
   const branchLookups = [];
   const unexpectedCommands = [];
   const json = data => ({ code: 0, stdout: JSON.stringify(data), stderr: '' });
@@ -45,6 +45,9 @@ async function resolveIssue({ branches, prs, markers }) {
       const [, marker, branch] = markerProbe;
       return { code: markers[branch] === marker ? 0 : 1, stdout: '', stderr: '' };
     }
+    // Issue #4219: the PR timeline tells a dead placeholder PR from an active one.
+    const commentsProbe = command.match(/^gh api repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments --paginate /);
+    if (commentsProbe) return { code: 0, stdout: (comments[commentsProbe[1]] || []).map(comment => JSON.stringify(comment)).join('\n'), stderr: '' };
     const branchLookup = command.match(/ --head (\S+) --state all /);
     if (branchLookup) {
       const [, branch] = branchLookup;
@@ -88,6 +91,15 @@ test('the PR search can still resume an older placeholder PR', { timeout: 5000 }
 
 test('the PR search can still resume a young PR after its placeholders are removed', { timeout: 5000 }, async () => {
   const { result, branchLookups } = await resolveIssue({ branches: [activeBranch], prs: [activePr], markers: {} });
+
+  assert.deepEqual(result, { isContinueMode: true, prNumber: activePr.number, prBranch: activeBranch, issueNumber });
+  assert.deepEqual(branchLookups, []);
+});
+
+test('issue #4219: a young placeholder PR whose session was killed is continued, not duplicated', { timeout: 5000 }, async () => {
+  const { KILL_RECOVERY_NOTICE_MARKER } = await import('../src/session-kill-recovery.lib.mjs');
+  const killed = { created_at: new Date().toISOString(), body: `${KILL_RECOVERY_NOTICE_MARKER}\n## ❌ Working session was killed` };
+  const { result, branchLookups } = await resolveIssue({ branches: [activeBranch], prs: [activePr], markers: { [activeBranch]: '.gitkeep' }, comments: { [activePr.number]: [killed] } });
 
   assert.deepEqual(result, { isContinueMode: true, prNumber: activePr.number, prBranch: activeBranch, issueNumber });
   assert.deepEqual(branchLookups, []);

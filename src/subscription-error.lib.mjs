@@ -371,7 +371,7 @@ export const isSubscriptionBlockedError = input => detectSubscriptionError(input
  *
  * @returns {string[]} lines
  */
-export const formatSubscriptionErrorReport = (info, { tool = null, sessionId = null, tempDir = null, branchName = null, committed = null, resumeCommand = null } = {}) => {
+export const formatSubscriptionErrorReport = (info, { tool = null, sessionId = null, tempDir = null, branchName = null, committed = null, preservedTarget = null, resumeCommand = null } = {}) => {
   if (!info) return [];
   const toolName = (info.tool || tool || 'tool').toUpperCase();
   const lines = [];
@@ -395,7 +395,8 @@ export const formatSubscriptionErrorReport = (info, { tool = null, sessionId = n
   lines.push('');
   lines.push('   What to do:');
   for (const step of info.guidance || []) lines.push(`     • ${step}`);
-  if (committed === true) lines.push('   💾 Uncommitted changes were auto-committed to the recovery/<branch> branch and pushed before stopping (the PR branch was not changed).');
+  // Issue #4252: failure auto-commits go to the PR branch; recovery/<branch> is only a fallback.
+  if (committed === true) lines.push(preservedTarget === 'recovery-branch' ? `   💾 Uncommitted changes were auto-committed to the recovery/${branchName || '<branch>'} branch before stopping (the PR branch was not changed).` : `   💾 Uncommitted changes were auto-committed${branchName ? ` to the PR branch ${branchName}` : ''} before stopping.`);
   else if (committed === false) lines.push('   ⚠️  No uncommitted changes to preserve (working tree was clean).');
   if (tempDir) lines.push(`   📁 Working directory: ${tempDir}`);
   if (branchName) lines.push(`   🌿 Branch: ${branchName}`);

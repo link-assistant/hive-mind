@@ -64,7 +64,7 @@ const { calculateWaitTime } = await import('./solve.validation.lib.mjs');
 // Import configuration (used for limit reset buffer and jitter)
 import { ciFailureRepeat, limitReset } from './config.lib.mjs';
 // Import helper functions extracted for file size management (Issue #1593)
-const { checkForExistingComment, checkForNonBotComments, checkForIssueMetadataChanges, getMergeBlockers, shouldResetNoRunsCounter, trackAuthenticatedUserCommentsSince, nextMonotonicCheckTime } = await import('./solve.auto-merge-helpers.lib.mjs');
+const { checkForExistingComment, checkForNonBotComments, checkForIssueMetadataChanges, getMergeBlockers, logTerminalCiBlocker, shouldResetNoRunsCounter, trackAuthenticatedUserCommentsSince, nextMonotonicCheckTime } = await import('./solve.auto-merge-helpers.lib.mjs');
 // Issue #1769: cancelled/stale CI re-run failures need a human action stop, not polling forever.
 const { buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopForCancelledCIReview } = await import('./cancelled-ci-rerun.lib.mjs');
 
@@ -297,6 +297,8 @@ const runWatchLoop = async (params, watch) => {
         await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'terminal_github_entity_error', mode: 'auto-restart-until-mergeable', message: terminalGitHubBlocker.message, details: terminalGitHubBlocker.details, verbose: argv.verbose, log });
         return { success: false, reason: 'terminal_github_entity_error', latestSessionId, latestAnthropicCost };
       }
+      const terminalCiBlocker = await logTerminalCiBlocker(blockers, 'auto-restart-until-mergeable'); // Issue #4258: Actions disabled or approval needed; a person has to act
+      if (terminalCiBlocker) return await stopWatch(terminalCiBlocker.type, terminalCiBlocker.message, terminalCiBlocker.details);
       // Issue #2182: a pull request that is still a draft while no AI session is
       // running is a leftover from a restart iteration (executeToolIteration
       // drafts the PR on entry). GitHub answers mergeable=MERGEABLE/CLEAN for it,
@@ -1278,8 +1280,8 @@ const runWatchLoop = async (params, watch) => {
           await renderBlocker('🔄', 'Waiting for re-triggered CI:', cancelledBlocker);
         } else if (pendingBlocker) {
           await renderBlocker('⏳', 'Waiting for CI:', pendingBlocker);
-          // Issue #4048: all check runs passed but a HEAD workflow run never started.
-          const unstarted = ciStatus?.status === 'success' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha }) : null;
+          // Issue #4048/#4258: a HEAD workflow run never started, with all checks passed or none registered.
+          const unstarted = ciStatus?.status === 'success' || ciStatus?.status === 'no_checks' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha }) : null;
           if (unstarted?.summary) watchProgress.report({ blockers, unstarted }); // Issue #4091: not started, approval needed
           if (unstarted?.action === 'stop') {
             await log(formatAligned('🛑', 'CI never started:', unstarted.message, 2), { level: 'warning' });

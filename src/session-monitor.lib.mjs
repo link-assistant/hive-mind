@@ -35,6 +35,7 @@ import { safeSendMessage, safeEditMessageText } from './telegram-safe-reply.lib.
 import { buildResumeCommand, formatResumeSection } from './session-resume.lib.mjs';
 import { readLogMarkerLines, readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { resolveFailedSessionPullRequestState } from './github-pr-state.lib.mjs';
+import { buildCiStopExtraSection } from './ci-stop-telegram.lib.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
 import { sessionStartMs } from './session-monitor.stale-executing.lib.mjs';
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
 import { buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './session-monitor.kill-sections.lib.mjs';
@@ -955,6 +956,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           console.log(`[VERBOSE] Could not build subscription block section for ${sessionName}: ${blockedError?.message || blockedError}`);
         }
       }
+      // Issue #4258: a CI stop that needs a person (Actions disabled, runs
+      // awaiting approval, runs that never started) is shown in Telegram too.
+      const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, { verbose, readFile: options.readFile });
+      if (ciStopSection) subscriptionBlockedExtraSections.push(ciStopSection);
       // Issue #2134: say exactly WHY a session was killed, and warn when a
       // session merely survived a kill event instead of reporting a plain
       // success. The pull request gets the very same report below.

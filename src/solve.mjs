@@ -96,6 +96,7 @@ try {
   await safeExit(1, 'Invalid command-line arguments');
 }
 const prepareOnly = isPrepareOnly(argv);
+if (argv.autoCommitToRecoveryBranch) process.env.HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH = 'true'; // Issue #4252: opt-in; failure auto-commits go to the PR branch by default
 global.verboseMode = argv.verbose;
 argv._solveResumeExtraArgs = (await import('./solve.forwarded-args.lib.mjs')).getManualResumeSolveCliArgs(); // Issue #3190: printed resume commands keep every original option
 await (await import('./solve.log-dir.lib.mjs')).moveLogFileToLogDir(argv.logDir, { getLogFile, setLogFile, log }); // Issue #2625: --log-dir was parsed but never applied
@@ -251,12 +252,11 @@ if (tool === 'claude' || tool === 'codex') {
   const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
   await runAgentConfigAudit({ tool, env: process.env, autoRepair: !prepareOnly && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !prepareOnly, log, verbose: argv.verbose });
 }
-// Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the
-// version the task needs — a stale binary is the usual reason a brand-new model
-// name is rejected. Best effort by design: `ensureAgenticCliFreshness` never
-// throws, and the updater underneath refuses to swap a binary while other tasks
-// are running. This run's own issue is excluded, because the idle gate detects
-// tasks by scanning process command lines and would otherwise find us.
+// Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the version the task
+// needs — a stale binary is the usual reason a brand-new model name is rejected. Best effort by
+// design: `ensureAgenticCliFreshness` never throws, and the updater underneath refuses to swap a
+// binary while other tasks are running. This run's own issue is excluded, because the idle gate
+// detects tasks by scanning process command lines and would otherwise find us.
 if (!prepareOnly && argv.toolUpdate !== false) {
   const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./agentic-cli-freshness.lib.mjs');
   const freshness = await ensureAgenticCliFreshness({ tools: [tool], verbose: argv.verbose, log: message => log(message, { verbose: true }), ignoreTasks: [issueUrl] });
@@ -352,9 +352,8 @@ if (argv.autoCleanup === undefined) {
 }
 // Issue #1716: When the upstream repository is private and the user has direct write access, fork-based workflows should be skipped — even if the existing PR was originally created from a fork. Forks of private repositories often become inaccessible (renamed, deleted, parent re-private'd) and there's no reason to use them when we can push branches and PRs to the upstream repo.
 const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess;
-// Determine mode and get issue details.
-// Issue #2175: the mode/fork/linked-issue resolution lives in solve.mode.lib.mjs
-// so this file stays under the 1350-line early-warning threshold (issue #1593).
+// Determine mode and get issue details. Issue #2175: the mode/fork/linked-issue resolution lives
+// in solve.mode.lib.mjs so this file stays under the 1350-line early-warning threshold (#1593).
 const solveMode = await import('./solve.mode.lib.mjs');
 const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, handleMaintainerForkAccess, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
@@ -575,8 +574,7 @@ try {
   if (!prepareOnly) {
     await (await import('./session-changes.lib.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
-    (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
-    (await import('./solve-progress.lib.mjs')).startSolveProgressHeartbeat({ onBeat: () => recordResourceSnapshot({ phase: 'executing', log, diskPath: '/', label: 'during AI execution' }) }); // Issue #4261
+    (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }, { heartbeat: { onBeat: () => recordResourceSnapshot({ phase: 'executing', log, diskPath: '/', label: 'during AI execution' }) } }); // Issue #4091, #4261
   }
   if (argv.useAgentCommander && argv.tool === 'antigravity') await log('[agent-commander] Antigravity uses the native adapter because start-agent does not support agy.');
   if (argv.useAgentCommander && argv.tool !== 'antigravity') {
@@ -966,7 +964,7 @@ try {
         // Issue #2161: when the subscription is gone it is unknown whether/when it
         // will be restored, so the emergency commit is the only thing standing
         // between the operator and hours of lost work — name it as such.
-        preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079: the failure comment names the recovery branch
+        preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079/#4252: the failure comment names where the work went
       }
     } catch (preserveError) {
       await log(`  ⚠️  Could not auto-commit before failure exit: ${preserveError.message}`, { verbose: true });
@@ -980,6 +978,7 @@ try {
         tempDir,
         branchName,
         committed: preservedWork ? preservedWork.committed : null,
+        preservedTarget: preservedWork?.target || null,
         resumeCommand: sessionId && argv.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null,
       });
       for (const line of reportLines) await log(line, { level: 'error' });
@@ -1061,7 +1060,9 @@ try {
   const criticalError = (success === false || errorDuringExecution === true) && !toolResult.restartWithFeedback;
   const shouldAutoCommit = argv['auto-commit-uncommitted-changes'] || limitReached || (criticalError && criticalErrorRecovery.autoCommitUncommittedChanges);
   const autoRestartEnabled = argv['autoRestartOnUncommittedChanges'] !== false;
-  const shouldRestart = await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
+  const useSharedAutoCommit = shouldAutoCommit && !argv['auto-commit-uncommitted-changes']; // Issue #4252: limit/failure auto-commits use the shared filtered helper (PR branch first), not the tool's unfiltered `git add -A`
+  if (useSharedAutoCommit) await (await import('./critical-error-commit.lib.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
+  const shouldRestart = useSharedAutoCommit ? false : await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
   // Issue #1516: cleanupClaudeFile() moved to after completion signals (before endWorkSession) Show summary of session and log file
   await showSessionSummary(sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs);
   // Issue #1571: Defense-in-depth guard — skip post-processing if auto-continue is handling it (prevents "Solution Draft Log" / "Ready to merge" comments before "Auto Resume")

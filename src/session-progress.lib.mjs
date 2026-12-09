@@ -450,7 +450,7 @@ const stopWithoutProgress = async ({ owner, repo, prNumber, tempDir, branchName,
 
   if (prNumber) await report(preserved);
 
-  noProgressFailure = { reason, committed: preserved.committed, pushed: preserved.pushed, recoveryBranch: preserved.recoveryBranch || null, occurrences };
+  noProgressFailure = { reason, committed: preserved.committed, pushed: preserved.pushed, target: preserved.target || null, recoveryBranch: preserved.recoveryBranch || null, occurrences };
   return noProgressFailure;
 };
 

@@ -201,6 +201,7 @@ const KNOWN_OPTION_NAMES = [
   'uncommitted-changes-after-clone',
   'neutralize-checkout-conversion-artifacts',
   'auto-commit-uncommitted-changes',
+  'auto-commit-to-recovery-branch',
   'auto-restart-on-uncommitted-changes',
   'auto-resume-on-uncommitted-changes',
   'auto-resume-on-uncommitted-changes-maximum-context-window-usage',

@@ -189,7 +189,7 @@ COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 # pointing at browsers the image does not have), then every other version
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
-ARG HIVE_MIND_NODE_VERSION=26.14.0
+ARG HIVE_MIND_NODE_VERSION=26.15.0
 ARG HIVE_MIND_BUN_VERSION=1.4.5
 RUN set -e && \
     . "$NVM_DIR/nvm.sh" && \
@@ -296,11 +296,11 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
 ARG CLAUDE_CODE_VERSION=2.1.337
-ARG CODEX_CLI_VERSION=0.174.0
-ARG QWEN_CODE_VERSION=0.29.6
-ARG GEMINI_CLI_VERSION=0.72.1
+ARG CODEX_CLI_VERSION=0.175.0
+ARG QWEN_CODE_VERSION=0.29.8
+ARG GEMINI_CLI_VERSION=0.73.0
 ARG OPENCODE_VERSION=1.19.6
-ARG COPILOT_CLI_VERSION=1.0.122
+ARG COPILOT_CLI_VERSION=1.0.124
 ARG AGENT_CLI_VERSION=0.29.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_CODEX_CLI_VERSION="${CODEX_CLI_VERSION}" \

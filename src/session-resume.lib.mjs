@@ -238,26 +238,25 @@ export function stripResumeFlag(args) {
   return out;
 }
 
-const ISSUE_URL = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/issues\/\d+\/?$/i;
-const PULL_URL = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+$/i;
+const GITHUB_ITEM_URL = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)\/(issues|pull)\/(\d+)\/?(?:[?#].*)?$/i;
 
 /**
- * Issue #4261 (#1138): the pull request an issue session already opened, when
- * resuming should continue it rather than hand the issue URL back to solve —
- * whose auto-continue skipped the young placeholder PR and opened a duplicate.
- * Only a PR in the same repository as the issue qualifies.
+ * Issue #4252: the pull request a killed `/solve <issue>` run already opened,
+ * when it belongs to the same repository as the issue. Resuming with the issue
+ * URL let auto-continue skip that young PR (it still had its `.gitkeep`
+ * placeholder) and open a duplicate PR on a new branch, orphaning the work that
+ * was auto-committed to the original PR branch.
  *
- * @param {Object} sessionInfo
- * @param {string} url - The session's target URL
- * @returns {string|null}
+ * @param {string|null} targetUrl - The URL the run was started with
+ * @param {string|null} pullRequestUrl - `sessionInfo.resolvedPullRequestUrl`
+ * @returns {string|null} The pull request URL to resume, or null to keep `targetUrl`
  */
-export function resolveContinuedPullRequestUrl(sessionInfo, url) {
-  const pullRequestUrl = typeof sessionInfo?.resolvedPullRequestUrl === 'string' ? sessionInfo.resolvedPullRequestUrl.trim().replace(/\/$/, '') : '';
-  const issue = typeof url === 'string' ? url.match(ISSUE_URL) : null;
-  const pull = pullRequestUrl.match(PULL_URL);
-  if (!issue || !pull) return null;
-  if (issue[1].toLowerCase() !== pull[1].toLowerCase() || issue[2].toLowerCase() !== pull[2].toLowerCase()) return null;
-  return pullRequestUrl;
+export function resumablePullRequestUrl(targetUrl, pullRequestUrl) {
+  const target = typeof targetUrl === 'string' ? targetUrl.trim().match(GITHUB_ITEM_URL) : null;
+  const pr = typeof pullRequestUrl === 'string' ? pullRequestUrl.trim().match(GITHUB_ITEM_URL) : null;
+  if (!target || !pr || target[3].toLowerCase() !== 'issues' || pr[3].toLowerCase() !== 'pull') return null;
+  if (target[1].toLowerCase() !== pr[1].toLowerCase() || target[2].toLowerCase() !== pr[2].toLowerCase()) return null;
+  return `https://github.com/${pr[1]}/${pr[2]}/pull/${pr[4]}`;
 }
 
 /**
@@ -266,11 +265,12 @@ export function resolveContinuedPullRequestUrl(sessionInfo, url) {
  * commands return `null` (the caller surfaces nothing rather than a bogus
  * command). When the original args were persisted they are reused verbatim
  * (minus any stale `--resume`); otherwise a minimal `<url> [--tool]` command is
- * reconstructed from the persisted session info. Issue #4261: an issue session
- * that already opened a pull request resumes ON that pull request.
+ * reconstructed from the persisted session info. When the run already opened a
+ * pull request for the issue (`sessionInfo.resolvedPullRequestUrl`), the issue
+ * URL is replaced by that pull request URL (issue #4252).
  *
  * @param {Object} options
- * @param {Object} options.sessionInfo - Persisted session info (command/url/tool/args)
+ * @param {Object} options.sessionInfo - Persisted session info (command/url/tool/args/resolvedPullRequestUrl)
  * @param {string} options.lastSessionId - The session id to resume from
  * @param {string} [options.binary] - Override the invoked binary (default: the command)
  * @returns {{ binary: string, args: string[], display: string, chatDisplay: string }|null}
@@ -281,7 +281,6 @@ export function buildResumeCommand({ sessionInfo = {}, lastSessionId = null, bin
   if (command !== 'solve') return null; // only /solve is resumable via --resume
   const url = sessionInfo.url || (Array.isArray(sessionInfo.args) ? sessionInfo.args[0] : null);
   if (!url) return null;
-  const pullRequestUrl = resolveContinuedPullRequestUrl(sessionInfo, url);
 
   const commandAlias = typeof sessionInfo.commandAlias === 'string' && /^[a-z0-9_-]+$/i.test(sessionInfo.commandAlias) ? sessionInfo.commandAlias : null;
   // Telegram aliases are chat syntax, never executable paths (#2630).
@@ -293,10 +292,12 @@ export function buildResumeCommand({ sessionInfo = {}, lastSessionId = null, bin
     args = [url];
     if (sessionInfo.tool && sessionInfo.tool !== 'claude') args.push('--tool', sessionInfo.tool);
   }
+  // Issue #4252: continue the pull request this run already opened instead of
+  // starting over from the issue (which may open a duplicate pull request).
+  const pullRequestUrl = resumablePullRequestUrl(url, sessionInfo.resolvedPullRequestUrl);
   if (pullRequestUrl) {
-    let at = args.indexOf(url);
-    if (at < 0) at = args.findIndex(arg => typeof arg === 'string' && ISSUE_URL.test(arg));
-    if (at >= 0) args = [...args.slice(0, at), pullRequestUrl, ...args.slice(at + 1)];
+    const index = args.indexOf(url) !== -1 ? args.indexOf(url) : args.findIndex(arg => resumablePullRequestUrl(arg, pullRequestUrl));
+    if (index !== -1) args = args.map((arg, i) => (i === index ? pullRequestUrl : arg));
   }
   args = [...args, '--resume', lastSessionId];
   const argDisplay = args.map(quoteArg).join(' ');

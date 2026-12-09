@@ -54,6 +54,8 @@ const makeFake$ = (statusOutput = '') => {
       if (cmd.includes('git write-tree')) return { code: 0, stdout: 'worktree-tree', stderr: '' };
       if (cmd.includes('git rev-parse HEAD^{tree}')) return { code: 0, stdout: 'head-tree', stderr: '' };
       if (cmd.includes('git commit-tree')) return { code: 0, stdout: 'abc1234567', stderr: '' };
+      // Issue #4252: the PR branch is checked out, so the commit goes straight to it.
+      if (cmd.includes('git symbolic-ref')) return { code: 0, stdout: 'issue-1845', stderr: '' };
       return { code: 0, stdout: '', stderr: '' };
     };
   fake.calls = calls;
@@ -88,8 +90,8 @@ await testAsync('autoCommitUncommittedChanges defaults to true (preserve work on
 
 console.log('\n=== handleFailure auto-commit behaviour ===');
 
-// Issue #2315: the work is preserved on recovery/<branch>; the PR branch and its index are never touched.
-await testAsync('Preserves uncommitted work on recovery/<branch> when cleanupContext.tempDir is set and tree is dirty', async () => {
+// Issue #4252: the work is committed directly to the PR branch (built in a private index, #2315).
+await testAsync('Commits uncommitted work directly to the PR branch when cleanupContext.tempDir is set and tree is dirty', async () => {
   const fake$ = makeFake$(' M src/foo.mjs');
   await handleFailure(baseOptions(fake$, { tempDir: '/tmp/none', branchName: 'issue-1845' }));
   assert(
@@ -105,10 +107,16 @@ await testAsync('Preserves uncommitted work on recovery/<branch> when cleanupCon
     'Should commit the preserved work'
   );
   assert(
-    fake$.calls.some(c => c.includes('git push') && c.includes('refs/heads/recovery/')),
-    'Should push the preserved work to the recovery branch'
+    fake$.calls.some(c => c.includes('git update-ref') && c.includes('refs/heads/issue-1845')),
+    'Should fast-forward the PR branch to the auto-commit'
   );
-  assert(!fake$.calls.some(c => /git (add -A|commit )/.test(c) && !c.includes('GIT_INDEX_FILE')), 'Must not stage or commit into the PR branch');
+  assert(
+    fake$.calls.some(c => c.includes('git push origin') && c.includes('refs/heads/issue-1845:refs/heads/issue-1845')),
+    'Should push the auto-commit to the PR branch'
+  );
+  assert(!fake$.calls.some(c => c.includes('refs/heads/recovery/')), 'Must not divert the work to a recovery branch');
+  assert(!fake$.calls.some(c => c.includes('git push --force')), 'Must never force-push the PR branch');
+  assert(!fake$.calls.some(c => /git (add -A|commit )/.test(c) && !c.includes('GIT_INDEX_FILE')), 'Must not stage the whole tree (#2315 filtering)');
 });
 
 await testAsync('Does NOT commit when the working tree is clean', async () => {

@@ -1,5 +1,6 @@
 // Run the real solve entry point without downloading use-m or contacting a provider.
-import { isBuiltin } from 'node:module';
+import https from 'node:https';
+import { isBuiltin, syncBuiltinESMExports } from 'node:module';
 
 globalThis.use = async specifier => {
   if (isBuiltin(specifier)) return import(specifier);
@@ -20,3 +21,14 @@ globalThis.use = async specifier => {
 globalThis.fetch = async url => {
   throw new Error(`Unexpected network request: ${url}`);
 };
+
+// Issue #4258: the vision-capability check reads models.dev through node:https, not fetch.
+// Refuse it here too, so the fixture never depends on (or hangs on) the real network.
+for (const method of ['get', 'request']) {
+  const original = https[method];
+  https[method] = function (url, ...rest) {
+    if (String(url?.href ?? url?.hostname ?? url?.host ?? url).includes('models.dev')) throw new Error(`Unexpected network request: ${url?.href ?? url}`);
+    return original.call(this, url, ...rest);
+  };
+}
+syncBuiltinESMExports();

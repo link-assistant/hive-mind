@@ -9,9 +9,14 @@
  * identical AI sessions)` adding kotlinc's `Main.jar`: the recovery helper ran
  * `git add -A` in the PR branch and pushed it.
  *
+ * Issue #4252 moved the (filtered) commit back into the PR branch by default;
+ * `recovery/<branch>` is an opt-in or a fallback (see
+ * failure-auto-commit-direct-to-pr-branch-4252.test.mjs).
+ *
  * @hive-mind-test-suite default
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2315
+ * @see https://github.com/link-assistant/hive-mind/issues/4252
  */
 
 import assert from 'node:assert/strict';
@@ -72,7 +77,7 @@ const writeBuildOutput = async work => {
   await writeFile(join(work, 'target', 'build.log'), 'compiled 1 file\n');
 };
 
-console.log('Issue #2315: recovery never changes the PR branch\n');
+console.log('Issue #2315 / #4252: failure auto-commits never contain build output\n');
 
 await test('untracked Main.jar and target/ are never committed; the PR branch is unchanged', async () => {
   const { root, remote, work, head } = await createKotlinBranch();
@@ -90,39 +95,75 @@ await test('untracked Main.jar and target/ are never committed; the PR branch is
   }
 });
 
-await test('a modified tracked file is preserved outside the PR branch, next to skipped build output', async () => {
+await test('a modified tracked file is committed to the PR branch (#4252), without the build output next to it', async () => {
   const { root, remote, work, head } = await createKotlinBranch();
   try {
     await writeBuildOutput(work);
     await writeFile(join(work, 'Main.kt'), 'fun main() = println("Hello, Kotlin!")\n');
     await writeFile(join(work, 'NOTES.md'), 'work in progress\n');
-    const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: work, branchName: 'issue-1-604f2202fd18', $: quiet$, log: silentLog, reason: 'auto-restart limit 5/5 reached' });
+    const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: work, branchName: 'issue-1-604f2202fd18', $: quiet$, log: silentLog, reason: 'auto-restart limit 5/5 reached', useRecoveryBranch: false });
 
     assert.equal(preserved.committed, true);
     assert.equal(preserved.pushed, true);
+    assert.equal(preserved.target, 'pull-request-branch');
+    assert.equal(preserved.branch, 'issue-1-604f2202fd18');
+    assert.equal(preserved.recoveryBranch, undefined);
+    assert.deepEqual(preserved.preserved.sort(), ['Main.kt', 'NOTES.md']);
+
+    // The PR branch - local and remote - advanced by exactly the auto-commit, without force.
+    assert.equal(git(work, 'rev-parse HEAD'), preserved.commit);
+    assert.equal(git(work, 'rev-parse HEAD^'), head, 'the auto-commit sits on top of the previous PR head');
+    assert.equal(git(remote, 'rev-parse issue-1-604f2202fd18'), preserved.commit);
+    assert.equal(git(remote, 'branch --list "recovery/*"'), '', 'no recovery branch by default');
+    assert.equal(git(remote, 'ls-tree -r --name-only issue-1-604f2202fd18'), 'Main.kt\nNOTES.md', 'no build output in the PR');
+    assert.match(git(remote, 'show issue-1-604f2202fd18:Main.kt'), /Hello, Kotlin!/);
+    assert.match(git(work, 'log -1 --format=%s'), /Auto-commit uncommitted work on failure \(auto-restart limit 5\/5 reached\)/);
+
+    // Only the skipped build output is left uncommitted; the working tree is unchanged.
+    assert.equal(git(work, 'status --porcelain --untracked-files=all'), '?? Main.jar\n?? target/build.log\n?? target/classes/MainKt.class');
+    assert.match(await readFile(join(work, 'Main.kt'), 'utf8'), /Hello, Kotlin!/);
+
+    const comment = describePreservedWork(preserved);
+    assert.match(comment, /committed and pushed to this pull request's branch `issue-1-604f2202fd18`/);
+    assert.match(comment, new RegExp(`git revert ${preserved.commit.slice(0, 8)}`), 'one-line instruction to undo it');
+    assert.match(comment, /build output \(Main\.jar/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+await test('--auto-commit-to-recovery-branch keeps the #2315 layout: the work goes to recovery/<branch>', async () => {
+  const { root, remote, work, head } = await createKotlinBranch();
+  try {
+    await writeBuildOutput(work);
+    await writeFile(join(work, 'Main.kt'), 'fun main() = println("Hello, Kotlin!")\n');
+    await writeFile(join(work, 'NOTES.md'), 'work in progress\n');
+    const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: work, branchName: 'issue-1-604f2202fd18', $: quiet$, log: silentLog, reason: 'auto-restart limit 5/5 reached', useRecoveryBranch: true });
+
+    assert.equal(preserved.committed, true);
+    assert.equal(preserved.pushed, true);
+    assert.equal(preserved.target, 'recovery-branch');
+    assert.equal(preserved.fallbackReason, 'requested');
     assert.equal(preserved.recoveryBranch, recoveryBranchFor('issue-1-604f2202fd18'));
     assert.equal(preserved.recoveryBranch, 'recovery/issue-1-604f2202fd18');
-    assert.deepEqual(preserved.preserved.sort(), ['Main.kt', 'NOTES.md']);
 
     // The PR branch - local and remote - is exactly where it was.
     assert.equal(git(work, 'rev-parse HEAD'), head);
     assert.equal(git(remote, 'rev-parse issue-1-604f2202fd18'), head);
-    assert.equal(git(remote, 'diff --name-only issue-1-604f2202fd18 issue-1-604f2202fd18'), '');
 
     // The recovery branch holds the modification and no build output.
     assert.equal(git(remote, `rev-parse ${preserved.recoveryBranch}`), preserved.commit);
     assert.equal(git(remote, `rev-parse ${preserved.recoveryBranch}^`), head, 'the recovery commit sits on top of the PR head');
     assert.equal(git(remote, `ls-tree -r --name-only ${preserved.recoveryBranch}`), 'Main.kt\nNOTES.md');
-    assert.match(git(remote, `show ${preserved.recoveryBranch}:Main.kt`), /Hello, Kotlin!/);
 
     // Index and working tree are untouched: the next session still sees them.
     assert.equal(git(work, 'diff --cached --name-only'), '');
-    assert.match(await readFile(join(work, 'Main.kt'), 'utf8'), /Hello, Kotlin!/);
     assert.equal(git(work, 'diff --name-only'), 'Main.kt');
     assert.throws(() => git(work, 'cat-file -e :NOTES.md'), 'the private index never leaks into the real one');
 
     const comment = describePreservedWork(preserved);
     assert.match(comment, /`recovery\/issue-1-604f2202fd18`/);
+    assert.match(comment, /as requested \(`--auto-commit-to-recovery-branch`\)/);
     assert.match(comment, /the pull request branch was not changed/);
     assert.match(comment, /git push origin --delete recovery\/issue-1-604f2202fd18/, 'one-line instruction to drop it');
   } finally {
@@ -130,7 +171,7 @@ await test('a modified tracked file is preserved outside the PR branch, next to 
   }
 });
 
-await test('every failure comment names the recovery branch', async () => {
+await test('every failure comment says where the work went', async () => {
   const exhaustion = await readFile(join(__dirname, '..', 'src', 'auto-restart-exhaustion.lib.mjs'), 'utf8');
   assert.match(exhaustion, /preservedText: describePreservedWork\(preserved\)/);
   const progress = await readFile(join(__dirname, '..', 'src', 'session-progress.lib.mjs'), 'utf8');

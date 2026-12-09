@@ -16,6 +16,9 @@ import { promises as fs } from 'fs';
 import { dedupeRunsByWorkflow } from './fix.ci-cd.lib.mjs';
 import { getActiveWorkflows, getBranchRunsSnapshot, runCommand } from './fix.github.lib.mjs';
 import { writeSanitizedPublicationFile } from './token-sanitization.lib.mjs';
+import { ACTIONS_STATES, probeActionsAvailability } from './ci-state/lib/actions-availability.mjs';
+import { buildActionsDisabledMessage } from './ci-state/lib/decision.mjs';
+import { isOutOfBandRun } from './ci-state/lib/states.mjs';
 
 /** Same "not finished yet" statuses `github-branch-ci-health.lib.mjs` uses. */
 export const FIX_CI_PENDING_STATUSES = Object.freeze(['in_progress', 'queued', 'waiting', 'requested', 'pending']);
@@ -27,11 +30,21 @@ export function isPendingRun(run) {
   return FIX_CI_PENDING_STATUSES.includes(run?.status);
 }
 
+/**
+ * Issue #4258: an out-of-band run (workflow_dispatch, schedule, ...) that never
+ * started is not CI/CD being built; it can stay queued forever (e.g. while
+ * GitHub Actions is disabled). Once it runs, it is waited for like any other.
+ */
+export function isIgnoredQueuedRun(run) {
+  return isOutOfBandRun(run) && run?.status !== 'in_progress';
+}
+
 /** Pending runs of active workflows, newest first, as `{ id, name, status, html_url }`. */
 export function selectPendingRuns(runs, activeWorkflowIds = null) {
   const list = Array.isArray(runs) ? runs : [];
   return list
     .filter(isPendingRun)
+    .filter(run => !isIgnoredQueuedRun(run))
     .filter(run => !activeWorkflowIds || activeWorkflowIds.size === 0 || run.workflow_id == null || activeWorkflowIds.has(run.workflow_id))
     .map(run => ({ id: run.id ?? null, name: run.name || (run.workflow_id != null ? `workflow ${run.workflow_id}` : 'workflow'), status: run.status, html_url: run.html_url || null }));
 }
@@ -47,11 +60,14 @@ function defaultSleep(ms) {
  * - `idle`     nothing was pending on the first poll (no wait at all);
  * - `finished` runs were pending and have all completed;
  * - `timeout`  runs were still pending after `timeoutMs`;
- * - `unknown`  the runs could not be listed `maxFailedPolls` times in a row.
+ * - `unknown`  the runs could not be listed `maxFailedPolls` times in a row;
+ * - `actions_disabled` runs are pending, none has started and GitHub Actions
+ *   is disabled for the repository (issue #4258): they never will, so waiting
+ *   for the timeout is pointless. `message` says what to do.
  *
  * `onProgress` is called after every poll that still has pending runs.
  */
-export async function waitForDefaultBranchCi({ repository, branch, run = runCommand, warn = message => console.warn(message), timeoutMs, intervalMs = FIX_CI_WAIT_POLL_INTERVAL_MS, maxFailedPolls = FIX_CI_WAIT_MAX_FAILED_POLLS, sleep = defaultSleep, now = Date.now, onProgress = null, verbose = false, log = message => console.log(message) }) {
+export async function waitForDefaultBranchCi({ repository, branch, run = runCommand, warn = message => console.warn(message), timeoutMs, intervalMs = FIX_CI_WAIT_POLL_INTERVAL_MS, maxFailedPolls = FIX_CI_WAIT_MAX_FAILED_POLLS, sleep = defaultSleep, now = Date.now, onProgress = null, verbose = false, log = message => console.log(message), probeActions = null }) {
   const startedAt = now();
   if (!branch) return { outcome: 'unknown', pending: [], runs: [], polls: 0, waitedMs: 0 };
   const activeWorkflows = await getActiveWorkflows(repository, run, warn);
@@ -61,6 +77,10 @@ export async function waitForDefaultBranchCi({ repository, branch, run = runComm
   let sawPending = false;
   let lastRuns = [];
   let lastPending = [];
+  let actionsProbed = false;
+  const [owner, repo] = String(repository?.fullName || '').split('/');
+  // The default probe talks to GitHub itself; a caller that injects `run` owns all I/O and passes `probeActions` too.
+  const probe = probeActions || (run === runCommand ? params => probeActionsAvailability({ ...params, log: verbose ? log : null }) : null);
 
   for (;;) {
     polls += 1;
@@ -76,6 +96,16 @@ export async function waitForDefaultBranchCi({ repository, branch, run = runComm
       lastPending = selectPendingRuns(runs, activeWorkflowIds);
       if (verbose) log(`[VERBOSE] [fix-ci-wait] poll ${polls}: ${runs.length} run(s) on ${branch}, ${lastPending.length} pending${lastPending.length ? `: ${lastPending.map(item => `${item.name}=${item.status}`).join(', ')}` : ''}`);
       if (lastPending.length === 0) return { outcome: sawPending ? 'finished' : 'idle', pending: [], runs, polls, waitedMs };
+      // Issue #4258: queued runs of a repository whose Actions are disabled never start.
+      if (probe && !actionsProbed && owner && repo && !lastPending.some(item => item.status === 'in_progress')) {
+        actionsProbed = true;
+        const actions = await Promise.resolve(probe({ owner, repo, runs })).catch(() => null);
+        if (actions?.state === ACTIONS_STATES.DISABLED) {
+          const message = buildActionsDisabledMessage({ owner, repo, workflowNames: lastPending.map(item => item.name) });
+          if (verbose) log(`[VERBOSE] [fix-ci-wait] ${message} (${(actions.evidence || []).join('; ')})`);
+          return { outcome: 'actions_disabled', pending: lastPending, runs, polls, waitedMs, message, actions };
+        }
+      }
       sawPending = true;
       await onProgress?.({ pending: lastPending, waitedMs, polls });
     }

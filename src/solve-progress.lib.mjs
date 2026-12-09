@@ -55,9 +55,10 @@ let lastEmittedEvent = null;
 /**
  * Print a `/solve` progress marker on stdout (the session log the Telegram
  * monitor tails) and remember it, so the interrupt handler can name the phase
- * it interrupted.
+ * it interrupted. Issue #4261: `heartbeat` (options for
+ * `startSolveProgressHeartbeat`) keeps re-marking the phase while it runs.
  */
-export function emitSolveProgress(event, { write = line => console.log(line) } = {}) {
+export function emitSolveProgress(event, { write = line => console.log(line), heartbeat = null } = {}) {
   const stamped = { ...event, at: event.at || new Date().toISOString() };
   lastEmittedEvent = stamped;
   try {
@@ -65,6 +66,7 @@ export function emitSolveProgress(event, { write = line => console.log(line) } =
   } catch {
     // Progress reporting never breaks the session.
   }
+  if (heartbeat) startSolveProgressHeartbeat(heartbeat);
   return stamped;
 }
 

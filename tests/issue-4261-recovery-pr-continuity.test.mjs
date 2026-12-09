@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildResumeCommand, resolveContinuedPullRequestUrl } from '../src/session-resume.lib.mjs';
+import { buildResumeCommand, resumablePullRequestUrl } from '../src/session-resume.lib.mjs';
 import { classifyPullRequestSession, classifySessionComment, detectDeadPullRequestSession } from '../src/solve.auto-continue.dead-session.lib.mjs';
 import { removePullRequestLine, reportLivePullRequestLink } from '../src/session-live-pr-link.lib.mjs';
 import { findLabeledSessionPullRequestUrl } from '../src/session-own-pr.lib.mjs';
@@ -42,10 +42,11 @@ test('the recovery command continues the pull request the issue session opened',
 });
 
 test('only a same-repository PR of an issue session replaces the URL', () => {
-  assert.equal(resolveContinuedPullRequestUrl({ resolvedPullRequestUrl: 'https://github.com/other/r/pull/1137' }, issue), null);
-  assert.equal(resolveContinuedPullRequestUrl({ resolvedPullRequestUrl: 'https://github.com/O/R/pull/1137' }, issue), 'https://github.com/O/R/pull/1137');
-  assert.equal(resolveContinuedPullRequestUrl({}, issue), null);
-  assert.equal(resolveContinuedPullRequestUrl({ resolvedPullRequestUrl: pr1138 }, pr1137), null, 'a PR session keeps its PR');
+  // Issue #4252 (merged from main) owns the helper; #4261 relies on it for kill recovery.
+  assert.equal(resumablePullRequestUrl(issue, 'https://github.com/other/r/pull/1137'), null);
+  assert.equal(resumablePullRequestUrl(issue, 'https://github.com/O/R/pull/1137'), 'https://github.com/O/R/pull/1137');
+  assert.equal(resumablePullRequestUrl(issue, undefined), null);
+  assert.equal(resumablePullRequestUrl(pr1137, pr1138), null, 'a PR session keeps its PR');
   assert.deepEqual(buildResumeCommand({ sessionInfo: { url: issue, args: [issue] }, lastSessionId: 'x' }).args, [issue, '--resume', 'x']);
 });
 

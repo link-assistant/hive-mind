@@ -42,6 +42,8 @@ import { DEFAULT_REVIEW_BOTS, createReviewBotMatcher, isReviewBotFeedback } from
 import { stripHtmlComments } from './merge-prerequisites.lib.mjs';
 const { checkPRMergeable, checkForBillingLimitError, getDetailedCIStatus, getWorkflowRunsForSha, getWorkflowRunJobsCount, getActiveRepoWorkflows, getCommitDate, checkWorkflowsHavePRTriggers, checkPreviousPRCommitsHadCI } = githubMergeLib;
 import { describeWorkflowTriggers } from './github-merge-ci-signals.lib.mjs'; // Issue #3922
+import { findTerminalCommitCiBlocker } from './ci-state/lib/pull-request-ci.mjs'; // Issue #4258
+import { findTerminalCiBlocker } from './ci-state/lib/decision.mjs'; // Issue #4258
 
 // Issue #1952: Cross-reference cancelled check-runs against workflow-run conclusions so a
 // job that hit `timeout-minutes` (check-run cancelled + workflow_run failed) is treated as a
@@ -565,6 +567,28 @@ export const reconcileStaleCIBlockers = (blockers, ciStatus, mergeStatus) => {
   return blockers.filter(blocker => blocker.type !== 'ci_failure' && blocker.type !== 'ci_cancelled');
 };
 
+/**
+ * Issue #4258: GitHub Actions disabled for a pull request that would trigger CI, or a workflow
+ * run waiting for a maintainer's approval: no wait and no AI restart can change that. Warn on
+ * the console and hand the blocker back so the caller stops (the stop then reports it in
+ * Telegram and on the pull request).
+ *
+ * @param {Array} blockers - getMergeBlockers result
+ * @param {string} mode - the automation mode being stopped, for the log line
+ * @param {{ log?: Function }} [deps] - tests
+ * @returns {Promise<Object|null>} the terminal CI blocker, or null when there is none
+ */
+export const logTerminalCiBlocker = async (blockers, mode, { log: write = log } = {}) => {
+  const blocker = findTerminalCiBlocker(blockers);
+  if (!blocker) return null;
+  await write('');
+  await write(formatAligned('🛑', 'MANUAL ACTION REQUIRED:', blocker.message, 2), { level: 'warning' });
+  for (const detail of blocker.details || []) await write(formatAligned('', 'Detail:', detail, 4), { level: 'warning' });
+  await write(formatAligned('', 'Action:', `Stopping ${mode} mode`, 2), { level: 'warning' });
+  await write('');
+  return blocker;
+};
+
 export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, checkCount = 1, prBranchRef = null) => {
   const blockers = [];
 
@@ -602,6 +626,20 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
       });
       return { blockers, ciStatus, noCiConfigured: false, noCiTriggered: false, noWorkflowRunsForCommit };
     }
+    // Issue #4258: before waiting for checks, ask whether any can ever appear. A pull request
+    // run waiting for approval, or GitHub Actions disabled for a pull request that would
+    // trigger CI, stops the wait at once. Out-of-band runs (workflow_dispatch, schedule, …)
+    // are not part of the PR merge state: they never keep this branch waiting.
+    const commitRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const terminalCi = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: commitRuns, verbose });
+    if (terminalCi.outOfBandRuns.length > 0) {
+      await log(formatAligned('ℹ️', 'Ignoring out-of-band runs:', terminalCi.outOfBandRuns.map(run => `${run.name} (${run.event}, ${run.status}${run.conclusion ? `/${run.conclusion}` : ''})`).join(', '), 2));
+    }
+    if (terminalCi.blocker) {
+      await log(formatAligned('🛑', 'CI cannot report:', terminalCi.blocker.message, 2));
+      blockers.push(terminalCi.blocker);
+      return { blockers, ciStatus, mergeStatus: earlyMergeStatus, noCiConfigured: false, noCiTriggered: false, noWorkflowRunsForCommit, outOfBandRuns: terminalCi.outOfBandRuns };
+    }
     if (earlyMergeStatus.mergeable) {
       // Issue #1363: Before concluding "no CI configured", verify the repo actually
       // has no active GitHub Actions workflows. If workflows exist but no checks have
@@ -620,7 +658,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
         // the need for timeout-based detection:
         //   - workflow_runs.length > 0 → genuine race condition (CI started, check-runs not yet registered)
         //   - workflow_runs.length === 0 → CI was NOT triggered (fork PR, paths-ignore, etc.)
-        const workflowRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+        const workflowRuns = terminalCi.relevantRuns;
         if (workflowRuns.length > 0) {
           // Issue #1466: Check if ALL workflow runs are completed without producing check-runs.
           // This happens when workflows require manual approval (first-time fork contributors,
@@ -630,7 +668,8 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
           // Also covers other non-executing conclusions: cancelled, stale workflows that
           // completed without producing check-runs won't produce them in the future either.
           const allRunsCompleted = workflowRuns.every(r => r.status === 'completed');
-          const allRunsNonExecuting = allRunsCompleted && workflowRuns.every(r => r.conclusion === 'action_required' || r.conclusion === 'cancelled' || r.conclusion === 'stale' || r.conclusion === 'skipped');
+          // Issue #4258: action_required is not "CI not triggered" — it returned ci_approval_required above.
+          const allRunsNonExecuting = allRunsCompleted && workflowRuns.every(r => r.conclusion === 'cancelled' || r.conclusion === 'stale' || r.conclusion === 'skipped');
 
           if (allRunsNonExecuting) {
             // All workflow runs completed without executing jobs — check-runs will never appear.
@@ -829,9 +868,15 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // A fast external check (e.g., CodeFactor) can register and pass before the main CI
     // pipeline starts, causing getDetailedCIStatus to return 'success' prematurely.
     // We must verify that all expected workflow runs have actually completed.
-    const workflowRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    // Issue #4258: an out-of-band run (workflow_dispatch, schedule, …) is not part of the PR
+    // merge state, so a queued one must not hold a green pull request forever.
+    const successRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const successTerminal = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: successRuns, probeActions: false, verbose });
+    const workflowRuns = successTerminal.relevantRuns;
 
-    if (workflowRuns.length > 0) {
+    if (successTerminal.blocker) {
+      blockers.push(successTerminal.blocker);
+    } else if (workflowRuns.length > 0) {
       // Workflow runs exist — check if any are still running
       const incompleteRuns = workflowRuns.filter(r => r.status !== 'completed');
       if (incompleteRuns.length > 0) {
@@ -852,7 +897,13 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
       const repoWorkflows = await getActiveRepoWorkflows(owner, repo, verbose);
       if (repoWorkflows.hasWorkflows) {
         const prTriggers = await checkWorkflowsHavePRTriggers(owner, repo, verbose, ciStatus.sha || prBranchRef);
-        if (prTriggers.hasPRTriggers) {
+        // Issue #4258: external checks passed, but with GitHub Actions disabled the PR's own
+        // workflows can never run — a CI-verified mergeable state cannot be reached.
+        const actionsCi = prTriggers.hasPRTriggers ? await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: successRuns, verbose }) : null;
+        if (actionsCi?.blocker) {
+          await log(formatAligned('🛑', 'CI cannot report:', actionsCi.blocker.message, 2));
+          blockers.push(actionsCi.blocker);
+        } else if (prTriggers.hasPRTriggers) {
           // Repo has workflows with PR triggers but no runs yet — CI hasn't started
           // This is the exact scenario from Case 2 of Issue #1480
           //
@@ -880,6 +931,18 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
         }
       }
       // No repo workflows → external checks are the only CI, trust the 'success' status
+    }
+  } else if (ciStatus.status === 'approval_required') {
+    // Issue #4258: a check waits for a maintainer to approve its workflow run (action_required as
+    // status or conclusion). Waiting or restarting the AI cannot change that: stop with an explicit
+    // ci_approval_required blocker. Only an out-of-band run's approval is ignored.
+    const approvalRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const approvalCi = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: approvalRuns, approvalChecks: ciStatus.approvalChecks, probeActions: false, verbose });
+    if (approvalCi.blocker) {
+      await log(formatAligned('🛑', 'CI approval required:', approvalCi.blocker.details.join(', '), 2));
+      blockers.push(approvalCi.blocker);
+    } else if ((ciStatus.pendingChecks?.length || 0) + (ciStatus.queuedChecks?.length || 0) > 0) {
+      blockers.push({ type: 'ci_pending', message: 'CI/CD checks are still running or queued', details: [...ciStatus.pendingChecks, ...ciStatus.queuedChecks].map(c => c.name) });
     }
   } else if (ciStatus.status === 'pending') {
     // CI is still running or queued - wait for completion

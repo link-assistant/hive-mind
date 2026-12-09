@@ -71,6 +71,9 @@ async function getIsolationRunner() {
 const activeSessions = new Map();
 // Issue #2408: sessions whose monitor pass is running right now (see monitorSessions).
 const sessionsInFlight = new Set();
+// Issue #4261: what startSessionMonitoring() was given, so a `/stop` can be
+// finalized immediately (monitorSessionNow) instead of on the next poll.
+let monitorContext = null;
 const dockerControlsInFlight = new Set();
 // Issue #2801: the CPU penalty pass of the previous tick, while it still runs.
 let cpuPenaltyPassInFlight = null;
@@ -103,6 +106,7 @@ export function resetSessionMonitorForTests() {
   sessionsInFlight.clear();
   dockerControlsInFlight.clear();
   cpuPenaltyPassInFlight = null;
+  monitorContext = null;
   sessionStore = null;
   sessionLogger = null;
 }
@@ -232,6 +236,7 @@ export function markSessionStopRequested(sessionId, { requestedBy = null, verbos
     return false;
   }
   target.stopRequestedByUser = true;
+  target.stopRequestedAt = new Date().toISOString(); // Issue #4261
   if (requestedBy) target.stopRequestedBy = requestedBy;
   const key = target.sessionId || sessionId;
   persistSessionSnapshot(key, target);
@@ -661,6 +666,26 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
   }
   await cpuPenaltyPass;
 }
+/**
+ * Issue #4261: run one monitor pass for a single session now, honoring the same
+ * in-flight guards as {@link monitorSessions}. Resolves true once the session's
+ * completion was handled (so a caller can stop retrying).
+ */
+export async function monitorSessionNow(sessionName, { reason = 'requested', context = monitorContext } = {}) {
+  const sessionInfo = activeSessions.get(sessionName);
+  if (!context || !sessionInfo) return !sessionInfo;
+  if (sessionsInFlight.has(sessionName) || dockerControlsInFlight.has(sessionName)) return false;
+  sessionsInFlight.add(sessionName);
+  try {
+    logEvent('session_immediate_check', { sessionName, reason });
+    await monitorTrackedSession(context.bot, { sessionName, sessionInfo }, context.verbose, context.options);
+  } catch (error) {
+    console.error(`[session-monitor] Immediate check of ${sessionName} failed: ${error?.message || error}`);
+  } finally {
+    sessionsInFlight.delete(sessionName);
+  }
+  return activeSessions.get(sessionName) !== sessionInfo || isCompletionHandled(sessionInfo);
+}
 function runCpuPenaltyPass(sessions, verbose, options) {
   // A session completed while the pass ran must not be written back to the durable snapshot.
   const persist = (sessionName, sessionInfo) => {
@@ -807,6 +832,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (!stillRunning) {
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     let dockerTaskContainerAction = null;
+    let announceKillNotice = async () => {}; // Issue #4261: set once the report is built
     try {
       const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
       dockerTaskContainerAction = buildDockerTaskContainerCompletionAction({
@@ -988,16 +1014,23 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // message is built so the Telegram report and the pull-request notice
       // below name the very same recovery session.
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
-      const shouldAttemptKillRecovery = (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      // Issue #4261: a `/stop` is a kill the operator asked for — the decision
+      // event must not claim a recovery will be attempted for it.
+      const stoppedByUser = sessionInfo?.stopRequestedByUser === true;
+      const shouldAttemptKillRecovery = (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded && !stoppedByUser;
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
-        const decision = { exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
+        const decision = { exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null, stopRequestedByUser: stoppedByUser };
         logEvent('session_kill_recovery_decision', { sessionName, ...decision, diskLimitExceeded: Boolean(sessionInfo?.containerResourceLimitExceeded), attemptRecovery: shouldAttemptKillRecovery });
+        if (stoppedByUser) {
+          killRecovery = { resumed: false, sessionId: null, reason: 'stopped-by-user', policy: killReport.policy, attempt: Number.isFinite(sessionInfo?.killRecoveryAttempts) ? sessionInfo.killRecoveryAttempts : 0, maxAttempts: 0 };
+          logEvent('session_kill_not_recovered', { sessionName, reason: killRecovery.reason, policy: killRecovery.policy || null, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts });
+        }
       }
       // Issue #2888: a recovery session solve refused for disk space is relaunched;
       // issue #2887: so is an in-place recovery whose command never started (126/127).
-      if (shouldAttemptKillRecovery || (!killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
+      if (shouldAttemptKillRecovery || (!killReport.skippedReason && !stoppedByUser && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const recovered = await runKillRecoveryForCompletion({
           exitCode: finalExitCode,
           sessionName,
@@ -1048,7 +1081,13 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         launchUnobserved,
         killCause: killReport.diagnosis?.cause || null,
       });
-      if (killReport.killed || killReport.recovered || killReport.oomEventOnly) {
+      // Issue #4261: the pull-request notice (and its possibly multi-megabyte log
+      // upload) runs AFTER Telegram has been told — it used to delay a `/stop`
+      // completion message by four minutes. Shared by the "already updated" path.
+      let killNoticeAnnounced = false;
+      announceKillNotice = async () => {
+        if (killNoticeAnnounced || !(killReport.killed || killReport.recovered || killReport.oomEventOnly)) return;
+        killNoticeAnnounced = true;
         const notice = await announceKillOnPullRequest({
           pullRequestUrl,
           sessionName,
@@ -1065,6 +1104,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           attempt: killRecovery.resumed ? killRecovery.attempt : null,
           maxAttempts: killRecovery.resumed ? killRecovery.maxAttempts : null,
           resumeCommand: killResumeCommand,
+          stoppedAt: sessionInfo?.stopRequestedAt || null,
           runCommand: options.runCommand || undefined,
           attachLog: options.attachLog || undefined,
           verbose,
@@ -1072,7 +1112,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (verbose && !notice.posted) {
           console.log(`[VERBOSE] Killed-session notice not posted for ${sessionName}: ${notice.skipped || 'unknown reason'}`);
         }
-      }
+      };
       // Update the original reply message if messageId is available, otherwise send new message
       let notifyFromChatId = null;
       let notifyMessageId = null;
@@ -1120,6 +1160,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           console.error(`[session-monitor] notifySubscribers failed for ${sessionName}:`, notifyError);
         }
       }
+      await announceKillNotice().catch(announceError => console.error(`[session-monitor] kill notice failed for ${sessionName}:`, announceError));
       await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, {
         verbose,
         removeDockerContainer: options.removeDockerContainer,
@@ -1129,6 +1170,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     } catch (error) {
       console.error(`Failed to send completion notification for ${sessionName}:`, error);
       if (isMessageAlreadyUpdatedError(error)) {
+        await announceKillNotice().catch(announceError => console.error(`[session-monitor] kill notice failed for ${sessionName}:`, announceError));
         await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, {
           verbose,
           removeDockerContainer: options.removeDockerContainer,
@@ -1211,6 +1253,7 @@ async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, l
  * @returns {NodeJS.Timer} The interval timer (can be cleared with clearInterval)
  */
 export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000, options = {}) {
+  monitorContext = { bot, verbose, options };
   const runMonitor = () => {
     monitorSessions(bot, verbose, options).catch(error => {
       console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
@@ -1337,6 +1380,7 @@ const { pauseTrackedSession, unpauseTrackedSession, resumeStoppedSession, getDoc
   findSession: findTrackedSessionByIdentifier,
   getRunner: getIsolationRunner,
   logEvent,
+  afterStop: sessionName => monitorSessionNow(sessionName, { reason: 'after-stop' }),
   persist: async (name, info, previousName) => {
     if (sessionStore && (await sessionStore.persist(name, info, { confirm: true, replaceSessionName: previousName })) === false) throw new Error('Could not persist task state.');
   },

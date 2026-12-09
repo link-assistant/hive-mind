@@ -24,6 +24,8 @@ import { resolveOnSessionKillPolicy } from './session-kill-policy.lib.mjs';
 import { describeObservedHostDisk } from './session-monitor.host-disk.lib.mjs';
 import { detectDeliberateSolveStop } from './session-kill-attribution.lib.mjs';
 import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSessionLog, spawnCapture } from './session-kill-recovery.lib.mjs';
+import { attachLogInChildProcess } from './attach-log-process.lib.mjs';
+import { describeInterruptedAutoCommit } from './session-stop-diagnostics.lib.mjs';
 
 /**
  * `--attach-logs` as it reaches the bot: a raw CLI argument array recorded on
@@ -134,6 +136,10 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
       oomKilled: statusResult?.oomKilled === true || recovered,
       exitCode,
       stopRequestedByUser: sessionInfo?.stopRequestedByUser === true,
+      // Issue #4261: `/stop` on Docker is SIGTERM → SIGKILL, and a sticky OOM
+      // flag next to it must carry the time of the earlier event it came from.
+      isolationBackend: sessionInfo?.isolationBackend || null,
+      oomEventObservedAt: observedAt,
       locale,
       // start-command 0.33.0 scans the log tail for fatal markers when the
       // command exits and reports what it found (link-foundation/start#164,
@@ -161,6 +167,10 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     const deliberateStop = oomEventOnly || killed ? await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset }) : null;
 
     const sections = [];
+    // Issue #4261: the stop's SIGKILL cut the interrupt-time auto-commit off —
+    // the operator must learn the edits are only in the stopped container.
+    const cutOff = describeInterruptedAutoCommit(diagnosis?.autoCommitCutOff);
+    if (cutOff) sections.push(`⚠️ *Uncommitted work left behind:* ${cutOff}.`);
     if (recovered) {
       // The session outlived the event — this is the warning the issue asks for.
       sections.push(formatKillRecoverySection({ cause: diagnosis?.cause || KILL_CAUSE_OUT_OF_MEMORY, observedAt, locale }));
@@ -184,14 +194,14 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
 }
 
 /**
- * Default log uploader: `attachLogToGitHub` with the dependencies the bot does
+ * In-process log uploader: `attachLogToGitHub` with the dependencies the bot does
  * not otherwise carry (`$`, `log`, `sanitizeLogContent`). Imported lazily so the
  * monitor keeps starting on machines where the heavy GitHub helpers are unused.
  *
  * @param {Object} options - attachLogToGitHub options
  * @returns {Promise<boolean>}
  */
-export async function defaultAttachLog(options) {
+export async function attachLogInProcess(options) {
   if (typeof globalThis.use === 'undefined') {
     const { ensureUseM } = await import('./use-m-bootstrap.lib.mjs');
     await ensureUseM();
@@ -206,6 +216,29 @@ export async function defaultAttachLog(options) {
   });
 }
 
+/** Environment variable that keeps the upload in the bot process (`0`/`false`/`off`). */
+export const ATTACH_LOG_CHILD_ENV = 'HIVE_MIND_ATTACH_LOG_CHILD';
+
+/**
+ * Default log uploader. Issue #4261: the upload runs in a child `node` process,
+ * so sanitizing a multi-megabyte log no longer stalls the bot's event loop or
+ * grows its heap. Falls back in-process only when the child cannot start.
+ *
+ * @param {Object} options - attachLogToGitHub options
+ * @param {Object} [deps]
+ * @returns {Promise<boolean>}
+ */
+export async function defaultAttachLog(options, { env = process.env, runChild = attachLogInChildProcess, runInProcess = attachLogInProcess } = {}) {
+  if (/^(?:0|false|off|no)$/i.test(String(env[ATTACH_LOG_CHILD_ENV] ?? '').trim())) return runInProcess(options);
+  const child = await runChild(options, { env });
+  if (!child.started) {
+    if (options?.verbose) console.log(`[VERBOSE] Log upload child could not start (${child.error}); uploading in-process`);
+    return runInProcess(options);
+  }
+  if (!child.ok && options?.verbose) console.log(`[VERBOSE] Log upload child failed: ${child.error}`);
+  return child.ok;
+}
+
 /**
  * Post the same kill/recovery report to the pull request, so a reader of the PR
  * is never left believing an unattended session simply carried on.
@@ -216,7 +249,7 @@ export async function defaultAttachLog(options) {
  * @param {Object} options
  * @returns {Promise<{posted: boolean, url: string|null, skipped: string|null, logUploaded: boolean}>}
  */
-export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
+export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, stoppedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
   const skip = reason => ({ posted: false, url: null, skipped: reason, logUploaded: false });
   // Issue #2301: a session started on a pull request URL has no *linked* pull
   // request to look up — the pull request is the one it was started on.
@@ -230,12 +263,20 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // Issue #2498: a session that completed (`recovered`) already published its
   // own final log under `--attach-logs`; a second copy titled "killed session"
   // duplicated it and called a finished run killed.
+  // Issue #4261: name the log for what happened — a `/stop` is not a "killed
+  // session" — and when a recovery session already continues the work, the
+  // comment must not end with "Now working session is ended".
+  const stoppedByOperator = diagnosis?.stoppedByOperator === true && !resumed;
+  let customTitle;
+  if (stoppedByOperator) customTitle = '📎 Working-session log (stopped by operator with /stop)';
+  else if (resumed) customTitle = '📎 Intermediate working-session log (killed session — a recovery session continues the work)';
   const upload = await attachIntermediateSessionLog({
     attachLogs: attachLogs && !recovered,
     logPath,
     pullRequestUrl,
     attachLog,
-    attachOptions,
+    attachOptions: resumed ? { monitoringContinues: true, ...attachOptions } : attachOptions,
+    ...(customTitle ? { customTitle } : {}),
     verbose,
   });
 
@@ -244,6 +285,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     exitCode,
     sessionName,
     observedAt,
+    stoppedAt: stoppedAt || sessionInfo?.stopRequestedAt || null,
     policy,
     survived: recovered,
     oomEventOnly,

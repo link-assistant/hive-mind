@@ -19,6 +19,16 @@ hive-manager cleanup --kill-orphaned-agents --dry-run
 hive-manager cleanup --kill-orphaned-agents --force
 ```
 
+`hive-manager cleanup` removes finished Docker task containers with
+`--docker-isolation=succeeded` by default. Failed containers, including OOM kills
+and stopped tasks, are kept as evidence. The summary counts them and names
+`--docker-isolation=all` as the flag that removes them. Paused, running and
+retained-for-resume containers are kept in every mode. If the Docker socket
+cannot be read, cleanup prints the permission error and a hint instead of
+reporting no containers. Each run writes `cleanup-<timestamp>.log` to
+`~/.hive-mind/logs/`, or to the system temporary directory when that directory
+is not writable.
+
 Manual fallback: identify screens that are parents of processes that are eating
 the resources.
 

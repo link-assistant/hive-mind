@@ -96,7 +96,11 @@ function measure(binary, workDir, language) {
   const dom = chrome(binary, ['--virtual-time-budget=3000', '--dump-dom', pathToFileURL(file).href]);
   const match = dom.match(/<pre id="fit-result">([\s\S]*?)<\/pre>/);
   if (!match) throw new Error(`Could not measure the ${language} sales script`);
-  const decoded = match[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const decoded = match[1]
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
   return JSON.parse(decoded);
 }
 

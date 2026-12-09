@@ -31,7 +31,7 @@ Hive-mind supports free models from two providers:
 
 Earlier model listings are historical. Consult the live catalogues for current availability. [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
 
-On 2026-12-06, OpenCode Zen advertised `subq-savant-1.4-free` and `tinsel-alpha-free` at zero input and output price. `beam-free` had left the public catalogue.
+On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and output price. `tinsel-alpha-free` had left the public catalogue.
 
 On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and output price. `tinsel-alpha-free` had left the public catalogue.
 
@@ -75,7 +75,7 @@ On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and o
 
 ### 5. Other free OpenCode Zen models (Issue #2591)
 
-Served free by the live OpenCode Zen catalogue on 2026-12-06. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
+Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |

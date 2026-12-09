@@ -124,8 +124,9 @@ export const failOnAutoRestartBudgetExhausted = async ({ owner, repo, prNumber, 
   }
 
   // Fail recovery: the work that kept triggering restarts lives in a temporary
-  // clone that is about to be discarded. Preserve it on `recovery/<branch>` -
-  // never in the PR branch, where build output became part of the diff (#2315).
+  // clone that is about to be discarded. Commit it directly to the PR branch
+  // (#4252) - filtered, so build output never becomes part of the diff (#2315) -
+  // falling back to `recovery/<branch>` only when that is impossible.
   const preserved = await commitUncommittedChangesOnCriticalError({
     tempDir,
     branchName,
@@ -146,7 +147,7 @@ export const failOnAutoRestartBudgetExhausted = async ({ owner, repo, prNumber, 
     }
   }
 
-  limitFailure = { reason: AUTO_RESTART_LIMIT_REACHED_REASON, iterationsUsed, committed: preserved.committed, pushed: preserved.pushed, recoveryBranch: preserved.recoveryBranch || null };
+  limitFailure = { reason: AUTO_RESTART_LIMIT_REACHED_REASON, iterationsUsed, committed: preserved.committed, pushed: preserved.pushed, target: preserved.target || null, recoveryBranch: preserved.recoveryBranch || null };
   return limitFailure;
 };
 

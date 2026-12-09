@@ -238,16 +238,39 @@ export function stripResumeFlag(args) {
   return out;
 }
 
+const GITHUB_ITEM_URL = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)\/(issues|pull)\/(\d+)\/?(?:[?#].*)?$/i;
+
+/**
+ * Issue #4252: the pull request a killed `/solve <issue>` run already opened,
+ * when it belongs to the same repository as the issue. Resuming with the issue
+ * URL let auto-continue skip that young PR (it still had its `.gitkeep`
+ * placeholder) and open a duplicate PR on a new branch, orphaning the work that
+ * was auto-committed to the original PR branch.
+ *
+ * @param {string|null} targetUrl - The URL the run was started with
+ * @param {string|null} pullRequestUrl - `sessionInfo.resolvedPullRequestUrl`
+ * @returns {string|null} The pull request URL to resume, or null to keep `targetUrl`
+ */
+export function resumablePullRequestUrl(targetUrl, pullRequestUrl) {
+  const target = typeof targetUrl === 'string' ? targetUrl.trim().match(GITHUB_ITEM_URL) : null;
+  const pr = typeof pullRequestUrl === 'string' ? pullRequestUrl.trim().match(GITHUB_ITEM_URL) : null;
+  if (!target || !pr || target[3].toLowerCase() !== 'issues' || pr[3].toLowerCase() !== 'pull') return null;
+  if (target[1].toLowerCase() !== pr[1].toLowerCase() || target[2].toLowerCase() !== pr[2].toLowerCase()) return null;
+  return `https://github.com/${pr[1]}/${pr[2]}/pull/${pr[4]}`;
+}
+
 /**
  * Build the command that resumes a killed `/solve` session with its LAST tool
  * session id. Only `/solve` sessions are resumable this way — `/hive` and other
  * commands return `null` (the caller surfaces nothing rather than a bogus
  * command). When the original args were persisted they are reused verbatim
  * (minus any stale `--resume`); otherwise a minimal `<url> [--tool]` command is
- * reconstructed from the persisted session info.
+ * reconstructed from the persisted session info. When the run already opened a
+ * pull request for the issue (`sessionInfo.resolvedPullRequestUrl`), the issue
+ * URL is replaced by that pull request URL (issue #4252).
  *
  * @param {Object} options
- * @param {Object} options.sessionInfo - Persisted session info (command/url/tool/args)
+ * @param {Object} options.sessionInfo - Persisted session info (command/url/tool/args/resolvedPullRequestUrl)
  * @param {string} options.lastSessionId - The session id to resume from
  * @param {string} [options.binary] - Override the invoked binary (default: the command)
  * @returns {{ binary: string, args: string[], display: string, chatDisplay: string }|null}
@@ -268,6 +291,13 @@ export function buildResumeCommand({ sessionInfo = {}, lastSessionId = null, bin
   } else {
     args = [url];
     if (sessionInfo.tool && sessionInfo.tool !== 'claude') args.push('--tool', sessionInfo.tool);
+  }
+  // Issue #4252: continue the pull request this run already opened instead of
+  // starting over from the issue (which may open a duplicate pull request).
+  const pullRequestUrl = resumablePullRequestUrl(url, sessionInfo.resolvedPullRequestUrl);
+  if (pullRequestUrl) {
+    const index = args.indexOf(url) !== -1 ? args.indexOf(url) : args.findIndex(arg => resumablePullRequestUrl(arg, pullRequestUrl));
+    if (index !== -1) args = args.map((arg, i) => (i === index ? pullRequestUrl : arg));
   }
   args = [...args, '--resume', lastSessionId];
   const argDisplay = args.map(quoteArg).join(' ');

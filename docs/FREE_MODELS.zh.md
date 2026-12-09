@@ -31,7 +31,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 下文中的旧模型列表仅供参考。请在提供商的实时目录中确认当前可用性。 [OpenCode Zen](https://opencode.ai/zen/v1/models) · [Kilo Gateway](https://api.kilo.ai/api/gateway/models)
 
-截至 2026-12-06，OpenCode Zen 公共目录中的 `subq-savant-1.4-free` 和 `tinsel-alpha-free` 输入及输出价格均为零，`beam-free` 已从目录移除。
+截至 2026-12-09，OpenCode Zen 公共目录中的 `muse-ember-1.1-free` 输入及输出价格均为零，`tinsel-alpha-free` 已从目录移除。
 
 截至 2026-12-09，OpenCode Zen 公共目录中的 `muse-ember-1.1-free` 输入及输出价格均为零，`tinsel-alpha-free` 已从目录移除。
 
@@ -75,7 +75,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ### 5. 其他免费 OpenCode Zen 模型（Issue #2591）
 
-截至 2026-12-06，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
+截至 2026-12-09，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
 
 | 短别名                        | 模型 ID                                |
 | ----------------------------- | -------------------------------------- |

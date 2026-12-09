@@ -137,9 +137,12 @@ export const getRouterCredentialMounts = async ({ homeDir = os.homedir(), exists
   return mounts.filter((_, index) => present[index]);
 };
 
-export async function prepareRouterCodexMounts({ homeDir, env, tool, exists = pathExists }) {
+// The sidecar is shared by every tool, and a running one is only verified, not
+// rebuilt, while leases are held. The mounts therefore never depend on which
+// tool starts it: otherwise a sidecar started for another tool on a host
+// without ~/.codex would refuse every later Codex task (issue #4248).
+export async function prepareRouterCodexMounts({ homeDir, env, exists = pathExists }) {
   const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
-  if (tool !== 'codex' && !(await exists(codexHome))) return [];
   const source = codexStatePaths(homeDir);
   const target = codexStatePaths(TASK_CONTAINER_HOME);
   const mounts = [{ source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
@@ -152,6 +155,9 @@ export async function prepareRouterCodexMounts({ homeDir, env, tool, exists = pa
   }
   return mounts;
 }
+
+/** `HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH=0` names a Codex API-key provider configured in Router's store. */
+export const isRouterCodexApiKeyDeployment = ({ env = process.env, tool } = {}) => tool === 'codex' && env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH === '0';
 
 /** Does the sidecar hold a vendor credential, as opposed to only a GitHub one? */
 const hasVendorCredential = mounts => mounts.some(mount => mount.credentialPresent !== false && mount.envVar && ![ROUTER_GH_CONFIG_MOUNT.envVar, 'CODEX_SQLITE_HOME'].includes(mount.envVar));
@@ -455,7 +461,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
 
     let container = reconciled.container;
     let startedAt = state.startedAt;
-    const codexMounts = await prepareRouterCodexMounts({ homeDir, env, tool, exists });
+    const codexMounts = await prepareRouterCodexMounts({ homeDir, env, exists });
     const resolvedCodexMounts = codexMounts.length ? await resolveCodexMounts(codexMounts) : [];
     const codexAuth = resolvedCodexMounts.some(mount => mount.envVar === 'CODEX_HOME');
     const user = codexAuth && process.getuid() !== 0 ? `${process.getuid()}:${process.getgid()}` : undefined;
@@ -497,9 +503,10 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
       const credentialMounts = await getRouterCredentialMounts({ homeDir, existsSync: exists });
       credentialMounts.push(...resolvedCodexMounts);
       // A GitHub credential alone would leave the router with nothing to answer
-      // a model request with, so it does not count towards this check.
-      if (!hasVendorCredential(credentialMounts) && env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH !== '0') {
-        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.codex, ~/.gemini, ~/.qwen)' };
+      // a model request with, so it does not count towards this check. Only a
+      // Codex task may rely on an API-key provider in Router's durable store.
+      if (!hasVendorCredential(credentialMounts) && !isRouterCodexApiKeyDeployment({ env, tool })) {
+        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.gemini, ~/.qwen and ~/.hive-mind/codex-auth)' };
       }
 
       try {

@@ -61,58 +61,67 @@ export async function prepareCodexOperatorAuth(home, directory) {
     if (mounts.some(line => line.split(' ', 6)[4] === escaped)) throw new Error('Codex auth.json is mounted as a file. Persist the Codex home and shared auth directories to migrate atomic authentication.');
   }
   await prepareStorageDirectory(directory);
-  // Serialize the initial import and account replacement with stock writers.
-  await withSharedAuthRefreshLock({ directory, lockName: 'auth.lock' }, async ({ assertCurrent }) => {
-    await checkAuthority(directory);
-    const target = path.join(directory, 'auth.json');
-    const current = await inspect(auth);
-    // A regular file is an operator login, including a login following stock
-    // logout (which currently removes the operator's link).
-    if (current?.isFile()) {
-      if (current.nlink !== 1 || current.uid !== process.getuid() || (current.mode & 0o022) !== 0) throw authError();
-      const stage = path.join(directory, `.auth-${randomUUID().replaceAll('-', '')}`);
-      const stagedLink = path.join(home, `.hive-auth-${randomUUID()}`);
-      const input = await fs.open(auth, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const original = await input.stat();
-        if (!original.isFile() || original.size > 1024 * 1024) throw authError();
-        const data = Buffer.alloc(original.size + 1);
-        const { bytesRead } = await input.read(data);
-        const visible = await fs.lstat(auth);
-        if (bytesRead !== original.size || original.ino !== visible.ino || original.dev !== visible.dev || original.ctimeMs !== visible.ctimeMs) throw authError();
-        await fs.symlink(target, stagedLink);
-        const output = await fs.open(stage, 'wx', 0o600);
+  // Serialize the initial import and account replacement with stock writers:
+  // refreshes hold `auth.lock`, and every stock save or delete also holds the
+  // resolved file's `auth.json.lock` (codex-rs/login/src/auth/storage_commit.rs).
+  // Take them in the stock order so `codex login` cannot interleave with us.
+  await withSharedAuthRefreshLock({ directory, lockName: 'auth.lock' }, ({ assertCurrent: refreshCurrent }) =>
+    withSharedAuthRefreshLock({ directory, lockName: 'auth.json.lock' }, async ({ assertCurrent: commitCurrent }) => {
+      const assertCurrent = async () => {
+        await refreshCurrent();
+        await commitCurrent();
+      };
+      await checkAuthority(directory);
+      const target = path.join(directory, 'auth.json');
+      const current = await inspect(auth);
+      // A regular file is an operator login, including a login following stock
+      // logout (which currently removes the operator's link).
+      if (current?.isFile()) {
+        if (current.nlink !== 1 || current.uid !== process.getuid() || (current.mode & 0o022) !== 0) throw authError();
+        const stage = path.join(directory, `.auth-${randomUUID().replaceAll('-', '')}`);
+        const stagedLink = path.join(home, `.hive-auth-${randomUUID()}`);
+        const input = await fs.open(auth, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         try {
-          await output.writeFile(data.subarray(0, bytesRead));
-          await output.sync();
+          const original = await input.stat();
+          if (!original.isFile() || original.size > 1024 * 1024) throw authError();
+          const data = Buffer.alloc(original.size + 1);
+          const { bytesRead } = await input.read(data);
+          const visible = await fs.lstat(auth);
+          if (bytesRead !== original.size || original.ino !== visible.ino || original.dev !== visible.dev || original.ctimeMs !== visible.ctimeMs) throw authError();
+          await fs.symlink(target, stagedLink);
+          const output = await fs.open(stage, 'wx', 0o600);
+          try {
+            await output.writeFile(data.subarray(0, bytesRead));
+            await output.sync();
+          } finally {
+            await output.close();
+          }
+          await assertCurrent();
+          await fs.rename(stage, target);
+          await fs.rename(stagedLink, auth);
         } finally {
-          await output.close();
+          await input.close();
+          await fs.rm(stage, { force: true });
+          await fs.rm(stagedLink, { force: true });
         }
-        await assertCurrent();
-        await fs.rename(stage, target);
-        await fs.rename(stagedLink, auth);
-      } finally {
-        await input.close();
-        await fs.rm(stage, { force: true });
-        await fs.rm(stagedLink, { force: true });
+      } else {
+        await linkAuthFile(home, directory, 'auth.json');
       }
-    } else {
-      await linkAuthFile(home, directory, 'auth.json');
-    }
-    const localLock = path.join(home, 'auth.lock');
-    const previousLock = await inspect(localLock);
-    if (previousLock?.isFile()) {
-      if (previousLock.uid !== process.getuid() || previousLock.nlink !== 1) throw authError();
-      const stagedLock = path.join(home, `.hive-auth-${randomUUID()}`);
-      await fs.symlink(path.join(directory, 'auth.lock'), stagedLock);
-      try {
-        await fs.rename(stagedLock, localLock);
-      } finally {
-        await fs.rm(stagedLock, { force: true });
+      const localLock = path.join(home, 'auth.lock');
+      const previousLock = await inspect(localLock);
+      if (previousLock?.isFile()) {
+        if (previousLock.uid !== process.getuid() || previousLock.nlink !== 1) throw authError();
+        const stagedLock = path.join(home, `.hive-auth-${randomUUID()}`);
+        await fs.symlink(path.join(directory, 'auth.lock'), stagedLock);
+        try {
+          await fs.rename(stagedLock, localLock);
+        } finally {
+          await fs.rm(stagedLock, { force: true });
+        }
       }
-    }
-    await linkAuthFile(home, directory, 'auth.lock');
-  });
+      await linkAuthFile(home, directory, 'auth.lock');
+    })
+  );
 }
 
 // Keep human history and generated files live outside the disposable scope.

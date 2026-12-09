@@ -128,3 +128,11 @@ hive-manager auth codex status
 ```
 
 Без менеджера используйте `codex login --device-auth` и `codex login status` напрямую. См. [руководство по входу в Codex](./deployment/hive-manager.ru.md#headless-sign-in).
+
+На обычном сервере Codex хранит конфигурацию и rollouts в `~/.codex`. Первая задача Hive Mind переносит вход в общий каталог `~/.hive-mind/codex-auth` и оставляет `~/.codex/auth.json` ссылкой на него, поэтому `codex login`, задачи и sidecar Router используют одни учётные данные ([issue #4248](./case-studies/issue-4248/README.md)). Делайте резервные копии обоих каталогов. Самые важные пути:
+
+- `~/.hive-mind/codex-auth/auth.json` (на него ссылается `~/.codex/auth.json`)
+- `~/.hive-mind/codex-sqlite/` (`CODEX_SQLITE_HOME`)
+- `~/.hive-mind/codex-audit/`
+- `~/.codex/config.toml`
+- `~/.codex/sessions/` и `~/.codex/archived_sessions/`

@@ -2,7 +2,7 @@
 
 > **⚠️ 实验性功能。** 该选项可用，sidecar 也能正常工作，尚未覆盖的部分列在[尚未覆盖的范围](#尚未覆盖的范围)一节中——每次启用路由器的运行也都会自行打印这些内容。在依赖它做隔离之前请先阅读该节。
 
-默认情况下，Docker 隔离的任务会直接拿到操作者本人的订阅：凭据文件（`~/.claude/.credentials.json` 或 `~/.codex/auth.json`）、会话目录（`~/.claude/projects`、`~/.claude/sessions`、`~/.codex/sessions`）和 `~/.config/gh` 会被绑定挂载进容器（应用目录的其余部分自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起保持每个容器独立）。容器内的智能体因此持有原始的厂商 OAuth 凭据，可以无限制地消耗订阅，除了它自己愿意写下的内容之外不留任何记录。
+默认情况下，Docker 隔离的任务会直接拿到操作者本人的订阅：凭据（`~/.claude/.credentials.json`，对 Codex 而言则是 `~/.codex/auth.json` 所链接的共享目录 `~/.hive-mind/codex-auth`）、会话目录（`~/.claude/projects`、`~/.claude/sessions`，以及 Codex 的 `sessions`、`archived_sessions`、`thread-writer-locks` 和 `rollout-migrations` 及其共享的 SQLite 与审计目录）和 `~/.config/gh` 会被绑定挂载进容器（应用目录的其余部分自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起保持每个容器独立）。容器内的智能体因此持有原始的厂商 OAuth 凭据，可以无限制地消耗订阅，除了它自己愿意写下的内容之外不留任何记录。
 
 `--use-router` 会撤销这些挂载。凭据只留在唯一的 `hive-mind-router` sidecar 容器中，每个任务获得自己的短期令牌，每一次模型请求都会落入属于该令牌的日志。
 
@@ -27,13 +27,13 @@ solve https://github.com/owner/repo/issues/42 --isolation docker --use-router
 
 ## 工作原理
 
-1. **Sidecar。** 第一个使用路由器的任务会在 `--internal` Docker 网络上启动 `ghcr.io/link-assistant/router:0.125.4`——版本是固定的，因此上游发新版不会在本仓库没有提交的情况下改变任务所对话的对象——容器名为 `hive-mind-router`，宿主机上的任何进程都无法访问该网络。它只监听自己在该网络上持有的那个地址：入口脚本解析自身的 `link-assistant-router` 别名并作为 `--host` 传入，拒绝在 `0.0.0.0` 上启动；随后才接入用于上游访问的网络（`bridge`，或 `HIVE_MIND_ROUTER_UPSTREAM_NETWORK`），因此监听套接字永远不会覆盖其他容器或宿主机能触及的地址（[router#545](https://github.com/link-assistant/router/issues/545) 请求将其作为原生选项）。旧版本遗留、直接建在 bridge 上的 sidecar，会在没有任务再持有它时被替换。它自己在 443 端口终结 TLS，使用的自签名证书同时覆盖 `link-assistant-router` 和 `api.github.com` 两个名字。操作者的 `~/.claude`、`~/.codex`、`~/.gemini` 和 `~/.qwen` 挂载进去，并由 `CLAUDE_CODE_HOME`、`CODEX_HOME`、`GEMINI_HOME` 和 `QWEN_HOME` 指向。这是订阅唯一存在的地方（R3）。
+1. **Sidecar。** 第一个使用路由器的任务会在 `--internal` Docker 网络上启动 `ghcr.io/link-assistant/router:0.125.4`——版本是固定的，因此上游发新版不会在本仓库没有提交的情况下改变任务所对话的对象——容器名为 `hive-mind-router`，宿主机上的任何进程都无法访问该网络。它只监听自己在该网络上持有的那个地址：入口脚本解析自身的 `link-assistant-router` 别名并作为 `--host` 传入，拒绝在 `0.0.0.0` 上启动；随后才接入用于上游访问的网络（`bridge`，或 `HIVE_MIND_ROUTER_UPSTREAM_NETWORK`），因此监听套接字永远不会覆盖其他容器或宿主机能触及的地址（[router#545](https://github.com/link-assistant/router/issues/545) 请求将其作为原生选项）。旧版本遗留、直接建在 bridge 上的 sidecar，会在没有任务再持有它时被替换。它自己在 443 端口终结 TLS，使用的自签名证书同时覆盖 `link-assistant-router` 和 `api.github.com` 两个名字。操作者的 `~/.claude`、`~/.gemini` 和 `~/.qwen` 挂载进去，并由 `CLAUDE_CODE_HOME`、`GEMINI_HOME` 和 `QWEN_HOME` 指向。`CODEX_HOME` 指向共享的 `~/.hive-mind/codex-auth` 目录；当 `HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH=0` 指定 API 密钥提供方时，不挂载该目录。无论哪个工具启动 sidecar，Codex 共享的 SQLite、审计和会话目录都会挂载到任务路径，因为在任务持有租约期间，运行中的 sidecar 只会被验证而不会被重建（[issue #4248](./case-studies/issue-4248/README.md)）。这是订阅唯一存在的地方（R3）。
 2. **令牌。** Hive Mind 通过 `router tokens issue` 为每个任务签发一个令牌，以会话 id 标注，并用 `--github-repo` 将其限定在该任务所要处理的那一个仓库上。令牌绝不在任务之间共享——正是这一点让每个任务的日志只属于它自己（R6）。
 3. **任务。** 任务容器在自身网络之外再接入路由器网络，并获得指向 sidecar 的 `ANTHROPIC_BASE_URL`（OpenAI 兼容工具则是一条生成的 provider 记录）以及令牌。Claude Code 的*每一次*请求都经由 `ANTHROPIC_BASE_URL` 发出，包括智能体的子循环，因此没有任何路径能悄悄绕开代理。
 4. **信任与拦截。** 在启动闸门仍扣住任务命令的这段时间里，Hive Mind 会把路由器的 CA 写进容器，在 `/etc/hosts` 中把 `api.github.com` 指向路由器，并把 git 配置成经由 `https://link-assistant-router/git/…` 推送。每个客户端都按它自己期待的方式被告知该 CA：Node 用 `NODE_EXTRA_CA_CERTS`，`gh` 和 Rust 客户端用 `SSL_CERT_FILE`——后者会*替换*系统信任库，因此交给它们的是公共根证书加上路由器 CA 的合集——curl 用 `CURL_CA_BUNDLE`，git 用 `http.<url>.sslCAInfo`。因此未经改动的 `gh` 会在毫不知情的情况下访问到路由器，而任务本身不持有任何 GitHub 令牌（R12）。
 5. **Formal AI。** 使用 `--model formal-ai` 的运行有两个 sidecar。路由器加入 Formal AI 网络，并把该 sidecar 存为一个 provider（`router providers add`），因此该模型是*经由*路由器提供的，也像其他模型一样被记录（R11）。注册它不会改道其他任务：路由器按请求中的模型 id 分派。
 6. **租约。** sidecar 以租约计数，而非布尔开关。只要还有任务持有租约它就运行，最后一个释放时才停止（R5）。停止操作绝不触碰数据卷。
-7. **任务结束。** 租约被释放时，任务的 `~/.claude`、`~/.claude.json` 和 `~/.codex` 会先被复制进路由器数据卷的 `task-sessions/<sessionId>/`，然后才吊销令牌（R7）。`docker cp` 对已停止的容器同样有效，因此崩溃或被杀死的任务与正常退出的任务一样能被完整导出。
+7. **任务结束。** 租约被释放时，任务的 `~/.claude` 和 `~/.claude.json` 会先被复制进路由器数据卷的 `task-sessions/<sessionId>/`，然后才吊销令牌（R7）。Codex 不会被复制：它的 rollout、SQLite 状态和审计输出已实时写入共享目录（[issue #4248](./case-studies/issue-4248/README.md)）。`docker cp` 对已停止的容器同样有效，因此崩溃或被杀死的任务与正常退出的任务一样能被完整导出。
 
 被杀死的机器人或重启的宿主机都无法让 sidecar 永远运行下去：Telegram 机器人每五分钟将租约与 Docker 核对一次，并停止没有任何存活任务在用的 sidecar。不足一小时的租约一律保留，因此仍在启动中的任务不会被釜底抽薪。
 
@@ -103,7 +103,7 @@ Hive Mind 两种方言都会说，并根据 `HIVE_MIND_ROUTER_IMAGE` 的标签�
 
 在 `0.x` 之内，固定版本停在系列顶端另有原因：**低于 `0.120.0` 时，使用 Codex 的任务会被告知它最新的模型不存在。** ChatGPT 后端把这些模型挡在一个客户端 `version` 请求头之后，而路由器从 `0.120.0` 起才开始发送该头；没有它，`POST /responses` 会返回 `Model not found`。`0.119.0` 与 `0.125.4` 已并排探测：全部 17 条路由的响应一致，按任务签发与吊销令牌的行为一致，读取挂载订阅的方式也一致——因此这次上移没有代价，却补上了那个缺口（[`docs/case-studies/issue-2202/data/measurements/router-pin-0.125.4-2026-09-04.md`](./case-studies/issue-2202/data/measurements/router-pin-0.125.4-2026-09-04.md)）。它同时带来了 `SIGTERM` 处理，因此对 sidecar 执行 `docker stop` 不再要等满宽限期才被 `SIGKILL`。
 
-两种方言下凭据接线方式相同：挂载 `~/.claude`、`~/.codex`、`~/.gemini` 和 `~/.qwen` 并配上对应的 `*_HOME` 变量，仍然是路由器获取订阅的方式，并**不需要** `router auth import`——不带参数的导入读取的是厂商自己的家目录而非路由器的，因此它找不到可采纳的东西。测量记录见 [`docs/case-studies/issue-2202/data/measurements/router-credentials-and-tokens-2026-09-04.md`](./case-studies/issue-2202/data/measurements/router-credentials-and-tokens-2026-09-04.md)。
+两种方言下凭据接线方式相同：挂载 `~/.claude`、`~/.gemini`、`~/.qwen` 以及 Codex 的共享目录 `~/.hive-mind/codex-auth` 并配上对应的 `*_HOME` 变量，仍然是路由器获取订阅的方式，并**不需要** `router auth import`——不带参数的导入读取的是厂商自己的家目录而非路由器的，因此它找不到可采纳的东西。测量记录见 [`docs/case-studies/issue-2202/data/measurements/router-credentials-and-tokens-2026-09-04.md`](./case-studies/issue-2202/data/measurements/router-credentials-and-tokens-2026-09-04.md)。
 
 ## 破坏性 git 操作
 

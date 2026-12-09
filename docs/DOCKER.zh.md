@@ -41,6 +41,8 @@ docker build -t hive-mind:local .
 docker run -it hive-mind:local
 ```
 
+普通、DinD 和 Coolify Dockerfile 支持通过 `--build-arg` 覆盖 Box 基础镜像（`HIVE_MIND_BOX_IMAGE`）、Rust 构建镜像（`HIVE_MIND_RUST_BUILDER_IMAGE`），以及 Claude、Codex、Gemini、Qwen、OpenCode、Agent 和 start-command 的版本（`CLAUDE_CODE_VERSION`、`CODEX_CLI_VERSION`、`GEMINI_CLI_VERSION`、`QWEN_CODE_VERSION`、`OPENCODE_VERSION`、`AGENT_CLI_VERSION`、`START_COMMAND_VERSION`）。普通构建和 Coolify 构建还支持 `HIVE_MIND_DOCKER_CLI_IMAGE`。镜像运行由 `CODEX_CLI_VERSION` 固定版本的官方 `@openai/codex` 发行版。只有使用 `--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true` 时，才会构建并安装 Hive Mind 的自定义 Codex 适配器（[issue #4248](./case-studies/issue-4248/README.md)）。Gemini 存储适配器仍针对其原生构建配方指定的确切上游版本，因此在修改 `GEMINI_CLI_VERSION` 之前，请先更新并验证该适配器。
+
 ### 选项 3：Docker-in-Docker 镜像
 
 当代理需要在 Hive Mind 容器内运行 Docker、Docker Compose 或 Testcontainers 时，请使用 `konard/hive-mind-dind:latest`。
@@ -343,21 +345,43 @@ docker run --rm -it \
 
 ### 使用持久化存储运行
 
-在容器重启之间持久化身份验证和工作内容：
+要在容器重启之间持久化身份验证和工作内容，请挂载各工具实际使用的目录，而不是通用的 `/home/box` 卷。我们的 Docker 镜像中 `HOME=/home/box`，因此 Codex 将配置和 rollout 存储在 `/home/box/.codex`，将共享凭据、SQLite 和审计状态存储在 `/home/box/.hive-mind`（[issue #4248](./case-studies/issue-4248/README.md)）。请同时持久化这两个目录。
 
 ```bash
-# 为 box 用户的主目录创建卷
-docker volume create box-home
+# Host directories used by the current local Docker workflow
+mkdir -p /root/.hive-mind/claude /root/.hive-mind/codex /root/.hive-mind/state /root/.hive-mind/agents/skills /root/.hive-mind/gh
+touch -a /root/.hive-mind/claude.json
 
-# 挂载卷运行
-docker run -it -v box-home:/home/box konard/hive-mind:latest
+# Run with persistent mounts
+docker run -dit --user box --name hive-mind --restart unless-stopped \
+  -v /root/.hive-mind/claude:/home/box/.claude \
+  -v /root/.hive-mind/codex:/home/box/.codex \
+  -v /root/.hive-mind/state:/home/box/.hive-mind \
+  -v /root/.hive-mind/agents:/home/box/.agents \
+  -v /root/.hive-mind/claude.json:/home/box/.claude.json \
+  -v /root/.hive-mind/gh:/home/box/.config/gh \
+  konard/hive-mind:latest bash -l -c 'bash /home/box/start-bot.sh'
+
+# Fix ownership after the container starts
+BOX_UID=$(docker exec hive-mind id -u box)
+chown -R $BOX_UID:$BOX_UID /root/.hive-mind/claude /root/.hive-mind/codex /root/.hive-mind/state /root/.hive-mind/agents /root/.hive-mind/gh
+chown $BOX_UID:$BOX_UID /root/.hive-mind/claude.json
 ```
 
-若不挂载整个 home，请分别持久化 `/home/box/.codex` 和可选的 `/home/box/.agents`。`--isolation docker` 任务**不会**整体继承这些目录：自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起，任务容器只挂载凭据文件（`~/.claude/.credentials.json` 或 `~/.codex/auth.json`）和会话目录（`~/.claude/projects`、`~/.claude/sessions`、`~/.codex/sessions`）；插件、marketplace、技能、MCP 和设置均来自镜像，并随容器一起消失。Hive Mind 在 `codex exec` 前读取 issue、全部评论和仓库指令文件，解析明确要求的插件和 Agent Skill，并将选定的提供者安装到 `.codex/hive-mind/repositories/<owner>/<repo>`。每个任务都从空的插件/技能状态重建此作用域，关闭远程插件同步，且不复制主机缓存或全局技能。技能文件不会部署或提交到目标仓库。
+挂载的两个 Codex 目录保存了我们依赖的文件：
 
-凭据共享仍有限制：主机原子替换文件后，文件绑定挂载仍指向旧 inode；Codex 预检还会把身份验证复制到任务作用域。这些路径尚未形成统一的轮换权威存储。[案例研究](./case-studies/issue-3785/README.md) 记录了这个未解决的问题及真实 CLI 实验。
+- `/home/box/.hive-mind/codex-auth/auth.json`（共享凭据；`/home/box/.codex/auth.json` 是指向它的链接，因此只持久化 `/home/box/.codex` 会在重新创建容器时丢失登录状态）
+- `/home/box/.hive-mind/codex-sqlite/`（`CODEX_SQLITE_HOME`，由根进程、任务和 Router sidecar 共享）
+- `/home/box/.hive-mind/codex-audit/<session>/`（每个任务的审计输出）
+- `/home/box/.codex/config.toml`
+- `/home/box/.codex/sessions/`、`archived_sessions/`、`thread-writer-locks/` 和 `rollout-migrations/`
+- `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/`（仓库作用域的能力工作状态，每个任务前重建）
 
-根 Telegram bot 以及每次 `solve`/`hive` 启动都会在工具连接检查前审计已知的全局 Claude/Codex 配置入口，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。选择原生存储时，Docker 镜像会使用已验证的 Codex 和 Gemini 适配器。
+可选的 `/home/box/.agents` 保存长期运行容器自身的用户级 Agent Skill。`--isolation docker` 任务**不会**整体继承这些目录：自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起，任务容器只挂载凭据和选定的会话目录。Claude 为凭据文件 `~/.claude/.credentials.json` 以及 `~/.claude/projects`、`~/.claude/sessions`；Codex 为 `~/.hive-mind/codex-auth/`、`~/.hive-mind/codex-sqlite/`、`~/.hive-mind/codex-audit/<session>/` 和 `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` 目录。插件、marketplace、技能、MCP 服务器和设置均来自镜像，并随容器一起消失。Hive Mind 在 `codex exec` 前读取 issue、全部评论和仓库指令文件，解析明确要求的插件和 Agent Skill，并将选定的提供者安装到 `.codex/hive-mind/repositories/<owner>/<repo>`。每个任务都从空的插件/技能状态重建此作用域，关闭远程插件同步，且不复制主机缓存或全局技能。技能文件不会部署或提交到目标仓库。
+
+**共享的 Codex 凭据目录。** Codex 挂载整个 `~/.hive-mind/codex-auth` 目录而不是单个文件，因此任何任务、根进程或 Router sidecar 对凭据的原子替换对所有进程都可见；写入方会获取官方的 `auth.lock` 和 `auth.json.lock` 锁（[issue #4248](./case-studies/issue-4248/README.md)）。Claude 仍使用文件绑定挂载，主机原子替换文件后该挂载仍指向旧 inode；[issue #3785 案例研究](./case-studies/issue-3785/README.md) 记录了这一限制。
+
+根 Telegram bot 以及每次 `solve`/`hive` 启动都会在工具连接检查前审计已知的全局 Claude/Codex 配置入口，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。明确选择 Hive Mind 原生存储适配器的 Gemini 任务会使用单独验证的适配器版本。自定义 Codex 适配器只存在于使用 `HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像中。普通任务使用独立更新的上游 CLI。
 
 镜像会在发布构建时安装最新的稳定版代理 CLI，Hive Mind 会默认更新这些 CLI。可设置 `HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE=0` 来保留所选镜像中的版本，或使用 `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE` 排除指定 CLI。单个任务可用 `--no-tool-update` 跳过启动时的更新。运行 `hive-manager deploy update` 会拉取所选任务镜像并重新创建机器人。参见[构建和部署说明](./DOCKER.md#updating-task-images-and-their-clis)。
 
@@ -378,13 +402,20 @@ codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless 
 ### 以守护进程模式运行
 
 ```bash
-# 启动守护进程容器
-docker run -d --name hive-worker -v box-home:/home/box konard/hive-mind:latest sleep infinity
+# Start a detached container with persistent auth mounts
+docker run -dit --user box --name hive-worker --restart unless-stopped \
+  -v /root/.hive-mind/claude:/home/box/.claude \
+  -v /root/.hive-mind/codex:/home/box/.codex \
+  -v /root/.hive-mind/state:/home/box/.hive-mind \
+  -v /root/.hive-mind/claude.json:/home/box/.claude.json \
+  -v /root/.hive-mind/gh:/home/box/.config/gh \
+  konard/hive-mind:latest bash -l -c 'bash /home/box/start-bot.sh'
 
-# 在运行中的容器内执行命令
+# Execute commands in the running container
 docker exec -it hive-worker bash
 
-# 在容器内运行您的命令
+# Inside the container, run your commands
+codex exec --model gpt-5.4-mini "hi"
 solve https://github.com/owner/repo/issues/123
 ```
 

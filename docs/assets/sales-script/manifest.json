@@ -1,0 +1,21 @@
+{
+  "generator": "scripts/render-sales-script-diagrams.mjs",
+  "languages": {
+    "en": {
+      "svgSha256": "f57443253106338d8886fc5356b3a47492869625b18762effe564fd14462af0e",
+      "pngSha256": "a985c017b2f2a604eaefe3b66b01c571e6b64b159b548dfb717aca01f85550cf"
+    },
+    "zh": {
+      "svgSha256": "4e6650d7c55dcf09a0192c08d6730de00209216fca189684b86b8cf2d77816f5",
+      "pngSha256": "5681662af701e25f739c206d3b72d672e440ee2f0338b19a493ad5717977828b"
+    },
+    "hi": {
+      "svgSha256": "20953275934324cc9d48f4a49ab6c5dabe7b22ac54f3fdf0cc46f9e739c5242c",
+      "pngSha256": "fe37540baa9f99b01cf48679d908133ec5c4f13389a403915bc6ee92a3d2e575"
+    },
+    "ru": {
+      "svgSha256": "1f6a7b2f30b0d566fc73333060a549f6172d5900f32baacbf42e406cc2dd797a",
+      "pngSha256": "d09b6b29e3a1ae11f38b846f272329faf6d1ed0a6b4e798b3087a067b8ee59a5"
+    }
+  }
+}

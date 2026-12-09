@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+<rect width="1200" height="1200" fill="#F5F7FA"/>
+<defs><marker id="g" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 5 L0 10Z" fill="#168063"/></marker></defs>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 5 L0 10Z" fill="#B56B27"/></marker></defs>
+<defs><marker id="b" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 5 L0 10Z" fill="#526B83"/></marker></defs>
+<text x="56" y="58" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="start">बिक्री स्क्रिप्ट  /  GITHUB</text>
+<text x="56" y="116" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="49" font-weight="700" fill="#172B3B" text-anchor="start">परिचय से निमंत्रण तक</text>
+<text x="56" y="155" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="23" font-weight="400" fill="#526B83" text-anchor="start">पहले असली काम और उसका नतीजा — फिर चैट की पहुँच।</text>
+<text x="56" y="211" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#168063" text-anchor="start">01</text>
+<text x="99" y="211" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#526B83" text-anchor="start">परिचय</text>
+<text x="650" y="211" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#168063" text-anchor="start">02</text>
+<text x="693" y="211" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#526B83" text-anchor="start">डेमो और निमंत्रण</text>
+<rect x="56" y="240" width="390" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="251.0" y="288.0" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">नमस्ते → नमस्ते</text>
+<rect x="56" y="364" width="390" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="251.0" y="412.0" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">क्या संपर्क में रहेंगे?</text>
+<rect x="56" y="488" width="390" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="251.0" y="520.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">क्या आप डेवलपर /</text>
+<text x="251.0" y="551.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">टीम लीडर हैं?</text>
+<rect x="56" y="612" width="390" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="251.0" y="660.0" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">क्या आप GitHub पर हैं?</text>
+<path d="M251 320 V364" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M251 444 V488" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M251 568 V612" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<text x="280" y="474" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<text x="280" y="598" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<rect x="56" y="756" width="390" height="80" rx="20" fill="#FFF5E8" stroke="#E8B77D" stroke-width="2"/>
+<text x="251.0" y="788.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#854811" text-anchor="middle">क्या आप GitHub पर</text>
+<text x="251.0" y="819.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#854811" text-anchor="middle">खाता बनाएँगे?</text>
+<path d="M251 692 V756" fill="none" stroke="#B56B27" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="281" y="730" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#A65C20" text-anchor="middle">नहीं</text>
+<path d="M56 796 H30 V652 H56" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<text x="77" y="725" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<rect x="650" y="240" width="494" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="897.0" y="272.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">क्या आपके पास GitHub</text>
+<text x="897.0" y="303.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">पर कोई इश्यू है?</text>
+<rect x="650" y="364" width="494" height="80" rx="20" fill="#E9F0FC" stroke="#AFC4E4" stroke-width="2"/>
+<text x="897.0" y="396.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#284B76" text-anchor="middle">हम काम पूरा करके</text>
+<text x="897.0" y="427.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#284B76" text-anchor="middle">पुल रिक्वेस्ट बनाते हैं</text>
+<rect x="650" y="488" width="494" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="897.0" y="520.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">क्या इस पुल रिक्वेस्ट का</text>
+<text x="897.0" y="551.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">नतीजा ठीक है?</text>
+<rect x="650" y="612" width="494" height="80" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="897.0" y="644.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">क्या आप हमारी चैट में</text>
+<text x="897.0" y="675.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#172B3B" text-anchor="middle">खुद काम शुरू करेंगे?</text>
+<rect x="650" y="756" width="494" height="80" rx="20" fill="#12664F" stroke="#12664F" stroke-width="2"/>
+<text x="897.0" y="788.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="middle">यह रहा आपका</text>
+<text x="897.0" y="819.5" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="middle">चैट निमंत्रण लिंक!</text>
+<path d="M897 320 V364" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M897 444 V488" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M897 568 V612" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M897 692 V756" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<text x="926" y="350" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<text x="926" y="598" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<text x="926" y="730" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<path d="M446 652 H548 V280 H650" fill="none" stroke="#168063" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#g)"/>
+<text x="487" y="640" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#168063" text-anchor="middle">हाँ</text>
+<rect x="56" y="892" width="1088" height="248" rx="20" fill="#FFFFFF" stroke="#CAD5DF" stroke-width="2"/>
+<text x="82" y="932" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#526B83" text-anchor="start">अगर दूसरे चरणों पर जवाब “नहीं” हो</text>
+<text x="82" y="972" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#854811" text-anchor="start">क्या संपर्क में रहेंगे?</text>
+<text x="82" y="1001" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#526B83" text-anchor="start">बातचीत समाप्त करें</text>
+<text x="82" y="1046" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#854811" text-anchor="start">डेवलपर / टीम लीडर?</text>
+<text x="82" y="1075" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#526B83" text-anchor="start">उनका काम पूछें</text>
+<text x="450" y="972" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#854811" text-anchor="start">खाता / इश्यू नहीं है</text>
+<text x="450" y="1001" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#526B83" text-anchor="start">बनाने में मदद करें</text>
+<text x="450" y="1046" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#854811" text-anchor="start">PR का नतीजा ठीक नहीं</text>
+<text x="450" y="1075" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#526B83" text-anchor="start">सुधारकर फिर दिखाएँ</text>
+<text x="826" y="972" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#854811" text-anchor="start">अभी खुद काम नहीं चलाना</text>
+<text x="826" y="1001" font-family="Noto Sans Devanagari, Nirmala UI, Mangal, Kohinoor Devanagari, DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#526B83" text-anchor="start">बाद में फिर पूछें</text>
+</svg>

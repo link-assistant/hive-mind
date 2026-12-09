@@ -4,6 +4,10 @@
 
 Demonstrate Hive Mind on a real GitHub issue. Let the prospect review the resulting pull request before offering chat access.
 
+![Sales script flowchart: from a greeting to a private chat invitation](assets/sales-script/sales-script.en.svg)
+
+[Download the 2,400 × 2,400 PNG](assets/sales-script/sales-script.en.png) · [Open the SVG](assets/sales-script/sales-script.en.svg)
+
 | Stage                  | What to say or do                                                                                                                                                  | If they say no                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | Say hello              | “Hi! Would you like to keep in touch?”                                                                                                                             | Thank them and end the conversation.                                      |

@@ -7,12 +7,13 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { parse } from 'smol-toml';
 import { runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
-import { codexStatePaths } from '../src/codex-state/shared.mjs';
+import { codexStatePaths, prepareCodexOperatorAuth } from '../src/codex-state/shared.mjs';
 import { mergeRouterCodexConfig } from '../src/codex-state/router-config.mjs';
 import { importCodexSqliteState } from '../src/codex-state/sqlite.mjs';
 import { resolveRouterTaskRoute } from '../src/router-isolation.lib.mjs';
 import { prepareRouterCodexMounts } from '../src/router-sidecar.lib.mjs';
 import { seedFormalAiClientHome } from '../src/formal-ai-runtime.lib.mjs';
+import { withSharedAuthRefreshLock } from '../src/shared-auth-refresh-lock.lib.mjs';
 
 const readConfig = async home => parse(await fs.readFile(path.join(home, 'config.toml'), 'utf8'));
 
@@ -102,6 +103,51 @@ test('operator database import refuses a linked source directory', async t => {
   await fs.symlink(original, codexHome);
   await assert.rejects(importCodexSqliteState(codexHome, sqlite), /physical Codex home directory/u);
   assert.deepEqual(await fs.readdir(sqlite), []);
+});
+
+test('a relocated Codex home keeps the same credential, database and audit roots', async t => {
+  const root = await fixture(t);
+  const baseCodexHome = path.join(root, 'config', 'codex');
+  await fs.mkdir(baseCodexHome, { recursive: true, mode: 0o700 });
+  const preflight = await runCodexCapabilityPreflight({
+    owner: 'fixture',
+    repo: 'relocated',
+    baseCodexHome,
+    env: { HOME: root },
+    runCommand: async () => ({ code: 0, stdout: JSON.stringify({ text: '<skills_instructions>\n### Available skills\n</skills_instructions>' }), stderr: '' }),
+  });
+  t.after(() => preflight.dispose());
+  const { auth, sqlite, audit } = codexStatePaths(root);
+  assert.equal(preflight.sqliteHome, sqlite);
+  assert.equal(await fs.readlink(path.join(preflight.codexHome, 'auth.json')), path.join(auth, 'auth.json'));
+  assert.ok((await fs.readlink(path.join(preflight.codexHome, 'generated_images'))).startsWith(`${audit}/run-`));
+});
+
+test('operator import waits for the stock credential commit lock before publishing', async t => {
+  const root = await fixture(t);
+  const home = path.join(root, '.codex');
+  const { auth } = codexStatePaths(root);
+  const sharedFile = path.join(auth, 'auth.json');
+  await fs.mkdir(home, { mode: 0o700 });
+  await fs.mkdir(auth, { recursive: true, mode: 0o700 });
+  await fs.writeFile(path.join(home, 'auth.json'), 'operator credential', { mode: 0o600 });
+  await fs.writeFile(sharedFile, 'shared credential', { mode: 0o600 });
+
+  let migration;
+  try {
+    await withSharedAuthRefreshLock({ directory: auth, lockName: 'auth.json.lock' }, async () => {
+      migration = prepareCodexOperatorAuth(home, auth);
+      // Wait until migration acquires auth.lock and reaches the competing commit.
+      const { setTimeout: delay } = await import('node:timers/promises');
+      while (await fs.access(path.join(auth, 'auth.lock')).then(() => false, () => true)) await delay(5);
+      await assert.rejects(withSharedAuthRefreshLock({ directory: auth, lockName: 'auth.lock', waitMs: 200 }, async () => {}), /refresh lock/u);
+      assert.equal(await fs.readFile(sharedFile, 'utf8'), 'shared credential');
+    });
+  } finally {
+    await migration;
+  }
+  assert.equal(await fs.readFile(sharedFile, 'utf8'), 'operator credential');
+  assert.equal(await fs.readlink(path.join(home, 'auth.json')), sharedFile);
 });
 
 test('Router recording detects unsupported image and transparent GitHub routing', () => {

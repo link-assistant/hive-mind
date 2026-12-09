@@ -59,7 +59,7 @@ test('mango PR #520: no checks + queued workflow_dispatch runs + Actions disable
   assert.match(result.output, /Ignoring out-of-band runs:/);
   // The 403 on actions/permissions fell back to the public pages.
   assert.ok(result.calls.includes('api repos/G-Ivan-A/mango_ba_prompts/actions/permissions'));
-  assert.ok(result.pagesRequested.includes('https://github.com/G-Ivan-A/mango_ba_prompts/actions'));
+  assert.ok(new Set(result.pagesRequested).has('https://github.com/G-Ivan-A/mango_ba_prompts/actions'), 'the /actions page of the repository was requested');
   // The workflow files were matched against the PR (base main, same repository).
   assert.ok(result.calls.some(call => call.startsWith('api repos/G-Ivan-A/mango_ba_prompts/contents/.github/workflows')));
 });

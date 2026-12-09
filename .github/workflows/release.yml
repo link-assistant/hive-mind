@@ -142,6 +142,8 @@ jobs:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Stacked follow-up PRs into a feature branch are counted against the default branch
+          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           # Version bumps are committed directly to main (issue #2402), so no
           # automated pull request is exempt from this check.

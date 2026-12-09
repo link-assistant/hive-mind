@@ -29,6 +29,7 @@ const { log, cleanErrorMessage, formatAligned, formatToolExecutionFailure, extra
 const { reportError } = await import('./sentry.lib.mjs');
 const { mergePullRequest, getDetailedCIStatus, rerunWorkflowRun, cancelWorkflowRun, getWorkflowRunsForSha, getWorkflowRunJobsCount, getAllActiveRepoRuns, checkCIConsensus } = await import('./github-merge.lib.mjs');
 const { createStuckCiMonitor } = await import('./solve.auto-merge-stuck-ci.lib.mjs'); // Issue #4048: explain stuck CI waits, recover ghost runs
+const { findTerminalCiBlocker } = await import('./ci-state/lib/decision.mjs'); // Issue #4258: actions_disabled / ci_approval_required stop at once
 const { createWatchProgress, createWatchStallGuard, runWatchWithProgress } = await import('./solve.watch-progress.lib.mjs'); // Issue #4091: phase markers, stalled checks, final decision
 // Issue #2182: guard rails for this loop (wall-clock ceiling, draft self-heal,
 // classified merge failures). See solve.auto-merge-guards.lib.mjs.
@@ -296,6 +297,18 @@ const runWatchLoop = async (params, watch) => {
         await log('');
         await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'terminal_github_entity_error', mode: 'auto-restart-until-mergeable', message: terminalGitHubBlocker.message, details: terminalGitHubBlocker.details, verbose: argv.verbose, log });
         return { success: false, reason: 'terminal_github_entity_error', latestSessionId, latestAnthropicCost };
+      }
+      // Issue #4258: GitHub Actions disabled for a PR that would trigger CI, or a workflow run
+      // waiting for a maintainer's approval: no wait and no AI restart can change that. Stop now
+      // and say so on the console, in Telegram and on the pull request.
+      const terminalCiBlocker = findTerminalCiBlocker(blockers);
+      if (terminalCiBlocker) {
+        await log('');
+        await log(formatAligned('🛑', 'MANUAL ACTION REQUIRED:', terminalCiBlocker.message, 2), { level: 'warning' });
+        for (const detail of terminalCiBlocker.details || []) await log(formatAligned('', 'Detail:', detail, 4), { level: 'warning' });
+        await log(formatAligned('', 'Action:', 'Stopping auto-restart-until-mergeable mode', 2), { level: 'warning' });
+        await log('');
+        return await stopWatch(terminalCiBlocker.type, terminalCiBlocker.message, terminalCiBlocker.details);
       }
       // Issue #2182: a pull request that is still a draft while no AI session is
       // running is a leftover from a restart iteration (executeToolIteration
@@ -1279,7 +1292,8 @@ const runWatchLoop = async (params, watch) => {
         } else if (pendingBlocker) {
           await renderBlocker('⏳', 'Waiting for CI:', pendingBlocker);
           // Issue #4048: all check runs passed but a HEAD workflow run never started.
-          const unstarted = ciStatus?.status === 'success' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha }) : null;
+          // Issue #4258: with no check runs at all (`no_checks`) the same runs are the only signal.
+          const unstarted = ciStatus?.status === 'success' || ciStatus?.status === 'no_checks' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha }) : null;
           if (unstarted?.summary) watchProgress.report({ blockers, unstarted }); // Issue #4091: not started, approval needed
           if (unstarted?.action === 'stop') {
             await log(formatAligned('🛑', 'CI never started:', unstarted.message, 2), { level: 'warning' });

@@ -8,7 +8,8 @@
  */
 
 import { ACTIONS_STATES, probeActionsAvailability } from './actions-availability.mjs';
-import { assessCiReachability, buildActionsDisabledBlocker } from './decision.mjs';
+import { assessCiReachability, buildActionsDisabledBlocker, buildApprovalRequiredBlocker } from './decision.mjs';
+import { isApprovalRequired, splitRunsByRelevance } from './states.mjs';
 
 const loadSignals = async () => import('../../github-merge-ci-signals.lib.mjs');
 
@@ -43,4 +44,37 @@ export const assessActionsForPullRequest = async ({ owner, repo, prNumber = null
   return { blocker, actions, triggers: prTriggers, prContext };
 };
 
-export default { assessActionsForPullRequest };
+const STARTED_RUN_STATUSES = new Set(['in_progress', 'completed']);
+
+/**
+ * Can any PR check still appear for this commit, or must a wait loop stop now?
+ * The one decision every CI waiter shares:
+ *   1. a workflow run or check of the pull request (never an out-of-band
+ *      dispatch/schedule run) waits for a maintainer → `ci_approval_required`;
+ *   2. no run of the pull request has started and GitHub Actions is disabled
+ *      for a pull request that would trigger CI → `actions_disabled`.
+ * Out-of-band runs are only reported: they are not part of the PR merge state.
+ *
+ * @param {Object} params
+ * @param {Array} [params.runs] - workflow runs for the commit (getWorkflowRunsForSha shape)
+ * @param {Array} [params.approvalChecks] - check runs reporting action_required
+ * @param {boolean} [params.probeActions=true] - false skips the Actions probe (approval only)
+ * @param {Object} [params.deps] - { assessActions, ...assessActionsForPullRequest deps }
+ * @returns {Promise<{ blocker: Object|null, relevantRuns: Array, outOfBandRuns: Array, actions: Object|null }>}
+ */
+export const findTerminalCommitCiBlocker = async ({ owner, repo, prNumber = null, sha = null, runs = [], approvalChecks = [], probeActions = true, verbose = false, deps = {} } = {}) => {
+  const { relevant, outOfBand } = splitRunsByRelevance(runs || []);
+  const outOfBandSuites = new Set(outOfBand.filter(run => run?.checkSuiteId != null).map(run => String(run.checkSuiteId)));
+  const checks = (approvalChecks || []).filter(check => check?.checkSuiteId == null || !outOfBandSuites.has(String(check.checkSuiteId)));
+  const checkSuites = new Set(checks.filter(check => check?.checkSuiteId != null).map(check => String(check.checkSuiteId)));
+  const approvalRuns = relevant.filter(run => isApprovalRequired(run) && (run?.checkSuiteId == null || !checkSuites.has(String(run.checkSuiteId))));
+  const approvalItems = [...checks, ...approvalRuns];
+  const result = { blocker: null, relevantRuns: relevant, outOfBandRuns: outOfBand, actions: null };
+  if (approvalItems.length > 0) return { ...result, blocker: buildApprovalRequiredBlocker({ owner, repo, items: approvalItems }) };
+  if (!probeActions || relevant.some(run => STARTED_RUN_STATUSES.has(run?.status))) return result;
+  const assess = deps.assessActions || assessActionsForPullRequest;
+  const assessment = await assess({ owner, repo, prNumber, sha, runs: runs || [], verbose, deps });
+  return { ...result, blocker: assessment?.blocker || null, actions: assessment?.actions || null };
+};
+
+export default { assessActionsForPullRequest, findTerminalCommitCiBlocker };

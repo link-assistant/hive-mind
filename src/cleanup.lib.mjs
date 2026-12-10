@@ -17,6 +17,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1848
  */
 
+import path from 'node:path';
+
 import { classifyExitStatus, isExecutingSessionStatus, isFailureSessionStatus, isTerminalSessionStatus, normalizeExitCode } from './session-status.lib.mjs';
 import { isValidIssueBranchName, parseIssueBranchName } from './solve.branch.lib.mjs';
 
@@ -663,4 +665,21 @@ export function formatDockerIsolationContainerSummary(item) {
     parts.push(`remove when done: ${item.command}`);
   }
   return parts.join(', ');
+}
+
+/**
+ * Resolve primary and fallback cleanup log file paths outside the package directory.
+ *
+ * @param {{ homeDir: string, tmpDir: string, env?: object, timestamp: string }} options
+ * @returns {{ primaryDir: string, primaryPath: string, fallbackPath: string }}
+ */
+export function resolveCleanupLogPaths({ homeDir, tmpDir, env = {}, timestamp }) {
+  const stateDir = env.HIVE_MIND_STATE_DIR || path.join(homeDir, '.hive-mind');
+  const primaryDir = env.HIVE_MIND_LOG_DIR || path.join(stateDir, 'logs');
+  const fileName = `cleanup-${timestamp}.log`;
+  return {
+    primaryDir,
+    primaryPath: path.join(primaryDir, fileName),
+    fallbackPath: path.join(tmpDir, fileName),
+  };
 }

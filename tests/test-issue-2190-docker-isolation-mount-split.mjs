@@ -52,8 +52,8 @@ const url = 'https://github.com/link-assistant/hive-mind/issues/2190';
 
 // The host state from the case study: a synced Superpowers plugin in both
 // tools' global folders, plus the ordinary credential files and session dirs.
-const host = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.claude`, `${HOME}/.claude.json`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/settings.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`, `${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers/6.3.0`, `${HOME}/.codex`, `${HOME}/.hive-mind/codex-sqlite`, `${HOME}/.hive-mind/codex-audit`, `${HOME}/.hive-mind/codex-auth`, `${HOME}/.codex/config.toml`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.codex/plugins/cache/openai-curated-remote/superpowers/6.3.0`, `${HOME}/.agents`, `${HOME}/.agents/skills/superpowers`]);
-const existsSync = candidate => host.has(candidate) || candidate.startsWith(`${HOME}/.hive-mind/codex-audit/`);
+const host = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.claude`, `${HOME}/.claude.json`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/settings.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`, `${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers/6.3.0`, `${HOME}/.codex`, `${HOME}/.codex/.hive-mind-sqlite`, `${HOME}/.codex/.hive-mind-audit`, `${HOME}/.codex/.hive-mind-auth`, `${HOME}/.codex/config.toml`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.codex/plugins/cache/openai-curated-remote/superpowers/6.3.0`, `${HOME}/.agents`, `${HOME}/.agents/skills/superpowers`]);
+const existsSync = candidate => host.has(candidate) || candidate.startsWith(`${HOME}/.codex/.hive-mind-audit/`);
 
 console.log('\n--- Reproduction: a task must not inherit the global application folder ---');
 
@@ -70,7 +70,7 @@ for (const tool of ['claude', 'codex']) {
     false,
     `${tool}: no plugin cache, skill, config.toml or settings.json reaches the task`
   );
-  const own = tool === 'claude' ? `${HOME}/.claude/.credentials.json` : `${HOME}/.hive-mind/codex-auth`;
+  const own = tool === 'claude' ? `${HOME}/.claude/.credentials.json` : `${HOME}/.codex/.hive-mind-auth`;
   assertEqual(sources.includes(own), true, `${tool}: the canonical credential storage is shared`);
   const sessionDirs = tool === 'claude' ? [`${HOME}/.claude/projects`, `${HOME}/.claude/sessions`] : [`${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`];
   for (const dir of sessionDirs) assertEqual(sources.includes(dir), true, `${tool}: ${path.relative(HOME, dir)} is still shared for audit/discovery`);
@@ -79,7 +79,7 @@ for (const tool of ['claude', 'codex']) {
 console.log('\n--- Exact mount list ---');
 
 assertDeepEqual(mountPairs(await getDockerIsolationAuthMounts({ tool: 'claude', homeDir: HOME, env: {}, existsSync })), [`${HOME}/.config/gh:${HOME}/.config/gh`, `${HOME}/.claude/.credentials.json:${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects:${HOME}/.claude/projects`, `${HOME}/.claude/sessions:${HOME}/.claude/sessions`], 'claude: gh, credential file, projects and sessions are bound');
-assertDeepEqual(mountPairs(await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: HOME, env: {}, existsSync })), [`${HOME}/.config/gh:${HOME}/.config/gh`, `${HOME}/.codex/sessions:${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions:${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks:${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations:${HOME}/.codex/rollout-migrations`, `${HOME}/.hive-mind/codex-sqlite:${HOME}/.hive-mind/codex-sqlite`, `${HOME}/.hive-mind/codex-audit:${HOME}/.hive-mind/codex-audit`, `${HOME}/.hive-mind/codex-auth:${HOME}/.hive-mind/codex-auth`], 'codex: gh and the shared rollout, SQLite, audit and auth directories are bound');
+assertDeepEqual(mountPairs(await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: HOME, env: {}, existsSync })), [`${HOME}/.config/gh:${HOME}/.config/gh`, `${HOME}/.codex/sessions:${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions:${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks:${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations:${HOME}/.codex/rollout-migrations`, `${HOME}/.codex/.hive-mind-sqlite:${HOME}/.codex/.hive-mind-sqlite`, `${HOME}/.codex/.hive-mind-audit:${HOME}/.codex/.hive-mind-audit`, `${HOME}/.codex/.hive-mind-auth:${HOME}/.codex/.hive-mind-auth`], 'codex: gh and the shared rollout, SQLite, audit and auth directories are bound');
 
 const noAuth = candidate => host.has(candidate) && !candidate.endsWith('.credentials.json') && !candidate.endsWith('auth.json');
 assertEqual(
@@ -116,7 +116,7 @@ for (const tool of ['claude', 'codex']) {
 }
 const routedCodex = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: HOME, env: {}, existsSync, useRouter: true });
 assertEqual(
-  routedCodex.some(mount => mount.source === `${HOME}/.hive-mind/codex-auth`),
+  routedCodex.some(mount => mount.source === `${HOME}/.codex/.hive-mind-auth`),
   false,
   'codex: Router tasks have no auth authority mount'
 );
@@ -133,9 +133,9 @@ console.log('\n--- Host-side preparation creates the session directories, never 
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-2190-home-'));
 try {
   const codexPrep = await prepareDockerIsolationHostPaths({ tool: 'codex', homeDir: tmpHome, env: {} });
-  const expectedCodexDirectories = ['.hive-mind/codex-sqlite', '.hive-mind/codex-audit', '.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations'];
+  const expectedCodexDirectories = ['.codex/.hive-mind-sqlite', '.codex/.hive-mind-audit', '.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations'];
   assertDeepEqual(codexPrep.created.toSorted(), expectedCodexDirectories.map(name => path.join(tmpHome, name)).toSorted(), 'codex: history and native writer directories are created on a fresh host');
-  assertDeepEqual(codexPrep.missingAuth, [path.join(tmpHome, '.hive-mind', 'codex-auth', 'auth.json')], 'codex: a missing auth.json is reported, not fabricated');
+  assertDeepEqual(codexPrep.missingAuth, [path.join(tmpHome, '.codex', '.hive-mind-auth', 'auth.json')], 'codex: a missing auth.json is reported, not fabricated');
   assertEqual(fs.existsSync(path.join(tmpHome, '.codex', 'auth.json')), false, 'codex: auth.json is never created (an empty file breaks codex: "EOF while parsing")');
 
   fs.mkdirSync(path.join(tmpHome, '.claude'), { recursive: true });

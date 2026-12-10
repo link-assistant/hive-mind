@@ -45,7 +45,7 @@ import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from './claud
 export const MINIMAL_MCP_SERVERS = Object.freeze(['playwright']);
 
 /** Tools the audit knows how to inspect. */
-export const AUDITABLE_TOOLS = Object.freeze(['claude', 'codex']);
+export const AUDITABLE_TOOLS = Object.freeze(['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity']);
 
 /** Environment variable that mirrors `--no-agent-config-auto-repair` for argv-less callers. */
 export const AGENT_CONFIG_AUTO_REPAIR_ENV = 'HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR';
@@ -87,7 +87,7 @@ export const CODEX_HOSTED_APPS_DISABLE_ARGS = Object.freeze(['-c', 'features.app
 export const CODEX_CURATED_SYNC_PATHS = Object.freeze(['.tmp/plugins', '.tmp/plugins.sha', '.tmp/plugins.sync.lock']);
 
 const LOG_PREFIX = 'agent-config-audit';
-const AUDIT_PATH_SELECTORS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'BUN_INSTALL', 'HIVE_MIND_IMAGE_NATIVE_BIN', 'HIVE_MIND_STATE_DIR'];
+const AUDIT_PATH_SELECTORS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'ANTIGRAVITY_CLI_HOME', 'XDG_CONFIG_HOME', 'BUN_INSTALL', 'HIVE_MIND_IMAGE_NATIVE_BIN', 'HIVE_MIND_STATE_DIR'];
 
 const isTruthyFlag = value => value === '1' || value === 'true' || value === 'yes' || value === 'on';
 const isFalsyFlag = value => value === '0' || value === 'false' || value === 'no' || value === 'off';
@@ -378,18 +378,87 @@ const auditCodex = ({ homeDir, configDir: codexDir, fsImpl, allowedMcpServers })
   return findings;
 };
 
+const auditJsonMcpServers = ({ tool, configPath, config, key, allowedMcpServers, findings }) => {
+  if (!config || config[key] === undefined) return;
+  for (const name of Object.keys(configTable(config, key))) {
+    if (allowedMcpServers.includes(name)) {
+      if (name === 'playwright') assertApprovedPlaywrightRegistration(config[key][name], tool);
+      continue;
+    }
+    findings.push(makeFinding({ tool, kind: 'mcp-server', name, location: configPath, detail: 'user-scope MCP server outside the minimal set', repair: { type: 'delete-json-key', target: configPath, keyPath: [key, name] } }));
+  }
+};
+
+const auditOptionalToolDirectory = ({ tool, homeDir, configDir, fsImpl, allowedMcpServers, instructionFiles = [], instructionDirs = [], skillDirs = ['skills'], pluginDirs = ['plugins', 'extensions'], agentDirs = [], commandDirs = [], jsonFiles = [], mcpKeys = ['mcpServers'], auditSharedAgents = false }) => {
+  const findings = [];
+  findings.push(...auditGlobalInstructions({ tool, root: configDir, fsImpl, files: instructionFiles, directories: instructionDirs }));
+  for (const skillDir of skillDirs) {
+    for (const skill of safeReadDir(fsImpl, path.join(configDir, skillDir))) {
+      const location = path.join(configDir, skillDir, skill.name);
+      findings.push(makeFinding({ tool, kind: 'skill', name: skill.name, location, detail: 'skill installed globally', repair: { type: 'remove-path', target: location, pruneEmptyParent: true } }));
+    }
+  }
+  if (auditSharedAgents) {
+    for (const skill of safeReadDir(fsImpl, path.join(homeDir, '.agents', 'skills'))) {
+      const location = path.join(homeDir, '.agents', 'skills', skill.name);
+      findings.push(makeFinding({ tool, kind: 'skill', name: skill.name, location, detail: 'shared .agents skill installed globally', repair: { type: 'remove-path', target: location, pruneEmptyParent: true } }));
+    }
+  }
+  for (const pluginDir of pluginDirs) {
+    for (const plugin of safeReadDir(fsImpl, path.join(configDir, pluginDir))) {
+      const location = path.join(configDir, pluginDir, plugin.name);
+      findings.push(makeFinding({ tool, kind: 'plugin', name: plugin.name, location, detail: `${pluginDir} entry installed globally`, repair: { type: 'remove-path', target: location, pruneEmptyParent: true } }));
+    }
+  }
+  for (const warnDir of agentDirs) {
+    for (const entry of safeReadDir(fsImpl, path.join(configDir, warnDir))) {
+      const location = path.join(configDir, warnDir, entry.name);
+      findings.push(makeFinding({ tool, kind: 'custom-agent', name: entry.name, location, detail: `global ${warnDir} entry (left in place)`, repair: null }));
+    }
+  }
+  for (const warnDir of commandDirs) {
+    for (const entry of safeReadDir(fsImpl, path.join(configDir, warnDir))) {
+      const location = path.join(configDir, warnDir, entry.name);
+      findings.push(makeFinding({ tool, kind: 'custom-command', name: entry.name, location, detail: `global ${warnDir} entry (left in place)`, repair: null }));
+    }
+  }
+  for (const fileName of jsonFiles) {
+    const configPath = path.join(configDir, fileName);
+    const config = safeReadJson(fsImpl, configPath);
+    if (!config) continue;
+    for (const key of mcpKeys) auditJsonMcpServers({ tool, configPath, config, key, allowedMcpServers, findings });
+    if (Object.keys(configTable(config, 'hooks')).length) {
+      findings.push(makeFinding({ tool, kind: 'global-hooks', name: 'hooks', location: configPath, detail: `inline global hooks in ${fileName}`, repair: { type: 'delete-json-key', target: configPath, keyPath: ['hooks'] } }));
+    }
+    if ((tool === 'opencode' || tool === 'agent') && Array.isArray(config.plugin) && config.plugin.length > 0) {
+      findings.push(makeFinding({ tool, kind: 'plugin', name: 'plugin', location: configPath, detail: `plugin list in ${fileName}`, repair: { type: 'delete-json-key', target: configPath, keyPath: ['plugin'] } }));
+    }
+    if ((tool === 'opencode' || tool === 'agent') && config.instructions !== undefined) {
+      findings.push(makeFinding({ tool, kind: 'global-instructions', name: 'instructions', location: configPath, detail: `global instructions in ${fileName}`, repair: { type: 'delete-json-key', target: configPath, keyPath: ['instructions'] } }));
+    }
+  }
+  return findings;
+};
+
 /**
  * Synchronously inspect conventional/selected user configuration. Use
  * runAgentConfigAudit({ autoRepair: false }) for validated managed layers too.
  *
- * @param {{ tool?: 'claude'|'codex'|'all', homeDir?: string, env?: object, fsImpl?: typeof fs, allowedMcpServers?: string[] }} [options]
+ * @param {{ tool?: 'claude'|'codex'|'gemini'|'qwen'|'opencode'|'agent'|'antigravity'|'all', homeDir?: string, env?: object, fsImpl?: typeof fs, allowedMcpServers?: string[] }} [options]
  * @returns {{ findings: object[], repairable: object[], warnOnly: object[] }}
  */
 export const auditAgentConfig = ({ tool = 'all', homeDir = os.homedir(), env = {}, fsImpl = fs, allowedMcpServers = MINIMAL_MCP_SERVERS } = {}) => {
   const findings = [];
-  for (const scope of agentConfigAuditScopes({ tool, homeDir, env })) {
+  const scopes = agentConfigAuditScopes({ tool, homeDir, env });
+  const hasCodexScope = scopes.some(scope => scope.tool === 'codex');
+  for (const scope of scopes) {
     if (scope.tool === 'claude') findings.push(...auditClaude({ ...scope, homeDir, fsImpl, allowedMcpServers }));
-    if (scope.tool === 'codex') findings.push(...auditCodex({ ...scope, homeDir, fsImpl, allowedMcpServers }));
+    else if (scope.tool === 'codex') findings.push(...auditCodex({ ...scope, homeDir, fsImpl, allowedMcpServers }));
+    else if (scope.tool === 'gemini') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['GEMINI.md', 'GEMINI.override.md'], instructionDirs: ['policies'], commandDirs: ['commands'], pluginDirs: ['extensions'], jsonFiles: ['settings.json'] }));
+    else if (scope.tool === 'qwen') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['QWEN.md', 'AGENTS.md'], agentDirs: ['agents'], pluginDirs: ['extensions'], jsonFiles: ['settings.json'] }));
+    else if (scope.tool === 'opencode') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['AGENTS.md'], skillDirs: ['skills', 'skill'], agentDirs: ['agents', 'agent'], commandDirs: ['commands', 'command'], pluginDirs: ['plugins', 'plugin'], jsonFiles: ['opencode.json', 'config.json'], mcpKeys: ['mcp', 'mcpServers'] }));
+    else if (scope.tool === 'agent') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['AGENTS.md'], agentDirs: ['agents'], commandDirs: ['commands'], pluginDirs: ['plugins'], jsonFiles: ['config.json'], mcpKeys: ['mcpServers', 'mcp'] }));
+    else if (scope.tool === 'antigravity') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['GEMINI.md', 'AGENTS.md'], pluginDirs: ['plugins', 'extensions'], jsonFiles: ['settings.json', 'mcp_config.json'], auditSharedAgents: !hasCodexScope }));
   }
   // Conventional account state and .agents are shared discovery surfaces;
   // an effective-root override must not schedule their repair twice.
@@ -534,7 +603,7 @@ export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir()
   const managed = (await auditManagedAgentConfig(auditOptions)).findings;
   findings.push(...managed);
   warnOnly.push(...managed);
-  if (verbose) await log(`🔍 ${LOG_PREFIX}: inspected global ${scope === 'all' ? 'claude/codex' : scope} configuration under ${homeDir} (${findings.length} finding${findings.length === 1 ? '' : 's'})`, { verbose: true });
+  if (verbose) await log(`🔍 ${LOG_PREFIX}: inspected global ${scope === 'all' ? AUDITABLE_TOOLS.join('/') : scope} configuration under ${homeDir} (${findings.length} finding${findings.length === 1 ? '' : 's'})`, { verbose: true });
   if (findings.length === 0) {
     // Verbose logging yields; do not admit a now-contaminated home on the
     // strength of an earlier clean snapshot.

@@ -196,7 +196,7 @@ const preflight = async ({ fixture, codex }) =>
   // Docker execution shares auth and canonical history/locks with the
   // task; the operator home (and with it the repaired repository scope) stays
   // per container, so the scope is rebuilt from the image defaults every task.
-  const sharedPaths = ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.hive-mind/codex-sqlite', '.hive-mind/codex-audit', '.hive-mind/codex-auth'];
+  const sharedPaths = ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.codex/.hive-mind-sqlite', '.codex/.hive-mind-audit', '.codex/.hive-mind-auth'];
   const dockerMounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: fixture.root, env: {}, existsSync: candidate => sharedPaths.some(entry => candidate === path.join(fixture.root, entry)) });
   assert.deepEqual(
     dockerMounts,

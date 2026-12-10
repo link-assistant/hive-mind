@@ -32,7 +32,8 @@ export function timestamp(value) {
   return Number.isFinite(milliseconds) ? new Date(milliseconds).toISOString() : 'Unknown';
 }
 
-export function failureKind({ exitCode, oomKilled, memoryExhausted }) {
+export function failureKind({ status, exitCode, oomKilled, memoryExhausted }) {
+  if (status === 'launch-failed') return 'Launch failure (pre-container)';
   if (oomKilled === true || memoryExhausted === true) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';
   if (exitCode >= 128) return 'Signal-range exit code';
@@ -69,7 +70,7 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
 }
 
 export function isFailedAttempt(attempt) {
-  return attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0;
+  return attempt?.status === 'launch-failed' || (attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0);
 }
 
 function* failedAttempts(tasks) {
@@ -110,7 +111,7 @@ export function inspectTasks(tasks, { limit = 25 } = {}) {
       counts[task.paused === true ? 'paused' : 'running']++;
     } else if (task.status === 'executed' && task.exitCode === 0) {
       counts.succeeded++;
-    } else if (task.status === 'failed' || (task.status === 'executed' && Number.isInteger(task.exitCode))) {
+    } else if (task.status === 'failed' || task.status === 'launch-failed' || (task.status === 'executed' && Number.isInteger(task.exitCode))) {
       counts.failed++;
       if (failures.length < limit) {
         failures.push({
@@ -140,6 +141,12 @@ export async function groupTaskFailuresBySignature(tasks, { limit = 25 } = {}) {
   const groups = new Map();
   // Read one bounded log tail at a time. The result never contains log lines.
   for (const { task, attempts, attempt } of failedAttempts(tasks)) {
+    if (attempt.status === 'launch-failed') {
+      const reason = String(attempt.exitReason ?? '');
+      const signature = /Docker mount backing/i.test(reason) ? 'docker-mount-backing' : /router/i.test(reason) ? 'router-sidecar-launch' : 'launch-failed';
+      addFailureGroup(groups, task, attempt, signature);
+      continue;
+    }
     const { text } = await readSelectedAttempt(task, attempts, attempt, 512 * 1024);
     addFailureGroup(groups, task, attempt, classifyTaskFailure(attempt, text));
   }

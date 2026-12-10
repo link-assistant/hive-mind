@@ -5,6 +5,8 @@ const restartLimit = /^Auto-restart limit reached after \d+ iterations? - the bl
 export const emptyRepositoryFailure = /^(?:Repository setup failed - empty repository|Empty repository auto-initialization failed|Empty repository detected - use --auto-init-repository to initialize)$/i;
 const maxOutputTokens = 'Incomplete response returned, reason: max_output_tokens';
 const stoppedToolSession = /^❌ The AI session failed and (?:`--[\w-]+`|the automation) stopped \(tool_failure\)\.$/;
+const subscriptionMarker = '⚠️ SUBSCRIPTION/ACCESS UNAVAILABLE';
+const subscriptionStopped = /^[A-Z][A-Z0-9_-]* stopped: .+\[([a-z0-9_]+)\]/u;
 const terminalSignatures = new Map([
   ['Auto-restart limit reached', 'auto-restart-limit'],
   ['No progress between sessions', 'no-progress'],
@@ -15,6 +17,7 @@ const terminalSignatures = new Map([
 
 function solveFailureSignature(text) {
   let signature;
+  let subscriptionSignature;
   let executionError;
   let outputLimitReported = false;
   let expectToolFailureDetail = false;
@@ -22,6 +25,14 @@ function solveFailureSignature(text) {
     const line = raw.replace(dockerLogPrefix, '').replace(solverLogPrefix, '').trimEnd();
     if (expectToolFailureDetail && line === `   ${maxOutputTokens}`) outputLimitReported = true;
     expectToolFailureDetail = false;
+    const normalized = line.startsWith('❌ ') ? line.slice('❌ '.length) : line;
+    const stoppedMatch = subscriptionStopped.exec(normalized);
+    if (stoppedMatch) {
+      subscriptionSignature = `subscription-${stoppedMatch[1].replaceAll('_', '-')}`;
+    } else if (normalized.includes(subscriptionMarker)) {
+      const codeMatch = /\[([a-z0-9_]+)\]/u.exec(normalized);
+      subscriptionSignature = codeMatch ? `subscription-${codeMatch[1].replaceAll('_', '-')}` : subscriptionSignature || 'subscription-access-unavailable';
+    }
     if (line.startsWith('Error executing command: ') || line.startsWith('Error: ')) {
       const message = line.replace(/^Error(?: executing command)?: /, '');
       executionError = dirtyCheckout.test(message) ? 'checkout-dirty' : emptyRepositoryFailure.test(message) ? 'repository-empty' : undefined;
@@ -46,7 +57,7 @@ function solveFailureSignature(text) {
     outputLimitReported = false;
     expectToolFailureDetail = stoppedToolSession.test(line);
   }
-  return signature;
+  return signature ?? subscriptionSignature;
 }
 
 /** Classify a bounded log excerpt from a single completed attempt. */

@@ -50,7 +50,7 @@ const TASK_TOKEN = 'la_sk_x';
 
 const HOME = '/home/box';
 // Issue #2190: the split layout — credential file + session directories, never the whole application directory.
-const hostPaths = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.config/git/config`, `${HOME}/.hive-mind/codex-sqlite`, `${HOME}/.hive-mind/codex-audit`, `${HOME}/.hive-mind/codex-auth`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`]);
+const hostPaths = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.config/git/config`, `${HOME}/.codex/.hive-mind-sqlite`, `${HOME}/.codex/.hive-mind-audit`, `${HOME}/.codex/.hive-mind-auth`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`]);
 const existsAll = candidate => hostPaths.has(candidate);
 const mountPairs = mounts => mounts.map(mount => `${mount.source}:${mount.target}`);
 // Matched as a whole hostname rather than with `includes`: a substring test on a
@@ -162,7 +162,7 @@ assertEqual(
 
 const routedCodexMounts = mountPairs(await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: HOME, env: {}, existsSync: existsAll, useRouter: true }));
 assertEqual(
-  routedCodexMounts.some(pair => pair.includes('codex-auth') || pair.includes('auth.json') || pair.includes('.agents')),
+  routedCodexMounts.some(pair => pair.includes('.hive-mind-auth') || pair.includes('auth.json') || pair.includes('.agents')),
   false,
   'no Codex credentials or operator skills reach the routed container'
 );

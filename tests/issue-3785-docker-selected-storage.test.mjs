@@ -63,7 +63,7 @@ test('Router shares Codex history and leaves selected vendor authentication stor
     assert.equal(prepared.created.length > 0, tool === 'codex');
     assert.deepEqual(prepared.missingAuth, []);
     const mounts = await getDockerIsolationAuthMounts(options);
-    assert.ok(!mounts.some(mount => mount.source.startsWith('/synthetic/vendor') || mount.target.endsWith('/codex-auth')));
+    assert.ok(!mounts.some(mount => mount.source.startsWith('/synthetic/vendor') || mount.target.endsWith('/.hive-mind-auth')));
     assert.equal(
       mounts.some(mount => mount.target.startsWith(`/home/box/.${tool}`)),
       tool === 'codex'
@@ -75,8 +75,8 @@ test('an explicit stock SQLite backing directory reaches the task under the cano
   const options = { tool: 'codex', homeDir, env: { CODEX_SQLITE_HOME: '/synthetic/shared-sqlite', HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, existsSync: () => true, installGuard: async () => ({ installed: false }), sessionId: 'explicit-sqlite' };
   for (const useRouter of [false, true]) {
     const args = await buildDockerIsolationStartArgs('solve', [], { ...options, useRouter, ...(useRouter ? { routerToken: 'synthetic-router-token' } : {}) });
-    assert.ok(args.includes('/synthetic/shared-sqlite:/home/box/.hive-mind/codex-sqlite'));
-    assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.hive-mind/codex-sqlite'));
+    assert.ok(args.includes('/synthetic/shared-sqlite:/home/box/.codex/.hive-mind-sqlite'));
+    assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.codex/.hive-mind-sqlite'));
     assert.ok(args.includes('HIVE_MIND_ALLOW_STOCK_CODEX=0'));
   }
 });
@@ -92,6 +92,6 @@ test('an unrelated tool selector does not change another tool or Router selectio
 
 test('ordinary unselected Codex mounting retains the existing credential and history paths', async () => {
   const mounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir, env: {}, existsSync: () => true });
-  assert.ok(mounts.some(mount => mount.source === `${homeDir}/.hive-mind/codex-auth`));
+  assert.ok(mounts.some(mount => mount.source === `${homeDir}/.codex/.hive-mind-auth`));
   assert.ok(mounts.some(mount => mount.source === `${homeDir}/.codex/sessions`));
 });

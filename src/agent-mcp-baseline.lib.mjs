@@ -6,6 +6,11 @@ const sharedKeys = ['command', 'args', 'env'];
 const keysByTool = {
   claude: new Set([...sharedKeys, 'type']),
   codex: new Set([...sharedKeys, 'env_vars', 'startup_timeout_sec', 'tool_timeout_sec', 'enabled', 'required', 'enabled_tools', 'disabled_tools']),
+  gemini: new Set([...sharedKeys, 'timeout', 'trust', 'includeTools', 'excludeTools']),
+  qwen: new Set([...sharedKeys, 'timeout', 'trust', 'includeTools', 'excludeTools']),
+  opencode: new Set([...sharedKeys, 'type', 'enabled', 'environment', 'timeout']),
+  agent: new Set([...sharedKeys, 'type', 'enabled', 'environment', 'timeout']),
+  antigravity: new Set([...sharedKeys, 'type', 'enabled', 'timeout', 'trust']),
 };
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
 const emptyRecord = value => record(value) && Object.keys(value).length === 0;
@@ -32,10 +37,17 @@ function approvedArguments(args) {
 }
 
 export function assertApprovedPlaywrightRegistration(server, tool) {
-  let valid = record(server) && Object.keys(server).every(key => keysByTool[tool]?.has(key)) && server.command === 'npx' && approvedArguments(server.args);
+  let commandArgs = server?.args;
+  let commandName = server?.command;
+  if ((tool === 'opencode' || tool === 'agent') && Array.isArray(server?.command) && server.command.length > 0 && server.args === undefined) {
+    [commandName, ...commandArgs] = server.command;
+  }
+  let valid = record(server) && Object.keys(server).every(key => keysByTool[tool]?.has(key)) && commandName === 'npx' && approvedArguments(commandArgs);
   if (valid) {
     if (server.env !== undefined && !emptyRecord(server.env)) valid = false;
+    if (server.environment !== undefined && !emptyRecord(server.environment)) valid = false;
     if (tool === 'claude' && server.type !== undefined && server.type !== 'stdio') valid = false;
+    if ((tool === 'opencode' || tool === 'agent') && server.type !== undefined && server.type !== 'local') valid = false;
     if (tool === 'codex') {
       if (server.env_vars !== undefined && (!Array.isArray(server.env_vars) || server.env_vars.length)) valid = false;
       for (const key of ['startup_timeout_sec', 'tool_timeout_sec']) {

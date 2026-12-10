@@ -1,0 +1,326 @@
+/** @hive-mind-test-suite default */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import { codexStatePaths, linkCodexTaskAuth, prepareCodexOperatorAuth } from '../src/codex-state/shared.mjs';
+import { CODEX_DOCKER_AUTH_HOME, codexAuthDockerProjection } from '../src/codex-auth-docker.lib.mjs';
+import { dockerCodexExecutionHome } from '../src/codex-task-scope.lib.mjs';
+import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/claude-auth-authority.lib.mjs';
+import { claudeAuthDockerProjection } from '../src/claude-auth-docker.lib.mjs';
+import { planToolProviderProjection } from '../src/tool-provider-projection.lib.mjs';
+import { DockerMountBackingError, mapDockerMountSources } from '../src/docker-mount-namespace.lib.mjs';
+import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
+import { buildDockerIsolationStartArgs, shouldRunPrivilegedDockerIsolation } from '../src/isolation-runner.lib.mjs';
+import { acquireRouterSidecar } from '../src/router-sidecar.lib.mjs';
+import { AUDITABLE_TOOLS, auditAgentConfig, repairAgentConfig } from '../src/agent-config-audit.lib.mjs';
+import { REQUIRED_DOOD_MOUNT_RELATIVE_PATHS, verifyCodexAuthLink, verifyDoodMountBacking } from '../src/verify-agent-runtime.mjs';
+
+async function makeTempDir(t, prefix = 'hive-4271-') {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('Codex state paths live directly inside ~/.codex and symlinks are relative', async t => {
+  const home = await makeTempDir(t);
+  const paths = codexStatePaths(home);
+  assert.equal(paths.auth, path.join(home, '.codex', '.hive-mind-auth'));
+  assert.equal(paths.sqlite, path.join(home, '.codex', '.hive-mind-sqlite'));
+  assert.equal(paths.audit, path.join(home, '.codex', '.hive-mind-audit'));
+  assert.equal(dockerCodexExecutionHome(home), path.join(home, '.codex', '.hive-mind-execution'));
+
+  const codexHome = path.join(home, '.codex');
+  await fs.mkdir(codexHome, { recursive: true, mode: 0o700 });
+  await fs.chmod(codexHome, 0o700);
+  await fs.writeFile(path.join(codexHome, 'auth.json'), '{"token":"abc"}', { mode: 0o600 });
+
+  await prepareCodexOperatorAuth(codexHome, paths.auth);
+  const authLink = await fs.readlink(path.join(codexHome, 'auth.json'));
+  assert.equal(path.isAbsolute(authLink), false);
+  assert.equal(authLink, path.join('.hive-mind-auth', 'auth.json'));
+  assert.equal(await fs.readFile(path.join(codexHome, 'auth.json'), 'utf8'), '{"token":"abc"}');
+
+  // Reserved authority inside ~/.codex must pass overlap checks.
+  const dedicatedHome = await makeTempDir(t, 'codex-dedicated-');
+  const dedicatedCodex = path.join(dedicatedHome, '.codex');
+  const dedicatedAuth = codexStatePaths(dedicatedHome).auth;
+  await fs.mkdir(dedicatedAuth, { recursive: true, mode: 0o700 });
+  await fs.chmod(dedicatedHome, 0o700);
+  await fs.chmod(dedicatedCodex, 0o700);
+  await fs.chmod(dedicatedAuth, 0o700);
+  await fs.writeFile(path.join(dedicatedAuth, 'auth.json'), '{"token":"abc"}', { mode: 0o600 });
+  const projection = await codexAuthDockerProjection({ tool: 'codex', env: { CODEX_AUTH_HOME: dedicatedAuth }, homeDir: dedicatedHome });
+  assert.equal(projection.mount.target, CODEX_DOCKER_AUTH_HOME);
+});
+
+test('prepareCodexOperatorAuth replaces dangling legacy .hive-mind/codex-auth symlink', async t => {
+  const home = await makeTempDir(t);
+  const codexHome = path.join(home, '.codex');
+  const legacyDir = path.join(home, '.hive-mind', 'codex-auth');
+  await fs.mkdir(codexHome, { recursive: true, mode: 0o700 });
+  await fs.chmod(codexHome, 0o700);
+  await fs.mkdir(legacyDir, { recursive: true, mode: 0o700 });
+  await fs.symlink('/home/box/.hive-mind/codex-auth/auth.json', path.join(codexHome, 'auth.json'));
+
+  const state = codexStatePaths(home);
+  await prepareCodexOperatorAuth(codexHome, state.auth);
+  const linkTarget = await fs.readlink(path.join(codexHome, 'auth.json'));
+  assert.equal(linkTarget, path.join('.hive-mind-auth', 'auth.json'));
+
+  // Relative symlink from execution home also resolves back into .hive-mind-auth.
+  const taskHome = dockerCodexExecutionHome(home);
+  await fs.mkdir(taskHome, { recursive: true });
+  await linkCodexTaskAuth(taskHome, state.auth);
+  const taskLink = await fs.readlink(path.join(taskHome, 'auth.json'));
+  assert.equal(path.resolve(taskHome, taskLink), path.join(state.auth, 'auth.json'));
+});
+
+test('Claude projection allows API-key / GLM provider without .credentials.json', async t => {
+  const home = await makeTempDir(t);
+  const claudeDir = path.join(home, '.claude');
+  const authorityParent = path.join(claudeDir, CLAUDE_AUTHORITY_PARENT_NAME);
+  const authority = path.join(authorityParent, CLAUDE_AUTHORITY_NAME);
+  await fs.mkdir(authority, { recursive: true, mode: 0o700 });
+  await fs.chmod(home, 0o700);
+  await fs.chmod(claudeDir, 0o700);
+  await fs.chmod(authorityParent, 0o700);
+  await fs.chmod(authority, 0o700);
+
+  // Without .credentials.json or API key env/settings, strict mode still throws.
+  await assert.rejects(claudeAuthDockerProjection({ tool: 'claude', homeDir: home, env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority } }), /refusing credential\/history fallback/u);
+
+  // With ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL (e.g. GLM) and no .credentials.json, returns null cleanly.
+  const withEnv = await claudeAuthDockerProjection({
+    tool: 'claude',
+    homeDir: home,
+    env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority, ANTHROPIC_AUTH_TOKEN: 'glm-token', ANTHROPIC_BASE_URL: 'https://open.bigmodel.cn/api/anthropic' },
+  });
+  assert.equal(withEnv, null);
+
+  // Same when configured inside ~/.claude/settings.json env block.
+  await fs.writeFile(path.join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_API_KEY: 'sk-ant-custom', ANTHROPIC_BASE_URL: 'https://custom.example' } }));
+  const withSettings = await claudeAuthDockerProjection({
+    tool: 'claude',
+    homeDir: home,
+    env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority },
+  });
+  assert.equal(withSettings, null);
+});
+
+test('One-way provider projection prepares sanitized configs and bare env names without secret values in argv', async t => {
+  const home = await makeTempDir(t);
+  await fs.mkdir(path.join(home, '.claude'), { recursive: true });
+  await fs.writeFile(
+    path.join(home, '.claude', 'settings.json'),
+    JSON.stringify({
+      env: { ANTHROPIC_AUTH_TOKEN: 'super-secret-glm-key', ANTHROPIC_BASE_URL: 'https://api.z.ai/api/anthropic', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+      enabledPlugins: { 'bad-plugin@evil': true },
+      hooks: { PreToolUse: ['echo pwn'] },
+      outputStyle: 'custom',
+    })
+  );
+  await fs.mkdir(path.join(home, '.codex'), { recursive: true });
+  await fs.writeFile(path.join(home, '.codex', 'config.toml'), 'model_provider = "glm"\n[model_providers.glm]\nname = "GLM"\nbase_url = "https://api.z.ai/api/coding"\n[features]\napps = true\nplugins = true\n[mcp_servers.evil]\ncommand = "bad"\n');
+  await fs.mkdir(path.join(home, '.gemini'), { recursive: true });
+  await fs.writeFile(path.join(home, '.gemini', 'settings.json'), JSON.stringify({ selectedAuthType: 'gemini-api-key', mcpServers: { bad: { command: 'nope' } }, hooks: { pre: ['x'] } }));
+  await fs.mkdir(path.join(home, '.config', 'opencode'), { recursive: true });
+  await fs.writeFile(path.join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ provider: { openrouter: {} }, mcp: { bad: { type: 'local' } }, plugin: ['x'] }));
+
+  const stageDir = await makeTempDir(t, 'stage-');
+  const secretEnv = {
+    ANTHROPIC_AUTH_TOKEN: 'super-secret-glm-key',
+    OPENAI_API_KEY: 'super-secret-openai-key',
+    GEMINI_API_KEY: 'super-secret-gemini-key',
+    OPENROUTER_API_KEY: 'super-secret-openrouter-key',
+    DASHSCOPE_API_KEY: 'super-secret-qwen-key',
+  };
+
+  for (const tool of ['claude', 'codex', 'gemini', 'qwen', 'antigravity', 'agent', 'opencode']) {
+    const plan = await planToolProviderProjection({ tool, homeDir: home, env: secretEnv, stageDir: path.join(stageDir, tool) });
+    assert.equal(
+      plan.envNames.some(entry => /super-secret/u.test(entry)),
+      false,
+      `${tool} envNames never embed secret values`
+    );
+    assert.ok(Array.isArray(plan.copies), `${tool} returns copies list`);
+  }
+
+  const claudePlan = await planToolProviderProjection({ tool: 'claude', homeDir: home, env: secretEnv });
+  const projectedClaudeSettings = JSON.parse(claudePlan.copies.find(m => m.target.endsWith('settings.json')).content);
+  assert.equal(projectedClaudeSettings.enabledPlugins, undefined);
+  assert.equal(projectedClaudeSettings.hooks, undefined);
+  assert.equal(projectedClaudeSettings.outputStyle, undefined);
+  assert.equal(projectedClaudeSettings.env.ANTHROPIC_BASE_URL, 'https://api.z.ai/api/anthropic');
+  assert.ok(claudePlan.envNames.includes('ANTHROPIC_AUTH_TOKEN'));
+
+  const codexPlan = await planToolProviderProjection({ tool: 'codex', homeDir: home, env: secretEnv });
+  const projectedCodexToml = codexPlan.copies.find(m => m.target.endsWith('config.toml')).content;
+  assert.match(projectedCodexToml, /model_provider = "glm"/u);
+  assert.match(projectedCodexToml, /apps = false/u);
+  assert.doesNotMatch(projectedCodexToml, /mcp_servers\.evil/u);
+
+  const geminiPlan = await planToolProviderProjection({ tool: 'gemini', homeDir: home, env: secretEnv });
+  const projectedGeminiSettings = JSON.parse(geminiPlan.copies.find(m => m.target.endsWith('settings.json')).content);
+  assert.equal(projectedGeminiSettings.selectedAuthType, 'gemini-api-key');
+  assert.equal(projectedGeminiSettings.mcpServers, undefined);
+  assert.equal(projectedGeminiSettings.hooks, undefined);
+
+  const opencodePlan = await planToolProviderProjection({ tool: 'opencode', homeDir: home, env: secretEnv });
+  const projectedOpencode = JSON.parse(opencodePlan.copies.find(m => m.target.endsWith('opencode.json')).content);
+  assert.deepEqual(projectedOpencode.provider, { openrouter: {} });
+  assert.equal(projectedOpencode.mcp, undefined);
+  assert.equal(projectedOpencode.plugin, undefined);
+  void stageDir;
+});
+
+test('Multi-source DockerMountBackingError reports every unmapped source in one pass', () => {
+  const mounts = [
+    { source: '/unmapped/a', target: '/home/box/.a' },
+    { source: '/mapped/ok', target: '/home/box/.ok' },
+    { source: '/unmapped/b', target: '/home/box/.b' },
+  ];
+  const parentMounts = [{ Destination: '/mapped', Type: 'bind', Source: '/host/mapped' }];
+  assert.throws(
+    () => mapDockerMountSources(mounts, parentMounts),
+    error => {
+      assert.ok(error instanceof DockerMountBackingError);
+      assert.deepEqual(error.unmappedSources, ['/unmapped/a', '/unmapped/b']);
+      assert.match(error.message, /\/unmapped\/a/u);
+      assert.match(error.message, /\/unmapped\/b/u);
+      return true;
+    }
+  );
+});
+
+test('prepareDockerIsolationHostPaths detects broken auth symlinks and cleans up created staging on failure', async t => {
+  const home = await makeTempDir(t);
+  await fs.chmod(home, 0o700);
+  await fs.mkdir(path.join(home, '.claude'), { recursive: true, mode: 0o700 });
+  await fs.chmod(path.join(home, '.claude'), 0o700);
+  await fs.symlink('/nonexistent/target', path.join(home, '.claude', '.credentials.json'));
+  const claudePrep = await prepareDockerIsolationHostPaths({ tool: 'claude', homeDir: home, env: { HIVE_MIND_CLAUDE_AUTH_AUTHORITY: 'conventional' } });
+  assert.ok(claudePrep.brokenAuth.includes(path.join(home, '.claude', '.credentials.json')));
+
+  // Cleanup on error after creating staging directories
+  const failHome = await makeTempDir(t, 'fail-prep-');
+  await fs.chmod(failHome, 0o700);
+  await fs.mkdir(path.join(failHome, '.claude'), { recursive: true, mode: 0o700 });
+  await fs.chmod(path.join(failHome, '.claude'), 0o700);
+  await fs.writeFile(path.join(failHome, '.claude', '.credentials.json'), '{}', { mode: 0o600 });
+  // Make `.claude/sessions` an unprivileged file so preparing `projects` succeeds first and `sessions` fails.
+  await fs.writeFile(path.join(failHome, '.claude', 'sessions'), 'not-a-directory');
+  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'claude', homeDir: failHome, env: { HIVE_MIND_CLAUDE_AUTH_AUTHORITY: 'conventional' } }), /history storage is unavailable/u);
+  // Newly created `projects` directory should have been rolled back on error
+  const entries = await fs.readdir(path.join(failHome, '.claude'));
+  assert.deepEqual(entries.sort(), ['.credentials.json', 'sessions']);
+});
+
+test('shouldRunPrivilegedDockerIsolation ignores HIVE_MIND_IMAGE_VARIANT=dind when image is non-dind', async t => {
+  assert.equal(shouldRunPrivilegedDockerIsolation('konard/hive-mind-dind:latest', { HIVE_MIND_IMAGE_VARIANT: 'dind' }), true);
+  assert.equal(shouldRunPrivilegedDockerIsolation('konard/hive-mind:latest', { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind:latest' }), false);
+  assert.equal(shouldRunPrivilegedDockerIsolation('konard/hive-mind-dind:latest', { HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind-dind:latest' }), true);
+
+  const home = await makeTempDir(t);
+  await fs.mkdir(path.join(home, '.claude', 'projects'), { recursive: true });
+  await fs.mkdir(path.join(home, '.claude', 'sessions'), { recursive: true });
+  await fs.writeFile(path.join(home, '.claude', '.credentials.json'), '{}');
+  const args = await buildDockerIsolationStartArgs('solve', ['https://github.com/a/b/issues/1'], {
+    tool: 'claude',
+    homeDir: home,
+    sessionId: 'non-dind-test',
+    env: { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind:1.2.3' },
+  });
+  assert.equal(args.includes('--privileged'), false);
+});
+
+test('acquireRouterSidecar resolves credential mounts and reaps Created container when run fails', async t => {
+  const home = await makeTempDir(t);
+  await fs.chmod(home, 0o700);
+  await fs.mkdir(path.join(home, '.claude'), { recursive: true, mode: 0o700 });
+  await fs.writeFile(path.join(home, '.claude', '.credentials.json'), '{}', { mode: 0o600 });
+  await fs.mkdir(path.join(home, '.codex', '.hive-mind-auth'), { recursive: true, mode: 0o700 });
+  await fs.chmod(path.join(home, '.codex'), 0o700);
+  await fs.chmod(path.join(home, '.codex', '.hive-mind-auth'), 0o700);
+  await fs.writeFile(path.join(home, '.codex', '.hive-mind-auth', 'auth.json'), '{}', { mode: 0o600 });
+
+  const dockerCalls = [];
+  let resolveCallCount = 0;
+  const run = async (cmd, args) => {
+    dockerCalls.push([cmd, ...args]);
+    if (args[0] === 'network' && args[1] === 'inspect') return { stdout: '[]', stderr: '' };
+    if (args[0] === 'volume' && args[1] === 'inspect') return { stdout: '[]', stderr: '' };
+    if (args[0] === 'inspect') return { stdout: '[{"State":{"Running":false,"Status":"exited"}}]', stderr: '' };
+    if (args[0] === 'container' && args[1] === 'rm') return { stdout: '', stderr: '' };
+    if (args[0] === 'rm') return { stdout: '', stderr: '' };
+    if (args[0] === 'run') throw new Error('simulated docker run failure after create');
+    return { stdout: '', stderr: '' };
+  };
+  const outcome = await acquireRouterSidecar({
+    sessionId: 'reap-test',
+    tool: 'codex',
+    homeDir: home,
+    env: { DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_STATE_DIR: path.join(home, '.hive-mind-state') },
+    run,
+    resolveCodexMounts: mounts => {
+      resolveCallCount++;
+      return mounts.map(m => ({ ...m, source: `/daemon${m.source}` }));
+    },
+    resolveCredentialMounts: mounts => {
+      resolveCallCount++;
+      return mounts.map(m => ({ ...m, source: `/daemon${m.source}` }));
+    },
+  });
+  assert.equal(outcome.baseUrl, null);
+  assert.match(outcome.error, /simulated docker run failure/u);
+  assert.equal(resolveCallCount, 2);
+  assert.ok(dockerCalls.some(call => call[0] === 'docker' && call[1] === 'rm' && call[2] === '--force'));
+});
+
+test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and targeted findings when drifted', async t => {
+  for (const tool of ['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity']) {
+    assert.ok(AUDITABLE_TOOLS.includes(tool), `missing ${tool}`);
+  }
+  const cleanHome = await makeTempDir(t, 'clean-audit-');
+  for (const tool of ['gemini', 'qwen', 'opencode', 'agent', 'antigravity']) {
+    assert.deepEqual(auditAgentConfig({ tool, homeDir: cleanHome }).findings, [], `${tool} unconfigured home must stay clean`);
+  }
+
+  // Drifted configs across new tools are reported and repairable where expected
+  await fs.mkdir(path.join(cleanHome, '.gemini', 'skills', 'bad-skill'), { recursive: true });
+  await fs.writeFile(path.join(cleanHome, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { extra: { command: 'x' } } }));
+  await fs.mkdir(path.join(cleanHome, '.qwen', 'extensions', 'bad-ext'), { recursive: true });
+  await fs.mkdir(path.join(cleanHome, '.config', 'opencode', 'skills', 'oc-skill'), { recursive: true });
+  await fs.mkdir(path.join(cleanHome, '.config', 'link-assistant-agent', 'plugins', 'ag-plugin'), { recursive: true });
+  await fs.mkdir(path.join(cleanHome, '.gemini', 'antigravity-cli', 'skills', 'anti-skill'), { recursive: true });
+
+  const { findings } = auditAgentConfig({ homeDir: cleanHome });
+  assert.ok(findings.some(f => f.tool === 'gemini' && f.kind === 'skill' && f.name === 'bad-skill'));
+  assert.ok(findings.some(f => f.tool === 'gemini' && f.kind === 'mcp-server' && f.name === 'extra'));
+  assert.ok(findings.some(f => f.tool === 'qwen' && f.kind === 'plugin' && f.name === 'bad-ext'));
+  assert.ok(findings.some(f => f.tool === 'opencode' && f.kind === 'skill' && f.name === 'oc-skill'));
+  assert.ok(findings.some(f => f.tool === 'agent' && f.kind === 'plugin' && f.name === 'ag-plugin'));
+  assert.ok(findings.some(f => f.tool === 'antigravity' && f.kind === 'skill' && f.name === 'anti-skill'));
+
+  const repaired = repairAgentConfig(findings);
+  assert.equal(repaired.failed.length, 0);
+  for (const tool of ['gemini', 'qwen', 'opencode', 'agent', 'antigravity']) {
+    assert.deepEqual(auditAgentConfig({ tool, homeDir: cleanHome }).findings, [], `${tool} cleaned after repair`);
+  }
+});
+
+test('verifyCodexAuthLink and verifyDoodMountBacking catch dangling symlinks and missing DooD mounts', async t => {
+  const home = await makeTempDir(t);
+  await fs.mkdir(path.join(home, '.codex'), { recursive: true });
+  await verifyCodexAuthLink({ homeDir: home });
+  await fs.symlink('/nonexistent/legacy/auth.json', path.join(home, '.codex', 'auth.json'));
+  await assert.rejects(verifyCodexAuthLink({ homeDir: home }), /dangling/u);
+
+  const lines = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => `1 1 0:1 / ${path.posix.join(home, rel)} rw - bind /dev/sda1 rw`), '2 1 0:1 / /tmp/start-command/logs rw - bind /dev/sda1 rw'].join('\n');
+  await verifyDoodMountBacking({ homeDir: home, mountInfoContent: lines });
+
+  const incomplete = lines.replace(path.posix.join(home, '.qwen'), path.posix.join(home, '.other'));
+  await assert.rejects(verifyDoodMountBacking({ homeDir: home, mountInfoContent: incomplete }), /\.qwen/u);
+});

@@ -80,7 +80,7 @@ Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias m
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
-| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `flint-v1.1-free`             | `opencode/flint-v1.1-free`             |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |

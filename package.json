@@ -95,8 +95,8 @@
     "@link-foundation/sensitive-data-sanitizer": "^2.3.0",
     "@secretlint/core": "^14.1.0",
     "@secretlint/profiler": "^14.1.0",
-    "@sentry/node": "^11.25.0",
-    "@sentry/profiling-node": "^11.25.0",
+    "@sentry/node": "^11.26.0",
+    "@sentry/profiling-node": "^11.26.0",
     "agent-commander": "^0.18.0",
     "dayjs": "^1.11.23",
     "decimal.js-light": "^2.5.1",
@@ -117,7 +117,7 @@
     ]
   },
   "allowScripts": {
-    "@sentry/node-cpu-profiler@2.4.6": true,
+    "@sentry/node-cpu-profiler@2.5.0": true,
     "node-pty@1.1.0": false
   },
   "overrides": {

@@ -58,7 +58,7 @@ spec = importlib.util.spec_from_file_location('selection', ${JSON.stringify(sele
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 print(json.dumps(sorted(mod.PROVIDERS.keys())))`;
-  const { stdout } = await execFileAsync('python3', ['-c', script]);
+  const { stdout } = await execFileAsync('python3', ['-B', '-c', script]);
   assert.deepEqual(JSON.parse(stdout), ['agent', 'antigravity', 'claude', 'codex', 'gemini', 'opencode', 'qwen']);
 });
 

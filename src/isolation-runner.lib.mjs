@@ -545,10 +545,17 @@ export async function executeWithIsolation(command, args, options = {}) {
     try {
       try {
         for (const copy of copies) await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
-        for (const copy of providerCopies) await copyDockerProjectedFile(sessionId, copy, effectiveOptions.env);
       } catch (error) {
-        if (verbose) console.log(`[VERBOSE] isolation-runner: Task config projection failed: ${error.code || error.name}`);
-        gitConfigError = 'Its global Git or provider config could not be copied. Verify that the host config is readable and the task home is writable.';
+        if (verbose) console.log(`[VERBOSE] isolation-runner: Task Git config copy failed: ${error.code || error.name}`);
+        gitConfigError = 'Its global Git config could not be copied. Verify that the host Git config is readable and the task home is writable.';
+      }
+      if (!gitConfigError) {
+        try {
+          for (const copy of providerCopies) await copyDockerProjectedFile(sessionId, copy, effectiveOptions.env);
+        } catch (error) {
+          if (verbose) console.log(`[VERBOSE] isolation-runner: Task provider config projection failed: ${error.code || error.name}`);
+          gitConfigError = 'Its provider config could not be copied. Verify that the host provider config is readable and the task home is writable.';
+        }
       }
       if (!gitConfigError) containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
       // `$ --isolated docker` has already created and started the container, but

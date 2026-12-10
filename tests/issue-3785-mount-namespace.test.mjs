@@ -143,7 +143,7 @@ test('the launcher builder uses attested sources and preserves mount flags', asy
     },
   });
   assert.equal(called, true);
-  assert.ok(args.includes('/daemon/operator/.hive-mind/codex-auth:/home/box/.hive-mind/codex-auth'));
+  assert.ok(args.includes('/daemon/operator/.codex/.hive-mind-auth:/home/box/.codex/.hive-mind-auth'));
   assert.equal(
     args.some(arg => arg.startsWith('/operator/')),
     false

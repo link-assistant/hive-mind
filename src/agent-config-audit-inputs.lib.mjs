@@ -11,15 +11,47 @@ import { readAgenticCliState } from './agentic-cli-updater.lib.mjs';
 
 const TOOL_INPUTS = {
   claude: {
+    rootRelative: '.claude',
     dirs: ['.claude', '.claude/plugins', '.claude/plugins/marketplaces', '.claude/plugins/cache', '.claude/plugins/repos', '.claude/plugins/synced', '.claude/skills', '.claude/agents', '.claude/commands', '.claude/rules', '.claude/output-styles'],
     json: ['.claude.json', '.claude/.claude.json', '.claude/settings.json', '.claude/plugins/installed_plugins.json', '.claude/plugins/known_marketplaces.json'],
     opaque: ['.claude/CLAUDE.md'],
   },
   codex: {
+    rootRelative: '.codex',
     dirs: ['.codex', '.codex/plugins', '.codex/plugins/cache', '.codex/plugins/marketplaces', '.codex/skills', '.codex/prompts', '.agents', '.agents/skills'],
     json: ['.codex/hooks.json'],
     text: ['.codex/config.toml'],
     opaque: ['.codex/AGENTS.md', '.codex/AGENTS.override.md', '.codex/.env'],
+  },
+  gemini: {
+    rootRelative: '.gemini',
+    dirs: ['.gemini', '.gemini/skills', '.gemini/extensions', '.gemini/commands', '.gemini/policies'],
+    json: ['.gemini/settings.json'],
+    opaque: ['.gemini/GEMINI.md', '.gemini/GEMINI.override.md'],
+  },
+  qwen: {
+    rootRelative: '.qwen',
+    dirs: ['.qwen', '.qwen/skills', '.qwen/extensions', '.qwen/agents'],
+    json: ['.qwen/settings.json'],
+    opaque: ['.qwen/QWEN.md', '.qwen/AGENTS.md'],
+  },
+  opencode: {
+    rootRelative: '.config/opencode',
+    dirs: ['.config/opencode', '.config/opencode/skills', '.config/opencode/skill', '.config/opencode/agents', '.config/opencode/agent', '.config/opencode/commands', '.config/opencode/command', '.config/opencode/plugins', '.config/opencode/plugin'],
+    json: ['.config/opencode/opencode.json', '.config/opencode/config.json'],
+    opaque: ['.config/opencode/AGENTS.md'],
+  },
+  agent: {
+    rootRelative: '.config/link-assistant-agent',
+    dirs: ['.config/link-assistant-agent', '.config/link-assistant-agent/skills', '.config/link-assistant-agent/agents', '.config/link-assistant-agent/commands', '.config/link-assistant-agent/plugins'],
+    json: ['.config/link-assistant-agent/config.json'],
+    opaque: ['.config/link-assistant-agent/AGENTS.md'],
+  },
+  antigravity: {
+    rootRelative: '.gemini/antigravity-cli',
+    dirs: ['.gemini/antigravity-cli', '.gemini/antigravity-cli/skills', '.gemini/antigravity-cli/plugins', '.gemini/antigravity-cli/extensions', '.agents', '.agents/skills'],
+    json: ['.gemini/antigravity-cli/settings.json', '.gemini/antigravity-cli/mcp_config.json'],
+    opaque: ['.gemini/antigravity-cli/GEMINI.md', '.gemini/antigravity-cli/AGENTS.md'],
   },
 };
 
@@ -79,7 +111,8 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     for (const { tool: name, configDir, additional } of scopes) {
       const inputs = TOOL_INPUTS[name];
       if (!inputs) continue;
-      const targetPath = relative => (relative === `.${name}` || relative.startsWith(`.${name}/`) ? path.join(configDir, relative.slice(name.length + 2)) : path.join(homeDir, relative));
+      const rootPrefix = `${inputs.rootRelative}/`;
+      const targetPath = relative => (relative === inputs.rootRelative || relative.startsWith(rootPrefix) ? path.join(configDir, relative.slice(rootPrefix.length)) : path.join(homeDir, relative));
       // An override may have a linked ancestor even when its final directory
       // is ordinary. Validate each ancestor's identity, without tracking its
       // unrelated directory entries or traversing auth/history contents.
@@ -105,7 +138,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
         if (!(await inspect(target, 'dir'))) continue;
         // Only extension roots are recursively removed by the legacy audit.
         // Do not inspect auth, transcripts or repository/task scopes here.
-        if (['.claude', '.codex', '.agents'].includes(relative)) continue;
+        if (relative === inputs.rootRelative || relative === '.agents') continue;
         for await (const child of await io.opendir(target)) {
           if (++entries > 10_000) throw unsafe();
           await inspect(path.join(target, child.name));

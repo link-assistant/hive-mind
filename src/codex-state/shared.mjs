@@ -9,7 +9,7 @@ import { withSharedAuthRefreshLock } from '../shared-auth-refresh-lock.lib.mjs';
 export const CODEX_AUTH_FILES = ['auth.json', 'auth.lock'];
 const routerAuthSuffixes = ['router-transaction.lock', 'router-rollback', 'router-commit'];
 const allowedAuthEntry = name => [...CODEX_AUTH_FILES, 'auth.json.lock', ...routerAuthSuffixes.map(suffix => `auth.json.${suffix}`)].includes(name) || /^\.auth-[a-zA-Z0-9]+$/u.test(name) || /^\.auth\.json(?:\.router-(?:rollback|commit))?\.\d+\.[a-f0-9-]+\.tmp$/u.test(name);
-const authError = () => new Error('Shared Codex authentication has an unexpected file, link, or permission. Check the persisted codex-auth directory.');
+const authError = () => new Error('Shared Codex authentication has an unexpected file, link, or permission. Check the persisted .codex/.hive-mind-auth directory.');
 const inspect = file =>
   fs.lstat(file).catch(error => {
     if (error.code === 'ENOENT') return null;
@@ -17,9 +17,9 @@ const inspect = file =>
   });
 
 export const codexStatePaths = home => ({
-  auth: path.join(home, '.hive-mind', 'codex-auth'),
-  sqlite: path.join(home, '.hive-mind', 'codex-sqlite'),
-  audit: path.join(home, '.hive-mind', 'codex-audit'),
+  auth: path.join(home, '.codex', '.hive-mind-auth'),
+  sqlite: path.join(home, '.codex', '.hive-mind-sqlite'),
+  audit: path.join(home, '.codex', '.hive-mind-audit'),
 });
 
 export const isRoutedCodex = env => env.HIVE_MIND_USE_ROUTER === '1' && Boolean(env.HIVE_MIND_ROUTER_TOKEN);
@@ -36,14 +36,36 @@ async function checkAuthority(directory) {
   }
 }
 
+const isLegacyCodexAuthSymlink = (home, rawLinkTarget, name) => {
+  const resolved = path.resolve(home, rawLinkTarget);
+  return resolved.endsWith(`${path.sep}.hive-mind${path.sep}codex-auth${path.sep}${name}`);
+};
+
+const symlinkTargetFor = (home, target) => {
+  const normalizedHome = path.resolve(home);
+  const normalizedTarget = path.resolve(target);
+  return normalizedTarget.startsWith(`${normalizedHome}${path.sep}`) ? path.relative(normalizedHome, normalizedTarget) : normalizedTarget;
+};
+
 async function linkAuthFile(home, directory, name, verifyOnly = false) {
   const link = path.join(home, name);
   const target = path.join(directory, name);
+  const resolvedTarget = path.resolve(target);
+  const desiredLink = symlinkTargetFor(home, target);
   const existing = await inspect(link);
-  if (existing?.isSymbolicLink() && path.resolve(home, await fs.readlink(link)) === target) return;
-  if (existing || verifyOnly) throw authError();
-  await fs.symlink(target, link).catch(async error => {
-    if (error.code !== 'EEXIST' || path.resolve(home, await fs.readlink(link)) !== target) throw authError();
+  if (existing?.isSymbolicLink()) {
+    const rawTarget = await fs.readlink(link);
+    if (path.resolve(home, rawTarget) === resolvedTarget) return;
+    if (!verifyOnly && isLegacyCodexAuthSymlink(home, rawTarget, name)) {
+      await fs.unlink(link);
+    } else {
+      throw authError();
+    }
+  } else if (existing || verifyOnly) {
+    throw authError();
+  }
+  await fs.symlink(desiredLink, link).catch(async error => {
+    if (error.code !== 'EEXIST' || path.resolve(home, await fs.readlink(link)) !== resolvedTarget) throw authError();
   });
 }
 
@@ -74,21 +96,31 @@ export async function prepareCodexOperatorAuth(home, directory) {
       await checkAuthority(directory);
       const target = path.join(directory, 'auth.json');
       const current = await inspect(auth);
+      let legacySourcePath = null;
+      if (current?.isSymbolicLink()) {
+        const rawTarget = await fs.readlink(auth);
+        if (isLegacyCodexAuthSymlink(home, rawTarget, 'auth.json') && !(await inspect(target))) {
+          const candidate = path.resolve(home, rawTarget);
+          if ((await inspect(candidate))?.isFile()) legacySourcePath = candidate;
+        }
+      }
       // A regular file is an operator login, including a login following stock
       // logout (which currently removes the operator's link).
-      if (current?.isFile()) {
-        if (current.nlink !== 1 || current.uid !== process.getuid() || (current.mode & 0o022) !== 0) throw authError();
+      const importSource = current?.isFile() ? auth : legacySourcePath;
+      if (importSource) {
+        const sourceInfo = current?.isFile() ? current : await inspect(importSource);
+        if (!sourceInfo?.isFile() || sourceInfo.nlink !== 1 || sourceInfo.uid !== process.getuid() || (sourceInfo.mode & 0o022) !== 0) throw authError();
         const stage = path.join(directory, `.auth-${randomUUID().replaceAll('-', '')}`);
         const stagedLink = path.join(home, `.hive-auth-${randomUUID()}`);
-        const input = await fs.open(auth, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        const input = await fs.open(importSource, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         try {
           const original = await input.stat();
           if (!original.isFile() || original.size > 1024 * 1024) throw authError();
           const data = Buffer.alloc(original.size + 1);
           const { bytesRead } = await input.read(data);
-          const visible = await fs.lstat(auth);
+          const visible = await fs.lstat(importSource);
           if (bytesRead !== original.size || original.ino !== visible.ino || original.dev !== visible.dev || original.ctimeMs !== visible.ctimeMs) throw authError();
-          await fs.symlink(target, stagedLink);
+          await fs.symlink(symlinkTargetFor(home, target), stagedLink);
           const output = await fs.open(stage, 'wx', 0o600);
           try {
             await output.writeFile(data.subarray(0, bytesRead));
@@ -112,7 +144,7 @@ export async function prepareCodexOperatorAuth(home, directory) {
       if (previousLock?.isFile()) {
         if (previousLock.uid !== process.getuid() || previousLock.nlink !== 1) throw authError();
         const stagedLock = path.join(home, `.hive-auth-${randomUUID()}`);
-        await fs.symlink(path.join(directory, 'auth.lock'), stagedLock);
+        await fs.symlink(symlinkTargetFor(home, path.join(directory, 'auth.lock')), stagedLock);
         try {
           await fs.rename(stagedLock, localLock);
         } finally {

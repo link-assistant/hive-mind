@@ -131,7 +131,7 @@ test('operator database import refuses a linked source directory', async t => {
   const root = await fixture(t);
   const original = path.join(root, 'foreign');
   const codexHome = path.join(root, '.codex');
-  const { sqlite } = codexStatePaths(root);
+  const sqlite = path.join(root, 'sqlite');
   await fs.mkdir(original);
   await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
   await fs.symlink(original, codexHome);
@@ -153,8 +153,8 @@ test('a relocated Codex home keeps the same credential, database and audit roots
   t.after(() => preflight.dispose());
   const { auth, sqlite, audit } = codexStatePaths(root);
   assert.equal(preflight.sqliteHome, sqlite);
-  assert.equal(await fs.readlink(path.join(preflight.codexHome, 'auth.json')), path.join(auth, 'auth.json'));
-  assert.ok((await fs.readlink(path.join(preflight.codexHome, 'generated_images'))).startsWith(`${audit}/run-`));
+  assert.equal(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'auth.json'))), path.join(auth, 'auth.json'));
+  assert.ok(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'generated_images'))).startsWith(`${audit}/run-`));
 });
 
 test('operator import waits for the stock credential commit lock before publishing', async t => {
@@ -185,7 +185,7 @@ test('operator import waits for the stock credential commit lock before publishi
     await migration;
   }
   assert.equal(await fs.readFile(sharedFile, 'utf8'), 'operator credential');
-  assert.equal(await fs.readlink(path.join(home, 'auth.json')), sharedFile);
+  assert.equal(path.resolve(home, await fs.readlink(path.join(home, 'auth.json'))), sharedFile);
 });
 
 test('Router recording detects unsupported image and transparent GitHub routing', () => {
@@ -200,11 +200,11 @@ test('sidecar sees the shared auth and history while API-only mode omits authori
   const configured = await prepareRouterCodexMounts({ homeDir, env: {} });
   const auth = configured.find(entry => entry.envVar === 'CODEX_HOME');
   assert.equal(auth.source, codexStatePaths(homeDir).auth);
-  assert.equal(auth.target, '/home/box/.hive-mind/codex-auth');
+  assert.equal(auth.target, '/home/box/.codex/.hive-mind-auth');
   assert.equal(auth.credentialPresent, false);
   assert.ok(configured.some(entry => entry.envVar === 'CODEX_SQLITE_HOME' && entry.source === codexStatePaths(homeDir).sqlite));
-  assert.ok(configured.some(entry => entry.target === '/home/box/.hive-mind/codex-execution/sessions' && entry.readOnly));
-  assert.ok(configured.some(entry => entry.target === '/home/box/.hive-mind/codex-audit' && entry.readOnly));
+  assert.ok(configured.some(entry => entry.target === '/home/box/.codex/.hive-mind-execution/sessions' && entry.readOnly));
+  assert.ok(configured.some(entry => entry.target === '/home/box/.codex/.hive-mind-audit' && entry.readOnly));
   const apiOnly = await prepareRouterCodexMounts({ homeDir, env: { HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH: '0' } });
   assert.deepEqual(
     apiOnly,
@@ -237,6 +237,6 @@ test('Formal AI Codex seed links the shared authority without taking a snapshot'
   const home = path.join(realHome, 'formal-ai');
   await seedFormalAiClientHome({ client: { id: 'codex', global_configs: [{ format: 'toml', path: '.codex/config.toml' }] }, realHome, home, env: {} });
   const target = path.join(codexStatePaths(realHome).auth, 'auth.json');
-  assert.equal(await fs.readlink(path.join(operator, 'auth.json')), target);
-  assert.equal(await fs.readlink(path.join(home, '.codex/auth.json')), target);
+  assert.equal(path.resolve(operator, await fs.readlink(path.join(operator, 'auth.json'))), target);
+  assert.equal(path.resolve(path.join(home, '.codex'), await fs.readlink(path.join(home, '.codex/auth.json'))), target);
 });

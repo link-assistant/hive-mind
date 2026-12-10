@@ -133,7 +133,7 @@ if(args[0]==='run'){
   }else{
     const index=args.at(-2);
     if(${JSON.stringify(failed)} && index==='0')process.exitCode=7;
-    else setTimeout(()=>{for(const mount of mounts.filter(m=>!m.target.endsWith('/codex-auth')))fs.writeFileSync(mount.source+'/task-'+index,'persisted')},100);
+    else setTimeout(()=>{for(const mount of mounts.filter(m=>!m.target.endsWith('/.hive-mind-auth')))fs.writeFileSync(mount.source+'/task-'+index,'persisted')},100);
   }
 }else if(args[0]==='image')console.log('sha256:synthetic');
 `,

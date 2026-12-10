@@ -337,13 +337,18 @@ task_args() {
   local action=${1-}
   if [[ ! $action || $action == --help || $action == -h ]]; then
     printf 'Usage: hive-manager tasks ACTION [ARGS]\n\n'
-    printf 'Inspect: list, status, attach, report, report-batch, check-browser, check-uploads, recover-queue\n'
+    printf 'Inspect: list, status, attach, report, report-batch, lifecycle, check-browser, check-uploads, recover-queue\n'
     printf 'Manage: resume, resume-all, recover-failed, repair-records, stop, terminate, pause, unpause, alias, rename\n'
     printf 'Maintain: cleanup-dry-run, cleanup, backup-container, cleanup-backed-up, upload-log\n'
     return
   fi
   case "$action" in
     list|status|attach|resume|resume-all|stop|terminate|pause|unpause|alias|rename|cleanup-dry-run|cleanup|upload-log)
+      if [[ ${2-} == --help || ${2-} == -h ]]; then
+        printf 'Usage: hive-manager tasks %s [ARGS]\n' "$action"
+        printf 'Delegates to `$ --%s [ARGS]`. Run `$ --help` for full options.\n' "$action"
+        return
+      fi
       task_command=('$' "--$action" "${@:2}") ;;
     *) fail "Unknown task action: $action" ;;
   esac
@@ -506,7 +511,7 @@ init_state() {
   (
     local item stage
     local missing=()
-    for item in claude codex antigravity agents gh git hive start-command start-logs; do
+    for item in claude codex gemini antigravity antigravity-config qwen agent agent-config opencode opencode-config agents gh git hive start-command start-logs; do
       if [[ ! -e $state_dir/$item && ! -L $state_dir/$item ]]; then
         missing+=("$item")
       else
@@ -542,6 +547,7 @@ init_state() {
           fi
         done
         if [[ -d /mnt/git && ! -e /mnt/git/config ]]; then touch /mnt/git/config; fi
+        if [[ -d /mnt/gemini && ! -e /mnt/gemini/antigravity-cli ]]; then mkdir -p /mnt/gemini/antigravity-cli; fi
         chown -R box:box /mnt/*
       '
     for item in "${missing[@]}"; do
@@ -559,7 +565,14 @@ deployment_args() {
     --mount "type=bind,source=$state_dir/claude,target=/home/box/.claude"
     --mount "type=bind,source=$state_dir/claude.json,target=/home/box/.claude.json"
     --mount "type=bind,source=$state_dir/codex,target=/home/box/.codex"
+    --mount "type=bind,source=$state_dir/gemini,target=/home/box/.gemini"
     --mount "type=bind,source=$state_dir/antigravity,target=/home/box/.gemini/antigravity-cli"
+    --mount "type=bind,source=$state_dir/antigravity-config,target=/home/box/.config/antigravity"
+    --mount "type=bind,source=$state_dir/qwen,target=/home/box/.qwen"
+    --mount "type=bind,source=$state_dir/agent,target=/home/box/.local/share/link-assistant-agent"
+    --mount "type=bind,source=$state_dir/agent-config,target=/home/box/.config/link-assistant-agent"
+    --mount "type=bind,source=$state_dir/opencode,target=/home/box/.local/share/opencode"
+    --mount "type=bind,source=$state_dir/opencode-config,target=/home/box/.config/opencode"
     --mount "type=bind,source=$state_dir/agents,target=/home/box/.agents"
     --mount "type=bind,source=$state_dir/gh,target=/home/box/.config/gh"
     --mount "type=bind,source=$state_dir/git,target=/home/box/.config/git"
@@ -1091,7 +1104,13 @@ doctor() {
       hive_source=$(readlink -f "$(command -v hive)")
       hive --version
       verifier=${hive_source%/*}/verify-agent-runtime.mjs
-      if [[ -f $verifier ]]; then exec node "$verifier"; fi
+      if [[ -f $verifier ]]; then
+        flags=()
+        if [[ -S /var/run/docker.sock ]] || grep -q " /home/box/.hive-mind " /proc/self/mountinfo 2>/dev/null; then
+          flags+=(--verify-dood-mounts)
+        fi
+        exec node "$verifier" "${flags[@]}"
+      fi
     '
   fi
 }
@@ -2104,7 +2123,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|backup-container|cleanup-backed-up) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;

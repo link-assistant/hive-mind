@@ -12,14 +12,21 @@ const validPath = value => typeof value === 'string' && path.posix.isAbsolute(va
 
 export class DockerMountBackingError extends Error {
   constructor(source) {
-    // Only report a requested launcher path, with bounded, single-line text safe for a Telegram code block.
+    const sources = Array.isArray(source) ? [...new Set(source)] : source ? [source] : [];
+    const formatSource = value => {
+      const preview = value.length > 512 ? `${value.slice(0, 512)}…` : value;
+      return JSON.stringify(preview).replace(/[`\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, character => `\\u{${character.codePointAt(0).toString(16)}}`);
+    };
+    const validSources = sources.filter(validPath);
     let label = '';
-    if (validPath(source)) {
-      const preview = source.length > 512 ? `${source.slice(0, 512)}…` : source;
-      const escaped = JSON.stringify(preview).replace(/[`\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, character => `\\u{${character.codePointAt(0).toString(16)}}`);
-      label = ` for source ${escaped}`;
+    if (validSources.length === 1) {
+      label = ` for source ${formatSource(validSources[0])}`;
+    } else if (validSources.length > 1) {
+      label = ` for sources ${validSources.map(formatSource).join(', ')}`;
     }
-    super(`Docker mount backing could not be verified${label}. Persist the source in a root-container bind or volume visible to the selected local daemon before launching a task.`);
+    const noun = validSources.length > 1 ? 'sources' : 'source';
+    super(`Docker mount backing could not be verified${label}. Persist the ${noun} in a root-container bind or volume visible to the selected local daemon before launching a task.`);
+    this.unmappedSources = validSources;
   }
 }
 const refused = source => new DockerMountBackingError(source);
@@ -34,15 +41,24 @@ function verifyIdentities(actual, expected, mounts) {
 
 export function mapDockerMountSources(mounts, parentMounts) {
   if (!Array.isArray(parentMounts)) throw refused();
-  return mounts.map(mount => {
+  const unmapped = [];
+  const mapped = mounts.map(mount => {
     if (!validPath(mount.source) || !validPath(mount.target)) throw refused();
     const candidates = parentMounts.filter(parent => validPath(parent?.Destination) && (mount.source === parent.Destination || mount.source.startsWith(`${parent.Destination === '/' ? '' : parent.Destination}/`)));
     candidates.sort((left, right) => right.Destination.length - left.Destination.length);
-    if (!candidates.length || (candidates[1] && candidates[0].Destination === candidates[1].Destination)) throw refused(mount.source);
+    if (!candidates.length || (candidates[1] && candidates[0].Destination === candidates[1].Destination)) {
+      unmapped.push(mount.source);
+      return mount;
+    }
     const parent = candidates[0];
-    if (!['bind', 'volume'].includes(parent.Type) || !validPath(parent.Source)) throw refused(mount.source);
+    if (!['bind', 'volume'].includes(parent.Type) || !validPath(parent.Source)) {
+      unmapped.push(mount.source);
+      return mount;
+    }
     return { ...mount, source: path.posix.join(parent.Source, path.posix.relative(parent.Destination, mount.source)) };
   });
+  if (unmapped.length > 0) throw new DockerMountBackingError(unmapped);
+  return mapped;
 }
 
 async function parentContainerId(io) {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CLAUDE_AUTH_IDENTITY, readCanonicalClaudeAuth, selectedClaudeAuthHome } from './claude-canonical-auth.lib.mjs';
 import { CLAUDE_AUTHORITY_NAME, isReservedClaudeAuthority } from './claude-auth-authority.lib.mjs';
 import { resolveClaudeConfigDirectory } from './claude-paths.lib.mjs';
+import { hasClaudeApiKeyAuthAsync } from './tool-provider-projection.lib.mjs';
 
 export const CLAUDE_DOCKER_AUTH_HOME = '/home/box/.hive-mind/canonical/claude-auth';
 // The default authority is projected with its parent so the native refresh
@@ -31,7 +32,18 @@ export async function claudeAuthDockerProjection({ tool, env, homeDir, expectedI
     for (const configurationHome of roots) {
       if (typeof configurationHome !== 'string' || !path.isAbsolute(configurationHome) || path.normalize(configurationHome) !== configurationHome || configurationHome.normalize('NFC') !== configurationHome) throw refused();
       if (overlaps(source, configurationHome) && !(reserved && isReservedClaudeAuthority(source, configurationHome))) throw refused();
-      await readCanonicalClaudeAuth(source, { configurationHome, expectedIdentity: identity });
+      try {
+        await readCanonicalClaudeAuth(source, { configurationHome, expectedIdentity: identity });
+      } catch (error) {
+        const missingCreds = await fs.lstat(path.join(source, '.credentials.json')).then(
+          () => false,
+          statErr => statErr.code === 'ENOENT'
+        );
+        if (reserved && expectedIdentity === undefined && env[CLAUDE_AUTH_IDENTITY] === undefined && missingCreds && (await hasClaudeApiKeyAuthAsync({ env, homeDir }))) {
+          return null;
+        }
+        throw error;
+      }
     }
     if (!reserved) return { mount: { source, target: CLAUDE_DOCKER_AUTH_HOME }, identity, env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: CLAUDE_DOCKER_AUTH_HOME, [CLAUDE_AUTH_IDENTITY]: identity } };
     const parent = path.dirname(source);

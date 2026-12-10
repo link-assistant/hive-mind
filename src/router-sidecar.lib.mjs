@@ -41,10 +41,11 @@ import { buildRouterTaskWiringScript, getInternalRouterBaseUrl, resolveRouterBas
 import { withStateLock } from './state-lock.lib.mjs';
 import { routerSidecarExtraArgs, verifyRouterSidecarStorage } from './router-storage-contract.lib.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
-import { importCodexSqliteState } from './codex-state/sqlite.mjs';
 import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
 import { dockerCodexExecutionHome } from './codex-task-scope.lib.mjs';
 import { prepareStorageDirectory } from './storage-directory.lib.mjs';
+import { DockerMountBackingError, resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+import { getDockerIsolationImage } from './hive-mind-image.lib.mjs';
 
 /** Whether a host path exists, without blocking the bot's event loop on a stat (issue #3278). */
 const pathExists = target =>
@@ -147,7 +148,6 @@ export async function prepareRouterCodexMounts({ homeDir, env, exists = pathExis
   const target = codexStatePaths(TASK_CONTAINER_HOME);
   const mounts = [{ source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
   for (const mount of mounts) await prepareStorageDirectory(mount.source);
-  if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, source.sqlite);
   mounts.push(...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(dockerCodexExecutionHome(TASK_CONTAINER_HOME), name), readOnly: true })));
   if (env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH !== '0') {
     await prepareCodexOperatorAuth(codexHome, source.auth);
@@ -425,7 +425,23 @@ export const stopRouterSidecar = async ({ env = process.env, fsImpl = fs, run = 
  *
  * @returns {Promise<{baseUrl: string|null, token: string|null, tokenId: string|null, leaseCount: number, external: boolean, error: string|null}>}
  */
-export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, imageTimeoutMs = DEFAULT_IMAGE_TIMEOUT_MS, homeDir = os.homedir(), existsSync: exists = pathExists, resolveCodexMounts = async mounts => mounts, log = null, verbose = false, now = () => new Date(), healthAttempts, healthDelayMs, sleepImpl = sleep, lockOptions = {} } = {}) => {
+const resolveOptionalRouterCredentialMounts = async ({ mounts, tool, resolveMountSources }) => {
+  if (!mounts.length) return [];
+  try {
+    return await resolveMountSources(mounts);
+  } catch (error) {
+    if (!(error instanceof DockerMountBackingError) || !error.unmappedSources?.length) throw error;
+    const unmapped = new Set(error.unmappedSources);
+    const normalizedTool = String(tool || '').toLowerCase();
+    const requiredForTool = mounts.some(mount => unmapped.has(mount.source) && mount.envVar && ((normalizedTool === 'claude' && mount.envVar === 'CLAUDE_CONFIG_DIR') || ((normalizedTool === 'gemini' || normalizedTool === 'antigravity') && mount.envVar === 'GEMINI_CLI_HOME') || (normalizedTool === 'qwen' && mount.envVar === 'QWEN_HOME')));
+    if (requiredForTool) throw error;
+    const remaining = mounts.filter(mount => !unmapped.has(mount.source));
+    if (!remaining.length) throw error;
+    return await resolveMountSources(remaining);
+  }
+};
+
+export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, imageTimeoutMs = DEFAULT_IMAGE_TIMEOUT_MS, homeDir = os.homedir(), existsSync: exists = pathExists, resolveCodexMounts = null, resolveCredentialMounts = null, log = null, verbose = false, now = () => new Date(), healthAttempts, healthDelayMs, sleepImpl = sleep, lockOptions = {} } = {}) => {
   if (!sessionId) throw new Error('acquireRouterSidecar requires a sessionId');
 
   const endpoint = resolveRouterBaseUrl({ env });
@@ -461,8 +477,11 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
 
     let container = reconciled.container;
     let startedAt = state.startedAt;
+    const defaultMountResolver = run === execFileAsync ? mounts => resolveDockerIsolationMountSources({ mounts, image: getDockerIsolationImage({ env }), env }) : async mounts => mounts;
+    const codexMountResolver = resolveCodexMounts ?? defaultMountResolver;
+    const credentialMountResolver = resolveCredentialMounts ?? defaultMountResolver;
     const codexMounts = await prepareRouterCodexMounts({ homeDir, env, exists });
-    const resolvedCodexMounts = codexMounts.length ? await resolveCodexMounts(codexMounts) : [];
+    const resolvedCodexMounts = codexMounts.length ? await codexMountResolver(codexMounts) : [];
     const codexAuth = resolvedCodexMounts.some(mount => mount.envVar === 'CODEX_HOME');
     const user = codexAuth && process.getuid() !== 0 ? `${process.getuid()}:${process.getgid()}` : undefined;
     const verifyStorage = () => verifyRouterSidecarStorage({ run, timeoutMs, codexMounts: resolvedCodexMounts, recordConversations: env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1', user });
@@ -500,13 +519,14 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
         }
       }
 
-      const credentialMounts = await getRouterCredentialMounts({ homeDir, existsSync: exists });
+      const rawCredentialMounts = await getRouterCredentialMounts({ homeDir, existsSync: exists });
+      const credentialMounts = await resolveOptionalRouterCredentialMounts({ mounts: rawCredentialMounts, tool, resolveMountSources: credentialMountResolver });
       credentialMounts.push(...resolvedCodexMounts);
       // A GitHub credential alone would leave the router with nothing to answer
       // a model request with, so it does not count towards this check. Only a
       // Codex task may rely on an API-key provider in Router's durable store.
       if (!hasVendorCredential(credentialMounts) && !isRouterCodexApiKeyDeployment({ env, tool })) {
-        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.gemini, ~/.qwen and ~/.hive-mind/codex-auth)' };
+        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.gemini, ~/.qwen and ~/.codex/.hive-mind-auth)' };
       }
 
       try {
@@ -517,6 +537,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
         }
         await dockerText(run, buildRouterSidecarRunArgs({ image, tokenSecret, credentialMounts, user, env }), { timeoutMs });
       } catch (error) {
+        await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs }).catch(() => {});
         return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: dockerErrorMessage(error) };
       }
       startedAt = now().toISOString();

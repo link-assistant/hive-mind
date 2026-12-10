@@ -9,7 +9,7 @@ import { attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, 
 import { incidentKey, postIncident, publicationUrl } from './lib/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs';
-import { resolveBotStateDir } from '../../session-store.lib.mjs';
+import { readLaunchFailedEvents, resolveBotStateDir } from '../../session-store.lib.mjs';
 import { withStateLock } from '../../state-lock.lib.mjs';
 import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
 
@@ -103,15 +103,32 @@ async function publishIncident({ destination, followUp, title, body, marker, id,
   );
 }
 
-export async function listTrackedTasks(timeout = 120_000) {
+export async function listTrackedTasks(timeout = 120_000, { sessionStoreDir = resolveBotStateDir(), fsImpl } = {}) {
+  let executions;
   try {
     const { stdout } = await execFileAsync('$', ['--list', '--output-format', 'json'], { timeout, maxBuffer: 32 * 1024 * 1024 });
-    const { executions } = JSON.parse(stdout);
+    ({ executions } = JSON.parse(stdout));
     if (!Array.isArray(executions)) throw new Error();
-    return executions;
   } catch {
     throw new Error('Could not load start-command task records. Check that $ is installed and that tasks list succeeds.');
   }
+  const seenIds = new Set(executions.flatMap(task => [task?.uuid, task?.session].filter(Boolean)));
+  const launchFailures = await readLaunchFailedEvents({ dir: sessionStoreDir, ...(fsImpl ? { fsImpl } : {}) }).catch(() => []);
+  for (const event of launchFailures) {
+    if (seenIds.has(event.sessionName)) continue;
+    executions.push({
+      uuid: event.sessionName,
+      session: event.sessionName,
+      status: 'launch-failed',
+      exitCode: null,
+      exitReason: event.reason ?? 'launch-failed',
+      startTime: event.startTime ?? event.ts ?? null,
+      endTime: event.ts ?? null,
+      options: { isolated: event.isolationBackend ?? 'docker', tool: event.tool ?? null },
+      url: event.url ?? null,
+    });
+  }
+  return executions;
 }
 
 async function report() {

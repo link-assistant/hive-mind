@@ -34,13 +34,37 @@ export function codexProfileConfigPaths({ configDir, fsImpl }) {
   return profiles.sort();
 }
 
+const ALL_AUDITED_TOOLS = ['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity'];
+
+const validateOverridePath = override => {
+  if (override !== undefined && (typeof override !== 'string' || (override !== '' && (!path.isAbsolute(override) || path.normalize(override) !== override || override === path.parse(override).root || /[\0\r\n]/u.test(override))))) throw unsafe();
+};
+
+const resolveConventionalToolDir = ({ name, homeDir, env }) => {
+  if (name === 'opencode' || name === 'agent') {
+    const xdgConfigHome = env.XDG_CONFIG_HOME;
+    validateOverridePath(xdgConfigHome);
+    const configRoot = xdgConfigHome || path.join(homeDir, '.config');
+    return path.join(configRoot, name === 'opencode' ? 'opencode' : 'link-assistant-agent');
+  }
+  if (name === 'antigravity') return path.join(homeDir, '.gemini', 'antigravity-cli');
+  return path.join(homeDir, `.${name}`);
+};
+
+const resolveToolOverride = ({ name, env }) => {
+  if (name === 'claude') return env.CLAUDE_CONFIG_DIR;
+  if (name === 'codex') return env.CODEX_HOME;
+  if (name === 'antigravity') return env.ANTIGRAVITY_CLI_HOME;
+  return undefined;
+};
+
 export function agentConfigAuditScopes({ tool = 'all', homeDir, env = {} }) {
   const scopes = [];
-  for (const name of tool === 'all' ? ['claude', 'codex'] : [tool]) {
-    if (!['claude', 'codex'].includes(name)) continue;
-    const conventional = path.join(homeDir, `.${name}`);
-    const override = env[name === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'];
-    if (override !== undefined && (typeof override !== 'string' || (override !== '' && (!path.isAbsolute(override) || path.normalize(override) !== override || override === path.parse(override).root || /[\0\r\n]/u.test(override))))) throw unsafe();
+  for (const name of tool === 'all' ? ALL_AUDITED_TOOLS : [tool]) {
+    if (!ALL_AUDITED_TOOLS.includes(name)) continue;
+    const conventional = resolveConventionalToolDir({ name, homeDir, env });
+    const override = resolveToolOverride({ name, env });
+    validateOverridePath(override);
     for (const configDir of new Set([conventional, override || conventional])) {
       scopes.push({ tool: name, configDir, conventional, additional: configDir !== conventional });
     }

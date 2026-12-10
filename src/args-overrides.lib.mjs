@@ -35,20 +35,29 @@ export function mergeArgsWithOverrides(userArgs, overrides) {
   }
   const safeUserArgs = Array.isArray(userArgs) ? userArgs : [];
 
-  // Parse overrides to identify flags and their values
-  const overrideFlags = new Map(); // Map of flag -> value (or null for boolean flags)
-
+  // Deduplicate override flags (last occurrence wins) while preserving first-seen order.
+  const seenFlags = new Map();
+  const order = [];
   for (let i = 0; i < overrides.length; i++) {
     const arg = overrides[i];
     if (arg.startsWith('--')) {
-      // Check if next item is a value (doesn't start with --)
-      if (i + 1 < overrides.length && !overrides[i + 1].startsWith('--')) {
-        overrideFlags.set(arg, overrides[i + 1]);
+      const eqIdx = arg.indexOf('=');
+      const flagName = eqIdx !== -1 ? arg.slice(0, eqIdx) : arg;
+      let pair = [arg];
+      if (eqIdx === -1 && i + 1 < overrides.length && !overrides[i + 1].startsWith('--')) {
+        pair = [arg, overrides[i + 1]];
         i++; // Skip the value in next iteration
-      } else {
-        overrideFlags.set(arg, null); // Boolean flag
       }
+      if (!seenFlags.has(flagName)) order.push({ type: 'flag', key: flagName });
+      seenFlags.set(flagName, pair);
+    } else {
+      order.push({ type: 'positional', value: arg });
     }
+  }
+  const normalizedOverrides = [];
+  for (const item of order) {
+    if (item.type === 'flag') normalizedOverrides.push(...seenFlags.get(item.key));
+    else normalizedOverrides.push(item.value);
   }
 
   // Filter user args to remove any that conflict with overrides
@@ -56,11 +65,11 @@ export function mergeArgsWithOverrides(userArgs, overrides) {
   for (let i = 0; i < safeUserArgs.length; i++) {
     const arg = safeUserArgs[i];
     if (arg.startsWith('--')) {
-      // If this flag exists in overrides, skip it and its value
-      if (overrideFlags.has(arg)) {
-        // Skip the flag
+      const eqIdx = arg.indexOf('=');
+      const flagName = eqIdx !== -1 ? arg.slice(0, eqIdx) : arg;
+      if (seenFlags.has(flagName)) {
         // Also skip next arg if it's a value (doesn't start with --)
-        if (i + 1 < safeUserArgs.length && !safeUserArgs[i + 1].startsWith('--')) {
+        if (eqIdx === -1 && i + 1 < safeUserArgs.length && !safeUserArgs[i + 1].startsWith('--')) {
           i++; // Skip the value too
         }
         continue;
@@ -69,6 +78,6 @@ export function mergeArgsWithOverrides(userArgs, overrides) {
     filteredArgs.push(arg);
   }
 
-  // Merge: filtered user args + overrides
-  return [...filteredArgs, ...overrides];
+  // Merge: filtered user args + deduplicated overrides
+  return [...filteredArgs, ...normalizedOverrides];
 }

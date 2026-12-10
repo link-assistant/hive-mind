@@ -24,9 +24,9 @@ import { createCodexTaskScopeAllocator, dockerCodexExecutionHome } from './codex
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
-import { importCodexSqliteState } from './codex-state/sqlite.mjs';
 import { prepareStorageDirectory } from './storage-directory.lib.mjs';
 import { CODEX_MEMORY_DISABLE_FEATURES } from './agent-memory-policy.lib.mjs';
+import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './agent-config-audit-codex.lib.mjs';
 
 export { buildCodexCapabilityStatePath, buildCodexTaskScopeNamespace } from './codex-task-scope.lib.mjs';
 
@@ -764,13 +764,10 @@ const configureScopedPluginLoader = async ({ codexHome, plugins, discovery = fal
   await log(`   🧭 Scoped Codex loader: remote_plugin=false, plugins=${pluginsEnabled}, apps=${appsEnabled}; selected providers: ${plugins.join(', ') || 'none'}`, { verbose: true });
 };
 
-// Runtime settings follow the operator config, but plugin declarations never
-// do: each task rebuilds its exact selected provider set from an empty scope.
-const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
-  const baseConfig = await readIfPresent(baseConfigPath);
+export const sanitizeCodexOperatorConfig = baseConfig => {
   let config;
   try {
-    config = parseToml(baseConfig, { integersAsBigInt: 'asNeeded' });
+    config = parseToml(baseConfig || '', { integersAsBigInt: 'asNeeded' });
   } catch {
     // TOML diagnostics can quote private values. Never pass them to task logs
     // or degrade malformed input into a scope that reaches native discovery.
@@ -778,11 +775,18 @@ const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
   }
   // Quoted keys, dotted assignments, inline and nested tables all represent
   // the same plugin authority. Headers embedded in strings are ordinary data.
-  for (const key of ['plugins', 'marketplaces', 'mcp_servers', 'skills', 'projects', 'profile', 'profiles', 'sqlite_home', 'log_dir']) delete config[key];
+  for (const key of ['plugins', 'marketplaces', 'mcp_servers', 'skills', 'projects', 'profile', 'profiles', 'sqlite_home', 'log_dir', 'hooks', 'agents', 'notify', ...CODEX_GLOBAL_INSTRUCTION_KEYS]) delete config[key];
   config.cli_auth_credentials_store = 'file';
-  config.features = { ...config.features, daemon_auto_start: false };
+  config.features = { ...config.features, daemon_auto_start: false, remote_plugin: false, plugins: false, apps: false };
   for (const feature of CODEX_MEMORY_DISABLE_FEATURES) config.features[feature] = false;
-  await fs.writeFile(scopedConfigPath, stringifyToml(config));
+  return stringifyToml(config);
+};
+
+// Runtime settings follow the operator config, but plugin declarations never
+// do: each task rebuilds its exact selected provider set from an empty scope.
+const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
+  const baseConfig = await readIfPresent(baseConfigPath);
+  await fs.writeFile(scopedConfigPath, sanitizeCodexOperatorConfig(baseConfig));
 };
 
 const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = async () => {} }) => {
@@ -798,7 +802,6 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   const { auth, sqlite, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
   const sqliteHome = env.CODEX_SQLITE_HOME || sqlite;
   await prepareStorageDirectory(sqliteHome);
-  if (!env.CODEX_SQLITE_HOME && !env.HIVE_MIND_PARENT_SESSION_ID) await importCodexSqliteState(baseCodexHome, sqliteHome);
   if (!selectedAuth && !isRoutedCodex(env)) {
     if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(baseCodexHome, auth);
     await linkCodexTaskAuth(codexHome, auth);

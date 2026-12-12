@@ -165,6 +165,7 @@ maintenance_spec() {
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
+    task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;
     task-report) bin=hive-manager; module=hive-manager/task/report.mjs ;;
     task-report-batch) bin=hive-manager; module=hive-manager/task/report-batch.mjs ;;
     task-check-browser) bin=hive-manager; module=hive-manager/task/check-browser.mjs ;;
@@ -343,7 +344,14 @@ task_args() {
     return
   fi
   case "$action" in
-    list|status|attach|resume|resume-all|stop|terminate|pause|unpause|alias|rename|cleanup-dry-run|cleanup|upload-log)
+    list)
+      if [[ ${2-} == --help || ${2-} == -h ]]; then
+        printf 'Usage: hive-manager tasks list [--running] [--output-format links-notation|json|text]\n'
+        printf 'List tracked executions and recent failures that occurred before launch.\n'
+        return
+      fi
+      task_command=(hive-manager tasks "$@") ;;
+    status|attach|resume|resume-all|stop|terminate|pause|unpause|alias|rename|cleanup-dry-run|cleanup|upload-log)
       if [[ ${2-} == --help || ${2-} == -h ]]; then
         printf 'Usage: hive-manager tasks %s [ARGS]\n' "$action"
         printf 'Delegates to `$ --%s [ARGS]`. Run `$ --help` for full options.\n' "$action"
@@ -2176,7 +2184,10 @@ main() {
       esac
       local task_command=()
       task_args "$@"
-      if (( ${#task_command[@]} )); then require '$'; exec "${task_command[@]}"; fi ;;
+      if (( ${#task_command[@]} )); then
+        if [[ $1 == list ]]; then run_maintenance task-list "${@:2}"; fi
+        require '$'; exec "${task_command[@]}"
+      fi ;;
     --version)
       local source_path
       if source_path=$(package_source) || source_path=$(package_source "$(command -v hive)"); then

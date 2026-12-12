@@ -15,5 +15,8 @@ USER box
 ARG AGENT_CLI_VERSION=0.29.0
 ARG START_COMMAND_VERSION=0.46.0
 ENV HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
-RUN bun install --global "@link-assistant/agent@${AGENT_CLI_VERSION}" "start-command@${START_COMMAND_VERSION}" && agent --version
+RUN --mount=type=bind,source=scripts/patch-start-command-list.mjs,target=/tmp/patch-start-command-list.mjs,readonly \
+    bun install --backend=copyfile --global "@link-assistant/agent@${AGENT_CLI_VERSION}" "start-command@${START_COMMAND_VERSION}" && \
+    node /tmp/patch-start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" && \
+    agent --version
 RUN npm --prefix /opt/hive-e2e ci --omit=dev --ignore-scripts

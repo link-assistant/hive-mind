@@ -59,7 +59,7 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
       output = error;
       timedOut = error.killed && error.signal === 'SIGTERM';
     }
-    const detail = stripVTControlCharacters(String(output.stderr || output.stdout || '')).trim();
+    const detail = stripVTControlCharacters(output.stderr?.toString() || output.stdout?.toString() || '').trim();
     const statusMatch = detail.match(/\b(?:HTTP(?: status)?|status(?: code)?)\s*[:=]?\s*(\d{3})\b/i);
     const status = Number(statusMatch?.[1]);
     const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status);

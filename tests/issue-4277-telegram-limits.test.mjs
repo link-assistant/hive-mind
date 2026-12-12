@@ -62,7 +62,7 @@ test('Antigravity failures require recent account evidence and sign-out discards
   const base = { env: { HOME: '/test/4277-auth' } };
   const query = run => getCachedAntigravityLimits(false, { ...base, run });
   const http503 = async () => {
-    throw Object.assign(new Error('CLI failed'), { stderr: 'Failed to get usage: HTTP status 503' });
+    throw Object.assign(new Error('CLI failed'), { stderr: Buffer.alloc(0), stdout: 'Failed to get usage: HTTP status 503' });
   };
   assert.equal(describeAuthenticatedLimitsFailure(await query(http503)), null);
   assert.equal((await query(async () => ({ stdout: 'Gemini Models\tWeekly Limit Remaining\t100%\t2026-12-14T12:19:51Z' }))).success, true);

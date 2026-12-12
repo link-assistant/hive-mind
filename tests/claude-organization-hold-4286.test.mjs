@@ -89,7 +89,7 @@ test('the exact provider wording identifies a hold without structured fields', (
   assert.equal(info?.kind, 'organization_on_hold');
   assert.equal(info?.code, null);
   const steps = info.guidance.join('\n');
-  assert.ok(steps.includes(APPEAL_URL));
+  assert.equal(info.guidance[0], `Ask an organization admin to appeal at ${APPEAL_URL} and quote provider Reference ID ${REFERENCE}.`);
   assert.ok(steps.includes(REFERENCE));
   assert.match(steps, /admin/i);
   assert.match(steps, /every run/i);
@@ -102,8 +102,7 @@ test('the exact provider wording identifies a hold without structured fields', (
 test('the OAuth subscription restriction retains the billing and API-key options', () => {
   const info = detectSubscriptionError({ tool: 'claude', errorCode: 'oauth_org_not_allowed' });
   assert.equal(info?.kind, 'org_subscription_disabled');
-  assert.match(info.guidance.join('\n'), /API-key billing/);
-  assert.ok(info.guidance.every(step => !step.includes(APPEAL_URL)));
+  assert.deepEqual(info.guidance, ['Check whether the subscription ended after cancellation or a failed renewal; reactivate it if needed.', 'Billing page: https://claude.ai/settings/billing', 'Ask the organization/workspace admin to renew or enable subscription access to this tool.', 'Or switch this run to API-key billing instead of the subscription.']);
 });
 
 test('ambiguous wording presents a candidate cause and preserves the provider metadata', () => {

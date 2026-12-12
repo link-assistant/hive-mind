@@ -109,6 +109,15 @@ test('Claude projection allows API-key / GLM provider without .credentials.json'
     env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority },
   });
   assert.equal(withSettings, null);
+
+  const selectedConfig = path.join(home, 'selected-claude');
+  const selectedAuthority = path.join(selectedConfig, CLAUDE_AUTHORITY_PARENT_NAME, CLAUDE_AUTHORITY_NAME);
+  await fs.mkdir(selectedAuthority, { recursive: true, mode: 0o700 });
+  await fs.writeFile(path.join(selectedConfig, '.claude.json'), JSON.stringify({ primaryApiKey: 'selected-api-key' }));
+  const selectedEnv = { CLAUDE_CONFIG_DIR: selectedConfig, CLAUDE_SECURESTORAGE_CONFIG_DIR: selectedAuthority };
+  assert.equal(await claudeAuthDockerProjection({ tool: 'claude', homeDir: home, env: selectedEnv }), null);
+  const selectedPlan = await planToolProviderProjection({ tool: 'claude', homeDir: home, env: selectedEnv });
+  assert.equal(JSON.parse(selectedPlan.copies.find(copy => copy.target.endsWith('/.claude.json')).content).primaryApiKey, 'selected-api-key');
 });
 
 test('One-way provider projection prepares sanitized configs and bare env names without secret values in argv', async t => {
@@ -124,12 +133,12 @@ test('One-way provider projection prepares sanitized configs and bare env names 
     })
   );
   await fs.mkdir(path.join(home, '.codex'), { recursive: true });
-  await fs.writeFile(path.join(home, '.codex', 'config.toml'), 'model_provider = "glm"\n[model_providers.glm]\nname = "GLM"\nbase_url = "https://api.z.ai/api/coding"\nenv_key = "ROUTER_CODEX_TOKEN"\n[features]\napps = true\nplugins = true\n[mcp_servers.evil]\ncommand = "bad"\n');
+  await fs.writeFile(path.join(home, '.codex', 'config.toml'), 'model_provider = "glm"\n[model_providers.glm]\nname = "GLM"\nbase_url = "https://api.z.ai/api/coding"\nenv_key = "ROUTER_CODEX_TOKEN"\n[model_providers.backup]\nenv_key = "backupRouterToken"\n[features]\napps = true\nplugins = true\n[mcp_servers.evil]\ncommand = "bad"\n');
   await fs.mkdir(path.join(home, '.gemini'), { recursive: true });
   await fs.writeFile(path.join(home, '.gemini', 'settings.json'), JSON.stringify({ selectedAuthType: 'gemini-api-key', mcpServers: { bad: { command: 'nope' } }, hooks: { pre: ['x'] } }));
   await fs.writeFile(path.join(home, '.gemini', '.env'), 'GOOGLE_GEMINI_BASE_URL=https://example.com/gemini\nNODE_OPTIONS=unexpected\n');
   await fs.mkdir(path.join(home, '.config', 'opencode'), { recursive: true });
-  await fs.writeFile(path.join(home, '.config', 'opencode', 'opencode.jsonc'), '{ // provider settings\n "provider": {"openrouter": {}}, "mcp": {"bad": {"type": "local"}}, "plugin": ["x"], }\n');
+  await fs.writeFile(path.join(home, '.config', 'opencode', 'opencode.jsonc'), '{ // provider settings\n "provider": {"openrouter": {"options": {"apiKey": "{env:openRouterToken}"}}}, "mcp": {"bad": {"type": "local"}}, "plugin": ["x"], }\n');
 
   const stageDir = await makeTempDir(t, 'stage-');
   const secretEnv = {
@@ -139,6 +148,8 @@ test('One-way provider projection prepares sanitized configs and bare env names 
     OPENROUTER_API_KEY: 'super-secret-openrouter-key',
     DASHSCOPE_API_KEY: 'super-secret-qwen-key',
     ROUTER_CODEX_TOKEN: 'super-secret-router-key',
+    backupRouterToken: 'super-secret-backup-key',
+    openRouterToken: 'super-secret-openrouter-provider-key',
   };
 
   for (const tool of ['claude', 'codex', 'gemini', 'qwen', 'antigravity', 'agent', 'opencode']) {
@@ -165,6 +176,8 @@ test('One-way provider projection prepares sanitized configs and bare env names 
   assert.match(projectedCodexToml, /apps = false/u);
   assert.doesNotMatch(projectedCodexToml, /mcp_servers\.evil/u);
   assert.ok(codexPlan.envNames.includes('ROUTER_CODEX_TOKEN'));
+  assert.ok(codexPlan.envNames.includes('backupRouterToken'));
+  assert.equal(codexPlan.env.backupRouterToken, secretEnv.backupRouterToken);
 
   const geminiPlan = await planToolProviderProjection({ tool: 'gemini', homeDir: home, env: secretEnv });
   const projectedGeminiSettings = JSON.parse(geminiPlan.copies.find(m => m.target.endsWith('settings.json')).content);
@@ -176,7 +189,9 @@ test('One-way provider projection prepares sanitized configs and bare env names 
 
   const opencodePlan = await planToolProviderProjection({ tool: 'opencode', homeDir: home, env: secretEnv });
   const projectedOpencode = JSON.parse(opencodePlan.copies.find(m => m.target.endsWith('opencode.jsonc')).content);
-  assert.deepEqual(projectedOpencode.provider, { openrouter: {} });
+  assert.deepEqual(projectedOpencode.provider, { openrouter: { options: { apiKey: '{env:openRouterToken}' } } });
+  assert.ok(opencodePlan.envNames.includes('openRouterToken'));
+  assert.equal(opencodePlan.env.openRouterToken, secretEnv.openRouterToken);
   assert.equal(projectedOpencode.mcp, undefined);
   assert.equal(projectedOpencode.plugin, undefined);
   void stageDir;

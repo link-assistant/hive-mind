@@ -19,13 +19,14 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parseEnv } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
+import { resolveClaudeConfigDirectory } from './claude-paths.lib.mjs';
 import { CLAUDE_PROMPT_CACHE_DEFAULTS } from './claude-prompt-cache.lib.mjs';
 import { REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_PERMISSIONS, REQUIRED_CLAUDE_QUIET_SETTINGS } from './claude-quiet-config.lib.mjs';
 import { sanitizeCodexOperatorConfig } from './codex-capability-preflight.lib.mjs';
 import { DOCKER_CONTAINER_HOME } from './isolation-runner.git-config.lib.mjs';
 import { parseConfigContent } from './json-config.lib.mjs';
 
-const VALID_ENV_NAME = /^[A-Z_][A-Z0-9_]*$/u;
+const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const MAX_PROJECTED_BYTES = 1024 * 1024;
 const RESERVED_ENV_NAMES = new Set(['HOME', 'PATH', 'NODE_OPTIONS', 'RUST_LOG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'HIVE_MIND_CLAUDE_AUTH_IDENTITY', 'CODEX_HOME', 'CODEX_SQLITE_HOME', 'CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'HIVE_MIND_USE_ROUTER', 'HIVE_MIND_ROUTER_TOKEN', 'HIVE_MIND_ROUTER_URL', 'HIVE_MIND_SHARED_TOOL_DATA', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES']);
 
@@ -86,7 +87,7 @@ function stripCapabilityKeys(obj) {
 
 function collectEnvRefsFromJson(value, out) {
   if (typeof value === 'string') {
-    for (const match of value.matchAll(/\{env:([A-Z_][A-Z0-9_]*)\}/gu)) {
+    for (const match of value.matchAll(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/gu)) {
       if (isAllowedEnvName(match[1])) out.add(match[1]);
     }
     return;
@@ -115,20 +116,23 @@ function claudeSettingsPaths(claudeConfigDir, env) {
   return [path.join(claudeConfigDir, 'settings.json'), path.join(authority, 'settings.json')];
 }
 
+async function readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl) {
+  return (await readRegularJson(path.join(claudeConfigDir, '.claude.json'), fsImpl)) || readRegularJson(path.join(homeDir, '.claude.json'), fsImpl);
+}
+
 export async function hasClaudeApiKeyAuthAsync({ env = process.env, homeDir = os.homedir(), fsImpl = fs } = {}) {
-  if (env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY || env.CLAUDE_CODE_OAUTH_TOKEN) return true;
-  const claudeConfigDir = env.CLAUDE_CONFIG_DIR || path.join(homeDir, '.claude');
+  if (hasClaudeApiKeyAuth({ env })) return true;
+  const claudeConfigDir = resolveClaudeConfigDirectory(env, homeDir);
   for (const filePath of claudeSettingsPaths(claudeConfigDir, env)) {
     const parsed = await readRegularJson(filePath, fsImpl);
-    if (parsed?.env?.ANTHROPIC_AUTH_TOKEN || parsed?.env?.ANTHROPIC_API_KEY || parsed?.env?.CLAUDE_CODE_OAUTH_TOKEN) return true;
+    if (isPlainObject(parsed?.env) && hasClaudeApiKeyAuth({ env: parsed.env })) return true;
   }
-  const claudeJson = await readRegularJson(path.join(homeDir, '.claude.json'), fsImpl);
-  if (typeof claudeJson?.primaryApiKey === 'string' && claudeJson.primaryApiKey.trim()) return true;
-  return false;
+  const claudeJson = await readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl);
+  return typeof claudeJson?.primaryApiKey === 'string' && Boolean(claudeJson.primaryApiKey.trim());
 }
 
 async function planClaudeProjection({ env, homeDir, fsImpl }) {
-  const claudeConfigDir = env.CLAUDE_CONFIG_DIR || path.join(homeDir, '.claude');
+  const claudeConfigDir = resolveClaudeConfigDirectory(env, homeDir);
   const copies = [];
   const envMap = {};
   const settingsEnv = {};
@@ -166,7 +170,7 @@ async function planClaudeProjection({ env, homeDir, fsImpl }) {
     copies.push({ target: path.posix.join(DOCKER_CONTAINER_HOME, '.claude', 'settings.json'), content: `${JSON.stringify(projectedSettings, null, 2)}\n` });
   }
 
-  const claudeJson = (await readRegularJson(path.join(claudeConfigDir, '.claude.json'), fsImpl)) || (await readRegularJson(path.join(homeDir, '.claude.json'), fsImpl));
+  const claudeJson = await readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl);
   if (claudeJson) {
     const projectedClaudeJson = {};
     if (claudeJson.hasCompletedOnboarding !== undefined) projectedClaudeJson.hasCompletedOnboarding = claudeJson.hasCompletedOnboarding;
@@ -182,7 +186,7 @@ async function planClaudeProjection({ env, homeDir, fsImpl }) {
 async function planCodexProjection({ env, homeDir, fsImpl }) {
   const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
   const copies = [];
-  const envMap = {};
+  const envMap = Object.create(null);
   const envKeys = new Set(SHARED_OPENAI_PROVIDER_ENV_KEYS);
 
   const configText = await readRegularFileText(path.join(codexHome, 'config.toml'), fsImpl);
@@ -200,7 +204,7 @@ async function planCodexProjection({ env, homeDir, fsImpl }) {
       // Malformed config.toml will be caught by config audit / preflight.
     }
   }
-  for (const key of envKeys) addEnvValue(envMap, key, env[key]);
+  for (const key of envKeys) if (Object.hasOwn(env, key)) addEnvValue(envMap, key, env[key]);
   return { env: envMap, copies };
 }
 
@@ -264,7 +268,7 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
   const targetDir = path.posix.join(DOCKER_CONTAINER_HOME, '.config', app);
   const copies = [];
   const envRefs = new Set(OPENCODE_AGENT_PROVIDER_ENV_KEYS);
-  const envMap = {};
+  const envMap = Object.create(null);
   const configSources = [[path.join(configHome, app), targetDir]];
   if (env[`${prefix}_CONFIG_DIR`]) {
     const target = path.posix.join(targetDir, 'hive-provider-config');
@@ -298,7 +302,7 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
     collectEnvRefsFromJson(sanitized, envRefs);
     addEnvValue(envMap, `${prefix}_CONFIG_CONTENT`, JSON.stringify(sanitized));
   }
-  for (const key of envRefs) addEnvValue(envMap, key, env[key]);
+  for (const key of envRefs) if (Object.hasOwn(env, key)) addEnvValue(envMap, key, env[key]);
   return { env: envMap, copies };
 }
 
@@ -319,7 +323,7 @@ export async function planToolProviderProjection({ tool = 'claude', env = proces
   else if (normalizedTool === 'gemini' || normalizedTool === 'qwen') plan = await planGeminiFamilyProjection({ tool: normalizedTool, env, homeDir, fsImpl, nativeAuth });
   else if (normalizedTool === 'antigravity') plan = await planAntigravityProjection({ env, homeDir, fsImpl });
   else if (normalizedTool === 'opencode' || normalizedTool === 'agent') plan = await planXdgConfigProjection({ tool: normalizedTool, env, homeDir, fsImpl });
-  return { env: plan.env, envNames: Object.keys(plan.env), copies: plan.copies };
+  return { env: { ...plan.env }, envNames: Object.keys(plan.env), copies: plan.copies };
 }
 
 const installProjectedFile = `

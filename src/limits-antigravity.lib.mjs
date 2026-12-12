@@ -15,12 +15,15 @@ const periods = {
 export function parseAntigravityQuotaGroups(report) {
   const groups = new Map();
   for (const line of stripVTControlCharacters(String(report ?? '')).split(/\r?\n/)) {
-    const row = line.trim().match(/^(.+?)\s+(Five Hour|Weekly) Limit Remaining\s+(\d{1,3}(?:\.\d+)?)%\s+(\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2}))$/i);
-    if (!row) continue;
-    const [, model, period, remaining, resetsAt] = row;
-    const percentage = 100 - Number(remaining);
-    if (percentage < 0 || !Number.isFinite(Date.parse(resetsAt))) continue;
-    const name = sanitizeCredentialText(model.trim()).replaceAll('`', "'");
+    const fields = line.split('\t');
+    if (fields.length !== 4) continue;
+    const [model, label, remaining, resetsAt] = fields.map(field => field.trim());
+    const period = label.match(/^(Five Hour|Weekly) Limit Remaining$/i)?.[1];
+    const percent = remaining.match(/^(\d{1,3}(?:\.\d+)?)%$/)?.[1];
+    if (!model || !period || percent === undefined || !/^\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2})$/i.test(resetsAt) || !Number.isFinite(Date.parse(resetsAt))) continue;
+    const percentage = 100 - Number(percent);
+    if (percentage < 0) continue;
+    const name = sanitizeCredentialText(model).replaceAll('`', "'");
     const window = { ...periods[period.toLowerCase()], percentage, resetsAt };
     if (!groups.has(name)) groups.set(name, new Map());
     groups.get(name).set(window.windowSeconds, window);

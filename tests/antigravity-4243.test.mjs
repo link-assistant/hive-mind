@@ -428,6 +428,8 @@ test('quota snapshots use the Antigravity account authority', async () => {
   assert.match(block, /Current week\n[▓░]+ 52% passed\n[▓░│]+ 76% used/);
   assert.match(block, /Flash Models\n5 hour session\n[▓░]+ 20% passed\n[▓░│]+ 0% used/);
   assert.match(formatLimitsSnapshotBlock(snapshot, { locale: 'ru' }), /Сброс через .*UTC\)/);
+  const legacy = { ...snapshot, usage: { report: 'Gemini Models\tFive Hour Limit Remaining\t95%\t2026-12-11T07:46:03Z' } };
+  assert.match(formatLimitsSnapshotBlock(legacy, { locale: 'en' }), /5% used\nResets in 4h 0m/);
   const end = { ...snapshot, capturedAt: '2026-12-11T04:46:03Z' };
   assert.match(formatLimitsDeltaBlock(snapshot, end, { locale: 'en' }), /Start \(Antigravity\)[\s\S]*20% passed[\s\S]*End \(Antigravity\)[\s\S]*40% passed/);
   const apiKey = await getCachedAntigravityLimits(false, { env: { GEMINI_API_KEY: 'test-secret' }, run: () => assert.fail('API key mode has no account quota') });

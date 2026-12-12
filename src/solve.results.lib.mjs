@@ -628,8 +628,8 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
     }
     return null;
   }
-  if (isAntigravityTool(argv?.tool) && resultModelUsage && pricingInfo?.tokenUsage) {
-    return { tokenUsage: { ...pricingInfo.tokenUsage, modelUsage: resultModelUsage }, streamTokenUsage, subAgentCalls };
+  if (isAntigravityTool(argv?.tool)) {
+    return resultModelUsage && pricingInfo?.tokenUsage ? { tokenUsage: { ...pricingInfo.tokenUsage, cumulativeOnly: true, modelUsage: resultModelUsage }, streamTokenUsage, subAgentCalls } : null;
   }
   if (sessionId && tempDir) {
     try {

@@ -660,8 +660,8 @@ export const executeAntigravity = async params => {
         if (unpublishedTodos && (await progressMonitor.updateProgress(sanitizeObjectStrings(unpublishedTodos), true))) unpublishedTodos = null;
         await applyAntigravityPricing(result, { model: argv.model, planningResult, planModel: argv.planModel, log });
         if (interactiveHandler) {
-          const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([model, usage]) => [model, { ...usage, cacheReadInputTokens: usage.cacheReadTokens }]));
-          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns, total_cost_usd: result.publicPricingEstimate }));
+          const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([id, { modelInfo, ...usage }]) => [id, { ...usage, modelId: modelInfo?.canonical_model_id || modelInfo?.id || id, contextWindow: modelInfo?.limit?.context, knowledgeCutoff: modelInfo?.knowledge, cacheReadInputTokens: usage.cacheReadTokens }]));
+          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', tool, session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns, total_cost_usd: result.publicPricingEstimate }));
           await interactiveHandler.flush();
         }
       } finally {

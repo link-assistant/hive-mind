@@ -787,8 +787,9 @@ ${createRedactedRawJsonSection(data)}`;
     if (data.num_turns) {
       statsTable += `| **Turns** | ${data.num_turns} |\n`;
     }
+    const publicEstimate = data.tool === 'antigravity';
     if (typeof data.total_cost_usd === 'number') {
-      statsTable += `| **Cost** | ${formatCost(data.total_cost_usd)} |\n`;
+      statsTable += `| **${publicEstimate ? 'Public pricing estimate' : 'Cost'}** | ${formatCost(data.total_cost_usd, publicEstimate && data.total_cost_usd !== 0 ? 6 : 2)} |\n`;
     }
 
     // Usage breakdown — prefer modelUsage (cumulative per-model totals including sub-agents)
@@ -798,13 +799,17 @@ ${createRedactedRawJsonSection(data)}`;
     if (data.modelUsage && Object.keys(data.modelUsage).length > 0) {
       usageSection = '\n### 📊 Token Usage (by model)\n\n';
       for (const [model, mu] of Object.entries(data.modelUsage)) {
-        usageSection += `**${model}:**\n\n| Type | Count |\n|------|-------|\n`;
+        usageSection += publicEstimate && mu.modelId ? `**${mu.modelName || model}** (\`${mu.modelId}\`)\n\n` : `**${model}:**\n\n`;
+        if (publicEstimate && mu.contextWindow) usageSection += `- Context window: ${mu.contextWindow.toLocaleString('en-US')} tokens\n`;
+        if (publicEstimate && mu.knowledgeCutoff) usageSection += `- Knowledge cutoff: ${mu.knowledgeCutoff}\n`;
+        if (publicEstimate && (mu.contextWindow || mu.knowledgeCutoff)) usageSection += '\n';
+        usageSection += '| Type | Count |\n|------|-------|\n';
         if (mu.inputTokens) usageSection += `| Input | ${mu.inputTokens.toLocaleString()} |\n`;
         if (mu.outputTokens) usageSection += `| Output | ${mu.outputTokens.toLocaleString()} |\n`;
         if (mu.thinkingTokens) usageSection += `| Thinking (included in output) | ${mu.thinkingTokens.toLocaleString()} |\n`;
         if (mu.cacheCreationInputTokens) usageSection += `| Cache Creation | ${mu.cacheCreationInputTokens.toLocaleString()} |\n`;
         if (mu.cacheReadInputTokens) usageSection += `| Cache Read | ${mu.cacheReadInputTokens.toLocaleString()} |\n`;
-        if (typeof mu.costUSD === 'number') usageSection += `| Cost | ${formatCost(mu.costUSD)} |\n`;
+        if (typeof mu.costUSD === 'number') usageSection += `| Cost | ${formatCost(mu.costUSD, publicEstimate && mu.costUSD !== 0 ? 6 : 2)} |\n`;
         usageSection += '\n';
       }
     } else if (data.usage) {

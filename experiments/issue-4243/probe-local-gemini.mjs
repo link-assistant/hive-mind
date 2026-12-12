@@ -212,6 +212,13 @@ try {
         .split('\n')
         .map(line => JSON.parse(line).body);
       if (comments.length !== 3 || !comments[0].includes(result.sessionId) || !/^OK$/m.test(comments[1]) || !comments[2].includes('Interactive session completed')) throw new Error('Expected session, response, and final interactive comments in order');
+      if (result.publicPricingEstimate > 0) {
+        const [usage] = Object.values(result.resultModelUsage);
+        const modelId = usage.modelInfo.canonical_model_id || usage.modelInfo.id;
+        if (!comments[2].includes(`**${usage.modelName}** (\`${modelId}\`)`) || !comments[2].includes(`**Public pricing estimate** | $${result.publicPricingEstimate.toFixed(6)}`)) {
+          throw new Error('Expected official model and precise pricing in the final interactive comment');
+        }
+      }
       console.log(JSON.stringify({ interactiveComments: comments.length }));
     } finally {
       process.env.PATH = previousPath;

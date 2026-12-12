@@ -607,7 +607,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     let actualModelIds = null;
     // Issue #2037 (review): per-model output-token map, used to report the share of output tokens produced by the fallback model in the "Models used:" section.
     let modelUsageForComment = null;
-    if (totalCostUSD === null && sessionId && tempDir && !errorMessage) {
+    if (!isAntigravityTool(tool) && totalCostUSD === null && sessionId && tempDir && !errorMessage) {
       try {
         const { calculateSessionTokens } = await import('./claude.lib.mjs');
         const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);

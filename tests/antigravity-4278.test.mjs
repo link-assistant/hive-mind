@@ -15,6 +15,7 @@ globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
 const antigravity = await import('../src/antigravity.lib.mjs');
 const { buildAntigravityPlanningInvocation } = await import('../src/antigravity-planning.lib.mjs');
 const { attachLogToGitHub } = await import('../src/github.lib.mjs');
+const { createInteractiveHandler } = await import('../src/interactive-mode.lib.mjs');
 const { getModelInfoForComment } = await import('../src/models/index.mjs');
 const { buildSessionBudgetStatsData } = await import('../src/solve.results.lib.mjs');
 
@@ -177,7 +178,47 @@ test('worker and planning estimates flow into logs and the comment budget', { ti
     assert.match(markdown, /Public pricing estimate: \$0\.000724/);
     assert.match(markdown, /\*\*Main model: Gemini 4 Hydrogen\*\*/);
     assert.match(markdown, /25 output tokens \(including 5 thinking\), \$0\.000323 cost/);
+    assert.doesNotMatch(markdown, /\(\d+%\) output tokens/);
   }
+});
+
+test('interactive completion shows official metadata and preserves sub-cent estimates', { timeout: 5000 }, async () => {
+  const comments = [];
+  const handler = createInteractiveHandler({
+    owner: 'hive-fixture',
+    repo: 'example',
+    prNumber: 1,
+    log: async () => {},
+    execFile: async (_command, _args, options) => {
+      comments.push(JSON.parse(options.input).body);
+      return { stdout: '{"id":42}' };
+    },
+  });
+  await handler.processEvent({
+    type: 'result',
+    tool: 'antigravity',
+    total_cost_usd: 0.00032325,
+    modelUsage: {
+      [hydrogen.id]: {
+        modelName: hydrogen.name,
+        modelId: hydrogen.canonical_model_id,
+        contextWindow: hydrogen.limit.context,
+        knowledgeCutoff: hydrogen.knowledge,
+        inputTokens: 90,
+        outputTokens: 25,
+        thinkingTokens: 5,
+        cacheReadInputTokens: 10,
+        costUSD: 0.00032325,
+      },
+    },
+  });
+  assert.equal(comments.length, 1);
+  assert.match(comments[0], /Public pricing estimate\*\* \| \$0\.000323/);
+  assert.match(comments[0], /\*\*Gemini 4 Hydrogen\*\* \(`google\/gemini-4-hydrogen`\)/);
+  assert.match(comments[0], /Context window: 1,048,576 tokens/);
+  assert.match(comments[0], /Knowledge cutoff: 2026-03/);
+  assert.match(comments[0], /\| Thinking \(included in output\) \| 5 \|/);
+  assert.match(comments[0], /\| Cost \| \$0\.000323 \|/);
 });
 
 test('Formal AI is free and missing public pricing stays unknown', { timeout: 5000 }, async t => {

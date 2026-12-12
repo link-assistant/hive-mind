@@ -700,7 +700,7 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
       const usage = tokenUsage.modelUsage[modelId];
       const modelName = usage.modelName || modelId;
       const contextLimit = usage.modelInfo?.limit?.context;
-      const outputLimit = usage.modelInfo?.limit?.output;
+      const outputLimit = tokenUsage.cumulativeOnly ? null : usage.modelInfo?.limit?.output;
 
       // Issue #1590: Check if this model was used as a sub-agent
       const callCount = getSubAgentCallCount(modelId, subAgentCallCounts);

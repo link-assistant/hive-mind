@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
-import { fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.mjs';
+import { fetchModelInfo, fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.mjs';
+import { isAntigravityTool, parseAntigravityModel } from './antigravity.mjs';
 
 /**
  * Unified models module for hive-mind
@@ -875,6 +876,7 @@ export const getToolDisplayName = tool => {
       return 'OpenCode';
     case 'agent':
       return 'Agent CLI';
+    case 'agy':
     case 'antigravity':
       return 'Google Antigravity CLI';
     case 'gemini':
@@ -967,6 +969,10 @@ const normalizeForComparison = modelId => {
 const doesRequestedMatchActual = (requestedModel, actualModelId, tool) => {
   if (!requestedModel || !actualModelId) return false;
   const resolvedRequested = resolveModelId(requestedModel, tool);
+  if (isAntigravityTool(tool)) {
+    const requested = parseAntigravityModel(resolvedRequested).modelId.toLowerCase();
+    return requested === 'auto' || requested === parseAntigravityModel(actualModelId).modelId.toLowerCase();
+  }
   const normResolved = normalizeForComparison(resolvedRequested);
   const normActual = normalizeForComparison(actualModelId);
   if (normResolved === normActual) return true;
@@ -1047,10 +1053,11 @@ export const buildModelInfoString = ({ requestedModel = null, tool = null, prici
 
   if (hasModelsUsed) {
     const [mainEntry, ...supportingEntries] = modelsUsed;
-    const mainModelId = mainEntry.modelId;
     const mainModelMeta = mainEntry.modelInfo;
+    const antigravity = isAntigravityTool(tool);
+    const mainModelId = (antigravity && (mainModelMeta?.canonical_model_id || mainModelMeta?.id)) || mainEntry.modelId;
 
-    const mainMatches = hasRequested ? doesRequestedMatchActual(requestedModel, mainModelId, tool) : true;
+    const mainMatches = hasRequested ? doesRequestedMatchActual(requestedModel, mainEntry.modelId, tool) : true;
 
     const mainModelName = mainModelMeta?.name || mainModelId;
     const modelLabel = supportingEntries.length > 0 ? 'Main model' : 'Model';
@@ -1072,7 +1079,7 @@ export const buildModelInfoString = ({ requestedModel = null, tool = null, prici
     } else {
       info += `\n- **${modelLabel}: ${mainModelName}** (\`${mainModelId}\`)`;
       if (hasRequested) {
-        const sharePercent = computeOutputTokenSharePercent(modelUsage, mainModelId);
+        const sharePercent = computeOutputTokenSharePercent(modelUsage, mainEntry.modelId);
         const shareSuffix = sharePercent !== null ? ` (fallback model produced ${sharePercent}% of output tokens)` : '';
         if (matchesFallback) {
           info += `\n- \u26A0\uFE0F **Warning**: Requested model \`${requestedModel}\` was unavailable (at capacity); automatically fell back to \`${mainModelId}\`${shareSuffix}`;
@@ -1081,12 +1088,15 @@ export const buildModelInfoString = ({ requestedModel = null, tool = null, prici
         }
       }
     }
+    if (antigravity && mainModelMeta?.limit?.context) info += `\n- Context window: ${mainModelMeta.limit.context.toLocaleString('en-US')} tokens`;
+    if (antigravity && mainModelMeta?.knowledge) info += `\n- Knowledge cutoff: ${mainModelMeta.knowledge}`;
 
     if (supportingEntries.length > 0) {
       info += '\n- **Additional models:**';
       for (const entry of supportingEntries) {
         const name = entry.modelInfo?.name || entry.modelId;
-        info += `\n  *  **${name}** (\`${entry.modelId}\`)`;
+        const id = (antigravity && (entry.modelInfo?.canonical_model_id || entry.modelInfo?.id)) || entry.modelId;
+        info += `\n  *  **${name}** (\`${id}\`)`;
       }
     }
   } else if (hasModelInfo) {
@@ -1183,6 +1193,8 @@ export const defaultFallbackModels = {
     'openai.gpt-6.2-sol': 'openai.gpt-6.1-sol',
     'gpt-6.2-astra': 'gpt-6.2-sol',
     'openai.gpt-6.2-astra': 'openai.gpt-6.2-sol',
+    'gpt-6.3-astra': 'gpt-6.2-sol',
+    'openai.gpt-6.3-astra': 'openai.gpt-6.2-sol',
     'gpt-5.6-sol': 'gpt-5.6-terra',
     'gpt-5.6-terra': 'gpt-5.5',
     'gpt-5.6-luna': 'gpt-5.5',
@@ -1233,10 +1245,19 @@ export const getModelInfoForComment = async ({ requestedModel = null, tool = nul
   }
 
   const modelsUsed = [];
+  const antigravity = isAntigravityTool(tool);
   for (const modelId of modelIds) {
     let meta = null;
     try {
-      meta = await fetchModelInfoForComment(modelId);
+      if (antigravity) {
+        const lookupId = parseAntigravityModel(modelId).modelId;
+        if (modelsUsed.some(entry => parseAntigravityModel(entry.modelId).modelId === lookupId)) continue;
+        if (!isFormalAiModel(modelId) && lookupId !== 'auto') {
+          meta = Object.hasOwn(modelUsage?.[modelId] ?? {}, 'modelInfo') ? modelUsage[modelId].modelInfo : await fetchModelInfo(lookupId, { preferredProviderIds: ['google'] });
+        }
+      } else {
+        meta = await fetchModelInfoForComment(modelId);
+      }
     } catch {
       await log('  \u26A0\uFE0F  Could not fetch model info from models.dev', { verbose: true });
     }

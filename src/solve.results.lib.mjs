@@ -2,6 +2,7 @@
 import { promptText } from './prompt-text.lib.mjs';
 import { readFile } from 'node:fs/promises';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+import { isAntigravityTool } from './models/antigravity.mjs';
 
 // Results processing module for solve command
 // Extracted from solve.mjs to keep files under 1500 lines
@@ -614,6 +615,18 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
 };
 // Build token/context data once so every end-of-session publication can use the
 // same observed facts (working-session summary and attached log alike).
+export const getRestartSessionData = async ({ latestSessionId: sessionId, latestAnthropicCost: anthropicTotalCostUSD }, mode, verbose) => {
+  if (verbose) {
+    await log('');
+    await log(`📊 Updated session data from ${mode}:`, { verbose: true });
+    await log(`   Session ID: ${sessionId}`, { verbose: true });
+    if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
+      await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
+    }
+  }
+  return { sessionId, anthropicTotalCostUSD };
+};
+
 export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, tempDir = null, resultModelUsage = null, streamTokenUsage = null, subAgentCalls = null, pricingInfo = null }) => {
   let budgetStatsData = null;
   // Issue #2132: budget stats are a property of the working session **log**.
@@ -626,6 +639,9 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
       await log(`  ℹ️  Skipping context/cost budget stats publication (${reason})`, { verbose: true });
     }
     return null;
+  }
+  if (isAntigravityTool(argv?.tool)) {
+    return resultModelUsage && pricingInfo?.tokenUsage ? { tokenUsage: { ...pricingInfo.tokenUsage, cumulativeOnly: true, modelUsage: resultModelUsage }, streamTokenUsage, subAgentCalls } : null;
   }
   if (sessionId && tempDir) {
     try {

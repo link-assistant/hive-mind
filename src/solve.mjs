@@ -72,6 +72,8 @@ const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs'
 const { handleAutoForkOption, handleMaintainerForkAccess } = await import('./solve.fork-detection.lib.mjs');
 const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
 const { classifySessionResult } = await import('./session-result.lib.mjs'); // Issue #2316
+const { withLatestLogUsage } = await import('./log-attach-state.lib.mjs');
+const { isAntigravityTool } = await import('./models/antigravity.mjs');
 const { isPrepareOnly } = await import('./formal-ai.lib.mjs');
 await initializeLogFile(null);
 await (await import('./solve.log-dir.lib.mjs')).moveLogFileToLogDir(resolveStartupLogDirectory(earlyArgs), { getLogFile, setLogFile, log });
@@ -725,12 +727,18 @@ try {
   // needing two restarts to notice.
   const { captureSessionOutcome } = await import('./session-progress.lib.mjs');
   await captureSessionOutcome({ tempDir, toolResult, $, log, logFile: getLogFile(), label: 'Primary session' });
+  const refreshAntigravityUsage = () => {
+    if (!isAntigravityTool(argv.tool)) return;
+    // Keep the estimate and model rows from the same iteration, including $0 and unknown prices.
+    ({ publicPricingEstimate = null, pricingInfo = null, resultModelUsage = null } = withLatestLogUsage({}));
+  };
   const applyRestartResult = result => {
     if (!result) return;
     sessionId = result.sessionId || sessionId;
     anthropicTotalCostUSD = result.anthropicTotalCostUSD || anthropicTotalCostUSD;
     publicPricingEstimate = result.publicPricingEstimate || publicPricingEstimate;
     pricingInfo = result.pricingInfo || pricingInfo;
+    refreshAntigravityUsage();
   };
   limitReached = toolResult.limitReached;
   cleanupContext.limitReached = limitReached;
@@ -810,6 +818,8 @@ try {
             argv,
             requestedModel: argv.originalModel || argv.model,
             tool: argv.tool || 'claude',
+            publicPricingEstimate,
+            pricingInfo,
             resultModelUsage, // Issue #1454: accurate multi-model display
           });
           if (logUploadSuccess) {
@@ -875,6 +885,8 @@ try {
               argv,
               requestedModel: argv.originalModel || argv.model,
               tool: argv.tool || 'claude',
+              publicPricingEstimate,
+              pricingInfo,
               resultModelUsage, // Issue #1454: accurate multi-model display
             });
             if (logUploadSuccess) {
@@ -1014,6 +1026,8 @@ try {
           // Issue #2161: the PR/issue comment gets the diagnosis + the remediation
           // steps too — whoever finds the run in the morning reads that, not the log.
           errorMessage: limitReached ? undefined : [subscriptionInfo ? [formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }), '', ...(subscriptionInfo.guidance || []).map(step => `- ${step}`)].join('\n') : toolFailureMessage, preservedWork?.failureCommentNote].filter(Boolean).join('\n\n'), // Issue #4079: name the recovery branch
+          publicPricingEstimate,
+          pricingInfo,
           argv,
           requestedModel: argv.originalModel || argv.model,
           tool: argv.tool || 'claude',
@@ -1179,18 +1193,8 @@ try {
       temporaryWatch: temporaryWatchMode, // Flag to indicate temporary watch mode
     },
   });
-  if (watchResult && watchResult.latestSessionId) {
-    sessionId = watchResult.latestSessionId;
-    anthropicTotalCostUSD = watchResult.latestAnthropicCost;
-    if (argv.verbose) {
-      await log('');
-      await log('📊 Updated session data from watch mode:', { verbose: true });
-      await log(`   Session ID: ${sessionId}`, { verbose: true });
-      if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
-        await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-      }
-    }
-  }
+  if (watchResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(watchResult, 'watch mode', argv.verbose));
+  refreshAntigravityUsage();
   await enforceRequestedBaseBranch();
   // Track whether logs were successfully attached (used by endWorkSession)
   let logsAttached = false;
@@ -1291,19 +1295,8 @@ try {
       tempDir,
       argv,
     });
-    // Update session data with latest from auto-merge mode for accurate pricing
-    if (autoMergeResult && autoMergeResult.latestSessionId) {
-      sessionId = autoMergeResult.latestSessionId;
-      anthropicTotalCostUSD = autoMergeResult.latestAnthropicCost;
-      if (argv.verbose) {
-        await log('');
-        await log('📊 Updated session data from auto-restart-until-mergeable mode:', { verbose: true });
-        await log(`   Session ID: ${sessionId}`, { verbose: true });
-        if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
-          await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-        }
-      }
-    }
+    if (autoMergeResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(autoMergeResult, 'auto-restart-until-mergeable mode', argv.verbose));
+    refreshAntigravityUsage();
     // Issue #2395: a held-back merge is a failure too — publish the log that explains it.
     logsAttached = (await attachLogAfterAutoMergeBlocked({ autoMergeResult, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
   }

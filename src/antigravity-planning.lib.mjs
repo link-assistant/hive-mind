@@ -1,8 +1,8 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildAntigravityProviderSettings, formatAntigravityFrame, runAntigravitySession } from './antigravity.lib.mjs';
-import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
+import { buildAntigravityModelArgs, buildAntigravityProviderSettings, formatAntigravityFrame, runAntigravitySession } from './antigravity.lib.mjs';
+import { isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { getDockerIsolationImage } from './hive-mind-image.lib.mjs';
@@ -14,8 +14,7 @@ const planningDenyRules = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_
 export function buildAntigravityPlanningInvocation({ model, userPrompt, schema, env, effort }) {
   const settings = { ...buildAntigravityProviderSettings({ model, env }), allowNonWorkspaceAccess: false, toolPermission: 'strict', permissions: { deny: planningDenyRules } };
   const args = ['--disable-slash-commands', '--settings', JSON.stringify(settings), '--input-format', 'stream-json', '--output-format', 'stream-json'];
-  if (model && model.toLowerCase() !== 'auto') args.push('--model', isFormalAiModel(model) ? FORMAL_AI_MODEL_ALIAS : model);
-  if (effort) args.push('--effort', effort);
+  args.push(...buildAntigravityModelArgs(model, effort, true));
   if (schema) args.push('--json-schema', JSON.stringify(schema));
   return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(userPrompt), format: 'duplex', env };
 }

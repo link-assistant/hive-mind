@@ -700,7 +700,7 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
       const usage = tokenUsage.modelUsage[modelId];
       const modelName = usage.modelName || modelId;
       const contextLimit = usage.modelInfo?.limit?.context;
-      const outputLimit = usage.modelInfo?.limit?.output;
+      const outputLimit = tokenUsage.cumulativeOnly ? null : usage.modelInfo?.limit?.output;
 
       // Issue #1590: Check if this model was used as a sub-agent
       const callCount = getSubAgentCallCount(modelId, subAgentCallCounts);
@@ -766,12 +766,8 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
         format: formatTokensCompact,
       });
 
-      // Issue #1600: Output tokens on Total line — skip percentage if already shown above or aggregated
-      if (callCount > 1) {
-        totalLine += `, ${formatTokensCompact(usage.outputTokens)} output tokens`;
-      } else {
-        totalLine += `, ${formatTokensCompact(usage.outputTokens)} output tokens`;
-      }
+      totalLine += `, ${formatTokensCompact(usage.outputTokens)} output tokens`;
+      if (usage.thinkingTokens) totalLine += ` (including ${formatTokensCompact(usage.thinkingTokens)} thinking)`;
 
       // Issue #1600: Use Decimal for cost display precision
       if (!freeModel && usage.costUSD !== null && usage.costUSD !== undefined) {

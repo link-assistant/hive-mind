@@ -20,6 +20,7 @@ const { resolveFormalAiToolExecution } = await import('../../src/formal-ai.lib.m
 const { runOrganizationClassifier } = await import('../../src/organize.ai.lib.mjs');
 const { buildRouterTaskEnv } = await import('../../src/router-isolation.lib.mjs');
 const { ROUTER_ROUTE_DIALECTS } = await import('../../src/router-routes.lib.mjs');
+const { parseAntigravityModel } = await import('../../src/models/antigravity.mjs');
 
 let formalServer;
 const stop = setTimeout(() => {
@@ -153,7 +154,7 @@ try {
         feedbackLines: ['Use the native restart fixture.'],
       });
       console.log(JSON.stringify({ restartModel: workerModel, success: result.success, error: result.errorInfo }));
-      if (!result.success || !result.resultModelUsage?.[workerModel]) throw new Error(`Native restart failed for ${workerModel}`);
+      if (!result.success || !result.resultModelUsage?.[parseAntigravityModel(workerModel).modelId]) throw new Error(`Native restart failed for ${workerModel}`);
     }
   }
   if (process.env.HIVE_AGY_PROBE_ORGANIZE) {
@@ -176,7 +177,7 @@ try {
       log: process.env.HIVE_AGY_PROBE_VERBOSE ? message => console.error(message) : async () => {},
     });
     console.log(JSON.stringify({ planThenSolve: result.success, usage: result.resultModelUsage, error: result.errorInfo }));
-    if (!result.success || result.resultModelUsage?.[model]?.inputTokens !== 10) throw new Error('Solve planning and execution did not complete');
+    if (!result.success || result.resultModelUsage?.[parseAntigravityModel(model).modelId]?.inputTokens !== 10) throw new Error('Solve planning and execution did not complete');
     if (process.env.HIVE_AGY_PROBE_SKILLS) {
       for (const name of skillNames) {
         if (!(await readFile(join(workdir, '.agents', 'skills', name, 'SKILL.md'), 'utf8')).startsWith('---')) throw new Error(`Missing ${name} skill manifest`);
@@ -211,6 +212,13 @@ try {
         .split('\n')
         .map(line => JSON.parse(line).body);
       if (comments.length !== 3 || !comments[0].includes(result.sessionId) || !/^OK$/m.test(comments[1]) || !comments[2].includes('Interactive session completed')) throw new Error('Expected session, response, and final interactive comments in order');
+      if (result.publicPricingEstimate > 0) {
+        const [usage] = Object.values(result.resultModelUsage);
+        const modelId = usage.modelInfo.canonical_model_id || usage.modelInfo.id;
+        if (!comments[2].includes(`**${usage.modelName}** (\`${modelId}\`)`) || !comments[2].includes(`**Public pricing estimate** | $${result.publicPricingEstimate.toFixed(6)}`)) {
+          throw new Error('Expected official model and precise pricing in the final interactive comment');
+        }
+      }
       console.log(JSON.stringify({ interactiveComments: comments.length }));
     } finally {
       process.env.PATH = previousPath;

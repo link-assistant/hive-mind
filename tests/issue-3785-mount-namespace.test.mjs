@@ -150,53 +150,69 @@ test('the launcher builder uses attested sources and preserves mount flags', asy
   );
 });
 
-test('production launch refuses unverifiable mounts before invoking start-command', { timeout: 5000 }, async t => {
-  const value = await fixture(t);
-  const bin = path.join(value.root, 'bin');
-  const callsPath = path.join(value.root, 'calls.jsonl');
-  await fs.mkdir(bin);
-  await fs.mkdir(path.join(value.root, '.codex'));
-  await fs.writeFile(path.join(value.root, '.codex/auth.json'), 'synthetic-protected-state');
-  await fs.writeFile(path.join(bin, 'docker'), `#!${process.execPath}\nconst fs=require('node:fs');const args=process.argv.slice(2);fs.appendFileSync(${JSON.stringify(callsPath)},JSON.stringify(args)+'\\n');if(args[0]==='version')console.log('29.0.0');else if(args[0]==='image')console.log('sha256:synthetic');else if(args[0]==='context')console.log(JSON.stringify('unix:///synthetic.sock'));else{console.error('private-docker-diagnostic-sentinel');process.exitCode=1;}`, { mode: 0o700 });
-  const oldUse = globalThis.use;
-  const oldPath = process.env.PATH;
-  const oldError = console.error;
-  let startCalls = 0;
-  const messages = [];
-  try {
-    process.env.PATH = bin;
-    globalThis.use = async () => ({
-      $: () => async strings => {
-        startCalls++;
-        assert.equal(strings[0], 'which $');
-        return { stdout: '/synthetic/start-command' };
-      },
-    });
-    console.error = (...args) => messages.push(args.join(' '));
-    const result = await executeWithIsolation('solve', [], { backend: 'docker', homeDir: value.root, tool: 'codex', sessionId: 'synthetic-refused', env: { PATH: bin, HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'synthetic:1', HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' } });
-    assert.equal(result.success, false);
-    assert.equal(result.error, `Task mount preparation failed. ${diagnostic}`);
-    assert.equal(startCalls, 1, 'only the binary lookup runs; no task command is invoked');
-    assert.equal(messages.join('').includes('private-docker-diagnostic-sentinel'), false);
-    const calls = (await fs.readFile(callsPath, 'utf8'))
-      .trim()
-      .split('\n')
-      .map(line => JSON.parse(line));
-    assert.deepEqual(calls[0], ['version', '--format', '{{.Server.Version}}']);
-    assert.ok(
-      calls.some(args => args[0] === 'run'),
-      'the production path performs the backing probe'
-    );
-    assert.ok(
-      calls.some(args => args[0] === 'rm'),
-      'the failed probe is reaped'
-    );
-    assert.equal(await fs.readFile(path.join(value.root, '.codex/auth.json'), 'utf8'), 'synthetic-protected-state');
-  } finally {
-    if (oldPath === undefined) delete process.env.PATH;
-    else process.env.PATH = oldPath;
-    console.error = oldError;
-    if (oldUse === undefined) delete globalThis.use;
-    else globalThis.use = oldUse;
-  }
-});
+let binaryLookups = 0;
+for (const dangling of [false, true]) {
+  test(`production launch refuses unverifiable mounts with ${dangling ? 'dangling' : 'valid'} operator credentials`, { timeout: 5000 }, async t => {
+    const value = await fixture(t);
+    const bin = path.join(value.root, 'bin');
+    const callsPath = path.join(value.root, 'calls.jsonl');
+    await fs.mkdir(bin);
+    await fs.mkdir(path.join(value.root, '.codex'));
+    const operatorAuth = path.join(value.root, '.codex/auth.json');
+    if (dangling) await fs.symlink('../.hive-mind/codex-auth/auth.json', operatorAuth);
+    else await fs.writeFile(operatorAuth, 'synthetic-protected-state');
+    await fs.writeFile(path.join(bin, 'docker'), `#!${process.execPath}\nconst fs=require('node:fs');const args=process.argv.slice(2);fs.appendFileSync(${JSON.stringify(callsPath)},JSON.stringify(args)+'\\n');if(args[0]==='version')console.log('29.0.0');else if(args[0]==='image')console.log('sha256:synthetic');else if(args[0]==='context')console.log(JSON.stringify('unix:///synthetic.sock'));else{console.error('private-docker-diagnostic-sentinel');process.exitCode=1;}`, { mode: 0o700 });
+    const oldUse = globalThis.use;
+    const oldPath = process.env.PATH;
+    const oldError = console.error;
+    const oldWarn = console.warn;
+    const previousLookups = binaryLookups;
+    const messages = [];
+    try {
+      process.env.PATH = bin;
+      globalThis.use = async () => ({
+        $: () => async strings => {
+          binaryLookups++;
+          assert.equal(strings[0], 'which $');
+          return { stdout: '/synthetic/start-command' };
+        },
+      });
+      console.error = (...args) => messages.push(args.join(' '));
+      console.warn = () => {};
+      const result = await executeWithIsolation('solve', [], { backend: 'docker', homeDir: value.root, tool: 'codex', sessionId: 'synthetic-refused', env: { PATH: bin, HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'synthetic:1', HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' } });
+      assert.equal(result.success, false);
+      const reason = `Task mount preparation failed. ${diagnostic}`;
+      if (dangling) {
+        assert.ok(result.error.startsWith(reason));
+        assert.ok(result.error.includes(`Native credential file ${operatorAuth} is a dangling symlink.`));
+        assert.ok(result.error.includes(`Native credential file ${path.join(value.root, '.codex/.hive-mind-auth/auth.json')} is missing.`));
+        assert.ok(messages.some(message => message.includes(result.error)));
+      } else {
+        assert.equal(result.error, reason);
+      }
+      assert.equal(binaryLookups, previousLookups + 1, 'only the binary lookup runs; no task command is invoked');
+      assert.equal(messages.join('').includes('private-docker-diagnostic-sentinel'), false);
+      const calls = (await fs.readFile(callsPath, 'utf8'))
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line));
+      assert.deepEqual(calls[0], ['version', '--format', '{{.Server.Version}}']);
+      assert.ok(
+        calls.some(args => args[0] === 'run'),
+        'the production path performs the backing probe'
+      );
+      assert.ok(
+        calls.some(args => args[0] === 'rm'),
+        'the failed probe is reaped'
+      );
+      if (!dangling) assert.equal(await fs.readFile(operatorAuth, 'utf8'), 'synthetic-protected-state');
+    } finally {
+      if (oldPath === undefined) delete process.env.PATH;
+      else process.env.PATH = oldPath;
+      console.error = oldError;
+      console.warn = oldWarn;
+      if (oldUse === undefined) delete globalThis.use;
+      else globalThis.use = oldUse;
+    }
+  });
+}

@@ -389,6 +389,7 @@ async function logDockerIsolationPostLaunchDiagnostics(sessionId, env = process.
 export async function executeWithIsolation(command, args, options = {}) {
   const { backend, verbose = false } = options;
   const sessionId = options.sessionId || generateSessionId();
+  const authDiagnostics = [];
   // Issue #2154: a launch that never produced a container left no trace in the
   // bot log — the reply went to Telegram and the log jumped straight to
   // "session untracked", so an operator could see that tasks were disappearing
@@ -396,8 +397,9 @@ export async function executeWithIsolation(command, args, options = {}) {
   // this function now records the session UUID (the same one `$ --list` and the
   // session store use) together with the reason.
   const failLaunch = (error, extra = {}) => {
-    console.error(`[isolation-runner] Session ${sessionId} was not launched (backend=${backend}, tool=${options.tool ?? 'claude'}, model=${options.model ?? 'default'}): ${error}`);
-    return { success: false, sessionId, output: '', error, ...extra };
+    const reason = [error, ...authDiagnostics].filter(Boolean).join(' ');
+    console.error(`[isolation-runner] Session ${sessionId} was not launched (backend=${backend}, tool=${options.tool ?? 'claude'}, model=${options.model ?? 'default'}): ${reason}`);
+    return { success: false, sessionId, output: '', error: reason, ...extra };
   };
   if (!VALID_ISOLATION_BACKENDS.includes(backend)) {
     return failLaunch(`Invalid isolation backend: '${backend}'. Must be one of: ${VALID_ISOLATION_BACKENDS.join(', ')}`);
@@ -471,8 +473,12 @@ export async function executeWithIsolation(command, args, options = {}) {
       effectiveOptions.sharedDataIdentity = prepared.identity;
       effectiveOptions.nativeAuthIdentity = prepared.nativeAuthIdentity;
       for (const dir of prepared.created) if (verbose) console.log(`[VERBOSE] isolation-runner: created host directory for task mounts: ${dir}`);
-      for (const file of prepared.brokenAuth || []) console.error(`[ERROR] isolation-runner: ${file} is a broken/dangling symlink; remove or re-authenticate before launching tasks`);
-      for (const file of prepared.missingAuth) console.warn(`[WARN] isolation-runner: ${file} is missing on the host; the task container will start without ${effectiveOptions.tool ?? 'claude'} credentials`);
+      const brokenAuth = new Set(prepared.brokenAuth);
+      for (const file of brokenAuth) authDiagnostics.push(`Native credential file ${file} is a dangling symlink. Re-authenticate if that credential is required.`);
+      for (const file of prepared.missingAuth) {
+        if (!brokenAuth.has(file)) authDiagnostics.push(`Native credential file ${file} is missing. Authenticate ${effectiveOptions.tool ?? 'claude'} if that credential is required.`);
+      }
+      for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
       await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
       await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });

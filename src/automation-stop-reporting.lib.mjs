@@ -103,6 +103,7 @@ export const STOP_REASONS = {
   },
   usage_limit_reset_unknown: {
     title: 'Antigravity reported quota exhaustion without a reset time',
+    detail: 'The Antigravity error and the account quota report did not provide an active reset time. The automation stopped after attempting to preserve unfinished work.',
     nextSteps: ['Check `agy usage` and re-run after the quota resets.'],
   },
   auto_resume_limit_reached: {

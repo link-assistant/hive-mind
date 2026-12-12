@@ -308,7 +308,7 @@ await test('Auto-restart-until-mergeable reports every stop reason on GitHub', a
   const src = readSrc('solve.auto-merge.lib.mjs');
   assert(src.includes("await import('./automation-stop-reporting.lib.mjs')"), 'the loop must load the stop reporter');
 
-  for (const reason of ['auto_resume_limit_reached', 'tool_failure_after_resume', 'tool_failure', 'terminal_github_entity_error']) {
+  for (const reason of ['usage_limit_reset_unknown', 'auto_resume_limit_reached', 'tool_failure_after_resume', 'tool_failure', 'terminal_github_entity_error']) {
     assert(src.includes(reason), `the loop should handle ${reason}`);
   }
 

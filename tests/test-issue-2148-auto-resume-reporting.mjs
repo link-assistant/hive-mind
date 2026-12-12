@@ -4,8 +4,8 @@
  * Regression test for issue #2148.
  *
  * A usage limit reached inside auto-restart-until-mergeable is handled in the
- * same process. The continuation uses `--resume`, so it must announce an
- * auto-resume and then pass a successful result through the normal iteration
+ * same process. The continuation must distinguish `--resume` from a fresh
+ * restart and then pass a successful result through the normal iteration
  * reporting path (working-session summary, log upload, and PR issue-link
  * verification).
  *
@@ -31,9 +31,10 @@ assert.ok(iterationReportingStart > usageLimitStart, 'the shared successful-iter
 const usageLimitFlow = autoMergeSource.slice(usageLimitStart, iterationReportingStart);
 const iterationReportingFlow = autoMergeSource.slice(iterationReportingStart, autoMergeSource.indexOf('// Issue #1827:', iterationReportingStart));
 
-assert.match(usageLimitFlow, /autoResumeMode:\s*'resume'/, 'the limit notice must describe the actual --resume continuation');
+assert.match(usageLimitFlow, /const continuation = resumeSessionId \? 'resume' : 'restart'/, 'the continuation type must follow the actual session selection');
+assert.match(usageLimitFlow, /autoResumeMode:\s*continuation/, 'the limit notice must describe the selected continuation');
 assert.match(usageLimitFlow, /postWorkSessionStartComment\s*\(\s*\{/, 'the resumed session must post a tracked work-session start comment');
-assert.match(usageLimitFlow, /sessionType:\s*SESSION_TYPES\.AUTO_RESUME/, 'the start comment must use the Auto Resume (on limit reset) marker');
+assert.match(usageLimitFlow, /sessionType:\s*resumeSessionId \? SESSION_TYPES\.AUTO_RESUME : SESSION_TYPES\.AUTO_RESTART/, 'the start comment must identify a resume or a fresh restart');
 
 assert.match(autoMergeSource, /let toolResult\s*=\s*await executeToolIteration/, 'the initial result must be replaceable by a successful resumed result');
 assert.match(usageLimitFlow, /toolResult\s*=\s*resumeResult/, 'a successful resumed result must flow into common iteration reporting');
@@ -41,7 +42,8 @@ assert.match(usageLimitFlow, /toolResult\s*=\s*resumeResult/, 'a successful resu
 assert.match(iterationReportingFlow, /maybeAttachWorkingSessionSummary\s*\(/, 'the common path must publish the working-session summary');
 assert.match(iterationReportingFlow, /attachLogToGitHub\s*\(/, 'the common path must upload the session log');
 assert.match(iterationReportingFlow, /ensurePullRequestIssueLink\s*\(/, 'the common path must verify the PR issue link');
-assert.match(iterationReportingFlow, /resumedAfterUsageLimit\s*\?\s*`⏰ \$\{AUTO_RESUME_ON_LIMIT_RESET_MARKER\}/, 'the uploaded log must identify the limit-reset resume');
+assert.match(usageLimitFlow, /limitContinuation = continuation/, 'successful recovery must retain the continuation type for reporting');
+assert.match(iterationReportingFlow, /limitContinuation === 'resume' \? `⏰ \$\{AUTO_RESUME_ON_LIMIT_RESET_MARKER\}` : `🔄 \$\{AUTO_RESTART_ON_LIMIT_RESET_MARKER\}`/, 'the uploaded log must identify the actual limit-reset continuation');
 
 let postedPayload;
 const fakeDollar =
@@ -69,5 +71,19 @@ assert.match(postedPayload.body, /⏰ \*\*Auto Resume \(on limit reset\)\*\*/);
 assert.match(postedPayload.body, /2026-08-11T02:00:54\.000Z/);
 assert.match(postedPayload.body, /previous context kept/);
 assert.ok(logLines.some(line => line.includes('Auto Resume (on limit reset) comment (id=2148001)')));
+
+await postWorkSessionStartComment({
+  owner: 'link-assistant',
+  repo: 'hive-mind',
+  prNumber: 2149,
+  $: fakeDollar,
+  log: async message => logLines.push(String(message)),
+  formatAligned: (...parts) => parts.join(' '),
+  sessionType: SESSION_TYPES.AUTO_RESTART,
+  timestamp: new Date('2026-08-11T02:00:54.000Z'),
+});
+
+assert.match(postedPayload.body, /🔄 \*\*Auto Restart \(on limit reset\)\*\*/);
+assert.match(postedPayload.body, /fresh context/);
 
 console.log('Issue #2148 auto-resume reporting regression test passed');

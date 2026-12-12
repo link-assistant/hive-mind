@@ -69,7 +69,7 @@ const { checkForExistingComment, checkForNonBotComments, checkForIssueMetadataCh
 const { buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopForCancelledCIReview } = await import('./cancelled-ci-rerun.lib.mjs');
 
 // Issue #1625: Shared marker constants + posting/tracking helpers
-const { READY_FOR_REVIEW_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, AUTO_MERGED_MARKER, postTrackedComment } = await import('./tool-comments.lib.mjs');
+const { READY_FOR_REVIEW_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, AUTO_MERGED_MARKER, postTrackedComment } = await import('./tool-comments.lib.mjs');
 // Issue #2148: in-process usage-limit continuations bypass startWorkSession,
 // so post their session boundary explicitly before invoking `--resume`.
 const { postWorkSessionStartComment, SESSION_TYPES } = await import('./solve.session.lib.mjs');
@@ -858,7 +858,7 @@ const runWatchLoop = async (params, watch) => {
           feedbackLines,
           argv,
         });
-        let resumedAfterUsageLimit = false;
+        let limitContinuation = null;
         if (!toolResult.success) {
           // Issue #1356: Check for usage limit errors FIRST (most specific)
           // When usage limit is reached, wait for limitResetTime + buffer + jitter,
@@ -871,6 +871,7 @@ const runWatchLoop = async (params, watch) => {
             await commitUncommittedChangesOnCriticalError({ tempDir, branchName: effectiveBranch, $, log, reason: 'usage limit reached' });
             if (argv.tool === 'antigravity' && !resetTime) {
               await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', verbose: argv.verbose, log });
+              recordLoopToolFailure({ reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', message: 'Antigravity reported quota exhaustion without a reset time' });
               return { success: false, reason: 'usage_limit_reset_unknown', latestSessionId: toolResult.sessionId || latestSessionId, latestAnthropicCost };
             }
             if (hasReachedAutoIterationLimit(limitResumeCount, maxAutoResumeIterations)) {
@@ -972,8 +973,8 @@ const runWatchLoop = async (params, watch) => {
                 // path as every other iteration. That path publishes the
                 // summary and log, verifies the issue link, and tracks comments.
                 toolResult = resumeResult;
-                resumedAfterUsageLimit = true;
-                await log(formatAligned('✅', `${argv.tool.toUpperCase()} resume completed:`, 'Checking if PR is now mergeable...'));
+                limitContinuation = continuation;
+                await log(formatAligned('✅', `${argv.tool.toUpperCase()} ${continuation} completed:`, 'Checking if PR is now mergeable...'));
               } else if (isUsageLimitReached(resumeResult)) {
                 toolResult = resumeResult;
                 continue;
@@ -1148,8 +1149,9 @@ const runWatchLoop = async (params, watch) => {
                 // Issue #1323: Use the restart count (actual AI executions) instead of iteration (check cycles)
                 // Issue #2119: `N/M` like every other auto-restart label, so the
                 // limit is visible in the log title too.
-                const autoResumeLabel = maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`;
-                const customTitle = resumedAfterUsageLimit ? `⏰ ${AUTO_RESUME_ON_LIMIT_RESET_MARKER} ${autoResumeLabel} Log` : `🔄 ${AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER} ${formatAutoRestartLabel()}`;
+                const limitContinuationLabel = maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`;
+                const limitMarker = limitContinuation === 'resume' ? `⏰ ${AUTO_RESUME_ON_LIMIT_RESET_MARKER}` : `🔄 ${AUTO_RESTART_ON_LIMIT_RESET_MARKER}`;
+                const customTitle = limitContinuation ? `${limitMarker} ${limitContinuationLabel} Log` : `🔄 ${AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER} ${formatAutoRestartLabel()}`;
                 await attachLogToGitHub({
                   logFile,
                   targetType: 'pr',

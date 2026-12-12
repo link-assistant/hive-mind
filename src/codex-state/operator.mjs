@@ -6,9 +6,8 @@ import { codexStatePaths, isRoutedCodex, linkCodexTaskAuth, prepareCodexOperator
 const home = os.homedir();
 const codexHome = path.join(home, '.codex');
 const { auth, sqlite } = codexStatePaths(home);
-const sqliteHome = process.env.CODEX_SQLITE_HOME || sqlite;
 const isTask = Boolean(process.env.HIVE_MIND_PARENT_SESSION_ID);
-await prepareStorageDirectory(sqliteHome);
+await prepareStorageDirectory(sqlite);
 
 if (!isTask) {
   await prepareCodexOperatorAuth(codexHome, auth);
@@ -16,4 +15,4 @@ if (!isTask) {
   await prepareStorageDirectory(codexHome);
   await linkCodexTaskAuth(codexHome, auth);
 }
-process.stdout.write(`sqlite_home=${JSON.stringify(sqliteHome)}`);
+process.stdout.write(`sqlite_home=${JSON.stringify(sqlite)}`);

@@ -800,7 +800,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   // Docker, Router and the image wrapper mount these roots from HOME, so a
   // relocated CODEX_HOME must not move them (issue #4248).
   const { auth, sqlite, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
-  const sqliteHome = env.CODEX_SQLITE_HOME || sqlite;
+  const sqliteHome = sqlite;
   await prepareStorageDirectory(sqliteHome);
   if (!selectedAuth && !isRoutedCodex(env)) {
     if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(baseCodexHome, auth);

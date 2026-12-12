@@ -365,7 +365,7 @@ docker run --rm -it \
 
 ### Persistent Storage के साथ चलाना
 
-Container restarts के बीच authentication और काम को बनाए रखने के लिए generic `/home/box` volume के बजाय हर tool की असली directories mount करें। हमारी Docker images में `HOME=/home/box` है, इसलिए Codex अपनी configuration और rollouts `/home/box/.codex` में, और shared credential, SQLite तथा audit state `/home/box/.hive-mind` में रखता है ([issue #4248](./case-studies/issue-4248/README.md))। दोनों directories को साथ में persist करें।
+Container restarts के बीच authentication और काम को बनाए रखने के लिए हर tool की app directories mount करें। Docker images में `HOME=/home/box` है। Codex configuration, rollouts, shared credential, SQLite और audit state `/home/box/.codex` में रखता है।
 
 ```bash
 # Host directories used by the current local Docker workflow
@@ -388,18 +388,18 @@ chown -R $BOX_UID:$BOX_UID /root/.hive-mind/claude /root/.hive-mind/codex /root/
 chown $BOX_UID:$BOX_UID /root/.hive-mind/claude.json
 ```
 
-Mount की गई दोनों Codex directories वे files रखती हैं जिन पर हम निर्भर हैं:
+Codex app folder में ये files और directories हैं।
 
-- `/home/box/.hive-mind/codex-auth/auth.json` (shared credential; `/home/box/.codex/auth.json` इसका link है, इसलिए केवल `/home/box/.codex` persist करने पर container दोबारा बनाने पर login खो जाता है)
-- `/home/box/.hive-mind/codex-sqlite/` (`CODEX_SQLITE_HOME`, जिसे root process, tasks और Router sidecar साझा करते हैं)
-- `/home/box/.hive-mind/codex-audit/<session>/` (हर task का audit output)
+- `/home/box/.codex/.hive-mind-auth/auth.json` (shared credential, जिसे `/home/box/.codex/auth.json` इस्तेमाल करता है)
+- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, जिसे root process, tasks और Router sidecar साझा करते हैं)
+- `/home/box/.codex/.hive-mind-audit/<session>/` (हर task का audit output)
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` और `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/` (repository-scoped capability working state, जो हर task से पहले फिर बनती है)
 
-Optional `/home/box/.agents` long-running container के अपने user-level Agent Skills रखता है। `--isolation docker` tasks को ये directories पूरी तरह **नहीं** मिलतीं: [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) से task container में केवल credentials और चुनी गई session directories mount होती हैं। Claude के लिए credential file `~/.claude/.credentials.json` और `~/.claude/projects`, `~/.claude/sessions`; Codex के लिए `~/.hive-mind/codex-auth/`, `~/.hive-mind/codex-sqlite/`, `~/.hive-mind/codex-audit/<session>/` और `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` directories। Plugins, marketplace, skills, MCP servers और settings image से आते हैं और container के साथ ही समाप्त हो जाते हैं। Hive Mind `codex exec` से पहले issue, सभी comments और repository instruction files पढ़ता है, स्पष्ट plugin/Agent Skill requirements resolve करता है और चुने गए provider को `.codex/hive-mind/repositories/<owner>/<repo>` में install करता है। हर task इस scope को खाली plugin/skill state से फिर बनाता है, remote plugin sync बंद करता है और host cache या global skills copy नहीं करता। Target repository में कोई skill file deploy या commit नहीं होती।
+Optional `/home/box/.agents` long-running container के अपने user-level Agent Skills रखता है। `--isolation docker` tasks को ये directories पूरी तरह **नहीं** मिलतीं: [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) से task container में केवल credentials और चुनी गई session directories mount होती हैं। Claude के लिए credential file `~/.claude/.credentials.json` और `~/.claude/projects`, `~/.claude/sessions`; Codex के लिए `~/.codex/.hive-mind-auth/`, `~/.codex/.hive-mind-sqlite/`, `~/.codex/.hive-mind-audit/<session>/` और `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` directories। Plugins, marketplace, skills, MCP servers और settings image से आते हैं और container के साथ ही समाप्त हो जाते हैं। Hive Mind `codex exec` से पहले issue, सभी comments और repository instruction files पढ़ता है, स्पष्ट plugin/Agent Skill requirements resolve करता है और चुने गए provider को `.codex/hive-mind/repositories/<owner>/<repo>` में install करता है। हर task इस scope को खाली plugin/skill state से फिर बनाता है, remote plugin sync बंद करता है और host cache या global skills copy नहीं करता। Target repository में कोई skill file deploy या commit नहीं होती।
 
-**Shared Codex credential directory.** Codex किसी file के बजाय पूरी `~/.hive-mind/codex-auth` directory mount करता है, इसलिए किसी भी task, root process या Router sidecar द्वारा किया गया atomic credential replacement सभी को दिखता है; writers stock `auth.lock` और `auth.json.lock` locks लेते हैं ([issue #4248](./case-studies/issue-4248/README.md))। Claude अब भी file bind mount इस्तेमाल करता है, जो host पर atomic replacement के बाद पुराने inode को रखता है; [issue #3785 case study](./case-studies/issue-3785/README.md) में यह सीमा दर्ज है।
+**Shared Codex credential directory.** Codex किसी file के बजाय पूरी `~/.codex/.hive-mind-auth` directory mount करता है, इसलिए किसी भी task, root process या Router sidecar द्वारा किया गया atomic credential replacement सभी को दिखता है; writers stock `auth.lock` और `auth.json.lock` locks लेते हैं ([issue #4248](./case-studies/issue-4248/README.md))। Claude अब भी file bind mount इस्तेमाल करता है, जो host पर atomic replacement के बाद पुराने inode को रखता है; [issue #3785 case study](./case-studies/issue-3785/README.md) में यह सीमा दर्ज है।
 
 Root Telegram bot और हर `solve`/`hive` start, tool connection checks से पहले ज्ञात global Claude/Codex configuration surfaces का audit करते हैं। Repair default रूप से चालू है। `--no-agent-config-auto-repair` या `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` केवल repair बंद करते हैं; बाकी findings या repair failures execution रोकते हैं। Dry-run और command-preparation inspection state repair नहीं करते। इंस्टॉल किए गए Codex stock files को निजी, credential-free directory में उसी CLI से बनाए गए catalog से मिलाया जाता है। बदला, अधूरा या linked stock launch रोकता है। Hive Mind का native storage adapter स्पष्ट रूप से चुनने वाले Gemini tasks अलग से सत्यापित adapter version इस्तेमाल करते हैं। Custom Codex adapter केवल `HIVE_MIND_BUILD_CUSTOM_CODEX=true` के साथ build की गई images में होता है। सामान्य tasks upstream CLIs इस्तेमाल करते हैं, जो स्वतंत्र रूप से update होते हैं।
 

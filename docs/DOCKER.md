@@ -534,7 +534,7 @@ If the first command shows `playwright` and the second does not, the host-mounte
 
 ### Running with Persistent Storage
 
-To persist authentication and work between container restarts, mount the actual per-tool directories instead of a generic `/home/box` volume. In our Docker images `HOME=/home/box`, so Codex stores its configuration and rollouts in `/home/box/.codex` and its shared credential, SQLite and audit state in `/home/box/.hive-mind` ([issue #4248](./case-studies/issue-4248/README.md)). Persist both directories together.
+Bind-mount each tool’s app folders to preserve authentication and work between container restarts. The Docker images set `HOME=/home/box`. Codex stores configuration, rollouts, shared credentials, SQLite and audit state under `/home/box/.codex`.
 
 ```bash
 # Host directories used by the current local Docker workflow
@@ -557,11 +557,11 @@ chown -R $BOX_UID:$BOX_UID /root/.hive-mind/claude /root/.hive-mind/codex /root/
 chown $BOX_UID:$BOX_UID /root/.hive-mind/claude.json
 ```
 
-The two mounted Codex directories keep the files we rely on:
+The Codex app folder holds these files and directories.
 
-- `/home/box/.hive-mind/codex-auth/auth.json` (the shared credential; `/home/box/.codex/auth.json` is a link to it, so persisting only `/home/box/.codex` loses the login when the container is recreated)
-- `/home/box/.hive-mind/codex-sqlite/` (`CODEX_SQLITE_HOME`, shared by the root process, tasks and the Router sidecar)
-- `/home/box/.hive-mind/codex-audit/<session>/` (per-task audit output)
+- `/home/box/.codex/.hive-mind-auth/auth.json` (shared credentials, used by `/home/box/.codex/auth.json`)
+- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, shared by the root process, tasks and the Router sidecar)
+- `/home/box/.codex/.hive-mind-audit/<session>/` (per-task audit output)
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` and `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/` (repository-scoped capability working state, rebuilt before each task)
@@ -572,15 +572,15 @@ The optional `/home/box/.agents/skills/` mount stores user-level Agent Skills fo
 
 Since [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) a task container no longer inherits the whole `~/.claude`, `~/.claude.json`, `~/.codex` or `~/.agents` tree of the host. The current mount builder exposes credential files and selected session directories:
 
-| Tool   | Shared with every task (bind-mounted)                                                                                                                                            | Per container (from the image)                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| claude | `~/.claude/.credentials.json`, `~/.claude/projects/`, `~/.claude/sessions/`                                                                                                      | `~/.claude.json`, `settings.json`, `plugins/`, `skills/`, `commands/`, `agents/` |
-| codex  | `~/.hive-mind/codex-auth/`, `~/.hive-mind/codex-sqlite/`, `~/.hive-mind/codex-audit/<session>/`, `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` | `config.toml`, MCP servers, `plugins/`, `skills/`, `~/.agents/`                  |
-| all    | `~/.config/gh`, standard XDG Git directory when available and selected                                                                                                           | Private copy of a standalone Git config, when selected                           |
+| Tool   | Shared with every task (bind-mounted)                                                                                                                                               | Per container (from the image)                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| claude | `~/.claude/.credentials.json`, `~/.claude/projects/`, `~/.claude/sessions/`                                                                                                         | `~/.claude.json`, `settings.json`, `plugins/`, `skills/`, `commands/`, `agents/` |
+| codex  | `~/.codex/.hive-mind-auth/`, `~/.codex/.hive-mind-sqlite/`, `~/.codex/.hive-mind-audit/<session>/`, `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` | `config.toml`, MCP servers, `plugins/`, `skills/`, `~/.agents/`                  |
+| all    | `~/.config/gh`, standard XDG Git directory when available and selected                                                                                                              | Private copy of a standalone Git config, when selected                           |
 
 Why:
 
-- **Shared Codex credential directory.** Codex mounts the whole `~/.hive-mind/codex-auth` directory, not a file, so an atomic credential replacement by any task, the root process or the Router sidecar is visible to all of them; writers take the stock `auth.lock` and `auth.json.lock` locks ([issue #4248](./case-studies/issue-4248/README.md)). Claude still uses a file bind mount, which retains an inode across host atomic replacement; [the issue #3785 case study](./case-studies/issue-3785/README.md) documents that limitation.
+- **Shared Codex credential directory.** Codex mounts the whole `~/.codex/.hive-mind-auth` directory, not a file, so an atomic credential replacement by any task, the root process or the Router sidecar is visible to all of them; writers take the stock `auth.lock` and `auth.json.lock` locks ([issue #4248](./case-studies/issue-4248/README.md)). Claude still uses a file bind mount, which retains an inode across host atomic replacement; [the issue #3785 case study](./case-studies/issue-3785/README.md) documents that limitation.
 - **No global reconfiguration from inside a task.** Plugins, marketplaces, skills, MCP registrations and settings a task installs stay in that container and disappear with it; the next task starts from the image defaults again.
 - **No inherited bloat.** A plugin synced into the host's global state (the `superpowers` plugin from the Codex remote catalog or the official Claude marketplace was the trigger for issue #2190) is never mounted into a task, so it cannot make the agent refuse to work or inflate its token usage.
 - **Audit stays global.** `projects/` and `sessions/` are still mounted from the host, so transcripts of every task can be discovered and audited in one place.

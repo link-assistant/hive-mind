@@ -40,6 +40,7 @@ import { agentConfigAuditScopes, codexProfileConfigPaths } from './agent-config-
 import { auditManagedAgentConfig, managedAgentConfigRoots } from './agent-config-audit-managed.lib.mjs';
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './agent-config-audit-codex.lib.mjs';
 import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from './claude-cloud-policy.lib.mjs';
+import { parseJsonWithComments } from './json-config.lib.mjs';
 
 /** MCP servers that belong to the minimal hive-mind configuration. */
 export const MINIMAL_MCP_SERVERS = Object.freeze(['playwright']);
@@ -87,7 +88,7 @@ export const CODEX_HOSTED_APPS_DISABLE_ARGS = Object.freeze(['-c', 'features.app
 export const CODEX_CURATED_SYNC_PATHS = Object.freeze(['.tmp/plugins', '.tmp/plugins.sha', '.tmp/plugins.sync.lock']);
 
 const LOG_PREFIX = 'agent-config-audit';
-const AUDIT_PATH_SELECTORS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'ANTIGRAVITY_CLI_HOME', 'XDG_CONFIG_HOME', 'BUN_INSTALL', 'HIVE_MIND_IMAGE_NATIVE_BIN', 'HIVE_MIND_STATE_DIR'];
+const AUDIT_PATH_SELECTORS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'ANTIGRAVITY_CLI_HOME', 'OPENCODE_CONFIG_DIR', 'LINK_ASSISTANT_AGENT_CONFIG_DIR', 'XDG_CONFIG_HOME', 'BUN_INSTALL', 'HIVE_MIND_IMAGE_NATIVE_BIN', 'HIVE_MIND_STATE_DIR'];
 
 const isTruthyFlag = value => value === '1' || value === 'true' || value === 'yes' || value === 'on';
 const isFalsyFlag = value => value === '0' || value === 'false' || value === 'no' || value === 'off';
@@ -122,7 +123,8 @@ const safeReadDir = (fsImpl, dir, { includeHidden = false, strict = false } = {}
 
 const safeReadJson = (fsImpl, file) => {
   try {
-    const parsed = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
+    const content = fsImpl.readFileSync(file, 'utf8');
+    const parsed = file.endsWith('.jsonc') ? parseJsonWithComments(content) : JSON.parse(content);
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     return null;
@@ -456,9 +458,14 @@ export const auditAgentConfig = ({ tool = 'all', homeDir = os.homedir(), env = {
     else if (scope.tool === 'codex') findings.push(...auditCodex({ ...scope, homeDir, fsImpl, allowedMcpServers }));
     else if (scope.tool === 'gemini') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['GEMINI.md', 'GEMINI.override.md'], instructionDirs: ['policies'], commandDirs: ['commands'], pluginDirs: ['extensions'], jsonFiles: ['settings.json'] }));
     else if (scope.tool === 'qwen') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['QWEN.md', 'AGENTS.md'], agentDirs: ['agents'], pluginDirs: ['extensions'], jsonFiles: ['settings.json'] }));
-    else if (scope.tool === 'opencode') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['AGENTS.md'], skillDirs: ['skills', 'skill'], agentDirs: ['agents', 'agent'], commandDirs: ['commands', 'command'], pluginDirs: ['plugins', 'plugin'], jsonFiles: ['opencode.json', 'config.json'], mcpKeys: ['mcp', 'mcpServers'] }));
-    else if (scope.tool === 'agent') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['AGENTS.md'], agentDirs: ['agents'], commandDirs: ['commands'], pluginDirs: ['plugins'], jsonFiles: ['config.json'], mcpKeys: ['mcpServers', 'mcp'] }));
-    else if (scope.tool === 'antigravity') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['GEMINI.md', 'AGENTS.md'], pluginDirs: ['plugins', 'extensions'], jsonFiles: ['settings.json', 'mcp_config.json'], auditSharedAgents: !hasCodexScope }));
+    else if (scope.tool === 'opencode') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['AGENTS.md'], skillDirs: ['skills', 'skill'], agentDirs: ['agents', 'agent'], commandDirs: ['commands', 'command'], pluginDirs: ['plugins', 'plugin'], jsonFiles: ['opencode.json', 'opencode.jsonc', 'config.json'], mcpKeys: ['mcp', 'mcpServers'] }));
+    else if (scope.tool === 'agent') findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['AGENTS.md'], agentDirs: ['agents'], commandDirs: ['commands'], pluginDirs: ['plugins'], jsonFiles: ['config.json', 'opencode.json', 'opencode.jsonc'], mcpKeys: ['mcpServers', 'mcp'] }));
+    else if (scope.tool === 'antigravity') {
+      findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['GEMINI.md', 'AGENTS.md'], pluginDirs: ['plugins', 'extensions'], jsonFiles: ['settings.json', 'mcp_config.json'], auditSharedAgents: !hasCodexScope }));
+      const configPath = path.join(homeDir, '.gemini', 'config', 'mcp_config.json');
+      const config = safeReadJson(fsImpl, configPath);
+      if (config) auditJsonMcpServers({ tool: scope.tool, configPath, config, key: 'mcpServers', allowedMcpServers, findings });
+    }
   }
   // Conventional account state and .agents are shared discovery surfaces;
   // an effective-root override must not schedule their repair twice.

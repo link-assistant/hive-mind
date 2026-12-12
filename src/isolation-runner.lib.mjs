@@ -235,7 +235,7 @@ async function prepareDockerIsolationStart(command, args, options) {
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
   const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (normalizeTool(tool) === 'codex') {
-    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
     if (env.HIVE_MIND_ALLOW_STOCK_CODEX === '0') startArgs.push('-e', 'HIVE_MIND_ALLOW_STOCK_CODEX=0');
   }
@@ -279,7 +279,7 @@ async function prepareDockerIsolationStart(command, args, options) {
   for (const mount of resolvedMounts) {
     startArgs.push('--volume', `${mount.source}:${mount.target}${mount.readOnly ? ':ro' : ''}`);
   }
-  for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--mount', mount);
+  for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--tmpfs', mount);
   const taskCommand = buildShellCommand(command, args);
   const failClosedStartGate = gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
   startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));

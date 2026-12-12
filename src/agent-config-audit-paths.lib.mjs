@@ -54,6 +54,12 @@ const resolveConventionalToolDir = ({ name, homeDir, env }) => {
 const resolveToolOverride = ({ name, env }) => {
   if (name === 'claude') return env.CLAUDE_CONFIG_DIR;
   if (name === 'codex') return env.CODEX_HOME;
+  if (name === 'gemini') {
+    validateOverridePath(env.GEMINI_CLI_HOME);
+    return env.GEMINI_CLI_HOME && path.join(env.GEMINI_CLI_HOME, '.gemini');
+  }
+  if (name === 'opencode') return env.OPENCODE_CONFIG_DIR;
+  if (name === 'agent') return env.LINK_ASSISTANT_AGENT_CONFIG_DIR;
   if (name === 'antigravity') return env.ANTIGRAVITY_CLI_HOME;
   return undefined;
 };

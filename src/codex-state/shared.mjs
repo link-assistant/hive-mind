@@ -136,8 +136,14 @@ export async function prepareCodexOperatorAuth(home, directory) {
           await fs.rm(stage, { force: true });
           await fs.rm(stagedLink, { force: true });
         }
-      } else {
+      } else if (await inspect(target)) {
         await linkAuthFile(home, directory, 'auth.json');
+      } else if (current?.isSymbolicLink()) {
+        const rawTarget = await fs.readlink(auth);
+        if (path.resolve(home, rawTarget) !== target && !isLegacyCodexAuthSymlink(home, rawTarget, 'auth.json')) throw authError();
+        // An unauthenticated operator can use an API key or log in later.
+        // Leave the native path absent until there is an auth file to share.
+        await fs.unlink(auth);
       }
       const localLock = path.join(home, 'auth.lock');
       const previousLock = await inspect(localLock);

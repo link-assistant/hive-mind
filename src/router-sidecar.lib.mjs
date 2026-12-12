@@ -146,7 +146,7 @@ export async function prepareRouterCodexMounts({ homeDir, env, exists = pathExis
   const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
   const source = codexStatePaths(homeDir);
   const target = codexStatePaths(TASK_CONTAINER_HOME);
-  const mounts = [{ source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
+  const mounts = [{ source: source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
   for (const mount of mounts) await prepareStorageDirectory(mount.source);
   mounts.push(...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(dockerCodexExecutionHome(TASK_CONTAINER_HOME), name), readOnly: true })));
   if (env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH !== '0') {

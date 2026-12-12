@@ -3,8 +3,8 @@
  * Share the parent of auth.json, not its initial inode: native rename, unlink
  * and reauthentication must reach the same directory. Conversation databases,
  * WAL sidecars, indexes and snapshots also live here. Configuration and caches
- * use separate XDG roots. agent's legacy data/bin executable cache is the one
- * exception and receives a private tmpfs in every task.
+ * use separate XDG roots. Mask known cache and capability names inside the
+ * data authority, including agent's legacy executable cache.
  *
  * This is a storage projection, not a cross-process OAuth refresh coordinator.
  */
@@ -16,6 +16,7 @@ import { prepareStorageDirectory } from './storage-directory.lib.mjs';
 export const SHARED_TOOL_DATA_ENV = 'HIVE_MIND_SHARED_TOOL_DATA';
 const containerData = '/home/box/.local/share';
 const apps = Object.freeze({ agent: 'link-assistant-agent', opencode: 'opencode' });
+const privateDataDirectories = ['bin', 'cache', '.cache', 'plugin', 'plugins', 'node_modules', 'extensions', 'skills', 'hooks', 'marketplaces'];
 const refused = () => new Error('Shared tool data storage could not be established. Persist the selected XDG data directory in a host-backed mount; private data fallback is prohibited.');
 const safePath = value => typeof value === 'string' && path.isAbsolute(value) && path.normalize(value) === value && !/[\0\r\n,:]/u.test(value);
 
@@ -61,10 +62,10 @@ export function toolDataContainerEnv({ tool, identity = null, useRouter = false 
 }
 
 export function toolDataPrivateMounts({ tool, useRouter = false } = {}) {
-  // Docker's tmpfs is deliberately non-executable. The pinned image supplies
-  // rg on PATH, which agent prefers to its download cache. Do not inherit or
-  // execute operator-cached binaries from the data authority.
-  return !useRouter && tool === 'agent' ? [`type=tmpfs,destination=${containerData}/link-assistant-agent/bin,tmpfs-mode=1777,tmpfs-size=134217728`] : [];
+  if (useRouter || !apps[tool]) return [];
+  // The image supplies rg on PATH. The explicit flags also prevent cached
+  // binaries from running when the data directory supplies native auth.
+  return privateDataDirectories.map(directory => `${containerData}/${apps[tool]}/${directory}:noexec,nosuid,nodev,mode=1777,size=128m`);
 }
 
 /** Recheck the effective directory immediately before launching a native CLI.

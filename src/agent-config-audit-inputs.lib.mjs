@@ -8,6 +8,7 @@ import { CodexStockBaselineError, validateCodexStockSkills, validatePreviousCode
 import { agentConfigAuditScopes, codexProfileConfigPaths } from './agent-config-audit-paths.lib.mjs';
 import { auditManagedAgentConfig } from './agent-config-audit-managed.lib.mjs';
 import { readAgenticCliState } from './agentic-cli-updater.lib.mjs';
+import { parseJsonWithComments } from './json-config.lib.mjs';
 
 const TOOL_INPUTS = {
   claude: {
@@ -38,19 +39,20 @@ const TOOL_INPUTS = {
   opencode: {
     rootRelative: '.config/opencode',
     dirs: ['.config/opencode', '.config/opencode/skills', '.config/opencode/skill', '.config/opencode/agents', '.config/opencode/agent', '.config/opencode/commands', '.config/opencode/command', '.config/opencode/plugins', '.config/opencode/plugin'],
-    json: ['.config/opencode/opencode.json', '.config/opencode/config.json'],
+    json: ['.config/opencode/opencode.json', '.config/opencode/opencode.jsonc', '.config/opencode/config.json'],
     opaque: ['.config/opencode/AGENTS.md'],
   },
   agent: {
     rootRelative: '.config/link-assistant-agent',
     dirs: ['.config/link-assistant-agent', '.config/link-assistant-agent/skills', '.config/link-assistant-agent/agents', '.config/link-assistant-agent/commands', '.config/link-assistant-agent/plugins'],
-    json: ['.config/link-assistant-agent/config.json'],
+    json: ['.config/link-assistant-agent/config.json', '.config/link-assistant-agent/opencode.json', '.config/link-assistant-agent/opencode.jsonc'],
     opaque: ['.config/link-assistant-agent/AGENTS.md'],
   },
   antigravity: {
     rootRelative: '.gemini/antigravity-cli',
     dirs: ['.gemini/antigravity-cli', '.gemini/antigravity-cli/skills', '.gemini/antigravity-cli/plugins', '.gemini/antigravity-cli/extensions', '.agents', '.agents/skills'],
-    json: ['.gemini/antigravity-cli/settings.json', '.gemini/antigravity-cli/mcp_config.json'],
+    ancestors: ['.gemini', '.gemini/config'],
+    json: ['.gemini/antigravity-cli/settings.json', '.gemini/antigravity-cli/mcp_config.json', '.gemini/config/mcp_config.json'],
     opaque: ['.gemini/antigravity-cli/GEMINI.md', '.gemini/antigravity-cli/AGENTS.md'],
   },
 };
@@ -133,6 +135,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           ancestor = path.dirname(ancestor);
         }
       }
+      for (const relative of inputs.ancestors || []) await inspect(targetPath(relative), 'dir');
       for (const relative of inputs.dirs) {
         const target = targetPath(relative);
         if (!(await inspect(target, 'dir'))) continue;
@@ -156,7 +159,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           if (identity(await handle.stat({ bigint: true })) !== identity(info)) throw unsafe();
           const content = await readBoundedConfig(handle);
           if (jsonTargets.has(target)) {
-            const parsed = JSON.parse(content);
+            const parsed = target.endsWith('.jsonc') ? parseJsonWithComments(content) : JSON.parse(content);
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw unsafe();
           } else {
             // Validate the full document before building a repair plan.

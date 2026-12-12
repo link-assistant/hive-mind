@@ -345,7 +345,7 @@ docker run --rm -it \
 
 ### 使用持久化存储运行
 
-要在容器重启之间持久化身份验证和工作内容，请挂载各工具实际使用的目录，而不是通用的 `/home/box` 卷。我们的 Docker 镜像中 `HOME=/home/box`，因此 Codex 将配置和 rollout 存储在 `/home/box/.codex`，将共享凭据、SQLite 和审计状态存储在 `/home/box/.hive-mind`（[issue #4248](./case-studies/issue-4248/README.md)）。请同时持久化这两个目录。
+挂载各工具的应用目录，以便在容器重启后保留身份验证和工作内容。Docker 镜像中的 `HOME=/home/box`。Codex 将配置、rollout、共享凭据、SQLite 和审计状态存储在 `/home/box/.codex`。
 
 ```bash
 # Host directories used by the current local Docker workflow
@@ -368,18 +368,18 @@ chown -R $BOX_UID:$BOX_UID /root/.hive-mind/claude /root/.hive-mind/codex /root/
 chown $BOX_UID:$BOX_UID /root/.hive-mind/claude.json
 ```
 
-挂载的两个 Codex 目录保存了我们依赖的文件：
+Codex 应用目录包含以下文件和子目录。
 
-- `/home/box/.hive-mind/codex-auth/auth.json`（共享凭据；`/home/box/.codex/auth.json` 是指向它的链接，因此只持久化 `/home/box/.codex` 会在重新创建容器时丢失登录状态）
-- `/home/box/.hive-mind/codex-sqlite/`（`CODEX_SQLITE_HOME`，由根进程、任务和 Router sidecar 共享）
-- `/home/box/.hive-mind/codex-audit/<session>/`（每个任务的审计输出）
+- `/home/box/.codex/.hive-mind-auth/auth.json`（共享凭据，由 `/home/box/.codex/auth.json` 使用）
+- `/home/box/.codex/.hive-mind-sqlite/`（`CODEX_SQLITE_HOME`，由根进程、任务和 Router sidecar 共享）
+- `/home/box/.codex/.hive-mind-audit/<session>/`（每个任务的审计输出）
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`、`archived_sessions/`、`thread-writer-locks/` 和 `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/`（仓库作用域的能力工作状态，每个任务前重建）
 
-可选的 `/home/box/.agents` 保存长期运行容器自身的用户级 Agent Skill。`--isolation docker` 任务**不会**整体继承这些目录：自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起，任务容器只挂载凭据和选定的会话目录。Claude 为凭据文件 `~/.claude/.credentials.json` 以及 `~/.claude/projects`、`~/.claude/sessions`；Codex 为 `~/.hive-mind/codex-auth/`、`~/.hive-mind/codex-sqlite/`、`~/.hive-mind/codex-audit/<session>/` 和 `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` 目录。插件、marketplace、技能、MCP 服务器和设置均来自镜像，并随容器一起消失。Hive Mind 在 `codex exec` 前读取 issue、全部评论和仓库指令文件，解析明确要求的插件和 Agent Skill，并将选定的提供者安装到 `.codex/hive-mind/repositories/<owner>/<repo>`。每个任务都从空的插件/技能状态重建此作用域，关闭远程插件同步，且不复制主机缓存或全局技能。技能文件不会部署或提交到目标仓库。
+可选的 `/home/box/.agents` 保存长期运行容器自身的用户级 Agent Skill。`--isolation docker` 任务**不会**整体继承这些目录：自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起，任务容器只挂载凭据和选定的会话目录。Claude 为凭据文件 `~/.claude/.credentials.json` 以及 `~/.claude/projects`、`~/.claude/sessions`；Codex 为 `~/.codex/.hive-mind-auth/`、`~/.codex/.hive-mind-sqlite/`、`~/.codex/.hive-mind-audit/<session>/` 和 `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` 目录。插件、marketplace、技能、MCP 服务器和设置均来自镜像，并随容器一起消失。Hive Mind 在 `codex exec` 前读取 issue、全部评论和仓库指令文件，解析明确要求的插件和 Agent Skill，并将选定的提供者安装到 `.codex/hive-mind/repositories/<owner>/<repo>`。每个任务都从空的插件/技能状态重建此作用域，关闭远程插件同步，且不复制主机缓存或全局技能。技能文件不会部署或提交到目标仓库。
 
-**共享的 Codex 凭据目录。** Codex 挂载整个 `~/.hive-mind/codex-auth` 目录而不是单个文件，因此任何任务、根进程或 Router sidecar 对凭据的原子替换对所有进程都可见；写入方会获取官方的 `auth.lock` 和 `auth.json.lock` 锁（[issue #4248](./case-studies/issue-4248/README.md)）。Claude 仍使用文件绑定挂载，主机原子替换文件后该挂载仍指向旧 inode；[issue #3785 案例研究](./case-studies/issue-3785/README.md) 记录了这一限制。
+**共享的 Codex 凭据目录。** Codex 挂载整个 `~/.codex/.hive-mind-auth` 目录而不是单个文件，因此任何任务、根进程或 Router sidecar 对凭据的原子替换对所有进程都可见；写入方会获取官方的 `auth.lock` 和 `auth.json.lock` 锁（[issue #4248](./case-studies/issue-4248/README.md)）。Claude 仍使用文件绑定挂载，主机原子替换文件后该挂载仍指向旧 inode；[issue #3785 案例研究](./case-studies/issue-3785/README.md) 记录了这一限制。
 
 根 Telegram bot 以及每次 `solve`/`hive` 启动都会在工具连接检查前审计已知的全局 Claude/Codex 配置入口，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。明确选择 Hive Mind 原生存储适配器的 Gemini 任务会使用单独验证的适配器版本。自定义 Codex 适配器只存在于使用 `HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像中。普通任务使用独立更新的上游 CLI。
 

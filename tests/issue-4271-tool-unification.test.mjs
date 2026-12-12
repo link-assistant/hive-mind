@@ -56,7 +56,7 @@ test('Codex state paths live directly inside ~/.codex and symlinks are relative'
   assert.equal(projection.mount.target, CODEX_DOCKER_AUTH_HOME);
 });
 
-test('prepareCodexOperatorAuth replaces dangling legacy .hive-mind/codex-auth symlink', async t => {
+test('prepareCodexOperatorAuth clears a dangling legacy link without inventing a login', async t => {
   const home = await makeTempDir(t);
   const codexHome = path.join(home, '.codex');
   const legacyDir = path.join(home, '.hive-mind', 'codex-auth');
@@ -66,9 +66,10 @@ test('prepareCodexOperatorAuth replaces dangling legacy .hive-mind/codex-auth sy
   await fs.symlink('/home/box/.hive-mind/codex-auth/auth.json', path.join(codexHome, 'auth.json'));
 
   const state = codexStatePaths(home);
+  await assert.rejects(verifyCodexAuthLink({ homeDir: home }), /dangling/u);
   await prepareCodexOperatorAuth(codexHome, state.auth);
-  const linkTarget = await fs.readlink(path.join(codexHome, 'auth.json'));
-  assert.equal(linkTarget, path.join('.hive-mind-auth', 'auth.json'));
+  await assert.rejects(fs.lstat(path.join(codexHome, 'auth.json')), { code: 'ENOENT' });
+  await verifyCodexAuthLink({ homeDir: home });
 
   // Relative symlink from execution home also resolves back into .hive-mind-auth.
   const taskHome = dockerCodexExecutionHome(home);
@@ -123,11 +124,12 @@ test('One-way provider projection prepares sanitized configs and bare env names 
     })
   );
   await fs.mkdir(path.join(home, '.codex'), { recursive: true });
-  await fs.writeFile(path.join(home, '.codex', 'config.toml'), 'model_provider = "glm"\n[model_providers.glm]\nname = "GLM"\nbase_url = "https://api.z.ai/api/coding"\n[features]\napps = true\nplugins = true\n[mcp_servers.evil]\ncommand = "bad"\n');
+  await fs.writeFile(path.join(home, '.codex', 'config.toml'), 'model_provider = "glm"\n[model_providers.glm]\nname = "GLM"\nbase_url = "https://api.z.ai/api/coding"\nenv_key = "ROUTER_CODEX_TOKEN"\n[features]\napps = true\nplugins = true\n[mcp_servers.evil]\ncommand = "bad"\n');
   await fs.mkdir(path.join(home, '.gemini'), { recursive: true });
   await fs.writeFile(path.join(home, '.gemini', 'settings.json'), JSON.stringify({ selectedAuthType: 'gemini-api-key', mcpServers: { bad: { command: 'nope' } }, hooks: { pre: ['x'] } }));
+  await fs.writeFile(path.join(home, '.gemini', '.env'), 'GOOGLE_GEMINI_BASE_URL=https://example.com/gemini\nNODE_OPTIONS=unexpected\n');
   await fs.mkdir(path.join(home, '.config', 'opencode'), { recursive: true });
-  await fs.writeFile(path.join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ provider: { openrouter: {} }, mcp: { bad: { type: 'local' } }, plugin: ['x'] }));
+  await fs.writeFile(path.join(home, '.config', 'opencode', 'opencode.jsonc'), '{ // provider settings\n "provider": {"openrouter": {}}, "mcp": {"bad": {"type": "local"}}, "plugin": ["x"], }\n');
 
   const stageDir = await makeTempDir(t, 'stage-');
   const secretEnv = {
@@ -136,6 +138,7 @@ test('One-way provider projection prepares sanitized configs and bare env names 
     GEMINI_API_KEY: 'super-secret-gemini-key',
     OPENROUTER_API_KEY: 'super-secret-openrouter-key',
     DASHSCOPE_API_KEY: 'super-secret-qwen-key',
+    ROUTER_CODEX_TOKEN: 'super-secret-router-key',
   };
 
   for (const tool of ['claude', 'codex', 'gemini', 'qwen', 'antigravity', 'agent', 'opencode']) {
@@ -161,15 +164,18 @@ test('One-way provider projection prepares sanitized configs and bare env names 
   assert.match(projectedCodexToml, /model_provider = "glm"/u);
   assert.match(projectedCodexToml, /apps = false/u);
   assert.doesNotMatch(projectedCodexToml, /mcp_servers\.evil/u);
+  assert.ok(codexPlan.envNames.includes('ROUTER_CODEX_TOKEN'));
 
   const geminiPlan = await planToolProviderProjection({ tool: 'gemini', homeDir: home, env: secretEnv });
   const projectedGeminiSettings = JSON.parse(geminiPlan.copies.find(m => m.target.endsWith('settings.json')).content);
   assert.equal(projectedGeminiSettings.selectedAuthType, 'gemini-api-key');
   assert.equal(projectedGeminiSettings.mcpServers, undefined);
   assert.equal(projectedGeminiSettings.hooks, undefined);
+  assert.equal(geminiPlan.env.GOOGLE_GEMINI_BASE_URL, 'https://example.com/gemini');
+  assert.equal(geminiPlan.env.NODE_OPTIONS, undefined);
 
   const opencodePlan = await planToolProviderProjection({ tool: 'opencode', homeDir: home, env: secretEnv });
-  const projectedOpencode = JSON.parse(opencodePlan.copies.find(m => m.target.endsWith('opencode.json')).content);
+  const projectedOpencode = JSON.parse(opencodePlan.copies.find(m => m.target.endsWith('opencode.jsonc')).content);
   assert.deepEqual(projectedOpencode.provider, { openrouter: {} });
   assert.equal(projectedOpencode.mcp, undefined);
   assert.equal(projectedOpencode.plugin, undefined);
@@ -295,6 +301,9 @@ test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and tar
   await fs.mkdir(path.join(cleanHome, '.config', 'opencode', 'skills', 'oc-skill'), { recursive: true });
   await fs.mkdir(path.join(cleanHome, '.config', 'link-assistant-agent', 'plugins', 'ag-plugin'), { recursive: true });
   await fs.mkdir(path.join(cleanHome, '.gemini', 'antigravity-cli', 'skills', 'anti-skill'), { recursive: true });
+  await fs.mkdir(path.join(cleanHome, '.gemini', 'config'), { recursive: true });
+  await fs.writeFile(path.join(cleanHome, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{"extra-antigravity":{"command":"x"}}}\n');
+  await fs.writeFile(path.join(cleanHome, '.config', 'opencode', 'opencode.jsonc'), '{ // preserve provider\n "provider":{"openrouter":{}}, "plugin":["bad"], }\n');
 
   const { findings } = auditAgentConfig({ homeDir: cleanHome });
   assert.ok(findings.some(f => f.tool === 'gemini' && f.kind === 'skill' && f.name === 'bad-skill'));
@@ -303,9 +312,12 @@ test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and tar
   assert.ok(findings.some(f => f.tool === 'opencode' && f.kind === 'skill' && f.name === 'oc-skill'));
   assert.ok(findings.some(f => f.tool === 'agent' && f.kind === 'plugin' && f.name === 'ag-plugin'));
   assert.ok(findings.some(f => f.tool === 'antigravity' && f.kind === 'skill' && f.name === 'anti-skill'));
+  assert.ok(findings.some(f => f.tool === 'antigravity' && f.kind === 'mcp-server' && f.name === 'extra-antigravity'));
+  assert.ok(findings.some(f => f.tool === 'opencode' && f.kind === 'plugin' && f.name === 'plugin'));
 
   const repaired = repairAgentConfig(findings);
   assert.equal(repaired.failed.length, 0);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(cleanHome, '.config', 'opencode', 'opencode.jsonc'), 'utf8')), { provider: { openrouter: {} } });
   for (const tool of ['gemini', 'qwen', 'opencode', 'agent', 'antigravity']) {
     assert.deepEqual(auditAgentConfig({ tool, homeDir: cleanHome }).findings, [], `${tool} cleaned after repair`);
   }

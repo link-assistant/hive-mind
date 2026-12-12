@@ -71,11 +71,12 @@ test('Router shares Codex history and leaves selected vendor authentication stor
   }
 });
 
-test('an explicit stock SQLite backing directory reaches the task under the canonical path', async () => {
+test('a legacy SQLite override cannot place a Docker task database outside the canonical layout', async () => {
   const options = { tool: 'codex', homeDir, env: { CODEX_SQLITE_HOME: '/synthetic/shared-sqlite', HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, existsSync: () => true, installGuard: async () => ({ installed: false }), sessionId: 'explicit-sqlite' };
   for (const useRouter of [false, true]) {
     const args = await buildDockerIsolationStartArgs('solve', [], { ...options, useRouter, ...(useRouter ? { routerToken: 'synthetic-router-token' } : {}) });
-    assert.ok(args.includes('/synthetic/shared-sqlite:/home/box/.codex/.hive-mind-sqlite'));
+    assert.ok(args.includes(`${homeDir}/.codex/.hive-mind-sqlite:/home/box/.codex/.hive-mind-sqlite`));
+    assert.ok(!args.some(arg => arg.includes('/synthetic/shared-sqlite')));
     assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.codex/.hive-mind-sqlite'));
     assert.ok(args.includes('HIVE_MIND_ALLOW_STOCK_CODEX=0'));
   }

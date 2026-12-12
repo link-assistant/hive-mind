@@ -28,6 +28,7 @@ function claudeHistoryRoot(env, homeDir) {
 }
 function toolMountSource(entry, tool, env, homeDir) {
   if (tool === 'codex') return path.join(env.CODEX_HOME || path.join(homeDir, '.codex'), path.basename(entry.relativePath));
+  if (tool === 'antigravity' && env.ANTIGRAVITY_CLI_HOME) return path.join(env.ANTIGRAVITY_CLI_HOME, path.basename(entry.relativePath));
   if (tool !== 'claude' || entry.role !== 'sessions') return path.join(homeDir, entry.relativePath);
   return path.join(claudeHistoryRoot(env, homeDir), path.basename(entry.relativePath));
 }
@@ -73,13 +74,13 @@ export const DOCKER_ISOLATION_TOOL_MOUNTS = Object.freeze({
   codex: Object.freeze(CODEX_SESSION_DIRECTORIES.map(name => Object.freeze({ relativePath: path.join('.codex', name), kind: 'dir', role: 'sessions' }))),
 });
 
-export function codexTaskStorage({ homeDir, sessionId, env = process.env }) {
+export function codexTaskStorage({ homeDir, sessionId }) {
   const source = codexStatePaths(homeDir);
   const target = codexStatePaths(DOCKER_CONTAINER_HOME);
   if (sessionId !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw historyUnavailable('codex');
   return {
     auth: { source: source.auth, target: target.auth },
-    sqlite: { source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite },
+    sqlite: { source: source.sqlite, target: target.sqlite },
     audit: { source: path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
   };
 }
@@ -139,7 +140,7 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
   }
   if (nativeAuth) mounts.push(...(nativeAuth.mounts || [nativeAuth.mount]));
   if (normalizedTool === 'codex') {
-    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
     const requiredMounts = useRouter || nativeAuth ? [sqlite, audit] : [sqlite, audit, auth];
     for (const mount of requiredMounts) {
       if (!(await exists(mount.source))) throw historyUnavailable('codex');
@@ -205,7 +206,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       }
     }
     if (normalizedTool === 'codex') {
-      const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+      const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
       for (const mount of [sqlite, audit]) {
         try {
           const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });

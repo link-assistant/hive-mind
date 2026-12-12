@@ -4,7 +4,7 @@
 
 用一个真实的 GitHub Issue 演示 Hive Mind。让对方先审阅生成的拉取请求，再邀请对方加入聊天。
 
-![销售话术流程图：从打招呼到私下发送聊天群邀请](assets/sales-script/sales-script.zh.svg)
+![销售话术流程图：从打招呼到私下发送聊天群邀请](assets/sales-script/sales-script.zh.png)
 
 [下载 2,400 × 2,400 PNG](assets/sales-script/sales-script.zh.png) · [打开 SVG](assets/sales-script/sales-script.zh.svg)
 

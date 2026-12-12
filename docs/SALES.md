@@ -4,7 +4,7 @@
 
 Demonstrate Hive Mind on a real GitHub issue. Let the prospect review the resulting pull request before offering chat access.
 
-![Sales script flowchart: from a greeting to a private chat invitation](assets/sales-script/sales-script.en.svg)
+![Sales script flowchart: from a greeting to a private chat invitation](assets/sales-script/sales-script.en.png)
 
 [Download the 2,400 × 2,400 PNG](assets/sales-script/sales-script.en.png) · [Open the SVG](assets/sales-script/sales-script.en.svg)
 

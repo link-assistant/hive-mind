@@ -15,7 +15,7 @@
 
 [Open the original 2,400 × 2,400 PNG](evidence/sales-2400.png) · [Open the original 1,200 × 1,200 SVG](evidence/sales-1200.svg) · [English PNG](../../assets/sales-script/sales-script.en.png) · [English SVG](../../assets/sales-script/sales-script.en.svg)
 
-![The issue’s flowchart in English, starting with a greeting and ending with a private chat invitation](../../assets/sales-script/sales-script.en.svg)
+![The issue’s flowchart in English, starting with a greeting and ending with a private chat invitation](../../assets/sales-script/sales-script.en.png)
 
 Both versions describe the same conversation. Ask whether the person wants to keep in touch, learn whether they are a developer or manager, ask about GitHub and offer account or issue setup if needed. Run Hive Mind on the issue and review the PR with them. Incorporate feedback and show the revision until they are satisfied. If they want to launch their own tasks, send a private chat invitation. Each translated script includes the branches for a declined offer, missing input and a PR that needs revision.
 
@@ -35,6 +35,8 @@ The previous PR head `3b4250fc` also had a cancelled native Codex package test o
 PR #4237 translated the script into text tables but embedded the Russian attachment on every page. English, Chinese and Hindi readers therefore saw Russian labels, as the [maintainer reported](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222). Only the tables went through translation. The images were copied as evidence, and no check compared the language of an embedded image with the language of its page.
 
 [The diagram library](../../../scripts/sales-script-diagram.lib.mjs) now holds the layout and the strings for each language. With the Russian strings it reproduces the attached SVG byte for byte, so every translation keeps the original geometry and colors. [The render script](../../../scripts/render-sales-script-diagrams.mjs) writes the SVGs and measures every label in headless Chrome, so a longer translation cannot overflow its box. It then renders 2,400 × 2,400 PNGs with DejaVu Sans, Noto Sans SC and Noto Sans Devanagari. [The regression test](../../../tests/test-sales-script-diagrams.mjs) fails when an SVG is stale, when a non-Russian diagram contains Cyrillic text, when a PNG was not rendered from the current SVG, or when a page embeds a diagram in another language.
+
+The guide and case study display the PNG so every browser shows the same lettering. The linked SVG keeps the text selectable when the viewer has a font for the language.
 
 Other approaches were considered. GitHub renders Mermaid flowcharts from translatable text, but Mermaid cannot reproduce the original design and gives no PNG to share. Editing each SVG by hand drifts from the original and repeats the bug whenever the wording changes. Converting text to outlines makes rendering font-independent but removes selectable, searchable text from the SVG. The PNGs cover viewers without the fonts.
 

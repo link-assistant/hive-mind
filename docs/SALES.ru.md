@@ -4,7 +4,7 @@
 
 Покажите Hive Mind на реальной задаче из GitHub. Дайте собеседнику посмотреть получившийся пул-реквест и затем предложите доступ к чату.
 
-![Схема скрипта продаж: от приветствия до личного приглашения в чат](assets/sales-script/sales-script.ru.svg)
+![Схема скрипта продаж: от приветствия до личного приглашения в чат](assets/sales-script/sales-script.ru.png)
 
 [Скачать PNG 2 400 × 2 400](assets/sales-script/sales-script.ru.png) · [Открыть SVG](assets/sales-script/sales-script.ru.svg)
 

@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 
+/**
+ * @hive-mind-test-suite default
+ */
+
 // Issue #4236: the sales-script flowchart was attached only in Russian, and the English,
 // Chinese and Hindi docs embedded that Russian SVG. This test keeps one translated SVG and
 // PNG per language, generated from the original layout, and checks each document embeds
@@ -107,12 +111,23 @@ for (const { file, prefix } of DOCUMENTS) {
   for (const language of SALES_SCRIPT_LANGUAGES) {
     test(`${file(language)} embeds the ${language} flowchart`, () => {
       const markdown = readFileSync(file(language), 'utf8');
-      const images = [...markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map(match => match[1]);
+      const links = [...markdown.matchAll(/(!?)\[[^\]]*\]\(([^)]+)\)/g)];
+      const ownPng = `${prefix}${salesScriptAssetName(language, 'png')}`;
       const ownSvg = `${prefix}${salesScriptAssetName(language, 'svg')}`;
-      assert(images.includes(ownSvg), `no image ${ownSvg}`);
-      assert(markdown.includes(`(${prefix}${salesScriptAssetName(language, 'png')})`), `no link to the ${language} PNG`);
-      const foreign = images.filter(image => /sales-script\.[a-z]+\.(svg|png)$|evidence\/sales-(1200|2400)\./.test(image) && image !== ownSvg);
-      assert(foreign.length === 0, `embeds another language's diagram: ${foreign.join(', ')}`);
+      assert(
+        links.some(([, image, target]) => image && target === ownPng),
+        `no image ${ownPng}`
+      );
+      for (const assetPath of [ownPng, ownSvg]) {
+        assert(
+          links.some(([, image, target]) => !image && target === assetPath),
+          `no download link to ${assetPath}`
+        );
+      }
+      for (const [, image, target] of links) {
+        if (image && /evidence\/sales-(1200|2400)\./.test(target)) throw new Error(`embeds original evidence: ${target}`);
+        if (/sales-script\.[a-z]+\.(svg|png)$/.test(target)) assert(target === ownPng || (!image && target === ownSvg), `unexpected diagram: ${target}`);
+      }
     });
   }
 }

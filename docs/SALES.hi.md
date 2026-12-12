@@ -4,7 +4,7 @@
 
 किसी वास्तविक GitHub इश्यू पर Hive Mind का डेमो दें। चैट का निमंत्रण देने से पहले संभावित ग्राहक को बने हुए पुल रिक्वेस्ट की समीक्षा करने दें।
 
-![बिक्री स्क्रिप्ट का आरेख: अभिवादन से निजी चैट निमंत्रण तक](assets/sales-script/sales-script.hi.svg)
+![बिक्री स्क्रिप्ट का आरेख: अभिवादन से निजी चैट निमंत्रण तक](assets/sales-script/sales-script.hi.png)
 
 [2,400 × 2,400 PNG डाउनलोड करें](assets/sales-script/sales-script.hi.png) · [SVG खोलें](assets/sales-script/sales-script.hi.svg)
 

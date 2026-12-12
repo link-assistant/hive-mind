@@ -15,7 +15,7 @@
 
 [打开 2,400 × 2,400 PNG 原图](evidence/sales-2400.png) · [打开 1,200 × 1,200 SVG 原图](evidence/sales-1200.svg) · [中文 PNG](../../assets/sales-script/sales-script.zh.png) · [中文 SVG](../../assets/sales-script/sales-script.zh.svg)
 
-![问题中流程图的中文版，从问候开始，以私下发送聊天群邀请结束](../../assets/sales-script/sales-script.zh.svg)
+![问题中流程图的中文版，从问候开始，以私下发送聊天群邀请结束](../../assets/sales-script/sales-script.zh.png)
 
 两张图描绘了同一段对话。询问对方是否愿意保持联系，了解对方是否为开发者或团队负责人，再询问 GitHub 使用情况，视需要协助建立账号或问题。在该问题上运行 Hive Mind，与对方一起检查 PR。根据反馈修改并再次展示，直到满足对方的预期。如果对方想自行提交任务，就私下发送聊天室邀请。每份译文均涵盖婉拒、缺少输入及 PR 需要返工等分支。
 
@@ -35,6 +35,8 @@
 PR #4237 把话术翻译成了文字表格，但每个页面嵌入的仍是俄语附件，因此英文、中文和印地语读者看到的是俄语标签，[维护者已指出这一问题](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222)。翻译只覆盖了表格，图片作为证据原样复制，也没有任何检查比对嵌入图片与所在页面的语言。
 
 现在由[流程图库](../../../scripts/sales-script-diagram.lib.mjs)统一保存版式和各语言文字。使用俄语文字时，它生成的 SVG 与附件逐字节一致，因此每种译文都保留原图的几何结构和配色。[渲染脚本](../../../scripts/render-sales-script-diagrams.mjs)写出 SVG，并在无界面 Chrome 中测量每个标签，译文再长也不会溢出方框。随后它使用 DejaVu Sans、Noto Sans SC 和 Noto Sans Devanagari 渲染 2,400 × 2,400 的 PNG。[回归测试](../../../tests/test-sales-script-diagrams.mjs)会在以下情况失败：SVG 过期、非俄语流程图含有西里尔字母、PNG 不是由当前 SVG 渲染，或页面嵌入了其他语言的流程图。
+
+指南和案例研究嵌入 PNG，以便在不同浏览器中显示相同的字形。设备安装了相应语言的字体时，可以在链接中的 SVG 里选中文字。
 
 我们也比较了其他做法。GitHub 能根据可翻译的文字渲染 Mermaid 流程图，但它无法还原原图设计，也不提供可分享的 PNG。逐个手工修改 SVG 会偏离原图，而且每次措辞变化都会重犯同样的错误。把文字转成轮廓可以摆脱字体依赖，但 SVG 中的文字将无法选择和搜索。没有相应字体的读者可以查看 PNG。
 

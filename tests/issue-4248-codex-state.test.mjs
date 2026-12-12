@@ -108,8 +108,9 @@ test('Router keeps MCPs and feature flags when replacing its provider', async t 
 
 test('Codex launch and Router use one live SQLite database without importing a second copy', async t => {
   const root = await fixture(t);
+  await fs.mkdir(path.join(root, '.codex'), { mode: 0o700 });
   const { sqlite } = codexStatePaths(root);
-  await prepareDockerIsolationHostPaths({ homeDir: root, tool: 'codex', sessionId: 'live-wal' });
+  await prepareDockerIsolationHostPaths({ homeDir: root, tool: 'codex', sessionId: 'live-wal', env: {} });
   const operator = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
   t.after(() => operator.close());
   operator.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE threads (name TEXT); INSERT INTO threads VALUES ('operator');");

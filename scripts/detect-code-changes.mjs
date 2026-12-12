@@ -245,10 +245,7 @@ async function previousHeadWasTested(sha, baseSha) {
     // tell apart.
     console.log(`Successful runs of ${workflowFile} at ${sha}: ${count} (asked ${endpoint})`);
     if (baseSha) {
-      return (
-        Array.isArray(body?.workflow_runs) &&
-        body.workflow_runs.some(run => run.event === 'pull_request' && run.head_sha === sha && run.pull_requests?.some(pr => pr.base?.sha === baseSha && pr.head?.sha === sha))
-      );
+      return Array.isArray(body?.workflow_runs) && body.workflow_runs.some(run => run.event === 'pull_request' && run.head_sha === sha && run.pull_requests?.some(pr => pr.base?.sha === baseSha && pr.head?.sha === sha));
     }
     return count > 0;
   } catch (error) {

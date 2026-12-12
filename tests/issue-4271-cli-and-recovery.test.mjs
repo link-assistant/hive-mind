@@ -193,7 +193,7 @@ esac
   assert.equal(listed.executions[1].status, 'launch-failed');
   assert.deepEqual(JSON.parse(await taskList('--running', '--output-format', 'json')), { count: 0, executions: [] });
   assert.match(await taskList('--output-format=text'), /Count: 1[\s\S]*UUID: +session-1[\s\S]*Status: +launch-failed/u);
-  assert.match(await taskList(), /  count 1\n  records\n    session-1\n[\s\S]*      status launch-failed/u);
+  assert.match(await taskList(), / {2}count 1\n {2}records\n {4}session-1\n[\s\S]* {6}status launch-failed/u);
 
   const queue = new SolveQueue({ autoStart: false });
   const hydrated = await queue.hydrateRecentFailures({ dir });

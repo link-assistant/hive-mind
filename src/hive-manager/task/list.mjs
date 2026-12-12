@@ -61,8 +61,8 @@ function appendLinoFailures(output, failures) {
   if (rows.length === 0) return output;
   const header = output
     .trimEnd()
-    .replace(/^  count (\d+)$/mu, (_, count) => `  count ${Number(count) + rows.length}`)
-    .replace(/^  records \(\)$/mu, '  records');
+    .replace(/^ {2}count (\d+)$/mu, (_, count) => `  count ${Number(count) + rows.length}`)
+    .replace(/^ {2}records \(\)$/mu, '  records');
   const scalar = value => quoteLinoScalar(oneLine(value));
   const sections = rows.map(({ options, ...task }) => {
     const fields = Object.entries(task)

@@ -508,7 +508,7 @@ RUN mkdir -p /home/box/.claude && \
 RUN echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
 
 # Required installed-package baseline through Box's task startup, without network access.
-RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" /usr/local/bin/entrypoint.sh node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" /usr/local/bin/entrypoint.sh node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
 
 # Managed deployments use the XDG config for Git with and without the override.
 RUN rm -f /home/box/.gitconfig

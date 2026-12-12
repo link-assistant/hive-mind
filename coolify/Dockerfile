@@ -450,7 +450,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

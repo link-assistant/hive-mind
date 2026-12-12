@@ -13,9 +13,12 @@ export function assertCodexStockSkillDiscovery({ result, home, cwd, manifest = C
   if (!Array.isArray(entries) || entries.length !== 1) rejectDiscovery();
   const entry = entries[0];
   if (entry?.cwd !== cwd || !Array.isArray(entry.errors) || entry.errors.length !== 0 || !Array.isArray(entry.skills)) rejectDiscovery();
+  // This stock release installs the bundled sample alongside active skills,
+  // without publishing it through skills/list. Keep its files in the manifest.
+  const bundledSample = manifest.cliVersion === 'codex-cli 0.177.3' ? 'match-settings-to-the-task/SKILL.md' : null;
   const expected = new Map(
     Object.keys(manifest.files)
-      .filter(file => file.endsWith('/SKILL.md'))
+      .filter(file => file.endsWith('/SKILL.md') && file !== bundledSample)
       .map(file => [path.join(home, '.codex/skills/.system', file), path.posix.basename(path.posix.dirname(file))])
   );
   if (entry.skills.length !== expected.size) rejectDiscovery();

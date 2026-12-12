@@ -21,6 +21,7 @@ import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs
 const CODEX_0_161_MODELS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 
 const CODEX_0_172_MODELS = [...CODEX_0_161_MODELS, 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'];
+const CODEX_0_177_MODELS = [...CODEX_0_172_MODELS, 'gpt-6.3-astra'];
 
 let passed = 0;
 const test = async (name, fn) => {
@@ -32,13 +33,13 @@ const test = async (name, fn) => {
 
 console.log('Issue #2591: latest-version model aliases');
 
-await test('the reported command: --tool codex --model astra resolves to GPT-6.2 Astra', async () => {
+await test('the reported command: --tool codex --model astra resolves to GPT-6.3 Astra', async () => {
   const validation = validateModelName('astra', 'codex');
   assert.equal(validation.valid, true, validation.message);
-  assert.equal(validation.mappedModel, 'gpt-6.2-astra');
-  assert.equal(mapCodexModelToId('astra'), 'gpt-6.2-astra');
-  assert.equal(resolveModelId('openai/astra', 'codex'), 'openai/gpt-6.2-astra');
-  assert.equal(resolveModelId('openai.astra', 'codex'), 'openai.gpt-6.2-astra');
+  assert.equal(validation.mappedModel, 'gpt-6.3-astra');
+  assert.equal(mapCodexModelToId('astra'), 'gpt-6.3-astra');
+  assert.equal(resolveModelId('openai/astra', 'codex'), 'openai/gpt-6.3-astra');
+  assert.equal(resolveModelId('openai.astra', 'codex'), 'openai.gpt-6.3-astra');
 });
 
 await test('the Telegram /codex command from the issue screenshot is accepted', async () => {
@@ -48,7 +49,7 @@ await test('the Telegram /codex command from the issue screenshot is accepted', 
 
 await test('each Codex family alias names its own newest generation', async () => {
   assert.deepEqual(CODEX_FAMILY_ALIASES, {
-    astra: 'gpt-6.2-astra',
+    astra: 'gpt-6.3-astra',
     sol: 'gpt-6.2-sol',
     luna: 'gpt-6-luna',
     terra: 'gpt-6.1-terra',
@@ -80,8 +81,8 @@ await test('a known alias follows a newer generation the installed CLI already o
 });
 
 await test('the live alias matches the bundled one for the current Codex catalogue', async () => {
-  for (const [alias, modelId] of Object.entries({ astra: 'gpt-6.2-astra', sol: 'gpt-6.2-sol', luna: 'gpt-6-luna', terra: 'gpt-6.1-terra' })) {
-    const result = await validateRuntimeModelName(alias, 'codex', { availableModels: CODEX_0_172_MODELS });
+  for (const [alias, modelId] of Object.entries({ astra: 'gpt-6.3-astra', sol: 'gpt-6.2-sol', luna: 'gpt-6-luna', terra: 'gpt-6.1-terra' })) {
+    const result = await validateRuntimeModelName(alias, 'codex', { availableModels: CODEX_0_177_MODELS });
     assert.equal(result.mappedModel, modelId, alias);
     assert.equal(result.warning, undefined);
   }
@@ -112,7 +113,7 @@ await test('a model missing from a confirmed Codex catalogue is rejected before 
   assert.equal(result.valid, false);
   assert.match(result.message, /not in the installed Codex CLI's catalogue/);
   const offline = await validateRuntimeModelName('astra', 'codex', { availableModels: null });
-  assert.equal(offline.mappedModel, 'gpt-6.2-astra');
+  assert.equal(offline.mappedModel, 'gpt-6.3-astra');
 });
 
 await test('Claude rolling aliases match Claude Code 2.1.296', async () => {

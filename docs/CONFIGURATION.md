@@ -344,20 +344,24 @@ During the watch phase, every GitHub probe of a check has a 10-minute deadline. 
 
 #### Solve queue thresholds
 
-The Telegram solve queue defaults to **61.8%** for RAM, CPU, disk, GitHub API, and the Claude and Codex five-hour windows. At or above a provider threshold, the default strategy allows one task for the affected tool at a time. `/limits` and task snapshots omit the five-hour window when there is no measured usage for it.
+The Telegram solve queue defaults to **61.8%** for RAM, CPU, disk, GitHub API, and the Claude, Codex, and Antigravity five-hour windows. At or above a provider threshold, the default strategy allows one task for the affected tool at a time. `/limits` and task snapshots omit the five-hour window when there is no measured usage for it.
 
 Claude and Codex weekly thresholds track the monthly USD list price of the detected plan. The defaults are **93%** for $100, **97%** for $200, and **99%** for $500. For other prices, subtract `round(650 / monthly price)` percentage points from 100%, with the reserve bounded to 1–10 points. A $20 plan therefore starts running one task at a time at 90%. An unknown plan size falls back to 97%. The price scales the percentage reserve. Actual usage is measured against the provider's weekly quota.
 
-| Environment variable                        | Links Notation key | Default strategy        |
-| ------------------------------------------- | ------------------ | ----------------------- |
-| `HIVE_MIND_RAM_THRESHOLD`                   | `ram`              | `enqueue`               |
-| `HIVE_MIND_CPU_THRESHOLD`                   | `cpu`              | `enqueue`               |
-| `HIVE_MIND_DISK_THRESHOLD`                  | `disk`             | `enqueue`               |
-| `HIVE_MIND_CLAUDE_5_HOUR_SESSION_THRESHOLD` | `claude-5-hour`    | `dequeue-one-at-a-time` |
-| `HIVE_MIND_CLAUDE_WEEKLY_THRESHOLD`         | `claude-weekly`    | `dequeue-one-at-a-time` |
-| `HIVE_MIND_CODEX_5_HOUR_SESSION_THRESHOLD`  | `codex-5-hour`     | `dequeue-one-at-a-time` |
-| `HIVE_MIND_CODEX_WEEKLY_THRESHOLD`          | `codex-weekly`     | `dequeue-one-at-a-time` |
-| `HIVE_MIND_GITHUB_API_THRESHOLD`            | `github-api`       | `enqueue`               |
+Antigravity's weekly threshold defaults to **97%**. The queue checks the highest usage among active Antigravity model groups for each window. If either window is exhausted, Antigravity tasks wait in the queue until quota is available.
+
+| Environment variable                             | Links Notation key   | Default strategy        |
+| ------------------------------------------------ | -------------------- | ----------------------- |
+| `HIVE_MIND_RAM_THRESHOLD`                        | `ram`                | `enqueue`               |
+| `HIVE_MIND_CPU_THRESHOLD`                        | `cpu`                | `enqueue`               |
+| `HIVE_MIND_DISK_THRESHOLD`                       | `disk`               | `enqueue`               |
+| `HIVE_MIND_CLAUDE_5_HOUR_SESSION_THRESHOLD`      | `claude-5-hour`      | `dequeue-one-at-a-time` |
+| `HIVE_MIND_CLAUDE_WEEKLY_THRESHOLD`              | `claude-weekly`      | `dequeue-one-at-a-time` |
+| `HIVE_MIND_CODEX_5_HOUR_SESSION_THRESHOLD`       | `codex-5-hour`       | `dequeue-one-at-a-time` |
+| `HIVE_MIND_CODEX_WEEKLY_THRESHOLD`               | `codex-weekly`       | `dequeue-one-at-a-time` |
+| `HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_THRESHOLD` | `antigravity-5-hour` | `dequeue-one-at-a-time` |
+| `HIVE_MIND_ANTIGRAVITY_WEEKLY_THRESHOLD`         | `antigravity-weekly` | `dequeue-one-at-a-time` |
+| `HIVE_MIND_GITHUB_API_THRESHOLD`                 | `github-api`         | `enqueue`               |
 
 Individual environment variables take ratios such as `0.618`. The corresponding `_STRATEGY` variables accept `enqueue`, `reject`, or `dequeue-one-at-a-time`. An entry in `HIVE_MIND_QUEUE_CONFIG` overrides both variables for that metric. For example, `HIVE_MIND_QUEUE_CONFIG='((disk (61.8% enqueue)) (github-api (50% enqueue)))'` sets the disk and GitHub API thresholds and strategies.
 

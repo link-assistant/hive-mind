@@ -255,6 +255,11 @@ zh
     plan "方案"
     ram "内存"
     reason
+      antigravity
+        5
+          hour
+            session "Antigravity 5 小时会话配额已使用 {{currentPercent}}%（阈值：{{thresholdPercent}}）"
+        weekly "Antigravity 每周配额已使用 {{currentPercent}}%（阈值：{{thresholdPercent}}）"
       claude
         5
           hour

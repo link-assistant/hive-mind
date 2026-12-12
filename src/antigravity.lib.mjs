@@ -372,6 +372,11 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
       }
     : null;
   let errorMessage = success ? null : goalError || asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
+  let quota = detectUsageLimit(errorMessage);
+  if (!success && !quota.isUsageLimit && format === 'text') {
+    quota = detectUsageLimit(textOutput);
+    if (quota.isUsageLimit) errorMessage = textOutput.trim();
+  }
   if (isRouterAuthGuardRequired(env) && /token has no managed-client binding/i.test(errorMessage)) {
     errorMessage += ' Configure a Gemini-capable Router with a scoped token authorized for inference on its Gemini route.';
   }
@@ -385,6 +390,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
     resultSummary,
     errorDuringExecution: !success,
     errorInfo: errorMessage ? { message: errorMessage, exitCode } : null,
+    ...(quota.isUsageLimit ? { limitReached: true, limitResetTime: quota.resetTime, limitTimezone: quota.timezone } : {}),
     messageCount: messageCount || (lastResult?.response || textOutput ? 1 : 0),
     toolUseCount,
     subAgentCalls,
@@ -430,6 +436,17 @@ export const executeAntigravity = async params => {
       const formalAi = isFormalAiModel(model) && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
       return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     };
+    const fillQuotaReset = async (result, env) => {
+      if (!result.limitReached || result.limitResetTime) return;
+      const { getCachedAntigravityLimits } = await import('./limits.lib.mjs');
+      const { usage } = await getCachedAntigravityLimits(argv.verbose, { env: { ...env, ANTIGRAVITY_PATH: antigravityPath }, refresh: true });
+      result.limitResetTime =
+        [usage?.currentSession, usage?.allModels]
+          .filter(window => window?.percentage === 100 && window.resetsAt)
+          .map(window => window.resetsAt)
+          .sort()
+          .at(-1) ?? null;
+    };
     let planningResult;
     if (argv.planModel && !argv.resume) {
       const model = argv.planModel;
@@ -447,6 +464,7 @@ export const executeAntigravity = async params => {
       if (!isPrepareOnly(argv)) {
         planningResult = await runAntigravitySession({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
         if (!planningResult.success) {
+          await fillQuotaReset(planningResult, env);
           const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
           await log(`❌ Antigravity planning failed: ${error}`, { level: 'error' });
           return { ...planningResult, sessionId: null };
@@ -550,14 +568,14 @@ export const executeAntigravity = async params => {
       const error = result.errorInfo.message;
       // The restart loop owns feedback already delivered in a multi-turn
       // process. Retrying its original prompt here would replay an earlier turn.
-      if (result.sentTurns === 1 && (await retryTransientFailure({ tool, retryableError: classifyRetryableError(error), sessionId: result.sessionId, argv, log, budget, retryCount, waitForRetryDelay: params.waitForRetryDelay }))) {
+      if (!result.limitReached && result.sentTurns === 1 && (await retryTransientFailure({ tool, retryableError: classifyRetryableError(error), sessionId: result.sessionId, argv, log, budget, retryCount, waitForRetryDelay: params.waitForRetryDelay }))) {
         retryCount++;
         continue;
       }
-      const limit = detectUsageLimit(error);
+      await fillQuotaReset(result, env);
       await log(`❌ ${toolLabel}: ${error}`, { level: 'error' });
       if (/authentication required|not (?:logged|signed) in/i.test(error)) await log('   Run agy interactively to sign in or configure a Gemini API key.', { level: 'error' });
-      return { ...result, limitReached: limit.isUsageLimit, limitResetTime: limit.resetTime };
+      return result;
     }
   } catch (error) {
     await log(`❌ ${toolLabel}: ${error.message}`, { level: 'error' });

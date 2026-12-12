@@ -20,6 +20,7 @@ import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from
 import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
 import { getSelectedRouterLimits } from './limits-router.lib.mjs';
+import { parseAntigravityQuotaReport } from './antigravity/lib/quota.mjs';
 import { isRouterEnabled } from './router-isolation.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
@@ -1210,29 +1211,32 @@ export async function getCachedCodexLimits(verbose = false, { authPath = resolve
   return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
 }
 
-export async function getCachedAntigravityLimits(_verbose = false, { env = process.env, run = execFileAsync } = {}) {
+export async function getCachedAntigravityLimits(_verbose = false, { env = process.env, run = execFileAsync, refresh = false } = {}) {
   if (isRouterEnabled({ env })) return { success: false, error: 'Check the upstream provider quota in Router.' };
   if (env.GEMINI_API_KEY) return { success: false, error: 'Check Gemini API key usage in Google AI Studio.' };
   const command = env.ANTIGRAVITY_PATH || 'agy';
   const key = `antigravity:${env.HOME || homedir()}:${command}`;
   const cache = getLimitCache();
   const cached = cache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    const { currentSession, allModels } = cached.usage;
+    if (!refresh && ![currentSession, allModels].some(window => window?.resetsAt && Date.parse(window.resetsAt) <= Date.now())) return cached;
+    cache.delete(key);
+  }
   const display = text =>
     stripVTControlCharacters(sanitizeCredentialText(String(text ?? '')))
       .trim()
-      .replaceAll('`', "'")
-      .slice(0, 900);
+      .replaceAll('`', "'");
   try {
     const { stdout, stderr } = await run(command, ['usage', '--output-format', 'text'], { env, timeout: 10_000, maxBuffer: 64 * 1024 });
     const report = display(stdout);
-    if (!report || /^error:/i.test(report)) return { success: false, error: report || display(stderr) || 'No account quota was returned.' };
-    const result = { success: true, usage: { report } };
+    if (!report || /^error:/i.test(report)) return { success: false, error: (report || display(stderr)).slice(0, 900) || 'No account quota was returned.' };
+    const result = { success: true, usage: { report: report.slice(0, 900), ...parseAntigravityQuotaReport(report) } };
     cache.set(key, result, CACHE_TTL.API);
     return result;
   } catch (error) {
     if (error.code === 'ENOENT') return { success: false, unavailable: true, error: 'Install the Antigravity CLI to view account quota.' };
-    return { success: false, error: display(error.stderr || error.stdout) || 'Antigravity account quota is unavailable.' };
+    return { success: false, error: display(error.stderr || error.stdout).slice(0, 900) || 'Antigravity account quota is unavailable.' };
   }
 }
 export async function getCachedGitHubLimits(verbose = false) {

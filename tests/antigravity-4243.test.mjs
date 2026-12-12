@@ -45,20 +45,36 @@ test('a shared restart keeps the native adapter when agent-commander is requeste
   const directory = await mkdtemp(join(tmpdir(), 'hive-agy-restart-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const executable = join(directory, 'fake-agy.mjs');
-  await writeFile(executable, `#!/usr/bin/env node\nif (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});\nelse await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});\n`, { mode: 0o700 });
+  const resetAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const fake = `#!/usr/bin/env node
+if (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});
+else if (process.argv[2] === 'usage') console.log(${JSON.stringify(`Gemini Models\tWeekly Limit Remaining\t0%\t${resetAt}`)});
+else {
+  if (process.env.AGY_FIXTURE_SCENARIO) process.argv.push('--fixture', process.env.AGY_FIXTURE_SCENARIO);
+  await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});
+}
+`;
+  await writeFile(executable, fake, { mode: 0o700 });
   const restartModule = new URL('../src/solve.restart-shared.lib.mjs', import.meta.url).href;
   const script = `
     import assert from 'node:assert/strict';
     globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
     const { executeToolIteration } = await import(${JSON.stringify(restartModule)});
-    const result = await executeToolIteration({
+    const params = {
       argv: { tool: 'antigravity', model: 'auto', useAgentCommander: true, playwrightMcp: false },
       issueUrl: 'https://github.com/hive-fixture/example/issues/1',
       tempDir: ${JSON.stringify(directory)},
       feedbackLines: ['Use the native restart fixture.'],
-    });
+    };
+    const result = await executeToolIteration(params);
     assert.ok(result.success, result.errorInfo?.message);
     assert.equal(result.sessionId, 'fixture-session');
+    delete process.env.GEMINI_API_KEY;
+    process.env.AGY_FIXTURE_SCENARIO = 'quota-no-reset';
+    const limited = await executeToolIteration(params);
+    assert.equal(limited.limitReached, true);
+    assert.equal(limited.sessionId, 'fixture-session');
+    assert.equal(limited.limitResetTime, ${JSON.stringify(resetAt)});
   `;
   await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script], { env: { ...process.env, ANTIGRAVITY_PATH: executable, HIVE_MIND_USE_ROUTER: '0', HIVE_MIND_LOG_DIR: directory }, timeout: 8000 });
 });
@@ -70,6 +86,21 @@ test('uses autonomous duplex JSON and preserves prompt bytes and conversation id
   assert.equal(result.resultSummary, prompt);
   assert.equal(result.sessionId, 'existing-id');
   assert.equal(result.resultModelUsage['gemini-fixture'].inputTokens, 2);
+});
+
+test('Antigravity routes structured and text quota failures into limit recovery', { timeout: 5000 }, async () => {
+  const before = Date.now();
+  const structured = await run({ scenario: 'quota' });
+  const text = await run({ scenario: 'quota-text', capability: await detect('--dangerously-skip-permissions\n --print\n --output-format text') });
+  assert.equal(structured.result.sessionId, 'fixture-session');
+  assert.equal(text.result.sessionId, null);
+  for (const { result } of [structured, text]) {
+    assert.equal(result.success, false);
+    assert.equal(result.limitReached, true);
+    assert.match(result.errorInfo.message, /Individual quota reached/);
+    assert.ok(Date.parse(result.limitResetTime) >= before + 11_157_000);
+    assert.ok(Date.parse(result.limitResetTime) <= Date.now() + 11_157_000);
+  }
 });
 
 test('serializes feedback turns and takes cumulative usage from the terminal result', { timeout: 5000 }, async () => {

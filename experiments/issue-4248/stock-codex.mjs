@@ -14,6 +14,7 @@ const source = process.env.HIVE_MOUNT_TEST_HIVE_SOURCE ? pathToFileURL(`${proces
 const { codexStatePaths, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } = await import(new URL('codex-state/shared.mjs', source));
 const { CODEX_SESSION_DIRECTORIES } = await import(new URL('codex-sessions.lib.mjs', source));
 const { dockerCodexExecutionHome, prepareCodexRolloutAliases } = await import(new URL('codex-task-scope.lib.mjs', source));
+const { migrateLegacyCodexRolloutPaths } = await import(new URL('codex-state/migrate-rollout-paths.mjs', source));
 
 const codex = process.argv[2] || 'codex';
 const imageWrapper = process.argv.includes('--image-wrapper');
@@ -58,6 +59,7 @@ try {
   await linkCodexTaskAuth(task, state.auth);
   const audit = await linkCodexTaskAudit(task, state.audit);
   await login(operator, 'synthetic-operator-key');
+  if (!imageWrapper) await prepareCodexOperatorAuth(operator, state.auth);
   const credential = path.join(state.auth, 'auth.json');
   const firstInode = (await fs.stat(credential)).ino;
   await login(task, 'synthetic-task-key');
@@ -81,7 +83,8 @@ try {
   }
 
   const providerUrl = `http://127.0.0.1:${provider.address().port}/v1`;
-  await fs.writeFile(path.join(task, 'config.toml'), `model = "gpt-5.4"\nopenai_base_url = "${providerUrl}"\n[features]\nmemories = false\nexternal_agent_memory_import = false\nplugins = false\nremote_plugin = false\napps = false\n`);
+  const providerConfig = `model = "gpt-5.4"\nopenai_base_url = "${providerUrl}"\n[features]\nmemories = false\nexternal_agent_memory_import = false\nplugins = false\nremote_plugin = false\napps = false\n`;
+  await fs.writeFile(path.join(task, 'config.toml'), providerConfig);
   const command = run(codex, ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', 'synthetic prompt'], { ...options, env: { ...env, CODEX_HOME: task } });
   command.child.stdin.end();
   const result = await command;
@@ -91,7 +94,8 @@ try {
     .filter(Boolean)
     .map(line => JSON.parse(line))
     .find(event => event.type === 'thread.started');
-  const db = new DatabaseSync(path.join(state.sqlite, 'state_5.sqlite'), { readOnly: true });
+  const sqliteFile = path.join(state.sqlite, 'state_5.sqlite');
+  const db = new DatabaseSync(sqliteFile, { readOnly: true });
   const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(thread.thread_id);
   db.close();
   assert.ok(row.rollout_path.startsWith(`${task}/sessions/`));
@@ -101,7 +105,28 @@ try {
   assert.match(await fs.readFile(row.rollout_path, 'utf8'), /synthetic reply/u);
   assert.equal((await fs.readdir(state.audit)).length, 1);
   assert.equal(await fs.readFile(path.join(audit, 'generated_images', 'synthetic-output'), 'utf8'), 'audit fixture');
-  console.log('Stock Codex shared atomic auth replacement, SQLite indexing, and rollout visibility passed.');
+
+  await fs.writeFile(path.join(operator, 'config.toml'), providerConfig);
+  const resumeThread = async prompt => {
+    const resume = run(codex, ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', 'resume', thread.thread_id, prompt], options);
+    resume.child.stdin.end();
+    assert.match((await resume).stdout, /synthetic reply/u);
+  };
+  await resumeThread('verify shared rollout');
+
+  // An upgraded SQLite database can still refer to the former task home.
+  const legacyRolloutPath = path.join(root, '.hive-mind', 'codex-execution', path.relative(task, row.rollout_path));
+  const migratedDb = new DatabaseSync(sqliteFile);
+  migratedDb.prepare('UPDATE threads SET rollout_path = ? WHERE id = ?').run(legacyRolloutPath, thread.thread_id);
+  migratedDb.close();
+  assert.equal(await migrateLegacyCodexRolloutPaths(root), 1);
+  assert.equal(await migrateLegacyCodexRolloutPaths(root), 0);
+  await resumeThread('verify migrated rollout');
+  const resumedDb = new DatabaseSync(sqliteFile, { readOnly: true });
+  const updated = resumedDb.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(thread.thread_id);
+  resumedDb.close();
+  assert.equal(await fs.realpath(updated.rollout_path), await fs.realpath(row.rollout_path));
+  console.log('Stock Codex shared atomic auth replacement, SQLite indexing, rollout visibility, and history recovery passed.');
 } finally {
   provider.closeAllConnections();
   provider.close();

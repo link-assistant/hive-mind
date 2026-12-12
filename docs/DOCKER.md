@@ -566,7 +566,11 @@ The Codex app folder holds these files and directories.
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` and `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/` (repository-scoped capability working state, rebuilt before each task)
 
-To preserve SQLite history from a legacy deployment, stop all Codex processes, including tasks and the Router, before moving the legacy `codex-sqlite` directory and its contents from the Hive Mind state volume to `.hive-mind-sqlite` in the Codex volume. Move the whole directory while the destination is absent. If the destination already contains a database, keep both volumes and reconcile them before replacing either one.
+To preserve SQLite history from a legacy deployment, stop all Codex processes, including tasks and the Router, before moving the legacy `codex-sqlite` directory and its contents from the Hive Mind state volume to `.hive-mind-sqlite` in the Codex volume. Move the whole directory while the destination is absent. If the destination already contains a database, keep both volumes and reconcile them before replacing either one. In the upgraded root container, run the following command as the container user before starting Codex again. It updates indexed paths for sessions created in the former task home.
+
+```bash
+node "$(dirname "$(readlink -f "$(command -v hive)")")/codex-state/migrate-rollout-paths.mjs"
+```
 
 The optional `/home/box/.agents/skills/` mount stores user-level Agent Skills for the long-running container itself. It is **not** propagated into `--isolation docker` task containers (see the next section). Hive Mind does not deploy or commit these capabilities to the target repository.
 

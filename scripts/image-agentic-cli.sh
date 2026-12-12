@@ -21,12 +21,20 @@ case "$tool" in
       hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
       sqlite_config=$(node "$hive_src/codex-state/operator.mjs")
       export CODEX_SQLITE_HOME="$HOME/.codex/.hive-mind-sqlite"
+      stock_args=(-c cli_auth_credentials_store=file
+        -c features.memories=false -c features.external_agent_memory_import=false
+        -c "$sqlite_config")
       if [[ ${1-} == logout ]] && [[ -z ${HIVE_MIND_PARENT_SESSION_ID-} || ${HIVE_MIND_USE_ROUTER-} != 1 || -z ${HIVE_MIND_ROUTER_TOKEN-} ]]; then
         export CODEX_HOME="$HOME/.codex/.hive-mind-auth"
       fi
-      exec /home/box/.bun/bin/codex -c cli_auth_credentials_store=file \
-        -c features.memories=false -c features.external_agent_memory_import=false \
-        -c "$sqlite_config" "$@"
+      if [[ ${1-} == login && -z ${HIVE_MIND_PARENT_SESSION_ID-} ]]; then
+        /home/box/.bun/bin/codex "${stock_args[@]}" "$@"
+        # A first login creates a regular auth.json. Publish it for tasks and
+        # the router before returning success to the operator.
+        node "$hive_src/codex-state/operator.mjs" >/dev/null
+        exit
+      fi
+      exec /home/box/.bun/bin/codex "${stock_args[@]}" "$@"
     fi
     ;;
   gemini)

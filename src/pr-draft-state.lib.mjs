@@ -47,6 +47,7 @@
 // rate-limit marker (#1726): callers pass in a `$` already wrapped by wrapDollarWithGhRetry.
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
 import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { hasPRBodyPlaceholder, hasPRTitlePlaceholder } from './pr-placeholder.lib.mjs'; // issues #3434 / #4261
 
 const noopLog = async () => {};
 
@@ -195,6 +196,28 @@ export const restorePullRequestsLeftInDraft = async ({ $, log = noopLog, formatA
 };
 
 /**
+ * Why a pull request drafted after a failed session must stay a draft at run
+ * end, or null when it may return to its pre-run "ready" state.
+ * @returns {Promise<{reason: string, detail: string}|null>}
+ */
+export const describeFailedRunDraftToKeep = async ({ owner, repo, prNumber, $ }) => {
+  const initial = getInitialDraftState({ owner, repo, prNumber });
+  if (initial?.createdByThisRun) return { reason: 'failure_new_pull_request', detail: 'this run created the pull request, so it has no reviewed state to return to' };
+  if (!initial) return { reason: 'failure_unknown_pre_run_state', detail: 'its state before the run is unknown' };
+  try {
+    // hive-exec-timeout-ok: runs once in the solve process's run-end hook, like this file's other baselined solve-side gh reads (#3278).
+    const result = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json title,body`;
+    if (result?.code === 0) {
+      const { title = '', body = '' } = JSON.parse(String(result.stdout || '{}'));
+      if (hasPRTitlePlaceholder(title) || hasPRBodyPlaceholder(body)) return { reason: 'failure_placeholder', detail: 'its title or description is still the [WIP] placeholder' };
+    }
+  } catch {
+    // Unreadable title/body: the PR was ready before the run, so restore it.
+  }
+  return null;
+};
+
+/**
  * Issue #2312: the run is over - no working session will follow. A deliberate draft
  * ("no changes", "session failed") was the verdict of a session, and the failure
  * comment already names the real cause, so the pull request goes back to the state
@@ -224,6 +247,17 @@ export const restoreDeliberateDraftsAtRunEnd = async ({ $, log = noopLog, format
       await log(`  ℹ️  PR #${prNumber} stays a draft: could not verify the session's effect`);
       results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: 'session_effect_unverified' });
       continue;
+    }
+    // Issues #3434 / #4261: a failed run must not announce unfinished work as
+    // ready. Only a pull request known to be ready before this run (and no
+    // longer carrying the #1162 placeholder) goes back to "ready for review".
+    if (entry.kind === 'failure') {
+      const keep = await describeFailedRunDraftToKeep({ owner, repo, prNumber, $ });
+      if (keep) {
+        await log(`  ℹ️  PR #${prNumber} stays a draft: the run failed and ${keep.detail}`);
+        results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: keep.reason });
+        continue;
+      }
     }
     await log(`🩹 PR #${prNumber} was left in draft by a working session (${entry.reason || entry.kind}); restoring its pre-run state at ${reason}`);
     const result = await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, formatAligned, reason, reportError, force: true });

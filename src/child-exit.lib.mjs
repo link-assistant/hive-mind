@@ -102,28 +102,119 @@ export const FATAL_MEMORY_PATTERNS = [
   { id: 'cpp-bad-alloc', runtime: 'C/C++', pattern: /std::bad_alloc/ },
 ];
 
+// Issue #4261: a log line that carries a JSON string value — a pretty-printed
+// stream event field (`"content": "…\n…"`), or a one-line event with escaped
+// newlines — quotes output the agent read from a tool. A runtime abort found
+// there happened to a tool child the agent saw and handled, not to the session.
+const QUOTED_JSON_STRING_LINE = /^(?:\[[^\]]*\]\s*)*\{?\s*"[\w$.-]+"\s*:\s*"/;
+const ESCAPED_NEWLINE = /\\[nr]/;
+const MARKER_BLOCK_LINES = 60;
+const MARKER_LINE_MAX_LENGTH = 300;
+
+const truncateMarkerLine = line => (line.length > MARKER_LINE_MAX_LENGTH ? `${line.slice(0, MARKER_LINE_MAX_LENGTH)}…` : line);
+
 /**
- * Find the first runtime self-abort marker in a piece of log text.
+ * True when a log line is a quoted (JSON-encoded) copy of some other process'
+ * output rather than text the process itself printed.
+ *
+ * @param {string} line
+ * @returns {boolean}
+ */
+export const isQuotedToolOutputLine = line => typeof line === 'string' && ((ESCAPED_NEWLINE.test(line) && line.includes('"')) || QUOTED_JSON_STRING_LINE.test(line.replace(/^\s+/, '')));
+
+/**
+ * The sub-line of a quoted JSON string that holds the match, unescaped, so a
+ * report quotes `FATAL ERROR: … heap out of memory` and not the start of the
+ * `"content":` field that happened to contain it.
+ */
+const quotedSubLine = (line, pattern) => {
+  const parts = line.split(/\\[nr]/);
+  const hit = parts.find(part => pattern.test(part.replace(/\\"/g, '"')));
+  return (hit ?? line).replace(/\\"/g, '"').replace(/\\t/g, ' ').trim();
+};
+
+/**
+ * Find the runtime self-abort marker a process printed as it died.
  *
  * Callers must only treat a hit as a cause when the process actually ended
  * abnormally — the marker upgrades an existing kill to "out of memory", it never
  * invents one, so an unrelated log that merely quotes the string cannot turn a
  * healthy run into a reported crash.
  *
+ * Issue #4261: the scan runs from the END of the text (the abort is the last
+ * thing a dying runtime prints) and ignores quoted tool output — a `tsc` heap
+ * abort inside a Bash tool_result, 21 minutes before the agent was killed for a
+ * different reason, is not the session's death. The quoted line is always the
+ * matching sub-line itself. Pass `includeQuoted: true` to also consider quoted
+ * output; such a hit is returned with `quoted: true`.
+ *
  * @param {string|null} text - Log text (a tail is enough; the marker is printed last)
- * @returns {{id: string, runtime: string, line: string}|null}
+ * @param {Object} [options]
+ * @param {boolean} [options.includeQuoted=false]
+ * @returns {{id: string, runtime: string, line: string, quoted?: boolean}|null}
  */
-export const findFatalMemoryMarker = text => {
+export const findFatalMemoryMarker = (text, { includeQuoted = false } = {}) => {
   if (!text || typeof text !== 'string') return null;
-  for (const { id, runtime, pattern } of FATAL_MEMORY_PATTERNS) {
-    const match = pattern.exec(text);
-    if (!match) continue;
-    const lineStart = text.lastIndexOf('\n', match.index) + 1;
-    const lineEndIndex = text.indexOf('\n', match.index);
-    const line = text.slice(lineStart, lineEndIndex < 0 ? undefined : lineEndIndex).trim();
-    return { id, runtime, line: line.length > 300 ? `${line.slice(0, 300)}…` : line };
+  const lines = text.split('\n');
+  const hits = [];
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (hits.length && hits[0].index - index > MARKER_BLOCK_LINES) break;
+    const line = lines[index];
+    if (!line) continue;
+    const quoted = isQuotedToolOutputLine(line);
+    if (quoted && !includeQuoted) continue;
+    const priority = FATAL_MEMORY_PATTERNS.findIndex(({ pattern }) => pattern.test(line));
+    if (priority < 0) continue;
+    // V8 prints `<--- Last few GCs --->` before the FATAL line: keep the whole
+    // block of the LAST abort, then quote its most specific line.
+    hits.unshift({ index, priority, quoted, line });
+    if (quoted) break; // one quoted blob holds the whole block
   }
-  return null;
+  if (!hits.length) return null;
+  const best = hits.reduce((winner, hit) => (hit.priority < winner.priority ? hit : winner));
+  const { id, runtime, pattern } = FATAL_MEMORY_PATTERNS[best.priority];
+  const line = truncateMarkerLine(best.quoted ? quotedSubLine(best.line, pattern) : best.line.trim());
+  return best.quoted ? { id, runtime, line, quoted: true } : { id, runtime, line };
+};
+
+const AGENT_SIGNAL_EXIT_LINE = /\b([A-Za-z][\w.-]*) command failed with exit code (\d+) \((SIG[A-Z]+)\)/;
+const SOLVE_PHASE_MARKER_LINE = /\[HIVE-MIND SOLVE\] \{/;
+const EXECUTING_PHASE_MARKER_LINE = /\[HIVE-MIND SOLVE\] \{"phase":"executing"/;
+
+/**
+ * Issue #4261: `solve` catches its agent CLI's signal exit (`Claude command
+ * failed with exit code 137 (SIGKILL)`), saves the work and exits with 1 itself,
+ * so the session's own exit code hides that the agent was killed. This finds the
+ * kill line of the LAST agent run (after its `executing` phase marker), and the
+ * offset where `solve` moved on to its next phase — the log before that offset
+ * describes the moment of the kill, the log after it the clean-up.
+ *
+ * @param {string|null} text
+ * @returns {{tool: string, exitCode: number, signal: string, line: string, offset: number, phaseEndOffset: number}|null}
+ */
+export const findAgentSignalExit = text => {
+  if (!text || typeof text !== 'string') return null;
+  const lines = text.split('\n');
+  let executingIndex = -1;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (EXECUTING_PHASE_MARKER_LINE.test(lines[index])) {
+      executingIndex = index;
+      break;
+    }
+  }
+  let offset = 0;
+  let found = null;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (found) {
+      if (SOLVE_PHASE_MARKER_LINE.test(line)) return { ...found, phaseEndOffset: offset };
+    } else if (index > executingIndex && !isQuotedToolOutputLine(line)) {
+      const match = AGENT_SIGNAL_EXIT_LINE.exec(line);
+      if (match) found = { tool: match[1], exitCode: Number(match[2]), signal: match[3], line: truncateMarkerLine(line.trim()), offset };
+    }
+    offset += line.length + 1;
+  }
+  return found ? { ...found, phaseEndOffset: text.length } : null;
 };
 
 /**
@@ -156,4 +247,4 @@ export const attachChildExitHandlers = ({ child, command, label, errorLabel = la
   });
 };
 
-export default { describeChildExit, isLikelyOutOfMemoryExit, findFatalMemoryMarker, attachChildExitHandlers };
+export default { describeChildExit, isLikelyOutOfMemoryExit, findFatalMemoryMarker, findAgentSignalExit, isQuotedToolOutputLine, attachChildExitHandlers };

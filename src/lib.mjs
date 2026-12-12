@@ -851,12 +851,42 @@ export const isMeaningfulErrorText = value => {
  * @param {number} [options.exitCode] - Process exit code
  * @param {string} [options.fallback] - Generic fallback message
  * @param {string} [options.toolLabel='Tool'] - Human tool label for the interrupt message
+ * @param {string|null} [options.assistantProse] - Issue #4261: the assistant's last ordinary text block; never an error reason
+ * @param {boolean|null} [options.lastMessageIsError] - Issue #4261: `true` when `lastMessage` came from an error event/stderr
  * @returns {string} A clean, meaningful error message
  */
-export const buildToolErrorMessage = ({ lastMessage, exitCode, fallback, toolLabel = 'Tool' } = {}) => {
-  if (isMeaningfulErrorText(lastMessage)) return lastMessage.replace(/\s+/g, ' ').trim();
+export const buildToolErrorMessage = ({ lastMessage, exitCode, fallback, toolLabel = 'Tool', assistantProse = null, lastMessageIsError = null } = {}) => {
+  if (isMeaningfulErrorText(lastMessage) && !isProseOrSignalNoise({ lastMessage, exitCode, assistantProse, lastMessageIsError })) return lastMessage.replace(/\s+/g, ' ').trim();
   if (exitCode === 130) return `${toolLabel} command interrupted (CTRL+C)`;
   return fallback;
+};
+
+/**
+ * Issue #4261: true when the exit code is 128 + a signal number (the process was
+ * killed by a signal rather than reporting an error of its own).
+ *
+ * @param {*} exitCode
+ * @returns {boolean}
+ */
+export const isSignalExitCode = exitCode => Number.isInteger(exitCode) && exitCode > 128 && exitCode < 160;
+
+const collapseText = value => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+
+/**
+ * Issue #4261: decide whether `lastMessage` must not be published as a failure reason.
+ *
+ * A Claude run that was SIGKILLed by the container's OOM killer emitted no result event,
+ * so `lastMessage` still held the assistant's last progress note ("Waiting on lint before
+ * running tests (memory cap).") and the PR comment read "CLAUDE execution failed with
+ * Checker: wave-1 packages show 0 lag…". Ordinary assistant prose is never an error, and
+ * when a signal ended the process the last stdout text is not its cause either — unless
+ * the caller knows it came from an error event or stderr (`lastMessageIsError: true`).
+ */
+export const isProseOrSignalNoise = ({ lastMessage, exitCode, assistantProse = null, lastMessageIsError = null } = {}) => {
+  if (lastMessageIsError === true) return false;
+  const prose = collapseText(assistantProse);
+  if (prose && collapseText(lastMessage) === prose) return true;
+  return isSignalExitCode(exitCode) && exitCode !== 130;
 };
 
 /**

@@ -25,6 +25,7 @@ import { extractTaskRefsFromCommand, isDockerIsolationSessionName, parseDockerCo
 import { correlateProcesses, parseStartCommandLogMetadata, redactProcessText } from './process-debug.lib.mjs';
 import { buildSystemCleanupPlan, estimateSystemCleanupPlan, formatSystemCleanupEstimateLine, formatSystemCleanupTotalLine } from './system-cleanup-estimates.lib.mjs';
 import { getProtectedTaskContainerNames } from './session-store.lib.mjs';
+import { execErrorText, firstErrorLine, formatDockerSocketPermissionError, isDockerSocketPermissionError } from './docker-socket-access.lib.mjs';
 
 /** Run a command, returning trimmed stdout or null on any failure. */
 function tryExec(cmd, args, options = {}) {
@@ -380,16 +381,64 @@ export function parseDockerPsJsonLines(output) {
 }
 
 /**
- * Enumerate Docker-isolation task containers from the local Docker daemon.
- * Returns an empty list when docker is unavailable.
+ * Enumerate Docker-isolation task containers and say why the list may be empty.
  *
- * @returns {Array}
+ * Issue #4261: `docker ps` failing on the socket's permissions used to read as
+ * "(none detected)". The error is returned instead, so callers can show it.
+ * A missing `docker` binary is not an error: there is nothing to clean.
+ *
+ * @param {Object} [deps]
+ * @param {Function} [deps.exec] - execFileSync-compatible runner
+ * @param {Function} [deps.loadProtected] - Names the bot keeps for resume
+ * @returns {Promise<{containers: Array, error: string|null, permissionDenied: boolean}>}
+ */
+export async function listDockerIsolationContainersWithStatus({ exec = execFileSync, loadProtected = getProtectedTaskContainerNames } = {}) {
+  let out;
+  try {
+    out = String(exec('docker', ['ps', '-a', '--format', '{{json .}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000, maxBuffer: 64 * 1024 * 1024 }) || '').trim();
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { containers: [], error: null, permissionDenied: false };
+    const text = execErrorText(error);
+    if (isDockerSocketPermissionError(text)) return { containers: [], error: formatDockerSocketPermissionError(text), permissionDenied: true };
+    return { containers: [], error: `docker ps failed: ${firstErrorLine(text) || 'unknown error'}`, permissionDenied: false };
+  }
+  if (!out) return { containers: [], error: null, permissionDenied: false };
+  const protectedNames = await loadProtected();
+  return { containers: parseDockerPsJsonLines(out).map(container => ({ ...container, retainForResume: protectedNames.has(container.name) })), error: null, permissionDenied: false };
+}
+
+/**
+ * Enumerate Docker-isolation task containers from the local Docker daemon.
+ * Returns an empty list when docker is unavailable; use
+ * {@link listDockerIsolationContainersWithStatus} to learn why.
+ *
+ * @returns {Promise<Array>}
  */
 export async function listDockerIsolationContainers() {
-  const out = tryExec('docker', ['ps', '-a', '--format', '{{json .}}']);
-  if (!out) return [];
-  const protectedNames = await getProtectedTaskContainerNames();
-  return parseDockerPsJsonLines(out).map(container => ({ ...container, retainForResume: protectedNames.has(container.name) }));
+  return (await listDockerIsolationContainersWithStatus()).containers;
+}
+
+/**
+ * Where `hive-cleanup` writes `cleanup-<timestamp>.log` (issue #4261).
+ *
+ * It used to go next to the script, inside the installed npm package. Now it is
+ * `$HIVE_MIND_LOG_DIR` or `~/.hive-mind/logs` (created when missing), and the
+ * OS temp directory when that is not writable.
+ *
+ * @param {Object} options
+ * @param {string} options.timestamp - File-name-safe timestamp
+ * @returns {Promise<string>} Absolute log file path
+ */
+export async function resolveCleanupLogFile({ timestamp, env = process.env, homedir = os.homedir, tmpdir = os.tmpdir, fsImpl = fs.promises } = {}) {
+  const name = `cleanup-${timestamp}.log`;
+  const directory = String(env.HIVE_MIND_LOG_DIR || '').trim() || path.join(homedir(), '.hive-mind', 'logs');
+  try {
+    await fsImpl.mkdir(directory, { recursive: true, mode: 0o700 });
+    await fsImpl.access(directory, fs.constants.W_OK);
+    return path.join(directory, name);
+  } catch {
+    return path.join(tmpdir(), name);
+  }
 }
 
 function listStartCommandLogFiles(logRoot, maxFiles) {

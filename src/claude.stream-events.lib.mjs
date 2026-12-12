@@ -89,6 +89,7 @@ export const collectClaudeStreamEventFacts = data => {
     messageCountDelta: 0,
     toolUseCountDelta: 0,
     lastText: null,
+    lastTextIsAssistantProse: false,
     // Issue #2263: whether this event carries a tool result, and whether the
     // final result in the event failed. Unlike toolResultError, this also
     // represents successful results so a later success can clear an earlier
@@ -123,6 +124,9 @@ export const collectClaudeStreamEventFacts = data => {
     }
     if (item.type === 'text' && typeof item.text === 'string' && item.text.trim()) {
       facts.lastText = item.text;
+      // Issue #4261: ordinary assistant prose (not Claude Code's synthetic API-error message) is
+      // progress narration, never a failure reason.
+      facts.lastTextIsAssistantProse = data.type === 'assistant' && data.is_api_error_message !== true && !data.error && !/^\s*API Error\b/.test(item.text);
       if (data.type === 'user' && data.isSynthetic === true && item.text.includes('This session is being continued from a previous conversation') && item.text.includes('Summary:')) {
         facts.compactionSummary = item.text;
       }
@@ -143,7 +147,7 @@ export const collectClaudeStreamEventFacts = data => {
 
   if (facts.fromSubagent) {
     facts.subagentToolResultError = facts.toolResultError;
-    Object.assign(facts, { lastText: null, compactionSummary: null, toolResultObserved: false, toolResultFailed: false, toolResultError: null, toolUses: [], toolResultToolUseId: null });
+    Object.assign(facts, { lastText: null, lastTextIsAssistantProse: false, compactionSummary: null, toolResultObserved: false, toolResultFailed: false, toolResultError: null, toolUses: [], toolResultToolUseId: null });
     return facts;
   }
 

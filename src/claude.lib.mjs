@@ -242,6 +242,7 @@ export const executeClaudeCommand = async params => {
     let messageCount = 0;
     let toolUseCount = 0;
     let lastMessage = '';
+    let lastAssistantProse = null; // Issue #4261: the assistant's last ordinary text; never published as a failure reason
     const usageLimitEvidence = createClaudeUsageLimitEvidence(); // Issue #3570: transcript, rate_limit_event and debug 429 headers, cross-checked on failure
     let isOverloadError = false;
     let is503Error = false;
@@ -676,7 +677,7 @@ export const executeClaudeCommand = async params => {
               terminalToolResult = updateTerminalToolResult(terminalToolResult, eventFacts, { afterResult });
               messageCount += eventFacts.messageCountDelta;
               toolUseCount += eventFacts.toolUseCountDelta;
-              if (eventFacts.lastText && !afterResult) lastMessage = eventFacts.lastText;
+              if (eventFacts.lastText && !afterResult) [lastMessage, lastAssistantProse] = [eventFacts.lastText, eventFacts.lastTextIsAssistantProse ? eventFacts.lastText : lastAssistantProse];
               if (!resultSummary && eventFacts.compactionSummary) {
                 resultSummary = eventFacts.compactionSummary;
                 await log('📝 Captured fallback summary from Claude compaction context', { verbose: true });
@@ -875,7 +876,7 @@ export const executeClaudeCommand = async params => {
           terminalToolResult = updateTerminalToolResult(terminalToolResult, eventFacts, { afterResult });
           messageCount += eventFacts.messageCountDelta;
           toolUseCount += eventFacts.toolUseCountDelta;
-          if (eventFacts.lastText && !afterResult) lastMessage = eventFacts.lastText;
+          if (eventFacts.lastText && !afterResult) [lastMessage, lastAssistantProse] = [eventFacts.lastText, eventFacts.lastTextIsAssistantProse ? eventFacts.lastText : lastAssistantProse];
           if (!resultSummary && eventFacts.compactionSummary) resultSummary = eventFacts.compactionSummary;
           // Issue #2160: same classification as the streaming path above.
           if (eventFacts.subagentToolResultError) {
@@ -1092,7 +1093,7 @@ export const executeClaudeCommand = async params => {
             anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnStuckRetry, // Issue #1104/#1886
             resultSummary,
             // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: 'API explicitly marked error as not retryable', toolLabel: 'Claude' }), exitCode },
+            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: 'API explicitly marked error as not retryable', toolLabel: 'Claude', assistantProse: lastAssistantProse }), exitCode },
             subscriptionError, // Issue #2161
             queuedFeedback, // Issue #817: Bidirectional mode feedback
           };
@@ -1149,7 +1150,7 @@ export const executeClaudeCommand = async params => {
             anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnRetriesExhausted, // Issue #1104/#1886: Include cumulative cost even on failure
             resultSummary, // Issue #1263: Include result summary
             // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Transient API error persisted: ${transientRetryBudget.describeExhaustion(retryDecision)}`, toolLabel: 'Claude' }), exitCode },
+            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Transient API error persisted: ${transientRetryBudget.describeExhaustion(retryDecision)}`, toolLabel: 'Claude', assistantProse: lastAssistantProse }), exitCode },
             subscriptionError, // Issue #2161
             queuedFeedback, // Issue #817: Bidirectional mode feedback
           };
@@ -1224,7 +1225,7 @@ export const executeClaudeCommand = async params => {
           // `Prompt is too long` still names the call that filled the context. The explanation is
           // built at the reporting boundary rather than by mutating `lastMessage`, because the
           // transient-error classifier above compares that string exactly (`Request timed out`).
-          errorInfo: { message: explainFailureWithToolHistory({ message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Claude command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Claude' }), dominant: dominantToolCallFailure }), exitCode, repeatedToolCall: repeatedToolCallFailure || dominantToolCallFailure }, // Issue #2247 (H4/H10)
+          errorInfo: { message: explainFailureWithToolHistory({ message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Claude command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Claude', assistantProse: lastAssistantProse }), dominant: dominantToolCallFailure }), exitCode, repeatedToolCall: repeatedToolCallFailure || dominantToolCallFailure }, // Issue #2247 (H4/H10)
           subscriptionError, // Issue #2161: terminal account block — /solve stops and preserves the work
           queuedFeedback, // Issue #817: Bidirectional mode feedback
         };

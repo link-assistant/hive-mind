@@ -17,6 +17,14 @@ hive-manager cleanup --kill-orphaned-agents --dry-run
 hive-manager cleanup --kill-orphaned-agents --force
 ```
 
+`hive-manager cleanup` डिफ़ॉल्ट रूप से `--docker-isolation=succeeded` के साथ पूरे हो चुके
+Docker task कंटेनर हटाता है। विफल कंटेनर, जिनमें OOM kills और रोके गए tasks शामिल हैं, साक्ष्य के
+रूप में रखे जाते हैं। सारांश उनकी गिनती करता है और उन्हें हटाने वाले फ़्लैग के रूप में
+`--docker-isolation=all` बताता है। Paused, चल रहे और resume के लिए रखे गए कंटेनर हर मोड में रखे
+जाते हैं। यदि Docker socket पढ़ा नहीं जा सकता, तो cleanup "कोई कंटेनर नहीं" बताने के बजाय अनुमति
+त्रुटि और एक संकेत प्रिंट करता है। हर रन `cleanup-<timestamp>.log` को `~/.hive-mind/logs/` में
+लिखता है, या वह डायरेक्टरी लिखने योग्य न होने पर सिस्टम की अस्थायी डायरेक्टरी में।
+
 Manual fallback: उन स्क्रीन की पहचान करें जो संसाधन खपत करने वाली प्रक्रियाओं के पैरेंट हैं।
 
 ```bash

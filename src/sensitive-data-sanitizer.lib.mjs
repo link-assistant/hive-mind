@@ -27,7 +27,18 @@ const require = createRequire(import.meta.url);
 let library;
 export const loadSensitiveDataSanitizer = () => (library ??= require(`${SENSITIVE_DATA_SANITIZER_PACKAGE}/credentials`));
 
-export const credentialEnvironmentValues = (env = process.env) => loadSensitiveDataSanitizer().knownSecretsFromEnv(env);
+// Issue #4261: discovery selects variables by name, so a flag such as
+// `AGY_ADC_AUTH=false` made `false` a known secret, and every JSON boolean on
+// stdout became `[REDACTED]` (`"bounded": [REDACTED]` is not JSON). A boolean,
+// null or numeric spelling is a setting, not a credential: masking it corrupts
+// every structured line and hides nothing. Explicitly selected names still
+// read every value.
+const NON_CREDENTIAL_SETTING = /^\s*(?:true|false|null|undefined|none|yes|no|on|off|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)\s*$/i;
+export const isNonCredentialSetting = value => NON_CREDENTIAL_SETTING.test(String(value));
+export const credentialEnvironmentValues = (env = process.env) =>
+  loadSensitiveDataSanitizer()
+    .knownSecretsFromEnv(env)
+    .filter(value => !isNonCredentialSetting(value));
 
 const DEBUG = /^(?:1|true|yes)$/i.test(process.env.HIVE_MIND_SANITIZER_DEBUG || '');
 const trace = event => {

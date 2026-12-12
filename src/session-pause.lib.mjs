@@ -60,7 +60,30 @@ export function reconcileDockerPause(info, state, metadata = {}, now = () => new
 const fail = error => ({ success: false, error });
 const isLive = state => state === 'running' || state === 'paused';
 
-export function createSessionPauseControls({ activeSessions, sessionsInFlight, controlsInFlight = new Set(), findSession, getRunner, persist, logEvent = () => {} }) {
+/**
+ * Issue #4261: wait (bounded) for a stopped container to leave the live states,
+ * then ask the monitor to finalize it right away instead of on its next ~30 s
+ * poll. `afterStop` resolves true once the session was finalized; otherwise it
+ * is retried until `maxWaitMs`. Never throws; timers are unref'd.
+ */
+export async function followUpStoppedDockerTask({ entry, runner, inspect, afterStop, pollMs = 2000, maxWaitMs = 45000, verbose = false, delay = ms => new Promise(resolve => setTimeout(resolve, ms).unref?.()), clock = () => Date.now() }) {
+  const deadline = clock() + maxWaitMs;
+  try {
+    while (clock() < deadline) {
+      await delay(pollMs);
+      const state = await inspect(entry, runner, verbose, { readOnly: true })
+        .then(result => result?.state ?? null)
+        .catch(() => null);
+      if (isLive(state) || isIndeterminateDockerState(state)) continue;
+      if ((await afterStop(entry.sessionName)) === true) return true;
+    }
+  } catch (error) {
+    if (verbose) console.log(`[VERBOSE] post-stop follow-up for ${entry?.sessionName} failed: ${error?.message || error}`);
+  }
+  return false;
+}
+
+export function createSessionPauseControls({ activeSessions, sessionsInFlight, controlsInFlight = new Set(), findSession, getRunner, persist, logEvent = () => {}, afterStop = null, afterStopTiming = {} }) {
   async function withDockerTask(identifier, options, operation, { allowDuringMonitor = false } = {}) {
     const entry = findSession(identifier);
     if (!entry) return fail('No tracked task found for this session.');
@@ -146,9 +169,11 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
         };
         // Preserve the existing stop control even if the retention bookkeeping
         // is unavailable. CPU and memory relief can be time-sensitive.
-        const previous = [info.stopRequestedByUser, info.stopRequestedBy];
+        const previous = [info.stopRequestedByUser, info.stopRequestedBy, info.stopRequestedAt];
         info.stopRequestedByUser = true;
         info.stopRequestedBy = options.requestedBy || null;
+        // Issue #4261: when the operator asked — the stop notice reports this, not an older OOM time.
+        info.stopRequestedAt = new Date().toISOString();
         await persistStopState(sessionName, info);
         let marked = false;
         try {
@@ -166,13 +191,15 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
           const after = await inspect(entry, runner, options.verbose, { readOnly: true });
           await reconcileObservedState(entry, after, persistStopState);
           if (!result.success && isLive(after.state)) {
-            [info.stopRequestedByUser, info.stopRequestedBy] = previous;
+            [info.stopRequestedByUser, info.stopRequestedBy, info.stopRequestedAt] = previous;
             await persistStopState(sessionName, info);
             if (marked) await runner.cancelDockerTaskStop?.(current.container);
           }
         } catch (error) {
           warnings.add(`Could not verify Docker state after stop: ${error.message}`);
         }
+        // Issue #4261: finalize the stopped session as soon as its container exits.
+        if (result.success && typeof afterStop === 'function') void followUpStoppedDockerTask({ entry, runner, inspect, afterStop, verbose: options.verbose, ...afterStopTiming });
         return warnings.size ? { ...result, warning: [...warnings].join('\n') } : result;
       },
       { allowDuringMonitor: true }
@@ -183,7 +210,7 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopRequestedByUser', 'stopRequestedBy', 'stopRequestedAt', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.dockerContainerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;
     updated.explicitResumeLogStartBytes = info.explicitResumePending?.logStartBytes ?? null;

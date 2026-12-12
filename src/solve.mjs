@@ -252,12 +252,11 @@ if (tool === 'claude' || tool === 'codex') {
   const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
   await runAgentConfigAudit({ tool, env: process.env, autoRepair: !prepareOnly && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !prepareOnly, log, verbose: argv.verbose });
 }
-// Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the
-// version the task needs — a stale binary is the usual reason a brand-new model
-// name is rejected. Best effort by design: `ensureAgenticCliFreshness` never
-// throws, and the updater underneath refuses to swap a binary while other tasks
-// are running. This run's own issue is excluded, because the idle gate detects
-// tasks by scanning process command lines and would otherwise find us.
+// Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the version the task
+// needs — a stale binary is the usual reason a brand-new model name is rejected. Best effort by
+// design: `ensureAgenticCliFreshness` never throws, and the updater underneath refuses to swap a
+// binary while other tasks are running. This run's own issue is excluded, because the idle gate
+// detects tasks by scanning process command lines and would otherwise find us.
 if (!prepareOnly && argv.toolUpdate !== false) {
   const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./agentic-cli-freshness.lib.mjs');
   const freshness = await ensureAgenticCliFreshness({ tools: [tool], verbose: argv.verbose, log: message => log(message, { verbose: true }), ignoreTasks: [issueUrl] });
@@ -353,9 +352,8 @@ if (argv.autoCleanup === undefined) {
 }
 // Issue #1716: When the upstream repository is private and the user has direct write access, fork-based workflows should be skipped — even if the existing PR was originally created from a fork. Forks of private repositories often become inaccessible (renamed, deleted, parent re-private'd) and there's no reason to use them when we can push branches and PRs to the upstream repo.
 const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess;
-// Determine mode and get issue details.
-// Issue #2175: the mode/fork/linked-issue resolution lives in solve.mode.lib.mjs
-// so this file stays under the 1350-line early-warning threshold (issue #1593).
+// Determine mode and get issue details. Issue #2175: the mode/fork/linked-issue resolution lives
+// in solve.mode.lib.mjs so this file stays under the 1350-line early-warning threshold (#1593).
 const solveMode = await import('./solve.mode.lib.mjs');
 const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, handleMaintainerForkAccess, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
@@ -576,7 +574,7 @@ try {
   if (!prepareOnly) {
     await (await import('./session-changes.lib.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
-    (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
+    (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }, { heartbeat: { onBeat: () => recordResourceSnapshot({ phase: 'executing', log, diskPath: '/', label: 'during AI execution' }) } }); // Issue #4091, #4261
   }
   if (argv.useAgentCommander && argv.tool === 'antigravity') await log('[agent-commander] Antigravity uses the native adapter because start-agent does not support agy.');
   if (argv.useAgentCommander && argv.tool !== 'antigravity') {
@@ -695,6 +693,7 @@ try {
   } catch (diskError) {
     await log(`⚠️  Disk-size measurement failed: ${cleanErrorMessage(diskError)}`, { level: 'warning', verbose: true });
   }
+  (await import('./solve-progress.lib.mjs')).stopSolveProgressHeartbeat(); // Issue #4261
   await recordResourceSnapshot({ phase: RESOURCE_PHASE_AFTER_AGENT, log, diskPath: '/', label: 'after AI execution' });
   // Issue #1823: Mark the end of the AI working session. If a graceful-shutdown interrupt arrived during the session (deferred by the working-session guard), honor it now: auto-commit any uncommitted changes and exit gracefully — only AFTER the AI tool has fully finished its turn.
   const workingSessionState = endWorkingSession();

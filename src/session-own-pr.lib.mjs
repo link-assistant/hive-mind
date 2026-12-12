@@ -94,13 +94,17 @@ export function findSessionPullRequestUrlInText(text, ctx, options = {}) {
  * session's repository, or null. Used while a session still runs (#3469),
  * when only that line identifies the session's own PR.
  */
-export function findLabeledSessionPullRequestUrl(text, ctx) {
+export function findLabeledSessionPullRequestUrl(text, ctx, { last = false } = {}) {
   const owner = String(ctx?.owner || '').toLowerCase();
   const repo = String(ctx?.repo || '').toLowerCase();
+  let found = null;
   for (const match of String(text || '').matchAll(LABELED_PULL_URL_RE)) {
     const [, matchOwner, matchRepo, number] = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(match[1]);
     if ((owner && matchOwner.toLowerCase() !== owner) || (repo && matchRepo.toLowerCase() !== repo)) continue;
-    return `https://github.com/${matchOwner}/${matchRepo}/pull/${number}`;
+    found = `https://github.com/${matchOwner}/${matchRepo}/pull/${number}`;
+    // Issue #4261: a recovery session may open a different PR later in the
+    // same log; the live link follows the most recent labelled one.
+    if (!last) return found;
   }
-  return null;
+  return found;
 }

@@ -67,6 +67,9 @@ export const parseTaskRef = value => {
   return { owner: match[1], repo: match[2], number: Number(match[3]) };
 };
 
+/** Filesystem errors meaning "this environment may not write the updater state". */
+const UNWRITABLE_STATE_CODES = new Set(['EACCES', 'EPERM', 'EROFS']);
+
 const sameRef = (a, b) => a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase() && a.number === b.number;
 
 /**
@@ -103,6 +106,14 @@ export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env,
     return { tools: only, updated: [], upToDate: [], failed: [], ...result };
   } catch (error) {
     const message = String(error?.message ?? error);
+    // Issue #4261: inside a Docker task container the bot's state directory
+    // (~/.hive-mind/state) is owned by another user or mounted read-only. The
+    // CLIs there belong to the image and are refreshed by the host, so an
+    // unwritable state directory is an expected skip, not a failed refresh.
+    if (UNWRITABLE_STATE_CODES.has(error?.code)) {
+      if (verbose && log) await log(`[VERBOSE] agentic-cli-freshness: skipped — the update state directory is not writable here (${error.code}${error.path ? ` ${error.path}` : ''}); CLIs in this environment are refreshed by its host`);
+      return { status: 'skipped', reason: `the update state directory is not writable (${error.code})`, tools: only, updated: [], upToDate: [], failed: [] };
+    }
     if (verbose && log) await log(`[VERBOSE] agentic-cli-freshness: refresh failed — ${message}`);
     return { status: 'error', reason: message, tools: only, updated: [], upToDate: [], failed: [] };
   }

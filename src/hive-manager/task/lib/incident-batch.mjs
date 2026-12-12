@@ -113,6 +113,11 @@ export async function planIncidentBatch(tasks, options) {
   for (const { id, task, attempts, attempt, installedVersion, hostSignature } of candidates) {
     const backend = taskBackend(task);
     const evidence = await attemptEvidence(task, attempts, attempt, 512 * 1024);
+    // #4261: the log can show an operator stop that the record does not.
+    if (evidence.stoppedByUser) {
+      if (selection.attempts) throw new Error('A selected attempt was stopped by an operator, so it is not a failure to report.');
+      continue;
+    }
     const entry = {
       id,
       attempt: attempt.number,

@@ -27,9 +27,10 @@ import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from './i18n.lib.mjs';
 import { formatBytes, formatHeapUsage, parseResourceMarkers } from './solve.resource-diagnostics.lib.mjs';
-import { findFatalMemoryMarker } from './child-exit.lib.mjs';
+import { findAgentSignalExit, findFatalMemoryMarker } from './child-exit.lib.mjs';
 import { readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from './solve-progress.lib.mjs'; // Issue #4091
+import { describeInterruptedAutoCommit, describeStopSignals, findInterruptedAutoCommit, INTERRUPT_HANDLER_LINE } from './session-stop-diagnostics.lib.mjs'; // Issue #4261
 
 const exec = promisify(execCallback);
 
@@ -350,6 +351,8 @@ function isDiskFull(disk) {
  * @param {number|null} [params.exitCode]
  * @param {Object|null} [params.system] - collectSystemKillDiagnostics() result
  * @param {boolean} [params.stopRequestedByUser] - The operator asked for the stop
+ * @param {string|null} [params.isolationBackend] - Issue #4261: how `/stop` reached the process (`docker` → SIGTERM/SIGKILL)
+ * @param {string|null} [params.oomEventObservedAt] - Issue #4261: when the monitor first saw the container's (sticky) OOM event
  * @param {boolean|null} [params.reportedMemoryExhausted] - `$ --status` `memoryExhausted` (start-command >= 0.33.0)
  * @param {string|null} [params.reportedMemoryExhaustedReason] - `$ --status` `memoryExhaustedReason` (the evidence line)
  * @param {string|null} [params.reportedExitReason] - `$ --status` `exitReason` hint, e.g. `memory-exhaustion (v8-heap-limit)`
@@ -359,8 +362,13 @@ function isDiskFull(disk) {
  * @param {string|null} [params.statusQueryFailure] - Why the session was judged without a status record (issue #2303)
  * @returns {{cause: string, summary: string, evidence: string[], memory: Object|null, disk: Object|null, victims: Array}}
  */
-export function describeKillCause({ logText = null, resourceMarkers = null, oomKilled = false, exitCode = null, system = null, stopRequestedByUser = false, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
-  const parsed = resourceMarkers || (logText ? parseResourceMarkers(logText) : { markers: [], byPhase: {} });
+export function describeKillCause({ logText = null, resourceMarkers = null, oomKilled = false, exitCode = null, system = null, stopRequestedByUser = false, isolationBackend = null, oomEventObservedAt = null, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
+  // Issue #4261: `solve` survives its agent CLI's SIGKILL and exits 1 after saving
+  // the work; the kill moment is the log up to solve's next phase marker, so the
+  // phase/memory readings come from there, not from the later log upload.
+  const agentSignalExit = exitCode !== null && exitCode > 0 && exitCode < 128 ? findAgentSignalExit(logText) : null;
+  const killWindowText = agentSignalExit ? logText.slice(0, agentSignalExit.phaseEndOffset) : logText;
+  const parsed = resourceMarkers || (killWindowText ? parseResourceMarkers(killWindowText) : { markers: [], byPhase: {} });
   const memoryMarker = selectLastMemoryResourceMarker(parsed);
   const heapMarker = selectLastHeapResourceMarker(parsed);
   const diskMarker = selectLastDiskResourceMarker(parsed);
@@ -375,6 +383,13 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const cgroupOomKills = system?.sessionScoped === true ? monitorOomKills : null;
 
   const evidence = [];
+  // Issue #4091: whether solve's interrupt handler ran — `/stop` reaches it as SIGTERM (docker) or CTRL+C.
+  const interruptLine = [null, 130, 137, 143].includes(exitCode) && String(logText || '').includes(INTERRUPT_HANDLER_LINE) ? INTERRUPT_HANDLER_LINE : null;
+  const stoppedByOperator = Boolean(stopRequestedByUser || interruptLine);
+  // Issue #4261: Docker's OOM flag and the cgroup counters are sticky for the
+  // container's lifetime. Next to a `/stop` they describe an EARLIER event, not
+  // the stop's SIGKILL — say so, with the time the event was first seen.
+  const latchedOomNote = stoppedByOperator ? ` — sticky since an earlier OOM event${oomEventObservedAt ? ` first observed at ${oomEventObservedAt}` : ''}, before the stop; it is not why this session ended` : '';
   const memoryLine = describeMemory(memory, memoryMarker?.timestamp || null);
   if (memoryLine) evidence.push(`last session memory reading — ${memoryLine} (phase \`${memoryMarker.phase}\`)`);
   // Issue #2189: report the heap against its own limit, which is the number that
@@ -397,11 +412,11 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const cgroupLine = describeCgroupMemory(cgroupMarker?.cgroupMemory);
   if (cgroupLine) evidence.push(`last session container cgroup reading — ${cgroupLine}${cgroupMarker.timestamp ? ` at ${cgroupMarker.timestamp}` : ''} (phase \`${cgroupMarker.phase}\`)`);
   const reportedCgroupLine = describeCgroupMemory(reportedCgroupMemory);
-  if (reportedCgroupLine) evidence.push(`start-command watcher container cgroup reading — ${reportedCgroupLine}`);
+  if (reportedCgroupLine) evidence.push(`start-command watcher container cgroup reading — ${reportedCgroupLine}${latchedOomNote && reportedCgroupMemory?.oomKills > 0 ? ` (cumulative counters${latchedOomNote})` : ''}`);
   // Either source can miss the final increment when the cgroup disappears.
   // A zero in one sample must not erase a positive task observation in another.
   const taskCgroupOomObserved = reportedCgroupMemory?.oomKills > 0 || cgroupMarker?.cgroupMemory?.oomKills > 0;
-  if (oomKilled) evidence.push('container reports `State.OOMKilled = true` (an OOM event hit the container cgroup)');
+  if (oomKilled) evidence.push(`container reports \`State.OOMKilled = true\` (an OOM event hit the container cgroup${latchedOomNote})`);
   if (monitorOomKills !== null && monitorOomKills > 0) evidence.push(`${system?.sessionScoped === true ? 'session' : 'monitor'} cgroup \`memory.events\` reports ${monitorOomKills} OOM kill(s)${system?.sessionScoped === true ? '' : ' (not attributed to this task)'}`);
   const systemMemoryLine = describeMemory(system?.memory, null);
   if (systemMemoryLine) evidence.push(`host memory now — ${systemMemoryLine}`);
@@ -415,18 +430,26 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // zero for a V8 self-abort. Only an abnormal ending is allowed to be upgraded,
   // so a log that merely mentions the phrase cannot manufacture a diagnosis.
   const abnormalExit = exitCode === null || exitCode !== 0;
-  // Issue #4091: what the session was doing (its last `[HIVE-MIND SOLVE]` marker),
-  // and whether its interrupt handler ran — `/stop` arrives as CTRL+C first.
-  const lastPhase = describeSolveProgressForDiagnostics(parseSolveProgressEvent(logText));
-  if (lastPhase) evidence.push(`last \`/solve\` phase marker: ${lastPhase}`);
-  const interruptLine = abnormalExit && [null, 130, 137, 143].includes(exitCode) && /Session interrupted by user \(CTRL\+C\)/.test(String(logText || '')) ? 'Session interrupted by user (CTRL+C)' : null;
-  if (interruptLine) evidence.push(`the log shows the interrupt handler ran (\`${interruptLine}\`): the stop was requested with CTRL+C (\`/stop\` sends it through \`$ --stop\`) before the process was killed`);
-  const stoppedByOperator = Boolean(stopRequestedByUser || interruptLine);
+  // Issue #4091: what the session was doing (its last `[HIVE-MIND SOLVE]` marker).
+  const lastPhase = describeSolveProgressForDiagnostics(parseSolveProgressEvent(killWindowText));
+  if (lastPhase) evidence.push(`last \`/solve\` phase marker${agentSignalExit ? ` when the ${agentSignalExit.tool} CLI was killed` : ''}: ${lastPhase}`);
+  if (agentSignalExit) evidence.push(`the ${agentSignalExit.tool} CLI was killed by ${agentSignalExit.signal} (exit code ${agentSignalExit.exitCode}); \`solve\` kept running to save the work and then exited with code ${exitCode}`);
+  const stopSignals = describeStopSignals({ isolationBackend, exitCode });
+  // Issue #4261: `/stop` on a Docker task is `docker stop` — SIGTERM, which solve
+  // handles like CTRL+C, then SIGKILL after the grace period — not a CTRL+C.
+  if (interruptLine) evidence.push(`the log shows solve's interrupt handler ran (\`${interruptLine}\`, printed for SIGINT and SIGTERM alike): ${stopSignals}`);
+  // Issue #4261: SIGKILL that lands mid-auto-commit silently leaves the work in the container.
+  const autoCommitCutOff = stoppedByOperator && (exitCode === null || exitCode === 137) ? findInterruptedAutoCommit(logText) : null;
+  const autoCommitCutOffLine = describeInterruptedAutoCommit(autoCommitCutOff);
+  if (autoCommitCutOffLine) evidence.push(`⚠️ ${autoCommitCutOffLine}`);
   const fatalMemoryMarker = abnormalExit ? findFatalMemoryMarker(logText) : null;
   const diskFullMarker = abnormalExit ? findDiskFullMarker(logText) : null;
   if (diskFullMarker) evidence.push(`the log reports a full disk: \`${diskFullMarker.line}\``);
   if (fatalMemoryMarker) {
-    evidence.push(`the ${fatalMemoryMarker.runtime} runtime aborted on its own heap limit: \`${fatalMemoryMarker.line}\` (a self-abort is invisible to \`docker inspect\` and to cgroup OOM counters)`);
+    // Issue #4261: never call the abort "invisible to cgroup counters" next to
+    // counters that do report OOM kills — say both were seen.
+    const cgroupContext = oomKilled || taskCgroupOomObserved ? ' (the container cgroup ALSO reports OOM kills, so this abort is not the only memory event)' : ' (a self-abort is invisible to `docker inspect` and to cgroup OOM counters)';
+    evidence.push(`the ${fatalMemoryMarker.runtime} runtime aborted on its own heap limit: \`${fatalMemoryMarker.line}\`${cgroupContext}`);
   }
 
   // Issue #2189 also went upstream: start-command 0.33.0 (link-foundation/start
@@ -475,7 +498,13 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // earlier event. It cannot explain another signal: the OOM killer sends
   // SIGKILL, not SIGTERM/SIGABRT/SIGSEGV (start-command #180, issue #2498).
   const containerOomExplainsExit = containerOomObserved && (exitCode === null || exitCode < 128 || exitCode === 137);
-  const containerOomAtExit = containerOomObserved && (exitCode === null || exitCode === 137);
+  // Issue #4261: `solve` exits 1 after its agent CLI was SIGKILLed by the cgroup
+  // OOM killer; that child 137 is the kill at exit, not an "earlier" event.
+  const containerOomAtExit = containerOomObserved && (exitCode === null || exitCode === 137 || agentSignalExit?.exitCode === 137);
+  // A runtime heap abort is the explanation only when no container OOM kill
+  // competes with it, or when the exit itself was the abort (SIGABRT).
+  const runtimeSelfAbortPlausible = !containerOomObserved || exitCode === 134 || agentSignalExit?.exitCode === 134;
+  const taskOomKills = Math.max(finite(reportedCgroupMemory?.oomKills) ?? 0, finite(cgroupMarker?.cgroupMemory?.oomKills) ?? 0);
 
   let cause = KILL_CAUSE_UNKNOWN;
   if (stoppedByOperator) {
@@ -489,12 +518,12 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   }
 
   let summary;
-  if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0)) {
+  if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && runtimeSelfAbortPlausible && !containerOomAtExit && !(cgroupOomKills > 0)) {
     // Issue #2189: appending "10.3 GB of 11.7 GB RAM available" to "out of
     // memory" reads as a contradiction. For a runtime self-abort the host being
     // healthy is the whole point, so say which limit was actually hit.
     summary = `out of memory — the ${fatalMemoryMarker.runtime} runtime hit its own heap limit, not the machine's: \`${fatalMemoryMarker.line}\`${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
-  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && heapExhausted && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0) && !memoryExhausted) {
+  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && heapExhausted && victims.length === 0 && runtimeSelfAbortPlausible && !containerOomAtExit && !(cgroupOomKills > 0) && !memoryExhausted) {
     // Same shape as the fatal-marker case, but reconstructed from telemetry when
     // the fatal line itself was lost (truncated tail, killed before flushing).
     summary = `out of memory — the runtime's own heap was exhausted: ${heapLine}${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
@@ -503,6 +532,10 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     // Quote what it saw rather than falling back to the host-memory phrasing,
     // which would again read as a contradiction on a healthy machine.
     summary = `out of memory — start-command reported memory exhaustion${reportedMechanism ? ` (${reportedMechanism})` : ''}${reportedMemoryExhaustedReason ? `: \`${reportedMemoryExhaustedReason}\`` : ''}${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
+  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && containerOomAtExit && victims.length === 0) {
+    const killed = taskOomKills > 0 ? ` and the OOM killer terminated ${taskOomKills} process(es)` : '';
+    const agent = agentSignalExit ? `; the ${agentSignalExit.tool} CLI was killed by ${agentSignalExit.signal} (exit code ${agentSignalExit.exitCode})` : '';
+    summary = `out of memory — the container hit its cgroup memory limit${killed}${agent}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && containerOomObserved && !memoryExhausted && victims.length === 0 && memoryLine) {
     summary = `container OOM event — a process in the task cgroup was killed earlier; the session-end memory reading was ${memoryLine}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY) {
@@ -513,7 +546,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     summary = `disk full${fullDiskLine ? ` — ${fullDiskLine}` : ''}`;
   } else if (cause === KILL_CAUSE_FORCED_KILL) {
     const healthy = [memoryLine ? `memory (${memoryLine})` : null, diskLine ? diskLine : null].filter(Boolean).join(', ');
-    summary = stoppedByOperator ? `stopped by operator (/stop) — CTRL+C was sent, then the process was killed${lastPhase ? ` during ${lastPhase}` : ''}` : `forced kill${healthy ? ` — ${healthy} were within normal limits` : ' — no resource exhaustion was observed'}`;
+    summary = stoppedByOperator ? `stopped by operator (/stop) — ${stopSignals}${lastPhase ? ` during ${lastPhase}` : ''}${autoCommitCutOff ? '; ⚠️ the interrupt-time auto-commit was cut off, so the latest edits are not on GitHub' : ''}` : `forced kill${healthy ? ` — ${healthy} were within normal limits` : ' — no resource exhaustion was observed'}`;
   } else if (unobservedExit) {
     summary = 'unknown — the container was removed while still running, and no memory or disk exhaustion was observed';
   } else if (statusQueryFailure) {
@@ -522,7 +555,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     summary = 'unknown — no resource marker, cgroup counter or kernel OOM report was available';
   }
 
-  return { cause, summary, evidence, stoppedByOperator, lastPhase, memory, heap: heapMemory, heapUsedPercent, disk, observedDisk, diskFullMarker, victims, fatalMemoryMarker, reportedMemoryExhaustion, reportedExitReason: reportedExitReasonText };
+  return { cause, summary, evidence, stoppedByOperator, autoCommitCutOff, lastPhase, agentSignalExit, memory, heap: heapMemory, heapUsedPercent, disk, observedDisk, diskFullMarker, victims, fatalMemoryMarker, reportedMemoryExhaustion, reportedExitReason: reportedExitReasonText };
 }
 
 /**
@@ -600,7 +633,7 @@ export function formatKillResumeSection({ sessionId = null, attempt = null, maxA
  * @param {Object} [options]
  * @returns {Promise<{section: string, diagnosis: Object|null}>}
  */
-export async function buildKillDiagnosticsSection(logPath, { verbose = false, readFile = fsPromises.readFile, maxLogBytes = KILL_DIAGNOSTICS_LOG_BYTES, minByteOffset = 0, oomKilled = false, exitCode = null, stopRequestedByUser = false, locale = null, collectSystem = collectSystemKillDiagnostics, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
+export async function buildKillDiagnosticsSection(logPath, { verbose = false, readFile = fsPromises.readFile, maxLogBytes = KILL_DIAGNOSTICS_LOG_BYTES, minByteOffset = 0, oomKilled = false, exitCode = null, stopRequestedByUser = false, isolationBackend = null, oomEventObservedAt = null, locale = null, collectSystem = collectSystemKillDiagnostics, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
   try {
     let logText = '';
     if (logPath) {
@@ -612,7 +645,7 @@ export async function buildKillDiagnosticsSection(logPath, { verbose = false, re
       logText = await readLogTextBounded(logPath, { readFile, maxBytes: maxLogBytes, minByteOffset, verbose });
     }
     const system = await collectSystem({ verbose });
-    const diagnosis = describeKillCause({ logText, oomKilled, exitCode, system, stopRequestedByUser, reportedMemoryExhausted, reportedMemoryExhaustedReason, reportedExitReason, reportedCgroupMemory, observedDisk, unobservedExit, statusQueryFailure });
+    const diagnosis = describeKillCause({ logText, oomKilled, exitCode, system, stopRequestedByUser, isolationBackend, oomEventObservedAt, reportedMemoryExhausted, reportedMemoryExhaustedReason, reportedExitReason, reportedCgroupMemory, observedDisk, unobservedExit, statusQueryFailure });
     if (verbose) console.log(`[VERBOSE] kill-diagnostics: cause=${diagnosis.cause} — ${diagnosis.summary}`);
     return { section: formatKillDiagnosticsSection(diagnosis, { locale }), diagnosis };
   } catch (error) {

@@ -1,5 +1,5 @@
 import { HiveManagerError } from '../../lib/error.mjs';
-import { classifyTaskFailure } from '../../../task-failure-signature.lib.mjs';
+import { classifyTaskFailure, loggedUserStop, recordedUserStop } from '../../../task-failure-signature.lib.mjs';
 import { readAttemptEvidence, summarizeTaskEvidence } from './evidence.mjs';
 
 export const taskUuidPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -32,7 +32,10 @@ export function timestamp(value) {
   return Number.isFinite(milliseconds) ? new Date(milliseconds).toISOString() : 'Unknown';
 }
 
-export function failureKind({ exitCode, oomKilled, memoryExhausted }) {
+export function failureKind(attempt) {
+  const { exitCode, oomKilled, memoryExhausted } = attempt;
+  // #4261: `oomKilled` stays latched after an earlier child OOM, so check the stop first.
+  if (recordedUserStop(attempt)) return 'Stopped by operator';
   if (oomKilled === true || memoryExhausted === true) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';
   if (exitCode >= 128) return 'Signal-range exit code';
@@ -68,8 +71,39 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   return summarizeTaskEvidence(await readSelectedAttempt(task, attempts, attempt, maxBytes), attempt);
 }
 
+/**
+ * A nonzero exit that the operator did not ask for. Stops come from the
+ * record's `options.stopRequestedAt` (start-command clears it on resume, so it
+ * marks only the latest attempt) and from `stopRequestedByUser`, which
+ * `withSessionContext` copies from Hive Mind's sessions.json. Callers that
+ * read the attempt log also check its stop markers through `isUserStopped`.
+ */
 export function isFailedAttempt(attempt) {
-  return attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0;
+  return attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0 && !recordedUserStop(attempt);
+}
+
+const identifier = value => (typeof value === 'string' && taskUuidPattern.test(value) ? value.toLowerCase() : undefined);
+const commandName = value => (typeof value === 'string' && /^[a-z][\w-]{0,40}$/i.test(value) ? value : undefined);
+
+/**
+ * Add the Hive Mind session facts that start-command does not record (#4261):
+ * an operator stop, the command and tool, and the recovery chain. `sessions`
+ * is the `createSessionStore().load()` result. Only the latest attempt is
+ * marked as stopped, because archived attempts are separate records.
+ */
+export function withSessionContext(tasks, sessions = []) {
+  const byExecution = new Map();
+  for (const { sessionInfo } of sessions) {
+    const id = identifier(sessionInfo?.executionUuid);
+    if (id) byExecution.set(id, sessionInfo);
+  }
+  return tasks.map(task => {
+    const info = byExecution.get(identifier(task?.uuid));
+    if (!info) return task;
+    const previous = Array.isArray(info.previousExecutionUuids) ? info.previousExecutionUuids.map(identifier).filter(Boolean).slice(-20) : [];
+    const session = { command: commandName(info.command), tool: commandName(info.tool), ...(previous.length ? { previousExecutionUuids: previous } : {}) };
+    return { ...task, ...(info.stopRequestedByUser === true ? { stopRequestedByUser: true } : {}), session };
+  });
 }
 
 function* failedAttempts(tasks) {
@@ -103,11 +137,13 @@ function sortedGroups(groups, limit) {
 
 export function inspectTasks(tasks, { limit = 25 } = {}) {
   validateReportLimit(limit);
-  const counts = { running: 0, paused: 0, succeeded: 0, failed: 0, unknown: 0 };
+  const counts = { running: 0, paused: 0, stopped: 0, succeeded: 0, failed: 0, unknown: 0 };
   const failures = [];
   for (const task of tasks) {
     if (task.status === 'executing') {
       counts[task.paused === true ? 'paused' : 'running']++;
+    } else if (task.status === 'executed' && recordedUserStop(task)) {
+      counts.stopped++;
     } else if (task.status === 'executed' && task.exitCode === 0) {
       counts.succeeded++;
     } else if (task.status === 'failed' || (task.status === 'executed' && Number.isInteger(task.exitCode))) {
@@ -141,6 +177,7 @@ export async function groupTaskFailuresBySignature(tasks, { limit = 25 } = {}) {
   // Read one bounded log tail at a time. The result never contains log lines.
   for (const { task, attempts, attempt } of failedAttempts(tasks)) {
     const { text } = await readSelectedAttempt(task, attempts, attempt, 512 * 1024);
+    if (loggedUserStop(attempt, text)) continue;
     addFailureGroup(groups, task, attempt, classifyTaskFailure(attempt, text));
   }
   return sortedGroups(groups, limit);

@@ -30,12 +30,15 @@ export function parseRecoveryLogEvent(text) {
 }
 
 /** @telegram-markdown Telegram legacy-Markdown text (issue #3505). */
-export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = null, previousSession = null, executionUuid = null, at, startedAt = null, lastOutputAt = null, logAvailable = false, delayMs = null, exitCode = null, reason = null, nextSession = null, kind = 'container', outerTerminal = false } = {}) {
+export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = null, previousSession = null, executionUuid = null, at, startedAt = null, lastOutputAt = null, logAvailable = false, delayMs = null, exitCode = null, reason = null, nextSession = null, previousCause = null, kind = 'container', outerTerminal = false } = {}) {
   const titles = { waiting: '⏳ Recovery scheduled', launching: '🔄 Recovery attempt launching — outcome pending', running: '🔄 Recovery attempt under monitoring — outcome pending', completed: '✅ Recovery attempt completed successfully', failed: '❌ Recovery attempt failed', stopped: '🛑 Recovery stopped by user', cancelled: '✅ Recovery cancelled — work already complete', unknown: '⚠️ Recovery session stopped — outcome unknown' };
   const lines = [`${titles[phase] || titles.running}${attempt ? ` (attempt ${attempt})` : ''}`, `Updated: ${escapeMarkdown(at)}`];
   if (startedAt) lines.push(`Attempt started: ${escapeMarkdown(startedAt)}`);
   if (sessionName) lines.push(`Recovery session: ${escapeMarkdown(sessionName)}`);
   if (previousSession) lines.push(`Previous session: ${escapeMarkdown(previousSession)}`);
+  // Issue #4261: the recovery heartbeat re-edits the Telegram reply that held the
+  // kill report — keep why the previous session ended instead of discarding it.
+  if (previousCause) lines.push(`Previous session ended: ${escapeMarkdown(String(previousCause).slice(0, 600))}`);
   if (executionUuid) lines.push(`Execution / log: ${escapeMarkdown(executionUuid)}`);
   if (delayMs !== null) lines.push(`Waiting ${Math.round(delayMs / 1000)} seconds before launch.`);
   if (phase === 'running') {
@@ -83,7 +86,17 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       persist();
       return null;
     }
-    const report = { ...state, phase: nextPhase, outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null, nextSession };
+    // Issue #4261: a pre-launch report (an explicit `phase` from
+    // startKillRecoverySession) is about the NEXT attempt — `sessionName` is then
+    // the session that died, not the recovery session, which is only known once
+    // launched (`nextSession`). Outside that, only a tracked recovery session
+    // (or one retrying its tool in-process) calls itself "Recovery session"; a
+    // killed original session handing over to `nextSession` is "Previous".
+    let sessionLabels;
+    if (phase) sessionLabels = { sessionName: nextSession || null, previousSession: sessionName, nextSession: null };
+    else if (sessionInfo.killRecoveryResumed === true || state.kind === 'tool') sessionLabels = { sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, previousCause: sessionInfo.killRecoveryResumed === true ? sessionInfo.killRecoveryPreviousCause || null : null, nextSession };
+    else sessionLabels = { sessionName: null, previousSession: sessionName, nextSession };
+    const report = { ...state, phase: nextPhase, outerTerminal: !running, at, ...sessionLabels, executionUuid: sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null };
     const text = formatRecoveryLifecycle(report);
     logEvent('session_recovery_lifecycle', report);
     if (logPath) await fs.appendFile(logPath, `\n${recoveryLogLine({ ...report, kind: 'container' })}\n`).catch(error => console.warn(`[session-recovery] Could not append lifecycle report: ${error?.message || error}`));

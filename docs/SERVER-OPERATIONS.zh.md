@@ -17,6 +17,13 @@ hive-manager cleanup --kill-orphaned-agents --dry-run
 hive-manager cleanup --kill-orphaned-agents --force
 ```
 
+`hive-manager cleanup` 默认使用 `--docker-isolation=succeeded` 删除已完成的 Docker
+任务容器。失败的容器（包括 OOM kill 和已停止的任务）会作为证据保留。摘要会统计这些容器，
+并指出 `--docker-isolation=all` 是删除它们的参数。已暂停、正在运行以及为恢复而保留的容器在
+任何模式下都会保留。如果无法读取 Docker socket，cleanup 会输出权限错误和提示，而不是报告没有
+容器。每次运行都会把 `cleanup-<timestamp>.log` 写入 `~/.hive-mind/logs/`；该目录不可写时，
+则写入系统临时目录。
+
 手动兜底：识别消耗资源的进程所属的 Screen 会话。
 
 ```bash

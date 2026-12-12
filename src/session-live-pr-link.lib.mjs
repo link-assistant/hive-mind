@@ -19,6 +19,7 @@ import { findLabeledSessionPullRequestUrl } from './session-own-pr.lib.mjs';
 import { safeEditMessageText } from './telegram-safe-reply.lib.mjs';
 import { appendPullRequestLine, formatExecutingWorkSessionMessage } from './work-session-formatting.lib.mjs';
 import { formatLaunchedFixMessage } from './fix-progress.lib.mjs';
+import { escapeMarkdown } from './telegram-markdown.lib.mjs';
 
 /** Bytes of new log text inspected per monitor tick. */
 export const LIVE_PR_SCAN_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -68,10 +69,25 @@ export async function scanLogForLivePullRequestUrl(logPath, ctx, { fsImpl = fsPr
   try {
     const buffer = Buffer.alloc(to - from);
     const { bytesRead } = await handle.read(buffer, 0, to - from, from);
-    return { url: findLabeledSessionPullRequestUrl(buffer.subarray(0, bytesRead).toString('utf8'), ctx), offset: to };
+    return { url: findLabeledSessionPullRequestUrl(buffer.subarray(0, bytesRead).toString('utf8'), ctx, { last: true }), offset: to };
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * The info block without the line naming `pullRequestUrl` (raw or Markdown
+ * escaped), so a different pull request can take its place (issue #4261).
+ */
+export function removePullRequestLine(infoBlock, pullRequestUrl) {
+  if (!infoBlock || !pullRequestUrl) return infoBlock || '';
+  const quote = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // `/pull/113` must not also remove the line of `/pull/1137`.
+  const pattern = new RegExp(`(?:${quote(pullRequestUrl)}|${quote(escapeMarkdown(pullRequestUrl))})(?![0-9])`);
+  return infoBlock
+    .split('\n')
+    .filter(line => !pattern.test(line))
+    .join('\n');
 }
 
 /** The running reply with the PR line added to its info block. @telegram-markdown */
@@ -87,35 +103,41 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
  * Add the session's PR link to its running Telegram reply once solve printed it.
  *
  * Best effort: never throws. Skipped for sessions started on a pull request
- * (their reply already links it), for sessions with no issue, once the link was
- * shown, and while a kill recovery owns the reply. The URL is also remembered as
- * `resolvedPullRequestUrl`, so the completion message reuses it without another
- * GitHub lookup.
+ * (their reply already links it) and for sessions with no issue. The URL is
+ * also remembered as `resolvedPullRequestUrl`, so the completion message reuses
+ * it without another GitHub lookup.
+ *
+ * Issue #4261: the log keeps being scanned after the link was shown, and while
+ * a kill recovery owns the reply — a recovery session that opened a DIFFERENT
+ * pull request (PR #1138 after #1137) used to stay pinned to the old one in
+ * Telegram, the PR comments and the completion report. A new PR replaces the
+ * old line; while the recovery lifecycle owns the reply, only the info block is
+ * updated and its next heartbeat shows it.
  *
  * @returns {Promise<string|null>} The PR URL when the reply was updated.
  */
 export async function reportLivePullRequestLink({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText } = {}) {
   try {
-    if (!sessionInfo || sessionInfo.urlContext?.type === 'pull' || sessionInfo.recoveryLifecycle) return null;
+    if (!sessionInfo || sessionInfo.urlContext?.type === 'pull') return null;
     const state = sessionInfo.livePullRequest || {};
-    if (state.shownUrl) return null;
     const ctx = getSessionIssueContext(sessionInfo);
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!ctx || !logPath) return null;
     const scan = await scanLogForLivePullRequestUrl(logPath, ctx, { fsImpl, offset: state.offset || 0 });
-    if (!scan.url) {
+    if (!scan.url || scan.url === state.shownUrl) {
       // Kept in memory only: after a restart the scan starts over, one bounded
       // chunk per tick, instead of rewriting the session store every tick.
       sessionInfo.livePullRequest = { ...state, offset: scan.offset };
       return null;
     }
     const locale = sessionInfo.locale || null;
+    const previousUrl = state.shownUrl || sessionInfo.resolvedPullRequestUrl || null;
     sessionInfo.resolvedPullRequestUrl = scan.url;
-    sessionInfo.infoBlock = appendPullRequestLine(sessionInfo.infoBlock || '', scan.url, { locale });
+    sessionInfo.infoBlock = appendPullRequestLine(previousUrl && previousUrl !== scan.url ? removePullRequestLine(sessionInfo.infoBlock || '', previousUrl) : sessionInfo.infoBlock || '', scan.url, { locale });
     sessionInfo.livePullRequest = { offset: scan.offset, shownUrl: scan.url };
     persist();
-    if (verbose) console.log(`[VERBOSE] [live-pr-link] ${sessionName}: found ${scan.url} in ${logPath}; adding it to the running status message`);
-    if (!bot?.telegram || !sessionInfo.messageId) return scan.url;
+    if (verbose) console.log(`[VERBOSE] [live-pr-link] ${sessionName}: found ${scan.url} in ${logPath}${previousUrl && previousUrl !== scan.url ? ` (replacing ${previousUrl})` : ''}; adding it to the running status message`);
+    if (!bot?.telegram || !sessionInfo.messageId || sessionInfo.recoveryLifecycle) return scan.url;
     try {
       await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale, verbose });
     } catch (error) {

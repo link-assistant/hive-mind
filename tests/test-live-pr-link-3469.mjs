@@ -114,7 +114,11 @@ await test('reportLivePullRequestLink skips PR sessions, /hive, recoveries and n
   const logPath = await writeLog('skip.log', ['📍 PR URL: https://github.com/o/r/pull/7']);
   assert.equal(await reportLivePullRequestLink({ bot, sessionName: 's', sessionInfo: { command: 'solve', urlContext: { owner: 'o', repo: 'r', number: 7, type: 'pull' } }, statusResult: { logPath } }), null);
   assert.equal(await reportLivePullRequestLink({ bot, sessionName: 's', sessionInfo: { command: 'hive' }, statusResult: { logPath } }), null);
-  assert.equal(await reportLivePullRequestLink({ bot, sessionName: 's', sessionInfo: { command: 'solve', recoveryLifecycle: { phase: 'resuming' }, urlContext: { owner: 'o', repo: 'r', number: 1, type: 'issue' } }, statusResult: { logPath } }), null);
+  // Issue #4261: a recovery keeps tracking the PR (it may open a different
+  // one), but leaves the Telegram reply to the recovery lifecycle.
+  const recovering = { command: 'solve', chatId: 1, messageId: 2, recoveryLifecycle: { phase: 'resuming' }, urlContext: { owner: 'o', repo: 'r', number: 1, type: 'issue' } };
+  assert.equal(await reportLivePullRequestLink({ bot, sessionName: 's', sessionInfo: recovering, statusResult: { logPath } }), 'https://github.com/o/r/pull/7');
+  assert.equal(recovering.resolvedPullRequestUrl, 'https://github.com/o/r/pull/7');
   assert.equal(await reportLivePullRequestLink({ bot, sessionName: 's', sessionInfo: { command: 'solve', urlContext: { owner: 'o', repo: 'r', number: 1, type: 'issue' } }, statusResult: { logPath: path.join(tempDir, 'missing.log') } }), null);
   assert.equal(bot.edits.length, 0);
 });

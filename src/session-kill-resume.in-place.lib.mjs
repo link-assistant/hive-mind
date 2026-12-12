@@ -85,6 +85,36 @@ export function startCommandResumeKeepsResourceLimits(version) {
   return Boolean(parsed && semver.gte(parsed, MIN_START_COMMAND_RESUME_KEEPS_LIMITS_VERSION));
 }
 
+/**
+ * First start-command release whose `$ --resume` restarts a command-handoff
+ * container with `docker start` even when its launch carried `-e` env.
+ * `null` while no release does: start-command <= 0.46.0 refuses `docker-start`
+ * whenever `record.options.env` is non-empty (execution-resume.js), and every
+ * Hive Mind launch passes `-e HOME=…`, `-e HIVE_MIND_PARENT_SESSION_ID=…`, so
+ * those resumes always commit a `docker-snapshot` (issue #4261).
+ */
+export const MIN_START_COMMAND_HANDOFF_WITH_ENV_DOCKER_START_VERSION = null;
+
+/**
+ * Whether `$ --resume -- <command>` will restart a stopped command-handoff
+ * container with `docker start` (no snapshot). Without a handoff, or with
+ * creation-time env on a start-command that refuses it, `$` snapshots.
+ *
+ * @param {Object} options
+ * @param {{commandHandoff?: boolean}|null} options.launch - inspectDockerTaskLaunch()
+ * @param {boolean} [options.launchCarriesEnv=true] - Hive Mind launches always pass `-e`
+ * @param {string|null} [options.version] - getStartCommandVersion()
+ * @param {string|null} [options.minVersion]
+ * @returns {boolean}
+ */
+export function startCommandWillDockerStart({ launch, launchCarriesEnv = true, version = null, minVersion = MIN_START_COMMAND_HANDOFF_WITH_ENV_DOCKER_START_VERSION } = {}) {
+  if (!launch?.commandHandoff) return false;
+  if (!launchCarriesEnv) return true;
+  if (!minVersion) return false;
+  const parsed = semver.valid(semver.coerce(version || ''));
+  return Boolean(parsed && semver.gte(parsed, minVersion));
+}
+
 /** True when the session was launched with any Hive Mind container limit. */
 export function hasSessionContainerResourceLimits(sessionInfo) {
   const limits = sessionInfo?.containerResourceLimits;
@@ -174,10 +204,10 @@ export function planSameContainerResume({ sessionName = null, sessionInfo = {}, 
  * @param {boolean} [options.verbose]
  * @returns {Promise<{resumed: boolean, reason: string, sessionId: string|null, executionUuid: string|null, mode: string|null, snapshotImage: string|null, containerName?: string|null, originalRemoved?: boolean, containerFilesystemInheritedBytes: number|null, resourceLimitReapplyError: string|null}>}
  */
-export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify = async () => {}, snapshotGuard = {}, requireRetained = false, verbose = false } = {}) {
+export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify = async () => {}, snapshotGuard = {}, requireRetained = false, dockerStartMinVersion = MIN_START_COMMAND_HANDOFF_WITH_ENV_DOCKER_START_VERSION, verbose = false } = {}) {
   const limited = hasSessionContainerResourceLimits(sessionInfo);
   let startCommandVersion = null;
-  if (limited && typeof runner?.getStartCommandVersion === 'function') {
+  if (typeof runner?.getStartCommandVersion === 'function') {
     try {
       startCommandVersion = await runner.getStartCommandVersion({ verbose });
     } catch {
@@ -210,9 +240,17 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // so snapshots run one at a time and only with enough free disk. Containers
   // launched by start-command >= 0.37.0 carry a command handoff instead, and
   // `$` restarts them with `docker start`: nothing is copied, nothing waits.
+  // Issue #4261: only when `$` really will — start-command <= 0.46.0 still
+  // snapshots a handoff container whose launch carried `-e` env, which every
+  // Hive Mind launch does. Such a resume takes the guarded snapshot path, so
+  // it is queued, disk-checked and announced as the snapshot it is.
   const launch = command && typeof runner?.inspectDockerTaskLaunch === 'function' ? await Promise.resolve(runner.inspectDockerTaskLaunch(decision.containerName, { verbose })).catch(() => null) : null;
+  const dockerStart = !command || startCommandWillDockerStart({ launch, version: startCommandVersion, minVersion: dockerStartMinVersion });
+  if (verbose && launch?.commandHandoff && !dockerStart) {
+    console.log(`[VERBOSE] In-place resume of ${sessionName}: ${decision.containerName} has a command handoff, but $ ${startCommandVersion || '(unknown version)'} snapshots containers launched with -e env, so the snapshot guard applies`);
+  }
   let guarded;
-  if (!command || launch?.commandHandoff) {
+  if (dockerStart) {
     if (command) await Promise.resolve(notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Resuming in the same container ${decision.containerName} with docker start: no snapshot needed.` })).catch(() => {});
     guarded = { skipped: false, result: await resume() };
   } else {
@@ -223,6 +261,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   }
   if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail };
   const result = guarded.result;
+  if (result?.mode && command && (result.mode === RESUME_MODES.DOCKER_START) !== dockerStart) {
+    console.warn(`[session-kill-resume] $ --resume of ${decision.containerName} ran in ${result.mode} mode; Hive Mind expected ${dockerStart ? RESUME_MODES.DOCKER_START : RESUME_MODES.DOCKER_SNAPSHOT}`);
+  }
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;
     if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName} was not possible (${reason}): ${result?.error || 'no reason given'}`);

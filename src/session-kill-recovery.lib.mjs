@@ -28,6 +28,7 @@ import { wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { sanitizeForPublication } from './token-sanitization.lib.mjs'; // issue #2156: this body is published to a pull request
 import { KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './session-kill-diagnostics.lib.mjs';
 import { ON_SESSION_KILL_RESUME } from './session-kill-policy.lib.mjs';
+import { describeInterruptedAutoCommit } from './session-stop-diagnostics.lib.mjs'; // Issue #4261
 
 /** Marker used to recognise (and avoid duplicating) our own notices. */
 export const KILL_RECOVERY_NOTICE_MARKER = '<!-- hive-mind:session-kill-notice -->';
@@ -63,6 +64,7 @@ export function killRecoveryHeadline(cause) {
  * @param {number|null} [options.exitCode]
  * @param {string} [options.sessionName]
  * @param {string|null} [options.observedAt] - ISO timestamp of the kill/OOM event
+ * @param {string|null} [options.stoppedAt] - Issue #4261: when the operator requested `/stop`
  * @param {string} [options.policy] - Resolved --on-session-kill policy
  * @param {boolean} [options.resumed] - A new working session was actually started
  * @param {boolean} [options.survived] - The work session completed after a child OOM event
@@ -76,7 +78,7 @@ export function killRecoveryHeadline(cause) {
  * @param {string|null} [options.logUrl] - URL of the uploaded intermediate log
  * @returns {string} Markdown body
  */
-export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, sessionName = null, observedAt = null, policy = null, resumed = false, survived = false, oomEventOnly = false, deliberateStop = null, recoverySessionId = null, resumeCommand = null, attempt = null, maxAttempts = null, attachLogs = false, logAttached = false, logUrl = null } = {}) {
+export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, sessionName = null, observedAt = null, stoppedAt = null, policy = null, resumed = false, survived = false, oomEventOnly = false, deliberateStop = null, recoverySessionId = null, resumeCommand = null, attempt = null, maxAttempts = null, attachLogs = false, logAttached = false, logUrl = null } = {}) {
   const cause = diagnosis?.cause || null;
   const stoppedByOperator = diagnosis?.stoppedByOperator === true;
   // Issue #2498: when solve stopped on its own (e.g. expired authentication),
@@ -103,7 +105,14 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
 
   const facts = [];
   if (exitCode !== null && exitCode !== undefined) facts.push(`- **Exit code:** ${exitCode}`);
-  if (observedAt) facts.push(oomEventOnly || survived ? `- **OOM event observed at:** ${observedAt}` : `- **Detected at:** ${observedAt}`);
+  // Issue #4261: for a `/stop`, the OOM time is an EARLIER event, not when the
+  // session ended — "Detected at" put a 2.5-hour-old time on the stop.
+  const operatorStop = stoppedByOperator && !survived && !oomEventOnly && !resumed && !stopLine;
+  if (operatorStop && stoppedAt) facts.push(`- **Stop requested at:** ${stoppedAt}`);
+  if (observedAt) {
+    if (operatorStop) facts.push(`- **Earlier container OOM event observed at:** ${observedAt} (before the stop; not its cause)`);
+    else facts.push(oomEventOnly || survived ? `- **OOM event observed at:** ${observedAt}` : `- **Detected at:** ${observedAt}`);
+  }
   if (sessionName) facts.push(`- **Working session:** \`${sessionName}\``);
   if (diagnosis?.lastPhase) facts.push(`- **Last phase:** ${diagnosis.lastPhase}`);
   if (policy) facts.push(`- **On-kill policy:** \`${policy}\`${policy === ON_SESSION_KILL_RESUME ? ' (`--on-session-kill=resume`)' : ' (`--on-session-kill=report`)'}`);
@@ -129,7 +138,10 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
   } else if (oomEventOnly) {
     lines.push('The work process survived the container OOM event but later exited with a failure. No replacement session was launched.', '');
   } else if (stoppedByOperator) {
-    lines.push('An operator stopped this working session (CTRL+C, sent by `/stop`). It is not resumed automatically. Nothing below this comment was produced by it.', '');
+    lines.push('An operator stopped this working session with `/stop`. It is not resumed automatically. Nothing below this comment was produced by it.', '');
+    // Issue #4261: the stop's SIGKILL can land while solve is still auto-committing.
+    const cutOff = describeInterruptedAutoCommit(diagnosis?.autoCommitCutOff);
+    if (cutOff) lines.push(`> [!WARNING]`, `> **Uncommitted work left behind:** ${cutOff}. Resume the task (or copy the files out of the container) before it is cleaned up.`, '');
   } else {
     lines.push('This working session did not continue. Nothing below this comment was produced by it.', '');
   }
@@ -137,7 +149,7 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
   if (logUrl) {
     lines.push(`📎 Intermediate working-session log: ${logUrl}`, '');
   } else if (logAttached) {
-    lines.push('📎 The intermediate working-session log was uploaded as a separate comment.', '');
+    lines.push(`📎 The ${stoppedByOperator && !resumed ? '' : 'intermediate '}working-session log was uploaded as a separate comment.`, '');
   } else if (!attachLogs && !survived) {
     lines.push('_The intermediate working-session log was not uploaded because `--attach-logs` is disabled._', '');
   }

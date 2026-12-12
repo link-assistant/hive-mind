@@ -51,6 +51,7 @@ const { reportError } = sentryLib;
 import { autoContinue, limitReset } from './config.lib.mjs';
 import { formatAutoIterationLimit, hasReachedAutoIterationLimit, normalizeAutoIterationCounter, normalizeAutoIterationLimit } from './auto-iteration-limits.lib.mjs';
 import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { describeDeadSessionReuse, detectDeadPullRequestSession } from './solve.auto-continue.dead-session.lib.mjs'; // issue #4219
 
 // Issue #1574: Interruptible sleep so CTRL+C is never blocked by a lingering timer
 const { interruptibleSleep, parkIfShuttingDown } = await import('./interruptible-sleep.lib.mjs');
@@ -413,6 +414,15 @@ export const checkExistingPRsForAutoContinue = async (argv, isIssueUrl, owner, r
                 }
                 break;
               } else {
+                // Issue #4219: a placeholder PR whose session is dead is not active.
+                const verdict = await detectDeadPullRequestSession({ $, owner, repo, prNumber: pr.number });
+                if (verdict.dead) {
+                  await log(describeDeadSessionReuse(pr, verdict));
+                  isContinueMode = true;
+                  prNumber = pr.number;
+                  prBranch = pr.headRefName;
+                  break;
+                }
                 await log(`  PR #${pr.number}: CLAUDE.md exists, age ${ageHours}h < 24h - skipping`);
               }
             }
@@ -701,6 +711,12 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
                 issueNumber,
               };
             } else {
+              // Issue #4219: a placeholder PR whose session is dead is not active.
+              const verdict = await detectDeadPullRequestSession({ $, owner, repo, prNumber: pr.number });
+              if (verdict.dead) {
+                await log(describeDeadSessionReuse(pr, verdict));
+                return { isContinueMode: true, prNumber: pr.number, prBranch: pr.headRefName, issueNumber };
+              }
               activePrBranches.add(pr.headRefName);
               await log(`  PR #${pr.number}: CLAUDE.md/.gitkeep exists, age ${ageHours}h < 24h - skipping`);
             }

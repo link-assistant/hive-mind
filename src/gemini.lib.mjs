@@ -20,6 +20,7 @@ const { wrapDollarWithGitRetry } = await import('./git-retry.lib.mjs');
 const $ = wrapDollarWithGitRetry(__rawDollar$);
 
 import { log, buildToolErrorMessage } from './lib.mjs';
+import { describeExitCode } from './claude.process-exit.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 import { timeouts, retryLimits } from './config.lib.mjs';
 import { detectUsageLimit, formatUsageLimitMessage } from './usage-limit.lib.mjs';
@@ -658,7 +659,7 @@ export const executeGeminiCommand = async params => {
           publicPricingEstimate: buildGeminiPricingInfo(mappedModel).totalCostUSD,
           resultSummary: geminiJsonState.resultSummary || null,
           // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-          errorInfo: { message: buildToolErrorMessage({ lastMessage: errorText, exitCode, fallback: `Gemini command failed with exit code ${exitCode}`, toolLabel: 'Gemini' }), exitCode },
+          errorInfo: { message: buildToolErrorMessage({ lastMessage: errorText, exitCode, fallback: `Gemini command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Gemini', lastMessageIsError: geminiJsonState.errorMessages?.length > 0 || null }), exitCode }, // Issue #4261: a signal exit's last stdout is not its cause
         };
       }
 

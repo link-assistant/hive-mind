@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 import { DISK_PHASE_AFTER_AGENT, DISK_PHASE_AFTER_CLONE, buildDiskMarker } from '../src/solve.disk-diagnostics.lib.mjs';
 import { RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker } from '../src/solve.resource-diagnostics.lib.mjs';
@@ -36,7 +37,7 @@ async function test(name, fn) {
 }
 
 function writeFakeLog(lines) {
-  const file = path.join(os.tmpdir(), `hm-2001-monitor-${Date.now()}-${Math.floor(Math.random() * 1e6)}.log`);
+  const file = path.join(os.tmpdir(), `hm-2001-monitor-${randomUUID()}.log`);
   fs.writeFileSync(file, lines.join('\n'));
   return file;
 }

@@ -23,8 +23,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -116,18 +115,17 @@ function screenshot(binary, workDir, language, svg, target) {
 function main() {
   const svgOnly = process.argv.includes('--svg-only');
   const outDir = path.resolve(SALES_SCRIPT_ASSET_DIR);
-  mkdirSync(outDir, { recursive: true });
-  const manifestPath = path.join(outDir, 'manifest.json');
   const manifest = { generator: 'scripts/render-sales-script-diagrams.mjs', languages: {} };
-
   const binary = svgOnly ? null : findChrome();
-  const workDir = mkdtempSync(path.join(tmpdir(), 'sales-script-'));
+  mkdirSync(outDir, { recursive: true });
+  const workDir = mkdtempSync(path.join(outDir, '.render-'));
+  const files = [];
   try {
     for (const language of SALES_SCRIPT_LANGUAGES) {
       const svg = buildSalesScriptSvg(language);
-      const svgPath = path.join(outDir, salesScriptAssetName(language, 'svg'));
-      writeFileSync(svgPath, svg);
-      console.log(`wrote ${path.relative(process.cwd(), svgPath)}`);
+      const svgFile = salesScriptAssetName(language, 'svg');
+      writeFileSync(path.join(workDir, svgFile), svg);
+      files.push(svgFile);
       if (svgOnly) continue;
 
       assertFonts(language);
@@ -138,17 +136,25 @@ function main() {
       }
       console.log(`checked ${measured.length} ${language} labels: all fit`);
 
-      const pngPath = path.join(outDir, salesScriptAssetName(language, 'png'));
+      const pngFile = salesScriptAssetName(language, 'png');
+      const pngPath = path.join(workDir, pngFile);
       screenshot(binary, workDir, language, svg, pngPath);
-      console.log(`wrote ${path.relative(process.cwd(), pngPath)}`);
+      files.push(pngFile);
       manifest.languages[language] = { svgSha256: sha256(Buffer.from(svg)), pngSha256: sha256(readFileSync(pngPath)) };
+    }
+    if (!svgOnly) {
+      writeFileSync(path.join(workDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+      files.push('manifest.json');
+    }
+
+    // Keep the published set intact until every label and screenshot has passed.
+    for (const file of files) {
+      const target = path.join(outDir, file);
+      renameSync(path.join(workDir, file), target);
+      console.log(`wrote ${path.relative(process.cwd(), target)}`);
     }
   } finally {
     rmSync(workDir, { recursive: true, force: true });
-  }
-  if (!svgOnly) {
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    console.log(`wrote ${path.relative(process.cwd(), manifestPath)}`);
   }
 }
 

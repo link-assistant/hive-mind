@@ -75,12 +75,12 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 ### 5. अन्य free OpenCode Zen models (Issue #2591)
 
-2026-12-09 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
+2026-12-12 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
-| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `flint-v1.1-free`             | `opencode/flint-v1.1-free`             |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
@@ -88,7 +88,6 @@ Hive-mind दो providers के free models का समर्थन कर�
 | `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
-| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
 
 ---

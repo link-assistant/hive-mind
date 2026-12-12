@@ -484,7 +484,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'fallback-model': {
     type: 'string',
-    description: 'Fallback model to switch to on model capacity/overload errors (and, for Fable 5, on safety-classifier refusals). When supported, retries resume the same session with this model. An explicit value is pinned exactly; the built-in defaults form a chain that steps to the next-closest model on repeated capacity errors. Defaults include Claude fable -> fable-5-1 -> fable-5 -> opus and Codex gpt-6.2-astra -> gpt-6.2-sol -> gpt-6.1-sol -> gpt-6-sol -> gpt-5.6-sol -> gpt-5.6-terra -> gpt-5.5 -> gpt-5.4.',
+    description: 'Fallback model to switch to on model capacity/overload errors (and, for Fable 5, on safety-classifier refusals). When supported, retries resume the same session with this model. An explicit value is pinned exactly; the built-in defaults form a chain that steps to the next-closest model on repeated capacity errors. Defaults include Claude fable -> fable-5-1 -> fable-5 -> opus and Codex astra -> gpt-6.2-sol -> gpt-6.1-sol -> gpt-6-sol -> gpt-5.6-sol -> gpt-5.6-terra -> gpt-5.5 -> gpt-5.4.',
     default: undefined,
   },
   'sub-agent-model': {

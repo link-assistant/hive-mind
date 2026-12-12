@@ -57,11 +57,18 @@ export const createWatchProgress = ({ watchStartedAt, watchTimeoutHours = 0, emi
   const since = iso(watchStartedAt);
   const timeoutAt = watchTimeoutHours > 0 ? watchStartedAt + watchTimeoutHours * 3600 * 1000 : null;
   let check = 0;
+  let pausedMs = 0;
   const deadlineWith = stopAt => {
-    const candidates = [timeoutAt, stopAt].filter(Number.isFinite);
+    const candidates = [timeoutAt === null ? null : timeoutAt + pausedMs, stopAt].filter(Number.isFinite);
     return candidates.length ? iso(Math.min(...candidates)) : null;
   };
   return {
+    excludeWait(ms) {
+      pausedMs += ms;
+    },
+    get pausedMs() {
+      return pausedMs;
+    },
     /** A check starts: nothing is known yet. */
     startCheck(number) {
       check = number;

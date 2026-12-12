@@ -286,7 +286,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   // for 4d 12h 13m.
   'auto-restart-until-mergeable-timeout-hours': {
     type: 'number',
-    description: 'Maximum wall-clock hours the --auto-restart-until-mergeable/--auto-merge monitoring loop may run before stopping and reporting (default: 24, 0 = unlimited)',
+    description: 'Maximum hours the --auto-restart-until-mergeable/--auto-merge monitoring loop may run, excluding scheduled Antigravity quota waits (default: 24, 0 = unlimited)',
     default: 24,
   },
   // Issues #4082 and #4106: an optional window for feedback before readiness.

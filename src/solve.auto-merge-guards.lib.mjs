@@ -68,15 +68,34 @@ export const normalizeWatchTimeoutHours = raw => {
  *
  * @returns {{message: string, details: string[]}|null} null while within budget
  */
-export const evaluateWatchTimeout = ({ watchTimeoutHours, watchStartedAt, now, checksCompleted }) => {
+export const evaluateWatchTimeout = ({ watchTimeoutHours, watchStartedAt, now, pausedMs = 0, checksCompleted }) => {
   if (!(watchTimeoutHours > 0)) return null;
-  const elapsedHours = (now - watchStartedAt) / 3600000;
+  const elapsedHours = (now - watchStartedAt - pausedMs) / 3600000;
   if (elapsedHours < watchTimeoutHours) return null;
   return {
     message: `Auto-restart-until-mergeable stopped after ${elapsedHours.toFixed(1)}h (limit: ${watchTimeoutHours}h, ${checksCompleted} checks). The pull request never became mergeable.`,
     details: ['Raise or disable the limit with --auto-restart-until-mergeable-timeout-hours (0 = unlimited).'],
   };
 };
+
+export async function announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs, jitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned, now = Date.now() }) {
+  const waitMs = baseWaitMs + bufferMs + jitterMs;
+  const resumeAt = now + waitMs;
+  const resumeTimeUTC = new Date(resumeAt)
+    .toISOString()
+    .replace('T', ' ')
+    .replace(/\.\d+Z$/, ' UTC');
+  await log('');
+  await log(formatAligned('⏳', 'USAGE LIMIT REACHED', ''));
+  await log(formatAligned('', 'Reset time:', resetTime || 'Unknown', 2));
+  await log(formatAligned('', 'Waiting:', `${Math.round(waitMs / 60000)} min (reset + ${Math.round(bufferMs / 60000)} min buffer + ${Math.round(jitterMs / 1000)}s jitter)`, 2));
+  await log(formatAligned('', 'Resume at:', resumeTimeUTC, 2));
+  await log(formatAligned('', 'Auto-resume iteration:', maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`, 2));
+  await log(formatAligned('', 'Action:', 'Posting GitHub comment and waiting for limit reset', 2));
+  if (resumeSessionId) await log(formatAligned('', 'Session ID:', resumeSessionId, 2));
+  await log('');
+  return resumeAt;
+}
 
 /**
  * Issue #2312: the feedback a deliberate draft hands to the next AI session.

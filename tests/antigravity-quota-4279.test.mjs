@@ -8,7 +8,9 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { getCachedAntigravityLimits, resetLimitCache } from '../src/limits.lib.mjs';
 import { QUEUE_CONFIG } from '../src/queue-config.lib.mjs';
+import { announceUsageLimitWait, evaluateWatchTimeout } from '../src/solve.auto-merge-guards.lib.mjs';
 import { calculateWaitTime } from '../src/solve.validation.lib.mjs';
+import { createWatchProgress } from '../src/solve.watch-progress.lib.mjs';
 import { checkApiLimits } from '../src/telegram-solve-queue.throttling.lib.mjs';
 import { detectUsageLimit, extractResetTime, formatResetTimeWithRelative, isUsageLimitError, parseResetTime } from '../src/usage-limit.lib.mjs';
 
@@ -46,6 +48,26 @@ test('weekly waits retain days for countdowns and explicit UTC timestamps', t =>
   assert.equal(detectUsageLimit('Quota reached. Resets at 2026-12-14 12:19 UTC.').resetTime, '2026-12-14T12:19:00.000Z');
   assert.equal(extractResetTime('2026-12-14T13:19:51+01:00'), '2026-12-14T12:19:51.000Z');
   assert.equal(calculateWaitTime('2026-12-10T20:00:00Z'), 0);
+});
+
+test('a weekly quota wait preserves the merge watcher’s remaining monitoring time', async t => {
+  const hour = 3_600_000;
+  const now = observedAt + 2 * hour;
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const watcher = { watchStartedAt: observedAt, watchTimeoutHours: 24 };
+  const events = [];
+  const progress = createWatchProgress({ ...watcher, emit: event => events.push(event) });
+  const resumeAt = await announceUsageLimitWait({ resetTime: weeklyReset, baseWaitMs: calculateWaitTime(weeklyReset), bufferMs: 2000, jitterMs: 3000, limitResumeCount: 1, maxAutoResumeIterations: 3, log: async () => {}, formatAligned: () => '' });
+  assert.equal(resumeAt, Date.parse(weeklyReset) + 5000);
+  const waited = resumeAt - now;
+  t.mock.timers.tick(waited);
+  progress.excludeWait(waited);
+  progress.startCheck(2);
+  const timeout = () => evaluateWatchTimeout({ ...watcher, now: Date.now(), pausedMs: progress.pausedMs, checksCompleted: 1 });
+  assert.equal(events[0].deadline, new Date(resumeAt + 22 * hour).toISOString());
+  assert.equal(timeout(), null);
+  t.mock.timers.tick(22 * hour);
+  assert.match(timeout().message, /stopped after 24\.0h/);
 });
 
 test('solve continues only after the reset and restarts when Antigravity has no conversation ID', { timeout: 20000 }, async t => {

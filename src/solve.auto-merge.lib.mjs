@@ -33,7 +33,7 @@ const { createWatchProgress, createWatchStallGuard, runWatchWithProgress } = awa
 // Issue #2182: guard rails for this loop (wall-clock ceiling, draft self-heal,
 // classified merge failures). See solve.auto-merge-guards.lib.mjs.
 const autoMergeGuards = await import('./solve.auto-merge-guards.lib.mjs');
-const { buildDeliberateDraftFeedback, DRAFT_RECHECK_DELAY_MS, evaluateWatchTimeout, resolveDraftBlocker, resolveMergeFailure, revertPlaceholderBeforeMerge } = autoMergeGuards;
+const { announceUsageLimitWait, buildDeliberateDraftFeedback, DRAFT_RECHECK_DELAY_MS, evaluateWatchTimeout, resolveDraftBlocker, resolveMergeFailure, revertPlaceholderBeforeMerge } = autoMergeGuards;
 // Re-exported so callers and tests keep a single entry point for the watch loop.
 export const { DEFAULT_WATCH_TIMEOUT_HOURS, normalizeWatchTimeoutHours } = autoMergeGuards;
 const { sanitizeLogContent, attachLogToGitHub, getLastLogAttachOutcome, getToolDisplayName } = await import('./github.lib.mjs');
@@ -217,7 +217,7 @@ const runWatchLoop = async (params, watch) => {
     const currentTime = new Date();
     watchProgress.startCheck(iteration);
     // Issue #2182: hard wall-clock ceiling for the whole monitoring loop.
-    const watchTimeout = evaluateWatchTimeout({ watchTimeoutHours, watchStartedAt, now: Date.now(), checksCompleted: iteration - 1 });
+    const watchTimeout = evaluateWatchTimeout({ watchTimeoutHours, watchStartedAt, now: Date.now(), pausedMs: watchProgress.pausedMs, checksCompleted: iteration - 1 });
     if (watchTimeout) {
       await log('');
       await log(formatAligned('⏱️', 'WATCH TIMEOUT REACHED:', watchTimeout.message, 2), { level: 'error' });
@@ -888,27 +888,7 @@ const runWatchLoop = async (params, watch) => {
             const baseWaitMs = resetTime ? calculateWaitTime(resetTime, toolResult.limitTimezone || null) : 0;
             const bufferMs = limitReset.bufferMs;
             const jitterMs = Math.floor(Math.random() * limitReset.jitterMs);
-            const waitMs = baseWaitMs + bufferMs + jitterMs;
-            const bufferMinutes = Math.round(bufferMs / 60000);
-            const jitterSeconds = Math.round(jitterMs / 1000);
-            const waitMinutes = Math.round(waitMs / 60000);
-            // Issue #1570: Calculate the actual resume time for user display
-            const resumeDate = new Date(Date.now() + waitMs);
-            const resumeTimeUTC = resumeDate
-              .toISOString()
-              .replace('T', ' ')
-              .replace(/\.\d+Z$/, ' UTC');
-            await log('');
-            await log(formatAligned('⏳', 'USAGE LIMIT REACHED', ''));
-            await log(formatAligned('', 'Reset time:', resetTime || 'Unknown', 2));
-            await log(formatAligned('', 'Waiting:', `${waitMinutes} min (reset + ${bufferMinutes} min buffer + ${jitterSeconds}s jitter)`, 2));
-            await log(formatAligned('', 'Resume at:', resumeTimeUTC, 2));
-            await log(formatAligned('', 'Auto-resume iteration:', maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`, 2));
-            await log(formatAligned('', 'Action:', 'Posting GitHub comment and waiting for limit reset', 2));
-            if (resumeSessionId) {
-              await log(formatAligned('', 'Session ID:', resumeSessionId, 2));
-            }
-            await log('');
+            const resumeAt = await announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs, jitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned });
             // Issue #1570: Post a GitHub comment to notify the user about the usage limit delay.
             // This follows the same pattern as solve.watch.lib.mjs to ensure consistent user experience.
             const shouldAttachLogs = argv.attachLogs || argv['attach-logs'];
@@ -953,8 +933,9 @@ const runWatchLoop = async (params, watch) => {
                 await log(formatAligned('', `⚠️  Usage limit comment upload error: ${cleanErrorMessage(commentError)}`, '', 2));
               }
             }
-            // Wait until the limit resets
-            await interruptibleSleep(waitMs);
+            const waitingSince = Date.now();
+            await interruptibleSleep(Math.max(0, resumeAt - waitingSince));
+            if (argv.tool === 'antigravity') watchProgress.excludeWait(Math.max(0, Date.now() - waitingSince));
             await parkIfShuttingDown(log);
             await log(formatAligned('✅', 'Usage limit wait complete', resumeSessionId ? 'Resuming session...' : 'Restarting session...'));
             await log('');

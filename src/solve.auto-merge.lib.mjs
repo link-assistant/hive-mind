@@ -216,7 +216,7 @@ const runWatchLoop = async (params, watch) => {
     watch.checks = ++iteration;
     const currentTime = new Date();
     watchProgress.startCheck(iteration);
-    // Issue #2182: hard wall-clock ceiling for the whole monitoring loop.
+    // Issue #2182: bound monitoring time outside scheduled Antigravity quota waits.
     const watchTimeout = evaluateWatchTimeout({ watchTimeoutHours, watchStartedAt, now: Date.now(), pausedMs: watchProgress.pausedMs, checksCompleted: iteration - 1 });
     if (watchTimeout) {
       await log('');
@@ -886,9 +886,7 @@ const runWatchLoop = async (params, watch) => {
             const resumeSessionId = argv.autoRestartOnLimitReset ? null : toolResult.sessionId;
             const continuation = resumeSessionId ? 'resume' : 'restart';
             const baseWaitMs = resetTime ? calculateWaitTime(resetTime, toolResult.limitTimezone || null) : 0;
-            const bufferMs = limitReset.bufferMs;
-            const jitterMs = Math.floor(Math.random() * limitReset.jitterMs);
-            const resumeAt = await announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs, jitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned });
+            const resumeAt = await announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs: limitReset.bufferMs, maxJitterMs: limitReset.jitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned });
             // Issue #1570: Post a GitHub comment to notify the user about the usage limit delay.
             // This follows the same pattern as solve.watch.lib.mjs to ensure consistent user experience.
             const shouldAttachLogs = argv.attachLogs || argv['attach-logs'];

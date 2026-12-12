@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { promptText } from './prompt-text.lib.mjs';
 /**
  * Guard rails for the --auto-merge / --auto-restart-until-mergeable watch loop.
@@ -64,7 +65,7 @@ export const normalizeWatchTimeoutHours = raw => {
 };
 
 /**
- * Decide whether the watch loop has exceeded its wall-clock ceiling.
+ * Decide whether the watch loop has exceeded its monitoring time budget.
  *
  * @returns {{message: string, details: string[]}|null} null while within budget
  */
@@ -78,7 +79,8 @@ export const evaluateWatchTimeout = ({ watchTimeoutHours, watchStartedAt, now, p
   };
 };
 
-export async function announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs, jitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned, now = Date.now() }) {
+export async function announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs, maxJitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned, now = Date.now() }) {
+  const jitterMs = maxJitterMs > 0 ? randomInt(Math.min(maxJitterMs, 2 ** 48 - 1)) : 0;
   const waitMs = baseWaitMs + bufferMs + jitterMs;
   const resumeAt = now + waitMs;
   const resumeTimeUTC = new Date(resumeAt)

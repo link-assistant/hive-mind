@@ -57,8 +57,11 @@ test('a weekly quota wait preserves the merge watcher’s remaining monitoring t
   const watcher = { watchStartedAt: observedAt, watchTimeoutHours: 24 };
   const events = [];
   const progress = createWatchProgress({ ...watcher, emit: event => events.push(event) });
-  const resumeAt = await announceUsageLimitWait({ resetTime: weeklyReset, baseWaitMs: calculateWaitTime(weeklyReset), bufferMs: 2000, jitterMs: 3000, limitResumeCount: 1, maxAutoResumeIterations: 3, log: async () => {}, formatAligned: () => '' });
-  assert.equal(resumeAt, Date.parse(weeklyReset) + 5000);
+  const waitOptions = { resetTime: weeklyReset, baseWaitMs: calculateWaitTime(weeklyReset), bufferMs: 2000, limitResumeCount: 1, maxAutoResumeIterations: 3, log: async () => {}, formatAligned: () => '' };
+  const earliest = Date.parse(weeklyReset) + waitOptions.bufferMs;
+  assert.equal(await announceUsageLimitWait({ ...waitOptions, maxJitterMs: 0 }), earliest);
+  const resumeAt = await announceUsageLimitWait({ ...waitOptions, maxJitterMs: 3000 });
+  assert.ok(resumeAt >= earliest && resumeAt < earliest + 3000);
   const waited = resumeAt - now;
   t.mock.timers.tick(waited);
   progress.excludeWait(waited);

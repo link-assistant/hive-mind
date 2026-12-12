@@ -75,12 +75,12 @@ Hive-mind поддерживает бесплатные модели от дву
 
 ### 5. Другие бесплатные модели OpenCode Zen (Issue #2591)
 
-Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-12-09. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
+Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-12-12. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
 
 | Краткий псевдоним             | Идентификатор модели                   |
 | ----------------------------- | -------------------------------------- |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
-| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `flint-v1.1-free`              | `opencode/flint-v1.1-free`              |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
@@ -88,7 +88,6 @@ Hive-mind поддерживает бесплатные модели от дву
 | `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
-| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
 
 ---

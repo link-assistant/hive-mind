@@ -75,12 +75,12 @@ On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and o
 
 ### 5. Other free OpenCode Zen models (Issue #2591)
 
-Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
+Served free by the live OpenCode Zen catalogue on 2026-12-12. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
-| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `flint-v1.1-free`              | `opencode/flint-v1.1-free`              |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
@@ -88,7 +88,6 @@ Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias m
 | `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
-| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
 
 ---

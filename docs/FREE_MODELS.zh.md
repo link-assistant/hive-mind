@@ -75,12 +75,12 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ### 5. 其他免费 OpenCode Zen 模型（Issue #2591）
 
-截至 2026-12-09，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
+截至 2026-12-12，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
 
 | 短别名                        | 模型 ID                                |
 | ----------------------------- | -------------------------------------- |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
-| `flint-40b-free`              | `opencode/flint-40b-free`              |
+| `flint-v1.1-free`              | `opencode/flint-v1.1-free`              |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |
 | `iceman-free`                 | `opencode/iceman-free`                 |
 | `jev-1.13-free`               | `opencode/jev-1.13-free`               |
@@ -88,7 +88,6 @@ Hive-mind 支持来自两个提供商的免费模型：
 | `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
-| `seaglass-alpha-free`         | `opencode/seaglass-alpha-free`         |
 | `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
 
 ---

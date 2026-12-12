@@ -929,14 +929,8 @@ try {
     const toolForFailure = argv.tool || 'claude';
     // Issue #1845: surface the core error instead of just "<TOOL> execution failed" (terminal + comment).
     const toolFailureMessage = formatToolExecutionFailure({ tool: toolForFailure, toolResult });
-    // Issue #2161: an account/subscription block ("Your organization has disabled
-    // Claude subscription access for Claude Code", a revoked OAuth token, an
-    // expired plan) is terminal — the run must stop, say precisely what happened
-    // and preserve the work, instead of ending on a bare "<TOOL> execution failed
-    // with <provider sentence>". Adapters that parse structured provider codes
-    // (claude.lib.mjs) hand the classification over directly; for every other tool
-    // the rendered message is re-classified here, so the whole failure surface is
-    // covered by one chokepoint.
+    // Issue #2161: account blocks are terminal. Prefer the adapter's structured
+    // diagnosis and classify the error text when the adapter supplies none.
     const subscriptionInfo = toolResult?.subscriptionError || detectSubscriptionError({ message: extractToolErrorCore({ toolResult }) || toolFailureMessage, tool: toolForFailure });
     const resumableAccessSessionId = subscriptionInfo ? toolResult.resumableSessionId : null;
     const accessResumeCommand = resumableAccessSessionId && argv.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId: resumableAccessSessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;

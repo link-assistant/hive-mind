@@ -61,16 +61,29 @@ export async function verifyCodexAuthLink({ homeDir = os.homedir(), env = {}, ls
   }
 }
 
-export async function verifyDoodMountBacking({ homeDir = os.homedir(), mountInfoPath = '/proc/self/mountinfo', mountInfoContent, readFileImpl = readFile } = {}) {
+export async function verifyDoodMountBacking({ homeDir = os.homedir(), mountInfoPath = '/proc/self/mountinfo', mountInfoContent, readFileImpl = readFile, detectDood = false, dockerHost = 'unix:///var/run/docker.sock' } = {}) {
   const raw = mountInfoContent ?? (await readFileImpl(mountInfoPath, 'utf8'));
-  const mountPoints = new Set();
+  const mountPoints = new Map();
   for (const line of raw.split(/\r?\n/u)) {
-    if (!line.trim()) continue;
-    const fields = line.split(' ');
-    if (fields.length >= 5) mountPoints.add(unescapeMountInfoField(fields[4]));
+    const [fields, details] = line.split(' - ', 2);
+    const target = fields.split(' ')[4];
+    const filesystem = details?.split(' ')[0];
+    if (target && filesystem) mountPoints.set(unescapeMountInfoField(target), filesystem);
   }
-  const required = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => path.posix.join(homeDir, rel)), '/tmp/start-command/logs'];
-  const missing = required.filter(target => !mountPoints.has(target));
+  if (detectDood) {
+    const socket = /^unix:\/\/(\/.*)$/u.exec(dockerHost)?.[1];
+    if (!socket || (!mountPoints.has(socket) && !mountPoints.has(socket.replace(/^\/var\/run\//u, '/run/')))) return;
+  }
+
+  const isBacked = target => {
+    for (let candidate = target; candidate !== '/'; candidate = path.posix.dirname(candidate)) {
+      const filesystem = mountPoints.get(candidate);
+      if (filesystem) return filesystem !== 'tmpfs' && filesystem !== 'ramfs';
+    }
+    return false;
+  };
+  const required = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => path.posix.resolve(homeDir, rel)), '/tmp/start-command/logs'];
+  const missing = required.filter(target => !isBacked(target));
   if (missing.length > 0) {
     throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}`);
   }
@@ -86,14 +99,15 @@ export function verifyAgentRuntime({ homeDir, env = homeDir === undefined ? proc
   return verifyRuntime({ ...options, homeDir, env }, true);
 }
 
-async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 'codex', claudeCommand = 'claude', agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', reportPhase = () => {}, verifyImageVersions = false, verifyDoodMounts = false } = {}, requireAdmission) {
+async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 'codex', claudeCommand = 'claude', agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', reportPhase = () => {}, verifyImageVersions = false, verifyDoodMounts = false, detectDood = false } = {}, requireAdmission) {
   if (requireAdmission) {
     reportPhase('Codex auth symlink check');
     await verifyCodexAuthLink({ homeDir, env });
   }
-  if (verifyDoodMounts || env.HIVE_MIND_VERIFY_DOOD_MOUNTS === '1') {
+  const requireDoodMounts = verifyDoodMounts || env.HIVE_MIND_VERIFY_DOOD_MOUNTS === '1';
+  if (requireDoodMounts || detectDood) {
     reportPhase('DooD official app mount check');
-    await verifyDoodMountBacking({ homeDir });
+    await verifyDoodMountBacking({ homeDir, detectDood: !requireDoodMounts, dockerHost: env.DOCKER_HOST });
   }
   const auditOptions = { homeDir, env, codexCommand, autoRepair: false, requireClean: true };
   reportPhase('global configuration audit');
@@ -147,7 +161,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     await verifyAgentRuntime({
       reportPhase: value => (phase = value),
       verifyImageVersions: process.argv.includes('--verify-image-versions'),
-      verifyDoodMounts: process.argv.includes('--verify-dood-mounts') || process.env.HIVE_MIND_VERIFY_DOOD_MOUNTS === '1',
+      verifyDoodMounts: process.argv.includes('--verify-dood-mounts'),
+      detectDood: process.platform === 'linux',
     });
     if (process.argv.includes('--record-codex-stock')) await rememberInstalledCodexStock();
     console.log('Installed agent runtimes, global configuration and Codex stock skills verified.');

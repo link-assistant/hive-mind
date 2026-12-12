@@ -359,4 +359,16 @@ test('verifyCodexAuthLink and verifyDoodMountBacking catch dangling symlinks and
 
   const incomplete = lines.replace(path.posix.join(home, '.qwen'), path.posix.join(home, '.other'));
   await assert.rejects(verifyDoodMountBacking({ homeDir: home, mountInfoContent: incomplete }), /\.qwen/u);
+
+  const overlay = '3 0 0:2 / / rw - overlay overlay rw';
+  const socket = '4 3 0:2 /run/docker.sock /run/docker.sock rw - ext4 /dev/sda1 rw';
+  const nested = lines
+    .split('\n')
+    .filter(line => !line.includes('/.gemini/antigravity-cli '))
+    .join('\n');
+  await verifyDoodMountBacking({ homeDir: home, mountInfoContent: `${overlay}\n${nested}` });
+  await verifyDoodMountBacking({ homeDir: home, mountInfoContent: overlay, detectDood: true });
+  await assert.rejects(verifyDoodMountBacking({ homeDir: home, mountInfoContent: `${overlay}\n${socket}`, detectDood: true }), /\.qwen/u);
+  const overlayOnGemini = `5 1 0:3 / ${path.posix.join(home, '.gemini/antigravity-cli')} rw - tmpfs tmpfs rw`;
+  await assert.rejects(verifyDoodMountBacking({ homeDir: home, mountInfoContent: `${nested}\n${overlayOnGemini}` }), /\.gemini\/antigravity-cli/u);
 });

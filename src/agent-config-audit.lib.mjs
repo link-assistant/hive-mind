@@ -36,7 +36,7 @@ import { parseAgentConfigToml, validateAgentConfigAuditInputs } from './agent-co
 import { readCodexStockManifest } from './codex-runtime-probe.lib.mjs';
 import { isStockCodexAllowed, verifyStockCodexCommand } from './native-codex-command.lib.mjs';
 import { assertApprovedPlaywrightRegistration } from './agent-mcp-baseline.lib.mjs';
-import { agentConfigAuditScopes, codexProfileConfigPaths } from './agent-config-audit-paths.lib.mjs';
+import { agentConfigAuditScopes, codexProfileConfigPaths, selectedXdgToolConfig, XDG_TOOL_CONFIG_SELECTORS } from './agent-config-audit-paths.lib.mjs';
 import { auditManagedAgentConfig, managedAgentConfigRoots } from './agent-config-audit-managed.lib.mjs';
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './agent-config-audit-codex.lib.mjs';
 import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from './claude-cloud-policy.lib.mjs';
@@ -88,7 +88,7 @@ export const CODEX_HOSTED_APPS_DISABLE_ARGS = Object.freeze(['-c', 'features.app
 export const CODEX_CURATED_SYNC_PATHS = Object.freeze(['.tmp/plugins', '.tmp/plugins.sha', '.tmp/plugins.sync.lock']);
 
 const LOG_PREFIX = 'agent-config-audit';
-const AUDIT_PATH_SELECTORS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'ANTIGRAVITY_CLI_HOME', 'OPENCODE_CONFIG_DIR', 'LINK_ASSISTANT_AGENT_CONFIG_DIR', 'XDG_CONFIG_HOME', 'BUN_INSTALL', 'HIVE_MIND_IMAGE_NATIVE_BIN', 'HIVE_MIND_STATE_DIR'];
+const AUDIT_CONFIG_SELECTORS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'ANTIGRAVITY_CLI_HOME', 'OPENCODE_CONFIG_DIR', 'LINK_ASSISTANT_AGENT_CONFIG_DIR', 'XDG_CONFIG_HOME', 'BUN_INSTALL', 'HIVE_MIND_IMAGE_NATIVE_BIN', 'HIVE_MIND_STATE_DIR', ...XDG_TOOL_CONFIG_SELECTORS];
 
 const isTruthyFlag = value => value === '1' || value === 'true' || value === 'yes' || value === 'on';
 const isFalsyFlag = value => value === '0' || value === 'false' || value === 'no' || value === 'off';
@@ -121,10 +121,10 @@ const safeReadDir = (fsImpl, dir, { includeHidden = false, strict = false } = {}
   }
 };
 
-const safeReadJson = (fsImpl, file) => {
+const safeReadJson = (fsImpl, file, allowComments = file.endsWith('.jsonc')) => {
   try {
     const content = fsImpl.readFileSync(file, 'utf8');
-    const parsed = file.endsWith('.jsonc') ? parseJsonWithComments(content) : JSON.parse(content);
+    const parsed = allowComments ? parseJsonWithComments(content) : JSON.parse(content);
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     return null;
@@ -380,14 +380,46 @@ const auditCodex = ({ homeDir, configDir: codexDir, fsImpl, allowedMcpServers })
   return findings;
 };
 
-const auditJsonMcpServers = ({ tool, configPath, config, key, allowedMcpServers, findings }) => {
+const auditJsonMcpServers = ({ tool, configPath, config, key, allowedMcpServers, findings, repairable = true }) => {
   if (!config || config[key] === undefined) return;
   for (const name of Object.keys(configTable(config, key))) {
     if (allowedMcpServers.includes(name)) {
       if (name === 'playwright') assertApprovedPlaywrightRegistration(config[key][name], tool);
       continue;
     }
-    findings.push(makeFinding({ tool, kind: 'mcp-server', name, location: configPath, detail: 'user-scope MCP server outside the minimal set', repair: { type: 'delete-json-key', target: configPath, keyPath: [key, name] } }));
+    findings.push(makeFinding({ tool, kind: 'mcp-server', name, location: configPath, detail: 'user-scope MCP server outside the minimal set', repair: repairable ? { type: 'delete-json-key', target: configPath, keyPath: [key, name] } : null }));
+  }
+};
+
+const OPTIONAL_CAPABILITY_FIELDS = {
+  enabledPlugins: 'plugin',
+  extensions: 'plugin',
+  extraKnownMarketplaces: 'plugin',
+  hooks: 'global-hooks',
+  instructions: 'global-instructions',
+  marketplaces: 'plugin',
+  plugin: 'plugin',
+  plugins: 'plugin',
+  skills: 'skill',
+};
+const OPTIONAL_CAPABILITY_CONTROLS = { extensions: ['disabled'], hooks: ['enabled'], skills: ['enabled', 'disabled'] };
+
+const auditOptionalToolConfig = ({ tool, configPath, config, allowedMcpServers, findings, mcpKeys, repairable = true }) => {
+  if (!config) return;
+  for (const key of mcpKeys) auditJsonMcpServers({ tool, configPath, config, key, allowedMcpServers, findings, repairable });
+  for (const [key, kind] of Object.entries(OPTIONAL_CAPABILITY_FIELDS)) {
+    const setting = config[key];
+    if (!setting || (typeof setting === 'object' && !Object.keys(setting).length)) continue;
+    const controls = OPTIONAL_CAPABILITY_CONTROLS[key];
+    const keyPaths =
+      controls && typeof setting === 'object' && !Array.isArray(setting)
+        ? Object.keys(setting)
+            .filter(name => !controls.includes(name))
+            .map(name => [key, name])
+        : [[key]];
+    for (const keyPath of keyPaths) {
+      findings.push(makeFinding({ tool, kind, name: keyPath.join('.'), location: configPath, detail: 'configured globally', repair: repairable ? { type: 'delete-json-key', target: configPath, keyPath } : null }));
+    }
   }
 };
 
@@ -427,17 +459,7 @@ const auditOptionalToolDirectory = ({ tool, homeDir, configDir, fsImpl, allowedM
   for (const fileName of jsonFiles) {
     const configPath = path.join(configDir, fileName);
     const config = safeReadJson(fsImpl, configPath);
-    if (!config) continue;
-    for (const key of mcpKeys) auditJsonMcpServers({ tool, configPath, config, key, allowedMcpServers, findings });
-    if (Object.keys(configTable(config, 'hooks')).length) {
-      findings.push(makeFinding({ tool, kind: 'global-hooks', name: 'hooks', location: configPath, detail: `inline global hooks in ${fileName}`, repair: { type: 'delete-json-key', target: configPath, keyPath: ['hooks'] } }));
-    }
-    if ((tool === 'opencode' || tool === 'agent') && Array.isArray(config.plugin) && config.plugin.length > 0) {
-      findings.push(makeFinding({ tool, kind: 'plugin', name: 'plugin', location: configPath, detail: `plugin list in ${fileName}`, repair: { type: 'delete-json-key', target: configPath, keyPath: ['plugin'] } }));
-    }
-    if ((tool === 'opencode' || tool === 'agent') && config.instructions !== undefined) {
-      findings.push(makeFinding({ tool, kind: 'global-instructions', name: 'instructions', location: configPath, detail: `global instructions in ${fileName}`, repair: { type: 'delete-json-key', target: configPath, keyPath: ['instructions'] } }));
-    }
+    auditOptionalToolConfig({ tool, configPath, config, allowedMcpServers, findings, mcpKeys });
   }
   return findings;
 };
@@ -464,7 +486,20 @@ export const auditAgentConfig = ({ tool = 'all', homeDir = os.homedir(), env = {
       findings.push(...auditOptionalToolDirectory({ ...scope, homeDir, fsImpl, allowedMcpServers, instructionFiles: ['GEMINI.md', 'AGENTS.md'], pluginDirs: ['plugins', 'extensions'], jsonFiles: ['settings.json', 'mcp_config.json'], auditSharedAgents: !hasCodexScope }));
       const configPath = path.join(homeDir, '.gemini', 'config', 'mcp_config.json');
       const config = safeReadJson(fsImpl, configPath);
-      if (config) auditJsonMcpServers({ tool: scope.tool, configPath, config, key: 'mcpServers', allowedMcpServers, findings });
+      auditOptionalToolConfig({ tool: scope.tool, configPath, config, allowedMcpServers, findings, mcpKeys: ['mcpServers'] });
+    }
+    if (scope.additional) continue;
+    const selected = selectedXdgToolConfig(scope.tool, env);
+    const inputs = { tool: scope.tool, allowedMcpServers, findings, mcpKeys: ['mcp', 'mcpServers'], repairable: false };
+    if (selected.file) auditOptionalToolConfig({ ...inputs, configPath: selected.file, config: safeReadJson(fsImpl, selected.file, true) });
+    if (selected.inline) {
+      let config;
+      try {
+        config = parseJsonWithComments(selected.inline);
+      } catch {
+        throw new Error('Global agent configuration contains invalid inline settings.');
+      }
+      auditOptionalToolConfig({ ...inputs, configPath: selected.inlineKey, config });
     }
   }
   // Conventional account state and .agents are shared discovery surfaces;
@@ -587,7 +622,7 @@ const requireCleanAuditedConfig = async options => {
  */
 export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir(), env = {}, systemRoots = managedAgentConfigRoots(), autoRepair = true, requireClean = false, log = async () => {}, verbose = false, fsImpl = fs, allowedMcpServers = MINIMAL_MCP_SERVERS, codexCommand = 'codex', codexStockManifest } = {}) => {
   const scope = AUDITABLE_TOOLS.includes(tool) ? tool : 'all';
-  // Capture only path selectors. Do not retain or inspect provider credentials.
+  // Capture configuration selectors and check for changes before admission.
   const selectedEnv = env;
   const selectedSystemRoots = systemRoots;
   const searchPath = env.PATH ?? process.env.PATH;
@@ -599,9 +634,9 @@ export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir()
     readStockManifest = () => (stockProbe ??= verifyStockCodexCommand({ command: codexCommand, searchPath, env: stockEnvironment }).then(runtime => runtime && readCodexStockManifest({ ...runtime, searchPath })));
   }
   systemRoots = { claude: systemRoots.claude, codex: systemRoots.codex };
-  env = Object.fromEntries(AUDIT_PATH_SELECTORS.map(name => [name, selectedEnv[name]]));
+  env = Object.fromEntries(AUDIT_CONFIG_SELECTORS.map(name => [name, selectedEnv[name]]));
   const requireSamePaths = () => {
-    if (AUDIT_PATH_SELECTORS.some(name => selectedEnv[name] !== env[name])) throw new Error('Global agent configuration has unsafe effective path changes; no repair or admission is permitted.');
+    if (AUDIT_CONFIG_SELECTORS.some(name => selectedEnv[name] !== env[name])) throw new Error('Global agent configuration has unsafe effective path changes or modified inline settings; no repair or admission is permitted.');
     if (selectedSystemRoots.claude !== systemRoots.claude || selectedSystemRoots.codex !== systemRoots.codex) throw new Error('Managed agent configuration has unsafe effective path changes; no repair or admission is permitted.');
   };
   const auditOptions = { tool: scope, homeDir, env, systemRoots, fsImpl, allowedMcpServers, readStockManifest, stockEnvironment };

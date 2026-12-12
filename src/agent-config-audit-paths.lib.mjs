@@ -35,6 +35,16 @@ export function codexProfileConfigPaths({ configDir, fsImpl }) {
 }
 
 const ALL_AUDITED_TOOLS = ['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity'];
+const XDG_TOOL_CONFIG_ENV = { opencode: 'OPENCODE_CONFIG', agent: 'LINK_ASSISTANT_AGENT_CONFIG' };
+
+export const XDG_TOOL_CONFIG_SELECTORS = Object.values(XDG_TOOL_CONFIG_ENV).flatMap(name => [name, `${name}_CONTENT`]);
+
+export function selectedXdgToolConfig(tool, env) {
+  const fileKey = XDG_TOOL_CONFIG_ENV[tool];
+  if (!fileKey) return {};
+  const inlineKey = `${fileKey}_CONTENT`;
+  return { file: env[fileKey] ? path.resolve(env[fileKey]) : null, inlineKey, inline: env[inlineKey] };
+}
 
 const validateOverridePath = override => {
   if (override !== undefined && (typeof override !== 'string' || (override !== '' && (!path.isAbsolute(override) || path.normalize(override) !== override || override === path.parse(override).root || /[\0\r\n]/u.test(override))))) throw unsafe();

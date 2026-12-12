@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { CodexStockBaselineError, validateCodexStockSkills, validatePreviousCodexStockSkills } from './codex-stock-skills.lib.mjs';
-import { agentConfigAuditScopes, codexProfileConfigPaths } from './agent-config-audit-paths.lib.mjs';
+import { agentConfigAuditScopes, codexProfileConfigPaths, selectedXdgToolConfig } from './agent-config-audit-paths.lib.mjs';
 import { auditManagedAgentConfig } from './agent-config-audit-managed.lib.mjs';
 import { readAgenticCliState } from './agentic-cli-updater.lib.mjs';
 import { parseJsonWithComments } from './json-config.lib.mjs';
@@ -60,6 +60,10 @@ const TOOL_INPUTS = {
 const unsafe = () => new Error('Global agent configuration has unsafe, unreadable or unparseable audit inputs; no repair is permitted. Inspect configuration types, links and permissions.');
 const identity = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${info.nlink}`;
 const CONFIG_MAX_BYTES = 1024 * 1024;
+const validateJsonConfig = (content, allowComments) => {
+  const parsed = allowComments ? parseJsonWithComments(content) : JSON.parse(content);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw unsafe();
+};
 
 export function parseAgentConfigToml(content) {
   try {
@@ -107,6 +111,21 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     snapshot.set(target, identity(info));
     return info;
   };
+  // An override may have a linked ancestor even when its final path is
+  // ordinary. Track directory identity without scanning unrelated entries.
+  const inspectAncestors = async target => {
+    let ancestor = path.dirname(target);
+    while (true) {
+      const info = await io.lstat(ancestor, { bigint: true }).catch(error => {
+        if (error.code !== 'ENOENT') throw unsafe();
+        return null;
+      });
+      if (info && !info.isDirectory()) throw unsafe();
+      snapshot.set(`ancestor:${ancestor}`, info ? `${info.dev}:${info.ino}` : 'missing');
+      if (ancestor === path.dirname(ancestor)) break;
+      ancestor = path.dirname(ancestor);
+    }
+  };
   try {
     // A linked tool root or ancestor must never redirect recursive cleanup.
     await inspect(homeDir, 'dir');
@@ -115,26 +134,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       if (!inputs) continue;
       const rootPrefix = `${inputs.rootRelative}/`;
       const targetPath = relative => (relative === inputs.rootRelative || relative.startsWith(rootPrefix) ? path.join(configDir, relative.slice(rootPrefix.length)) : path.join(homeDir, relative));
-      // An override may have a linked ancestor even when its final directory
-      // is ordinary. Validate each ancestor's identity, without tracking its
-      // unrelated directory entries or traversing auth/history contents.
-      if (additional) {
-        let ancestor = path.dirname(configDir);
-        while (true) {
-          let info;
-          try {
-            info = await io.lstat(ancestor, { bigint: true });
-          } catch (error) {
-            if (error.code !== 'ENOENT') throw unsafe();
-          }
-          if (info) {
-            if (!info.isDirectory() || info.isSymbolicLink()) throw unsafe();
-            snapshot.set(`ancestor:${ancestor}`, `${info.dev}:${info.ino}`);
-          } else snapshot.set(`ancestor:${ancestor}`, 'missing');
-          if (ancestor === path.dirname(ancestor)) break;
-          ancestor = path.dirname(ancestor);
-        }
-      }
+      if (additional || name === 'opencode' || name === 'agent') await inspectAncestors(configDir);
       for (const relative of inputs.ancestors || []) await inspect(targetPath(relative), 'dir');
       for (const relative of inputs.dirs) {
         const target = targetPath(relative);
@@ -149,6 +149,15 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       }
       for (const relative of inputs.opaque || []) await inspect(targetPath(relative), 'file');
       const jsonTargets = new Set(inputs.json.map(targetPath));
+      const selected = additional ? {} : selectedXdgToolConfig(name, env);
+      if (selected.file) {
+        await inspectAncestors(selected.file);
+        jsonTargets.add(selected.file);
+      }
+      if (selected.inline) {
+        if (Buffer.byteLength(selected.inline) > CONFIG_MAX_BYTES) throw unsafe();
+        validateJsonConfig(selected.inline, true);
+      }
       const configTargets = [...jsonTargets, ...(inputs.text || []).map(targetPath), ...(name === 'codex' ? codexProfileConfigPaths({ configDir, fsImpl }) : [])];
       for (const target of configTargets) {
         const info = await inspect(target, 'file');
@@ -159,8 +168,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           if (identity(await handle.stat({ bigint: true })) !== identity(info)) throw unsafe();
           const content = await readBoundedConfig(handle);
           if (jsonTargets.has(target)) {
-            const parsed = target.endsWith('.jsonc') ? parseJsonWithComments(content) : JSON.parse(content);
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw unsafe();
+            validateJsonConfig(content, target === selected.file || target.endsWith('.jsonc'));
           } else {
             // Validate the full document before building a repair plan.
             parseAgentConfigToml(content);

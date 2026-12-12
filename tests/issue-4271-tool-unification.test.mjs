@@ -15,7 +15,7 @@ import { DockerMountBackingError, mapDockerMountSources } from '../src/docker-mo
 import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
 import { buildDockerIsolationStartArgs, shouldRunPrivilegedDockerIsolation } from '../src/isolation-runner.lib.mjs';
 import { acquireRouterSidecar } from '../src/router-sidecar.lib.mjs';
-import { AUDITABLE_TOOLS, auditAgentConfig, repairAgentConfig } from '../src/agent-config-audit.lib.mjs';
+import { AUDITABLE_TOOLS, auditAgentConfig, repairAgentConfig, runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
 import { REQUIRED_DOOD_MOUNT_RELATIVE_PATHS, verifyCodexAuthLink, verifyDoodMountBacking } from '../src/verify-agent-runtime.mjs';
 
 async function makeTempDir(t, prefix = 'hive-4271-') {
@@ -296,7 +296,8 @@ test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and tar
 
   // Drifted configs across new tools are reported and repairable where expected
   await fs.mkdir(path.join(cleanHome, '.gemini', 'skills', 'bad-skill'), { recursive: true });
-  await fs.writeFile(path.join(cleanHome, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { extra: { command: 'x' } } }));
+  const geminiSettings = path.join(cleanHome, '.gemini', 'settings.json');
+  await fs.writeFile(geminiSettings, JSON.stringify({ mcpServers: { extra: { command: 'x' } }, hooks: { enabled: false, BeforeTool: [{ command: 'x' }] }, skills: { disabled: ['example'] } }));
   await fs.mkdir(path.join(cleanHome, '.qwen', 'extensions', 'bad-ext'), { recursive: true });
   await fs.mkdir(path.join(cleanHome, '.config', 'opencode', 'skills', 'oc-skill'), { recursive: true });
   await fs.mkdir(path.join(cleanHome, '.config', 'link-assistant-agent', 'plugins', 'ag-plugin'), { recursive: true });
@@ -308,6 +309,7 @@ test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and tar
   const { findings } = auditAgentConfig({ homeDir: cleanHome });
   assert.ok(findings.some(f => f.tool === 'gemini' && f.kind === 'skill' && f.name === 'bad-skill'));
   assert.ok(findings.some(f => f.tool === 'gemini' && f.kind === 'mcp-server' && f.name === 'extra'));
+  assert.ok(findings.some(f => f.tool === 'gemini' && f.kind === 'global-hooks' && f.name === 'hooks.BeforeTool'));
   assert.ok(findings.some(f => f.tool === 'qwen' && f.kind === 'plugin' && f.name === 'bad-ext'));
   assert.ok(findings.some(f => f.tool === 'opencode' && f.kind === 'skill' && f.name === 'oc-skill'));
   assert.ok(findings.some(f => f.tool === 'agent' && f.kind === 'plugin' && f.name === 'ag-plugin'));
@@ -317,10 +319,32 @@ test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and tar
 
   const repaired = repairAgentConfig(findings);
   assert.equal(repaired.failed.length, 0);
+  assert.deepEqual(JSON.parse(await fs.readFile(geminiSettings, 'utf8')), { mcpServers: {}, hooks: { enabled: false }, skills: { disabled: ['example'] } });
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(cleanHome, '.config', 'opencode', 'opencode.jsonc'), 'utf8')), { provider: { openrouter: {} } });
   for (const tool of ['gemini', 'qwen', 'opencode', 'agent', 'antigravity']) {
     assert.deepEqual(auditAgentConfig({ tool, homeDir: cleanHome }).findings, [], `${tool} cleaned after repair`);
   }
+});
+
+test('the startup audit checks explicit OpenCode and Agent config without rewriting provider settings', async t => {
+  const homeDir = await makeTempDir(t);
+  const selectedFile = path.join(homeDir, 'selected');
+  const selectedConfig = '{ // alternate config file\n "provider":{"apiKey":"test-credential"}, "mcp":{"extra":{"type":"local"}}, }';
+  await fs.writeFile(selectedFile, selectedConfig);
+  const env = {
+    OPENCODE_CONFIG: selectedFile,
+    LINK_ASSISTANT_AGENT_CONFIG_CONTENT: '{"provider":{"apiKey":"test-credential"},"plugin":["example"]}',
+  };
+  const messages = [];
+  const log = async message => messages.push(message);
+  await assert.rejects(runAgentConfigAudit({ tool: 'opencode', homeDir, env, log, requireClean: true }), /configuration is not clean/u);
+  await assert.rejects(runAgentConfigAudit({ tool: 'agent', homeDir, env, log, requireClean: true }), /configuration is not clean/u);
+  assert.ok(messages.some(message => message.includes('mcp-server "extra"')));
+  assert.ok(messages.some(message => message.includes('LINK_ASSISTANT_AGENT_CONFIG_CONTENT')));
+  assert.ok(messages.every(message => !message.includes('test-credential')));
+  assert.equal(await fs.readFile(selectedFile, 'utf8'), selectedConfig);
+  await fs.symlink(selectedFile, path.join(homeDir, 'linked'));
+  await assert.rejects(runAgentConfigAudit({ tool: 'opencode', homeDir, env: { OPENCODE_CONFIG: path.join(homeDir, 'linked') } }), /unsafe, unreadable or unparseable audit inputs/u);
 });
 
 test('verifyCodexAuthLink and verifyDoodMountBacking catch dangling symlinks and missing DooD mounts', async t => {

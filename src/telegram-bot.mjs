@@ -200,8 +200,8 @@ const { buildModelOptionDescription } = await import('./models/index.mjs');
 const { injectLanguageIfMissing, validateRuntimeModelInArgs } = await import('./telegram-command-args.lib.mjs');
 const { resolveIsolation, createIsolationAwareQueueCallback } = await import('./telegram-isolation.lib.mjs');
 const limitsLib = await import('./limits.lib.mjs');
-const { formatUsageMessage, formatCodexLimitsSection, getAllCachedLimits } = limitsLib;
-const { describeLimitsFailure } = await import('./limits-unavailable.lib.mjs'); // #4053
+const { getAllCachedLimits } = limitsLib;
+const { formatTelegramLimitsMessage } = await import('./telegram-limits-command.lib.mjs');
 const { handleShowLimitsFlag, captureStartSnapshotAndAppend } = await import('./telegram-show-limits.lib.mjs'); // #594
 const { getVersionInfo, formatVersionMessage } = await import('./version-info.lib.mjs');
 const { getVersion } = await import('./version.lib.mjs');
@@ -441,17 +441,8 @@ bot.command(
 
     // Get all limits using shared cache (3min for API, 2min for system)
     const limits = await getAllCachedLimits(VERBOSE);
-    // Format message with usage limits and queue status (issues #1343, #1267)
-    // Issue #4053: HTTP 5xx/timeouts say "temporarily unavailable, retried on the next /limits call".
-    const claudeError = describeLimitsFailure(limits.claude, { locale: userLocale });
-    const codexError = describeLimitsFailure(limits.codex, { locale: userLocale });
     const solveQueue = getSolveQueue({ verbose: VERBOSE });
-    const queueStatus = await solveQueue.formatStatus({ locale: userLocale });
-    const claudeSubscription = limits.claudeSubscription?.success ? limits.claudeSubscription.subscription : null;
-    const codexSubscription = limits.codexSubscription?.success ? limits.codexSubscription.subscription : null;
-    const codexSection = formatCodexLimitsSection(limits.codex.success ? limits.codex : null, codexError, { locale: userLocale, subscription: codexSubscription });
-    const antigravitySection = limits.antigravity.unavailable ? '' : `Antigravity\n\`\`\`\n${limits.antigravity.usage?.report || limits.antigravity.error}\n\`\`\``;
-    const message = t('telegram.usage_limits_title', {}, { locale: userLocale }) + '\n\n' + formatUsageMessage(limits.claude.success ? limits.claude.usage : null, limits.disk.success ? limits.disk.diskSpace : null, limits.github.success ? limits.github.githubRateLimit : null, limits.cpu.success ? limits.cpu.cpuLoad : null, limits.memory.success ? limits.memory.memory : null, claudeError, [codexSection, antigravitySection, queueStatus], { locale: userLocale, subscription: claudeSubscription, subscriptionMonthlyUsd: limits.claude.subscriptionMonthlyUsd, telegramRateLimit: limits.telegram.telegramRateLimit });
+    const message = await formatTelegramLimitsMessage(limits, solveQueue, { locale: userLocale });
     await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'Markdown', fallbackLocale: userLocale, verbose: VERBOSE });
   })
 );

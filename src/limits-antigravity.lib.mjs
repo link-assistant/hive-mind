@@ -1,0 +1,77 @@
+import { execFile } from 'node:child_process';
+import { homedir } from 'node:os';
+import { promisify, stripVTControlCharacters } from 'node:util';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
+import { isTemporaryLimitsHttpStatus, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { DEFAULT_QUEUE_THRESHOLD, DEFAULT_WEEKLY_THRESHOLD, thresholdToPercent } from './queue-config.lib.mjs';
+import { isRouterEnabled } from './router-isolation.lib.mjs';
+
+const execFileAsync = promisify(execFile);
+const periods = {
+  'five hour': { labelKey: 'five_hour_limit_session', windowSeconds: 5 * 3600, threshold: thresholdToPercent(DEFAULT_QUEUE_THRESHOLD) },
+  weekly: { labelKey: 'current_week', windowSeconds: 7 * 86400, threshold: thresholdToPercent(DEFAULT_WEEKLY_THRESHOLD) },
+};
+
+export function parseAntigravityQuotaGroups(report) {
+  const groups = new Map();
+  for (const line of stripVTControlCharacters(String(report ?? '')).split(/\r?\n/)) {
+    const row = line.trim().match(/^(.+?)\s+(Five Hour|Weekly) Limit Remaining\s+(\d{1,3}(?:\.\d+)?)%\s+(\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2}))$/i);
+    if (!row) continue;
+    const [, model, period, remaining, resetsAt] = row;
+    const percentage = 100 - Number(remaining);
+    if (percentage < 0 || !Number.isFinite(Date.parse(resetsAt))) continue;
+    const name = sanitizeCredentialText(model.trim()).replaceAll('`', "'");
+    const window = { ...periods[period.toLowerCase()], percentage, resetsAt };
+    if (!groups.has(name)) groups.set(name, new Map());
+    groups.get(name).set(window.windowSeconds, window);
+  }
+  return Array.from(groups, ([name, windows]) => ({ name, windows: [...windows.values()].sort((a, b) => a.windowSeconds - b.windowSeconds) }));
+}
+
+const activeChecks = new WeakMap();
+
+export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = execFileAsync }) {
+  if (isRouterEnabled({ env })) return { success: false, error: 'Check the upstream provider quota in Router.' };
+  if (env.GEMINI_API_KEY) return { success: false, error: 'Check Gemini API key usage in Google AI Studio.' };
+  const command = env.ANTIGRAVITY_PATH || 'agy';
+  const key = `antigravity-auth:${env.HOME || homedir()}:${env.DBUS_SESSION_BUS_ADDRESS || ''}:${command}`;
+  if (!activeChecks.has(cache)) activeChecks.set(cache, new Map());
+  const pending = activeChecks.get(cache);
+  if (pending.has(key)) return pending.get(key);
+  const check = (async () => {
+    let output;
+    let timedOut = false;
+    try {
+      output = await run(command, ['usage', '--output-format', 'text'], { env, timeout: 10_000, maxBuffer: 64 * 1024 });
+      const groups = parseAntigravityQuotaGroups(output.stdout);
+      if (groups.length) {
+        cache.set(key, true, ttlMs);
+        return { success: true, usage: { groups } };
+      }
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        cache.delete(key);
+        return { success: false, unavailable: true, error: 'Install the Antigravity CLI to view account quota.' };
+      }
+      output = error;
+      timedOut = error.killed && error.signal === 'SIGTERM';
+    }
+    const detail = stripVTControlCharacters(String(output.stderr || output.stdout || '')).trim();
+    const statusMatch = detail.match(/\b(?:HTTP(?: status)?|status(?: code)?)\s*[:=]?\s*(\d{3})\b/i);
+    const status = Number(statusMatch?.[1]);
+    const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status);
+    // The CLI has no separate auth status command. A recent successful quota
+    // lookup is evidence of sign-in, and every new command checks for logout.
+    const authFailure = /\b(?:sign[ -]?in|log[ -]?in|unauthenticated|unauthorized|invalid_grant)\b/i.test(detail) || status === 401 || status === 403;
+    if (verbose) console.log(`[VERBOSE] /limits Antigravity quota unavailable (${status || (timedOut ? 'timeout' : 'no usable windows')})`);
+    if (!authFailure && temporary && cache.get(key)) return { ...temporaryLimitsFailure('antigravity', { status: status || null, cause: timedOut ? 'timeout' : null }), authenticated: true };
+    if (authFailure || !temporary) cache.delete(key);
+    return { success: false, error: sanitizeCredentialText(detail).replaceAll('`', "'").slice(0, 900) || 'No Antigravity account quota was returned.' };
+  })();
+  pending.set(key, check);
+  try {
+    return await check;
+  } finally {
+    pending.delete(key);
+  }
+}

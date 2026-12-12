@@ -12,7 +12,7 @@
 
 import { lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 
-const PROVIDER_LABELS = Object.freeze({ claude: 'Claude', codex: 'Codex' });
+const PROVIDER_LABELS = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' });
 
 /** HTTP statuses that describe the provider's state, not the account's. */
 export function isTemporaryLimitsHttpStatus(status) {
@@ -54,6 +54,11 @@ export function describeLimitsFailure(result, options = {}) {
   const locale = resolveLimitLocale(options);
   const provider = PROVIDER_LABELS[String(result.provider || '').toLowerCase()] || result.provider || '';
   return lt('temporarily_unavailable', { provider, reason: reasonText(result, locale) }, { locale });
+}
+
+export function describeAuthenticatedLimitsFailure(result, options = {}) {
+  if (!result?.authenticated || !['temporary', 'rate_limited'].includes(result.failureKind)) return null;
+  return describeLimitsFailure(result, options);
 }
 
 export default { isTemporaryLimitsHttpStatus, temporaryLimitsFailure, limitsFetchErrorCause, describeLimitsFailure };

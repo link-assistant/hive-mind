@@ -14,7 +14,7 @@ import { createJsonStreamScanner } from './json-stream.lib.mjs';
 import { fetchModelInfo } from './model-info.lib.mjs';
 import { parseAntigravityModel } from './models/antigravity.mjs';
 import { locateNativeCommand } from './native-agent-command.lib.mjs';
-import { recordObservedModel } from './observed-models.lib.mjs';
+import { recordObservedModel, resetObservedModels } from './observed-models.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs';
 import { streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
@@ -525,6 +525,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
 
 export const executeAntigravity = async params => {
   const { argv, log, owner, repo, prNumber, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
+  resetObservedModels();
   let toolWorkspace;
   const makeWorkspace = async () => (toolWorkspace ??= await mkdtemp(join(tmpdir(), 'hive-agy-tools-')));
   try {

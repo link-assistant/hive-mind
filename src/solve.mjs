@@ -72,6 +72,8 @@ const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs'
 const { handleAutoForkOption, handleMaintainerForkAccess } = await import('./solve.fork-detection.lib.mjs');
 const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
 const { classifySessionResult } = await import('./session-result.lib.mjs'); // Issue #2316
+const { withLatestLogUsage } = await import('./log-attach-state.lib.mjs');
+const { isAntigravityTool } = await import('./models/antigravity.mjs');
 const { isPrepareOnly } = await import('./formal-ai.lib.mjs');
 await initializeLogFile(null);
 await (await import('./solve.log-dir.lib.mjs')).moveLogFileToLogDir(resolveStartupLogDirectory(earlyArgs), { getLogFile, setLogFile, log });
@@ -725,12 +727,18 @@ try {
   // needing two restarts to notice.
   const { captureSessionOutcome } = await import('./session-progress.lib.mjs');
   await captureSessionOutcome({ tempDir, toolResult, $, log, logFile: getLogFile(), label: 'Primary session' });
+  const refreshAntigravityUsage = () => {
+    if (!isAntigravityTool(argv.tool)) return;
+    // Keep the estimate and model rows from the same iteration, including $0 and unknown prices.
+    ({ publicPricingEstimate = null, pricingInfo = null, resultModelUsage = null } = withLatestLogUsage({}));
+  };
   const applyRestartResult = result => {
     if (!result) return;
     sessionId = result.sessionId || sessionId;
     anthropicTotalCostUSD = result.anthropicTotalCostUSD || anthropicTotalCostUSD;
     publicPricingEstimate = result.publicPricingEstimate || publicPricingEstimate;
     pricingInfo = result.pricingInfo || pricingInfo;
+    refreshAntigravityUsage();
   };
   limitReached = toolResult.limitReached;
   cleanupContext.limitReached = limitReached;
@@ -1197,6 +1205,7 @@ try {
       }
     }
   }
+  refreshAntigravityUsage();
   await enforceRequestedBaseBranch();
   // Track whether logs were successfully attached (used by endWorkSession)
   let logsAttached = false;
@@ -1310,6 +1319,7 @@ try {
         }
       }
     }
+    refreshAntigravityUsage();
     // Issue #2395: a held-back merge is a failure too — publish the log that explains it.
     logsAttached = (await attachLogAfterAutoMergeBlocked({ autoMergeResult, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
   }

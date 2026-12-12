@@ -14,8 +14,10 @@ import { $, command as createCommand } from 'command-stream';
 globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
 const antigravity = await import('../src/antigravity.lib.mjs');
 const { buildAntigravityPlanningInvocation } = await import('../src/antigravity-planning.lib.mjs');
+const { attachLogAfterPostSolveRestarts } = await import('../src/attach-logs-guarantee.lib.mjs');
 const { attachLogToGitHub } = await import('../src/github.lib.mjs');
 const { createInteractiveHandler } = await import('../src/interactive-mode.lib.mjs');
+const { recordAiSessionFinished } = await import('../src/log-attach-state.lib.mjs');
 const { getModelInfoForComment } = await import('../src/models/index.mjs');
 const { buildSessionBudgetStatsData } = await import('../src/solve.results.lib.mjs');
 
@@ -180,6 +182,32 @@ test('worker and planning estimates flow into logs and the comment budget', { ti
     assert.match(markdown, /25 output tokens \(including 5 thinking\), \$0\.000323 cost/);
     assert.doesNotMatch(markdown, /\(\d+%\) output tokens/);
   }
+
+  // A new iteration replaces the old budget, including when its known cost is $0.
+  const formalPricing = await antigravity.calculateAntigravityPricing('formal-ai', resultModelUsage[hydrogen.id]);
+  recordAiSessionFinished({
+    publicPricingEstimate: 0,
+    pricingInfo: formalPricing,
+    resultModelUsage: { 'formal-ai': { ...formalPricing.tokenUsage, costUSD: 0 } },
+  });
+  assert.equal(
+    await attachLogAfterPostSolveRestarts({
+      restartIterationsRan: 1,
+      shouldAttachLogs: true,
+      prNumber: 1,
+      owner: 'hive-fixture',
+      repo: 'example',
+      $: gh,
+      log: async () => {},
+      getLogFile: () => logFile,
+      attachLogToGitHub: options => attachLogToGitHub({ ...options, recordResources: async () => {} }),
+      argv: { ...argv, model: 'formal-ai' },
+    }),
+    true
+  );
+  assert.match(comments[3], /Public pricing estimate: \$0\.00 \(Free model\)/);
+  assert.match(comments[3], /Token usage: 90 input, 25 output, 5 reasoning, 10 cache read/);
+  assert.doesNotMatch(comments[3], /\$0\.000724|Gemini Planner/);
 });
 
 test('interactive completion shows official metadata and preserves sub-cent estimates', { timeout: 5000 }, async () => {

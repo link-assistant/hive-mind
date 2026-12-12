@@ -25,6 +25,7 @@ import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE
 import { formatResetTimeWithRelative } from './usage-limit.lib.mjs'; // See: https://github.com/link-assistant/hive-mind/issues/1236
 // Import model info helpers (Issue #1225)
 import { getToolDisplayName, getModelInfoForComment } from './models/index.mjs';
+import { isAntigravityTool } from './models/antigravity.mjs';
 import { getObservedModelIds } from './observed-models.lib.mjs'; // Issue #2840
 export { getToolDisplayName }; // Re-export for use by other modules
 import { buildBudgetStatsString } from './claude.budget-stats.lib.mjs';
@@ -629,7 +630,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     if (resultModelUsage && typeof resultModelUsage === 'object') {
       const ids = Object.keys(resultModelUsage);
       if (ids.length > 0 && (!actualModelIds || ids.length > actualModelIds.length)) {
-        ids.sort((a, b) => (resultModelUsage[b]?.costUSD ?? 0) - (resultModelUsage[a]?.costUSD ?? 0));
+        if (!isAntigravityTool(tool)) ids.sort((a, b) => (resultModelUsage[b]?.costUSD ?? 0) - (resultModelUsage[a]?.costUSD ?? 0));
         actualModelIds = ids;
         if (!modelUsageForComment) modelUsageForComment = resultModelUsage;
         if (verbose) await log(`  🤖 Using result JSON modelUsage (${ids.length} models): ${ids.join(', ')}`, { verbose: true });
@@ -668,6 +669,9 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           await log(`  ⚠️  Could not fetch model info: ${modelInfoError.message}`, { verbose: true });
         }
       }
+    }
+    if (isAntigravityTool(tool) && (errorMessage || isUsageLimit)) {
+      modelInfoString = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats }) + budgetStats + modelInfoString;
     }
     const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
     if (errorMessage) failureReport.failureAction = failureAction;

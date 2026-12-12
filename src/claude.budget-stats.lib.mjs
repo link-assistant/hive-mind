@@ -766,12 +766,8 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
         format: formatTokensCompact,
       });
 
-      // Issue #1600: Output tokens on Total line — skip percentage if already shown above or aggregated
-      if (callCount > 1) {
-        totalLine += `, ${formatTokensCompact(usage.outputTokens)} output tokens`;
-      } else {
-        totalLine += `, ${formatTokensCompact(usage.outputTokens)} output tokens`;
-      }
+      totalLine += `, ${formatTokensCompact(usage.outputTokens)} output tokens`;
+      if (usage.thinkingTokens) totalLine += ` (including ${formatTokensCompact(usage.thinkingTokens)} thinking)`;
 
       // Issue #1600: Use Decimal for cost display precision
       if (!freeModel && usage.costUSD !== null && usage.costUSD !== undefined) {

@@ -810,6 +810,8 @@ try {
             argv,
             requestedModel: argv.originalModel || argv.model,
             tool: argv.tool || 'claude',
+            publicPricingEstimate,
+            pricingInfo,
             resultModelUsage, // Issue #1454: accurate multi-model display
           });
           if (logUploadSuccess) {
@@ -875,6 +877,8 @@ try {
               argv,
               requestedModel: argv.originalModel || argv.model,
               tool: argv.tool || 'claude',
+              publicPricingEstimate,
+              pricingInfo,
               resultModelUsage, // Issue #1454: accurate multi-model display
             });
             if (logUploadSuccess) {
@@ -1014,6 +1018,8 @@ try {
           // Issue #2161: the PR/issue comment gets the diagnosis + the remediation
           // steps too — whoever finds the run in the morning reads that, not the log.
           errorMessage: limitReached ? undefined : [subscriptionInfo ? [formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }), '', ...(subscriptionInfo.guidance || []).map(step => `- ${step}`)].join('\n') : toolFailureMessage, preservedWork?.failureCommentNote].filter(Boolean).join('\n\n'), // Issue #4079: name the recovery branch
+          publicPricingEstimate,
+          pricingInfo,
           argv,
           requestedModel: argv.originalModel || argv.model,
           tool: argv.tool || 'claude',

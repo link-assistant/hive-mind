@@ -2,6 +2,7 @@
 import { promptText } from './prompt-text.lib.mjs';
 import { readFile } from 'node:fs/promises';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+import { isAntigravityTool } from './models/antigravity.mjs';
 
 // Results processing module for solve command
 // Extracted from solve.mjs to keep files under 1500 lines
@@ -626,6 +627,9 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
       await log(`  ℹ️  Skipping context/cost budget stats publication (${reason})`, { verbose: true });
     }
     return null;
+  }
+  if (isAntigravityTool(argv?.tool) && resultModelUsage && pricingInfo?.tokenUsage) {
+    return { tokenUsage: { ...pricingInfo.tokenUsage, modelUsage: resultModelUsage }, streamTokenUsage, subAgentCalls };
   }
   if (sessionId && tempDir) {
     try {

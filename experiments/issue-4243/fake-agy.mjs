@@ -34,10 +34,18 @@ if (scenario === 'empty') {
     } else {
       send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', text_delta: response } });
     }
-    const error = { error: 'authentication required', 'router-policy': 'Error 403, Message: the token has no managed-client binding' }[scenario];
+    let usage = { input_tokens: turn * 2, output_tokens: turn * 3, thinking_tokens: 1 };
+    if (['pricing', 'partial-usage'].includes(scenario)) {
+      const stepUsage = { input_tokens: turn * 90, output_tokens: turn * 25, thinking_tokens: turn * 5, cache_read_tokens: turn * 10 };
+      send({ event: 'step_update', step_update: { state: 'ACTIVE', step_type: 'agent_response', usage: stepUsage } });
+      send({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response', usage: stepUsage } });
+      usage = turn === 1 ? stepUsage : { input_tokens: 270, output_tokens: 75, thinking_tokens: 15, cache_read_tokens: 30 };
+      if (scenario === 'partial-usage' && turn === 2) usage = undefined;
+    }
+    const error = { error: 'authentication required', 'router-policy': 'Error 403, Message: the token has no managed-client binding', 'partial-usage': turn === 2 ? 'Fixture quota reached' : undefined }[scenario];
     send({
       event: 'result',
-      result: { status: error ? 'ERROR' : 'SUCCESS', error, response, conversation_id: id, num_turns: turn, usage: { input_tokens: turn * 2, output_tokens: turn * 3, thinking_tokens: 1 } },
+      result: { status: error ? 'ERROR' : 'SUCCESS', error, response, conversation_id: id, num_turns: turn, usage },
     });
   }
 } else {

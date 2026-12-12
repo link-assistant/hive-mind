@@ -801,6 +801,7 @@ ${createRedactedRawJsonSection(data)}`;
         usageSection += `**${model}:**\n\n| Type | Count |\n|------|-------|\n`;
         if (mu.inputTokens) usageSection += `| Input | ${mu.inputTokens.toLocaleString()} |\n`;
         if (mu.outputTokens) usageSection += `| Output | ${mu.outputTokens.toLocaleString()} |\n`;
+        if (mu.thinkingTokens) usageSection += `| Thinking (included in output) | ${mu.thinkingTokens.toLocaleString()} |\n`;
         if (mu.cacheCreationInputTokens) usageSection += `| Cache Creation | ${mu.cacheCreationInputTokens.toLocaleString()} |\n`;
         if (mu.cacheReadInputTokens) usageSection += `| Cache Read | ${mu.cacheReadInputTokens.toLocaleString()} |\n`;
         if (typeof mu.costUSD === 'number') usageSection += `| Cost | ${formatCost(mu.costUSD)} |\n`;

@@ -4,13 +4,17 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
+import Decimal from 'decimal.js-light';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from './bidirectional-interactive.lib.mjs';
 import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { servedModelPricingInfo } from './formal-ai-pricing.lib.mjs';
 import { buildGeolocationEnv } from './geolocation-policy.lib.mjs';
 import { createJsonStreamScanner } from './json-stream.lib.mjs';
+import { fetchModelInfo } from './model-info.lib.mjs';
+import { parseAntigravityModel } from './models/antigravity.mjs';
 import { locateNativeCommand } from './native-agent-command.lib.mjs';
+import { recordObservedModel } from './observed-models.lib.mjs';
 import { extractFrameText, logFinalPrompts } from './prompt-log.lib.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs';
 import { streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
@@ -66,13 +70,19 @@ export const resolveAntigravityEffort = argv => {
   return budget <= 32_768 ? 'xhigh' : 'max';
 };
 
+export const buildAntigravityModelArgs = (selector, effort, supportsEffort) => {
+  const { nativeId, modelId, effort: selectorEffort } = parseAntigravityModel(selector);
+  const model = isFormalAiModel(selector) ? FORMAL_AI_MODEL_ALIAS : supportsEffort ? modelId : nativeId;
+  const args = model && model.toLowerCase() !== 'auto' ? ['--model', model] : [];
+  const resolvedEffort = effort || selectorEffort;
+  if (supportsEffort && resolvedEffort) args.push('--effort', resolvedEffort);
+  return args;
+};
+
 export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, toolWorkspace, settings = {}, planning = false }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
   const args = planning ? ['--mode', 'plan'] : [capability.permissionFlag];
-  const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
-  if (model && model.toLowerCase() !== 'auto') args.push('--model', model);
-  const effort = resolveAntigravityEffort(argv);
-  if (effort && capability.effort) args.push('--effort', effort);
+  args.push(...buildAntigravityModelArgs(argv.model, resolveAntigravityEffort(argv), capability.effort));
   if (argv.resume) {
     if (!capability.resume) throw new Error('This version of agy does not support --conversation');
     args.push('--conversation', argv.resume);
@@ -253,6 +263,110 @@ const openLiveInput = (stdin, handler, input) => {
   };
 };
 
+const readAntigravityUsage = usage => {
+  const counts = {
+    inputTokens: usage?.input_tokens,
+    outputTokens: usage?.output_tokens,
+    thinkingTokens: usage?.thinking_tokens ?? usage?.reasoning_tokens,
+    cacheReadTokens: usage?.cache_read_tokens,
+  };
+  if (!Object.values(counts).some(Number.isFinite)) return null;
+  return Object.fromEntries(Object.entries(counts).map(([field, count]) => [field, Number.isFinite(count) && count >= 0 ? count : 0]));
+};
+
+const sumAntigravityUsage = (first, second) => {
+  if (!first && !second) return null;
+  return {
+    inputTokens: (first?.inputTokens ?? 0) + (second?.inputTokens ?? 0),
+    outputTokens: (first?.outputTokens ?? 0) + (second?.outputTokens ?? 0),
+    thinkingTokens: (first?.thinkingTokens ?? 0) + (second?.thinkingTokens ?? 0),
+    cacheReadTokens: (first?.cacheReadTokens ?? 0) + (second?.cacheReadTokens ?? 0),
+  };
+};
+
+export const calculateAntigravityPricing = async (selector, usage) => {
+  const tokenUsage = usage && { ...sumAntigravityUsage(null, usage), reasoningTokens: usage.thinkingTokens };
+  const servedPricing = servedModelPricingInfo(selector, tokenUsage);
+  if (servedPricing) return servedPricing;
+  if (!usage) return null;
+
+  const { modelId } = parseAntigravityModel(selector);
+  const modelInfo = modelId === 'auto' ? null : await fetchModelInfo(modelId, { preferredProviderIds: ['google'] });
+  const base = {
+    modelId: modelInfo?.canonical_model_id || modelInfo?.id || selector,
+    modelName: modelInfo?.name || selector,
+    provider: modelInfo?.provider ?? null,
+    modelInfo,
+    tokenUsage,
+    totalCostUSD: null,
+  };
+  const cost = modelInfo?.cost;
+  if (!cost) return { ...base, error: 'Model pricing not found in models.dev' };
+
+  // agy reports uncached input and cached input separately. Its output already includes thinking.
+  const reasoning = Math.min(usage.thinkingTokens, usage.outputTokens);
+  const components = {
+    input: [usage.inputTokens, cost.input],
+    output: [usage.outputTokens - reasoning, cost.output],
+    cacheRead: [usage.cacheReadTokens, cost.cache_read],
+    reasoning: [reasoning, cost.reasoning ?? cost.output],
+  };
+  if (Object.values(components).some(([tokens, rate]) => tokens > 0 && !Number.isFinite(rate))) {
+    return { ...base, error: 'A reported token type has no rate in models.dev' };
+  }
+  const breakdown = Object.fromEntries(
+    Object.entries(components).map(([key, [tokens, rate]]) => [
+      key,
+      new Decimal(tokens)
+        .mul(rate ?? 0)
+        .div(1_000_000)
+        .toNumber(),
+    ])
+  );
+  const totalCostUSD = Object.values(breakdown)
+    .reduce((sum, amount) => sum.plus(amount), new Decimal(0))
+    .toNumber();
+  return { ...base, breakdown, totalCostUSD, isFreeModel: cost.input === 0 && cost.output === 0 && totalCostUSD === 0 };
+};
+
+const applyAntigravityPricing = async (result, { model, planningResult, planModel, log }) => {
+  const workerUsage = result.resultModelUsage ?? {};
+  const planUsage = planningResult?.resultModelUsage ?? {};
+  const usageComplete = (result.resultModelUsage || isFormalAiModel(model)) && (!planningResult || planningResult.resultModelUsage || isFormalAiModel(planModel));
+  const modelIds = new Set([...Object.keys(workerUsage), ...Object.keys(planUsage)]);
+  const modelUsage = Object.fromEntries([...modelIds].map(id => [id, { ...sumAntigravityUsage(workerUsage[id], planUsage[id]), cacheCreationTokens: 0 }]));
+  const priced = await Promise.all(Object.entries(modelUsage).map(async ([id, usage]) => [usage, await calculateAntigravityPricing(id, usage)]));
+  let tokenUsage = null;
+  for (const [usage, pricing] of priced) {
+    Object.assign(usage, { modelName: pricing.modelName, modelInfo: pricing.modelInfo ?? null, costUSD: pricing.totalCostUSD });
+    tokenUsage = sumAntigravityUsage(tokenUsage, usage);
+    if (pricing.modelInfo) {
+      const { limit, knowledge } = pricing.modelInfo;
+      const details = [limit?.context && `context window ${limit.context.toLocaleString('en-US')} tokens`, knowledge && `knowledge cutoff ${knowledge}`].filter(Boolean);
+      await log(`🤖 Antigravity model: ${pricing.modelName} (${pricing.modelId})${details.length ? ` · ${details.join(' · ')}` : ''}`);
+    }
+    if (pricing.error) await log(`⚠️ Antigravity pricing for ${pricing.modelId}: ${pricing.error}`, { verbose: true });
+  }
+  const prices = priced.map(([, pricing]) => pricing);
+  if (prices.length === 0) {
+    const servedPricing = usageComplete ? servedModelPricingInfo(model) : null;
+    if (!servedPricing) return;
+    prices.push(servedPricing);
+  }
+  const totalCostUSD = usageComplete && prices.every(price => price.totalCostUSD !== null) ? prices.reduce((sum, price) => sum.plus(price.totalCostUSD), new Decimal(0)).toNumber() : null;
+  const pricingInfo = {
+    ...(prices.length === 1 ? prices[0] : {}),
+    tokenUsage: tokenUsage && { ...tokenUsage, reasoningTokens: tokenUsage.thinkingTokens },
+    totalCostUSD,
+    isFreeModel: totalCostUSD === 0 && prices.every(price => price.isFreeModel),
+  };
+  if (totalCostUSD !== null) {
+    const counts = tokenUsage ? ` (${tokenUsage.inputTokens} input, ${tokenUsage.outputTokens} output including ${tokenUsage.thinkingTokens} thinking, ${tokenUsage.cacheReadTokens} cache read)` : '';
+    await log(`💰 Antigravity public pricing estimate: $${new Decimal(totalCostUSD).toFixed(6)}${counts}`);
+  }
+  Object.assign(result, { resultModelUsage: tokenUsage ? modelUsage : null, pricingInfo, publicPricingEstimate: totalCostUSD });
+};
+
 export const runAntigravitySession = async ({ command, invocation, cwd, env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
   const { args, input, format, nativeGoal } = invocation;
   const live = format === 'duplex' && handler;
@@ -271,8 +385,11 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
   let textOutput = '';
   let exitCode = null;
   let sessionId = argv.resume || null;
-  let model = argv.model || 'auto';
+  const servedModel = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : null;
+  let model = servedModel || argv.model || 'auto';
   let lastResult = null;
+  let cumulativeUsage = null;
+  let pendingStepUsage = null;
   let completedTurns = 0;
   let messageCount = 0;
   let toolUseCount = 0;
@@ -295,10 +412,14 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
     const event = record.value;
     if (event?.event === 'init') {
       await setSessionId(event.conversation_id);
-      model = event.init?.model || model;
+      model = servedModel || event.init?.model || model;
+      if (event.init?.model) recordObservedModel({ modelId: model, requestedModel: argv.model, source: 'init' });
       await observeProgress(event);
     } else if (event?.event === 'step_update') {
       const step = event.step_update;
+      if (step?.state === 'DONE' || step?.state === 'ERROR') {
+        pendingStepUsage = sumAntigravityUsage(pendingStepUsage, readAntigravityUsage(step.usage));
+      }
       if (step?.state === 'DONE' || (step?.state === 'ERROR' && step.step_type === 'tool')) {
         if (step.step_type === 'agent_response') messageCount++;
         if (step.step_type === 'tool') toolUseCount++;
@@ -314,6 +435,14 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
     if (result) {
       completedTurns++;
       lastResult = result;
+      model = servedModel || result.model || model;
+      if (result.model) recordObservedModel({ modelId: model, requestedModel: argv.model, source: 'result' });
+      const usage = readAntigravityUsage(result.usage);
+      if (usage) {
+        // Native result usage is conversation-wide, including earlier results and resumed history.
+        cumulativeUsage = usage;
+        pendingStepUsage = null;
+      }
       await setSessionId(result.conversation_id);
       if (nativeGoal && completedTurns === 1 && result.status === 'SUCCESS') goalError = nativeGoalError(result.response);
       if (liveInput && allowInput) {
@@ -365,10 +494,10 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
   if (routerRefusal) throw routerRefusal;
   if (nativeGoal && format === 'text' && exitCode === 0) goalError = nativeGoalError(textOutput);
   const success = !goalError && exitCode === 0 && (format === 'text' ? !!textOutput.trim() : lastResult?.status === 'SUCCESS' && completedTurns === (liveInput?.sentTurns ?? 1));
-  const usage = lastResult?.usage;
+  const usage = sumAntigravityUsage(cumulativeUsage, pendingStepUsage);
   const resultModelUsage = usage
     ? {
-        [model]: { modelName: model, inputTokens: usage.input_tokens ?? 0, outputTokens: usage.output_tokens ?? 0, thinkingTokens: usage.thinking_tokens ?? 0, cacheReadTokens: usage.cache_read_tokens ?? 0, cacheCreationTokens: 0, costUSD: null },
+        [model]: { modelName: model, ...usage, cacheCreationTokens: 0, costUSD: null },
       }
     : null;
   let errorMessage = success ? null : goalError || asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
@@ -449,6 +578,7 @@ export const executeAntigravity = async params => {
         if (!planningResult.success) {
           const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
           await log(`❌ Antigravity planning failed: ${error}`, { level: 'error' });
+          await applyAntigravityPricing(planningResult, { model, log });
           return { ...planningResult, sessionId: null };
         }
       }
@@ -528,24 +658,16 @@ export const executeAntigravity = async params => {
           },
         });
         if (unpublishedTodos && (await progressMonitor.updateProgress(sanitizeObjectStrings(unpublishedTodos), true))) unpublishedTodos = null;
+        await applyAntigravityPricing(result, { model: argv.model, planningResult, planModel: argv.planModel, log });
         if (interactiveHandler) {
           const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([model, usage]) => [model, { ...usage, cacheReadInputTokens: usage.cacheReadTokens }]));
-          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns }));
+          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns, total_cost_usd: result.publicPricingEstimate }));
           await interactiveHandler.flush();
         }
       } finally {
         queuedFeedback = await finalizeBidirectionalHandler(handler, log);
       }
       result.queuedFeedback = queuedFeedback;
-      for (const [model, usage] of Object.entries(planningResult?.resultModelUsage ?? {})) {
-        result.resultModelUsage ??= {};
-        const workerUsage = result.resultModelUsage[model];
-        result.resultModelUsage[model] = workerUsage ? { ...workerUsage, inputTokens: workerUsage.inputTokens + usage.inputTokens, outputTokens: workerUsage.outputTokens + usage.outputTokens, thinkingTokens: workerUsage.thinkingTokens + usage.thinkingTokens, cacheReadTokens: workerUsage.cacheReadTokens + usage.cacheReadTokens } : usage;
-      }
-      if (!planningResult || isFormalAiModel(argv.planModel)) {
-        const pricingInfo = servedModelPricingInfo(argv.model);
-        if (pricingInfo) Object.assign(result, { pricingInfo, publicPricingEstimate: pricingInfo.totalCostUSD });
-      }
       if (result.success) return result;
       const error = result.errorInfo.message;
       // The restart loop owns feedback already delivered in a multi-turn

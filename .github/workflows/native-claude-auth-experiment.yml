@@ -23,7 +23,18 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  detect-pr:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/check-pr-update.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      caller-workflow-ref: ${{ github.workflow_ref }}
+
   native-refresh:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

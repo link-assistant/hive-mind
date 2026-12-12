@@ -75,21 +75,19 @@ jobs:
       contents: read
       actions: read
     outputs:
-      mjs-changed: ${{ steps.changes.outputs.mjs }}
-      package-changed: ${{ steps.changes.outputs.package }}
-      docs-changed: ${{ steps.changes.outputs.docs }}
-      workflow-changed: ${{ steps.changes.outputs.workflow }}
-      docker-changed: ${{ steps.changes.outputs.docker }}
-      any-code-changed: ${{ steps.changes.outputs.code }}
-      helm-changed: ${{ steps.changes.outputs.helm }}
+      mjs-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.mjs || 'false' }}
+      package-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.package || 'false' }}
+      docs-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.docs || 'false' }}
+      workflow-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.workflow || 'false' }}
+      docker-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.docker || 'false' }}
+      any-code-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.code || 'false' }}
+      helm-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.helm || 'false' }}
       compare-base: ${{ steps.changes.outputs.compare-base }}
+      run-checks: ${{ steps.changes.outputs.run-checks }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 0 }
-      # Issue #2625: freshness blocks pull requests only (#2264). On a push to
-      # main it warns, so a release published after a merge cannot skip the
-      # tests and the release of code that already passed the gate.
-      - name: Verify dependency freshness and detect changes
+      - name: Detect changes
         id: changes
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -104,9 +102,16 @@ jobs:
           # provides it in every job, and overriding it with an expression can
           # only ever replace a guaranteed value with an empty one.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          node scripts/check-dependency-freshness.mjs
-          node scripts/detect-code-changes.mjs
+        run: node scripts/detect-code-changes.mjs
+      # Issue #2625: freshness blocks pull requests only (#2264). On a push to
+      # main it warns, so a release published after a merge cannot skip the
+      # tests and the release of code that already passed the gate.
+      - name: Verify dependency freshness
+        id: freshness
+        if: steps.changes.outputs.run-checks == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-dependency-freshness.mjs
   version-check:
     name: Check for Manual Version Changes
     runs-on: ubuntu-24.04
@@ -461,8 +466,8 @@ jobs:
   # report; main publishing events fail fast.
   release-preflight:
     name: Release Preflight
-    # !cancelled() so concurrency cancellation still works.
-    if: ${{ !cancelled() }}
+    needs: [detect-changes]
+    if: ${{ !cancelled() && needs.detect-changes.outputs.run-checks != 'false' }}
     permissions:
       contents: read
       id-token: write
@@ -1340,10 +1345,10 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh
       - uses: actions/setup-node@v7
-        if: github.event_name == 'pull_request' && steps.pipeline_status.outputs.superseded != 'true'
+        if: github.event_name == 'pull_request' && needs.detect-changes.outputs.run-checks == 'true' && steps.pipeline_status.outputs.superseded != 'true'
         with: { node-version: 24.x }
       - name: Recheck dependency and model freshness after long-running builds
-        if: github.event_name == 'pull_request' && steps.pipeline_status.outputs.superseded != 'true'
+        if: github.event_name == 'pull_request' && needs.detect-changes.outputs.run-checks == 'true' && steps.pipeline_status.outputs.superseded != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-dependency-freshness.mjs

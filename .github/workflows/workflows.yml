@@ -44,7 +44,18 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
+  detect-pr:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/check-pr-update.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      caller-workflow-ref: ${{ github.workflow_ref }}
+
   actionlint:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -68,6 +79,8 @@ jobs:
   # dev/ hold archived research scripts that are not run by CI or users.
   # Notes and style hints (-S warning) are left to the author.
   shellcheck:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: ShellCheck
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -88,6 +101,8 @@ jobs:
             | xargs -0 "$RUNNER_TEMP/shellcheck/bin/shellcheck" -S warning
 
   zizmor:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: zizmor
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -114,6 +129,7 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
+      - detect-pr
       - actionlint
       - shellcheck
       - zizmor

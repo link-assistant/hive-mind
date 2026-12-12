@@ -33,7 +33,18 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
+  detect-pr:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/check-pr-update.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      caller-workflow-ref: ${{ github.workflow_ref }}
+
   codeql:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -92,7 +103,8 @@ jobs:
 
   dependency-review:
     name: Dependency Review
-    if: github.event_name == 'pull_request'
+    needs: [detect-pr]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect-pr.outputs.run-checks != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -118,6 +130,8 @@ jobs:
   # more (issue #4221), so the second step audits every other committed npm
   # lockfile, case-study snapshots aside.
   npm-audit:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: Audit npm lock
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -165,6 +179,7 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
+      - detect-pr
       - codeql
       - dependency-review
       - npm-audit

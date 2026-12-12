@@ -89,12 +89,12 @@ const run = (repoDir, env) =>
   });
 
 /** A stand-in for `GET /repos/{repo}/actions/workflows/{file}/runs`. */
-const stubApi = async ({ totalCount = 0, status = 200, body = null } = {}) => {
+const stubApi = async ({ totalCount = 0, status = 200, body = null, workflowRuns = [] } = {}) => {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push(req.url);
     res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(body ?? JSON.stringify({ total_count: totalCount, workflow_runs: [] }));
+    res.end(body ?? JSON.stringify({ total_count: totalCount, workflow_runs: workflowRuns }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
@@ -111,6 +111,11 @@ const CI_ENV = {
   GITHUB_REPOSITORY: 'link-assistant/hive-mind',
   GITHUB_WORKFLOW_REF: 'link-assistant/hive-mind/.github/workflows/release.yml@refs/pull/2199/merge',
 };
+const successfulRun = (head, base) => ({
+  event: 'pull_request',
+  head_sha: head,
+  pull_requests: [{ head: { sha: head }, base: { sha: base } }],
+});
 
 // --- the incident: the previous head has no successful run -------------------
 
@@ -145,7 +150,7 @@ const CI_ENV = {
 
 {
   const { baseCommit, codeCommit, docsCommit, repoDir } = fixture();
-  const api = await stubApi({ totalCount: 1 });
+  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(codeCommit, baseCommit)] });
   try {
     const output = await run(repoDir, {
       ...CI_ENV,
@@ -159,6 +164,55 @@ const CI_ENV = {
     assert.match(output, /code=false/, 'a docs-only push on top of an already-tested head must still skip the code jobs (issue #1665)');
     assert.doesNotMatch(output, / {2}src\/feature\.mjs/, 'the incremental comparison is what gets reported');
     assert.match(output, /Successful runs of release\.yml at [0-9a-f]{40}: 1/, 'the count the decision rests on is logged, with the endpoint that produced it');
+  } finally {
+    await api.close();
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+}
+
+// A .gitkeep-only PR is inert. A removal on a substantive PR can inherit
+// checks only when the previous head passed against the same base.
+{
+  const { baseCommit, docsCommit, repoDir } = fixture();
+  const marker = '# .gitkeep file auto-generated at 2026-12-09T18:09:16.896Z for PR creation at branch issue-123 for issue https://github.com/link-assistant/hive-mind/issues/123\n# Updated: 2026-12-10T20:27:33.008Z';
+  write(repoDir, 'src/.gitkeep', marker);
+  git(repoDir, ['add', '.']);
+  const placeholderTree = git(repoDir, ['write-tree']);
+  const withPlaceholder = git(repoDir, ['commit-tree', placeholderTree, '-p', docsCommit, '-m', 'add placeholder']);
+  const withoutPlaceholder = git(repoDir, ['commit-tree', `${docsCommit}^{tree}`, '-p', withPlaceholder, '-m', 'remove placeholder']);
+  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(withPlaceholder, baseCommit)] });
+  try {
+    const env = {
+      ...CI_ENV,
+      GITHUB_API_URL: api.url,
+      GITHUB_BASE_SHA: baseCommit,
+      GITHUB_BEFORE_SHA: withPlaceholder,
+      GITHUB_AFTER_SHA: withoutPlaceholder,
+      GITHUB_HEAD_SHA: withoutPlaceholder,
+    };
+    const skipped = await run(repoDir, env);
+    assert.match(skipped, /run-checks=false/);
+    assert.match(skipped, /docker=false/);
+    assert.match(skipped, /::notice::Skipping checks/);
+
+    const newerBase = git(repoDir, ['commit-tree', `${baseCommit}^{tree}`, '-p', baseCommit, '-m', 'advance base']);
+    const checked = await run(repoDir, { ...env, GITHUB_BASE_SHA: newerBase });
+    assert.match(checked, /run-checks=true/);
+    assert.match(checked, /code=true/);
+
+    git(repoDir, ['reset', '--hard', baseCommit]);
+    write(repoDir, '.gitkeep', '');
+    git(repoDir, ['add', '.gitkeep']);
+    git(repoDir, ['commit', '-m', 'open placeholder-only PR']);
+    const head = git(repoDir, ['rev-parse', 'HEAD']);
+    const opened = await run(repoDir, { ...env, GITHUB_EVENT_ACTION: 'opened', GITHUB_HEAD_SHA: head });
+    assert.match(opened, /run-checks=false/);
+    write(repoDir, '.gitkeep', 'a substantive file\n');
+    git(repoDir, ['add', '.gitkeep']);
+    git(repoDir, ['commit', '-m', 'add substantive contents']);
+    const substantive = await run(repoDir, { ...env, GITHUB_EVENT_ACTION: 'opened', GITHUB_HEAD_SHA: git(repoDir, ['rev-parse', 'HEAD']) });
+    assert.match(substantive, /run-checks=true/);
+    assert.match(substantive, /code=true/);
   } finally {
     await api.close();
     rmSync(repoDir, { recursive: true, force: true });

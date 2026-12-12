@@ -51,11 +51,12 @@
  *   - docker: 'true' if image definitions, packaged runtime/dependencies, startup or image verification inputs changed
  *   - code: 'true' if any code files changed (excludes docs, changesets, experiments, data)
  *   - helm: 'true' if any helm/ files changed
+ *   - run-checks: 'false' for PR ranges with no changes except .gitkeep placeholders
  *   - compare-base: the commit the changed files were diffed from, when known.
  *     validate-docs reuses it so its language-sync check covers the same range.
  */
 
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import { appendFileSync } from 'fs';
 import { execSyncWithRetry } from '../src/github-operation-retry.lib.mjs'; // Issue #3552: fetches retry transient faults
 
@@ -158,17 +159,24 @@ function isMergeCommit(ref = 'HEAD') {
  * @returns {string[]|null} Changed file paths, or null when diff fails
  */
 let compareBase = '';
+let compareHead = '';
 
 function diffChangedFiles(fromRef, toRef, description) {
   console.log(`Comparing ${description}: ${fromRef}..${toRef}`);
   try {
-    const output = execSync(`git diff --name-only ${fromRef} ${toRef}`, { encoding: 'utf-8' }).trim();
+    const output = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', fromRef, toRef, '--'], { encoding: 'utf-8' });
     compareBase = isSha(fromRef) ? fromRef : exec(`git rev-parse ${fromRef}`);
-    return output ? output.split('\n').filter(Boolean) : [];
+    compareHead = toRef;
+    return output.split('\0').filter(Boolean);
   } catch (error) {
     console.error(`Error comparing ${description}: ${error.message}`);
     return null;
   }
+}
+
+function diffPullRequestFiles(baseSha, headSha) {
+  const mergeBase = exec(`git merge-base ${baseSha} ${headSha}`);
+  return mergeBase ? diffChangedFiles(mergeBase, headSha, 'full PR') : null;
 }
 
 /**
@@ -188,13 +196,14 @@ function diffChangedFiles(fromRef, toRef, description) {
  * diff. Running jobs that did not need to run costs runner minutes; skipping
  * jobs that did need to run costs the gate.
  *
- * @param {string} sha - The previous PR head
+ * @param {string} sha - The previous head
+ * @param {string} [baseSha] - For PRs, the base that successful runs must have tested against
  * @returns {Promise<boolean>} True only when a successful run is recorded for it
  */
-async function previousHeadWasTested(sha) {
+async function previousHeadWasTested(sha, baseSha) {
   const repository = process.env.GITHUB_REPOSITORY;
   // `owner/repo/.github/workflows/release.yml@refs/pull/1/merge`
-  const workflowRef = process.env.GITHUB_WORKFLOW_REF;
+  const workflowRef = process.env.CI_CALLER_WORKFLOW_REF || process.env.GITHUB_WORKFLOW_REF;
   if (!repository || !workflowRef) {
     // Say which one is missing. The first version of this function returned
     // here silently, and the first CI run that took the branch was
@@ -215,7 +224,7 @@ async function previousHeadWasTested(sha) {
   }
 
   const apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
-  const endpoint = `${apiUrl}/repos/${repository}/actions/workflows/${workflowFile}/runs?head_sha=${sha}&status=success&per_page=1`;
+  const endpoint = `${apiUrl}/repos/${repository}/actions/workflows/${workflowFile}/runs?head_sha=${sha}&status=success&per_page=${baseSha ? 30 : 1}`;
 
   try {
     const response = await fetch(endpoint, {
@@ -235,6 +244,12 @@ async function previousHeadWasTested(sha) {
     // unasked question read the same in the log, which cost a round of CI to
     // tell apart.
     console.log(`Successful runs of ${workflowFile} at ${sha}: ${count} (asked ${endpoint})`);
+    if (baseSha) {
+      return (
+        Array.isArray(body?.workflow_runs) &&
+        body.workflow_runs.some(run => run.event === 'pull_request' && run.head_sha === sha && run.pull_requests?.some(pr => pr.base?.sha === baseSha && pr.head?.sha === sha))
+      );
+    }
     return count > 0;
   } catch (error) {
     console.log(`Run lookup for ${sha} failed (${error.message}); widening the comparison`);
@@ -348,18 +363,18 @@ async function getPushChangedFiles() {
 async function getPullRequestSynchronizeChangedFiles() {
   const beforeSha = process.env.GITHUB_BEFORE_SHA;
   const afterSha = process.env.GITHUB_AFTER_SHA || process.env.GITHUB_HEAD_SHA;
+  const baseSha = process.env.GITHUB_BASE_SHA;
 
   if (ensureShaAvailable(beforeSha, 'Before') && ensureShaAvailable(afterSha, 'After')) {
-    if (await previousHeadWasTested(beforeSha)) {
+    if (isAncestor(beforeSha, afterSha) && (await previousHeadWasTested(beforeSha, baseSha))) {
       return diffChangedFiles(beforeSha, afterSha, 'PR head update');
     }
 
     // Issue #2198: comparing against an untested head hides that head's changes.
     // Widen to the whole PR -- but only if the whole PR is actually available.
-    const baseSha = process.env.GITHUB_BASE_SHA;
     if (ensureShaAvailable(baseSha, 'Base')) {
       console.log(`Previous PR head ${beforeSha} has no successful run of this workflow; comparing the full PR instead`);
-      return diffChangedFiles(baseSha, afterSha, 'full PR');
+      return getPullRequestFullChangedFiles();
     }
 
     // No base to widen to. Returning null here would drop through to the
@@ -393,13 +408,17 @@ function getPullRequestFullChangedFiles() {
   const baseSha = process.env.GITHUB_BASE_SHA;
   const headSha = process.env.GITHUB_HEAD_SHA;
 
+  if (isMergeCommit('HEAD') && commitExists('HEAD^') && (!headSha || exec('git rev-parse HEAD^2') === headSha)) {
+    return diffChangedFiles('HEAD^', 'HEAD', 'full PR merge');
+  }
+
   if (ensureShaAvailable(baseSha, 'Base') && ensureShaAvailable(headSha, 'Head')) {
-    return diffChangedFiles(baseSha, headSha, 'full PR');
+    return diffPullRequestFiles(baseSha, headSha);
   }
 
   if (isMergeCommit('HEAD') && commitExists('HEAD^') && commitExists('HEAD^2')) {
     console.log('Merge commit detected (pull_request event)');
-    return diffChangedFiles('HEAD^', 'HEAD^2', 'full PR');
+    return diffPullRequestFiles('HEAD^', 'HEAD^2');
   }
 
   return null;
@@ -446,6 +465,10 @@ async function getChangedFiles() {
     if (fullPrFiles) {
       return fullPrFiles;
     }
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      console.log('Could not establish the PR range, checking all tracked files.');
+      return execFileSync('git', ['ls-files', '-z'], { encoding: 'utf-8' }).split('\0').filter(Boolean);
+    }
   }
 
   if (eventName === 'push') {
@@ -465,6 +488,25 @@ async function getChangedFiles() {
     console.log('HEAD^ not available, listing all files in HEAD');
     const output = exec('git ls-tree --name-only -r HEAD');
     return output ? output.split('\n').filter(Boolean) : [];
+  }
+}
+
+function isPlaceholderFile(file) {
+  if (!/(?:^|\/)\.gitkeep$/.test(file) || !compareBase || !compareHead) return false;
+  try {
+    return [compareBase, compareHead].every(ref => {
+      const entry = execFileSync('git', ['--literal-pathspecs', 'ls-tree', '-z', ref, '--', file], { encoding: 'utf-8' });
+      if (!entry) return true;
+      const match = /^100644 blob ([0-9a-f]+)\t/.exec(entry);
+      if (!match) return false;
+      const blob = match[1];
+      const size = Number(execFileSync('git', ['cat-file', '-s', blob], { encoding: 'utf-8' }));
+      if (size > 1024) return false;
+      const content = execFileSync('git', ['cat-file', 'blob', blob], { encoding: 'utf-8' }).trimEnd();
+      return content.split('\n').every(line => line === '' || /^# (?:\.gitkeep file auto-generated at \S+ for PR creation at branch \S+ for issue https:\/\/github\.com\/\S+\/issues\/\d+|Updated: \d{4}-\d{2}-\d{2}T[\d:.]+Z)$/.test(line));
+    });
+  } catch {
+    return false;
   }
 }
 
@@ -525,15 +567,19 @@ export function isNativeCodexBuildInput(file) {
 async function detectChanges() {
   console.log('Detecting file changes for CI/CD...\n');
 
-  const changedFiles = await getChangedFiles();
-
+  const allChangedFiles = await getChangedFiles();
   console.log('Changed files:');
-  if (changedFiles.length === 0) {
+  if (allChangedFiles.length === 0) {
     console.log('  (none)');
   } else {
-    changedFiles.forEach(file => console.log(`  ${file}`));
+    allChangedFiles.forEach(file => console.log(`  ${file}`));
   }
   console.log('');
+
+  const changedFiles = allChangedFiles.filter(file => !isPlaceholderFile(file));
+  const runChecks = process.env.GITHUB_EVENT_NAME !== 'pull_request' || changedFiles.length > 0;
+  setOutput('run-checks', String(runChecks));
+  if (!runChecks) console.log('::notice::Skipping checks because the detected pull request range changes no files other than .gitkeep placeholders.');
 
   // Detect .mjs file changes
   const mjsChanged = changedFiles.some(file => file.endsWith('.mjs'));
@@ -583,7 +629,7 @@ async function detectChanges() {
   // Note: Docker files (Dockerfile etc.) are NOT included here — they are detected separately via
   // docker=true. The release job is configured to also trigger on docker-changed=true. (see issue #1423)
   const codePattern = /\.(mjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/test-(docker-task-pause|rolling-tool-catalogue)\.sh$/;
-  const codeChangedFiles = nonExcludedFiles.filter(file => codePattern.test(file));
+  const codeChangedFiles = nonExcludedFiles.filter(file => codePattern.test(file) || /(?:^|\/)\.gitkeep$/.test(file));
 
   console.log('\nFiles considered as code changes:');
   if (codeChangedFiles.length === 0) {

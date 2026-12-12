@@ -1255,7 +1255,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
     // User did not explicitly provide --model, so use the correct default for the tool
     // (Issue #1473: centralized in models/index.mjs)
-    argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
+    argv.model = argv.tool === 'codex' ? 'default' : defaultModels[argv.tool];
   }
 
   // Escalate mode (issue #1885): when enabled and the user did not explicitly
@@ -1272,7 +1272,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   }
 
   if (argv.tool && !fallbackModelExplicitlyProvided) {
-    const defaultFallbackModel = resolveDefaultFallbackModel(argv.tool, argv.model);
+    const defaultFallbackModel = resolveDefaultFallbackModel(argv.tool, argv.tool === 'codex' && argv.model?.toLowerCase() === 'default' ? 'sol' : argv.model);
     argv.fallbackModel = defaultFallbackModel || undefined;
   }
   // Issue #2037 (review): remember whether the fallback model was pinned by the user.

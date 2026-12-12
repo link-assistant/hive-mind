@@ -456,13 +456,13 @@ export const calculateCodexPricing = async (modelId, tokenUsage) => {
   }
 };
 // Function to validate Codex CLI connection
-export const validateCodexConnection = async (model = defaultModels.codex, verbose = false, { useRouter = false } = {}) => {
+export const validateCodexConnection = async (model = defaultModels.codex, verbose = false, { useRouter = false, codexProvider = null } = {}) => {
   const runConnection = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log });
   const checkRouter = env => assertRouterTaskAuthentication({ tool: 'codex', env: { ...env, ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
   checkRouter(process.env);
   // Map model alias to full ID
-  const mappedModel = mapModelToId(model);
-  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter }, { log });
+  const mappedModel = codexProvider ? model : mapModelToId(model);
+  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
   const reasoningArgs = reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : [];
   if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
   try {
@@ -538,7 +538,7 @@ export const executeCodex = async params => {
   // Import prompt building functions from codex.prompts.lib.mjs
   const { buildUserPrompt, buildSystemPrompt } = await import('./codex.prompts.lib.mjs');
   const { checkModelVisionCapability } = await import('./claude.lib.mjs');
-  const mappedModel = mapModelToId(argv.model);
+  const mappedModel = argv._codexProvider ? argv.model : mapModelToId(argv.model);
   const modelSupportsVision = await checkModelVisionCapability(mappedModel);
   if (argv.verbose) {
     await log(`👁️  Model vision capability: ${modelSupportsVision ? 'supported' : 'not supported'}`, { verbose: true });
@@ -686,7 +686,7 @@ export const executeCodexCommand = async params => {
     await log(`   Load: ${resourcesBefore.load}`, { verbose: true });
     let execCommand;
     let routerStream;
-    const mappedModel = mapModelToId(argv.model);
+    const mappedModel = argv._codexProvider ? argv.model : mapModelToId(argv.model);
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
       baseCodexHome: capabilityPreflight?.baseCodexHome,

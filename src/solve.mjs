@@ -67,7 +67,6 @@ const { createDevelopmentLogFinalizer } = await import('./development-log.finali
 // Issue #1625: centralized markers + tracked comment posting for solve.mjs's own usage-limit notifications (so they're excluded from the "did the AI post anything?" check in --auto-attach-solution-summary).
 const { postTrackedComment, USAGE_LIMIT_REACHED_MARKER } = await import('./tool-comments.lib.mjs');
 const { prepareFeedbackAndTimestamps, checkUncommittedChanges, checkForkActions } = await import('./solve.preparation.lib.mjs');
-const { canonicalFormalAiModel, resolveRuntimeDefaultModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel } = await import('./models/index.mjs');
 const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs');
 const { handleAutoForkOption, handleMaintainerForkAccess } = await import('./solve.fork-detection.lib.mjs');
 const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
@@ -264,24 +263,7 @@ if (!prepareOnly && argv.toolUpdate !== false) {
   const freshnessLine = describeFreshnessResult(freshness);
   if (freshnessLine) await log(`🔄 ${freshnessLine}`);
 }
-const modelOptions = { useRouter: argv.useRouter === true };
-if (tool === 'codex' && argv.model?.toLowerCase() === 'sol') argv.model = await resolveRuntimeDefaultModel(tool, { ...modelOptions, log });
-argv.originalModel ||= argv.model;
-await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(tool === 'codex' && { onResolved: value => (argv.model = value) }) });
-if (argv.fallbackModel) await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(tool === 'codex' && { onResolved: value => (argv.fallbackModel = value) }) });
-// Validation accepts `--model Formal-AI`; every tool, the sidecar and the
-// pricing read the canonical spelling.
-argv.model = canonicalFormalAiModel(argv.model) ?? argv.model;
-if (argv.fallbackModel) argv.fallbackModel = canonicalFormalAiModel(argv.fallbackModel) ?? argv.fallbackModel;
-// Validate --plan-model if provided (Issue #1223)
-if (argv.planModel) {
-  if (!['claude', 'antigravity'].includes(tool)) {
-    await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
-    await safeExit(1, '--plan-model requires Claude or Antigravity');
-  }
-  await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
-}
-if (argv.subAgentModel) await validateAndExitOnInvalidClaudeSubAgentModel(argv.subAgentModel, tool, safeExit);
+await (await import('./solve.models.lib.mjs')).prepareSolveModels(argv, safeExit);
 // Perform all system checks (skip tool connection check in dry-run or when --skip-tool-connection-check; model validation always runs)
 const skipToolConnectionCheck = prepareOnly || argv.skipToolConnectionCheck || argv.toolConnectionCheck === false;
 const { cascadePlaywrightMcpDisable, ensureSolvePlaywrightMcpReady } = await import('./playwright-mcp.lib.mjs');

@@ -2,7 +2,7 @@
 
 import { retryLimits } from './config.lib.mjs';
 import { parseIntegerEnv } from './env-config.lib.mjs';
-import { resolveDefaultFallbackModel, resolveModelId } from './models/index.mjs';
+import { resolveConfiguredCodexFallbackModel, resolveDefaultFallbackModel, resolveModelId } from './models/index.mjs';
 import { detectSubscriptionError, isEdgeBlockedResponse, isTransientAuthError } from './subscription-error.lib.mjs';
 
 const normalizeMessage = value => {
@@ -380,16 +380,17 @@ export const waitWithCountdown = async (delayMs, log) => {
 // `currentModel` (e.g. Claude's `system/init` says `claude-opus-5-5` for the rolling
 // `opus` alias). When known, the chain steps down from what actually ran rather than
 // from the bundled guess of what the alias means, so no generation is skipped.
-export const resolveConfiguredFallbackModel = ({ tool, currentModel, configuredFallbackModel = undefined, explicit = false, actualModel = null } = {}) => {
+export const resolveConfiguredFallbackModel = ({ tool, currentModel, configuredFallbackModel = undefined, explicit = false, actualModel = null, codexProvider = null, previousModels = [] } = {}) => {
   // A user-pinned fallback (--fallback-model) is honoured as-is and never walked
   // past: the user chose that exact model on purpose. Return it while it still
   // differs from the current model; once the run is already on it, stop switching.
   if (explicit && configuredFallbackModel) {
-    const current = normalizeModelKey(resolveModelId(currentModel, tool));
-    const configured = normalizeModelKey(resolveModelId(configuredFallbackModel, tool));
+    const current = normalizeModelKey(codexProvider ? currentModel : resolveModelId(currentModel, tool));
+    const configured = normalizeModelKey(codexProvider ? configuredFallbackModel : resolveModelId(configuredFallbackModel, tool));
     if (configured && configured !== current) return configuredFallbackModel;
     return null;
   }
+  if (codexProvider) return resolveConfiguredCodexFallbackModel(codexProvider, currentModel, [...previousModels, actualModel]);
   // Otherwise resolve the next hop from the default chain of the *current* model,
   // so repeated capacity errors walk the whole chain
   // (e.g. gpt-5.6-sol -> gpt-5.6-terra -> gpt-5.6-luna -> gpt-5.5 -> gpt-5.4).
@@ -433,6 +434,8 @@ export const maybeSwitchToFallbackModel = async ({ tool, argv, log, errorMessage
     configuredFallbackModel: argv?.fallbackModel,
     explicit: argv?._fallbackModelExplicit === true,
     actualModel,
+    codexProvider: argv?._codexProvider,
+    previousModels: argv?._codexPreviousModels,
   });
 
   const classification = classifyRetryableError(errorMessage);
@@ -450,13 +453,14 @@ export const maybeSwitchToFallbackModel = async ({ tool, argv, log, errorMessage
     return { switched: false, fallbackModel, reason: classification.label };
   }
 
-  const currentResolvedModel = normalizeModelKey(resolveModelId(argv.model, tool));
-  const fallbackResolvedModel = normalizeModelKey(resolveModelId(fallbackModel, tool));
+  const currentResolvedModel = normalizeModelKey(argv._codexProvider ? argv.model : resolveModelId(argv.model, tool));
+  const fallbackResolvedModel = normalizeModelKey(argv._codexProvider ? fallbackModel : resolveModelId(fallbackModel, tool));
   if (!fallbackResolvedModel || currentResolvedModel === fallbackResolvedModel) {
     return { switched: false, fallbackModel, reason: classification.label };
   }
 
   const previousModel = argv.model;
+  if (argv._codexProvider) (argv._codexPreviousModels ??= []).push(previousModel, actualModel);
   argv.model = fallbackModel;
   // Issue #2037 (review): record the model we actually switched to as the current
   // fallback target. For a multi-hop chain (sol -> terra -> luna -> ...) this keeps

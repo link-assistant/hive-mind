@@ -284,7 +284,7 @@ try {
   }
 
   const modelOptions = { useRouter: argv.useRouter === true };
-  selectedModel = argv.model || (await resolveRuntimeDefaultModel(argv.tool, { ...modelOptions, log }));
+  selectedModel = argv.model || (argv.tool === 'codex' ? 'default' : await resolveRuntimeDefaultModel(argv.tool, { ...modelOptions, log }));
   const validation = await validateRuntimeModelName(selectedModel, argv.tool, modelOptions);
   if (!validation.valid) throw new Error(validation.message);
   if (validation.warning) await log(validation.warning, { level: 'warn' });

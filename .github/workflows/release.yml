@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 0 }
-      - name: Detect changes
+      - name: "Detect changes (base: ${{ github.event.pull_request.base.sha || 'push' }})"
         id: changes
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}

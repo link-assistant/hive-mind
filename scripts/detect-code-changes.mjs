@@ -224,16 +224,19 @@ async function previousHeadWasTested(sha, baseSha) {
   }
 
   const apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
-  const endpoint = `${apiUrl}/repos/${repository}/actions/workflows/${workflowFile}/runs?head_sha=${sha}&status=success&per_page=${baseSha ? 30 : 1}`;
+  const actionsUrl = `${apiUrl}/repos/${repository}/actions`;
+  const endpoint = `${actionsUrl}/workflows/${workflowFile}/runs?head_sha=${sha}&status=success&per_page=${baseSha ? 5 : 1}`;
+  const options = {
+    headers: {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${token}`,
+      'x-github-api-version': '2022-11-28',
+    },
+    signal: AbortSignal.timeout(10_000),
+  };
 
   try {
-    const response = await fetch(endpoint, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${token}`,
-        'x-github-api-version': '2022-11-28',
-      },
-    });
+    const response = await fetch(endpoint, options);
     if (!response.ok) {
       console.log(`Run lookup for ${sha} answered HTTP ${response.status}; widening the comparison`);
       return false;
@@ -244,10 +247,21 @@ async function previousHeadWasTested(sha, baseSha) {
     // unasked question read the same in the log, which cost a round of CI to
     // tell apart.
     console.log(`Successful runs of ${workflowFile} at ${sha}: ${count} (asked ${endpoint})`);
-    if (baseSha) {
-      return Array.isArray(body?.workflow_runs) && body.workflow_runs.some(run => run.event === 'pull_request' && run.head_sha === sha && run.pull_requests?.some(pr => pr.base?.sha === baseSha && pr.head?.sha === sha));
-    }
-    return count > 0;
+    if (!baseSha) return count > 0;
+    if (!Array.isArray(body?.workflow_runs)) return false;
+    // The run's pull_requests field reflects the current PR, including refs
+    // updated after testing. The detection step name is recorded at execution.
+    const stepName = `Detect changes (base: ${baseSha})`;
+    const candidates = body.workflow_runs.filter(run => run.event === 'pull_request' && run.head_sha === sha && Number.isSafeInteger(run.id));
+    const results = await Promise.allSettled(
+      candidates.map(async run => {
+        const jobsResponse = await fetch(`${actionsUrl}/runs/${run.id}/jobs?filter=latest&per_page=100`, options);
+        if (!jobsResponse.ok) return false;
+        const { jobs } = await jobsResponse.json();
+        return Array.isArray(jobs) && jobs.some(job => job.conclusion === 'success' && job.steps?.some(step => step.name === stepName && step.conclusion === 'success'));
+      })
+    );
+    return results.some(result => result.status === 'fulfilled' && result.value);
   } catch (error) {
     console.log(`Run lookup for ${sha} failed (${error.message}); widening the comparison`);
     return false;
@@ -363,7 +377,7 @@ async function getPullRequestSynchronizeChangedFiles() {
   const baseSha = process.env.GITHUB_BASE_SHA;
 
   if (ensureShaAvailable(beforeSha, 'Before') && ensureShaAvailable(afterSha, 'After')) {
-    if (isAncestor(beforeSha, afterSha) && (await previousHeadWasTested(beforeSha, baseSha))) {
+    if ((process.env.GITHUB_ACTIONS !== 'true' || isSha(baseSha)) && isAncestor(beforeSha, afterSha) && (await previousHeadWasTested(beforeSha, baseSha))) {
       return diffChangedFiles(beforeSha, afterSha, 'PR head update');
     }
 
@@ -378,9 +392,12 @@ async function getPullRequestSynchronizeChangedFiles() {
     // HEAD^..HEAD fallback, which is *narrower* than the range it replaced --
     // a fix for a false negative that manufactures a worse one. Keep the
     // incremental range: unverified is not the same as known-untested.
+    if (process.env.GITHUB_ACTIONS === 'true') return getPullRequestFullChangedFiles();
     console.log(`Previous PR head ${beforeSha} is unverified and no base SHA is available; keeping the PR head update range`);
     return diffChangedFiles(beforeSha, afterSha, 'PR head update');
   }
+
+  if (process.env.GITHUB_ACTIONS === 'true') return getPullRequestFullChangedFiles();
 
   // actions/checkout checks out a synthetic merge commit for pull_request events:
   // HEAD is the merge, HEAD^ is the base branch, and HEAD^2 is the PR head.

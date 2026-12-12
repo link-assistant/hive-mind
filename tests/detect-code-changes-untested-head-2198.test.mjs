@@ -82,19 +82,20 @@ const run = (repoDir, env) =>
     const merged = { ...process.env, ...env };
     delete merged.GITHUB_OUTPUT;
     // Inherited CI credentials would make the lookup hit the real API.
-    for (const key of ['GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_API_URL', 'GITHUB_REPOSITORY', 'GITHUB_WORKFLOW_REF']) {
+    for (const key of ['GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_API_URL', 'GITHUB_REPOSITORY', 'GITHUB_WORKFLOW_REF', 'GITHUB_ACTIONS']) {
       if (!(key in env)) delete merged[key];
     }
     execFile(process.execPath, [script], { cwd: repoDir, env: merged, encoding: 'utf8', timeout: 60_000 }, (error, stdout, stderr) => (error ? fail(new Error(`${error.message}\n${stderr}`)) : settle(stdout)));
   });
 
 /** A stand-in for `GET /repos/{repo}/actions/workflows/{file}/runs`. */
-const stubApi = async ({ totalCount = 0, status = 200, body = null, workflowRuns = [] } = {}) => {
+const stubApi = async ({ totalCount = 0, status = 200, body = null, workflowRuns = [], testedBase } = {}) => {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push(req.url);
     res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(body ?? JSON.stringify({ total_count: totalCount, workflow_runs: workflowRuns }));
+    const jobs = [{ conclusion: 'success', steps: [{ name: `Detect changes (base: ${testedBase})`, conclusion: 'success' }] }];
+    res.end(body ?? JSON.stringify(req.url.startsWith('/repos/link-assistant/hive-mind/actions/runs/123/jobs?') ? { jobs } : { total_count: totalCount, workflow_runs: workflowRuns }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
@@ -112,6 +113,7 @@ const CI_ENV = {
   GITHUB_WORKFLOW_REF: 'link-assistant/hive-mind/.github/workflows/release.yml@refs/pull/2199/merge',
 };
 const successfulRun = (head, base) => ({
+  id: 123,
   event: 'pull_request',
   head_sha: head,
   pull_requests: [{ head: { sha: head }, base: { sha: base } }],
@@ -150,7 +152,7 @@ const successfulRun = (head, base) => ({
 
 {
   const { baseCommit, codeCommit, docsCommit, repoDir } = fixture();
-  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(codeCommit, baseCommit)] });
+  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(codeCommit, baseCommit)], testedBase: baseCommit });
   try {
     const output = await run(repoDir, {
       ...CI_ENV,
@@ -180,7 +182,8 @@ const successfulRun = (head, base) => ({
   const placeholderTree = git(repoDir, ['write-tree']);
   const withPlaceholder = git(repoDir, ['commit-tree', placeholderTree, '-p', docsCommit, '-m', 'add placeholder']);
   const withoutPlaceholder = git(repoDir, ['commit-tree', `${docsCommit}^{tree}`, '-p', withPlaceholder, '-m', 'remove placeholder']);
-  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(withPlaceholder, baseCommit)] });
+  const newerBase = git(repoDir, ['commit-tree', `${baseCommit}^{tree}`, '-p', baseCommit, '-m', 'advance base']);
+  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(withPlaceholder, newerBase)], testedBase: baseCommit });
   try {
     const env = {
       ...CI_ENV,
@@ -195,7 +198,6 @@ const successfulRun = (head, base) => ({
     assert.match(skipped, /docker=false/);
     assert.match(skipped, /::notice::Skipping checks/);
 
-    const newerBase = git(repoDir, ['commit-tree', `${baseCommit}^{tree}`, '-p', baseCommit, '-m', 'advance base']);
     const checked = await run(repoDir, { ...env, GITHUB_BASE_SHA: newerBase });
     assert.match(checked, /run-checks=true/);
     assert.match(checked, /code=true/);

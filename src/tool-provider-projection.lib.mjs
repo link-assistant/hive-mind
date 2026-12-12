@@ -48,7 +48,14 @@ async function readRegularFileText(filePath, fsImpl = fs) {
     handle = await fsImpl.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = await handle.stat();
     if (!info.isFile() || info.size > MAX_PROJECTED_BYTES) return null;
-    return await handle.readFile('utf8');
+    const buffer = Buffer.alloc(info.size + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+      if (bytesRead === 0) return buffer.toString('utf8', 0, offset);
+      offset += bytesRead;
+    }
+    return null;
   } catch {
     return null;
   } finally {

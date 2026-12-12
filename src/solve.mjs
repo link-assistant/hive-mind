@@ -1193,18 +1193,7 @@ try {
       temporaryWatch: temporaryWatchMode, // Flag to indicate temporary watch mode
     },
   });
-  if (watchResult && watchResult.latestSessionId) {
-    sessionId = watchResult.latestSessionId;
-    anthropicTotalCostUSD = watchResult.latestAnthropicCost;
-    if (argv.verbose) {
-      await log('');
-      await log('📊 Updated session data from watch mode:', { verbose: true });
-      await log(`   Session ID: ${sessionId}`, { verbose: true });
-      if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
-        await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-      }
-    }
-  }
+  if (watchResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(watchResult, 'watch mode', argv.verbose));
   refreshAntigravityUsage();
   await enforceRequestedBaseBranch();
   // Track whether logs were successfully attached (used by endWorkSession)
@@ -1306,19 +1295,7 @@ try {
       tempDir,
       argv,
     });
-    // Update session data with latest from auto-merge mode for accurate pricing
-    if (autoMergeResult && autoMergeResult.latestSessionId) {
-      sessionId = autoMergeResult.latestSessionId;
-      anthropicTotalCostUSD = autoMergeResult.latestAnthropicCost;
-      if (argv.verbose) {
-        await log('');
-        await log('📊 Updated session data from auto-restart-until-mergeable mode:', { verbose: true });
-        await log(`   Session ID: ${sessionId}`, { verbose: true });
-        if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
-          await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-        }
-      }
-    }
+    if (autoMergeResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(autoMergeResult, 'auto-restart-until-mergeable mode', argv.verbose));
     refreshAntigravityUsage();
     // Issue #2395: a held-back merge is a failure too — publish the log that explains it.
     logsAttached = (await attachLogAfterAutoMergeBlocked({ autoMergeResult, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;

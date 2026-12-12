@@ -14,6 +14,8 @@ const delegated = [...maximum, 'ultra'];
 // Verified against codex-cli 0.160.0 and official model pages; see issue #2526's case study.
 // Exact IDs only: a future generation must supply its own capabilities.
 const bundledEfforts = {
+  // Verified against codex-cli 0.177.3.
+  'gpt-6.3-astra': delegated,
   // Verified against codex-cli 0.172.0.
   'gpt-6.2-sol': delegated,
   'gpt-6.2-astra': delegated,

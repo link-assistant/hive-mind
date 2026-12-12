@@ -120,8 +120,8 @@ const GOOGLE_LATEST_PRO_MODEL = 'google/gemini-3.1-pro-preview';
 
 // OpenCode Zen advertises its free models at https://opencode.ai/zen/v1/models.
 // big-pickle is also OpenCode's own default when no provider key is configured.
-export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-40b-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'seaglass-alpha-free', 'subq-savant-1.4-free'];
-const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'step-5-preview-free', 'tinsel-alpha-free'];
+export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-v1.1-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'subq-savant-1.4-free'];
+const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'flint-40b-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'seaglass-alpha-free', 'step-5-preview-free', 'tinsel-alpha-free'];
 const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, ...OPENCODE_ZEN_RETIRED_FREE_MODELS].map(model => [model, `opencode/${model}`]));
 
 // Agent models (OpenCode API and Kilo Gateway via agent CLI)
@@ -204,6 +204,7 @@ export const codexModels = {
   // GPT-6 Astra — the first GPT-6 model, limited preview from 2026-09-03 (Issue #2202)
   'gpt-6-astra': 'gpt-6-astra',
   'gpt-6.2-astra': 'gpt-6.2-astra',
+  'gpt-6.3-astra': 'gpt-6.3-astra',
   gpt5: 'gpt-5',
   'gpt-5': 'gpt-5',
   'gpt-5.5': 'gpt-5.5',
@@ -239,11 +240,11 @@ export const codexModels = {
 
 // Model slugs from `codex debug models` of the bundled Codex CLI. Everything else in codexModels is
 // still accepted for pinned configurations but no longer advertised (Issue #2591).
-export const CODEX_CURRENT_MODELS = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
+export const CODEX_CURRENT_MODELS = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 // Reported with "visibility": "hide" — gated programs and Codex's own reviewer.
 export const CODEX_HIDDEN_MODELS = ['gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review'];
 
-// astra → gpt-6.2-astra, sol → gpt-6.2-sol, luna → gpt-6-luna, terra → gpt-6.1-terra,
+// astra → gpt-6.3-astra, sol → gpt-6.2-sol, luna → gpt-6-luna, terra → gpt-6.1-terra,
 // daybreak-blue → gpt-daybreak-blue-latest, ... Each family follows its own newest
 // member; see ./aliases.mjs (Issue #2591).
 export const CODEX_FAMILY_ALIASES = deriveCodexFamilyAliases(CODEX_CURRENT_MODELS);

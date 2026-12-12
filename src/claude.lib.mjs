@@ -10,9 +10,9 @@ import { isENOSPC, buildToolErrorMessage } from './lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 import { timeouts, retryLimits, claudeCode, getClaudeEnv, getMaxOutputTokensForModel } from './config.lib.mjs';
 import { detectUsageLimit, formatUsageLimitMessage, isUsageLimitError } from './usage-limit.lib.mjs';
-import { createClaudeUsageLimitEvidence } from './claude.usage-limit-sources.lib.mjs'; // Issue #3570
+import { createClaudeUsageLimitEvidence, hasClaudeResumeState } from './claude.usage-limit-sources.lib.mjs'; // Issue #3570
 import { detectSubscriptionError, formatSubscriptionDetectionLine } from './subscription-error.lib.mjs'; // Issue #2161
-import { createAuthFailureRetry, resolveClaudeFailureEvidence } from './claude.access-error.lib.mjs'; // Issue #4053: auth re-check
+import { createAuthFailureRetry, preferClaudeAccessError, resolveClaudeFailureEvidence } from './claude.access-error.lib.mjs'; // Issue #4053: auth re-check
 import { createInteractiveHandler } from './interactive-mode.lib.mjs';
 import { setupBidirectionalHandler, finalizeBidirectionalHandler, validateBidirectionalModeConfig, attachStreamingInput } from './bidirectional-interactive.lib.mjs';
 import { initProgressMonitoring } from './solve.progress-monitoring.lib.mjs';
@@ -46,7 +46,7 @@ import { deployPlaywrightSkill } from './playwright-skill.lib.mjs'; // Issue #21
 import { assertRouterTaskAuthentication } from './router-auth-guard.lib.mjs'; // Issue #2190
 import { resolveRouterAuthenticationError, streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
 import { createThinkingBlockRecovery } from './claude.thinking-block-recovery.lib.mjs'; // Issue #1834 (PR #1835 feedback)
-import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, describeBenignFinalToolResult, describeFinalToolResultFailure, formatFinalToolResultOutput, getClaudeMessageContent, shouldFailClaudeStreamWithoutResult, updateTerminalToolResult } from './claude.stream-events.lib.mjs';
+import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, describeBenignFinalToolResult, describeFinalToolResultFailure, formatFinalToolResultOutput, getClaudeApiErrorMetadata, getClaudeMessageContent, shouldFailClaudeStreamWithoutResult, updateTerminalToolResult } from './claude.stream-events.lib.mjs';
 import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker } from './claude.print-turn.lib.mjs'; // Issue #2301
 import { interpretClaudeExitCode, isProcessGroupAlive, describeExitCode } from './claude.process-exit.lib.mjs'; // Issue #3015; #4077 names the signal in the fallback
 import { createClaudeResultCloseController } from './claude.result-close.lib.mjs'; // Issue #3015
@@ -514,6 +514,24 @@ export const executeClaudeCommand = async params => {
       // Issue #1280/#3015: stop a CLI that does not exit after its result, but not while print mode
       // is still waiting for background tasks (up to its own CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS).
       resultClose = createClaudeResultCloseController({ streamCloseMs: timeouts.resultStreamCloseMs, printBgWaitCeilingMs: claudeCode.printBgWaitCeilingMs, fallbackWaitMs: timeouts.streamActivityMs, log, isForceExitTriggered: () => forceExitTriggered, onTimeout: forceExitOnTimeout, onTurnReopened: () => resetActivityTimeout() });
+      const observeAccessError = async (data, message) => {
+        const observed = detectSubscriptionError({ message, tool: 'claude', ...getClaudeApiErrorMetadata(data) });
+        if (!observed) return;
+        const earlier = subscriptionError;
+        subscriptionError = preferClaudeAccessError(earlier, observed);
+        if (subscriptionError.kind !== earlier?.kind || subscriptionError.verifiable !== earlier?.verifiable) await log(formatSubscriptionDetectionLine(subscriptionError));
+        if (subscriptionError !== earlier) {
+          await log(`   code=${subscriptionError.code || 'n/a'} type=${subscriptionError.apiErrorType || 'n/a'} http=${subscriptionError.apiErrorStatus || 'n/a'} terminal_reason=${data.terminal_reason || 'n/a'} request_id=${data.request_id || 'unknown'}`, { verbose: true });
+        }
+      };
+      const observeAssistantAccessError = async data => {
+        const message = getClaudeMessageContent(data)
+          .filter(item => item.type === 'text' && item.text)
+          .map(item => item.text)
+          .join('\n');
+        await observeAccessError(data, message);
+        if (subscriptionError && message) lastMessage = message;
+      };
       // Apply the same result semantics to NDJSON lines and the final unterminated buffer.
       const processResultEvent = async data => {
         resultEventReceived = true;
@@ -581,24 +599,7 @@ export const executeClaudeCommand = async params => {
             isRateLimitError = true;
             await log(`⚠️ Detected server-side rate limiting (429) from Claude CLI (will retry with --resume). request_id=${data.request_id || 'unknown'}`, { verbose: true });
           }
-          // Issue #2161: account/subscription block. `data.error` carries the
-          // machine-readable code ("oauth_org_not_allowed" for the reported
-          // case) alongside api_error_status 403 — a far stronger signal than
-          // the rendered sentence, so it is passed to the detector first.
-          if (!subscriptionError) {
-            subscriptionError = detectSubscriptionError({
-              message: lastMessage,
-              tool: 'claude',
-              errorCode: typeof data.error === 'string' ? data.error : null,
-              apiErrorStatus: data.api_error_status,
-              terminalReason: data.terminal_reason,
-            });
-            if (subscriptionError) {
-              // Not verbose: this is the reason the whole run is about to end.
-              await log(formatSubscriptionDetectionLine(subscriptionError));
-              await log(`   code=${subscriptionError.code || 'n/a'} http=${data.api_error_status || 'n/a'} terminal_reason=${data.terminal_reason || 'n/a'} request_id=${data.request_id || 'unknown'}`, { verbose: true });
-            }
-          }
+          await observeAccessError(data, lastMessage);
           // Issue #1834: Detect corrupted extended-thinking-block 400 (un-resumable session).
           // Capture diagnostics (request id, content path) to aid debugging and upstream reports.
           if ((lastMessage.includes('thinking') || lastMessage.includes('redacted_thinking')) && lastMessage.includes('cannot be modified')) {
@@ -756,26 +757,8 @@ export const executeClaudeCommand = async params => {
                   await log(`🤖 Sub-agent "${callEntry.description || 'unknown'}" completed: ${data.usage.total_tokens} total tokens`, { verbose: true });
                 }
               }
-              // Issue #2161: Claude Code injects API failures as synthetic assistant
-              // messages flagged `is_api_error_message` and carrying the error code.
-              // In the reported run this arrived ~40s before the terminal result
-              // event, so detecting it here surfaces the diagnosis earlier.
-              if (data.type === 'assistant' && data.is_api_error_message === true && !subscriptionError) {
-                const apiErrorText = getClaudeMessageContent(data)
-                  .filter(item => item.type === 'text' && item.text)
-                  .map(item => item.text)
-                  .join('\n');
-                subscriptionError = detectSubscriptionError({
-                  message: apiErrorText,
-                  tool: 'claude',
-                  errorCode: typeof data.error === 'string' ? data.error : null,
-                });
-                if (subscriptionError) {
-                  if (apiErrorText) lastMessage = apiErrorText;
-                  await log(formatSubscriptionDetectionLine(subscriptionError));
-                  await log(`   code=${subscriptionError.code || 'n/a'} request_id=${data.request_id || 'unknown'} uuid=${data.uuid || 'unknown'}`, { verbose: true });
-                }
-              }
+              // The synthetic assistant event can carry a diagnosis before, or without, a result.
+              if (data.type === 'assistant' && data.is_api_error_message === true) await observeAssistantAccessError(data);
               if (data.type === 'assistant' && data.message && data.message.content) {
                 const content = getClaudeMessageContent(data);
                 for (const item of content) {
@@ -867,6 +850,7 @@ export const executeClaudeCommand = async params => {
         try {
           const data = sanitizeObjectStrings(JSON.parse(stdoutLineBuffer));
           await log(JSON.stringify(data, null, 2));
+          sessionId ||= data.session_id || null;
           await baseBranchCommandIntervention.handleStreamEvent(data);
           const eventFacts = collectClaudeStreamEventFacts(data);
           usageLimitEvidence.observeEvent(data);
@@ -891,6 +875,7 @@ export const executeClaudeCommand = async params => {
             lastBenignToolResultError = null;
           }
           if (data?.type === 'result') await processResultEvent(data);
+          if (data.type === 'assistant' && data.is_api_error_message === true) await observeAssistantAccessError(data);
           // Issue #1472: Forward remaining buffer event to interactive handler (was previously missed)
           if (interactiveHandler) {
             try {
@@ -955,7 +940,7 @@ export const executeClaudeCommand = async params => {
       // Issue #817: Stop bidirectional mode monitoring and collect queued feedback
       queuedFeedback = await finalizeAttemptInput();
       const baseBranchIntervention = baseBranchCommandIntervention.getIntervention();
-      if (baseBranchIntervention && !baseBranchCommandIntervention.wasSent()) {
+      if (baseBranchIntervention && !subscriptionError && !baseBranchCommandIntervention.wasSent()) {
         if ((sessionId || argv.resume) && baseBranchInterventionResumeCount < 1) {
           argv.resume = sessionId || argv.resume;
           baseBranchInterventionPrompt = baseBranchIntervention.message;
@@ -982,6 +967,7 @@ export const executeClaudeCommand = async params => {
           queuedFeedback,
         };
       }
+      if (subscriptionError && !resultSuccessReceived) commandFailed = true;
       if (shouldFailClaudeStreamWithoutResult({ commandFailed, streamingInput, resultEventReceived })) {
         commandFailed = true;
         lastMessage = buildMissingClaudeResultMessage({ lastToolResultError, lastMessage, lastBenignToolResultError });
@@ -1045,7 +1031,7 @@ export const executeClaudeCommand = async params => {
       // back to a fresh restart (PR #1835 feedback). When both caps are reached, tryThinkingBlockRecovery
       // logs the failure and returns false; we fall through to the normal commandFailed return below
       // (the 400 is not a transient pattern, so it is not retried).
-      if (commandFailed && retryableLastError.requiresFreshSession && (await tryThinkingBlockRecovery({ classified: retryableLastError, source: 'result', sessionId }))) {
+      if (commandFailed && !subscriptionError && retryableLastError.requiresFreshSession && (await tryThinkingBlockRecovery({ classified: retryableLastError, source: 'result', sessionId }))) {
         beginAnthropicCostScope({ resume: argv.resume, previousAnthropicCost: argv.previousAnthropicCost });
         return await executeWithRetry();
       }
@@ -1177,7 +1163,7 @@ export const executeClaudeCommand = async params => {
           await log('\n\n❌ Context length exceeded. Try with a smaller issue or split the work.', { level: 'error' });
         } else {
           await log(exitCode === 0 ? `\n\n❌ Claude session failed (the CLI itself exited with code 0): ${String(lastMessage).slice(0, 300)}` : `\n\n❌ Claude command failed with exit code ${describeExitCode(exitCode)}`, { level: 'error' });
-          if (sessionId && !argv.resume && tempDir) {
+          if (!subscriptionError && sessionId && !argv.resume && tempDir) {
             await log(`📌 Session ID: ${sessionId}`);
             await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
           }
@@ -1198,7 +1184,8 @@ export const executeClaudeCommand = async params => {
         await log('\n📈 System resources after execution:', { verbose: true });
         await log(`   Memory: ${resourcesAfter.memory.split('\n')[1]}`, { verbose: true });
         await log(`   Load: ${resourcesAfter.load}`, { verbose: true });
-        await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+        if (!subscriptionError) await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+        const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null;
         // Issue #1886: on failure (usually a usage-limit hit → auto-resume) fold
         // the captured cost into the cumulative total so autoContinueWhenLimitResets
         // carries it forward. A limit hit ends as is_error → fall back to the
@@ -1226,6 +1213,7 @@ export const executeClaudeCommand = async params => {
           // transient-error classifier above compares that string exactly (`Request timed out`).
           errorInfo: { message: explainFailureWithToolHistory({ message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Claude command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Claude' }), dominant: dominantToolCallFailure }), exitCode, repeatedToolCall: repeatedToolCallFailure || dominantToolCallFailure }, // Issue #2247 (H4/H10)
           subscriptionError, // Issue #2161: terminal account block — /solve stops and preserves the work
+          resumableSessionId,
           queuedFeedback, // Issue #817: Bidirectional mode feedback
         };
       }

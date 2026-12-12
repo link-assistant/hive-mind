@@ -204,8 +204,10 @@ const read = name => readFileSync(join(dirname(fileURLToPath(import.meta.url)), 
 
 test('claude.lib.mjs reads the machine-readable error code, not just the text', () => {
   const source = read('claude.lib.mjs');
-  assert.match(source, /detectSubscriptionError\(\{[\s\S]*?errorCode: typeof data\.error === 'string'/, 'must pass data.error through');
-  assert.ok(source.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
+  const events = read('claude.stream-events.lib.mjs');
+  assert.match(source, /detectSubscriptionError\(\{[^}]+\.\.\.getClaudeApiErrorMetadata\(data\)/, 'must pass stream metadata through');
+  assert.match(events, /errorCode: typeof data\.error === 'string'/, 'must preserve the legacy code');
+  assert.ok(events.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
   assert.ok(source.includes('subscriptionError, // Issue #2161'), 'must propagate the classification to the caller');
 });
 

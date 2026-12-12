@@ -13,10 +13,10 @@
  * that the whole account is blocked. The run must stop immediately, preserve the
  * work, and tell the operator exactly what the provider reported and what to do.
  *
- * This module is the single place that recognises that whole class of errors for
- * every tool hive-mind can drive. Two detection layers are used, strongest first:
+ * This module also recognizes organization-wide holds, which require an appeal.
+ * Two detection layers are used, strongest first:
  *
- *   1. Machine-readable codes emitted by the tool (Claude Code's `error` field on
+ *   1. Machine-readable codes emitted by the tool (Claude Code's `api_error_code` or `error` on
  *      stream-json `assistant`/`result` events, Codex's auth error codes). These
  *      are exact and locale independent.
  *   2. Verbatim user-facing strings, transcribed from the shipped CLI binaries
@@ -35,6 +35,7 @@
 export const SUBSCRIPTION_BLOCKED_MARKER = '⚠️ SUBSCRIPTION/ACCESS UNAVAILABLE';
 
 export const SUBSCRIPTION_ERROR_KINDS = {
+  ORGANIZATION_ON_HOLD: 'organization_on_hold',
   ORG_SUBSCRIPTION_DISABLED: 'org_subscription_disabled',
   ACCOUNT_NO_ACCESS: 'account_no_access',
   LOGIN_REQUIRED: 'login_required',
@@ -55,6 +56,7 @@ const K = SUBSCRIPTION_ERROR_KINDS;
  */
 export const SUBSCRIPTION_ERROR_CODES = Object.freeze({
   // Claude Code
+  organization_on_hold: K.ORGANIZATION_ON_HOLD,
   oauth_org_not_allowed: K.ORG_SUBSCRIPTION_DISABLED,
   authentication_failed: K.LOGIN_REQUIRED,
   token_revoked: K.LOGIN_REQUIRED,
@@ -74,6 +76,7 @@ export const SUBSCRIPTION_ERROR_CODES = Object.freeze({
 
 /** Provider ownership prevents one tool from claiming another tool's quoted error. */
 const SUBSCRIPTION_ERROR_CODE_TOOLS = Object.freeze({
+  organization_on_hold: 'claude',
   oauth_org_not_allowed: 'claude',
   authentication_failed: 'claude',
   token_revoked: 'claude',
@@ -125,10 +128,10 @@ const VERIFIABLE_SUBSCRIPTION_CODES = new Set(['authentication_failed', 'permiss
  */
 const MESSAGE_RULES = [
   // ---- Claude Code -------------------------------------------------------
+  { kind: K.ORGANIZATION_ON_HOLD, tool: 'claude', needles: ['organization has been disabled'] },
   { kind: K.ORG_SUBSCRIPTION_DISABLED, tool: 'claude', needles: ['organization has disabled claude subscription access'] },
-  { kind: K.ORG_SUBSCRIPTION_DISABLED, tool: 'claude', needles: ['organization has disabled api key authentication'] },
-  { kind: K.ORG_SUBSCRIPTION_DISABLED, tool: 'claude', needles: ['belongs to a disabled organization'] },
-  { kind: K.ORG_SUBSCRIPTION_DISABLED, tool: 'claude', needles: ['organization has been disabled'] },
+  { kind: K.ORG_SUBSCRIPTION_DISABLED, tool: 'claude', needles: ['organization has disabled api key authentication'], uncertain: true },
+  { kind: K.ORG_SUBSCRIPTION_DISABLED, tool: 'claude', needles: ['belongs to a disabled organization'], uncertain: true },
   { kind: K.ACCOUNT_NO_ACCESS, tool: 'claude', needles: ['your account does not have access to claude'] },
   { kind: K.LOGIN_REQUIRED, tool: 'claude', needles: ['oauth token revoked'] },
   { kind: K.LOGIN_REQUIRED, tool: 'claude', needles: ['login expired'] },
@@ -176,6 +179,7 @@ const MESSAGE_RULES = [
 ];
 
 const KIND_LABELS = Object.freeze({
+  [K.ORGANIZATION_ON_HOLD]: 'Organization disabled — admin appeal required',
   [K.ORG_SUBSCRIPTION_DISABLED]: 'Subscription access is inactive for this organization',
   [K.ACCOUNT_NO_ACCESS]: 'Account is not authorized to use this tool',
   [K.LOGIN_REQUIRED]: 'Authentication expired — re-login required',
@@ -186,6 +190,7 @@ const KIND_LABELS = Object.freeze({
 });
 
 const KIND_REASONS = Object.freeze({
+  [K.ORGANIZATION_ON_HOLD]: 'Anthropic has disabled this organization. The hold applies to all access under the organization.',
   [K.ORG_SUBSCRIPTION_DISABLED]: "The provider reports that this organization's subscription access to the selected tool is inactive. This does not mean the whole account is blocked, and the provider did not give a reset time.",
   [K.ACCOUNT_NO_ACCESS]: 'The provider accepted the credentials but the account has no entitlement for this product. Access must be granted before any further run can succeed.',
   [K.LOGIN_REQUIRED]: 'The stored OAuth credentials are gone, revoked or unrefreshable. Every request will fail until the tool is logged in again.',
@@ -211,6 +216,13 @@ const TOOL_ACCOUNT_URLS = Object.freeze({
   qwen: 'https://chat.qwen.ai',
   gemini: 'https://codeassist.google.com',
 });
+
+const ANTHROPIC_APPEAL_URL = 'https://console.anthropic.com/appeal';
+const PROVIDER_REFERENCE = /\bReference(?:\s+ID)?:\s*([a-z0-9][a-z0-9-]*)/i;
+const diagnosticValue = value => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text && text.toLowerCase() !== 'unknown' ? text : null;
+};
 
 const toText = value => {
   if (value === null || value === undefined) return '';
@@ -242,9 +254,18 @@ export const isEdgeBlockedResponse = value => {
   return API_ERROR_CONTEXT.test(lower) && EDGE_BLOCK_WEAK_PATTERNS.some(p => lower.includes(p));
 };
 
-const buildGuidance = (kind, tool) => {
+const buildGuidance = ({ kind, tool, referenceId, uncertain }) => {
   const loginHint = TOOL_LOGIN_HINTS[tool] || TOOL_LOGIN_HINTS.claude;
   const accountUrl = TOOL_ACCOUNT_URLS[tool] || null;
+  if (kind === K.ORGANIZATION_ON_HOLD) {
+    return [`Ask an organization admin to appeal at ${ANTHROPIC_APPEAL_URL} and quote ${referenceId ? `provider Reference ID ${referenceId}` : 'the provider’s Reference ID if available'}.`, 'Every run under this organization will fail until Anthropic lifts the hold. Retrying or switching models or tools will not restore access.'];
+  }
+  if (uncertain && (kind === K.ORG_SUBSCRIPTION_DISABLED || kind === K.BILLING)) {
+    return ['Check the provider message and confirm the subscription status and organization access settings with an admin before changing billing or credentials.'];
+  }
+  if (uncertain && kind === K.LOGIN_REQUIRED) {
+    return ['Check the provider status page and verify the active account and authentication method. Re-authenticate if the provider confirms a credential problem.'];
+  }
   const steps = [];
   switch (kind) {
     case K.ORG_SUBSCRIPTION_DISABLED:
@@ -276,16 +297,14 @@ const buildGuidance = (kind, tool) => {
       steps.push('Fix or regenerate the configured API key / auth token, then re-run.');
       break;
     case K.ACCESS_DENIED:
-      steps.push('Check whether the subscription ended after cancellation or expiry; renew/reactivate it if needed.');
-      if (accountUrl) steps.push(`Billing page: ${accountUrl}`);
+      steps.push('Check whether the subscription ended after cancellation or expiry. Renew or reactivate only if billing confirms it.');
+      if (accountUrl) steps.push(`Check subscription status at ${accountUrl}`);
       steps.push('Run /status in Claude Code to verify the active account and authentication method; check whether ANTHROPIC_API_KEY overrides the subscription login.');
       steps.push('For an active subscription, ask the organization admin to check access settings, or contact Anthropic support with the request ID.');
-      steps.push('Alternatively, configure an authorized Anthropic API key for API billing.');
       break;
     default:
       steps.push(`Re-authenticate the tool: ${loginHint}`);
   }
-  steps.push('Once access is restored, resume with the session ID printed above — no work is lost.');
   return steps;
 };
 
@@ -293,72 +312,51 @@ const buildGuidance = (kind, tool) => {
  * Detect an account/subscription-level block.
  *
  * @param {string|Object} input - Raw message, or a descriptor:
- *   { message, tool, errorCode, apiErrorStatus, terminalReason }
- * @returns {null|{isSubscriptionError: true, kind, code, tool, label, reason, message, guidance, apiErrorStatus}}
+ *   { message, tool, errorCode, apiErrorCode, apiErrorType, apiErrorStatus }
  */
 export const detectSubscriptionError = input => {
   const descriptor = typeof input === 'string' || input === null || input === undefined ? { message: input } : input;
-  const message = toText(descriptor.message ?? descriptor);
-  const tool = descriptor.tool ? String(descriptor.tool).toLowerCase() : null;
-  const rawCode = descriptor.errorCode ? String(descriptor.errorCode).toLowerCase().trim() : null;
+  const message = toText(descriptor.message ?? descriptor.error?.message);
+  const requestedTool = descriptor.tool ? String(descriptor.tool).toLowerCase() : null;
+  const apiErrorCode = diagnosticValue(descriptor.apiErrorCode);
+  const legacyCode = diagnosticValue(descriptor.errorCode)?.toLowerCase() ?? null;
+  const apiErrorType = diagnosticValue(descriptor.apiErrorType);
   const apiErrorStatus = Number.isFinite(descriptor.apiErrorStatus) ? descriptor.apiErrorStatus : null;
-
-  // Layer 1: machine-readable code. Trusted even when the message is missing,
-  // but never across an explicitly different provider/tool.
-  if (rawCode && Object.hasOwn(SUBSCRIPTION_ERROR_CODES, rawCode)) {
-    const codeTool = SUBSCRIPTION_ERROR_CODE_TOOLS[rawCode] || null;
-    if (tool && codeTool && tool !== codeTool) return null;
-    const codeKind = SUBSCRIPTION_ERROR_CODES[rawCode];
-    // Claude can wrap an explicit cancellation in `authentication_failed`.
-    // Its broad auth/access category must not hide a specific billing reason.
-    const explicitBilling = (codeKind === K.LOGIN_REQUIRED || codeKind === K.ACCESS_DENIED) && MESSAGE_RULES.some(rule => rule.kind === K.BILLING && (!tool || !rule.tool || tool === rule.tool) && rule.needles.every(needle => message.toLowerCase().includes(needle)));
-    const kind = explicitBilling ? K.BILLING : codeKind;
-    // Issue #4053: a generic auth code with no explicit provider wording is a
-    // claim to verify (retry), not proof. An edge/CDN page is evidence it is not about the account.
-    const lower = message.toLowerCase();
-    const explicitWording = MESSAGE_RULES.some(rule => rule.tool && (!tool || tool === rule.tool) && rule.needles.every(needle => lower.includes(needle)));
-    const edgeBlock = isEdgeBlockedResponse(message);
-    const verifiable = VERIFIABLE_SUBSCRIPTION_CODES.has(rawCode) && !explicitBilling && (!explicitWording || edgeBlock);
-    return {
-      isSubscriptionError: true,
-      kind,
-      code: rawCode,
-      tool,
-      label: KIND_LABELS[kind],
-      reason: KIND_REASONS[kind],
-      message,
-      apiErrorStatus,
-      guidance: buildGuidance(kind, tool),
-      verifiable,
-      transientEvidence: edgeBlock ? 'edge_block' : isTransientAuthError(lower) ? 'transient_wording' : null,
-    };
-  }
-
-  if (!message) return null;
   const lower = message.toLowerCase();
-  if (isTransientAuthError(lower)) return null;
+  const matchingRules = MESSAGE_RULES.filter(rule => rule.needles.every(needle => lower.includes(needle)));
+  const rule = matchingRules[0];
+  const classificationCode = [apiErrorCode?.toLowerCase(), legacyCode].find(code => code && Object.hasOwn(SUBSCRIPTION_ERROR_CODES, code));
+  const codeTool = classificationCode ? SUBSCRIPTION_ERROR_CODE_TOOLS[classificationCode] : null;
+  if (requestedTool && codeTool && requestedTool !== codeTool) return null;
+  if (!classificationCode && (!rule || isTransientAuthError(lower) || (requestedTool && rule.tool && requestedTool !== rule.tool))) return null;
 
-  // Layer 2: verbatim provider strings.
-  for (const rule of MESSAGE_RULES) {
-    if (!rule.needles.every(n => lower.includes(n))) continue;
-    // Provider rules precede generic rules. If text clearly belongs to another
-    // provider, stop here instead of letting the generic wording reclassify it.
-    if (tool && rule.tool && tool !== rule.tool) return null;
-    return {
-      isSubscriptionError: true,
-      kind: rule.kind,
-      code: rawCode || null,
-      tool: tool || rule.tool || null,
-      label: KIND_LABELS[rule.kind],
-      reason: KIND_REASONS[rule.kind],
-      message,
-      apiErrorStatus,
-      guidance: buildGuidance(rule.kind, tool || rule.tool),
-      verifiable: false,
-      transientEvidence: null,
-    };
-  }
-  return null;
+  const tool = requestedTool || codeTool || rule?.tool || null;
+  const providerRules = matchingRules.filter(match => !match.tool || match.tool === tool);
+  const genericAuthCode = VERIFIABLE_SUBSCRIPTION_CODES.has(classificationCode);
+  // Claude's broad 401/403 category can wrap a specific provider diagnosis.
+  const explicitDiagnosis = genericAuthCode && providerRules.find(match => match.kind === K.ORGANIZATION_ON_HOLD || match.kind === K.BILLING);
+  const kind = explicitDiagnosis?.kind || (classificationCode ? SUBSCRIPTION_ERROR_CODES[classificationCode] : rule.kind);
+  const edgeBlock = Boolean(classificationCode) && isEdgeBlockedResponse(message);
+  const verifiable = genericAuthCode && !explicitDiagnosis && (edgeBlock || !providerRules.some(match => match.tool && !match.uncertain));
+  const uncertain = kind === K.ACCESS_DENIED || verifiable || (!classificationCode && (!rule.tool || rule.uncertain === true));
+  const referenceId = kind === K.ORGANIZATION_ON_HOLD ? (message.match(PROVIDER_REFERENCE)?.[1] ?? null) : null;
+  return {
+    isSubscriptionError: true,
+    kind,
+    code: apiErrorCode || legacyCode,
+    tool,
+    label: uncertain && kind !== K.ACCESS_DENIED ? (kind === K.LOGIN_REQUIRED ? 'Authentication failed — cause unconfirmed' : 'Possible subscription or billing issue') : KIND_LABELS[kind],
+    reason: uncertain && kind !== K.ACCESS_DENIED ? 'The provider response suggests an access problem. Its underlying cause is unconfirmed.' : KIND_REASONS[kind],
+    message,
+    referenceId,
+    apiErrorCode,
+    apiErrorStatus,
+    apiErrorType,
+    guidance: buildGuidance({ kind, tool, referenceId, uncertain }),
+    verifiable,
+    uncertain,
+    transientEvidence: edgeBlock ? 'edge_block' : classificationCode && isTransientAuthError(lower) ? 'transient_wording' : null,
+  };
 };
 
 /** Convenience boolean wrapper mirroring isUsageLimitError(). */
@@ -380,15 +378,13 @@ export const formatSubscriptionErrorReport = (info, { tool = null, sessionId = n
   lines.push(`   Provider said: ${info.message || '(no message)'}`);
   if (info.code) lines.push(`   Error code: ${info.code}${info.apiErrorStatus ? ` (HTTP ${info.apiErrorStatus})` : ''}`);
   else if (info.apiErrorStatus) lines.push(`   HTTP status: ${info.apiErrorStatus}`);
+  if (info.apiErrorType) lines.push(`   Error type: ${info.apiErrorType}`);
   // Issue #4053: say how the classification was checked before the run stopped.
   const verification = info.verification || null;
   if (verification?.retries > 0) lines.push(`   Retried: ${verification.retries} time(s) over ${verification.elapsed || 'n/a'}; the provider kept returning the same error.`);
   if (verification?.statusSummary) lines.push(`   Status page: ${verification.statusSummary}`);
   lines.push(`   Why this stops the run: ${info.reason}`);
-  if (verification?.retries > 0) {
-    lines.push('   The error was re-checked with retries before stopping. If the status page reports an incident,');
-    lines.push('   resume after it is resolved; otherwise re-login as described below.');
-  } else {
+  if (!info.uncertain && !verification?.retries) {
     lines.push('   This is NOT a usage limit and NOT a transient API error. The provider gave no reset time,');
     lines.push('   so retrying, waiting, or switching only the model is not expected to restore access.');
   }
@@ -401,7 +397,7 @@ export const formatSubscriptionErrorReport = (info, { tool = null, sessionId = n
   if (tempDir) lines.push(`   📁 Working directory: ${tempDir}`);
   if (branchName) lines.push(`   🌿 Branch: ${branchName}`);
   if (sessionId) lines.push(`   📌 Session ID: ${sessionId}`);
-  if (resumeCommand) lines.push(`   ▶️  Resume after access is restored: ${resumeCommand}`);
+  if (sessionId && resumeCommand) lines.push(`   ▶️  Resume after access is restored: ${resumeCommand}`);
   lines.push('');
   return lines;
 };
@@ -421,7 +417,15 @@ export const formatSubscriptionDetectionLine = info => {
 export const formatSubscriptionErrorSummary = (info, { tool = null } = {}) => {
   if (!info) return '';
   const toolName = (info.tool || tool || 'tool').toUpperCase();
-  return `${toolName} stopped: ${info.label}${info.code ? ` [${info.code}]` : ''} — ${info.message || ''}`.trim();
+  const diagnostics = [info.code, info.apiErrorType, info.apiErrorStatus && `HTTP ${info.apiErrorStatus}`].filter(Boolean).join(', ');
+  return `${toolName} stopped: ${info.label}${diagnostics ? ` [${diagnostics}]` : ''}${info.message ? ` — ${info.message}` : ''}`;
+};
+
+/** GitHub failure comments, including the fallback when the log is unavailable. */
+export const formatSubscriptionFailureActions = (info, { resumableSessionId = null } = {}) => {
+  const steps = (info.guidance || []).map(step => `- ${step}`);
+  if (resumableSessionId) steps.push(`- After access is restored, resume session \`${resumableSessionId}\` from the original environment.`);
+  return steps.length ? ['### What to do', ...steps].join('\n') : '';
 };
 
 export default {

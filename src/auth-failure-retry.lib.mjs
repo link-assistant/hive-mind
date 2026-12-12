@@ -32,10 +32,22 @@ import { detectSubscriptionError, isEdgeBlockedResponse, isTransientAuthError } 
  */
 export const buildAuthFailureClaim = ({ tool, message, label, apiErrorStatus = null }) => {
   const text = String(message || '');
-  const explicit = detectSubscriptionError({ message: text, tool });
+  const explicit = detectSubscriptionError({ message: text, tool, apiErrorStatus });
   if (explicit) return explicit;
   const transientEvidence = isEdgeBlockedResponse(text) ? 'edge_block' : isTransientAuthError(text) ? 'transient_wording' : null;
-  return { isSubscriptionError: true, kind: 'login_required', label, code: null, message: text, apiErrorStatus, verifiable: true, transientEvidence };
+  return {
+    isSubscriptionError: true,
+    kind: 'login_required',
+    label,
+    code: null,
+    message: text,
+    apiErrorStatus,
+    reason: 'The provider rejected the request. The underlying cause is unconfirmed.',
+    guidance: ['Check the provider status page and verify the active account and authentication method. Re-authenticate if the provider confirms a credential problem.'],
+    uncertain: true,
+    verifiable: true,
+    transientEvidence,
+  };
 };
 
 const formatDelay = ms => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)}s`);

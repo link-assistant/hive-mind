@@ -18,11 +18,11 @@ export function selectedClaudeAuthHome(env = process.env) {
   return root;
 }
 
-export async function readCanonicalClaudeAuth(root, { configurationHome, expectedIdentity } = {}) {
+export async function readCanonicalClaudeAuth(root, { configurationHome, expectedIdentity, allowMissing = false } = {}) {
   if (typeof root !== 'string' || typeof configurationHome !== 'string' || root === configurationHome || configurationHome.startsWith(`${root}${path.sep}`)) throw refused();
   // Only the reserved default authority may live inside the configuration home.
   if (root.startsWith(`${configurationHome}${path.sep}`) && !isReservedClaudeAuthority(root, configurationHome)) throw refused();
-  return readCanonicalAuthFile(root, { configurationHome, expectedIdentity, filename: '.credentials.json', refused });
+  return readCanonicalAuthFile(root, { configurationHome, expectedIdentity, filename: '.credentials.json', refused, allowMissing });
 }
 
 /** Recheck at each Hive-managed execution attempt, including retries/resumes. */

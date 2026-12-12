@@ -30,7 +30,10 @@ const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const MAX_PROJECTED_BYTES = 1024 * 1024;
 const RESERVED_ENV_NAMES = new Set(['HOME', 'PATH', 'NODE_OPTIONS', 'RUST_LOG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'HIVE_MIND_CLAUDE_AUTH_IDENTITY', 'CODEX_HOME', 'CODEX_SQLITE_HOME', 'CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'HIVE_MIND_USE_ROUTER', 'HIVE_MIND_ROUTER_TOKEN', 'HIVE_MIND_ROUTER_URL', 'HIVE_MIND_SHARED_TOOL_DATA', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES']);
 
-const CLAUDE_PROVIDER_ENV_KEYS = new Set(['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'API_TIMEOUT_MS', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_FOUNDRY_BASE_URL', 'AWS_BEARER_TOKEN_BEDROCK', 'CLAUDE_CODE_SUBAGENT_MODEL']);
+const CLAUDE_PROVIDER_ENV_KEYS = new Set(['API_TIMEOUT_MS', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_SUBAGENT_MODEL']);
+const CLAUDE_BEDROCK_ENV_KEYS = new Set(['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_REGION', 'AWS_DEFAULT_REGION']);
+const CLAUDE_VERTEX_ENV_KEYS = new Set(['GOOGLE_APPLICATION_CREDENTIALS', 'CLOUD_ML_REGION']);
+const CLAUDE_FOUNDRY_ENV_KEYS = new Set(['AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_TENANT_ID']);
 const GEMINI_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_ACCESS_TOKEN', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION'];
 const QWEN_PROVIDER_ENV_KEYS = ['QWEN_API_KEY', 'QWEN_BASE_URL', 'DASHSCOPE_API_KEY', 'DASHSCOPE_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL'];
 const ANTIGRAVITY_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'ANTIGRAVITY_API_KEY'];
@@ -106,10 +109,7 @@ function addEnvValue(envMap, name, value) {
   envMap[name] = String(value);
 }
 
-/** Whether Claude has API-key or custom-provider auth configured in env without OAuth `.credentials.json`. */
-export function hasClaudeApiKeyAuth({ env = process.env } = {}) {
-  return Boolean(env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY || env.CLAUDE_CODE_OAUTH_TOKEN);
-}
+const enabled = value => value === '1' || value === 'true';
 
 function claudeSettingsPaths(claudeConfigDir, env) {
   const authority = env.CLAUDE_SECURESTORAGE_CONFIG_DIR || path.join(claudeConfigDir, '.hive-mind-auth', 'claude');
@@ -120,43 +120,62 @@ async function readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl) {
   return (await readRegularJson(path.join(claudeConfigDir, '.claude.json'), fsImpl)) || readRegularJson(path.join(homeDir, '.claude.json'), fsImpl);
 }
 
-export async function hasClaudeApiKeyAuthAsync({ env = process.env, homeDir = os.homedir(), fsImpl = fs } = {}) {
-  if (hasClaudeApiKeyAuth({ env })) return true;
-  const claudeConfigDir = resolveClaudeConfigDirectory(env, homeDir);
-  for (const filePath of claudeSettingsPaths(claudeConfigDir, env)) {
-    const parsed = await readRegularJson(filePath, fsImpl);
-    if (isPlainObject(parsed?.env) && hasClaudeApiKeyAuth({ env: parsed.env })) return true;
-  }
-  const claudeJson = await readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl);
-  return typeof claudeJson?.primaryApiKey === 'string' && Boolean(claudeJson.primaryApiKey.trim());
-}
-
-async function planClaudeProjection({ env, homeDir, fsImpl }) {
-  const claudeConfigDir = resolveClaudeConfigDirectory(env, homeDir);
-  const copies = [];
-  const envMap = {};
-  const settingsEnv = {};
+async function readClaudeProviderSettings(claudeConfigDir, env, fsImpl) {
+  const sources = [];
   let operatorModel;
-
   for (const filePath of claudeSettingsPaths(claudeConfigDir, env)) {
     const parsed = await readRegularJson(filePath, fsImpl);
     if (!parsed) continue;
     if (typeof parsed.model === 'string' && parsed.model.trim()) operatorModel = parsed.model;
-    if (isPlainObject(parsed.env)) {
-      for (const [key, value] of Object.entries(parsed.env)) {
-        if ((CLAUDE_PROVIDER_ENV_KEYS.has(key) || key.startsWith('ANTHROPIC_')) && value !== undefined && value !== null && value !== '') {
-          settingsEnv[key] = String(value);
-          addEnvValue(envMap, key, value);
-        }
+    if (isPlainObject(parsed.env)) sources.push(parsed.env);
+  }
+  sources.push(env);
+  const settingsEnv = {};
+  for (const source of sources) {
+    for (const [key, value] of Object.entries(source)) {
+      if (CLAUDE_PROVIDER_ENV_KEYS.has(key) || CLAUDE_BEDROCK_ENV_KEYS.has(key) || CLAUDE_VERTEX_ENV_KEYS.has(key) || CLAUDE_FOUNDRY_ENV_KEYS.has(key) || key.startsWith('ANTHROPIC_') || key.startsWith('VERTEX_REGION_CLAUDE_')) {
+        addEnvValue(settingsEnv, key, value);
       }
     }
   }
-  for (const [key, value] of Object.entries(env)) {
-    if ((CLAUDE_PROVIDER_ENV_KEYS.has(key) || key.startsWith('ANTHROPIC_')) && value !== undefined && value !== null && value !== '') {
-      settingsEnv[key] = String(value);
-      addEnvValue(envMap, key, value);
-    }
+  for (const [mode, keys] of [
+    ['CLAUDE_CODE_USE_BEDROCK', CLAUDE_BEDROCK_ENV_KEYS],
+    ['CLAUDE_CODE_USE_VERTEX', CLAUDE_VERTEX_ENV_KEYS],
+    ['CLAUDE_CODE_USE_FOUNDRY', CLAUDE_FOUNDRY_ENV_KEYS],
+  ]) {
+    if (enabled(settingsEnv[mode])) continue;
+    for (const key of keys) delete settingsEnv[key];
   }
+  return { settingsEnv, operatorModel };
+}
+
+/** Whether Claude can use configured provider credentials without its OAuth credential file. */
+export async function hasClaudeApiKeyAuthAsync({ env = process.env, homeDir = os.homedir(), fsImpl = fs } = {}) {
+  const claudeConfigDir = resolveClaudeConfigDirectory(env, homeDir);
+  const { settingsEnv } = await readClaudeProviderSettings(claudeConfigDir, env, fsImpl);
+  if (settingsEnv.ANTHROPIC_AUTH_TOKEN || settingsEnv.ANTHROPIC_API_KEY || settingsEnv.CLAUDE_CODE_OAUTH_TOKEN) return true;
+  if (enabled(settingsEnv.CLAUDE_CODE_USE_BEDROCK) && (settingsEnv.AWS_BEARER_TOKEN_BEDROCK || (settingsEnv.AWS_ACCESS_KEY_ID && settingsEnv.AWS_SECRET_ACCESS_KEY))) return true;
+  if (enabled(settingsEnv.CLAUDE_CODE_USE_VERTEX) && settingsEnv.GOOGLE_APPLICATION_CREDENTIALS) return true;
+  if (enabled(settingsEnv.CLAUDE_CODE_USE_FOUNDRY) && (settingsEnv.ANTHROPIC_FOUNDRY_API_KEY || settingsEnv.ANTHROPIC_FOUNDRY_AUTH_TOKEN || (settingsEnv.AZURE_CLIENT_ID && settingsEnv.AZURE_CLIENT_SECRET && settingsEnv.AZURE_TENANT_ID))) return true;
+  const claudeJson = await readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl);
+  return typeof claudeJson?.primaryApiKey === 'string' && Boolean(claudeJson.primaryApiKey.trim());
+}
+
+async function projectGoogleApplicationCredentials(envMap, copies, targetDir, tool, fsImpl) {
+  if (!envMap.GOOGLE_APPLICATION_CREDENTIALS) return;
+  const credentials = await readRegularJson(envMap.GOOGLE_APPLICATION_CREDENTIALS, fsImpl);
+  if (!credentials) throw new Error(`${tool} application credentials could not be projected from GOOGLE_APPLICATION_CREDENTIALS.`);
+  const target = path.posix.join(targetDir, 'hive-google-application-credentials.json');
+  copies.push({ target, content: `${JSON.stringify(credentials)}\n` });
+  envMap.GOOGLE_APPLICATION_CREDENTIALS = target;
+}
+
+async function planClaudeProjection({ env, homeDir, fsImpl }) {
+  const claudeConfigDir = resolveClaudeConfigDirectory(env, homeDir);
+  const targetDir = path.posix.join(DOCKER_CONTAINER_HOME, '.claude');
+  const copies = [];
+  const { settingsEnv, operatorModel } = await readClaudeProviderSettings(claudeConfigDir, env, fsImpl);
+  await projectGoogleApplicationCredentials(settingsEnv, copies, targetDir, 'Claude', fsImpl);
 
   if (Object.keys(settingsEnv).length > 0 || operatorModel) {
     const projectedSettings = {
@@ -167,7 +186,7 @@ async function planClaudeProjection({ env, homeDir, fsImpl }) {
       ...(operatorModel ? { model: operatorModel } : {}),
       env: { ...REQUIRED_CLAUDE_QUIET_ENV, ...settingsEnv },
     };
-    copies.push({ target: path.posix.join(DOCKER_CONTAINER_HOME, '.claude', 'settings.json'), content: `${JSON.stringify(projectedSettings, null, 2)}\n` });
+    copies.push({ target: path.posix.join(targetDir, 'settings.json'), content: `${JSON.stringify(projectedSettings, null, 2)}\n` });
   }
 
   const claudeJson = await readClaudeUserConfig(claudeConfigDir, homeDir, fsImpl);
@@ -180,7 +199,7 @@ async function planClaudeProjection({ env, homeDir, fsImpl }) {
       copies.push({ target: path.posix.join(DOCKER_CONTAINER_HOME, '.claude.json'), content: `${JSON.stringify(projectedClaudeJson, null, 2)}\n` });
     }
   }
-  return { env: envMap, copies };
+  return { env: settingsEnv, copies };
 }
 
 async function planCodexProjection({ env, homeDir, fsImpl }) {
@@ -230,13 +249,7 @@ async function planGeminiFamilyProjection({ tool, env, homeDir, fsImpl, nativeAu
   const dotEnvFile = await readRegularFileText(path.join(baseDir, '.env'), fsImpl);
   const dotEnv = dotEnvFile ? parseEnv(dotEnvFile) : {};
   for (const key of providerKeys) addEnvValue(envMap, key, env[key] ?? dotEnv[key]);
-  if (tool === 'gemini' && envMap.GOOGLE_APPLICATION_CREDENTIALS) {
-    const credentials = await readRegularJson(envMap.GOOGLE_APPLICATION_CREDENTIALS, fsImpl);
-    if (!credentials) throw new Error('Gemini application credentials could not be projected from GOOGLE_APPLICATION_CREDENTIALS.');
-    const target = path.posix.join(targetDir, 'hive-google-application-credentials.json');
-    copies.push({ target, content: `${JSON.stringify(credentials)}\n` });
-    envMap.GOOGLE_APPLICATION_CREDENTIALS = target;
-  }
+  if (tool === 'gemini') await projectGoogleApplicationCredentials(envMap, copies, targetDir, 'Gemini', fsImpl);
   return { env: envMap, copies };
 }
 

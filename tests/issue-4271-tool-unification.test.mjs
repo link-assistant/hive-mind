@@ -120,6 +120,59 @@ test('Claude projection allows API-key / GLM provider without .credentials.json'
   assert.equal(JSON.parse(selectedPlan.copies.find(copy => copy.target.endsWith('/.claude.json')).content).primaryApiKey, 'selected-api-key');
 });
 
+test('Claude Docker launch accepts API auth after logout from a custom credential directory', async t => {
+  const homeDir = await makeTempDir(t);
+  const source = path.join(homeDir, 'claude-auth');
+  await fs.mkdir(source, { mode: 0o700 });
+  const env = { CLAUDE_SECURESTORAGE_CONFIG_DIR: source, ANTHROPIC_API_KEY: 'synthetic-key' };
+
+  await prepareDockerIsolationHostPaths({ tool: 'claude', homeDir, env });
+  const args = await buildDockerIsolationStartArgs('solve', [], { tool: 'claude', homeDir, env, sessionId: 'claude-provider-test', resolveMountSources: async ({ mounts }) => mounts });
+  assert.ok(args.includes('ANTHROPIC_API_KEY'));
+  assert.ok(!args.some(arg => arg.includes('synthetic-key') || arg.includes('CLAUDE_SECURESTORAGE_CONFIG_DIR=')));
+
+  const projection = { tool: 'claude', homeDir, env };
+  const info = await fs.lstat(source, { bigint: true });
+  await assert.rejects(claudeAuthDockerProjection({ ...projection, expectedIdentity: `${info.dev}:${info.ino}` }), /refusing credential\/history fallback/u);
+  await fs.writeFile(path.join(homeDir, '.claude', '.credentials.json'), '{}', { mode: 0o600 });
+  await assert.rejects(claudeAuthDockerProjection(projection), /refusing credential\/history fallback/u);
+  await fs.unlink(path.join(homeDir, '.claude', '.credentials.json'));
+  await fs.chmod(source, 0o755);
+  await assert.rejects(claudeAuthDockerProjection(projection), /refusing credential\/history fallback/u);
+});
+
+test('Claude environment credentials for Bedrock, Foundry and Vertex work without Anthropic OAuth', async t => {
+  const homeDir = await makeTempDir(t);
+  const authority = path.join(homeDir, '.claude', CLAUDE_AUTHORITY_PARENT_NAME, CLAUDE_AUTHORITY_NAME);
+  await fs.mkdir(authority, { recursive: true, mode: 0o700 });
+  const providers = [
+    { CLAUDE_CODE_USE_BEDROCK: '1', AWS_BEARER_TOKEN_BEDROCK: 'synthetic-bedrock-key', AWS_REGION: 'test-region' },
+    { CLAUDE_CODE_USE_BEDROCK: '1', AWS_ACCESS_KEY_ID: 'synthetic-id', AWS_SECRET_ACCESS_KEY: 'synthetic-secret', AWS_SESSION_TOKEN: 'synthetic-session' },
+    { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_AUTH_TOKEN: 'synthetic-entra-token', ANTHROPIC_FOUNDRY_RESOURCE: 'test-resource' },
+  ];
+  for (const provider of providers) {
+    const options = { tool: 'claude', homeDir, env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority, ...provider } };
+    assert.equal(await claudeAuthDockerProjection(options), null);
+    const projection = await planToolProviderProjection(options);
+    assert.deepEqual(projection.env, provider);
+  }
+
+  const credentialsFile = path.join(homeDir, 'vertex-account.json');
+  const credentials = { type: 'service_account', private_key: 'synthetic-vertex-key' };
+  await fs.writeFile(credentialsFile, JSON.stringify(credentials), { mode: 0o600 });
+  await fs.writeFile(path.join(authority, 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_USE_VERTEX: '1' } }));
+  const vertexOptions = { tool: 'claude', homeDir, env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority, GOOGLE_APPLICATION_CREDENTIALS: credentialsFile, VERTEX_REGION_CLAUDE_4_6_SONNET: 'test-region' } };
+  assert.equal(await claudeAuthDockerProjection(vertexOptions), null);
+  const vertex = await planToolProviderProjection(vertexOptions);
+  const credentialCopy = vertex.copies.find(copy => copy.target === vertex.env.GOOGLE_APPLICATION_CREDENTIALS);
+  assert.deepEqual(JSON.parse(credentialCopy.content), credentials);
+  assert.equal(vertex.env.VERTEX_REGION_CLAUDE_4_6_SONNET, 'test-region');
+  assert.notEqual(credentialCopy.target, credentialsFile);
+
+  const env = { CLAUDE_SECURESTORAGE_CONFIG_DIR: authority, AWS_BEARER_TOKEN_BEDROCK: 'unused-token', ANTHROPIC_FOUNDRY_API_KEY: 'other-unused-token' };
+  await assert.rejects(claudeAuthDockerProjection({ tool: 'claude', homeDir, env }), /refusing credential\/history fallback/u);
+});
+
 test('One-way provider projection prepares sanitized configs and bare env names without secret values in argv', async t => {
   const home = await makeTempDir(t);
   await fs.mkdir(path.join(home, '.claude'), { recursive: true });

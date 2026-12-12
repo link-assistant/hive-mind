@@ -8,7 +8,11 @@ import { captureCodexStockSkills, validateCodexStockSkills } from './codex-stock
 
 async function materializeStock(command, { home, cwd, env }, expected) {
   const grouped = process.platform !== 'win32';
-  const child = spawn(command, ['-c', 'features.remote_plugin=false', '-c', 'features.plugins=false', '-c', 'features.apps=false', '-c', 'cli_auth_credentials_store="file"', 'app-server'], {
+  const args = ['-c', 'features.remote_plugin=false', '-c', 'features.plugins=false', '-c', 'features.apps=false', '-c', 'cli_auth_credentials_store="file"'];
+  // Rolling Codex includes the settings skill on disk and lists it only with config tools enabled.
+  // Enable discovery in this disposable stock probe so every bundled skill is still checked.
+  if (!expected) args.push('-c', 'features.config_tools=true');
+  const child = spawn(command, [...args, 'app-server'], {
     cwd,
     env,
     detached: grouped,

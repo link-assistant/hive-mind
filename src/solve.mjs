@@ -264,11 +264,12 @@ if (!prepareOnly && argv.toolUpdate !== false) {
   const freshnessLine = describeFreshnessResult(freshness);
   if (freshnessLine) await log(`🔄 ${freshnessLine}`);
 }
-const modelOptions = { useRouter: argv.useRouter === true };
+const modelOptions = { useRouter: argv.useRouter === true, think: argv.think, thinkingBudget: argv.thinkingBudget };
+const resolveModelArgs = tool === 'codex' || tool === 'antigravity';
 if (tool === 'codex' && argv.model?.toLowerCase() === 'sol') argv.model = await resolveRuntimeDefaultModel(tool, { ...modelOptions, log });
 argv.originalModel ||= argv.model;
-await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(tool === 'codex' && { onResolved: value => (argv.model = value) }) });
-if (argv.fallbackModel) await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(tool === 'codex' && { onResolved: value => (argv.fallbackModel = value) }) });
+await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(resolveModelArgs && { onResolved: value => (argv.model = value) }) });
+if (argv.fallbackModel) await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(resolveModelArgs && { onResolved: value => (argv.fallbackModel = value) }) });
 // Validation accepts `--model Formal-AI`; every tool, the sidecar and the
 // pricing read the canonical spelling.
 argv.model = canonicalFormalAiModel(argv.model) ?? argv.model;
@@ -279,7 +280,7 @@ if (argv.planModel) {
     await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
     await safeExit(1, '--plan-model requires Claude or Antigravity');
   }
-  await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
+  await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { ...modelOptions, ...(tool === 'antigravity' && { onResolved: value => (argv.planModel = value) }) });
 }
 if (argv.subAgentModel) await validateAndExitOnInvalidClaudeSubAgentModel(argv.subAgentModel, tool, safeExit);
 // Perform all system checks (skip tool connection check in dry-run or when --skip-tool-connection-check; model validation always runs)

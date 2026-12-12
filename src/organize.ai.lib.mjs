@@ -39,7 +39,7 @@ export function buildOrganizationInvocation({ tool, model, think = null, codexRe
 
   switch (tool) {
     case 'antigravity':
-      return buildAntigravityPlanningInvocation({ model, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ think }) });
+      return buildAntigravityPlanningInvocation({ model, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ model, think }) });
     case 'claude': {
       Object.assign(env, buildClaudePromptCacheEnv(env));
       const thinkingEnv = getClaudeEnv({ model, thinkLevel: think, thinkingBudget: getThinkingLevelToTokens()[think] });
@@ -210,7 +210,7 @@ export async function runOrganizationClassifier({ prompts, tool = 'claude', mode
   if (!ORGANIZE_TOOLS.includes(normalizedTool)) throw new Error(`Unsupported organization tool "${normalizedTool}". Supported tools: ${ORGANIZE_TOOLS.join(', ')}`);
   const { resolveRuntimeDefaultModel, validateRuntimeModelName } = await import('./models/index.mjs');
   const selectedModel = model || (await resolveRuntimeDefaultModel(normalizedTool, { log }));
-  const validation = await validateRuntimeModelName(selectedModel, normalizedTool);
+  const validation = await validateRuntimeModelName(selectedModel, normalizedTool, { think });
   if (!validation.valid) throw new Error(validation.message);
   if (validation.warning) await (log ?? console.warn)(validation.warning, { level: 'warn' });
   const mappedModel = normalizedTool === 'claude' ? await resolveClaudeModelForExecution(selectedModel) : validation.mappedModel;

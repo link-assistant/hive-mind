@@ -340,21 +340,27 @@ if (isRunningDirectly) {
     if (argv.tool && !argv.plan && !modelExplicitlyProvided && defaultModels[argv.tool]) {
       argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
     }
-    // Validate model names EARLY (simple string check, always runs)
+    // Validate before selecting issues or launching solve workers.
     const tool = argv.tool || 'claude';
-    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
+    const antigravity = tool === 'antigravity';
+    const modelOptions = { useRouter: argv.useRouter === true, deferCodexAvailability: true, think: argv.think, thinkingBudget: argv.thinkingBudget };
+    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(antigravity && { onResolved: value => (argv.model = value) }) });
     if (argv.fallbackModel) {
-      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
+      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(antigravity && { onResolved: value => (argv.fallbackModel = value) }) });
     }
     if (argv.planModel) {
       if (!['claude', 'antigravity'].includes(tool)) {
         await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
         await safeExit(1, '--plan-model requires Claude or Antigravity');
       }
-      await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
+      await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { ...modelOptions, ...(antigravity && { onResolved: value => (argv.planModel = value) }) });
     }
     if (argv.subAgentModel) {
       await validateAndExitOnInvalidClaudeSubAgentModel(argv.subAgentModel, tool, safeExit);
+    }
+    if (antigravity) {
+      const { needsAntigravityXhighForwarding } = await import('./antigravity-runtime.lib.mjs');
+      if ([argv.model, argv.planModel, argv.fallbackModel].some(model => needsAntigravityXhighForwarding(model, modelOptions))) argv.think = 'xhigh';
     }
     // Handle -s (--skip-issues-with-prs) and --auto-continue interaction
     const hasExplicitAutoContinue = rawArgs.includes('--auto-continue');

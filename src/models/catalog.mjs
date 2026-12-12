@@ -20,7 +20,7 @@
  */
 
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../formal-ai-model.lib.mjs';
-import { deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, listClaudeFamilies } from './aliases.mjs';
+import { deriveAntigravityFamilyAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, listClaudeFamilies } from './aliases.mjs';
 
 const formalAiNativeModelAliases = {
   [FORMAL_AI_MODEL_ALIAS]: FORMAL_AI_MODEL_ALIAS,
@@ -330,11 +330,13 @@ export const geminiModels = {
   'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite',
 };
 
+const antigravitySelectors = ['gemini-4-neon-high', 'gemini-4-neon-xhigh', 'gemini-4-neon-medium', 'gemini-4-neon-low', 'gemini-4-carbon-high', 'gemini-4-carbon-medium', 'gemini-4-carbon-low', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-low', 'gemini-4-argon-high', 'gemini-4-argon-medium', 'gemini-4-argon-low', 'gemini-3.8-flash-high', 'gemini-3.8-flash-medium', 'gemini-3.8-flash-low', 'gemini-3.7-flash-high', 'gemini-3.7-flash-medium', 'gemini-3.7-flash-low', 'gemini-3.6-flash-high', 'gemini-3.6-flash-medium', 'gemini-3.6-flash-low', 'gemini-3.1-pro-high', 'gemini-3.1-pro-low'];
+
 export const antigravityModels = {
   ...formalAiNativeModelAliases,
   auto: 'auto',
-  'gemini-4-neon-high': 'gemini-4-neon-high',
-  'gemini-3.8-flash-medium': 'gemini-3.8-flash-medium',
+  ...deriveAntigravityFamilyAliases(antigravitySelectors),
+  ...Object.fromEntries(antigravitySelectors.map(id => [id, id])),
 };
 
 // Default model for each tool (Issue #1473: centralized to avoid scattered hardcoded defaults)

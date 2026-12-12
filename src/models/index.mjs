@@ -24,6 +24,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 import { log } from '../lib.mjs';
+import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId, resolveAntigravityEffort } from '../antigravity-runtime.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../formal-ai-model.lib.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -175,7 +176,7 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
  * @param {string} model - The model name or alias
  * @returns {string} The full model ID
  */
-export const mapModelForTool = (tool, model) => {
+export const mapModelForTool = (tool, model, options = {}) => {
   // An alias validation resolved against a live catalogue (issue #2591).
   const runtimeAlias = getRuntimeModelAlias(tool, model);
   if (runtimeAlias) return runtimeAlias;
@@ -188,6 +189,14 @@ export const mapModelForTool = (tool, model) => {
       return opencodeModels[model] || model;
     case 'codex':
       return CODEX_MODEL_VARIANTS[findCodexModelId(String(model), Object.keys(CODEX_MODEL_VARIANTS))] || model;
+    case 'antigravity': {
+      if (typeof model !== 'string') return model;
+      if (isFormalAiModel(model)) return FORMAL_AI_MODEL_ALIAS;
+      if (model.toLowerCase() === 'auto') return 'auto';
+      const liveModelIds = normalizeRuntimeModelIds(options.availableModels);
+      const modelIds = liveModelIds.length ? liveModelIds : Object.values(antigravityModels);
+      return resolveAntigravitySelector(model, modelIds, options)?.mappedModel ?? model;
+    }
     case 'gemini':
       return geminiModels[model] || model;
     case 'qwen':
@@ -277,7 +286,7 @@ export const primaryModelNames = {
   codex: [...listCodexModelNames(), FORMAL_AI_MODEL_ALIAS],
   agent: [defaultModels.agent, 'big-pickle', 'gpt-5-nano', FORMAL_AI_MODEL_ALIAS],
   qwen: ['qwen3-coder-plus', 'coder-model', 'max', 'plus', 'flash', FORMAL_AI_MODEL_ALIAS],
-  antigravity: ['auto', 'gemini-4-neon-high', 'gemini-3.8-flash-medium'],
+  antigravity: ['auto', 'hydrogen', 'gemini-4-hydrogen-high', 'gemini-4-neon-high', 'gemini-3.8-flash-medium'],
   gemini: ['flash', 'pro', 'flash-lite', 'auto', FORMAL_AI_MODEL_ALIAS],
 };
 
@@ -351,6 +360,10 @@ export const getAvailableModelNames = (tool, { availableModels = null } = {}) =>
   if (tool === 'codex') {
     const live = normalizeRuntimeModelIds(availableModels);
     return [...listCodexModelNames(live.length > 0 ? live : CODEX_CURRENT_MODELS, [...CODEX_HIDDEN_MODELS, ...installedCodexHiddenModels]), FORMAL_AI_MODEL_ALIAS];
+  }
+  if (tool === 'antigravity') {
+    const live = normalizeRuntimeModelIds(availableModels);
+    if (live.length) return [...new Set([...live, ...Object.keys(deriveFamilyAliasesForTool(tool, live)), 'auto', FORMAL_AI_MODEL_ALIAS])];
   }
   const modelMap = getValidationModelMapForTool(tool);
   // Get unique short names (aliases) - exclude full model IDs that contain '/' or long claude- prefixed IDs
@@ -540,11 +553,6 @@ export const validateModelName = (model, tool = 'claude') => {
     };
   }
 
-  // Antigravity's account, effort and custom model identifiers are resolved
-  // by the installed CLI. Let it report unsupported ids using its own list.
-  if (tool === 'antigravity' && !has1mSuffix && /^[a-z0-9][a-z0-9._:/-]*$/i.test(baseModel) && !isFormalAiModel(baseModel)) {
-    return { valid: true, mappedModel: baseModel, has1mSuffix: false };
-  }
   return buildUnrecognizedModelResult(model, tool);
 };
 
@@ -579,7 +587,7 @@ const normalizeRuntimeModelIds = models => {
 };
 
 const listMergedLiveModelIds = merged => normalizeRuntimeModelIds([...(merged?.bundledAndLive ?? []), ...(merged?.liveOnly ?? [])]);
-const directLiveSources = { qwen: ['qwen-cli'], gemini: ['gemini-cli'], opencode: ['opencode-zen'], agent: ['opencode-zen', 'kilo-gateway'] };
+const directLiveSources = { qwen: ['qwen-cli'], gemini: ['gemini-cli'], antigravity: ['antigravity-cli'], opencode: ['opencode-zen'], agent: ['opencode-zen', 'kilo-gateway'] };
 
 const looksLikeDirectProviderModelId = (model, tool) => {
   if (typeof model !== 'string' || model.length > 200 || !/^[a-z0-9][a-z0-9._:/-]*$/i.test(model)) return false;
@@ -595,6 +603,8 @@ const looksLikeDirectProviderModelId = (model, tool) => {
       return /^[a-z0-9._-]+\/[a-z0-9][a-z0-9._:-]*$/i.test(model);
     case 'gemini':
       return normalized.startsWith('gemini-');
+    case 'antigravity':
+      return normalized.startsWith('gemini-') || /^[a-z0-9._-]+\/[a-z0-9][a-z0-9._:/-]*$/i.test(model);
     case 'qwen':
       return normalized.startsWith('qwen');
     default:
@@ -610,13 +620,66 @@ const looksLikeDirectProviderModelId = (model, tool) => {
  * The installed Codex CLI is authoritative for Codex; Claude's live sources may
  * be partial, so they are merged with the bundled IDs (issue #2591).
  */
-const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds) => {
-  if (liveModelIds.length === 0 || (toolName !== 'codex' && toolName !== 'claude')) return null;
+const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds, options) => {
+  if (liveModelIds.length === 0 || !['codex', 'claude', 'antigravity'].includes(toolName)) return null;
   const prefix = toolName === 'codex' ? (baseModel.match(/^openai[/.]/i)?.[0] ?? '') : '';
   const alias = baseModel.slice(prefix.length).toLowerCase();
   const models = toolName === 'claude' ? [...Object.values(CLAUDE_MODELS), ...liveModelIds] : liveModelIds;
-  const modelId = deriveFamilyAliasesForTool(toolName, models)[alias];
+  const aliases = deriveFamilyAliasesForTool(toolName, models, options);
+  const modelId = Object.hasOwn(aliases, alias) ? aliases[alias] : null;
   return modelId ? { alias, modelId, mappedModel: `${prefix.toLowerCase()}${modelId}` } : null;
+};
+
+const resolveAntigravitySelector = (model, modelIds, options) => {
+  const normalized = model.toLowerCase();
+  const exact = modelIds.find(id => id.toLowerCase() === normalized);
+  if (exact) {
+    const parsed = parseAntigravityModelId(exact);
+    if (!parsed || parsed.tier) return { mappedModel: exact, exact: true };
+  }
+  const parsed = parseAntigravityModelId(model);
+  if (options.useRouter && parsed?.tier) {
+    // agy sends the base ID to the router and applies the tier in its request.
+    const routedBase = modelIds.find(id => id.toLowerCase() === parsed.base.toLowerCase());
+    if (routedBase) return { mappedModel: `${routedBase}-${parsed.tier}`, exact: false };
+  }
+  const effort = resolveAntigravityEffort(options);
+  const alias = resolveLiveFamilyAlias(model, 'antigravity', modelIds, { preferredTier: effort === 'max' ? 'xhigh' : effort });
+  if (alias) return { mappedModel: alias.mappedModel, exact: exact === alias.mappedModel };
+  return exact ? { mappedModel: exact, exact: true } : null;
+};
+
+const validateAntigravityRuntimeModel = (model, staticValidation, liveModelIds, options) => {
+  const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
+  if (typeof baseModel !== 'string' || !baseModel || has1mSuffix) return staticValidation;
+  const live = liveModelIds.length > 0;
+  const modelIds = live ? liveModelIds : Object.values(antigravityModels);
+  const selection = resolveAntigravitySelector(baseModel, modelIds, options);
+  if (!selection) {
+    if (live) return buildUnrecognizedModelResult(model, 'antigravity', liveModelIds);
+    if (looksLikeDirectProviderModelId(baseModel, 'antigravity')) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'provider' };
+    return staticValidation;
+  }
+
+  const { mappedModel, exact } = selection;
+  const effort = resolveAntigravityEffort({ ...options, model: mappedModel });
+  const parsed = parseAntigravityModelId(mappedModel);
+  if (effort && parsed?.tier && effort !== parsed.tier) {
+    return { valid: false, message: `Antigravity model "${model}" selects ${parsed.tier} effort and conflicts with the requested ${effort} effort.` };
+  }
+  if (effort && live && !options.useRouter && !parsed?.tier) {
+    const tiers = new Set(
+      modelIds
+        .map(id => parseAntigravityModelId(id))
+        .filter(entry => entry?.base.toLowerCase() === mappedModel.toLowerCase())
+        .map(entry => entry.tier)
+    );
+    const supported = ANTIGRAVITY_MODEL_TIERS.filter(tier => tiers.has(tier));
+    const message = supported.length ? `supports these efforts: ${supported.join(', ')}` : 'does not support --effort';
+    return { valid: false, message: `Antigravity model "${model}" ${message}. Requested effort: ${effort}.` };
+  }
+  traceModelResolution(live ? 'antigravity live' : 'antigravity bundled', { model, mappedModel, effort });
+  return { valid: true, mappedModel, has1mSuffix: false, source: live ? (exact ? 'live' : 'live-alias') : 'bundled' };
 };
 
 const discoverRuntimeModels = async (toolName, options) => {
@@ -632,6 +695,10 @@ const discoverRuntimeModels = async (toolName, options) => {
         const router = merged.catalogue.sources?.find(source => source.id === 'router');
         if (router?.stale) await (options.log ?? log)('Using a cached router model catalogue because live discovery is unavailable.', { level: 'warn' });
         return router?.status === 'ok' ? normalizeRuntimeModelIds(router.models) : null;
+      }
+      if (toolName === 'antigravity' && merged?.catalogue) {
+        const source = merged.catalogue.sources?.find(entry => entry.id === 'antigravity-cli');
+        return source?.status === 'ok' && !source.stale ? normalizeRuntimeModelIds(source.models) : null;
       }
       discovered.push(...listMergedLiveModelIds(merged));
     } catch (error) {
@@ -655,14 +722,16 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
   const toolName = String(tool || 'claude').toLowerCase();
   const staticValidation = validateModelName(model, toolName);
   if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
+  if (toolName === 'antigravity' && staticValidation.mappedModel === 'auto') return { ...staticValidation, source: 'bundled' };
 
   const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
   // Queues and orchestrators can run with an older CLI than the eventual task.
   // The actual launch checks its catalogue after CLI refresh.
   if (options.deferCodexAvailability && toolName === 'codex' && !has1mSuffix && CODEX_VERSIONED_ID.test(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
-  const loadCatalogue = options.loadCatalogue || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
+  const loadCatalogue = options.loadCatalogue || toolName === 'antigravity' || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
   const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, { ...options, loadCatalogue }) : options.availableModels;
   const liveModelIds = normalizeRuntimeModelIds(availableModels);
+  if (toolName === 'antigravity') return validateAntigravityRuntimeModel(model, staticValidation, liveModelIds, options);
   const suffix = has1mSuffix ? '[1m]' : '';
 
   if (toolName === 'codex' && !has1mSuffix && typeof baseModel === 'string') {

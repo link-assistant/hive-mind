@@ -27,7 +27,7 @@ test('each selected Docker image receives the release recipe version and its run
     await fs.writeFile(dockerLog, '');
     await promisify(execFile)('bash', [verifyContainers, ...selection], {
       cwd: root,
-      env: { ...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}`, DOCKER_LOG: dockerLog, IMAGE_NAME: 'candidate', DIND_IMAGE_NAME: 'candidate-dind', CODEX_PROBE_VERSION: '0.164.0' },
+      env: { ...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}`, DOCKER_LOG: dockerLog, IMAGE_NAME: 'candidate', DIND_IMAGE_NAME: 'candidate-dind', CODEX_PROBE_VERSION: '0.164.0', HIVE_MIND_BUILD_CUSTOM_CODEX: 'true' },
     });
     const calls = (await fs.readFile(dockerLog, 'utf8')).trim().split('\n').map(JSON.parse);
     const versionChecks = calls.filter(args => args.includes('bash') && args.includes('/verify-docker-image.sh'));

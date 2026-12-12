@@ -36,36 +36,34 @@ test('native build and request inputs invalidate image evidence', { timeout: 100
   for (const name of ['docs/case-studies/issue-3785/README.md', 'experiments/unrelated.py', 'experiments/issue-3785/PRODUCTION_PLAN.md']) assert.equal(isNativeCodexBuildInput(name), false, name);
 });
 
-test('image and both npm release paths require the same verified native build', { timeout: 10000 }, async () => {
+test('packaged checks and publication assemble the custom fallback only after opt-in', { timeout: 10000 }, async () => {
   const workflow = await read('.github/workflows/release.yml');
   const imageCheck = job(await read('.github/workflows/docker-image-check.yml'), 'verify');
   const assemblyAction = await read('.github/actions/assemble-native-codex/action.yml');
   assert.match(assemblyAction, /pattern: native-codex-runtime-\*/u);
   assert.match(assemblyAction, /python3 scripts\/build-native-codex\.py assemble/u);
-  const native = job(workflow, 'native-codex-build');
-  assert.match(native, /uses: \.\/\.github\/workflows\/native-codex-build\.yml/u);
-  for (const name of ['docker-pr-check', 'docker-coolify-check', 'release', 'instant-release']) {
-    const section = job(workflow, name);
-    assert.match(section, /needs: \[[^\n]*native-codex-build/u, name);
-    assert.ok(section.includes("needs.native-codex-build.result == 'success'"), name);
-    const isImageCheck = name.startsWith('docker-');
-    if (isImageCheck) assert.match(section, /uses: \.\/\.github\/workflows\/docker-image-check\.yml/u, name);
-    const steps = isImageCheck ? imageCheck : section;
+  const custom = job(workflow, 'custom-codex-build');
+  assert.match(custom, /uses: \.\/\.github\/workflows\/custom-codex-build\.yml/u);
+  assert.match(custom, /github.event_name == 'workflow_dispatch' && inputs.build_custom_codex/u);
+  assert.doesNotMatch(job(workflow, 'release'), /assemble-native-codex/u);
+  for (const [steps, flag, consumer] of [
+    [imageCheck, 'inputs.custom_codex', 'bash scripts/docker-pr-build.sh'],
+    [job(workflow, 'instant-release'), 'inputs.build_custom_codex', 'node scripts/publish-to-npm.mjs'],
+  ]) {
     const assembly = steps.indexOf('uses: ./.github/actions/assemble-native-codex');
-    const consumer = steps.indexOf(isImageCheck ? 'bash scripts/docker-pr-build.sh' : 'node scripts/publish-to-npm.mjs');
-    assert.ok(assembly >= 0 && consumer > assembly, `${name} must assemble before consuming the package`);
+    assert.ok(assembly >= 0 && steps.indexOf(consumer) > assembly);
+    assert.ok(steps.slice(assembly, assembly + 300).includes(`if: ${flag}`));
   }
-  assert.ok(job(workflow, 'pipeline-status').includes('      - native-codex-build'));
 });
 
 test('publication checks the actual npm artifact after any pull or version commit', { timeout: 10000 }, async () => {
   const pkg = JSON.parse(await read('package.json'));
   const command = pkg.scripts['changeset:publish'];
-  assert.ok(command.includes('node scripts/verify-native-codex-publish.mjs'));
-  assert.ok(command.indexOf('verify-native-codex-publish.mjs') < command.indexOf('changeset publish'));
-  // Issue #4050: the variants are published, and pinned, before the main tarball is checked.
-  assert.ok(command.includes('node scripts/native-codex-packages.mjs publish'));
-  assert.ok(command.indexOf('native-codex-packages.mjs publish') < command.indexOf('verify-native-codex-publish.mjs'));
+  assert.ok(command.indexOf('bash scripts/publish-custom-codex.sh') >= 0);
+  assert.ok(command.indexOf('publish-custom-codex.sh') < command.indexOf('changeset publish'));
+  const publisher = await read('scripts/publish-custom-codex.sh');
+  assert.ok(publisher.indexOf('HIVE_MIND_BUILD_CUSTOM_CODEX') < publisher.indexOf('native-codex-packages.mjs publish'));
+  assert.ok(publisher.indexOf('native-codex-packages.mjs publish') < publisher.indexOf('verify-native-codex-publish.mjs'));
   assert.ok(pkg.files.includes('!src/native-codex/runtime'), 'the main tarball must never bundle the executables again');
   const check = await read('scripts/verify-native-codex-publish.mjs');
   assert.ok(check.includes("'pack', '--ignore-scripts', '--json'"));
@@ -74,12 +72,13 @@ test('publication checks the actual npm artifact after any pull or version commi
   assert.ok(check.includes('finally'));
 });
 
-test('the reusable build has one PR caller and preserves both native installed controls', { timeout: 10000 }, async () => {
-  const workflow = await read('.github/workflows/native-codex-build.yml');
+test('the manual fallback caches recipe-keyed outputs and preserves installed controls', { timeout: 10000 }, async () => {
+  const workflow = await read('.github/workflows/custom-codex-build.yml');
   assert.ok(!workflow.includes('  pull_request:'));
   assert.ok(workflow.includes('  workflow_call:'));
-  assert.ok(workflow.includes("native-codex-release-build-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}"));
-  assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"));
+  assert.ok(workflow.includes('  workflow_dispatch:'));
+  assert.ok(workflow.includes('hashFiles('));
+  assert.ok(workflow.includes('--sccache'));
   assert.ok(workflow.includes('probe-packaged-native-codex.mjs'));
   assert.ok(job(workflow, 'installed-runtime').includes('probe-native-code-mode.mjs'));
   assert.ok(workflow.includes('runner: ubuntu-24.04-arm'));

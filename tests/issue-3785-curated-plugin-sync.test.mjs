@@ -146,7 +146,7 @@ async function preflight(t, { requiredPlugins = [] } = {}) {
     await fs.writeFile(skill, '---\nname: imagegen\n---\n');
     return { code: 0, stdout: JSON.stringify({ text: `<skills_instructions>\n### Available skills\n- imagegen: Fixture. (file: ${skill})\n</skills_instructions>` }), stderr: '' };
   };
-  const run = () => runCodexCapabilityPreflight({ owner: 'fixture', repo: 'task', baseCodexHome, projectDir, env: {}, runCommand, requiredPlugins });
+  const run = () => runCodexCapabilityPreflight({ owner: 'fixture', repo: 'task', baseCodexHome, projectDir, env: { HIVE_MIND_CODEX_SYSTEM_SKILLS: '1' }, runCommand, requiredPlugins });
   return { baseCodexHome, seen, run };
 }
 

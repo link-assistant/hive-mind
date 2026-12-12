@@ -40,7 +40,7 @@ import * as codexHealthModule from '../src/codex-health.lib.mjs';
 
 const SUPERPOWERS_SKILLS = ['brainstorming', 'dispatching-parallel-agents', 'executing-plans', 'finishing-a-development-branch', 'receiving-code-review', 'requesting-code-review', 'subagent-driven-development', 'systematic-debugging', 'test-driven-development', 'using-git-worktrees', 'using-superpowers', 'verification-before-completion', 'writing-plans', 'writing-skills'];
 const PLUGIN_VERSION = '5.1.3';
-const CODEX_BASE_ENV = { PATH: '/bin', RUST_LOG: 'codex_core_plugins=trace,codex_core_skills=trace' };
+const CODEX_BASE_ENV = { PATH: '/bin', RUST_LOG: 'codex_core_plugins=trace,codex_core_skills=trace', HIVE_MIND_CODEX_SYSTEM_SKILLS: '1' };
 
 // CEHR2005/GCS-TS#5 verbatim: the issue delegates the workflow to AGENTS.md and
 // the single comment names the plugin without a marketplace, so nothing in the

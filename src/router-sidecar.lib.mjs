@@ -40,6 +40,11 @@ import { drainTaskSessionData } from './router-session-drain.lib.mjs';
 import { buildRouterTaskWiringScript, getInternalRouterBaseUrl, resolveRouterBaseUrl, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_CREDENTIAL_MOUNTS, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_GH_CONFIG_MOUNT, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_LABEL, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from './router-isolation.lib.mjs';
 import { withStateLock } from './state-lock.lib.mjs';
 import { routerSidecarExtraArgs, verifyRouterSidecarStorage } from './router-storage-contract.lib.mjs';
+import { codexStatePaths, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
+import { importCodexSqliteState } from './codex-state/sqlite.mjs';
+import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
+import { dockerCodexExecutionHome } from './codex-task-scope.lib.mjs';
+import { prepareStorageDirectory } from './storage-directory.lib.mjs';
 
 /** Whether a host path exists, without blocking the bot's event loop on a stat (issue #3278). */
 const pathExists = target =>
@@ -132,8 +137,30 @@ export const getRouterCredentialMounts = async ({ homeDir = os.homedir(), exists
   return mounts.filter((_, index) => present[index]);
 };
 
+// The sidecar is shared by every tool, and a running one is only verified, not
+// rebuilt, while leases are held. The mounts therefore never depend on which
+// tool starts it: otherwise a sidecar started for another tool on a host
+// without ~/.codex would refuse every later Codex task (issue #4248).
+export async function prepareRouterCodexMounts({ homeDir, env, exists = pathExists }) {
+  const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
+  const source = codexStatePaths(homeDir);
+  const target = codexStatePaths(TASK_CONTAINER_HOME);
+  const mounts = [{ source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
+  for (const mount of mounts) await prepareStorageDirectory(mount.source);
+  if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, source.sqlite);
+  mounts.push(...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(dockerCodexExecutionHome(TASK_CONTAINER_HOME), name), readOnly: true })));
+  if (env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH !== '0') {
+    await prepareCodexOperatorAuth(codexHome, source.auth);
+    mounts.push({ source: source.auth, target: target.auth, envVar: 'CODEX_HOME', credentialPresent: await exists(path.join(source.auth, 'auth.json')) });
+  }
+  return mounts;
+}
+
+/** `HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH=0` names a Codex API-key provider configured in Router's store. */
+export const isRouterCodexApiKeyDeployment = ({ env = process.env, tool } = {}) => tool === 'codex' && env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH === '0';
+
 /** Does the sidecar hold a vendor credential, as opposed to only a GitHub one? */
-const hasVendorCredential = mounts => mounts.some(mount => mount.envVar !== ROUTER_GH_CONFIG_MOUNT.envVar);
+const hasVendorCredential = mounts => mounts.some(mount => mount.credentialPresent !== false && mount.envVar && ![ROUTER_GH_CONFIG_MOUNT.envVar, 'CODEX_SQLITE_HOME'].includes(mount.envVar));
 
 /**
  * Build the `docker run` argv for the sidecar.
@@ -143,7 +170,7 @@ const hasVendorCredential = mounts => mounts.some(mount => mount.envVar !== ROUT
  * read-only mount would silently discard every rotation, leaving the operator
  * with credentials that stop working the moment the current access token lapses.
  */
-export const buildRouterSidecarRunArgs = ({ image, tokenSecret, credentialMounts = [], containerName = ROUTER_SIDECAR_CONTAINER_NAME, env = process.env } = {}) => {
+export const buildRouterSidecarRunArgs = ({ image, tokenSecret, credentialMounts = [], user, containerName = ROUTER_SIDECAR_CONTAINER_NAME, env = process.env } = {}) => {
   const extraArgs = routerSidecarExtraArgs(env);
   const args = ['run', '--detach', '--name', containerName, '--label', `${ROUTER_SIDECAR_LABEL}=sidecar`, '--restart', 'no'];
 
@@ -157,6 +184,7 @@ export const buildRouterSidecarRunArgs = ({ image, tokenSecret, credentialMounts
   // option (reported upstream, see docs/case-studies/issue-2190). The image
   // ships `sh` and `getent`, so the address is resolved at start instead.
   args.push('--entrypoint', 'sh');
+  if (user) args.push('--user', user);
 
   args.push('--env', `ROUTER_PORT=${ROUTER_SIDECAR_PORT}`, '--env', `TOKEN_SECRET=${tokenSecret}`, '--env', `DATA_DIR=${ROUTER_DATA_MOUNT}`, '--env', `AUDIT_LOG=${ROUTER_DATA_MOUNT}/audit.jsonl`);
 
@@ -171,8 +199,10 @@ export const buildRouterSidecarRunArgs = ({ image, tokenSecret, credentialMounts
   args.push('--volume', `${ROUTER_DATA_VOLUME_NAME}:${ROUTER_DATA_MOUNT}`);
 
   for (const mount of credentialMounts) {
-    args.push('--env', `${mount.envVar}=${mount.target}`, '--volume', `${mount.source}:${mount.target}${mount.readOnly ? ':ro' : ''}`);
+    if (mount.envVar) args.push('--env', `${mount.envVar}=${mount.target}`);
+    args.push('--volume', `${mount.source}:${mount.target}${mount.readOnly ? ':ro' : ''}`);
   }
+  if (env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1') args.push('--env', `CONVERSATION_RECORD=${ROUTER_DATA_MOUNT}/codex-conversations.lino`);
 
   // The ChatGPT backend gates its newest models behind a recent client version,
   // and answers `Model not found` for them when the header is absent — which is
@@ -293,10 +323,11 @@ export const decodeRouterTokenId = token => {
  *
  * @returns {Promise<{token: string|null, tokenId: string|null, error: string|null}>}
  */
-export const issueRouterTaskToken = async ({ sessionId, containerName = ROUTER_SIDECAR_CONTAINER_NAME, ttlHours = ROUTER_TOKEN_TTL_HOURS, maxRequests = ROUTER_TOKEN_MAX_REQUESTS, githubRepo = null, run = execFileAsync, timeoutMs, log = null, verbose = false } = {}) => {
+export const issueRouterTaskToken = async ({ sessionId, containerName = ROUTER_SIDECAR_CONTAINER_NAME, ttlHours = ROUTER_TOKEN_TTL_HOURS, maxRequests = ROUTER_TOKEN_MAX_REQUESTS, githubRepo = null, client, run = execFileAsync, timeoutMs, log = null, verbose = false } = {}) => {
   if (!sessionId) return { token: null, tokenId: null, error: 'no sessionId' };
   const issueArgs = ['exec', containerName, 'router', 'tokens', 'issue', '--label', `hive-mind:${sessionId}`, '--ttl-hours', String(ttlHours)];
   if (maxRequests) issueArgs.push('--max-requests', String(maxRequests));
+  if (client) issueArgs.push('--client', client);
   // Confining the token to one repository is enforced by the router itself: a
   // call about any other repository is refused with "outside this token's
   // repositories", for the git transport as well as the REST surface.
@@ -394,7 +425,7 @@ export const stopRouterSidecar = async ({ env = process.env, fsImpl = fs, run = 
  *
  * @returns {Promise<{baseUrl: string|null, token: string|null, tokenId: string|null, leaseCount: number, external: boolean, error: string|null}>}
  */
-export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, imageTimeoutMs = DEFAULT_IMAGE_TIMEOUT_MS, homeDir = os.homedir(), existsSync: exists = pathExists, log = null, verbose = false, now = () => new Date(), healthAttempts, healthDelayMs, sleepImpl = sleep, lockOptions = {} } = {}) => {
+export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, imageTimeoutMs = DEFAULT_IMAGE_TIMEOUT_MS, homeDir = os.homedir(), existsSync: exists = pathExists, resolveCodexMounts = async mounts => mounts, log = null, verbose = false, now = () => new Date(), healthAttempts, healthDelayMs, sleepImpl = sleep, lockOptions = {} } = {}) => {
   if (!sessionId) throw new Error('acquireRouterSidecar requires a sessionId');
 
   const endpoint = resolveRouterBaseUrl({ env });
@@ -430,6 +461,11 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, env =
 
     let container = reconciled.container;
     let startedAt = state.startedAt;
+    const codexMounts = await prepareRouterCodexMounts({ homeDir, env, exists });
+    const resolvedCodexMounts = codexMounts.length ? await resolveCodexMounts(codexMounts) : [];
+    const codexAuth = resolvedCodexMounts.some(mount => mount.envVar === 'CODEX_HOME');
+    const user = codexAuth && process.getuid() !== 0 ? `${process.getuid()}:${process.getgid()}` : undefined;
+    const verifyStorage = () => verifyRouterSidecarStorage({ run, timeoutMs, codexMounts: resolvedCodexMounts, recordConversations: env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1', user });
 
     // Issue #2190: a router created before the internal-only bind is still
     // "running" and healthy, but it listens on the bridge as well. Replace it
@@ -448,6 +484,13 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, env =
       }
     }
 
+    if (container.running && !(await verifyStorage()).valid && state.leases.length === 0) {
+      if (!(await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs }))) {
+        return { baseUrl: null, token: null, tokenId: null, leaseCount: 0, external: false, error: 'Router sidecar storage settings changed and the previous sidecar could not be removed.' };
+      }
+      container = { exists: false, running: false, image: null, imageDigest: null };
+    }
+
     if (!container.running) {
       if (container.exists) await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs });
       if (!(await readDockerImageDigest(image, { run, timeoutMs }))) {
@@ -458,14 +501,21 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, env =
       }
 
       const credentialMounts = await getRouterCredentialMounts({ homeDir, existsSync: exists });
+      credentialMounts.push(...resolvedCodexMounts);
       // A GitHub credential alone would leave the router with nothing to answer
-      // a model request with, so it does not count towards this check.
-      if (!hasVendorCredential(credentialMounts)) {
-        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.codex, ~/.gemini, ~/.qwen)' };
+      // a model request with, so it does not count towards this check. Only a
+      // Codex task may rely on an API-key provider in Router's durable store.
+      if (!hasVendorCredential(credentialMounts) && !isRouterCodexApiKeyDeployment({ env, tool })) {
+        return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'no vendor credential directory found to mount into the router (looked for ~/.claude, ~/.gemini, ~/.qwen and ~/.hive-mind/codex-auth)' };
       }
 
       try {
-        await dockerText(run, buildRouterSidecarRunArgs({ image, tokenSecret, credentialMounts, env }), { timeoutMs });
+        if (user) {
+          // A legacy root-run sidecar can leave private audit and token data.
+          // Migrate only the Router-owned named volume, before mounting any credentials.
+          await dockerText(run, ['run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'sh', '--volume', `${ROUTER_DATA_VOLUME_NAME}:${ROUTER_DATA_MOUNT}`, image, '-c', 'find "$2" -xdev -uid 0 -exec chown -h "$1" {} +', 'sh', user, ROUTER_DATA_MOUNT], { timeoutMs });
+        }
+        await dockerText(run, buildRouterSidecarRunArgs({ image, tokenSecret, credentialMounts, user, env }), { timeoutMs });
       } catch (error) {
         return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: dockerErrorMessage(error) };
       }
@@ -494,10 +544,13 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, env =
       return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'router sidecar did not become healthy' };
     }
 
-    const storage = await verifyRouterSidecarStorage({ run, timeoutMs });
+    const storage = await verifyStorage();
     if (!storage.valid) return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: storage.error };
 
-    const issued = await issueRouterTaskToken({ sessionId, githubRepo, run, timeoutMs, log, verbose });
+    // The recorder's Router image requires a token bound to the client dialect.
+    // Agent uses the Anthropic route, and Antigravity uses the Gemini route.
+    const client = env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1' ? ({ agent: 'claude', antigravity: 'gemini' }[tool] ?? tool) : undefined;
+    const issued = await issueRouterTaskToken({ sessionId, githubRepo, client, run, timeoutMs, log, verbose });
     if (issued.error || !issued.token) {
       return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: issued.error || 'router issued no token' };
     }

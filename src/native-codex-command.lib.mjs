@@ -29,8 +29,7 @@ async function stockPackage(entrypoint, { allowHardLinks = false } = {}) {
 
 // Native storage selectors belong to Hive Mind's patched runtime.
 export function isStockCodexAllowed(env) {
-  const allowed = env.HIVE_MIND_ALLOW_STOCK_CODEX === undefined ? Boolean(env.HIVE_MIND_IMAGE_NATIVE_BIN && env.BUN_INSTALL) : env.HIVE_MIND_ALLOW_STOCK_CODEX === '1';
-  return allowed && ['CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'CODEX_SQLITE_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'].every(key => env[key] === undefined);
+  return (env.HIVE_MIND_ALLOW_STOCK_CODEX ?? '1') === '1' && ['CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'].every(key => env[key] === undefined);
 }
 
 /** Identify the opted-in package-manager command without executing it. */

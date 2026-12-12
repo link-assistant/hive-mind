@@ -11,10 +11,7 @@
  * configuration must not lose an interrupted native publication's handoff.
  * Docker tasks mount these four directories; scoped homes use relative symlinks.
  *
- * Config, plugins and state databases stay task-owned. Full native history,
- * maintenance coordination, index and SQLite projection remains open, so
- * successful execution homes must be retained. Native codex-cli 0.164.0 probes
- * verify cross-scope writer exclusion and archive/read/unarchive/resume.
+ * The task home contains private configuration and links to these directories.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2888
  */
@@ -30,6 +27,7 @@ export const CODEX_SESSIONS_DIRNAME = 'sessions';
 export const CODEX_ARCHIVED_SESSIONS_DIRNAME = 'archived_sessions';
 export const CODEX_WRITER_LOCKS_DIRNAME = 'thread-writer-locks';
 export const CODEX_MIGRATION_JOURNALS_DIRNAME = 'rollout-migrations';
+export const CODEX_SESSION_DIRECTORIES = Object.freeze([CODEX_SESSIONS_DIRNAME, CODEX_ARCHIVED_SESSIONS_DIRNAME, CODEX_WRITER_LOCKS_DIRNAME, CODEX_MIGRATION_JOURNALS_DIRNAME]);
 
 /** Native discovery checks both active and archived rollouts. */
 export async function findCodexThreadRollout({ codexHome, threadId, fsImpl = fs } = {}) {

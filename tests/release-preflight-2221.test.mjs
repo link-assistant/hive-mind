@@ -342,7 +342,7 @@ describe('release.yml', () => {
   });
 
   it('waits for the credential preflight before building the native release binaries', () => {
-    const job = jobOf('native-codex-build');
+    const job = jobOf('custom-codex-build');
     assert.match(job, /needs: \[[^\]]*release-preflight/);
     assert.match(job, /needs\.release-preflight\.result == 'success'/);
   });

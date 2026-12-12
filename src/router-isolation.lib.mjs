@@ -86,7 +86,8 @@ export const ROUTER_SIDECAR_IMAGE = 'ghcr.io/link-assistant/router:0.125.4'; // 
  * Lives here rather than in `router-sidecar.lib.mjs` because the route dialect
  * is derived from it and this module is the leaf both sides import.
  */
-export const resolveRouterSidecarImage = (env = process.env) => String(env?.HIVE_MIND_ROUTER_IMAGE || '').trim() || ROUTER_SIDECAR_IMAGE;
+const ROUTER_HTTP_RECORDER_IMAGE = 'ghcr.io/link-assistant/router:1.31.5';
+export const resolveRouterSidecarImage = (env = process.env) => String(env?.HIVE_MIND_ROUTER_IMAGE || '').trim() || (env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1' ? ROUTER_HTTP_RECORDER_IMAGE : ROUTER_SIDECAR_IMAGE);
 
 /**
  * Route dialect for this run, resolved from the image that will actually be
@@ -104,6 +105,10 @@ export function resolveRouterTaskRoute({ tool = 'claude', env = process.env } = 
   if (endpoint.error || !endpoint.baseUrl) return { error: 'Router isolation requires a valid HTTP(S) origin; check HIVE_MIND_ROUTER_URL.' };
   const routes = resolveRouterDialect({ env });
   if (routes.error) return { error: 'Router isolation requires a valid route dialect; check HIVE_MIND_ROUTER_ROUTES.' };
+  if (!endpoint.external && env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1') {
+    if (/:0\./u.test(resolveRouterSidecarImage(env))) return { error: 'Router conversation recording requires a Router 1.x image.' };
+    if (routes.dialect.ghReachable === false && resolveRouterGitHubRouting({ env }).mode === 'transparent') return { error: 'Router conversation recording requires HIVE_MIND_ROUTER_GITHUB=0 or a configured GitHub adapter host.' };
+  }
   if (!buildRouterToolServiceUrl({ baseUrl: endpoint.baseUrl, dialect: routes.dialect, tool })) return { error: `Router isolation has no provider route for ${tool}; select a backend dialect supporting this tool.` };
   return { ...endpoint, dialect: routes.dialect, error: null };
 }
@@ -132,7 +137,7 @@ export const ROUTER_DATA_MOUNT = '/data/router';
 // only point of contact with the subscription (R3). `~/.config/gh` is mounted
 // read-only: the router only ever reads the token out of `hosts.yml`, and a
 // writable mount would let a proxied call rewrite the operator's own gh state.
-export const ROUTER_CREDENTIAL_MOUNTS = Object.freeze([Object.freeze({ home: '.claude', target: '/data/claude', envVar: 'CLAUDE_CODE_HOME' }), Object.freeze({ home: '.codex', target: '/data/codex', envVar: 'CODEX_HOME' }), Object.freeze({ home: '.gemini', target: '/data/gemini', envVar: 'GEMINI_HOME' }), Object.freeze({ home: '.qwen', target: '/data/qwen', envVar: 'QWEN_HOME' })]);
+export const ROUTER_CREDENTIAL_MOUNTS = Object.freeze([Object.freeze({ home: '.claude', target: '/data/claude', envVar: 'CLAUDE_CODE_HOME' }), Object.freeze({ home: '.gemini', target: '/data/gemini', envVar: 'GEMINI_HOME' }), Object.freeze({ home: '.qwen', target: '/data/qwen', envVar: 'QWEN_HOME' })]);
 
 /** The gh credential the router presents upstream, mounted read-only (R12). */
 export const ROUTER_GH_CONFIG_MOUNT = Object.freeze({ home: '.config/gh', target: '/data/gh', envVar: 'GH_CONFIG_DIR', readOnly: true });
@@ -416,7 +421,7 @@ export function buildRouterTaskEnv({ tool = 'claude', baseUrl, token, githubMode
 export function buildRouterCodexConfig({ baseUrl, dialect = null } = {}) {
   const routes = dialect || resolveRouterDialect().dialect;
   const codexUrl = buildRouterToolServiceUrl({ baseUrl, dialect: routes, tool: 'codex' }) || `${baseUrl}/v1`;
-  return `model_provider = "${CODEX_PROVIDER_ID}"\n\n[model_providers.${CODEX_PROVIDER_ID}]\nname = "Hive Mind Router"\nbase_url = "${codexUrl}"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
+  return `model_provider = "${CODEX_PROVIDER_ID}"\n\n[model_providers.${CODEX_PROVIDER_ID}]\nname = "Hive Mind Router"\nbase_url = ${JSON.stringify(codexUrl)}\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
 }
 
 /**
@@ -505,11 +510,8 @@ export function buildRouterTaskWiringScript({ routerIp = null, caCertificate = n
     lines.push(`if ! grep -q ' ${ROUTER_GITHUB_API_HOST}$' /etc/hosts; then printf '%s %s\\n' '${routerIp}' '${ROUTER_GITHUB_API_HOST}' >> /etc/hosts; fi`);
   }
   if (normalizeTool(tool) === 'codex') {
-    const codexHome = `${homeDir}/.codex`;
-    lines.push(`mkdir -p ${codexHome}`, `cat > ${codexHome}/config.toml <<'HIVE_MIND_ROUTER_CODEX_TOML'`, buildRouterCodexConfig({ baseUrl, dialect }).trimEnd(), 'HIVE_MIND_ROUTER_CODEX_TOML');
-    // The exec runs as root; the task does not, and codex rewrites its own
-    // config. Hand the directory to whoever owns the home directory.
-    lines.push(`owner=$(stat -c '%u:%g' ${homeDir} 2>/dev/null || echo '')`, `if [ -n "$owner" ]; then chown -R "$owner" ${codexHome}; fi`);
+    const quote = value => "'" + value.replaceAll("'", "'\"'\"'") + "'";
+    lines.push('hive_source=$(dirname "$(readlink -f "$(command -v hive)")")', `node "$hive_source/codex-state/router-config.mjs" ${quote(homeDir)} ${quote(buildRouterCodexConfig({ baseUrl, dialect }))}`);
   }
   return lines.join('\n');
 }
@@ -525,7 +527,7 @@ export function getRouterSuppressedCredentialPaths({ tool = 'claude', ghRouted =
   const normalizedTool = normalizeTool(tool);
   const suppressed = [];
   if (normalizedTool === 'codex') {
-    suppressed.push('.codex', '.agents');
+    suppressed.push('.codex/auth.json');
   } else if (normalizedTool === 'claude') {
     suppressed.push('.claude', '.claude.json');
   } else if (normalizedTool === 'agent' || normalizedTool === 'opencode') {

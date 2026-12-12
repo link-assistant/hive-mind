@@ -39,7 +39,7 @@ test('DooD attests the managed Git directory and copies standalone config files 
   };
 
   for (const tool of ['codex', 'claude']) {
-    const baseMounts = [parentBind('.config/gh', 'gh'), parentBind('.codex', 'codex'), parentBind('.claude', 'claude')];
+    const baseMounts = [parentBind('.config/gh', 'gh'), parentBind('.codex', 'codex'), parentBind('.claude', 'claude'), parentBind('.hive-mind', 'hive-mind')];
 
     async function resolve(parents, env = {}) {
       const exists = async source => ![gitDirectory, managedSource].includes(source) || Boolean(env.GIT_CONFIG_GLOBAL);

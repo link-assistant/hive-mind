@@ -233,7 +233,11 @@ let routerNetwork = null;
 let routerVolumeExisted = true;
 let routerTouched = false;
 let routerLib = null;
-const routerEnv = () => ({ ...process.env, HIVE_MIND_STATE_DIR: stateDir, HIVE_MIND_ROUTER_UPSTREAM_NETWORK: routerNetwork });
+const routerEnv = () =>
+  baseEnv(home, {
+    HIVE_MIND_ROUTER_IMAGE: process.env.HIVE_MIND_ROUTER_IMAGE,
+    HIVE_MIND_ROUTER_UPSTREAM_NETWORK: routerNetwork,
+  });
 
 try {
   await fs.mkdir(work, { recursive: true });
@@ -248,7 +252,10 @@ try {
   const authority = await ensureClaudeAuthAuthority({ env, homeDir: home, establish: true });
   assert.equal(authority.mode, 'shared', 'P0: the synthetic Claude login must migrate into the default shared authority');
   const authorityCredentials = path.relative(home, path.join(defaultClaudeAuthorityHome(env, home), '.credentials.json'));
-  canonicalPaths = [authorityCredentials, '.codex/auth.json', ...Object.values(HISTORY)];
+  const { codexStatePaths, prepareCodexOperatorAuth } = await lib('codex-state/shared.mjs');
+  const codexAuth = codexStatePaths(home).auth;
+  await prepareCodexOperatorAuth(path.join(home, '.codex'), codexAuth);
+  canonicalPaths = [authorityCredentials, path.relative(home, path.join(codexAuth, 'auth.json')), ...Object.values(HISTORY)];
   canonicalBefore = await captureCanonicalState(home, canonicalPaths);
   assert.ok([...canonicalBefore.values()].every(Boolean), 'P0: every canonical fixture file must exist');
   beginPhase();
@@ -265,7 +272,8 @@ try {
   await writePrivate(path.join(control, '.claude/.credentials.json'), syntheticClaudeCredentials());
   await writePrivate(path.join(control, '.codex/auth.json'), syntheticCodexAuth());
   const controlEnv = baseEnv(control);
-  const controlAuth = ['.claude/.credentials.json', '.codex/auth.json'];
+  const legacyCodexAuth = '.codex/auth.json';
+  const controlAuth = ['.claude/.credentials.json', legacyCodexAuth];
   const controlAuthBefore = await captureCanonicalState(control, controlAuth);
   beginPhase();
   await runNative('P2 claude -p (pre-#3785 settings)', 'claude', ['-p', 'ping', '--max-turns', '1'], { env: controlEnv, hold: true });
@@ -277,6 +285,8 @@ try {
   await sleep(HOLD_MS);
   release();
   await codexControl;
+  const controlAuthAfterLaunch = await captureCanonicalState(control, controlAuth);
+  assert.deepEqual(compareCanonicalState(controlAuthBefore, controlAuthAfterLaunch, { contentOnly: [legacyCodexAuth] }), [], 'P2: native startup changed the credential contents');
   const controlTraffic = classifyCapabilityTraffic(provider.requests.slice(phaseStart), provider.tunnels);
   for (const channel of ['accountSync', 'curatedCatalog', 'hostedConnectors']) assert.ok(controlTraffic[channel].length > 0, `P2: positive control did not reproduce ${channel}; the provider no longer exercises this channel`);
   const contaminated = await scanCapabilityManifest(control, { parseToml });
@@ -295,7 +305,7 @@ try {
   for (const relative of new Set(contaminated.map(entry => entry.split(':')[2].split('#')[0]))) await fs.cp(path.join(control, relative), path.join(archiveStage, relative), { recursive: true, verbatimSymlinks: true });
   await runAgentConfigAudit({ homeDir: control, env: controlEnv, autoRepair: true, requireClean: true });
   assert.deepEqual(await scanCapabilityManifest(control, { parseToml }), [], 'P2: the production repair left capability state behind');
-  assert.deepEqual(compareCanonicalState(controlAuthBefore, await captureCanonicalState(control, controlAuth)), [], 'P2: the production repair changed authentication');
+  assert.deepEqual(compareCanonicalState(controlAuthAfterLaunch, await captureCanonicalState(control, controlAuth)), [], 'P2: the production repair changed authentication');
   beginPhase();
   await runNative('P2 relaunch claude -p (repaired)', 'claude', ['-p', 'ping', '--max-turns', '1'], { env: controlEnv, hold: true });
   await runNative('P2 relaunch codex exec (repaired)', 'codex', ['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', 'echo synthetic'], { env: controlEnv, hold: true });

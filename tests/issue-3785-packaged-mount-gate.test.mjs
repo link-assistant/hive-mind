@@ -9,13 +9,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
 
-for (const [selection, failed] of [
+for (const [selection, failed, custom] of [
   ['all', false],
   ['standard', false],
+  ['standard', false, true],
   ['dind', false],
   ['dind', true],
 ]) {
-  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}`, { timeout: 10000 }, async t => {
+  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}${custom ? ' with the custom fallback' : ''}`, { timeout: 10000 }, async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-image-search-gate-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const calls = path.join(root, 'calls.jsonl');
@@ -45,7 +46,7 @@ if(args[0]==='run'){
     );
     const args = [fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
     if (selection !== 'all') args.push(selection);
-    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else await pending;
     const commands = (await fs.readFile(calls, 'utf8'))
@@ -79,11 +80,12 @@ if(args[0]==='run'){
       assert.ok(args.includes(`HIVE_MOUNT_TEST_SEARCH_SOURCE=${path.join(path.dirname(home), 'rg')}`), 'the copied image executable must use the selected daemon namespace');
       assert.ok(commands.indexOf(copies[index]) < commands.indexOf(args), 'copy must precede task admission');
       assert.ok(commands.some(command => command[0] === 'rm' && command.at(-1) === name));
-      for (const tool of ['codex', 'claude']) {
-        const native = commands.find(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes(`/verify-mounted-${tool}-auth.mjs`));
-        assert.ok(native, `each daemon must exercise the installed ${tool} credential-parent lifecycle`);
-        assert.ok(commands.indexOf(native) > commands.indexOf(args));
-      }
+      const daemonProbe = script => commands.find(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes(script));
+      assert.ok(commands.indexOf(daemonProbe('/verify-stock-codex.mjs')) > commands.indexOf(args));
+      assert.ok(commands.indexOf(daemonProbe('/verify-mounted-claude-auth.mjs')) > commands.indexOf(args));
+      const customProbe = daemonProbe('/verify-mounted-codex-auth.mjs');
+      if (custom) assert.ok(commands.indexOf(customProbe) > commands.indexOf(args));
+      else assert.equal(customProbe, undefined);
       const launch = commands.find(command => command[0] === 'run' && command.includes(name));
       const nested = expectedImages[index] === 'konard/hive-mind-dind:test';
       assert.equal(launch.includes('--privileged'), nested, 'only DinD starts a nested daemon');
@@ -113,7 +115,6 @@ for (const failed of [false, true]) {
     const home = path.join(root, 'home');
     for (const directory of ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations']) await fs.mkdir(path.join(home, '.codex', directory), { recursive: true });
     await fs.mkdir(path.join(root, 'bin'));
-    await fs.writeFile(path.join(home, '.codex/auth.json'), '{"synthetic":"canonical"}');
     const calls = path.join(root, 'calls.jsonl');
     await fs.writeFile(
       path.join(root, 'bin/docker'),
@@ -125,10 +126,14 @@ if(args[0]==='run'){
   const mounts=args.filter(arg=>arg.startsWith('type=bind,source=')).map(arg=>Object.fromEntries(arg.split(',').map(item=>item.split('='))));
   if(mounts[0].target.startsWith('/__hive_mount_probe/')){
     console.log(JSON.stringify(mounts.map(mount=>{const s=fs.statSync(mount.source,{bigint:true});return s.dev+':'+s.ino+':'+(s.isDirectory()?'directory':'file');})));
+  }else if(args.includes('--detach')){
+    const legacy=mounts[0].source;
+    fs.writeFileSync(legacy+'/ready','');
+    fs.writeFileSync(legacy+'/observed','["canonical","rotated"]');
   }else{
-    const index=args.at(-1);
+    const index=args.at(-2);
     if(${JSON.stringify(failed)} && index==='0')process.exitCode=7;
-    else setTimeout(()=>{for(const mount of mounts.slice(1))fs.writeFileSync(mount.source+'/task-'+index,'persisted')},100);
+    else setTimeout(()=>{for(const mount of mounts.filter(m=>!m.target.endsWith('/codex-auth')))fs.writeFileSync(mount.source+'/task-'+index,'persisted')},100);
   }
 }else if(args[0]==='image')console.log('sha256:synthetic');
 `,
@@ -149,6 +154,6 @@ if(args[0]==='run'){
       .filter(name => name.startsWith('hive-mount-contract-'));
     assert.equal(children.length, 2);
     for (const name of children) assert.ok(commands.some(args => args[0] === 'rm' && args.at(-1) === name));
-    assert.equal(await fs.readFile(path.join(home, '.codex/auth.json'), 'utf8'), '{"synthetic":"canonical"}');
+    await assert.rejects(fs.lstat(path.join(home, '.codex/auth.json')), { code: 'ENOENT' });
   });
 }

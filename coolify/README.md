@@ -144,24 +144,23 @@ If you need specific git config:
 
 The docker-compose.yml configures several persistent volumes that Coolify will manage:
 
-| Volume            | Container Path         | Purpose                               |
-| ----------------- | ---------------------- | ------------------------------------- |
-| `./claude-config` | `/home/box/.claude`    | Claude authentication & settings      |
-| `./codex-config`  | `/home/box/.codex`     | Codex auth, config, and sessions      |
-| `./hive-state`    | `/home/box/.hive-mind` | CLI update state across redeployments |
-| `./config`        | `/home/box/.config`    | General config (Claude Code, etc.)    |
-| `./gh-config`     | `/home/box/.config/gh` | GitHub CLI config                     |
-| `./output`        | `/app/output`          | Generated PRs and code                |
-| `./logs`          | `/app/claude-logs`     | Execution logs                        |
-| `./sessions`      | `/app/claude-sessions` | Session data                          |
+| Volume            | Container Path         | Purpose                                   |
+| ----------------- | ---------------------- | ----------------------------------------- |
+| `./claude-config` | `/home/box/.claude`    | Claude authentication & settings          |
+| `./codex-config`  | `/home/box/.codex`     | Operator Codex config and rollouts        |
+| `./hive-state`    | `/home/box/.hive-mind` | Codex auth, SQLite, audit and CLI updates |
+| `./config`        | `/home/box/.config`    | General config (Claude Code, etc.)        |
+| `./gh-config`     | `/home/box/.config/gh` | GitHub CLI config                         |
+| `./output`        | `/app/output`          | Generated PRs and code                    |
+| `./logs`          | `/app/claude-logs`     | Execution logs                            |
+| `./sessions`      | `/app/claude-sessions` | Session data                              |
 
 **Note**: These volumes are automatically created by Coolify and will persist across container updates and restarts.
 
-In our Docker-based deployments `HOME=/home/box`, so Codex stores its data in `/home/box/.codex`. Mount the full directory instead of individual files so these paths persist together:
+Persist both directories in Docker deployments. Codex replaces its credential atomically inside the shared directory, so mount the directories together.
 
-- `/home/box/.codex/auth.json`
-- `/home/box/.codex/config.toml`
-- `/home/box/.codex/sessions/`
+- `/home/box/.codex` holds the operator configuration and shared rollouts.
+- `/home/box/.hive-mind` holds the credential directory, shared SQLite state, and task audit files.
 
 Use the image's installed Codex CLI with the sign-in command above. Rebuild and redeploy the image to persist changes to installed tools.
 

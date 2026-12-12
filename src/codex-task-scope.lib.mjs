@@ -1,6 +1,24 @@
 /** Disposable Codex configuration and discovery roots, separate from shared state. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
+
+// Stock Codex writes an absolute rollout_path into the shared SQLite index.
+// Each Docker task gets a private home at this path, while the parent and
+// router expose the session directories there without the task's config.
+export const dockerCodexExecutionHome = home => path.join(home, '.hive-mind', 'codex-execution');
+
+export async function prepareCodexRolloutAliases(home, baseCodexHome) {
+  const executionHome = dockerCodexExecutionHome(home);
+  await prepareNamespace(executionHome);
+  for (const name of CODEX_SESSION_DIRECTORIES) {
+    const alias = path.join(executionHome, name);
+    const target = path.join(baseCodexHome, name);
+    await fs.symlink(target, alias, 'dir').catch(async error => {
+      if (error.code !== 'EEXIST' || (await fs.readlink(alias)) !== target) throw unsafeNamespace();
+    });
+  }
+}
 
 const sanitizePathSegment = value =>
   String(value || '')
@@ -38,17 +56,18 @@ async function prepareNamespace(namespace) {
   }
 }
 
-export function createCodexTaskScopeAllocator() {
+export function createCodexTaskScopeAllocator({ executionHome } = {}) {
   const scopes = [];
   return {
     createScope: async options => {
-      const namespace = buildCodexTaskScopeNamespace(options);
+      const namespace = executionHome ? path.dirname(executionHome) : buildCodexTaskScopeNamespace(options);
       await prepareNamespace(namespace);
-      const codexHome = await fs.mkdtemp(path.join(namespace, 'run-'));
+      const codexHome = executionHome ?? (await fs.mkdtemp(path.join(namespace, 'run-')));
+      if (executionHome) await fs.mkdir(codexHome, { mode: 0o700 });
       scopes.push({ codexHome, identity: await fs.lstat(codexHome) });
       return codexHome;
     },
-    dispose: async () => {
+    dispose: async ({ preserveAudit = false } = {}) => {
       for (const { codexHome, identity } of scopes) {
         const current = await fs.lstat(codexHome).catch(error => {
           if (error.code === 'ENOENT') return null;
@@ -56,9 +75,18 @@ export function createCodexTaskScopeAllocator() {
         });
         if (!current) continue;
         if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino) throw new Error('Refusing to remove a replaced Codex task scope.');
-        // fs.rm removes session links themselves, never their shared targets.
-        await fs.rm(codexHome, { recursive: true, force: true });
+        if (preserveAudit && !executionHome) {
+          // A local stock thread may still refer to this absolute path.
+          for (const entry of await fs.readdir(codexHome, { withFileTypes: true })) {
+            if (entry.isSymbolicLink() && [...CODEX_SESSION_DIRECTORIES, 'log', 'generated_images', 'artifacts', 'history.jsonl', 'session_index.jsonl'].includes(entry.name)) continue;
+            await fs.rm(path.join(codexHome, entry.name), { recursive: true, force: true });
+          }
+        } else {
+          // fs.rm removes session links themselves, never their shared targets.
+          await fs.rm(codexHome, { recursive: true, force: true });
+        }
       }
+      scopes.length = 0;
     },
   };
 }

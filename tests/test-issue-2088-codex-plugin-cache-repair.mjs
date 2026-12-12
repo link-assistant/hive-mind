@@ -117,7 +117,7 @@ const preflight = async ({ fixture, codex, owner = 'CEHR2005', repo = 'GCS-TS', 
     issueNumber,
     baseCodexHome: fixture.baseCodexHome,
     codexPath: 'codex',
-    env,
+    env: { HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...env },
     runCommand: codex.runCommand,
     log: async (message, options) => logs.push({ message: String(message), options }),
   });
@@ -262,7 +262,7 @@ assert.equal(isExplicitRequirement(detectRequiredCodexCapabilities('Use the `for
     repo: 'marketmaker-images',
     issueNumber: 81,
     baseCodexHome: fixture.baseCodexHome,
-    env: {},
+    env: { HIVE_MIND_CODEX_SYSTEM_SKILLS: '1' },
     runCommand: async ({ command, args, env: commandEnv }) => {
       if (command === 'gh' && args[2]?.endsWith('/comments')) return { stdout: '[]', stderr: '', code: 0 };
       if (command === 'gh') return { stdout: JSON.stringify({ title: 'Task', body: 'The required `renderer` skill must produce 16:9 images.' }), stderr: '', code: 0 };

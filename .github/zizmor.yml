@@ -21,7 +21,7 @@ rules:
   # tests/setup-buildx-resilient.test.mjs), which covers the runtime-filesystem
   # concern behind the audit. Drop this block once actionlint understands `$/`.
   # Issue #4221 routes artifact downloads through the local download-artifact
-  # action, so native-codex-build.yml and the assemble-native-codex composite
+  # action, so custom-codex-build.yml and the assemble-native-codex composite
   # (`action.yml:6`) reference it too; both run after a checkout.
   self-repository:
     ignore:
@@ -29,7 +29,7 @@ rules:
       - formal-ai-draft.yml
       - cleanup-test-repos.yml
       - e2e-hello-world-matrix.yml
-      - native-codex-build.yml
+      - custom-codex-build.yml
       - action.yml:6
   unpinned-uses:
     config:

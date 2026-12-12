@@ -78,7 +78,7 @@ for (const dockerfile of ['Dockerfile', 'Dockerfile.dind']) {
     assert.ok(install, 'Missing dispatcher PATH precedence in the shell profile');
     const { stdout } = await execFileAsync('bash', ['-c', `${install[1]} && source "$HOME/.bashrc" && printf '%s' "$PATH"`], { env: { HOME: home, PATH: '/usr/bin:/bin' } });
     assert.deepEqual(stdout.split(path.delimiter).slice(0, 2), [path.join(home, '.local/bin'), path.join(home, '.bun/bin')]);
-    assert.match(content, /^RUN --network=none \/usr\/local\/bin\/entrypoint\.sh node .*verify-agent-runtime\.mjs/mu);
+    assert.match(content, /^RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="\$\{HIVE_MIND_BUILD_CUSTOM_CODEX\}" \/usr\/local\/bin\/entrypoint\.sh node .*verify-agent-runtime\.mjs/mu);
   });
 }
 

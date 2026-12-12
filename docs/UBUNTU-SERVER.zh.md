@@ -128,3 +128,11 @@ hive-manager auth codex status
 ```
 
 如果没有管理器，请直接运行 `codex login --device-auth` 和 `codex login status`。参阅 [Codex 登录指南](./deployment/hive-manager.zh.md#headless-sign-in)。
+
+在普通服务器上，Codex 将配置和 rollout 存储在 `~/.codex` 中。第一个 Hive Mind 任务会把登录状态移到共享目录 `~/.hive-mind/codex-auth`，并将 `~/.codex/auth.json` 保留为指向它的链接，因此 `codex login`、任务和 Router sidecar 使用同一份凭据（[issue #4248](./case-studies/issue-4248/README.md)）。请同时备份这两个目录。最重要的路径如下：
+
+- `~/.hive-mind/codex-auth/auth.json`（由 `~/.codex/auth.json` 链接）
+- `~/.hive-mind/codex-sqlite/`（`CODEX_SQLITE_HOME`）
+- `~/.hive-mind/codex-audit/`
+- `~/.codex/config.toml`
+- `~/.codex/sessions/` 和 `~/.codex/archived_sessions/`

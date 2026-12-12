@@ -100,7 +100,7 @@ const preflight = ({ fixture, codex, issueNumber = 2254, env = {} }) =>
     issueNumber,
     projectDir: fixture.projectDir,
     baseCodexHome: fixture.baseCodexHome,
-    env,
+    env: { HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...env },
     runCommand: codex.runCommand,
   });
 
@@ -308,7 +308,7 @@ for (const [label, debugPrompt, diagnostic] of [
 // parent execution and all child agents spawned by that Codex process.
 {
   const { selected, codex, result } = healthySelected;
-  const executionEnv = applyCodexCapabilityEnv({ TRACE: 'same-for-parent-and-children' }, result);
+  const executionEnv = applyCodexCapabilityEnv({ TRACE: 'same-for-parent-and-children', HIVE_MIND_CODEX_SYSTEM_SKILLS: '1' }, result);
   const finalCatalog = await verifyCodexCapabilityExecutionCatalog({ capabilityPreflight: result, projectDir: selected.fixture.projectDir, env: executionEnv, runCommand: codex.runCommand });
   const promptCalls = codex.calls.filter(call => call.args?.[0] === 'debug' && call.args?.[1] === 'prompt-input');
   assert(promptCalls.length >= 2, 'the inherited catalog is rechecked immediately before execution');

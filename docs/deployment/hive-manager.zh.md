@@ -134,7 +134,8 @@ HIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs
 从 Hive Mind 的检出目录或软件包目录运行。Codex
 必须解析到包管理器入口。标准
 Codex 存储配合原版模式。使用 Hive Mind 原生 Codex 存储路径的
-部署需要用软件包内适配器。配置审计接受已验证的软件包
+部署需要自定义适配器，只有使用
+`--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像才包含它（issue #4248）。配置审计接受已验证的软件包
 原版目录树，或所选上游软件包产生的目录树。若以前的
 安装留下不兼容的目录树，先停止 Codex 进程，再把
 `skills/.system` 移出受影响的 Codex 主目录，让 Codex 重建。保留

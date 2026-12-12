@@ -1,4 +1,8 @@
-# Pinned native Codex build
+# Pinned custom Codex build
+
+Stock `@openai/codex` is the default Codex CLI (issue #4248). Everything below
+applies only to the optional custom adapter, built when a release or image check
+is requested with `build_custom_codex` (`HIVE_MIND_BUILD_CUSTOM_CODEX=true`).
 
 `recipe.json` identifies the upstream commit, all adapter inputs, the compiler,
 release profile, supported Linux machines and upstream license notices.
@@ -6,12 +10,14 @@ release profile, supported Linux machines and upstream license notices.
 records every changed source file, and builds the CLI and its Code Mode host.
 It packages both executables with their source inventory and provenance. It
 refuses changed inputs, changed prepared source, the wrong machine type,
-oversized executables and unexpected CLI versions. Compilation uses one Cargo
-job with debug information disabled and a pinned optimized profile.
+oversized executables and unexpected CLI versions. Compilation uses the recipe's
+`CARGO_BUILD_JOBS` (two jobs) with debug information disabled and a pinned optimized profile.
 The build verifies Codex's sandboxed V8 archive and Rust binding against the
 checksums in the pinned source before passing them to Cargo.
 
-The release-build workflow compiles on native x64 and arm64 Ubuntu runners, then
+The opt-in `custom-codex-build.yml` workflow (renamed from
+`native-codex-build.yml`) runs only on manual dispatch. It compiles on native x64
+and arm64 Ubuntu runners, then
 exercises actual status, reauthentication, logout and model request controls
 against each packaged binary. Its artifacts are build outputs with finite CI
 retention; they are not a production runtime download service.
@@ -37,8 +43,10 @@ Earlier compiled-package controls passed on both native platforms at
 `f7b1f506d`. The case study preserves exact output identities in
 `evidence/ci-f7b1f506d-native-release.txt`.
 
-The normal and instant npm release jobs, and branch-package image checks, now
-require the same successful native build and assemble its two platform artifacts.
+When `build_custom_codex` is requested, the instant npm release job and the image
+checks require the same successful custom build and assemble its two platform
+artifacts. Push releases and default image checks use stock Codex and neither
+build nor publish these variants.
 The publish command packs, byte-verifies and publishes both variants, then
 verifies a fresh actual npm archive after any version commit or pull, refusing
 bundled executables, missing variant pins and stale recipe/source identities. This

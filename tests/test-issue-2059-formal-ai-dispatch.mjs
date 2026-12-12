@@ -343,7 +343,7 @@ test('Docker-isolated solve jobs receive the configured persistent Formal AI end
       HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind-dind:test',
     },
     homeDir: '/nonexistent',
-    existsSync: file => ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'].some(directory => file === `/nonexistent/.codex/${directory}`),
+    existsSync: file => ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.hive-mind/codex-sqlite', '.hive-mind/codex-audit/issue-2059', '.hive-mind/codex-auth'].some(directory => file === `/nonexistent/${directory}`),
   });
 
   const envIndex = args.indexOf('HIVE_MIND_FORMAL_AI_BASE_URL=http://link-assistant-formal-ai:8080');

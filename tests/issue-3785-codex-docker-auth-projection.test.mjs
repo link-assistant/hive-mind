@@ -22,11 +22,12 @@ async function fixture(t) {
   await fs.writeFile(path.join(canonical, 'auth.json'), '{"OPENAI_API_KEY":"sk-SYNTHETIC"}', { mode: 0o600 });
   const stat = await fs.stat(canonical, { bigint: true });
   const identity = `${stat.dev}:${stat.ino}`;
-  return { root, canonical, configurationHome, identity, options: { tool: 'codex', homeDir, env: { CODEX_AUTH_HOME: canonical } } };
+  return { root, canonical, configurationHome, identity, options: { tool: 'codex', homeDir, sessionId: 'synthetic-native-auth', env: { CODEX_AUTH_HOME: canonical } } };
 }
 
 test('Docker projects a valid dedicated Codex authentication parent without a file snapshot', { timeout: 10000 }, async t => {
   const f = await fixture(t);
+  await prepareDockerIsolationHostPaths(f.options);
   const mounts = await getDockerIsolationAuthMounts(f.options);
   assert.ok(mounts.some(mount => mount.source === f.canonical && mount.target === target));
   assert.equal(
@@ -120,6 +121,7 @@ for (const scenario of ['competing legacy credential', 'configuration overlap', 
 
 test('replacement during daemon mount resolution refuses before returning a launch command', { timeout: 10000 }, async t => {
   const f = await fixture(t);
+  await prepareDockerIsolationHostPaths(f.options);
   await assert.rejects(
     buildDockerIsolationStartArgs('solve', [], {
       ...f.options,

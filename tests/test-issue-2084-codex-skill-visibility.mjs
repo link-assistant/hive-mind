@@ -90,7 +90,7 @@ const run = async ({ skillsVisible, env }) => {
     repo: 'GCS-TS',
     issueNumber: 3,
     baseCodexHome,
-    env: env || {},
+    env: { HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...env },
     runCommand: makeRunCommand({ skillsVisible }),
     log: async (message, options) => logs.push({ message, options }),
   });

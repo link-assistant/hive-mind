@@ -39,15 +39,10 @@ assert.deepEqual(applyCodexCapabilityEnv({ PATH: '/bin' }, { codexHome: statePat
 const mounts = await getDockerIsolationAuthMounts({
   tool: 'codex',
   homeDir: '/persistent',
-  existsSync: candidate => ['auth.json', 'sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'].some(entry => candidate === `${baseHome}/${entry}`),
+  env: {},
+  existsSync: candidate => ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'].some(entry => candidate === `${baseHome}/${entry}`) || candidate.startsWith('/persistent/.hive-mind/codex-'),
 });
-assert.deepEqual(mounts, [
-  { source: `${baseHome}/auth.json`, target: '/home/box/.codex/auth.json' },
-  { source: `${baseHome}/sessions`, target: '/home/box/.codex/sessions' },
-  { source: `${baseHome}/archived_sessions`, target: '/home/box/.codex/archived_sessions' },
-  { source: `${baseHome}/thread-writer-locks`, target: '/home/box/.codex/thread-writer-locks' },
-  { source: `${baseHome}/rollout-migrations`, target: '/home/box/.codex/rollout-migrations' },
-]);
+assert.deepEqual(mounts, [{ source: `${baseHome}/sessions`, target: '/home/box/.codex/sessions' }, { source: `${baseHome}/archived_sessions`, target: '/home/box/.codex/archived_sessions' }, { source: `${baseHome}/thread-writer-locks`, target: '/home/box/.codex/thread-writer-locks' }, { source: `${baseHome}/rollout-migrations`, target: '/home/box/.codex/rollout-migrations' }, ...['sqlite', 'audit', 'auth'].map(name => ({ source: `/persistent/.hive-mind/codex-${name}`, target: `/home/box/.hive-mind/codex-${name}` }))]);
 const everything = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: '/persistent', existsSync: () => true });
 assert(!everything.some(mount => mount.source === baseHome || mount.source === '/persistent/.agents'), 'Docker isolation no longer propagates the whole .codex directory or the user Agent Skills folder (issue #2190)');
 assert(!everything.some(mount => statePath.startsWith(`${mount.source}/`)), 'repository-scoped capability state stays inside the task container (issue #2190)');
@@ -125,6 +120,7 @@ const preflight = await runCodexCapabilityPreflight({
   repo: 'GCS-TS',
   issueNumber: 1,
   baseCodexHome: scopedBaseHome,
+  env: { HIVE_MIND_ALLOW_STOCK_CODEX: '0' },
   runCommand: fakeRunCommand,
   log: async (message, options) => preflightLogs.push({ message, options }),
 });
@@ -152,7 +148,7 @@ assert(
 // selected repository plugin enablement.
 await writeFile(path.join(preflight.codexHome, 'config.toml'), '[features]\nmulti_agent = true\n\n[plugins."superpowers@openai-curated"]\nenabled = true\n');
 await writeFile(path.join(scopedBaseHome, 'config.toml'), 'model = "gpt-updated"\n');
-const secondPreflight = await runCodexCapabilityPreflight({ owner: 'CEHR2005', repo: 'GCS-TS', issueNumber: 1, baseCodexHome: scopedBaseHome, runCommand: fakeRunCommand });
+const secondPreflight = await runCodexCapabilityPreflight({ owner: 'CEHR2005', repo: 'GCS-TS', issueNumber: 1, baseCodexHome: scopedBaseHome, env: { HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, runCommand: fakeRunCommand });
 assert.notEqual(secondPreflight.codexHome, preflight.codexHome);
 assert.doesNotMatch(await readFile(path.join(preflight.codexHome, 'config.toml'), 'utf8'), /gpt-updated/u, 'an active task keeps its own configuration');
 const refreshedConfig = await readFile(path.join(secondPreflight.codexHome, 'config.toml'), 'utf8');

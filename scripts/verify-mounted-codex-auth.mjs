@@ -75,14 +75,15 @@ try {
   command = await prepareMountedNativeRuntime(native.entrypoint, runtime, 'codex');
   await publish('G0000');
   const selectedEnv = { ...baseEnv, CODEX_AUTH_HOME: canonical };
-  const prepared = await prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, env: selectedEnv });
+  const sessionId = 'native-codex-auth-gate';
+  const prepared = await prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, env: selectedEnv, sessionId });
   rootEnv = { PATH: process.env.PATH, HOME: homeDir, CODEX_HOME: rootConfig, CODEX_AUTH_HOME: canonical, HIVE_MIND_CODEX_AUTH_IDENTITY: prepared.nativeAuthIdentity, RUST_LOG: 'off', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1' };
   const args = await buildDockerIsolationStartArgs('solve', [], {
     tool: 'codex',
     homeDir,
     env: selectedEnv,
     nativeAuthIdentity: prepared.nativeAuthIdentity,
-    sessionId: 'native-codex-auth-gate',
+    sessionId,
     resolveMountSources: async options => {
       const resolved = await resolveDockerIsolationMountSources({ ...options, mounts: [...options.mounts, { source: runtime, target: '/__native_runtime', readOnly: true }] });
       runtimeMount = resolved.find(mount => mount.target === '/__native_runtime');

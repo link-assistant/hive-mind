@@ -48,7 +48,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { rmSync } from 'node:fs';
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -58,6 +58,7 @@ import { keepProcessAcrossSessions, releaseKeptProcess } from './session-survivo
 import { prepareToolGhAuth } from './tool-env-gh-auth.lib.mjs';
 import { getVersion } from './version.lib.mjs';
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
+import { codexStatePaths, isRoutedCodex, linkCodexTaskAuth, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -427,7 +428,7 @@ export const stripCodexMcpServers = config => {
  * Seed private configuration without MCP servers. With selected canonical
  * authentication, refuse independent credentials and never make a snapshot.
  */
-const seedCodexClientHome = async ({ source, destination, authHome, expectedIdentity, cpImpl, mkdirImpl, readFileImpl, writeFileImpl }) => {
+const seedCodexClientHome = async ({ source, destination, realHome, authHome, expectedIdentity, env, mkdirImpl, readFileImpl, writeFileImpl }) => {
   const seeded = [];
   if (authHome) {
     await readCanonicalCodexAuth(authHome, { configurationHome: source, expectedIdentity });
@@ -435,12 +436,16 @@ const seedCodexClientHome = async ({ source, destination, authHome, expectedIden
   }
   await mkdirImpl(destination, { recursive: true });
 
-  if (!authHome) {
-    try {
-      await cpImpl(join(source, 'auth.json'), join(destination, 'auth.json'), { verbatimSymlinks: true, force: true });
+  if (!authHome && !isRoutedCodex(env)) {
+    const existing = await lstat(join(source, 'auth.json')).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (existing) {
+      const { auth } = codexStatePaths(realHome);
+      if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(source, auth);
+      await linkCodexTaskAuth(destination, auth);
       seeded.push({ file: 'auth.json', note: null });
-    } catch {
-      // Not signed in yet — Formal AI's provider block carries the API key.
     }
   }
 
@@ -482,7 +487,7 @@ export const seedFormalAiClientHome = async ({ client, home, env = process.env, 
     let source = isCodex && env.CODEX_HOME ? env.CODEX_HOME : join(realHome, relativeDir);
     if (authHome) source = env.CODEX_HOME ?? join(realHome, relativeDir);
     if (isCodex) {
-      const files = await seedCodexClientHome({ source, destination: join(home, relativeDir), authHome, expectedIdentity: env.HIVE_MIND_CODEX_AUTH_IDENTITY, cpImpl, mkdirImpl, readFileImpl, writeFileImpl });
+      const files = await seedCodexClientHome({ source, destination: join(home, relativeDir), realHome, env, authHome, expectedIdentity: env.HIVE_MIND_CODEX_AUTH_IDENTITY, mkdirImpl, readFileImpl, writeFileImpl });
       for (const { file, note } of files) seeded.push(`${join(source, file)} → ${join(relativeDir, file)}${note ? ` (${note})` : ''}`);
       continue;
     }

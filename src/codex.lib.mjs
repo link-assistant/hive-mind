@@ -63,6 +63,7 @@ import { deployPlaywrightSkill } from './playwright-skill.lib.mjs'; // Issue #21
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from './router-auth-guard.lib.mjs'; // Issue #2190
 import { createRouterConnectionRunner, resolveRouterAuthenticationError, streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
 import { applyCodexCapabilityEnv, runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from './codex-capability-preflight.lib.mjs'; // Issues #2074 and #2254
+import { applyRepositoryPlaywrightPromptPolicy } from './codex-repository-config.lib.mjs'; // Issue #4248
 import { createCodexResumeRolloutCheck } from './codex-sessions.lib.mjs'; // Issue #2888
 import { resolveCodexExitUsageLimit } from './codex-rollout-usage-limit.lib.mjs'; // Issue #3570
 import { createPullRequestBaseBranchCommandIntervention } from './solve.pr-base-command-intervention.lib.mjs';
@@ -543,6 +544,7 @@ export const executeCodex = async params => {
     await log(`👁️  Model vision capability: ${modelSupportsVision ? 'supported' : 'not supported'}`, { verbose: true });
   }
 
+  await applyRepositoryPlaywrightPromptPolicy({ argv, projectDir: tempDir, log });
   // Build the user prompt
   const prompt = buildUserPrompt({
     issueUrl,
@@ -596,30 +598,30 @@ export const executeCodex = async params => {
   // the requirement corpus, so the preflight needs the checkout; `--require-codex-plugin`
   // is the explicit escape hatch for requirements no document states.
   const capabilityPreflight = await runCodexCapabilityPreflight({ owner, repo, issueNumber, projectDir: tempDir, codexPath, log, env: codexBaseEnv, requiredPlugins: argv.requireCodexPlugin });
-  // Retain the execution home until native history metadata/SQLite also have a
-  // verified canonical projection (issue #3785). A later task always allocates
-  // fresh configuration; deleting this home would discard unprojected data.
-  // Execute the Codex command
-  return await executeCodexCommand({
-    tempDir,
-    branchName,
-    prompt,
-    systemPrompt,
-    argv,
-    log,
-    formatAligned,
-    getResourceSnapshot,
-    forkedRepo,
-    feedbackLines,
-    codexPath,
-    $,
-    owner,
-    repo,
-    prNumber,
-    issueNumber, // Issue #3279: attribution evidence path and trailers
-    prUrl,
-    capabilityPreflight: { ...capabilityPreflight, codexBaseEnv },
-  });
+  try {
+    return await executeCodexCommand({
+      tempDir,
+      branchName,
+      prompt,
+      systemPrompt,
+      argv,
+      log,
+      formatAligned,
+      getResourceSnapshot,
+      forkedRepo,
+      feedbackLines,
+      codexPath,
+      $,
+      owner,
+      repo,
+      prNumber,
+      issueNumber, // Issue #3279: attribution evidence path and trailers
+      prUrl,
+      capabilityPreflight: { ...capabilityPreflight, codexBaseEnv },
+    });
+  } finally {
+    await capabilityPreflight.dispose({ preserveAudit: true });
+  }
 };
 
 export const executeCodexCommand = async params => {
@@ -688,6 +690,7 @@ export const executeCodexCommand = async params => {
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
       baseCodexHome: capabilityPreflight?.baseCodexHome,
+      sqliteHome: capabilityPreflight?.sqliteHome,
     });
     Object.assign(codexEnv, buildGeolocationEnv(argv));
     const { reasoningEffort, source: reasoningEffortSource, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ ...argv, model: mappedModel, codexPath }, { log, env: codexEnv });

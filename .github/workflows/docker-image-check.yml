@@ -2,6 +2,9 @@ name: Docker image verification
 on:
   workflow_call:
     inputs:
+      custom_codex:
+        type: boolean
+        default: false
       coolify:
         type: boolean
         default: false
@@ -25,6 +28,7 @@ jobs:
       REGISTRY: docker.io
       IMAGE_NAME: konard/hive-mind
       DIND_IMAGE_NAME: konard/hive-mind-dind
+      HIVE_MIND_BUILD_CUSTOM_CODEX: ${{ inputs.custom_codex }}
       IMAGE_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v7
@@ -33,6 +37,7 @@ jobs:
         with:
           node-version: 24.x
       - uses: ./.github/actions/assemble-native-codex # zizmor: ignore[self-repository] Checkout supplies this action; actionlint 1.7.12 cannot parse `$/`.
+        if: inputs.custom_codex
       - name: Verify Docker release-order contract
         if: ${{ !inputs.coolify }}
         run: node tests/test-docker-release-order.mjs && node tests/test-docker-pr-memory.mjs

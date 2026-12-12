@@ -14,7 +14,7 @@ const SLOWEST_OBSERVED_MINUTES = 110;
 const MARGIN_MINUTES = 30;
 
 test('native Codex build timeout leaves a margin over the slowest observed build', () => {
-  const text = readFileSync(new URL('../.github/workflows/native-codex-build.yml', import.meta.url), 'utf8');
+  const text = readFileSync(new URL('../.github/workflows/custom-codex-build.yml', import.meta.url), 'utf8');
   const build = /^ {2}build:\n([\s\S]*?)(?=^ {2}\S|(?![\s\S]))/mu.exec(text)?.[1] ?? '';
   const timeout = Number(/^ {4}timeout-minutes: (\d+)$/mu.exec(build)?.[1]);
   assert.ok(Number.isFinite(timeout), 'build job has no timeout-minutes');

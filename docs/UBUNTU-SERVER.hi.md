@@ -128,3 +128,11 @@ hive-manager auth codex status
 ```
 
 मैनेजर के बिना `codex login --device-auth` और `codex login status` सीधे चलाएँ। [Codex साइन-इन गाइड](./deployment/hive-manager.hi.md#headless-sign-in) देखें।
+
+सामान्य सर्वर पर Codex अपनी कॉन्फ़िगरेशन और rollouts `~/.codex` में रखता है। पहला Hive Mind कार्य लॉगिन को साझा `~/.hive-mind/codex-auth` डायरेक्टरी में ले जाता है और `~/.codex/auth.json` को उसकी ओर एक link के रूप में छोड़ देता है, इसलिए `codex login`, कार्य और Router sidecar एक ही क्रेडेंशियल इस्तेमाल करते हैं ([issue #4248](./case-studies/issue-4248/README.md))। दोनों डायरेक्टरियों का बैकअप लें। सबसे महत्वपूर्ण पथ हैं:
+
+- `~/.hive-mind/codex-auth/auth.json` (`~/.codex/auth.json` से linked)
+- `~/.hive-mind/codex-sqlite/` (`CODEX_SQLITE_HOME`)
+- `~/.hive-mind/codex-audit/`
+- `~/.codex/config.toml`
+- `~/.codex/sessions/` और `~/.codex/archived_sessions/`

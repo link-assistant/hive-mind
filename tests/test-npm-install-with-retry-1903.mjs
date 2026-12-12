@@ -78,7 +78,7 @@ await test('retries a transient npm registry ENETUNREACH during a pinned install
 });
 
 await test('native package workflows route registry installs through the retry wrapper', async () => {
-  const workflows = ['native-gemini-auth-experiment', 'native-qwen-auth-experiment', 'native-codex-auth-experiment', 'native-codex-build'];
+  const workflows = ['native-gemini-auth-experiment', 'native-qwen-auth-experiment', 'native-codex-auth-experiment', 'custom-codex-build'];
   for (const name of workflows) {
     const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
     assert.match(workflow, /node scripts\/npm-install-with-retry\.mjs (ci|install) --/, `${name} should use the retry wrapper`);

@@ -68,6 +68,7 @@ COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
 RUN docker --version
 ARG HIVE_MIND_VERSION=latest
 ARG HIVE_MIND_INSTALL_SOURCE=false
+ARG HIVE_MIND_BUILD_CUSTOM_CODEX=false
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).
 ENV FORMAL_AI_INSTALL_GRANT=workspace
 # Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
@@ -360,7 +361,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # `--session-id`, so the refusal does not affect its launches.
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
-      bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
+      HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
     else \
       bun install --backend=copyfile -g "@link-assistant/hive-mind@${HIVE_MIND_VERSION}"; \
     fi && \
@@ -410,7 +411,9 @@ RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-antigra
 
 # Verify and activate the adapters from the installed Hive Mind package.
 RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
-RUN --network=none HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
+RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
+      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
+    fi
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
 
@@ -504,7 +507,7 @@ RUN mkdir -p /home/box/.claude && \
 RUN echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
 
 # Required installed-package baseline through Box's task startup, without network access.
-RUN --network=none /usr/local/bin/entrypoint.sh node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" /usr/local/bin/entrypoint.sh node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
 
 # Managed deployments use the XDG config for Git with and without the override.
 RUN rm -f /home/box/.gitconfig

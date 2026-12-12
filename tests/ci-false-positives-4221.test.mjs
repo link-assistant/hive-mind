@@ -362,8 +362,8 @@ test('F12: a translation-only content change with no English edit ahead still fa
 test('zizmor ignores self-repository only where the local download-artifact action is referenced', () => {
   const config = read('.github/zizmor.yml');
   const ignored = /self-repository:\n\s+ignore:\n((?:\s+- .+\n)+)/.exec(config)[1];
-  for (const entry of ['native-codex-build.yml', 'action.yml:6']) assert.ok(ignored.includes(`- ${entry}`), `${entry} must be in the self-repository ignore list`);
-  assert.match(read('.github/workflows/native-codex-build.yml'), /uses: \.\/\.github\/actions\/download-artifact/);
+  for (const entry of ['custom-codex-build.yml', 'action.yml:6']) assert.ok(ignored.includes(`- ${entry}`), `${entry} must be in the self-repository ignore list`);
+  assert.match(read('.github/workflows/custom-codex-build.yml'), /uses: \.\/\.github\/actions\/download-artifact/);
   assert.match(read('.github/actions/assemble-native-codex/action.yml').split('\n')[5], /uses: \.\/\.github\/actions\/download-artifact/);
 });
 

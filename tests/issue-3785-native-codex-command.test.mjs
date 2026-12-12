@@ -66,7 +66,9 @@ test('installed runtime admission rejects an unverified Codex before executing a
   await fs.writeFile(path.join(f.root, '.codex/config.toml'), '[features]\nremote_plugin = false\nplugins = false\napps = false\n');
   await fs.mkdir(path.join(f.root, '.claude'));
   await fs.writeFile(path.join(f.root, '.claude/settings.json'), JSON.stringify({ syncClaudeAiSkills: false, syncClaudeAiPlugins: false, disableClaudeAiConnectors: true, env: { CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } }));
-  await assert.rejects(verifyAgentRuntime({ homeDir: f.root, codexCommand: f.command, claudeCommand: f.command }), /installed native Codex command could not be verified/u);
+  const options = { homeDir: f.root, codexCommand: f.command, claudeCommand: f.command };
+  await assert.rejects(verifyAgentRuntime(options), /installed stock @openai\/codex package could not be verified/u);
+  await assert.rejects(verifyAgentRuntime({ ...options, env: { HIVE_MIND_ALLOW_STOCK_CODEX: '0' } }), /installed native Codex command could not be verified/u);
   await assert.rejects(fs.access(f.ran), { code: 'ENOENT' });
 });
 

@@ -133,8 +133,10 @@ hive-manager auth codex status
 
 Without the manager, use `codex login --device-auth` and `codex login status` directly. For device authorization settings and browser callback alternatives, see the [Codex sign-in guide](./deployment/hive-manager.md#headless-sign-in).
 
-Codex stores its data in `~/.codex` on a regular server. The most important paths are:
+Codex stores its configuration and rollouts in `~/.codex` on a regular server. The first Hive Mind task moves the login into the shared `~/.hive-mind/codex-auth` directory and leaves `~/.codex/auth.json` as a link to it, so `codex login`, tasks and the Router sidecar use one credential ([issue #4248](./case-studies/issue-4248/README.md)). Back up both directories. The most important paths are:
 
-- `~/.codex/auth.json`
+- `~/.hive-mind/codex-auth/auth.json` (linked from `~/.codex/auth.json`)
+- `~/.hive-mind/codex-sqlite/` (`CODEX_SQLITE_HOME`)
+- `~/.hive-mind/codex-audit/`
 - `~/.codex/config.toml`
-- `~/.codex/sessions/`
+- `~/.codex/sessions/` and `~/.codex/archived_sessions/`

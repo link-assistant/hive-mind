@@ -17,6 +17,35 @@ import { join } from 'path';
 const PACKAGE_NAME = '@link-assistant/hive-mind';
 
 /**
+ * Stacked follow-up pull requests target a feature branch whose own pull
+ * request already adds the changeset. Counting only the follow-up's diff would
+ * force a second changeset that then breaks the "exactly one" rule on the
+ * feature branch's pull request into the default branch. When the base ref is
+ * not the default branch, compare against the merge base with the default
+ * branch instead, so the check sees what will finally land there.
+ * @param {string|undefined} headSha
+ * @returns {string|null} Merge-base SHA, or null when the PR targets the default branch
+ */
+function resolveStackedPullRequestBase(headSha) {
+  const baseRef = process.env.GITHUB_BASE_REF;
+  const defaultBranch = process.env.GITHUB_DEFAULT_BRANCH;
+  if (!baseRef || !defaultBranch || baseRef === defaultBranch) return null;
+  try {
+    try {
+      execSync(`git rev-parse --verify --quiet origin/${defaultBranch}`, { stdio: 'ignore' });
+    } catch {
+      execSyncWithRetry(`git fetch origin ${defaultBranch}:refs/remotes/origin/${defaultBranch}`, { stdio: 'inherit' });
+    }
+    const mergeBase = execSync(`git merge-base origin/${defaultBranch} ${headSha || 'HEAD'}`, { encoding: 'utf-8' }).trim();
+    console.log(`Pull request targets '${baseRef}', not '${defaultBranch}'; counting changesets added since the merge base with '${defaultBranch}' (${mergeBase})`);
+    return mergeBase;
+  } catch (error) {
+    console.log(`Could not resolve the merge base with '${defaultBranch}': ${error.message}`);
+    return null;
+  }
+}
+
+/**
  * Get changeset files added in the current PR using git diff
  * @returns {string[]} Array of added changeset file names
  */
@@ -24,8 +53,8 @@ function getAddedChangesetFiles() {
   const changesetDir = '.changeset';
 
   // Try to get PR context from environment variables (GitHub Actions)
-  const baseSha = process.env.GITHUB_BASE_SHA || process.env.BASE_SHA;
   const headSha = process.env.GITHUB_HEAD_SHA || process.env.HEAD_SHA;
+  const baseSha = resolveStackedPullRequestBase(headSha) || process.env.GITHUB_BASE_SHA || process.env.BASE_SHA;
 
   // If we have explicit SHAs, use them
   if (baseSha && headSha) {

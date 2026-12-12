@@ -56,7 +56,7 @@ accepted here. The budget applies to:
 - every variant, in `native-codex-packages.mjs pack`, before it is uploaded;
 - the wired main archive, in `scripts/verify-native-codex-publish.mjs`, before
   `changeset publish`;
-- the CI artifacts, in `.github/workflows/native-codex-build.yml`
+- the CI artifacts, in `.github/workflows/custom-codex-build.yml`
   (`experiments/issue-3785/probe_native_codex_package.py`).
 
 When a tarball is over the budget, the error is a GitHub `::error` annotation
@@ -68,7 +68,13 @@ npm pack --dry-run --json | node scripts/check-npm-tarball-size.mjs --stdin
 
 ## Release flow
 
-`npm run changeset:publish` runs these steps in order:
+Since issue #4248 the stock `@openai/codex` package is the default runtime, and
+the custom build runs only on a manual Release dispatch with
+`build_custom_codex`. `npm run changeset:publish` runs `build:pre`, then
+`scripts/publish-custom-codex.sh`, then `changeset publish`. Without
+`HIVE_MIND_BUILD_CUSTOM_CODEX=true` the script only applies the size budget to
+the main tarball, so no variant is published or pinned. With the flag it runs
+these steps in order:
 
 1. `build:pre`.
 2. `node scripts/native-codex-packages.mjs publish`. This packs each variant
@@ -87,6 +93,11 @@ reported once with an annotation and stops the run before the main package
 (`scripts/publish-failure-classifier.mjs`).
 
 ## Docker images and pull requests
+
+Images install a variant only when built with
+`--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true`. By default they keep the stock
+CLI from `CODEX_CLI_VERSION`, and `scripts/install-image-package.sh` installs the
+main package without a variant.
 
 - **Release images** run
   `bun install -g @link-assistant/hive-mind@<v>`, which installs the matching

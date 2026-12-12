@@ -1,6 +1,7 @@
 /** Router sidecar storage admission. Complete backend audit verification remains open. */
 import { dockerText } from './docker-sidecar.lib.mjs';
 import { ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME } from './router-isolation.lib.mjs';
+import { codexStatePaths } from './codex-state/shared.mjs';
 
 const argumentError = () => new Error('Router extra resource arguments are invalid; only documented resource limits are supported.');
 const SIZE = /^[1-9]\d{0,14}[bkmg]?$/iu;
@@ -37,10 +38,10 @@ export function routerSidecarExtraArgs(env = {}) {
 
 // Return only the configuration needed for this check. In particular, never
 // print inspection results: the environment also contains the signing secret.
-export const ROUTER_STORAGE_INSPECT_FORMAT = '{"env":{{json .Config.Env}},"mounts":{{json .Mounts}}}';
+export const ROUTER_STORAGE_INSPECT_FORMAT = '{"env":{{json .Config.Env}},"mounts":{{json .Mounts}},"user":{{json .Config.User}}}';
 
 /** Check the actual new or reused sidecar before minting any task token. */
-export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName = ROUTER_SIDECAR_CONTAINER_NAME } = {}) {
+export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName = ROUTER_SIDECAR_CONTAINER_NAME, codexMounts = [], recordConversations = false, user } = {}) {
   const refused = { valid: false, error: 'Router durable data/audit storage could not be verified; no task token was issued. Inspect the sidecar environment and its persistent volume.' };
   try {
     const raw = await dockerText(run, ['inspect', containerName, '--format', ROUTER_STORAGE_INSPECT_FORMAT], { timeoutMs });
@@ -55,6 +56,16 @@ export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName
       if (declarations.length !== 1 || declarations[0] !== `${key}=${value}`) return refused;
     }
     if (!Array.isArray(inspected.mounts) || inspected.mounts.length > 256) return refused;
+    if (user && inspected.user !== user) return refused;
+    const records = inspected.env.filter(entry => entry.startsWith('CONVERSATION_RECORD='));
+    if (recordConversations ? records.length !== 1 || records[0] !== `CONVERSATION_RECORD=${ROUTER_DATA_MOUNT}/codex-conversations.lino` : records.some(entry => entry !== 'CONVERSATION_RECORD=')) return refused;
+    const auth = codexStatePaths('/home/box').auth;
+    if (!codexMounts.some(mount => mount.target === auth) && inspected.mounts.some(mount => mount?.Destination === auth || mount?.Destination === '/data/codex')) return refused;
+    for (const mount of codexMounts) {
+      const actual = inspected.mounts.filter(entry => entry.Destination === mount.target);
+      if (actual.length !== 1 || actual[0].Type !== 'bind' || actual[0].Source !== mount.source || actual[0].RW !== !mount.readOnly) return refused;
+      if (mount.envVar && inspected.env.filter(entry => entry.startsWith(`${mount.envVar}=`)).join() !== `${mount.envVar}=${mount.target}`) return refused;
+    }
     let canonical = 0;
     for (const mount of inspected.mounts) {
       const destination = mount?.Destination;

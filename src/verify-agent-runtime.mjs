@@ -57,7 +57,7 @@ async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 
   if (requireAdmission) {
     reportPhase('Codex command admission');
     const stock = isStockCodexAllowed(env) ? await verifyStockCodexCommand(selected) : null;
-    if (!stock || env.HIVE_MIND_IMAGE_NATIVE_BIN) nativeRuntime = await verifyNativeCodexCommand(selected);
+    if (!stock || env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') nativeRuntime = await verifyNativeCodexCommand(selected);
     codexRuntime = stock ?? nativeRuntime;
   }
   await withRuntimeProbe(async context => {

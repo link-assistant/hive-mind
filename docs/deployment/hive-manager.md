@@ -124,7 +124,8 @@ HIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs
 Run this from a Hive Mind checkout or the installed package directory. Codex
 must resolve to the package-manager entry point. Use stock mode with standard
 Codex storage. Deployments that select Hive Mind's native Codex storage paths
-require the packaged adapter. Config audits accept the verified packaged
+require the custom adapter, which an image contains only when built with
+`--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true` (issue #4248). Config audits accept the verified packaged
 stock tree or the tree produced by the selected stock package. If a prior
 installation left an incompatible tree, stop Codex processes, then move
 `skills/.system` out of the affected Codex home so Codex can recreate it. Keep

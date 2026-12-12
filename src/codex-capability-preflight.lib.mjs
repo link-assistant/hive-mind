@@ -20,9 +20,13 @@ import { AGENTS_MD_FILENAMES, CLAUDE_MD_FILENAME } from './agents-md-claude-supp
 import { REPOSITORY_SKILL_DIRECTORIES, parseModelVisibleSkillCatalog, validateModelVisibleSkillCatalog } from './codex-skill-catalog.lib.mjs';
 import { REPOSITORY_CODEX_CONFIG, applyRepositoryCodexConfig, disableScopedCodexSkills, isCodexSystemSkillsEnabled, readRepositoryCodexConfig } from './codex-repository-config.lib.mjs';
 import { describeScopedCodexSessions, shareScopedCodexSessions } from './codex-sessions.lib.mjs';
-import { createCodexTaskScopeAllocator } from './codex-task-scope.lib.mjs';
+import { createCodexTaskScopeAllocator, dockerCodexExecutionHome } from './codex-task-scope.lib.mjs';
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
+import { codexStatePaths, isRoutedCodex, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
+import { importCodexSqliteState } from './codex-state/sqlite.mjs';
+import { prepareStorageDirectory } from './storage-directory.lib.mjs';
+import { CODEX_MEMORY_DISABLE_FEATURES } from './agent-memory-policy.lib.mjs';
 
 export { buildCodexCapabilityStatePath, buildCodexTaskScopeNamespace } from './codex-task-scope.lib.mjs';
 
@@ -165,9 +169,11 @@ export function detectRequiredCodexCapabilities(text, { source = null } = {}) {
 
 export const isExplicitRequirement = (requirements, capability) => (requirements?.explicit || []).includes(String(capability || '').toLowerCase());
 
-export function applyCodexCapabilityEnv(env, { codexHome, baseCodexHome } = {}) {
+export function applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, sqliteHome } = {}) {
   if (!codexHome) return env;
-  return { ...env, CODEX_HOME: codexHome, HIVE_MIND_PARENT_CODEX_HOME: baseCodexHome };
+  const taskEnv = { ...env, CODEX_HOME: codexHome, HIVE_MIND_PARENT_CODEX_HOME: baseCodexHome };
+  if (sqliteHome) taskEnv.CODEX_SQLITE_HOME = sqliteHome;
+  return taskEnv;
 }
 
 const defaultRunCommand = async ({ command, args, env = process.env, cwd }) => {
@@ -309,6 +315,7 @@ export const verifyCodexCapabilityExecutionCatalog = async ({ capabilityPrefligh
   const scopedEnv = applyCodexCapabilityEnv(env, capabilityPreflight);
   const selectedAuth = selectedCodexAuthHome(scopedEnv);
   if (selectedAuth) await readCanonicalCodexAuth(selectedAuth, { configurationHome: capabilityPreflight.codexHome, expectedIdentity: scopedEnv.HIVE_MIND_CODEX_AUTH_IDENTITY });
+  if (capabilityPreflight.sharedAuth) await linkCodexTaskAuth(capabilityPreflight.codexHome, capabilityPreflight.sharedAuth, { verifyOnly: true });
   const runCodexCommand = invocation => runCommand({ ...invocation, cwd: projectDir });
   const visibility = await checkModelVisibleSkills({
     command,
@@ -771,7 +778,10 @@ const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
   }
   // Quoted keys, dotted assignments, inline and nested tables all represent
   // the same plugin authority. Headers embedded in strings are ordinary data.
-  delete config.plugins;
+  for (const key of ['plugins', 'marketplaces', 'mcp_servers', 'skills', 'projects', 'profile', 'profiles', 'sqlite_home', 'log_dir']) delete config[key];
+  config.cli_auth_credentials_store = 'file';
+  config.features = { ...config.features, daemon_auto_start: false };
+  for (const feature of CODEX_MEMORY_DISABLE_FEATURES) config.features[feature] = false;
   await fs.writeFile(scopedConfigPath, stringifyToml(config));
 };
 
@@ -783,9 +793,17 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   // installation metadata. Remove them before copying any runtime state.
   await Promise.all([fs.rm(path.join(codexHome, 'plugins'), { recursive: true, force: true }), fs.rm(path.join(codexHome, 'skills'), { recursive: true, force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins'), { recursive: true, force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins.sha'), { force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins.sync.lock'), { force: true })]);
   await syncScopedConfig({ baseConfigPath: path.join(baseCodexHome, 'config.toml'), scopedConfigPath: path.join(codexHome, 'config.toml') });
-  // The native selected store reads the shared authority directly. A private
-  // snapshot becomes a conflicting authority and can outlive refresh/logout.
-  if (!selectedAuth) await syncFileIfPresent(path.join(baseCodexHome, 'auth.json'), path.join(codexHome, 'auth.json'));
+  // Docker, Router and the image wrapper mount these roots from HOME, so a
+  // relocated CODEX_HOME must not move them (issue #4248).
+  const { auth, sqlite, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
+  const sqliteHome = env.CODEX_SQLITE_HOME || sqlite;
+  await prepareStorageDirectory(sqliteHome);
+  if (!env.CODEX_SQLITE_HOME && !env.HIVE_MIND_PARENT_SESSION_ID) await importCodexSqliteState(baseCodexHome, sqliteHome);
+  if (!selectedAuth && !isRoutedCodex(env)) {
+    if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(baseCodexHome, auth);
+    await linkCodexTaskAuth(codexHome, auth);
+  }
+  await linkCodexTaskAudit(codexHome, env.HIVE_MIND_CODEX_TASK_AUDIT_DIR || audit);
   await syncFileIfPresent(path.join(baseCodexHome, 'installation_id'), path.join(codexHome, 'installation_id'));
   // Issue #2888: rollouts go to the operator's (mounted) sessions directory, so
   // a recovery run in another container can still resume this thread.
@@ -793,6 +811,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   if (sessionsOutcome.status === 'failed') throw catalogBoundaryError('Cannot establish shared Codex sessions; task execution was refused to preserve recoverable history.');
   const sessionsShare = describeScopedCodexSessions(sessionsOutcome);
   if (sessionsShare) await log(sessionsShare, { verbose: !sessionsShare.includes('⚠️') });
+  return { sqliteHome, sharedAuth: !selectedAuth && !isRoutedCodex(env) ? auth : undefined };
 };
 
 // --- issue #2088: repair the repository-scoped plugin payload ----------------
@@ -854,12 +873,12 @@ const provisionSafeCatalogFallback = async ({ options, error, createScope }) => 
   const command = /\s/u.test(codexPath) ? 'codex' : codexPath;
   const codexHome = await createScope({ baseCodexHome, owner, repo });
   const runCodexCommand = invocation => runCommand({ ...invocation, cwd: projectDir });
-  await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
-  await applyRepositoryCodexConfig({ codexHome, projectDir, env, log });
+  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
+  await applyRepositoryCodexConfig({ codexHome, projectDir, env, defaultPlaywright: true, log });
   await configureScopedPluginLoader({ codexHome, plugins: [], log });
-  const scopedEnv = { ...env, CODEX_HOME: codexHome, HIVE_MIND_PARENT_CODEX_HOME: baseCodexHome };
+  const scopedEnv = applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, ...storage });
   const visibility = await checkModelVisibleSkills({ command, env: scopedEnv, runCommand: runCodexCommand, log, codexHome, projectDir, plugins: [], requiredSkills: [] });
-  return { required: false, degraded: true, error: error.message, plugins: [], skills: [], codexHome, baseCodexHome, skillCatalog: visibility.skillCatalog, skillCatalogFingerprint: visibility.fingerprint };
+  return { required: false, degraded: true, error: error.message, plugins: [], skills: [], codexHome, baseCodexHome, ...storage, skillCatalog: visibility.skillCatalog, skillCatalogFingerprint: visibility.fingerprint };
 };
 
 export async function runCodexCapabilityPreflight(options = {}) {
@@ -873,11 +892,10 @@ export async function runCodexCapabilityPreflight(options = {}) {
       await verifyNativeCodexCommand({ command, searchPath: env.PATH });
     }
   }
-  const allocator = createCodexTaskScopeAllocator();
+  const executionHome = env.HIVE_MIND_PARENT_SESSION_ID && env.HIVE_MIND_CODEX_TASK_AUDIT_DIR ? dockerCodexExecutionHome(os.homedir()) : undefined;
+  const allocator = createCodexTaskScopeAllocator({ executionHome });
   try {
     const result = await runScopedCapabilityPreflight(options, allocator);
-    // Teardown is safe before inference. Execution homes must be retained
-    // until every native conversation artifact has canonical storage.
     return { ...result, dispose: allocator.dispose };
   } catch (error) {
     await allocator.dispose();
@@ -950,10 +968,10 @@ async function provisionCodexCapabilities({ owner, repo, issueNumber, projectDir
   // scope as installation, never in the operator home or through a writable
   // link to its marketplace (issue #3785).
   const codexHome = await createScope({ baseCodexHome, owner, repo });
-  await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
-  await applyRepositoryCodexConfig({ codexHome, projectDir, env, requiredSkills: requirements.skills, repositoryConfig: requirements.repositoryConfig, log });
+  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
+  await applyRepositoryCodexConfig({ codexHome, projectDir, env, requiredSkills: requirements.skills, repositoryConfig: requirements.repositoryConfig, defaultPlaywright: true, log });
   await configureScopedPluginLoader({ codexHome, plugins: [], discovery: hasRequirements, log });
-  const scopedEnv = { ...env, CODEX_HOME: codexHome, HIVE_MIND_PARENT_CODEX_HOME: baseCodexHome };
+  const scopedEnv = applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, ...storage });
   let plugins = [];
   let providers = new Map();
   if (hasRequirements) {
@@ -979,6 +997,7 @@ async function provisionCodexCapabilities({ owner, repo, issueNumber, projectDir
       skills: requirements.skills,
       codexHome,
       baseCodexHome,
+      ...storage,
       sources: requirements.sources,
       skillCatalog: visibility.skillCatalog,
       skillCatalogFingerprint: visibility.fingerprint,
@@ -1029,7 +1048,7 @@ async function provisionCodexCapabilities({ owner, repo, issueNumber, projectDir
   if (visibility.status === 'satisfied' && requirements.skills.length > 0) await log(`   ✅ Verified ${requirements.skills.length} required skill(s) are visible to the model`);
 
   await log(`   Codex capability state: ${codexHome}`, { verbose: true });
-  return { required: true, plugins, skills: requirements.skills, codexHome, baseCodexHome, repairs: repair.applied, skillCatalog: visibility.skillCatalog, skillCatalogFingerprint: visibility.fingerprint };
+  return { required: true, plugins, skills: requirements.skills, codexHome, baseCodexHome, ...storage, repairs: repair.applied, skillCatalog: visibility.skillCatalog, skillCatalogFingerprint: visibility.fingerprint };
 }
 
 export default {

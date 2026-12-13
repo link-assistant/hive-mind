@@ -58,10 +58,14 @@ for (const [tool, app] of Object.entries(apps)) {
   });
 }
 
-test('agent keeps its downloaded executable cache private inside the shared data mount', async () => {
-  const args = await buildDockerIsolationStartArgs('solve', [], { tool: 'agent', sessionId: 'synthetic', env: {}, homeDir: '/synthetic/operator', existsSync: () => true });
-  const masks = args.filter((arg, index) => args[index - 1] === '--mount');
-  assert.deepEqual(masks, [`type=tmpfs,destination=${containerData}/link-assistant-agent/bin,tmpfs-mode=1777,tmpfs-size=134217728`]);
+test('agent and OpenCode keep capability and executable caches private inside shared data', async () => {
+  for (const [tool, app] of Object.entries(apps)) {
+    const args = await buildDockerIsolationStartArgs('solve', [], { tool, sessionId: 'synthetic', env: {}, homeDir: '/synthetic/operator', existsSync: () => true });
+    const masks = args.filter((arg, index) => args[index - 1] === '--tmpfs');
+    for (const entry of ['bin', 'cache', 'plugins', 'extensions', 'skills', 'hooks', 'node_modules']) {
+      assert.ok(masks.includes(`${containerData}/${app}/${entry}:noexec,nosuid,nodev,mode=1777,size=128m`));
+    }
+  }
 });
 
 test('invalid explicit XDG roots cannot silently fall back to conventional storage', async () => {

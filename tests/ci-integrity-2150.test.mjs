@@ -160,8 +160,8 @@ assert.match(gateStep, /IS_MAIN: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/
 assert.match(gateStep, /RUN_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/, 'the gate compares the PR head, not the merge commit');
 assert.match(gateStep, /HEAD_REF: .*refs\/pull\/\{0\}\/head.*github\.ref \}\}/, 'the gate reads the PR head ref');
 assert.match(gateStep, /id: pipeline_status/, 'the release workflow exposes the status step output');
-const freshnessCondition = /if: github\.event_name == 'pull_request' && steps\.pipeline_status\.outputs\.superseded != 'true'/;
-assert.match(gateStep.split('uses: actions/setup-node@v7')[1]?.split('- name:')[0] ?? '', freshnessCondition, 'superseded runs skip Node setup for the final freshness check');
-assert.match(gateStep.split('- name: Recheck dependency and model freshness after long-running builds')[1] ?? '', freshnessCondition, 'current and independently completed PR runs still recheck freshness');
+const freshnessCondition = /if: github\.event_name == 'pull_request' && needs\.detect-changes\.outputs\.run-checks == 'true' && steps\.pipeline_status\.outputs\.superseded != 'true'/;
+assert.match(gateStep.split('uses: actions/setup-node@v7')[1]?.split('- name:')[0] ?? '', freshnessCondition, 'superseded and placeholder-only PR runs skip Node setup for the final freshness check');
+assert.match(gateStep.split('- name: Recheck dependency and model freshness after long-running builds')[1] ?? '', freshnessCondition, 'current and independently completed PR runs with changes still recheck freshness');
 
 console.log('ci-integrity-2150.test.mjs: all assertions passed');

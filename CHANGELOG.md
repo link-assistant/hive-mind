@@ -1,5 +1,18 @@
 # @link-assistant/hive-mind
 
+## 2.54.1
+
+### Patch Changes
+
+- d2d653c: Report Claude organization holds with the provider's error details and admin appeal instructions during startup and execution. Distinguish access restrictions from billing failures, and show resume guidance when saved Claude session history is available.
+- c7d7706: Show Antigravity usage and time passed for each quota window in Telegram. Show subscription limits only when accessible and keep queue rows for tools with pending, running, or paused work.
+
+## 2.54.0
+
+### Minor Changes
+
+- 4f48649: Keep shared Codex state in `~/.codex` and project operator provider settings, including the configured model, into isolated tasks across all seven supported tools. Deploy, back up, and verify the official tool directories, report missing Docker mount sources together, and resolve router mounts against the selected daemon. Keep launch failures visible after restarts in task lists, reports, and Telegram `/queue`. Upgrade the bundled start-command to 0.48.0 to persist Docker removal timestamps, and skip substantive PR checks for inert scaffold-only changes. Upgrade OpenCode to 2.5.1 with legacy session and credential migration. Refresh runtime, npm, and model catalogue pins.
+
 ## 2.53.0
 
 ### Minor Changes

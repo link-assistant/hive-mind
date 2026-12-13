@@ -4,7 +4,7 @@
  * The --show-limits flag is intercepted by hive-telegram-bot and stripped from
  * the args before they are forwarded to /solve, /hive (or /task --split). When
  * set, the bot:
- *   1. Fetches usage limits for the selected tool (Claude or Codex) using the
+ *   1. Fetches usage limits for the selected subscription tool using the
  *      shared cached helpers in limits.lib.mjs (USAGE_API TTL: 13 minutes by
  *      default — see issue #1798 — to avoid rate limiting).
  *   2. Embeds a compact "Limits at start" snapshot below the infoBlock so the
@@ -22,6 +22,8 @@
 
 import { lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { describeLimitsFailure } from './limits-unavailable.lib.mjs';
+import { parseAntigravityQuotaGroups } from './limits-antigravity.lib.mjs';
+import { formatGroupedLimitWindows } from './limits-window-format.lib.mjs';
 
 const SHOW_LIMITS_FLAG = '--show-limits';
 const NO_SHOW_LIMITS_FLAG = '--no-show-limits';
@@ -94,7 +96,7 @@ export async function captureLimitsSnapshot({ tool = 'claude', verbose = false, 
     success: !!result?.success,
     usage: result?.usage || null,
     error: result?.success ? null : result?.error || 'Unknown error',
-    ...(result?.failureKind === 'temporary' ? { failureKind: 'temporary', provider: result.provider || toolKey, httpStatus: result.httpStatus ?? null, cause: result.cause || null } : {}),
+    ...(result?.failureKind === 'temporary' ? { failureKind: 'temporary', provider: result.provider || toolKey, httpStatus: result.httpStatus ?? null, httpStatusText: result.httpStatusText || '', cause: result.cause || null } : {}),
     capturedAt: new Date(),
     additionalRateLimits: result?.additionalRateLimits || null,
     credits: result?.credits || null,
@@ -157,10 +159,14 @@ function formatCodexSnapshotCompact(snapshot, options = {}) {
  */
 export function formatLimitsSnapshotBlock(snapshot, { title = null, locale = null } = {}) {
   if (!snapshot) return '';
-  const heading = snapshot.toolKey === 'codex' ? 'Codex' : 'Claude';
   // telegram-markdown-ok: titles are fixed emoji + locale strings from callers
   const localizedTitle = title || `📊 ${lt('limits_at_start', {}, { locale })}`;
-  if (snapshot.toolKey === 'antigravity') return `${localizedTitle} (Antigravity)\n\`\`\`\n${snapshot.usage?.report || snapshot.error}\n\`\`\``;
+  if (snapshot.toolKey === 'antigravity') {
+    const groups = snapshot.usage?.groups ?? parseAntigravityQuotaGroups(snapshot.usage?.report);
+    const body = snapshot.success ? formatGroupedLimitWindows(groups, { locale, now: snapshot.capturedAt }) || lt('na', {}, { locale }) : describeLimitsFailure(snapshot, { locale });
+    return `${localizedTitle} (Antigravity)\n\`\`\`\n${body}\n\`\`\``;
+  }
+  const heading = snapshot.toolKey === 'codex' ? 'Codex' : 'Claude';
   const body = snapshot.toolKey === 'codex' ? formatCodexSnapshotCompact(snapshot, { locale }) : formatClaudeSnapshotCompact(snapshot, { locale });
   return `${localizedTitle} (${heading})\n\`\`\`\n${body}\n\`\`\``;
 }

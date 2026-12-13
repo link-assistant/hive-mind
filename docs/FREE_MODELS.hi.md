@@ -75,7 +75,7 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 ### 5. अन्य free OpenCode Zen models (Issue #2591)
 
-2026-12-12 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
+2026-12-09 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
@@ -96,16 +96,14 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 निम्नलिखित models पहले free थे लेकिन अब उपलब्ध नहीं हैं:
 
-| Model               | पूर्व Model ID                   | Status                                                                                                                                     |
-| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Qwen 3.6 Plus Free  | `opencode/qwen3.6-plus-free`   | Free promotion समाप्त (अप्रैल 2026) — अब OpenCode Go subscription आवश्यक है। [agent#242](https://github.com/link-assistant/agent/issues/242) देखें |
-| Kimi K2.5 Free      | `opencode/kimi-k2.5-free`      | OpenCode Zen से हटाया गया (मार्च 2026) — [agent#208](https://github.com/link-assistant/agent/issues/208) देखें                                  |
-| MiniMax M2.5 Free   | `opencode/minimax-m2.5-free`   | models.dev पर deprecated और live OpenCode Zen catalogue में अनुपस्थित (अक्टूबर 2026, Issue #2591)                                                |
-| Grok Code Fast 1    | `opencode/grok-code`           | जनवरी 2026 में बंद                                                                                                                            |
-| MiniMax M2.1 Free   | `opencode/minimax-m2.1-free`   | `opencode/minimax-m2.5-free` से replace किया गया                                                                                            |
-| GLM 4.7 Free        | `opencode/glm-4.7-free`        | OpenCode Zen पर अब free नहीं                                                                                                                |
-| Flint 40B Free      | `opencode/flint-40b-free`      | OpenCode Zen की मुफ़्त सूची में इसकी जगह `flint-v1.1-free` है                                                                                     |
-| Seaglass Alpha Free | `opencode/seaglass-alpha-free` | OpenCode Zen में अब मुफ़्त मॉडल के रूप में सूचीबद्ध नहीं है                                                                                             |
+| Model              | पूर्व Model ID                 | Status                                                                                                                                     |
+| ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Qwen 3.6 Plus Free | `opencode/qwen3.6-plus-free` | Free promotion समाप्त (अप्रैल 2026) — अब OpenCode Go subscription आवश्यक है। [agent#242](https://github.com/link-assistant/agent/issues/242) देखें |
+| Kimi K2.5 Free     | `opencode/kimi-k2.5-free`    | OpenCode Zen से हटाया गया (मार्च 2026) — [agent#208](https://github.com/link-assistant/agent/issues/208) देखें                                  |
+| MiniMax M2.5 Free  | `opencode/minimax-m2.5-free` | models.dev पर deprecated और live OpenCode Zen catalogue में अनुपस्थित (अक्टूबर 2026, Issue #2591)                                                |
+| Grok Code Fast 1   | `opencode/grok-code`         | जनवरी 2026 में बंद                                                                                                                            |
+| MiniMax M2.1 Free  | `opencode/minimax-m2.1-free` | `opencode/minimax-m2.5-free` से replace किया गया                                                                                            |
+| GLM 4.7 Free       | `opencode/glm-4.7-free`      | OpenCode Zen पर अब free नहीं                                                                                                                |
 
 > **नोट:** Free models की वर्तमान सूची के लिए [OpenCode Zen Documentation](https://opencode.ai/docs/providers/#opencode-zen) और [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) देखें।
 

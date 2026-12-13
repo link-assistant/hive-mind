@@ -653,6 +653,15 @@ const discoverRuntimeModels = async (toolName, options) => {
  */
 export const validateRuntimeModelName = async (model, tool = 'claude', options = {}) => {
   const toolName = String(tool || 'claude').toLowerCase();
+  let configuredModel = options.configuredModel;
+  if (!options.useRouter && configuredModel === undefined && options.deferCodexAvailability) {
+    const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
+    configuredModel = await readConfiguredProviderModel(toolName, options);
+  }
+  if (typeof model === 'string' && model === configuredModel && !options.useRouter) {
+    // The operator's provider can serve IDs absent from public CLI catalogues.
+    return { valid: true, mappedModel: model, has1mSuffix: /\[1m\]$/iu.test(model), source: 'operator-config' };
+  }
   const staticValidation = validateModelName(model, toolName);
   if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
 

@@ -25,6 +25,7 @@ import path from 'path';
 import { promises as fsPromises } from 'fs';
 import { detectUsageLimit } from './usage-limit.lib.mjs';
 import { resolveSessionTranscriptPath } from './claude.session-transcript-repair.lib.mjs';
+import { getClaudeApiErrorMetadata } from './claude.stream-events.lib.mjs';
 import { readLogTailText } from './log-bounded-read.lib.mjs';
 import { isOpaqueErrorText, SDK_DEBUG_LOGGER_LINE, SDK_STREAM_RESPONSE_DEBUG_LINE } from './error-text.lib.mjs';
 
@@ -97,7 +98,7 @@ export const classifyAnthropicDebugRateLimit = block => {
  * flow by itself; the failure branch asks it for a verdict.
  */
 export const createClaudeUsageLimitEvidence = () => {
-  const state = { apiErrorText: null, apiErrorCode: null, rateLimitInfo: null, rateLimitEventCount: 0, debugBlocks: 0, debugRateLimit: null, debugApiError: null };
+  const state = { apiErrorText: null, apiErrorMetadata: null, rateLimitInfo: null, rateLimitEventCount: 0, debugBlocks: 0, debugRateLimit: null, debugApiError: null };
   const openBlocks = new Map(); // stream -> the response error being parsed, or { skip: true } for other blocks
 
   const observeEvent = data => {
@@ -116,7 +117,7 @@ export const createClaudeUsageLimitEvidence = () => {
         .map(item => item.text)
         .join('\n');
       if (text) state.apiErrorText = text;
-      if (typeof data.error === 'string') state.apiErrorCode = data.error;
+      state.apiErrorMetadata = getClaudeApiErrorMetadata(data);
     }
   };
 
@@ -218,11 +219,29 @@ export const readClaudeTranscriptApiError = async ({ tempDir, sessionId, homeDir
         .filter(item => item?.type === 'text' && item.text)
         .map(item => item.text)
         .join('\n');
-      return { found: true, transcriptPath, text, error: entry.error ?? null, timestamp: entry.timestamp ?? null };
+      return { found: true, transcriptPath, text, error: entry.error ?? null, apiErrorMetadata: getClaudeApiErrorMetadata(entry), timestamp: entry.timestamp ?? null };
     }
     return { found: false, transcriptPath, reason: 'no conversation entry in transcript tail' };
   }
   return { found: false, reason: 'transcript not found' };
+};
+
+/** A session ID can be emitted before Claude writes any conversation history. */
+export const hasClaudeResumeState = async ({ tempDir, sessionId, env = process.env }) => {
+  if (!tempDir || !sessionId) return false;
+  for (const transcriptPath of transcriptCandidates({ tempDir, sessionId, homeDir: os.homedir(), env })) {
+    const tail = await readLogTailText(transcriptPath, { maxBytes: TRANSCRIPT_TAIL_BYTES }).catch(() => '');
+    for (const line of tail.split('\n').reverse()) {
+      if (!line.trim()) continue;
+      try {
+        const entry = JSON.parse(line);
+        if (entry?.type === 'assistant' && entry.isApiErrorMessage !== true && entry.isSidechain !== true && entry.message?.model !== '<synthetic>' && entry.message?.content?.length) return true;
+      } catch {
+        // The bounded read can start in the middle of a record.
+      }
+    }
+  }
+  return false;
 };
 
 export const usageLimitTextVerdict = (source, text) => {

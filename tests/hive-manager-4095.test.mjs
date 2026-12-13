@@ -685,13 +685,13 @@ esac`
 test('task evidence reports log outcomes and repetitions without emitting private log content', t => {
   const { cwd, executable, run } = fixture(t);
   const id = '40950000-0000-4000-a000-000000000001';
-  const lines = ['📊 Session num_turns: 2', '💬 Posted: No changes were produced by this session', 'Retry 4 in 10s (session preserved)', 'Reconnecting... waiting for network', ...Array(20).fill('{"command":"private task command"}'), ...Array(10).fill('{"type":"agent_message","text":"private agent message"}')];
+  const lines = ['📊 Session num_turns: 2', '💬 Posted: No changes were produced by this session', 'Retry 4 in 10s (session preserved)', 'Retry 5 in 10s (resume requested)', 'Reconnecting... waiting for network', ...Array(20).fill('{"command":"private task command"}'), ...Array(10).fill('{"type":"agent_message","text":"private agent message"}')];
   writeFileSync(join(cwd, 'run.log'), `${lines.join('\n')}\n`);
   executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid: id, status: 'executed', exitCode: 0, logPath: 'run.log' }] })}'`);
   const result = run(['tasks', 'report', '--collect', id]);
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /private|run\.log/);
-  assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 1, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
+  assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
 });
 
 test('browser activity authorizes only an evidenced idle Claude browser without a pending tool call', t => {

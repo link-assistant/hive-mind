@@ -240,6 +240,8 @@ await test('falls back to a plain pull request comment when an existing PR fails
   assert.equal(postedBodies[0].targetNumber, 280);
   assert.match(postedBodies[0].body, /existing pull request/);
   assert.match(postedBodies[0].body, /No fork divergence inspection data was attached/);
+  assert.match(postedBodies[0].body, /--attach-logs --verbose/);
+  assert.doesNotMatch(postedBodies[0].body, /only surviving record/);
   assert.doesNotMatch(postedBodies[0].body, /--allow-fork-divergence-resolution-using-force-push-with-lease/);
   assert.equal(globalState.pullRequestFailureNotificationPosted, true);
 });
@@ -266,6 +268,24 @@ await test('falls back to a plain issue comment when log upload is unavailable',
   assert.equal(postedBodies[0].targetNumber, 42);
   assert.match(postedBodies[0].body, /No PR available/);
   assert.equal(globalState.prePullRequestFailureNotificationPosted, true);
+});
+
+await test('keeps the plain organization hold comment focused on the admin appeal', async () => {
+  const globalState = { owner: 'owner', repo: 'repo', issueNumber: 42, prNumber: 43 };
+  const result = await notifyIssueAboutPrePullRequestFailure({
+    code: 1,
+    reason: 'Claude organization disabled',
+    failureActionSection: 'Ask an organization admin to appeal at https://console.anthropic.com/appeal.',
+    globalState,
+    postComment: async ({ body, targetNumber }) => {
+      assert.equal(targetNumber, 43);
+      assert.match(body, /admin to appeal/);
+      assert.match(body, /Log attachment was disabled/);
+      assert.doesNotMatch(body, /--attach-logs|--verbose|rerun/i);
+      return { ok: true, commentId: '123' };
+    },
+  });
+  assert.equal(result.notified, true);
 });
 
 console.log(`\nPre-PR failure notifier tests: ${passed} passed, ${failed} failed`);

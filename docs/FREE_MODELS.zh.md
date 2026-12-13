@@ -75,7 +75,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ### 5. 其他免费 OpenCode Zen 模型（Issue #2591）
 
-截至 2026-12-12，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
+截至 2026-12-09，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
 
 | 短别名                        | 模型 ID                                |
 | ----------------------------- | -------------------------------------- |
@@ -96,16 +96,14 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 以下模型之前是免费的，但现已不再可用：
 
-| 模型                | 原模型 ID                      | 状态                                                                                                                          |
-| ------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Qwen 3.6 Plus Free  | `opencode/qwen3.6-plus-free`   | 免费推广已结束（2026 年 4 月）— 现需要 OpenCode Go 订阅。参见 [agent#242](https://github.com/link-assistant/agent/issues/242) |
-| Kimi K2.5 Free      | `opencode/kimi-k2.5-free`      | 已从 OpenCode Zen 移除（2026 年 3 月）— 参见 [agent#208](https://github.com/link-assistant/agent/issues/208)                  |
-| MiniMax M2.5 Free   | `opencode/minimax-m2.5-free`   | 在 models.dev 上被标记为弃用，且不在实时 OpenCode Zen 目录中（2026 年 10 月，Issue #2591）                                    |
-| Grok Code Fast 1    | `opencode/grok-code`           | 2026 年 1 月停用                                                                                                              |
-| MiniMax M2.1 Free   | `opencode/minimax-m2.1-free`   | 已被 `opencode/minimax-m2.5-free` 替代                                                                                        |
-| GLM 4.7 Free        | `opencode/glm-4.7-free`        | 在 OpenCode Zen 上不再免费                                                                                                    |
-| Flint 40B Free      | `opencode/flint-40b-free`      | OpenCode Zen 的免费列表已改为 `flint-v1.1-free`                                                                               |
-| Seaglass Alpha Free | `opencode/seaglass-alpha-free` | OpenCode Zen 已不再将其列为免费模型                                                                                           |
+| 模型               | 原模型 ID                    | 状态                                                                                                                          |
+| ------------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Qwen 3.6 Plus Free | `opencode/qwen3.6-plus-free` | 免费推广已结束（2026 年 4 月）— 现需要 OpenCode Go 订阅。参见 [agent#242](https://github.com/link-assistant/agent/issues/242) |
+| Kimi K2.5 Free     | `opencode/kimi-k2.5-free`    | 已从 OpenCode Zen 移除（2026 年 3 月）— 参见 [agent#208](https://github.com/link-assistant/agent/issues/208)                  |
+| MiniMax M2.5 Free  | `opencode/minimax-m2.5-free` | 在 models.dev 上被标记为弃用，且不在实时 OpenCode Zen 目录中（2026 年 10 月，Issue #2591）                                    |
+| Grok Code Fast 1   | `opencode/grok-code`         | 2026 年 1 月停用                                                                                                              |
+| MiniMax M2.1 Free  | `opencode/minimax-m2.1-free` | 已被 `opencode/minimax-m2.5-free` 替代                                                                                        |
+| GLM 4.7 Free       | `opencode/glm-4.7-free`      | 在 OpenCode Zen 上不再免费                                                                                                    |
 
 > **注意：** 请参阅 [OpenCode Zen 文档](https://opencode.ai/docs/providers/#opencode-zen) 和 [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) 获取当前的免费模型列表。
 

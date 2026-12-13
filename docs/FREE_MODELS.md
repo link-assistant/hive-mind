@@ -75,7 +75,7 @@ On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and o
 
 ### 5. Other free OpenCode Zen models (Issue #2591)
 
-Served free by the live OpenCode Zen catalogue on 2026-12-12. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
+Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
@@ -96,16 +96,14 @@ Served free by the live OpenCode Zen catalogue on 2026-12-12. Each short alias m
 
 The following models were previously free but are no longer available:
 
-| Model               | Former Model ID                | Status                                                                                                                                         |
-| ------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Qwen 3.6 Plus Free  | `opencode/qwen3.6-plus-free`   | Free promotion ended (April 2026) — now requires OpenCode Go subscription. See [agent#242](https://github.com/link-assistant/agent/issues/242) |
-| Kimi K2.5 Free      | `opencode/kimi-k2.5-free`      | Removed from OpenCode Zen (March 2026) — see [agent#208](https://github.com/link-assistant/agent/issues/208)                                   |
-| MiniMax M2.5 Free   | `opencode/minimax-m2.5-free`   | Deprecated on models.dev and absent from the live OpenCode Zen catalogue (October 2026, Issue #2591)                                           |
-| Grok Code Fast 1    | `opencode/grok-code`           | Discontinued January 2026                                                                                                                      |
-| MiniMax M2.1 Free   | `opencode/minimax-m2.1-free`   | Replaced by `opencode/minimax-m2.5-free`                                                                                                       |
-| GLM 4.7 Free        | `opencode/glm-4.7-free`        | No longer free on OpenCode Zen                                                                                                                 |
-| Flint 40B Free      | `opencode/flint-40b-free`      | Replaced on the OpenCode Zen free list by `flint-v1.1-free`                                                                                    |
-| Seaglass Alpha Free | `opencode/seaglass-alpha-free` | No longer listed as free on OpenCode Zen                                                                                                       |
+| Model              | Former Model ID              | Status                                                                                                                                         |
+| ------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Qwen 3.6 Plus Free | `opencode/qwen3.6-plus-free` | Free promotion ended (April 2026) — now requires OpenCode Go subscription. See [agent#242](https://github.com/link-assistant/agent/issues/242) |
+| Kimi K2.5 Free     | `opencode/kimi-k2.5-free`    | Removed from OpenCode Zen (March 2026) — see [agent#208](https://github.com/link-assistant/agent/issues/208)                                   |
+| MiniMax M2.5 Free  | `opencode/minimax-m2.5-free` | Deprecated on models.dev and absent from the live OpenCode Zen catalogue (October 2026, Issue #2591)                                           |
+| Grok Code Fast 1   | `opencode/grok-code`         | Discontinued January 2026                                                                                                                      |
+| MiniMax M2.1 Free  | `opencode/minimax-m2.1-free` | Replaced by `opencode/minimax-m2.5-free`                                                                                                       |
+| GLM 4.7 Free       | `opencode/glm-4.7-free`      | No longer free on OpenCode Zen                                                                                                                 |
 
 > **Note:** See [OpenCode Zen Documentation](https://opencode.ai/docs/providers/#opencode-zen) and [Agent CLI FREE_MODELS.md](https://github.com/link-assistant/agent/blob/main/FREE_MODELS.md) for the current list of free models.
 

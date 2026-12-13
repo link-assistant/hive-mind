@@ -8,11 +8,11 @@ import { resolveClaudeCredentialDirectory } from './claude-paths.lib.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from './claude-auth-authority.lib.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from './claude-canonical-auth.lib.mjs';
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
-import { exec, execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { promisify } from 'node:util';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import { classifyCodexRateLimitWindows } from './codex-rate-limit-windows.lib.mjs';
@@ -20,10 +20,10 @@ import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from
 import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
 import { getSelectedRouterLimits } from './limits-router.lib.mjs';
-import { isRouterEnabled } from './router-isolation.lib.mjs';
-import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
+import { getAntigravityLimits } from './limits-antigravity.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { getDisplayableCodexMeters, hasPositiveCreditBalance, hasPrimaryCodexLimits } from './limits-visibility.lib.mjs';
 import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './limits-window-format.lib.mjs';
 export { getProgressBar } from './progress-bar.lib.mjs';
 import { getProgressBar } from './progress-bar.lib.mjs';
@@ -31,6 +31,7 @@ import { formatTelegramLimitsSection } from './telegram-limits-section.lib.mjs';
 import { getTelegramRateLimits } from './telegram-rate-limit.lib.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.lib.mjs';
 export { calculateTimePassedPercentage, parseRetryAfterMs };
+export { hasDisplayableCodexLimits } from './limits-visibility.lib.mjs';
 export { getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo };
 // Initialize dayjs plugins
 dayjs.extend(utc);
@@ -41,7 +42,6 @@ export { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
 import { DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
 
 const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
 /**
  * Default path to Claude credentials file
  */
@@ -314,18 +314,6 @@ function formatPlainTitledCodeSection(section) {
   if (!body) return formatCodeBlock(title);
   return `${title}\n\n${formatCodeBlock(body)}`;
 }
-function hasPositivePercentage(value) {
-  if (value === null || value === undefined) return false;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) && numeric > 0;
-}
-function hasPositiveCreditBalance(credits) {
-  if (!credits) return false;
-  if (credits.unlimited) return true;
-  const numeric = Number.parseFloat(String(credits.balance ?? '0'));
-  return Number.isFinite(numeric) && numeric > 0;
-}
-
 /**
  * Get GitHub API rate limits by calling gh api rate_limit
  * Returns rate limit info for core, search, graphql, and other resources
@@ -672,6 +660,9 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
   if (routed) return routed;
   // Issue #3785: the default follows the shared credential authority once established.
   credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  let checkAuthentication;
+  let authExpiresAt = null;
+  let readingResponse = false;
   try {
     const authenticationUnchanged = await captureLimitsAuthentication(credentialsPath, claudeLimitsAuthAdmission(credentialsPath, verbose));
     // Read credentials
@@ -693,6 +684,11 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
         failureKind: 'auth',
       };
     }
+    const expiresAt = credentials.claudeAiOauth.expiresAt;
+    authExpiresAt = Number.isFinite(expiresAt) ? expiresAt : null;
+    checkAuthentication = async () => (await authenticationUnchanged()) && (authExpiresAt === null || Date.now() < authExpiresAt);
+    const expiredAuthentication = { success: false, error: 'Claude authentication expired. Please use `/solve` or `/hive` commands to trigger re-authentication of Claude.', failureKind: 'auth' };
+    if (authExpiresAt !== null && Date.now() >= authExpiresAt) return expiredAuthentication;
     const requestHeaders = {
       Accept: 'application/json',
       'Content-Type': 'application/json',
@@ -707,7 +703,8 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
     }
 
     // Call the Anthropic OAuth usage API
-    if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    readingResponse = true;
     const response = await fetch(USAGE_API_ENDPOINT, {
       method: 'GET',
       headers: requestHeaders,
@@ -720,14 +717,10 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
 
     if (!response.ok) {
       await response.body?.cancel();
-      if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
       // Check for specific error conditions
       if (response.status === 401) {
-        return {
-          success: false,
-          error: 'Claude authentication expired. Please use `/solve` or `/hive` commands to trigger re-authentication of Claude.',
-          failureKind: 'auth',
-        };
+        return { success: false, error: 'Claude Usage API rejected the credentials (HTTP 401). Check the credentials and re-authenticate if needed.', failureKind: 'auth', httpStatus: 401 };
       }
 
       // Check for rate limiting (429 Too Many Requests)
@@ -737,11 +730,13 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
           success: false,
           error: `Claude Usage API access has reached rate limit.${formatRetryAfterMessage(retryAfter)}`,
           failureKind: 'rate_limited',
+          authenticated: true,
+          authExpiresAt,
           retryAfterMs: parseRetryAfterMs(retryAfter),
         };
       }
-      // 5xx/408/425: the provider is having trouble, not the account (issue #4053).
-      if (isTemporaryLimitsHttpStatus(response.status)) return temporaryLimitsFailure('claude', { status: response.status, statusText: response.statusText });
+      // 5xx/408/425: temporary request failure (issue #4053).
+      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('claude', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
       return {
         success: false,
         error: `Failed to fetch usage from API: ${response.status} ${response.statusText}`,
@@ -750,7 +745,8 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
     }
 
     const data = await response.json();
-    if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    readingResponse = false;
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
     if (verbose) {
       console.log('[VERBOSE] /limits Claude usage windows:', JSON.stringify({ session: Boolean(data.five_hour), weekly: Boolean(data.seven_day), sonnet: Boolean(data.seven_day_sonnet) }));
     }
@@ -784,13 +780,17 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
       success: true,
       usage,
       subscriptionMonthlyUsd,
+      authExpiresAt,
     };
   } catch (error) {
     if (verbose) {
       console.error('[VERBOSE] /limits request failed:', error.name);
     }
     // A timeout or network error is temporary; a malformed body (SyntaxError) is not.
-    if (error?.name !== 'SyntaxError') return temporaryLimitsFailure('claude', { cause: limitsFetchErrorCause(error) });
+    if (readingResponse && error?.name !== 'SyntaxError') {
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
+      return { ...temporaryLimitsFailure('claude', { cause: limitsFetchErrorCause(error) }), authenticated: true, authExpiresAt };
+    }
     return {
       success: false,
       error: 'Failed to get usage limits. Check connectivity and the provider response format.',
@@ -815,6 +815,9 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
 export async function getCodexUsageLimits(verbose = false, authPath = resolveLimitsCredentialPaths().codex, baseUrl = null) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
+  let checkAuthentication;
+  let authExpiresAt = null;
+  let readingResponse = false;
   try {
     const authenticationUnchanged = await captureLimitsAuthentication(authPath, codexLimitsAuthAdmission(authPath, verbose));
     const auth = await readCodexAuth(authPath, verbose);
@@ -841,12 +844,17 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
         failureKind: 'auth',
       };
     }
+    const accessClaims = decodeJwtPayload(accessToken);
+    authExpiresAt = Number.isFinite(accessClaims?.exp) ? accessClaims.exp * 1000 : null;
+    checkAuthentication = async () => (await authenticationUnchanged()) && (authExpiresAt === null || Date.now() < authExpiresAt);
+    const expiredAuthentication = { success: false, error: 'Codex authentication expired. Please re-authenticate Codex with your ChatGPT account.', failureKind: 'auth' };
+    if (authExpiresAt !== null && Date.now() >= authExpiresAt) return expiredAuthentication;
 
     // Private task configuration cannot redirect a canonical bearer credential.
     const resolvedBaseUrl = (baseUrl || (selectedCodexAuthHome() ? CODEX_USAGE_API_DEFAULT_BASE_URL : await getCodexUsageBaseUrl(undefined, verbose))).replace(/\/+$/, '');
     const usageEndpoint = `${resolvedBaseUrl}/wham/usage`;
     const planFromToken = token => decodeJwtPayload(token)?.['https://api.openai.com/auth']?.chatgpt_plan_type;
-    const accessPlan = planFromToken(accessToken);
+    const accessPlan = accessClaims?.['https://api.openai.com/auth']?.chatgpt_plan_type;
     const idPlan = planFromToken(auth.tokens.id_token);
     const requestHeaders = {
       Accept: 'application/json',
@@ -860,7 +868,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       console.log('[VERBOSE] /limits Codex API authentication: bearer credential present');
     }
 
-    if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    readingResponse = true;
     const response = await fetch(usageEndpoint, {
       method: 'GET',
       headers: requestHeaders,
@@ -872,13 +881,9 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
 
     if (!response.ok) {
       await response.body?.cancel();
-      if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
       if (response.status === 401) {
-        return {
-          success: false,
-          error: 'Codex authentication expired. Please re-authenticate Codex with your ChatGPT account.',
-          failureKind: 'auth',
-        };
+        return { success: false, error: 'Codex usage API rejected the credentials (HTTP 401). Check the credentials and re-authenticate if needed.', failureKind: 'auth', httpStatus: 401 };
       }
       if (response.status === 429) {
         const retryAfter = response.headers.get('retry-after');
@@ -886,11 +891,13 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
           success: false,
           error: `Codex usage API access has reached rate limit.${formatRetryAfterMessage(retryAfter)}`,
           failureKind: 'rate_limited',
+          authenticated: true,
+          authExpiresAt,
           retryAfterMs: parseRetryAfterMs(retryAfter),
         };
       }
 
-      if (isTemporaryLimitsHttpStatus(response.status)) return temporaryLimitsFailure('codex', { status: response.status, statusText: response.statusText });
+      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('codex', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
       return {
         success: false,
         error: `Failed to fetch Codex usage from API: ${response.status} ${response.statusText}`,
@@ -898,7 +905,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       };
     }
     const data = await response.json();
-    if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    readingResponse = false;
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
     const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);
 
     if (verbose) {
@@ -928,6 +936,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       usage,
       planType: data?.plan_type || accessPlan || idPlan || null,
       subscriptionMonthlyUsd,
+      authExpiresAt,
       credits: data?.credits || null,
       additionalRateLimits,
       raw: data,
@@ -936,7 +945,10 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     if (verbose) {
       console.error('[VERBOSE] /limits Codex request failed:', error.name);
     }
-    if (error?.name !== 'SyntaxError') return temporaryLimitsFailure('codex', { cause: limitsFetchErrorCause(error) });
+    if (readingResponse && error?.name !== 'SyntaxError') {
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
+      return { ...temporaryLimitsFailure('codex', { cause: limitsFetchErrorCause(error) }), authenticated: true, authExpiresAt };
+    }
     return {
       success: false,
       error: 'Failed to get Codex usage limits. Check connectivity and the provider response format.',
@@ -1022,12 +1034,14 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   // Claude limits section. When there's an error (e.g., auth expired), show it once and skip empty subsections.
   if (claudeError) {
     claudeSections.push(useShortClaudeLabels ? `${claudeError}\n` : `${lt('claude_limits', {}, { locale })}\n${claudeError}\n`);
-  } else {
+  } else if (usage) {
     const hasSonnetOnly = hasLimitPercentage(usage?.sonnetOnly);
     const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('claude', options?.subscriptionMonthlyUsd).value);
     if (hasLimitPercentage(usage?.currentSession)) claudeSections.push(formatLimitWindowSection(useShortClaudeLabels ? lt('five_hour_limit_session', {}, { locale }) : lt('claude_5_hour_session', {}, { locale }), usage.currentSession, 5, DISPLAY_THRESHOLDS.CLAUDE_5_HOUR_SESSION, { locale }));
-    claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale }));
-    if (hasSonnetOnly || !useShortClaudeLabels) {
+    if (hasLimitPercentage(usage.allModels) || !options?.availableWindowsOnly) {
+      claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage.allModels, 168, weeklyThreshold, { locale }));
+    }
+    if (hasSonnetOnly || (!useShortClaudeLabels && !options?.availableWindowsOnly)) {
       claudeSections.push(formatLimitWindowSection(lt('current_week_sonnet_only', {}, { locale }), usage?.sonnetOnly, 168, weeklyThreshold, { locale }));
     }
     if (!useShortClaudeLabels) {
@@ -1039,11 +1053,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   const useSplitLayout = Boolean(claudeHeading) || hasFencedExtraSection;
 
   if (!useSplitLayout) {
-    sections.push(...claudeSections);
-    for (const extra of extraSections) {
-      sections.push(extra);
-    }
-    return formatCodeBlock(sections.join('\n'));
+    return formatCodeBlock([...sections, ...claudeSections, ...extraSections.filter(Boolean)].join('\n'));
   }
   const markdownSections = [];
   markdownSections.push(formatCodeBlock(claudeHeading ? sections.join('\n') : [...sections, ...claudeSections].join('\n')));
@@ -1071,7 +1081,7 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
   const locale = resolveLimitLocale(options);
   const subscription = options?.subscription || null;
   const usage = codexLimits?.usage || null;
-  const additionalRateLimits = codexLimits?.additionalRateLimits || [];
+  const meters = getDisplayableCodexMeters(codexLimits);
   const credits = codexLimits?.credits || null;
   const planType = subscription?.planType || codexLimits?.planType || null;
   const heading = formatSubscriptionHeading('codex', subscription, { locale, planType }) || lt('codex_limits', {}, { locale });
@@ -1090,16 +1100,23 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
   const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale });
 
   section += [sessionSection, weeklySection].filter((_, index) => (index === 0 ? hasLimitPercentage(usage?.currentSession) : hasLimitPercentage(usage?.allModels))).join('\n');
-  const visibleAdditionalRateLimits = additionalRateLimits.filter(limit => hasPositivePercentage(limit.allModels?.percentage));
-  if (visibleAdditionalRateLimits.length > 0) {
+  const hasPrimaryLimits = hasPrimaryCodexLimits(codexLimits);
+  if (meters.length > 0) {
     section += `\n${lt('additional_codex_limits', {}, { locale })}\n`;
-    for (const limit of visibleAdditionalRateLimits) {
+    for (const limit of meters) {
+      const name = String(limit.limitName || 'additional').replaceAll('`', "'");
+      if (!hasPrimaryLimits) {
+        section += `${name}\n`;
+        if (hasLimitPercentage(limit.currentSession)) section += formatLimitWindowSection(lt('session', {}, { locale }), limit.currentSession, 5, DISPLAY_THRESHOLDS.CODEX_5_HOUR_SESSION, { locale });
+        if (hasLimitPercentage(limit.allModels)) section += formatLimitWindowSection(lt('week', {}, { locale }), limit.allModels, 168, weeklyThreshold, { locale });
+        continue;
+      }
       const sessionPct = limit.currentSession?.percentage;
       const weeklyPct = limit.allModels?.percentage;
       const windowTexts = [];
-      if (sessionPct !== null && sessionPct !== undefined) windowTexts.push(`${lt('session', {}, { locale })} ${Math.floor(sessionPct)}%`);
-      if (weeklyPct !== null && weeklyPct !== undefined) windowTexts.push(`${lt('week', {}, { locale })} ${Math.floor(weeklyPct)}%`);
-      section += `${limit.limitName}: ${windowTexts.join(', ')}\n`;
+      if (hasLimitPercentage(limit.currentSession)) windowTexts.push(`${lt('session', {}, { locale })} ${Math.floor(sessionPct)}%`);
+      if (hasLimitPercentage(limit.allModels)) windowTexts.push(`${lt('week', {}, { locale })} ${Math.floor(weeklyPct)}%`);
+      section += `${name}: ${windowTexts.join(', ')}\n`;
     }
   }
   if (hasPositiveCreditBalance(credits)) {
@@ -1210,30 +1227,8 @@ export async function getCachedCodexLimits(verbose = false, { authPath = resolve
   return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
 }
 
-export async function getCachedAntigravityLimits(_verbose = false, { env = process.env, run = execFileAsync } = {}) {
-  if (isRouterEnabled({ env })) return { success: false, error: 'Check the upstream provider quota in Router.' };
-  if (env.GEMINI_API_KEY) return { success: false, error: 'Check Gemini API key usage in Google AI Studio.' };
-  const command = env.ANTIGRAVITY_PATH || 'agy';
-  const key = `antigravity:${env.HOME || homedir()}:${command}`;
-  const cache = getLimitCache();
-  const cached = cache.get(key);
-  if (cached) return cached;
-  const display = text =>
-    stripVTControlCharacters(sanitizeCredentialText(String(text ?? '')))
-      .trim()
-      .replaceAll('`', "'")
-      .slice(0, 900);
-  try {
-    const { stdout, stderr } = await run(command, ['usage', '--output-format', 'text'], { env, timeout: 10_000, maxBuffer: 64 * 1024 });
-    const report = display(stdout);
-    if (!report || /^error:/i.test(report)) return { success: false, error: report || display(stderr) || 'No account quota was returned.' };
-    const result = { success: true, usage: { report } };
-    cache.set(key, result, CACHE_TTL.API);
-    return result;
-  } catch (error) {
-    if (error.code === 'ENOENT') return { success: false, unavailable: true, error: 'Install the Antigravity CLI to view account quota.' };
-    return { success: false, error: display(error.stderr || error.stdout) || 'Antigravity account quota is unavailable.' };
-  }
+export async function getCachedAntigravityLimits(verbose = false, { env = process.env, run } = {}) {
+  return getAntigravityLimits({ env, run, cache: getLimitCache(), ttlMs: CACHE_TTL.API, verbose });
 }
 export async function getCachedGitHubLimits(verbose = false) {
   const cache = getLimitCache();

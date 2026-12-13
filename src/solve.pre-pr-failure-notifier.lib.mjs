@@ -20,7 +20,11 @@ const fence = value => truncate(value || 'Unknown error').replaceAll('```', '` `
  * session log was never published, so the root cause could not be recovered
  * afterwards. Say what is missing and how to make the next run diagnosable.
  */
-const buildLogLine = logAttachmentAttempted => (logAttachmentAttempted ? 'Log attachment was attempted but failed. Check the solver terminal log for the complete failure output.' : 'Log attachment was disabled. The solver terminal log contains the complete failure output.');
+const buildLogLine = (logAttachmentAttempted, includeRerunDiagnostics) => {
+  if (logAttachmentAttempted) return 'Log attachment was attempted but failed. Check the solver terminal log for details.';
+  const logStatus = 'Log attachment was disabled. Check the solver terminal log for details.';
+  return includeRerunDiagnostics ? `${logStatus} If you decide to rerun, use \`--attach-logs --verbose\` to collect and attach detailed diagnostics.` : logStatus;
+};
 
 const isForkDivergenceFailure = reason => {
   const normalizedReason = String(reason || '').toLowerCase();
@@ -98,7 +102,7 @@ export function buildPrePullRequestFailureActionSection(reason = '') {
   // Issue #2492: the reason was not classified, so do not guess a cause (an
   // "Auto-restart limit reached" run was told to fix its account or permissions).
   return `### What you can do
-- Check the reason above and the log, then rerun the solver.`;
+- Check the reason above and the log before deciding whether to rerun the solver.`;
 }
 
 export function shouldNotifyIssueAboutPrePullRequestFailure({ code, globalState }) {
@@ -152,7 +156,7 @@ export function resolvePreExitFailureNotificationTarget({ code, globalState }) {
 export function buildPrePullRequestFailureComment({ reason, owner, repo, issueNumber, argv = {}, logAttachmentAttempted = false, failureActionSection = null }) {
   const tool = argv.tool || 'claude';
   const modelLine = argv.model ? `\n- **Requested model**: \`${argv.model}\`` : '';
-  const logLine = buildLogLine(logAttachmentAttempted);
+  const logLine = buildLogLine(logAttachmentAttempted, !failureActionSection);
   const actionSection = failureActionSection || buildPrePullRequestFailureActionSection(reason);
 
   return `## 🚨 ${SOLUTION_DRAFT_FAILED_MARKER}
@@ -179,7 +183,7 @@ export function buildExistingPullRequestFailureComment({ reason, owner, repo, pr
   const tool = argv.tool || 'claude';
   const modelLine = argv.model ? `\n- **Requested model**: \`${argv.model}\`` : '';
   const issueLine = issueNumber ? `\n- **Linked issue**: #${issueNumber}` : '';
-  const logLine = buildLogLine(logAttachmentAttempted);
+  const logLine = buildLogLine(logAttachmentAttempted, !failureActionSection);
   const actionSection = failureActionSection || buildPrePullRequestFailureActionSection(reason);
 
   return `## 🚨 ${SOLUTION_DRAFT_FAILED_MARKER}
@@ -285,7 +289,7 @@ export async function notifyIssueAboutPrePullRequestFailure(options) {
             argv,
             rawCommand,
             logAttachmentAttempted: shouldAttachLogs,
-            failureActionSection: actionSection,
+            failureActionSection,
           })
         : buildPrePullRequestFailureComment({
             reason,
@@ -295,7 +299,7 @@ export async function notifyIssueAboutPrePullRequestFailure(options) {
             argv,
             rawCommand,
             logAttachmentAttempted: shouldAttachLogs,
-            failureActionSection: actionSection,
+            failureActionSection,
           });
     const posted = await postComment({ $, owner, repo, targetNumber, body });
     if (posted.ok) {

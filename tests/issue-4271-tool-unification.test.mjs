@@ -205,6 +205,20 @@ test('OpenCode 2 projects the selected native providers and legacy settings with
   );
 });
 
+test('OpenCode tasks keep legacy provider settings when launched by a 1.x root CLI', async t => {
+  const home = await makeTempDir(t);
+  const dir = path.join(home, '.config', 'opencode');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify({ provider: { gateway: { options: { baseURL: 'https://legacy.invalid/v1', apiKey: '{env:GATEWAY_KEY}' } } } }));
+  await fs.writeFile(path.join(dir, 'opencode.json'), JSON.stringify({ model: 'gateway/custom', provider: { gateway: { options: { baseURL: 'https://active.invalid/v1' } } } }));
+  const env = { HIVE_MIND_OPENCODE_VERSION: '1.19.6', GATEWAY_KEY: 'synthetic-key' };
+  const plan = await planToolProviderProjection({ tool: 'opencode', homeDir: home, env });
+  const projected = JSON.parse(plan.copies.find(copy => copy.target.endsWith('/opencode.json')).content);
+  assert.equal(projected.model, 'gateway/custom');
+  assert.deepEqual(projected.provider.gateway.options, { baseURL: 'https://active.invalid/v1', apiKey: '{env:GATEWAY_KEY}' });
+  assert.deepEqual(plan.envNames, ['GATEWAY_KEY']);
+});
+
 test('Codex state paths live directly inside ~/.codex and symlinks are relative', async t => {
   const home = await makeTempDir(t);
   const paths = codexStatePaths(home);

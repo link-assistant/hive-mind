@@ -435,7 +435,9 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
       const target = path.posix.join(destination, fileName);
       const text = await readRegularFileText(path.join(source, fileName), fsImpl);
       let parsed = text?.trim() ? parseConfigContent(text) : null;
-      if (nativeOpenCodeConfig && fileName === 'config.json') {
+      // The task image may run a different OpenCode version from the root.
+      // Both versions read opencode.json, so fold the old file in for either.
+      if (tool === 'opencode' && fileName === 'config.json') {
         if (isPlainObject(parsed)) legacyConfig = parsed;
         continue;
       }

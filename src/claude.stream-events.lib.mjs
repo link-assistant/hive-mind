@@ -12,6 +12,13 @@ export const getClaudeMessageContent = data => {
   return asArray(data.message?.content).filter(item => item && typeof item === 'object');
 };
 
+export const getClaudeApiErrorMetadata = data => ({
+  errorCode: typeof data.error === 'string' ? data.error : null,
+  apiErrorCode: data.api_error_code,
+  apiErrorType: data.api_error_type,
+  apiErrorStatus: data.api_error_status,
+});
+
 const normalizeToolResultError = value => {
   if (typeof value === 'string')
     return value

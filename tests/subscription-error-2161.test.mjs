@@ -112,8 +112,8 @@ const PROVIDER_CASES = [
   ['claude', 'OAuth token revoked · Please run /login', SUBSCRIPTION_ERROR_KINDS.LOGIN_REQUIRED],
   ['claude', 'Login expired · Please run /login', SUBSCRIPTION_ERROR_KINDS.LOGIN_REQUIRED],
   ['claude', 'Credit balance is too low', SUBSCRIPTION_ERROR_KINDS.BILLING],
-  ['claude', 'Your ANTHROPIC_API_KEY belongs to a disabled organization · Contact your admin', SUBSCRIPTION_ERROR_KINDS.ORG_SUBSCRIPTION_DISABLED],
-  ['claude', 'Your organization has disabled API key authentication · Contact your admin', SUBSCRIPTION_ERROR_KINDS.ORG_SUBSCRIPTION_DISABLED],
+  ['claude', 'Your ANTHROPIC_API_KEY belongs to a disabled organization · Contact your admin', SUBSCRIPTION_ERROR_KINDS.ORGANIZATION_ON_HOLD],
+  ['claude', 'Your organization has disabled API key authentication · Contact your admin', SUBSCRIPTION_ERROR_KINDS.API_KEY_AUTH_DISABLED],
   ['claude', 'Invalid API key · Fix external API key', SUBSCRIPTION_ERROR_KINDS.API_KEY_INVALID],
   ['claude', 'Claude Opus is not available with the Claude Pro plan. If you have updated your subscription plan recently, run /logout and /login for the plan to take effect.', SUBSCRIPTION_ERROR_KINDS.PLAN_RESTRICTED],
   ['codex', 'You do not have access to Codex', SUBSCRIPTION_ERROR_KINDS.ACCOUNT_NO_ACCESS],
@@ -204,8 +204,10 @@ const read = name => readFileSync(join(dirname(fileURLToPath(import.meta.url)), 
 
 test('claude.lib.mjs reads the machine-readable error code, not just the text', () => {
   const source = read('claude.lib.mjs');
-  assert.match(source, /detectSubscriptionError\(\{[\s\S]*?errorCode: typeof data\.error === 'string'/, 'must pass data.error through');
-  assert.ok(source.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
+  const events = read('claude.stream-events.lib.mjs');
+  assert.match(source, /detectSubscriptionError\(\{[^}]+\.\.\.getClaudeApiErrorMetadata\(data\)/, 'must pass stream metadata through');
+  assert.match(events, /errorCode: typeof data\.error === 'string'/, 'must preserve the legacy code');
+  assert.ok(events.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
   assert.ok(source.includes('subscriptionError, // Issue #2161'), 'must propagate the classification to the caller');
 });
 

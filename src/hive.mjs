@@ -547,8 +547,8 @@ if (isRunningDirectly) {
       subscriptionBlock = { workerId, line: line.trim() };
       log(`\n${SUBSCRIPTION_BLOCKED_MARKER} — worker ${workerId} reported unavailable access to the tool:`, { level: 'error' }).catch(() => {});
       log(`   ${subscriptionBlock.line}`, { level: 'error' }).catch(() => {});
-      log('   Stopping the hive: every remaining issue would fail the same way until access is restored.', { level: 'error' }).catch(() => {});
-      log('   In-flight workers finish (and auto-commit their work) before the run ends.', { level: 'error' }).catch(() => {});
+      log('   Stopping queued work because other workers may encounter the same access error.', { level: 'error' }).catch(() => {});
+      log('   In-flight workers can finish before the run ends.', { level: 'error' }).catch(() => {});
       issueQueue.stop();
     };
     // Worker function to process issues from queue

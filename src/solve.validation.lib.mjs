@@ -384,9 +384,14 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
       }
     } else {
       // Validate Claude CLI connection (default)
-      const isClaudeConnected = await validateClaudeConnection(model, { useRouter: argv.useRouter === true });
+      const isClaudeConnected = await validateClaudeConnection(model, {
+        useRouter: argv.useRouter === true,
+        onOrganizationHold: info => {
+          argv.systemCheckFailure = { check: 'claude-organization-hold', info };
+        },
+      });
       if (!isClaudeConnected) {
-        await log('❌ Cannot proceed without Claude CLI connection', { level: 'error' });
+        if (argv.systemCheckFailure?.check !== 'claude-organization-hold') await log('❌ Cannot proceed without Claude CLI connection', { level: 'error' });
         return false;
       }
     }

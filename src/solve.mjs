@@ -22,7 +22,7 @@ const memoryCheck = await import('./memory-check.mjs');
 const lib = await import('./lib.mjs');
 const { log, setLogFile, getLogFile, getAbsoluteLogPath, cleanErrorMessage, formatAligned, formatToolExecutionFailure, extractToolErrorCore, getVersionInfo, logSolveStartup, setupVerboseLogInterceptor, setupStdioLogInterceptor } = lib;
 // Issue #2161: terminal subscription/account-access blocks.
-const { detectSubscriptionError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, SUBSCRIPTION_BLOCKED_MARKER } = await import('./subscription-error.lib.mjs');
+const { detectSubscriptionError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, formatSubscriptionFailureActions, SUBSCRIPTION_BLOCKED_MARKER } = await import('./subscription-error.lib.mjs');
 const githubLib = await import('./github.lib.mjs');
 const { sanitizeLogContent, attachLogToGitHub, getToolDisplayName } = githubLib;
 const validation = await import('./solve.validation.lib.mjs');
@@ -287,16 +287,15 @@ const skipToolConnectionCheck = prepareOnly || argv.skipToolConnectionCheck || a
 const { cascadePlaywrightMcpDisable, ensureSolvePlaywrightMcpReady } = await import('./playwright-mcp.lib.mjs');
 await cascadePlaywrightMcpDisable(argv, log);
 if (!(await performSystemChecks(argv.minDiskSpace || 10240, skipToolConnectionCheck, argv.model, argv))) {
-  // Issue #2160: an exhausted host disk is an environment condition, not a defect in the issue.
-  // Exit with EX_TEMPFAIL (75) so an orchestrator can requeue the task, and skip the pre-exit
-  // notifier: posting "🚨 Solution Draft Failed — Reason: System checks failed" on the target
-  // repository's issue told its maintainers nothing they could act on.
+  // Issue #2160: an exhausted host disk is an environment condition. Requeue via EX_TEMPFAIL.
   if (argv.systemCheckFailure?.check === 'disk-space') {
     const { EXIT_CODE_INSUFFICIENT_DISK_SPACE } = await import('./disk-guard.lib.mjs');
     const { availableMB, requiredMB } = argv.systemCheckFailure;
     await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `Insufficient disk space on this host (${availableMB}MB available, ${requiredMB}MB required) — the issue itself was not attempted`, { skipPreExit: true });
   }
-  await safeExit(1, 'System checks failed');
+  const accessFailure = argv.systemCheckFailure?.check === 'claude-organization-hold' ? argv.systemCheckFailure.info : null;
+  if (accessFailure && isPrUrl) global.prNumber = urlNumber;
+  await safeExit(1, accessFailure ? `${SUBSCRIPTION_BLOCKED_MARKER} — ${formatSubscriptionErrorSummary(accessFailure)}` : 'System checks failed', { failureActionSection: accessFailure ? formatSubscriptionFailureActions(accessFailure) : null });
 }
 // Playwright MCP preflight is local/free and stays independent from paid tool connection checks.
 if (!prepareOnly && argv.playwrightMcp !== false) {
@@ -929,21 +928,18 @@ try {
     const toolForFailure = argv.tool || 'claude';
     // Issue #1845: surface the core error instead of just "<TOOL> execution failed" (terminal + comment).
     const toolFailureMessage = formatToolExecutionFailure({ tool: toolForFailure, toolResult });
-    // Issue #2161: an account/subscription block ("Your organization has disabled
-    // Claude subscription access for Claude Code", a revoked OAuth token, an
-    // expired plan) is terminal — the run must stop, say precisely what happened
-    // and preserve the work, instead of ending on a bare "<TOOL> execution failed
-    // with <provider sentence>". Adapters that parse structured provider codes
-    // (claude.lib.mjs) hand the classification over directly; for every other tool
-    // the rendered message is re-classified here, so the whole failure surface is
-    // covered by one chokepoint.
+    // Issue #2161: account blocks are terminal. Prefer the adapter's structured
+    // diagnosis and classify the error text when the adapter supplies none.
     const subscriptionInfo = toolResult?.subscriptionError || detectSubscriptionError({ message: extractToolErrorCore({ toolResult }) || toolFailureMessage, tool: toolForFailure });
+    const resumableAccessSessionId = subscriptionInfo ? toolResult.resumableSessionId : null;
+    const accessResumeCommand = resumableAccessSessionId && argv.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId: resumableAccessSessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
+    const failureActionSection = subscriptionInfo ? formatSubscriptionFailureActions(subscriptionInfo, { resumableSessionId: resumableAccessSessionId }) : null;
     // Issue #2263: record failure before recovery so later safety nets cannot mark the PR ready.
     if (prNumber) {
       const { ensurePullRequestStaysDraftAfterFailure } = await import('./pr-draft-state.lib.mjs');
       await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber, $, log, formatAligned, reason: toolFailureMessage, reportError });
     }
-    if (sessionId) {
+    if (sessionId && !subscriptionInfo) {
       await log('');
       await log('💡 To continue this session:');
       if (toolForFailure === 'claude') {
@@ -973,12 +969,12 @@ try {
     if (subscriptionInfo) {
       const reportLines = formatSubscriptionErrorReport(subscriptionInfo, {
         tool: toolForFailure,
-        sessionId,
+        sessionId: resumableAccessSessionId || sessionId,
         tempDir,
         branchName,
         committed: preservedWork ? preservedWork.committed : null,
         preservedTarget: preservedWork?.target || null,
-        resumeCommand: sessionId && argv.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null,
+        resumeCommand: accessResumeCommand,
       });
       for (const line of reportLines) await log(line, { level: 'error' });
     }
@@ -993,7 +989,7 @@ try {
       try {
         // Build Claude CLI resume command
         const tool = argv.tool || 'claude';
-        const resumeCommand = sessionId ? (tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs })) : null;
+        const resumeCommand = subscriptionInfo ? accessResumeCommand : sessionId ? (tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs })) : null;
         const logUploadSuccess = await attachLogToGitHub({
           logFile: getLogFile(),
           targetType: logTargetType,
@@ -1008,12 +1004,13 @@ try {
           limitResetTime: limitReached ? toolResult.limitResetTime : null,
           toolName: getToolDisplayName(argv.tool),
           resumeCommand,
-          // Include sessionId so the PR comment can present it
+          // Used for log publication metadata and usage-limit comments.
           sessionId,
           // If not a usage limit case, fall back to generic failure format
           // Issue #2161: the PR/issue comment gets the diagnosis + the remediation
           // steps too — whoever finds the run in the morning reads that, not the log.
-          errorMessage: limitReached ? undefined : [subscriptionInfo ? [formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }), '', ...(subscriptionInfo.guidance || []).map(step => `- ${step}`)].join('\n') : toolFailureMessage, preservedWork?.failureCommentNote].filter(Boolean).join('\n\n'), // Issue #4079: name the recovery branch
+          errorMessage: limitReached ? undefined : [subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage, preservedWork?.failureCommentNote].filter(Boolean).join('\n\n'), // Issue #4079: name the recovery branch
+          failureActionSection,
           argv,
           requestedModel: argv.originalModel || argv.model,
           tool: argv.tool || 'claude',
@@ -1033,7 +1030,7 @@ try {
     }
     // Issue #2161: the exit message is what /hive and the session monitor see, so
     // it carries the marker rather than the generic tool-failure sentence.
-    await safeExit(1, subscriptionInfo ? `${SUBSCRIPTION_BLOCKED_MARKER} — ${formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure })}` : toolFailureMessage);
+    await safeExit(1, subscriptionInfo ? `${SUBSCRIPTION_BLOCKED_MARKER} — ${formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure })}` : toolFailureMessage, { failureActionSection });
   }
   // Clean up .playwright-mcp/ to prevent browser artifacts from triggering auto-restart (Issue #1124)
   if (argv.playwrightMcpAutoCleanup !== false) {

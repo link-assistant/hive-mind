@@ -1,12 +1,18 @@
 /** Offline, bounded Claude stream replay used by the issue 3759 regressions. */
+import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 
 process.env.HIVE_MIND_MAX_TRANSIENT_ERROR_RETRIES = '1';
 process.env.HIVE_MIND_INITIAL_TRANSIENT_ERROR_DELAY_MS = '1';
 process.env.HIVE_MIND_MAX_TRANSIENT_ERROR_DELAY_MS = '1';
+process.env.HIVE_MIND_MIN_TRANSIENT_ERROR_DELAY_MS = '1';
+process.env.HIVE_MIND_MAX_REQUEST_TIMEOUT_RETRIES = '1';
+process.env.HIVE_MIND_INITIAL_REQUEST_TIMEOUT_DELAY_MS = '1';
+process.env.HIVE_MIND_MAX_REQUEST_TIMEOUT_DELAY_MS = '1';
 process.env.HIVE_MIND_RETRY_BACKOFF_MULTIPLIER = '1';
 process.env.HIVE_MIND_RESULT_STREAM_CLOSE_MS = '1000';
 process.env.HIVE_MIND_STREAM_ACTIVITY_MS = '0';
@@ -39,7 +45,7 @@ async function writeTranscript(homeDir, tempDir, lines) {
   await writeFile(path.join(dir, `${SESSION_ID}.jsonl`), lines.join('\n') + '\n');
 }
 
-export async function replay({ events = [], rawLines = [], transcript = null, exitCode = 1, newline = true, stderr = false }) {
+export async function replay({ events = [], rawLines = [], transcript = null, exitCode = 1, newline = true, stderr = false, streamError = null }) {
   resetCumulativeAnthropicCost();
   const root = await mkdtemp(path.join(os.tmpdir(), 'hive-mind-3759-'));
   const tempDir = path.join(root, 'repo');
@@ -60,6 +66,7 @@ export async function replay({ events = [], rawLines = [], transcript = null, ex
       kill() {},
       async *stream() {
         for (let offset = 0; offset < output.length; offset += 73) yield { type: stderr ? 'stderr' : 'stdout', data: Buffer.from(output.slice(offset, offset + 73)) };
+        if (streamError) throw new Error(streamError);
         yield { type: 'exit', code: exitCode };
       },
     };

@@ -139,7 +139,11 @@ test('live OAuth limits alone can report endpoint errors during a failure', { ti
   const claudeLimits = () => getClaudeUsageLimits(false, credentialPath);
   const fetch = t.mock.method(globalThis, 'fetch', async () => new globalThis.Response(null, { status: 503 }));
   await setTokens(nowSeconds - 1);
-  assert.doesNotMatch(await render({ claude: await claudeLimits(), codex: await codexLimits(), codexSubscription: storedCodexPlan }), /expired|Claude|Codex|ChatGPT|Queues/);
+  const expiredClaude = await claudeLimits();
+  const expiredCodex = await codexLimits();
+  assert.match(expiredClaude.error, /Claude authentication expired/);
+  assert.match(expiredCodex.error, /Codex authentication expired/);
+  assert.doesNotMatch(await render({ claude: expiredClaude, codex: expiredCodex, codexSubscription: storedCodexPlan }), /expired|Claude|Codex|ChatGPT|Queues/);
   assert.equal(fetch.mock.callCount(), 0);
 
   await setTokens(nowSeconds + 3600);
@@ -154,7 +158,15 @@ test('live OAuth limits alone can report endpoint errors during a failure', { ti
   fetch.mock.mockImplementation(async () => new globalThis.Response(null, { status: 429, headers: { 'Retry-After': '60' } }));
   assert.match(await render({ claude: await claudeLimits() }), /Usage API access has reached rate limit/);
   fetch.mock.mockImplementation(async () => new globalThis.Response(null, { status: 401 }));
-  assert.doesNotMatch(await render({ claude: await claudeLimits(), codex: await codexLimits(), codexSubscription: storedCodexPlan }), /Claude|Codex|ChatGPT|Queues/);
+  const rejectedClaude = await claudeLimits();
+  const rejectedCodex = await codexLimits();
+  for (const result of [rejectedClaude, rejectedCodex]) {
+    assert.equal(result.failureKind, 'auth');
+    assert.equal(result.httpStatus, 401);
+    assert.match(result.error, /rejected the credentials/);
+    assert.doesNotMatch(result.error, /expired/);
+  }
+  assert.doesNotMatch(await render({ claude: rejectedClaude, codex: rejectedCodex, codexSubscription: storedCodexPlan }), /Claude|Codex|ChatGPT|Queues/);
   fetch.mock.mockImplementation(async () => new globalThis.Response(null, { status: 403 }));
   assert.doesNotMatch(await render({ claude: await claudeLimits(), codex: await codexLimits() }), /Claude|Codex|403|Queues/);
 });

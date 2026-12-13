@@ -719,7 +719,9 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
       await response.body?.cancel();
       if (!(await checkAuthentication())) return changedLimitsAuthentication();
       // Check for specific error conditions
-      if (response.status === 401) return expiredAuthentication;
+      if (response.status === 401) {
+        return { success: false, error: 'Claude Usage API rejected the credentials (HTTP 401). Check the credentials and re-authenticate if needed.', failureKind: 'auth', httpStatus: 401 };
+      }
 
       // Check for rate limiting (429 Too Many Requests)
       if (response.status === 429) {
@@ -733,7 +735,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
           retryAfterMs: parseRetryAfterMs(retryAfter),
         };
       }
-      // 5xx/408/425: the provider is having trouble, not the account (issue #4053).
+      // 5xx/408/425: temporary request failure (issue #4053).
       if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('claude', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
       return {
         success: false,
@@ -880,7 +882,9 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     if (!response.ok) {
       await response.body?.cancel();
       if (!(await checkAuthentication())) return changedLimitsAuthentication();
-      if (response.status === 401) return expiredAuthentication;
+      if (response.status === 401) {
+        return { success: false, error: 'Codex usage API rejected the credentials (HTTP 401). Check the credentials and re-authenticate if needed.', failureKind: 'auth', httpStatus: 401 };
+      }
       if (response.status === 429) {
         const retryAfter = response.headers.get('retry-after');
         return {

@@ -67,8 +67,9 @@ export { inspectDockerTaskLaunch, pruneStoppedContainerCaches, removeReplacedRes
 export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_ACTIONS, RESUME_MODES } from './isolation-runner.resume.lib.mjs';
 // Valid isolation backends
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
-import { codexTaskStorage, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
+import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './isolation-runner.git-config.lib.mjs';
+import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from './tool-provider-projection.lib.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
 export { resolveHostGitIdentityPaths };
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
@@ -101,7 +102,11 @@ function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = fal
   if (failClosed) return `gate=${shellQuote(gatePath)}; while [ ! -e "$gate" ]; do sleep 0.1; done; rm -f "$gate"; ${launch}`;
   return `gate=${shellQuote(gatePath)}; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; rm -f "$gate"; ${launch}`;
 }
-function shouldRunPrivilegedDockerIsolation(image, env = process.env) {
+const isDindImageName = image => /(?:^|\/|-)dind(?:[:_-]|$)/i.test(String(image || ''));
+export function shouldRunPrivilegedDockerIsolation(image, env = process.env) {
+  if (String(env.HIVE_MIND_DOCKER_ISOLATION_PRIVILEGED || '') === '1') return true;
+  const explicitImage = String(env.HIVE_MIND_DOCKER_ISOLATION_IMAGE || '').trim();
+  if (explicitImage) return isDindImageName(image);
   return String(env.HIVE_MIND_IMAGE_VARIANT || '').toLowerCase() === 'dind' || String(image || '').includes('hive-mind-dind');
 }
 /**
@@ -121,7 +126,9 @@ export function resolveHostDockerSock({ env = process.env } = {}) {
  * the parent's `HIVE_MIND_IMAGE_VARIANT` (or `regular`).
  */
 function resolveImageVariant(image, env = process.env) {
-  return image.includes('hive-mind-dind') ? 'dind' : env.HIVE_MIND_IMAGE_VARIANT || 'regular';
+  const explicitImage = String(env.HIVE_MIND_DOCKER_ISOLATION_IMAGE || '').trim();
+  if (explicitImage) return isDindImageName(image) ? 'dind' : 'regular';
+  return String(image || '').includes('hive-mind-dind') ? 'dind' : env.HIVE_MIND_IMAGE_VARIANT || 'regular';
 }
 /**
  * Resolve an outer Compose HTTP service before handing its origin to a nested
@@ -173,7 +180,7 @@ export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = 
  * policy), so a host image seeded into the nested daemon via box passthrough is
  * reused instead of re-downloaded — no `--pull` plumbing required (issue #1879).
  */
-async function prepareDockerIsolationStart(command, args, options) {
+export async function prepareDockerIsolationStart(command, args, options) {
   const { sessionId, tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, routerToken = null, installGuard = installGitPushGuard, imageProvenance = null } = options;
   // Explicit authority selection cannot fall back to native credential mounts
   // when token provisioning fails, including callers of this builder directly.
@@ -202,13 +209,6 @@ async function prepareDockerIsolationStart(command, args, options) {
   if (normalizeTool(tool) === 'claude') {
     for (const [name, value] of Object.entries(buildClaudePromptCacheEnv(env))) startArgs.push('-e', `${name}=${value}`);
   }
-  if (normalizeTool(tool) === 'antigravity' && !routerWired) {
-    // start-command forwards a bare name from its process environment. Keep
-    // the API key out of the argv and verbose task launch output.
-    for (const name of ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL']) {
-      if (env[name]) startArgs.push('-e', name);
-    }
-  }
   // Issue #2247 (H1): the three 2026-09-13 tasks ran a week-old `solve` and no
   // comment said so. The image the container was created from - and the digest
   // it resolved to - travel with the task so its session comment can state them.
@@ -223,17 +223,17 @@ async function prepareDockerIsolationStart(command, args, options) {
   if (env.HIVE_MIND_FORMAL_AI_BASE_URL && env[FORMAL_AI_SIDECAR_WARNING_ENV]) {
     startArgs.push('-e', `${FORMAL_AI_SIDECAR_WARNING_ENV}=${env[FORMAL_AI_SIDECAR_WARNING_ENV]}`);
   }
-  for (const [name, value] of Object.entries(routerEnv)) {
-    startArgs.push('-e', `${name}=${value}`);
-  }
   for (const [name, value] of Object.entries(toolDataContainerEnv({ tool: normalizeTool(tool), identity: options.sharedDataIdentity, useRouter: routerWired }))) {
     startArgs.push('-e', `${name}=${value}`);
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
+  const providerProjection = await planToolProviderProjection({ tool, env, homeDir, useRouter: routerWired, nativeAuth });
+  const launchEnv = { ...providerProjection.env };
+  for (const name of providerProjection.envNames) startArgs.push('-e', name);
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
   const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (normalizeTool(tool) === 'codex') {
-    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
     if (env.HIVE_MIND_ALLOW_STOCK_CODEX === '0') startArgs.push('-e', 'HIVE_MIND_ALLOW_STOCK_CODEX=0');
   }
@@ -254,7 +254,14 @@ async function prepareDockerIsolationStart(command, args, options) {
       gitConfigEntries.unshift(['core.hooksPath', GIT_PUSH_GUARD_CONTAINER_DIR]);
       if (hasForcePushOptIn(args)) startArgs.push('-e', `${GIT_PUSH_GUARD_ESCAPE_ENV}=1`);
     }
-    for (const [name, value] of Object.entries(buildGitConfigEnv(gitConfigEntries))) {
+    Object.assign(routerEnv, buildGitConfigEnv(gitConfigEntries));
+  }
+  for (const [name, value] of Object.entries(routerEnv)) {
+    // Keep both the scoped token and its Git transport header out of argv.
+    if (value === routerToken || value === `Authorization: Bearer ${routerToken}`) {
+      startArgs.push('-e', name);
+      launchEnv[name] = value;
+    } else {
       startArgs.push('-e', `${name}=${value}`);
     }
   }
@@ -277,11 +284,11 @@ async function prepareDockerIsolationStart(command, args, options) {
   for (const mount of resolvedMounts) {
     startArgs.push('--volume', `${mount.source}:${mount.target}${mount.readOnly ? ':ro' : ''}`);
   }
-  for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--mount', mount);
+  for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--tmpfs', mount);
   const taskCommand = buildShellCommand(command, args);
-  const failClosedStartGate = gitConfig.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
+  const failClosedStartGate = gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
   startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));
-  return { startArgs, gitConfig, mountTargets: resolvedMounts.map(mount => mount.target) };
+  return { startArgs, gitConfig, providerProjection, launchEnv, mountTargets: resolvedMounts.map(mount => mount.target) };
 }
 export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
   const { startArgs } = await prepareDockerIsolationStart(command, args, options);
@@ -387,6 +394,7 @@ async function logDockerIsolationPostLaunchDiagnostics(sessionId, env = process.
 export async function executeWithIsolation(command, args, options = {}) {
   const { backend, verbose = false } = options;
   const sessionId = options.sessionId || generateSessionId();
+  const authDiagnostics = [];
   // Issue #2154: a launch that never produced a container left no trace in the
   // bot log — the reply went to Telegram and the log jumped straight to
   // "session untracked", so an operator could see that tasks were disappearing
@@ -394,8 +402,9 @@ export async function executeWithIsolation(command, args, options = {}) {
   // this function now records the session UUID (the same one `$ --list` and the
   // session store use) together with the reason.
   const failLaunch = (error, extra = {}) => {
-    console.error(`[isolation-runner] Session ${sessionId} was not launched (backend=${backend}, tool=${options.tool ?? 'claude'}, model=${options.model ?? 'default'}): ${error}`);
-    return { success: false, sessionId, output: '', error, ...extra };
+    const reason = [error, ...authDiagnostics].filter(Boolean).join(' ');
+    console.error(`[isolation-runner] Session ${sessionId} was not launched (backend=${backend}, tool=${options.tool ?? 'claude'}, model=${options.model ?? 'default'}): ${reason}`);
+    return { success: false, sessionId, output: '', error: reason, ...extra };
   };
   if (!VALID_ISOLATION_BACKENDS.includes(backend)) {
     return failLaunch(`Invalid isolation backend: '${backend}'. Must be one of: ${VALID_ISOLATION_BACKENDS.join(', ')}`);
@@ -458,16 +467,23 @@ export async function executeWithIsolation(command, args, options = {}) {
           env: await resolveFormalAiIsolationEnv(taskEnv),
         }
       : options;
+  let preparedHostPaths = null;
   if (backend === 'docker') {
     // Issue #2190: only the credential file and the session directories are
     // shared with the task; make sure the directories exist on the host and say
     // so when the credential file does not.
     try {
       const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId });
+      preparedHostPaths = prepared;
       effectiveOptions.sharedDataIdentity = prepared.identity;
       effectiveOptions.nativeAuthIdentity = prepared.nativeAuthIdentity;
       for (const dir of prepared.created) if (verbose) console.log(`[VERBOSE] isolation-runner: created host directory for task mounts: ${dir}`);
-      for (const file of prepared.missingAuth) console.warn(`[WARN] isolation-runner: ${file} is missing on the host; the task container will start without ${effectiveOptions.tool ?? 'claude'} credentials`);
+      const brokenAuth = new Set(prepared.brokenAuth);
+      for (const file of brokenAuth) authDiagnostics.push(`Native credential file ${file} is a dangling symlink. Re-authenticate if that credential is required.`);
+      for (const file of prepared.missingAuth) {
+        if (!brokenAuth.has(file)) authDiagnostics.push(`Native credential file ${file} is missing. Authenticate ${effectiveOptions.tool ?? 'claude'} if that credential is required.`);
+      }
+      for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
       await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
       await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
@@ -499,8 +515,10 @@ export async function executeWithIsolation(command, args, options = {}) {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
     }
   } catch (error) {
+    await cleanupPreparedDockerHostPaths(preparedHostPaths?.created);
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
+    if (error instanceof ToolProviderProjectionError) return failLaunch(`Task provider preparation failed. ${error.message}`);
     const detail = error instanceof DockerMountBackingError ? error.message : 'Verify persisted source mounts before retrying.';
     return failLaunch(`Task mount preparation failed. ${detail}`);
   }
@@ -518,7 +536,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
-  const startEnv = backend === 'docker' && normalizeTool(options.tool) === 'antigravity' && !router ? { ...process.env, GEMINI_API_KEY: hostEnv.GEMINI_API_KEY, GOOGLE_GEMINI_BASE_URL: hostEnv.GOOGLE_GEMINI_BASE_URL } : process.env;
+  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : process.env;
   const result = await runStartCommand(binPath, startCommandArgs, startEnv);
   if (verbose) {
     const stream = result.success ? console.log : console.error;
@@ -534,13 +552,22 @@ export async function executeWithIsolation(command, args, options = {}) {
   let routerAttachError = null;
   if (result.success && backend === 'docker') {
     const { copies } = dockerStart.gitConfig;
-    const requireRelease = copies.length > 0;
+    const providerCopies = dockerStart.providerProjection?.copies || [];
+    const requireRelease = copies.length > 0 || providerCopies.length > 0;
     try {
       try {
         for (const copy of copies) await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
       } catch (error) {
-        if (verbose) console.log(`[VERBOSE] isolation-runner: Git config copy failed: ${error.code || error.name}`);
-        gitConfigError = 'Its global Git config could not be copied. Verify that the host config is readable and the task home is writable.';
+        if (verbose) console.log(`[VERBOSE] isolation-runner: Task Git config copy failed: ${error.code || error.name}`);
+        gitConfigError = 'Its global Git config could not be copied. Verify that the host Git config is readable and the task home is writable.';
+      }
+      if (!gitConfigError) {
+        try {
+          for (const copy of providerCopies) await copyDockerProjectedFile(sessionId, copy, effectiveOptions.env);
+        } catch (error) {
+          if (verbose) console.log(`[VERBOSE] isolation-runner: Task provider config projection failed: ${error.code || error.name}`);
+          gitConfigError = 'Its provider config could not be copied. Verify that the host provider config is readable and the task home is writable.';
+        }
       }
       if (!gitConfigError) containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
       // `$ --isolated docker` has already created and started the container, but

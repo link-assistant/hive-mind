@@ -7,7 +7,7 @@ import { TextDecoder } from 'node:util';
 const revision = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
 export const absoluteCanonicalStoragePath = root => typeof root === 'string' && path.isAbsolute(root) && root !== path.parse(root).root && path.normalize(root) === root && !/[\0\r\n]/u.test(root);
 
-export async function readCanonicalAuthFile(root, { configurationHome, expectedIdentity, filename, refused } = {}) {
+export async function readCanonicalAuthFile(root, { configurationHome, expectedIdentity, filename, refused, allowMissing = false } = {}) {
   let directory;
   let descriptor;
   try {
@@ -28,8 +28,20 @@ export async function readCanonicalAuthFile(root, { configurationHome, expectedI
     const held = await directory.stat({ bigint: true });
     if (!held.isDirectory() || held.uid !== owner || (held.mode & 0o077n) !== 0n) throw refused();
     if (expectedIdentity !== undefined && (!/^[0-9]{1,20}:[0-9]{1,20}$/u.test(expectedIdentity) || expectedIdentity !== `${held.dev}:${held.ino}`)) throw refused();
+    const assertVisibleAuthority = async () => {
+      const visible = await fs.lstat(root, { bigint: true });
+      if (!visible.isDirectory() || visible.dev !== held.dev || visible.ino !== held.ino || visible.uid !== owner || (visible.mode & 0o077n) !== 0n || (await fs.realpath(root)) !== root) throw refused();
+      await assertSingleAuthority();
+    };
     const anchored = `/proc/self/fd/${directory.fd}/${filename}`;
-    descriptor = await fs.open(anchored, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    descriptor = await fs.open(anchored, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => {
+      if (allowMissing && error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!descriptor) {
+      await assertVisibleAuthority();
+      return undefined;
+    }
     const before = await descriptor.stat({ bigint: true });
     if (!before.isFile() || before.uid !== owner || before.nlink !== 1n || (before.mode & 0o077n) !== 0n || before.size <= 0n || before.size > 1024n * 1024n) throw refused();
     const buffer = Buffer.alloc(Number(before.size) + 1);
@@ -39,9 +51,8 @@ export async function readCanonicalAuthFile(root, { configurationHome, expectedI
       if (!bytesRead) break;
       offset += bytesRead;
     }
-    const visible = await fs.lstat(root, { bigint: true });
-    if (BigInt(offset) !== before.size || revision(before) !== revision(await descriptor.stat({ bigint: true })) || revision(before) !== revision(await fs.lstat(anchored, { bigint: true })) || !visible.isDirectory() || visible.dev !== held.dev || visible.ino !== held.ino || visible.uid !== owner || (visible.mode & 0o077n) !== 0n || (await fs.realpath(root)) !== root) throw refused();
-    await assertSingleAuthority();
+    if (BigInt(offset) !== before.size || revision(before) !== revision(await descriptor.stat({ bigint: true })) || revision(before) !== revision(await fs.lstat(anchored, { bigint: true }))) throw refused();
+    await assertVisibleAuthority();
     return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, offset)));
   } catch {
     throw refused();

@@ -10,7 +10,6 @@ import { resolveClaudeConfigDirectory } from './claude-paths.lib.mjs';
 import { ensureClaudeAuthAuthority } from './claude-auth-authority.lib.mjs';
 import { DOCKER_CONTAINER_HOME, pathExists, planDockerGitConfig } from './isolation-runner.git-config.lib.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
-import { importCodexSqliteState } from './codex-state/sqlite.mjs';
 import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
 import { prepareCodexRolloutAliases } from './codex-task-scope.lib.mjs';
 
@@ -29,6 +28,7 @@ function claudeHistoryRoot(env, homeDir) {
 }
 function toolMountSource(entry, tool, env, homeDir) {
   if (tool === 'codex') return path.join(env.CODEX_HOME || path.join(homeDir, '.codex'), path.basename(entry.relativePath));
+  if (tool === 'antigravity' && env.ANTIGRAVITY_CLI_HOME) return path.join(env.ANTIGRAVITY_CLI_HOME, path.basename(entry.relativePath));
   if (tool !== 'claude' || entry.role !== 'sessions') return path.join(homeDir, entry.relativePath);
   return path.join(claudeHistoryRoot(env, homeDir), path.basename(entry.relativePath));
 }
@@ -59,10 +59,8 @@ async function maybeAddMount(mounts, source, target, exists) {
  *     scoped-home copies can still diverge (issue #3785); this list alone does
  *     not attest a canonical credential authority;
  *   - `projects/` and `sessions/` stay on the host for audit and discovery;
- *   - everything else (config, plugins, marketplaces, skills, MCP registrations,
- *     settings) comes from the image, so a task can neither inherit a globally
- *     synced plugin such as Superpowers nor reconfigure the global state for the
- *     tasks that follow it.
+ *   - provider settings are copied into the private task config separately.
+ *     Writable configuration, skills, plugins and MCP registrations are isolated.
  *
  * `kind: 'file'` entries are only mounted when the host file exists (Docker
  * would otherwise create a directory in its place); `kind: 'dir'` entries are
@@ -74,20 +72,21 @@ export const DOCKER_ISOLATION_TOOL_MOUNTS = Object.freeze({
   codex: Object.freeze(CODEX_SESSION_DIRECTORIES.map(name => Object.freeze({ relativePath: path.join('.codex', name), kind: 'dir', role: 'sessions' }))),
 });
 
-export function codexTaskStorage({ homeDir, sessionId, env = process.env }) {
+export function codexTaskStorage({ homeDir, sessionId }) {
   const source = codexStatePaths(homeDir);
   const target = codexStatePaths(DOCKER_CONTAINER_HOME);
   if (sessionId !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw historyUnavailable('codex');
   return {
     auth: { source: source.auth, target: target.auth },
-    sqlite: { source: env.CODEX_SQLITE_HOME || source.sqlite, target: target.sqlite },
+    sqlite: { source: source.sqlite, target: target.sqlite },
     audit: { source: path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
   };
 }
 /**
  * Is `relativePath` covered by one of the router-suppressed credential paths?
  * Suppression is by prefix so that `.claude` withholds `.claude/.credentials.json`
- * and `.claude/projects` alike: a routed task gets no vendor state at all.
+ * and `.claude/projects` alike. Codex session and audit mounts are shared
+ * independently of provider authentication.
  */
 function isSuppressedPath(relativePath, suppressed) {
   for (const prefix of suppressed) {
@@ -140,7 +139,7 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
   }
   if (nativeAuth) mounts.push(...(nativeAuth.mounts || [nativeAuth.mount]));
   if (normalizedTool === 'codex') {
-    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
+    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
     const requiredMounts = useRouter || nativeAuth ? [sqlite, audit] : [sqlite, audit, auth];
     for (const mount of requiredMounts) {
       if (!(await exists(mount.source))) throw historyUnavailable('codex');
@@ -164,54 +163,76 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
  *
  * @returns {Promise<{ created: string[], missingAuth: string[] }>}
  */
+export async function cleanupPreparedDockerHostPaths(created = [], fsImpl = fs) {
+  for (const dir of [...created].reverse()) {
+    await fsImpl.promises.rmdir(dir).catch(() => {});
+  }
+}
+
 export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId } = {}) {
   const created = [];
   const missingAuth = [];
+  const brokenAuth = [];
   const normalizedTool = normalizeTool(tool);
   if (useRouter && normalizedTool !== 'codex') return { created, missingAuth };
-  admitNativeStorageProjection(normalizedTool, env, useRouter);
-  // Issue #3785: move a conventional Claude credential file into the shared
-  // authority so the task shares its refresh locks, not only its bytes.
-  if (normalizedTool === 'claude') claudeHistoryRoot(env, homeDir);
-  if (normalizedTool === 'claude') await ensureClaudeAuthAuthority({ env, homeDir, establish: true, io: fsImpl.promises });
-  const nativeAuth = !useRouter && (await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir }));
-  const data = await prepareToolDataMount({ tool: normalizedTool, homeDir, env, io: fsImpl.promises });
-  if (data) return { ...data, missingAuth };
-  for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
-    if (nativeAuth && entry.role === 'auth') continue;
-    const hostPath = toolMountSource(entry, normalizedTool, env, homeDir);
-    const exists = await fsImpl.promises.access(hostPath).then(
-      () => true,
-      () => false
-    );
-    if (entry.kind === 'dir') {
-      try {
-        const directory = await prepareStorageDirectory(hostPath, { io: fsImpl.promises });
-        if (directory.created) created.push(hostPath);
-      } catch {
-        throw historyUnavailable(normalizedTool);
-      }
-    } else if (entry.role === 'auth' && !exists) {
-      missingAuth.push(hostPath);
-    }
-  }
-  if (normalizedTool === 'codex') {
-    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
-    for (const mount of [sqlite, audit]) {
-      try {
-        const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
-        if (directory.created) created.push(mount.source);
-      } catch {
-        throw historyUnavailable('codex');
+  try {
+    admitNativeStorageProjection(normalizedTool, env, useRouter);
+    // Issue #3785: move a conventional Claude credential file into the shared
+    // authority so the task shares its refresh locks, not only its bytes.
+    if (normalizedTool === 'claude') claudeHistoryRoot(env, homeDir);
+    if (normalizedTool === 'claude') await ensureClaudeAuthAuthority({ env, homeDir, establish: true, io: fsImpl.promises });
+    const nativeAuth = !useRouter && (await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir }));
+    const data = await prepareToolDataMount({ tool: normalizedTool, homeDir, env, io: fsImpl.promises });
+    if (data) return { ...data, missingAuth };
+    for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
+      if (nativeAuth && entry.role === 'auth') continue;
+      const hostPath = toolMountSource(entry, normalizedTool, env, homeDir);
+      const lstat = typeof fsImpl.promises.lstat === 'function' ? await fsImpl.promises.lstat(hostPath).catch(() => null) : null;
+      const exists = await fsImpl.promises.access(hostPath).then(
+        () => true,
+        () => false
+      );
+      if (entry.kind === 'dir') {
+        try {
+          const directory = await prepareStorageDirectory(hostPath, { io: fsImpl.promises });
+          if (directory.created) created.push(hostPath);
+        } catch {
+          throw historyUnavailable(normalizedTool);
+        }
+      } else if (entry.role === 'auth' && !exists) {
+        if (lstat?.isSymbolicLink()) brokenAuth.push(hostPath);
+        missingAuth.push(hostPath);
       }
     }
-    const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
-    if (!env.CODEX_SQLITE_HOME) await importCodexSqliteState(codexHome, sqlite.source, { io: fsImpl.promises });
-    if (!useRouter && !nativeAuth) {
-      await prepareCodexOperatorAuth(codexHome, auth.source);
-      if (!(await pathExists(path.join(auth.source, 'auth.json')))) missingAuth.push(path.join(auth.source, 'auth.json'));
+    if (normalizedTool === 'codex') {
+      const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
+      for (const mount of [sqlite, audit]) {
+        try {
+          const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
+          if (directory.created) created.push(mount.source);
+        } catch {
+          throw historyUnavailable('codex');
+        }
+      }
+      const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
+      if (!useRouter && !nativeAuth) {
+        const legacyAuthPath = path.join(codexHome, 'auth.json');
+        const legacyLstat = typeof fsImpl.promises.lstat === 'function' ? await fsImpl.promises.lstat(legacyAuthPath).catch(() => null) : null;
+        const legacyTargetExists = legacyLstat ? await pathExists(legacyAuthPath) : true;
+        if (legacyLstat?.isSymbolicLink() && !legacyTargetExists) brokenAuth.push(legacyAuthPath);
+        await prepareCodexOperatorAuth(codexHome, auth.source);
+        const targetAuthPath = path.join(auth.source, 'auth.json');
+        const targetLstat = typeof fsImpl.promises.lstat === 'function' ? await fsImpl.promises.lstat(targetAuthPath).catch(() => null) : null;
+        if (!(await pathExists(targetAuthPath))) {
+          if (targetLstat?.isSymbolicLink()) brokenAuth.push(targetAuthPath);
+          missingAuth.push(targetAuthPath);
+        }
+      }
+      await prepareCodexRolloutAliases(homeDir, codexHome);
     }
-    await prepareCodexRolloutAliases(homeDir, codexHome);
+    return { created, missingAuth, ...(brokenAuth.length ? { brokenAuth } : {}), ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
+  } catch (error) {
+    await cleanupPreparedDockerHostPaths(created, fsImpl);
+    throw error;
   }
-  return { created, missingAuth, ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
 }

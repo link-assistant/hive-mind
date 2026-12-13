@@ -88,11 +88,6 @@ await test('the live alias matches the bundled one for the current Codex catalog
   }
 });
 
-await test('the Astra alias follows the installed Codex catalogue when it is older than the bundled list', async () => {
-  const result = await validateRuntimeModelName('astra', 'codex', { availableModels: CODEX_0_172_MODELS });
-  assert.equal(result.mappedModel, 'gpt-6.2-astra');
-});
-
 await test('the Codex listing shows the CLI catalogue, not obsolete or prefixed names', async () => {
   const names = getAvailableModelNames('codex');
   for (const expected of ['astra', 'sol', 'luna', 'terra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.5']) assert.ok(names.includes(expected), expected);

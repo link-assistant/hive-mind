@@ -240,7 +240,7 @@ export function formatLocalizedRelativeTime(isoDate, options = {}) {
     const target = dayjs(isoDate);
     if (!target.isValid()) return null;
 
-    const diffMs = target.diff(dayjs());
+    const diffMs = target.diff(dayjs(options?.now ?? undefined));
     if (diffMs < 0) return null;
 
     const totalMinutes = Math.floor(diffMs / (1000 * 60));

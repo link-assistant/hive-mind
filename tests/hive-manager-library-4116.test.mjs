@@ -180,14 +180,16 @@ else process.exitCode = 93;
   writeFileSync(inventory, JSON.stringify({ [id]: container }));
   const eligible = { mode: 'preview', outcomes: [{ uuid, container: 'task-resume-1', state: 'eligible' }] };
   assert.deepEqual(preview(uuid.toUpperCase()), eligible);
-  setStartVersion('0.46.0');
+  setStartVersion('0.48.0');
   const unsupported = jsonOutput(library([uuid]));
   assert.equal(unsupported.code, 'START_COMMAND_UNAVAILABLE');
   const unsupportedCli = cli(['repair-records', uuid]);
   assert.equal(unsupportedCli.status, 1);
   assert.equal(unsupportedCli.stderr, `hive-manager: ${unsupported.message}\n`);
-  setStartVersion('0.45.0');
-  assert.deepEqual(preview(uuid), eligible);
+  for (const version of ['0.45.0', '0.46.0', '0.47.0']) {
+    setStartVersion(version);
+    assert.deepEqual(preview(uuid), eligible);
+  }
   const applied = jsonOutput(cli(['repair-records', '--apply', uuid]));
   assert.deepEqual(applied, { mode: 'apply', outcomes: [{ uuid, container: 'task-resume-1', state: 'repaired' }] });
   assert.equal(JSON.parse(readFileSync(store, 'utf8'))[0].status, 'executing');

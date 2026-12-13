@@ -269,9 +269,10 @@ function readProcScreenSessionName(pid) {
  * Snapshot Linux process records used by process diagnostics and orphan
  * cleanup. Returns an empty list when procfs is unavailable.
  *
- * @returns {Array<{pid: number, ppid: number, pgid: number|null, sid: number|null, state: string|null, commandName: string|null, cmdline: string, cwd: string|null, exe: string|null, screenSessionName: string|null}>}
+ * @param {{includeMetadata?: boolean}} [options] Read command lines, paths, and screen names by default.
+ * @returns {Array<{pid: number, ppid: number, pgid: number|null, sid: number|null, state: string|null, commandName: string|null, cmdline?: string, cwd?: string|null, exe?: string|null, screenSessionName?: string|null}>}
  */
-export function listProcessRecords() {
+export function listProcessRecords({ includeMetadata = true } = {}) {
   let pids;
   try {
     pids = fs.readdirSync('/proc').filter(name => /^\d+$/.test(name));
@@ -284,18 +285,14 @@ export function listProcessRecords() {
     const pid = Number(pidText);
     const stat = parseProcStat(readProcText(`/proc/${pid}/stat`));
     if (!stat) continue;
-    records.push({
-      pid,
-      ppid: stat.ppid,
-      pgid: stat.pgid,
-      sid: stat.sid,
-      state: stat.state,
-      commandName: stat.commandName,
-      cmdline: readProcCmdline(pid, stat.commandName),
-      cwd: readProcLink(`/proc/${pid}/cwd`),
-      exe: readProcLink(`/proc/${pid}/exe`),
-      screenSessionName: readProcScreenSessionName(pid),
-    });
+    const record = { pid, ...stat };
+    if (includeMetadata) {
+      record.cmdline = readProcCmdline(pid, stat.commandName);
+      record.cwd = readProcLink(`/proc/${pid}/cwd`);
+      record.exe = readProcLink(`/proc/${pid}/exe`);
+      record.screenSessionName = readProcScreenSessionName(pid);
+    }
+    records.push(record);
   }
   return records;
 }

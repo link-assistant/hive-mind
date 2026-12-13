@@ -32,7 +32,7 @@
 
 ## 流程图本地化
 
-PR #4237 把话术翻译成了文字表格，但每个页面嵌入的仍是俄语附件，因此英文、中文和印地语读者看到的是俄语标签，[维护者已指出这一问题](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222)。翻译只覆盖了表格，图片作为证据原样复制，也没有任何检查比对嵌入图片与所在页面的语言。
+PR #4237 在销售指南中用文字表格翻译了话术，各语言的案例研究则嵌入了同一份俄语附件。因此英文、中文和印地语案例研究的读者看到的是俄语标签。附件作为证据原样保留，当时的检查只验证了译文，没有检查图片语言。[维护者的报告](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222)
 
 现在由[流程图库](../../../scripts/sales-script-diagram.lib.mjs)统一保存版式和各语言文字。使用俄语文字时，它生成的 SVG 与附件逐字节一致，因此每种译文都保留原图的几何结构和配色。[渲染脚本](../../../scripts/render-sales-script-diagrams.mjs)写出 SVG，并在无界面 Chrome 中测量每个标签，译文再长也不会溢出方框。随后它使用 DejaVu Sans、Noto Sans SC 和 Noto Sans Devanagari 渲染 2,400 × 2,400 的 PNG。[回归测试](../../../tests/test-sales-script-diagrams.mjs)会在以下情况失败：SVG 过期、非俄语流程图含有西里尔字母、PNG 不是由当前 SVG 渲染，或页面嵌入了其他语言的流程图。
 

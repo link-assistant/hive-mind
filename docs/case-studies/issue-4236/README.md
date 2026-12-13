@@ -32,7 +32,7 @@ The previous PR head `3b4250fc` also had a cancelled native Codex package test o
 
 ## Localized diagrams
 
-PR #4237 translated the script into text tables but embedded the Russian attachment on every page. English, Chinese and Hindi readers therefore saw Russian labels, as the [maintainer reported](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222). Only the tables went through translation. The images were copied as evidence, and no check compared the language of an embedded image with the language of its page.
+PR #4237 translated the script into text tables in the sales guides and embedded the Russian attachment in every case-study translation. English, Chinese and Hindi case-study readers therefore saw Russian labels. The attachment was copied as evidence. The checks at the time covered translated text and did not verify the language of images. [Maintainer’s report](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222)
 
 [The diagram library](../../../scripts/sales-script-diagram.lib.mjs) now holds the layout and the strings for each language. With the Russian strings it reproduces the attached SVG byte for byte, so every translation keeps the original geometry and colors. [The render script](../../../scripts/render-sales-script-diagrams.mjs) writes the SVGs and measures every label in headless Chrome, so a longer translation cannot overflow its box. It then renders 2,400 × 2,400 PNGs with DejaVu Sans, Noto Sans SC and Noto Sans Devanagari. [The regression test](../../../tests/test-sales-script-diagrams.mjs) fails when an SVG is stale, when a non-Russian diagram contains Cyrillic text, when a PNG was not rendered from the current SVG, or when a page embeds a diagram in another language.
 

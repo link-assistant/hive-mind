@@ -1,7 +1,6 @@
 import { buildUserMention } from './buildUserMention.lib.mjs';
-import { validateRuntimeModelName } from './models/index.mjs';
 import { getLinoYargsFactory } from './cli-arguments.lib.mjs';
-import { getModelFromArgs } from './model-args.lib.mjs';
+import { validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
 import { createYargsConfig as createTaskYargsConfig } from './task.config.lib.mjs';
 import { createCiCdIssue } from './fix.ci-cd-issue.lib.mjs';
 import { createUpdateDependenciesIssue } from './fix.update-dependencies-issue.lib.mjs';
@@ -92,14 +91,6 @@ export function getTaskToolFromArgs(args) {
     if (args[i].startsWith('--tool=')) return args[i].substring('--tool='.length);
   }
   return 'claude';
-}
-
-async function validateTaskModel(args) {
-  const model = getModelFromArgs(args);
-  if (!model) return null;
-  const useRouter = args.some(arg => arg === '--use-router' || arg === '--use-router=true');
-  const validation = await validateRuntimeModelName(model, getTaskToolFromArgs(args), { useRouter, deferCodexAvailability: true });
-  return validation.valid ? null : validation.message;
 }
 
 export function buildTaskCommandArgs(text) {
@@ -317,7 +308,7 @@ export function registerTaskCommands(bot, options) {
       return;
     }
 
-    const modelError = await validateTaskModel(filteredArgs);
+    const modelError = await validateRuntimeModelInArgs(filteredArgs, getTaskToolFromArgs(filteredArgs), { includeFallback: false });
     if (modelError) {
       await safeReply(ctx, `❌ ${escapeMarkdown(modelError)}`, { reply_to_message_id: ctx.message.message_id });
       return;

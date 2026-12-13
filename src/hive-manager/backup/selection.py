@@ -10,7 +10,15 @@ import subprocess
 import tarfile
 
 
-PROVIDERS = {"claude": ("claude", "claude.json"), "codex": ("codex",), "antigravity": ("antigravity",)}
+PROVIDERS = {
+    "claude": ("claude", "claude.json"),
+    "codex": ("codex",),
+    "gemini": ("gemini",),
+    "antigravity": ("antigravity", "antigravity-config"),
+    "qwen": ("qwen",),
+    "agent": ("agent", "agent-config"),
+    "opencode": ("opencode", "opencode-config"),
+}
 COMMON_STATE = ("agents", "gh", "git", "hive", "start-command", "start-logs")
 VERSION = 1
 STOPPED = {"created", "exited"}

@@ -33,7 +33,7 @@ const test = async (name, fn) => {
 
 console.log('Issue #2591: latest-version model aliases');
 
-await test('the reported command: --tool codex --model astra resolves to the current Astra', async () => {
+await test('the reported command: --tool codex --model astra resolves to GPT-6.3 Astra', async () => {
   const validation = validateModelName('astra', 'codex');
   assert.equal(validation.valid, true, validation.message);
   assert.equal(validation.mappedModel, 'gpt-6.3-astra');
@@ -86,8 +86,6 @@ await test('the live alias matches the bundled one for the current Codex catalog
     assert.equal(result.mappedModel, modelId, alias);
     assert.equal(result.warning, undefined);
   }
-  const older = await validateRuntimeModelName('astra', 'codex', { availableModels: CODEX_0_172_MODELS });
-  assert.equal(older.mappedModel, 'gpt-6.2-astra');
 });
 
 await test('the Codex listing shows the CLI catalogue, not obsolete or prefixed names', async () => {

@@ -9,6 +9,8 @@ import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
 import { verifyAgentRuntimeBaseline as verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
 import { createHash } from 'node:crypto';
 import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../src/codex-stock-skills.lib.mjs';
+import { assertCodexStockSkillDiscovery } from '../src/codex-stock-catalog.lib.mjs';
+import { auditConfig, auditPublishedCodex } from '../src/hive-manager/audit-config.mjs';
 
 async function fixture(t) {
   const home = await mkdtemp(path.join(os.tmpdir(), 'hive-3785-stock-'));
@@ -70,6 +72,50 @@ test('the bounded verifier accepts only the exact complete synthetic stock tree'
   assert.equal(snapshot.size, 3);
   await writeFile(path.join(stock, 'stock', 'SKILL.md'), 'changed stock content');
   await assert.rejects(validateCodexStockSkills({ directory: stock, manifest }), /stock/);
+});
+
+test('future releases may omit a bundled stock skill from discovery', () => {
+  const home = '/disposable';
+  const cwd = `${home}/task`;
+  const manifest = { cliVersion: 'codex-cli 0.178.0', files: { 'first/SKILL.md': '', 'gated/SKILL.md': '' } };
+  const first = { name: 'first', path: `${home}/.codex/skills/.system/first/SKILL.md`, scope: 'system', enabled: true };
+  const verify = skills => assertCodexStockSkillDiscovery({ result: { data: [{ cwd, skills, errors: [] }] }, home, cwd, manifest });
+  assert.doesNotThrow(() => verify([first]));
+  for (const skills of [[], [first, first], [first, first, first], ...[{ name: 'wrong' }, { path: '/foreign/SKILL.md' }, { scope: 'user' }, { enabled: false }, { pluginId: 'untrusted' }].map(patch => [{ ...first, ...patch }])]) {
+    assert.throws(() => verify(skills), /discovery is not pristine/u);
+  }
+});
+
+test('audit checks published stock independently and admits only an exact newer tree', async t => {
+  const { home, stock } = await fixture(t);
+  const content = 'stock from a newer published Codex';
+  const skill = path.join(stock, 'stock/SKILL.md');
+  await mkdir(path.dirname(skill));
+  await writeFile(skill, content);
+  const manifest = { files: { 'stock/SKILL.md': createHash('sha256').update(content).digest('hex') } };
+  const audit = options => runAgentConfigAudit({ ...options, homeDir: home, tool: 'codex' });
+  const logs = [];
+  const warnings = [];
+  const log = line => logs.push(line);
+  const warn = line => warnings.push(line);
+  const baseline = { installed: async () => '0.175.0', latest: async () => '0.178.0' };
+  await assert.rejects(audit({ requireClean: true }), /stock/u);
+  const run = probe => auditConfig([], { env: {}, log, warn, audit, probe: options => auditPublishedCodex({ ...options, ...baseline, probe }) });
+  assert.equal(await run(async () => manifest), 0);
+  assert.ok(logs.some(line => /Global agent configuration is clean/u.test(line)));
+  assert.ok(logs.some(line => /0\.178\.0 passed/u.test(line)));
+  await assert.rejects(
+    run(async () => {
+      throw new Error('stock skill discovery is not pristine');
+    }),
+    /stock/u
+  );
+  assert.match(warnings[0], /0\.178\.0 failed.*stock skill discovery is not pristine/u);
+  await writeFile(skill, 'modified bytes');
+  await assert.rejects(
+    run(async () => manifest),
+    /stock/u
+  );
 });
 
 test('stock verification rejects an oversized file before opening it', async t => {

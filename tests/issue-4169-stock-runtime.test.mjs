@@ -61,7 +61,6 @@ if (process.argv.includes('--version')) {
       const settings = path.join(process.env.CODEX_HOME, 'skills/.system', ${JSON.stringify(settingsSkill)});
       mkdirSync(path.dirname(settings), {recursive: true});
       writeFileSync(settings, ${JSON.stringify(skillContents)});
-      if (process.argv.includes('features.config_tools=true')) skills.push({name: 'match-settings-to-the-task', path: settings, scope: 'system', enabled: true, pluginId: null});
     }
     console.log(JSON.stringify({id, result: {data: [{cwd: process.cwd(), skills, errors: []}]}}));
   });
@@ -73,7 +72,7 @@ if (process.argv.includes('--version')) {
   return { root, homeDir, stock, env, codexCommand, claudeCommand, geminiCommand: path.join(root, 'missing-gemini') };
 }
 
-test('the stock probe discovers the settings skill gated by Codex config tools', { timeout: 10000 }, async t => {
+test('the stock probe attests bundled skills that Codex gates out of native discovery', { timeout: 10000 }, async t => {
   const version = '0.177.3';
   const { codexCommand } = await fixture(t, { packageVersion: version, materializeSettingsSkill: true });
   const manifest = await readCodexStockManifest({ entrypoint: codexCommand, version });

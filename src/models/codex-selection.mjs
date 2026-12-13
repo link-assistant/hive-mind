@@ -1,18 +1,10 @@
-import { compareNumericVersions, deriveCodexFamilyAliases, traceModelResolution } from './aliases.mjs';
+import { codexVersionSpelling, compareNumericVersions, deriveCodexFamilyAliases, findCodexModelId, traceModelResolution } from './aliases.mjs';
 import { CODEX_HIDDEN_MODELS } from './catalog.mjs';
 import { isFormalAiModel } from '../formal-ai-model.lib.mjs';
 
 export const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
 
 const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-sol$/i;
-export const codexVersionSpelling = model => model.toLowerCase().replace(/^((?:[\w.-]+\/|openai\.)?gpt-)(\d+(?:[.-]\d+)*)(-[a-z][a-z0-9.-]*)$/u, (_, prefix, version, suffix) => prefix + version.replaceAll('-', '.') + suffix);
-export const codexVersionMatches = (model, ids) => ids.filter(id => codexVersionSpelling(id) === codexVersionSpelling(model));
-export const findCodexModelId = (model, ids) => {
-  const exact = ids.find(id => id.toLowerCase() === model.toLowerCase());
-  if (exact) return exact;
-  const matching = codexVersionMatches(model, ids);
-  return matching.length === 1 ? matching[0] : null;
-};
 
 /** The newest Sol ID advertised by a Codex catalogue, without a bundled allowlist. */
 export const selectLatestCodexSolModel = (models = []) =>

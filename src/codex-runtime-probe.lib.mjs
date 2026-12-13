@@ -6,13 +6,9 @@ import { DEADLINE_MS, executeVersionProbe, stopRuntimeProbe, withRuntimeProbe } 
 import { assertCodexStockSkillDiscovery } from './codex-stock-catalog.lib.mjs';
 import { captureCodexStockSkills, validateCodexStockSkills } from './codex-stock-skills.lib.mjs';
 
-async function materializeStock(command, { home, cwd, env }, expected) {
+async function materializeStock(command, { home, cwd, env }, { cliVersion, expected }) {
   const grouped = process.platform !== 'win32';
-  const args = ['-c', 'features.remote_plugin=false', '-c', 'features.plugins=false', '-c', 'features.apps=false', '-c', 'cli_auth_credentials_store="file"'];
-  // Rolling Codex includes the settings skill on disk and lists it only with config tools enabled.
-  // Enable discovery in this disposable stock probe so every bundled skill is still checked.
-  if (!expected) args.push('-c', 'features.config_tools=true');
-  const child = spawn(command, [...args, 'app-server'], {
+  const child = spawn(command, ['-c', 'features.remote_plugin=false', '-c', 'features.plugins=false', '-c', 'features.apps=false', '-c', 'cli_auth_credentials_store="file"', 'app-server'], {
     cwd,
     env,
     detached: grouped,
@@ -71,7 +67,7 @@ async function materializeStock(command, { home, cwd, env }, expected) {
         child.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`);
         const result = await request('skills/list', { cwds: [cwd], forceReload: true });
         const directory = path.join(home, '.codex/skills/.system');
-        const manifest = expected ?? (await captureCodexStockSkills({ directory }));
+        const manifest = expected ?? { ...(await captureCodexStockSkills({ directory })), cliVersion };
         assertCodexStockSkillDiscovery({ result, home, cwd, manifest });
         if (expected) {
           const snapshot = await validateCodexStockSkills({ directory, manifest });
@@ -94,7 +90,7 @@ export async function probeCodexStock(command, context, { version, manifest }) {
   const { stdout } = await executeVersionProbe(command, { ...context, maxBuffer: 64 * 1024 });
   const cliVersion = `codex-cli ${version}`;
   if (stdout.trim() !== cliVersion) throw new Error('Installed Codex version differs from the selected package.');
-  return { ...(await materializeStock(command, context, manifest)), cliVersion };
+  return materializeStock(command, context, { cliVersion, expected: manifest });
 }
 
 export async function readCodexStockManifest({ entrypoint, version, searchPath }) {

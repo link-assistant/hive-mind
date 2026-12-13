@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default */
+/** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { validateCodexLaunchModel } from '../src/codex-launch-model.lib.mjs';
 import { resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
 import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
 
@@ -73,6 +74,8 @@ test('uses the active TOML provider for defaults, exact IDs and aliases, with a 
 test('uses an advertised default when TOML has no usable model and honors the standard home path', { timeout: 10_000 }, async t => {
   const { env, requests } = await fixture(t, { model: 'gpt-9-sol', useDefaultHome: true, envKey: null });
   assert.equal(await resolveRuntimeDefaultModel('codex', { env }), 'gpt-5.6-sol');
+  const stale = await validateRuntimeModelName('gpt-9-sol', 'codex', { env, configuredModel: 'gpt-9-sol', deferCodexAvailability: true });
+  assert.match(stale.message, /not advertised/);
   assert.equal(requests[0].authorization, undefined);
   const onlyCustom = await fixture(t, { model: null, payload: { data: [{ id: 'vendor/one' }] } });
   assert.equal(await resolveRuntimeDefaultModel('codex', { env: onlyCustom.env }), 'vendor/one');
@@ -158,6 +161,26 @@ test('Telegram passes safe model options through the hive parser when the provid
   assert.equal(parsed.fallbackModel, parsed.model);
 });
 
+test('Docker admission trusts the active provider and Telegram split passes only its supported flags', { timeout: 10_000 }, async t => {
+  const { getLinoYargsFactory } = await import('../src/cli-arguments.lib.mjs');
+  const { createYargsConfig } = await import('../src/task.config.lib.mjs');
+  const { parseArgsWithYargs } = await import('../src/telegram-solve-command.lib.mjs');
+  const { planToolProviderProjection } = await import('../src/tool-provider-projection.lib.mjs');
+  const { env, requests } = await fixture(t);
+  const args = [target, '--split', '--tool', 'codex', '-m', 'astra'];
+  assert.equal(await validateRuntimeModelInArgs(args, 'codex', { env, includeFallback: false }), null);
+  const parsed = await parseArgsWithYargs(args, getLinoYargsFactory(), createYargsConfig);
+  assert.equal(parsed.model, 'gpt-6-astra');
+
+  const options = { image: 'example/task:fixture', env, run: () => assert.fail('a custom model must not trigger the stock image probe') };
+  assert.equal(await validateCodexLaunchModel({ ...options, model: parsed.model }), null);
+  assert.match(await validateCodexLaunchModel({ ...options, model: 'gpt-6.2-sol' }), /not advertised/);
+  const projected = await planToolProviderProjection({ tool: 'codex', env });
+  assert.deepEqual(projected.envNames, ['TEST_CODEX_PROVIDER_KEY']);
+  assert.match(projected.copies[0].content, /model_provider = "test.gateway"/u);
+  assert.equal(requests.length, 1);
+});
+
 test('solve parses omitted and explicit models before cloning and retries only advertised fallbacks', { timeout: 15_000 }, async t => {
   const { parseArguments } = await import('../src/solve.config.lib.mjs');
   const { prepareSolveModels } = await import('../src/solve.models.lib.mjs');
@@ -173,6 +196,10 @@ test('solve parses omitted and explicit models before cloning and retries only a
   assert.equal(defaults.model, 'gpt-5.6-luna');
   assert.equal(defaults.fallbackModel, 'gpt-5.6-sol');
   assert.equal((await resolveRuntimeCodexReasoningEffort(defaults, { getCatalogue: () => assert.fail('should use the configured provider capabilities') })).reasoningEffort, 'high');
+
+  const selectedDefault = await parse('--model', 'default');
+  await prepareSolveModels(selectedDefault, noExit);
+  assert.equal(selectedDefault.model, defaults.model);
 
   const explicit = await parse('--model', 'sol', '--fallback-model', 'terra');
   await prepareSolveModels(explicit, noExit);

@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify, parseArgs } from 'node:util';
+import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { incidentKey, postIncident, publicationUrl } from './lib/incident-publication.mjs';
@@ -12,12 +11,13 @@ import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs'
 import { resolveBotStateDir } from '../../session-store.lib.mjs';
 import { withStateLock } from '../../state-lock.lib.mjs';
 import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
+import { listTrackedTasks } from './list.mjs';
 
 export { latestAttempt, taskAttempts } from './lib/inspection.mjs';
+export { listTrackedTasks } from './list.mjs';
 
-const execFileAsync = promisify(execFile);
 const usage = `Usage: hive-manager tasks report [--limit NUMBER] [--group [--by-signature]]
-       hive-manager tasks report --collect UUID [--attempt NUMBER]
+       hive-manager tasks report [--collect] UUID [--attempt NUMBER]
        hive-manager tasks report --window UUID [--attempt NUMBER]
        hive-manager tasks report --incident UUID [--attempt NUMBER] [--host-signature NAME] [--destination OWNER/REPO [--follow-up ISSUE | --routes FILE] [--publish SHA256]]
        hive-manager tasks report --incident UUID --destination OWNER/REPO --reconcile [--attempt NUMBER] [--legacy-ledger FILE] [--follow-up ISSUE | --routes FILE] [--installed-version VERSION]
@@ -53,7 +53,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 - Attempt ${attempt.number}
 - Backend \`${backend}\`
 - Exit code ${attempt.exitCode}
-- ${failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
+- ${failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - Started ${timestamp(attempt.startedAt)}
 - Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}
 
@@ -103,30 +103,21 @@ async function publishIncident({ destination, followUp, title, body, marker, id,
   );
 }
 
-export async function listTrackedTasks(timeout = 120_000) {
-  try {
-    const { stdout } = await execFileAsync('$', ['--list', '--output-format', 'json'], { timeout, maxBuffer: 32 * 1024 * 1024 });
-    const { executions } = JSON.parse(stdout);
-    if (!Array.isArray(executions)) throw new Error();
-    return executions;
-  } catch {
-    throw new Error('Could not load start-command task records. Check that $ is installed and that tasks list succeeds.');
-  }
-}
-
 async function report() {
-  const { values } = parseArgs({ options: { help: { type: 'boolean', short: 'h' }, limit: { type: 'string', default: '25' }, group: { type: 'boolean' }, 'by-signature': { type: 'boolean' }, window: { type: 'string' }, collect: { type: 'string' }, incident: { type: 'string' }, attempt: { type: 'string' }, 'host-signature': { type: 'string' }, destination: { type: 'string' }, 'follow-up': { type: 'string' }, routes: { type: 'string' }, publish: { type: 'string' }, reconcile: { type: 'boolean' }, 'legacy-ledger': { type: 'string' }, 'installed-version': { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, limit: { type: 'string', default: '25' }, group: { type: 'boolean' }, 'by-signature': { type: 'boolean' }, window: { type: 'string' }, collect: { type: 'string' }, incident: { type: 'string' }, attempt: { type: 'string' }, 'host-signature': { type: 'string' }, destination: { type: 'string' }, 'follow-up': { type: 'string' }, routes: { type: 'string' }, publish: { type: 'string' }, reconcile: { type: 'boolean' }, 'legacy-ledger': { type: 'string' }, 'installed-version': { type: 'string' } } });
   if (values.help) {
     process.stdout.write(usage);
     return;
   }
+  if (positionals.length > 1 || (positionals.length === 1 && values.collect !== undefined)) throw new Error('Specify one task UUID.');
+  const collect = values.collect ?? positionals[0];
   if (values['by-signature'] && !values.group) throw new Error('Use --by-signature with --group.');
   const hasPublicationOptions = [values.destination, values.publish, values['follow-up'], values.routes, values['host-signature'], values.reconcile, values['legacy-ledger'], values['installed-version']].some(value => value !== undefined);
-  if (values.collect !== undefined) {
+  if (collect !== undefined) {
     if (values.group || values.window !== undefined || values.incident !== undefined || hasPublicationOptions) throw new Error('Collect evidence for one task separately from the other report modes.');
-    validateTaskUuid(values.collect);
+    validateTaskUuid(collect);
     const tasks = await listTrackedTasks();
-    const result = await collectTaskEvidence(tasks, { uuid: values.collect, attempt: requestedAttempt(values.attempt) });
+    const result = await collectTaskEvidence(tasks, { uuid: collect, attempt: requestedAttempt(values.attempt) });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     return;
   }

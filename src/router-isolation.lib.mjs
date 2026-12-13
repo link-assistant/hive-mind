@@ -391,8 +391,8 @@ export function buildRouterTaskEnv({ tool = 'claude', baseUrl, token, githubMode
   } else {
     // codex, opencode and qwen all speak the OpenAI-compatible surface. On the
     // canonical dialect each has its own service prefix, so they are no longer
-    // interchangeable. Codex additionally ignores OPENAI_BASE_URL and needs the
-    // generated provider entry written by buildRouterTaskWiringScript().
+    // interchangeable. Codex and OpenCode need generated provider entries to
+    // use OPENAI_BASE_URL. Their native task runners configure those entries.
     if (serviceUrl) taskEnv.OPENAI_BASE_URL = serviceUrl;
     taskEnv.OPENAI_API_KEY = token;
     if (normalizedTool === 'codex') taskEnv.CODEX_HOME = `${homeDir}/.codex`;

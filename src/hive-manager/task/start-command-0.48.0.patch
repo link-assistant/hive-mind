@@ -1,0 +1,124 @@
+diff --git a/src/lib/execution-attempt.js b/src/lib/execution-attempt.js
+index 9ac9523..3f40b6f 100644
+--- a/src/lib/execution-attempt.js
++++ b/src/lib/execution-attempt.js
+@@ -179,6 +179,7 @@ function enrichAttemptHistory(record, enrich, bytes) {
+       },
+     };
+     const output = enrich(input, tail);
++    if (output.options?.exitEvidence) output.exitEvidence = output.options.exitEvidence;
+     delete output.options;
+     return output;
+   });
+diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
+index f3119f9..e6506b4 100644
+--- a/src/lib/execution-store.js
++++ b/src/lib/execution-store.js
+@@ -678,14 +678,23 @@ class ExecutionStore {
+
+     const staleRecords = [];
+
++    const canCheckStaleness = (record) => {
++      if (require('./launch-owner').hasActiveLaunch(record)) return false;
++      const options = record.options;
++      if (options?.isolated !== 'docker' || options.isolationMode !== 'detached') return true;
++      const container = options.sessionName || options.containerId;
++      if (!container) return false;
++
++      // A detached wrapper can exit as soon as the Docker task starts.
++      // Only a confirmed terminal Docker state permits cleanup.
++      const { state } = require('./execution-pause').inspectPauseState(
++        container
++      );
++      return ['exited', 'dead', 'removed'].includes(state);
++    };
++
+     for (const record of executingRecords) {
+-      if (
+-        require('./launch-owner').hasActiveLaunch(record) ||
+-        require('./execution-pause').isConfirmedPaused(record)
+-      ) {
+-        // A paused container is alive, just frozen (issue #263).
+-        continue;
+-      }
++      if (!canCheckStaleness(record)) continue;
+       let isStale = false;
+       let reason = '';
+
+@@ -737,7 +746,16 @@ class ExecutionStore {
+           const index = currentRecords.findIndex(
+             (r) => r.uuid === staleRecord.uuid
+           );
+-          if (index >= 0) {
++          const current = currentRecords[index];
++          if (
++            current?.status === ExecutionStatus.EXECUTING &&
++            current.startTime === staleRecord.startTime &&
++            current.attempt?.number === staleRecord.attempt?.number &&
++            current.options?.sessionName === staleRecord.options?.sessionName &&
++            current.options?.containerId === staleRecord.options?.containerId &&
++            current.options?.resumeCount === staleRecord.options?.resumeCount &&
++            canCheckStaleness(current)
++          ) {
+             // Mark as executed with exit code -1 to indicate abnormal
+             // termination. The real finish time is unknowable here — the
+             // process vanished without writing one — so the record keeps
+diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
+index fd68ddf..da3b924 100644
+--- a/src/lib/status-formatter.js
++++ b/src/lib/status-formatter.js
+@@ -440,6 +440,32 @@ function attachMemoryExhaustion(record, logTail) {
+   return enriched;
+ }
+
++// Recover historical terminal evidence when the exit sample missed the kill.
++function reconcileMainOom(record, logTail) {
++  if (
++    !['executed', 'timed_out'].includes(record.status) ||
++    record.exitCode !== 137 ||
++    record.oomKilled !== true ||
++    !(record.cgroupMemory?.oomKills > 0) ||
++    record.options?.stopRequestedAt
++  ) {
++    return record;
++  }
++  const { limitBytes, peakBytes } = record.cgroupMemory;
++  if (limitBytes > 0 && peakBytes > 0 && peakBytes < limitBytes) return record;
++
++  const logged = require('./exit-evidence').fromLog(logTail);
++  const stored = record.options?.exitEvidence;
++  if (logged.daemonRestart || stored?.daemonRestart || stored?.mainOom) return record;
++  return Object.assign(Object.create(Object.getPrototypeOf(record)), record, {
++    options: { ...record.options, exitEvidence: { ...logged, ...stored, mainOom: true } },
++  });
++}
++
++function attachExitDiagnostics(record, logTail) {
++  return attachMemoryExhaustion(attachExitReason(reconcileMainOom(record, logTail), logTail), logTail);
++}
++
+ /**
+  * Enrich execution record with live session status and exit diagnostics.
+  *
+@@ -477,10 +503,7 @@ function enrichDetachedStatus(record) {
+     ),
+     probe
+   );
+-  const enriched = attachMemoryExhaustion(
+-    attachExitReason(resolved, logTail),
+-    logTail
+-  );
++  const enriched = attachExitDiagnostics(resolved, logTail);
+   const copy = Object.assign(
+     Object.create(Object.getPrototypeOf(enriched)),
+     enriched
+@@ -488,8 +511,7 @@ function enrichDetachedStatus(record) {
+   if (record.attemptHistory) {
+     copy.attemptHistory = require('./execution-attempt').enrichAttemptHistory(
+       record,
+-      (attempt, tail) =>
+-        attachMemoryExhaustion(attachExitReason(attempt, tail), tail),
++      attachExitDiagnostics,
+       FATAL_MARKER_TAIL_BYTES
+     );
+   }

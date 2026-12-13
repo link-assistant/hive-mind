@@ -32,10 +32,22 @@ import { detectSubscriptionError, isEdgeBlockedResponse, isTransientAuthError } 
  */
 export const buildAuthFailureClaim = ({ tool, message, label, apiErrorStatus = null }) => {
   const text = String(message || '');
-  const explicit = detectSubscriptionError({ message: text, tool });
+  const explicit = detectSubscriptionError({ message: text, tool, apiErrorStatus });
   if (explicit) return explicit;
   const transientEvidence = isEdgeBlockedResponse(text) ? 'edge_block' : isTransientAuthError(text) ? 'transient_wording' : null;
-  return { isSubscriptionError: true, kind: 'login_required', label, code: null, message: text, apiErrorStatus, verifiable: true, transientEvidence };
+  return {
+    isSubscriptionError: true,
+    kind: 'login_required',
+    label,
+    code: null,
+    message: text,
+    apiErrorStatus,
+    reason: 'The provider rejected the request. The underlying cause is unconfirmed.',
+    guidance: ['Check the provider status page and verify the active account and authentication method. Re-authenticate if the provider confirms a credential problem.'],
+    uncertain: true,
+    verifiable: true,
+    transientEvidence,
+  };
 };
 
 const formatDelay = ms => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)}s`);
@@ -81,8 +93,8 @@ export const createAuthFailureRetry = ({ tool, budget, log, fetchStatus = fetchP
         if (startedAt === null) startedAt = now();
         budget?.grant();
         attempts += 1;
-        await log(`\n⚠️ ${toolName} reported "${subscriptionError.label}" (${evidence || 'no code'}) — not confirmed yet, the provider uses this code for temporary 401/403 failures too (issue #4053).`, { level: 'warning' });
-        await log(`   Retry ${attempts}/${maxRetries} in ${formatDelay(decision.delayMs)} (session preserved)${extended ? ' — extended because the status page reports an active issue' : ''}${budget ? ` (${budget.describeProgress()})` : ''}.`, { level: 'warning' });
+        await log(`\n⚠️ ${toolName} reported "${subscriptionError.label}" (${evidence || 'no code'}). Retrying to check whether access recovers.`, { level: 'warning' });
+        await log(`   Retry ${attempts}/${maxRetries} in ${formatDelay(decision.delayMs)}${extended ? ' — extended because the status page reports an active issue' : ''}${budget ? ` (${budget.describeProgress()})` : ''}.`, { level: 'warning' });
         if (statusSummary) await log(`   Status page: ${statusSummary}`);
         await log(`   Provider said: ${String(subscriptionError.message || '').substring(0, 300)}`, { verbose: true });
         return { retry: true, delayMs: decision.delayMs, status, extended };
@@ -92,7 +104,7 @@ export const createAuthFailureRetry = ({ tool, budget, log, fetchStatus = fetchP
         await log(`\n❌ ${toolName} authentication retry stopped: ${budget.describeExhaustion(decision)}.`, { level: 'error' });
       } else if (attempts > 0) {
         const why = budget && decision.reason === 'budget' ? budget.describeExhaustion(decision) : `${attempts} retr${attempts === 1 ? 'y' : 'ies'} did not clear it`;
-        await log(`\n❌ ${toolName} authentication failure persisted: ${why}${elapsed ? ` over ${elapsed}` : ''}. Treating it as confirmed.`, { level: 'error' });
+        await log(`\n❌ ${toolName} authentication failure persisted: ${why}${elapsed ? ` over ${elapsed}` : ''}. The cause remains unconfirmed.`, { level: 'error' });
       }
       return { retry: false, subscriptionError: { ...subscriptionError, verification: { retries: attempts, elapsed, statusSummary: statusSummary || null, extended } } };
     },

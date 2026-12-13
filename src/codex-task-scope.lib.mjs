@@ -6,7 +6,7 @@ import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
 // Stock Codex writes an absolute rollout_path into the shared SQLite index.
 // Each Docker task gets a private home at this path, while the parent and
 // router expose the session directories there without the task's config.
-export const dockerCodexExecutionHome = home => path.join(home, '.hive-mind', 'codex-execution');
+export const dockerCodexExecutionHome = home => path.join(home, '.codex', '.hive-mind-execution');
 
 export async function prepareCodexRolloutAliases(home, baseCodexHome) {
   const executionHome = dockerCodexExecutionHome(home);
@@ -15,7 +15,11 @@ export async function prepareCodexRolloutAliases(home, baseCodexHome) {
     const alias = path.join(executionHome, name);
     const target = path.join(baseCodexHome, name);
     await fs.symlink(target, alias, 'dir').catch(async error => {
-      if (error.code !== 'EEXIST' || (await fs.readlink(alias)) !== target) throw unsafeNamespace();
+      if (error.code !== 'EEXIST') throw unsafeNamespace();
+      const current = await fs.readlink(alias).catch(() => null);
+      if (current === target) return;
+      if (current && path.resolve(executionHome, current) === path.resolve(target)) return;
+      throw unsafeNamespace();
     });
   }
 }

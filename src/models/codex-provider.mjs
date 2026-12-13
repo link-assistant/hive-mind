@@ -58,11 +58,11 @@ async function requestCatalogue(url, token, fetchImpl, timeoutMs) {
 }
 
 /** Read the operator's active provider. An unavailable catalogue is distinct from an empty one. */
-export async function getConfiguredCodexProvider({ useRouter = false, env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 5_000 } = {}) {
+export async function getConfiguredCodexProvider({ useRouter = false, env = process.env, homeDir = env.HOME || homedir(), fetchImpl = globalThis.fetch, timeoutMs = 5_000 } = {}) {
   if (isRouterEnabled({ useRouter, env })) return null;
   let config;
   try {
-    config = parse(await readFile(join(env.CODEX_HOME || join(env.HOME || homedir(), '.codex'), 'config.toml'), 'utf8'));
+    config = parse(await readFile(join(env.CODEX_HOME || join(homeDir, '.codex'), 'config.toml'), 'utf8'), { integersAsBigInt: 'asNeeded' });
   } catch (error) {
     if (error.code !== 'ENOENT') traceModelResolution('configured Codex provider could not be read');
     return null;

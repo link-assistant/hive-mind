@@ -63,11 +63,13 @@ function writeRepoFile(repoDir, filePath, content) {
 }
 
 function runDetectCodeChanges(repoDir, envOverrides = {}) {
-  const env = { ...process.env, ...envOverrides };
-  delete env.GITHUB_OUTPUT;
+  // These fixtures exercise local event replay without borrowing the parent
+  // workflow's repository, checkout revisions or Actions API context.
+  const env = { ...process.env, GITHUB_ACTIONS: 'false' };
+  for (const key of ['GITHUB_OUTPUT', 'GITHUB_REPOSITORY', 'GITHUB_BASE_SHA', 'GITHUB_HEAD_SHA', 'GITHUB_BEFORE_SHA', 'GITHUB_AFTER_SHA']) delete env[key];
   return execFileSync(process.execPath, [detectCodeChangesScript], {
     cwd: repoDir,
-    env,
+    env: { ...env, ...envOverrides },
     encoding: 'utf8',
   });
 }

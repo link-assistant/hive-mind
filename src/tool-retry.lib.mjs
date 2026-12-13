@@ -544,7 +544,7 @@ export const retryTransientFailure = async ({ tool, retryableError, sessionId, a
   if (sessionId && !argv.resume) argv.resume = sessionId;
   const { delay } = await prepareRetryAfterError({ tool, argv, log, errorMessage: retryableError.message, ...options });
   const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
-  await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${sessionId ? ' (session preserved)' : ''} (${budget.describeProgress()})...`, { level: 'warning' });
+  await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${budget.describeProgress()})...`, { level: 'warning' });
   await waitForRetryDelay(delay, log);
   await log('\n🔄 Retrying now...');
   return true;

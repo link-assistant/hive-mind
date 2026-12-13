@@ -37,7 +37,7 @@ export function validateModelInArgs(args, tool = 'claude') {
 }
 
 /** Runtime-aware counterpart used before Telegram queues a work session. */
-export async function validateRuntimeModelInArgs(args, tool = 'claude') {
+export async function validateRuntimeModelInArgs(args, tool = 'claude', { includeFallback = true, ...options } = {}) {
   const end = args.includes('--') ? args.indexOf('--') : args.length;
   const useRouter = hasUseRouterFlag(args.slice(0, end));
   const flags = [];
@@ -53,9 +53,11 @@ export async function validateRuntimeModelInArgs(args, tool = 'claude') {
   }
 
   const primary = flags.findLast(({ name }) => ['--model', '-m', '--worker-model'].includes(name));
-  const modelOptions = { useRouter, deferCodexAvailability: true };
-  const codexProvider = tool.toLowerCase() === 'codex' && !isFormalAiModel(primary?.value) ? await getConfiguredCodexProvider(modelOptions) : null;
-  if (tool.toLowerCase() === 'codex') modelOptions.codexProvider = codexProvider;
+  const modelOptions = { useRouter, deferCodexAvailability: true, ...options };
+  if (tool.toLowerCase() === 'codex' && modelOptions.availableModels === undefined && modelOptions.codexProvider === undefined) {
+    modelOptions.codexProvider = isFormalAiModel(primary?.value) ? null : await getConfiguredCodexProvider(modelOptions);
+  }
+  const { codexProvider } = modelOptions;
   const updates = [];
   let selectedModel;
   for (const { name, value, valueIndex, prefix } of flags) {
@@ -83,7 +85,7 @@ export async function validateRuntimeModelInArgs(args, tool = 'claude') {
     selectedModel = validation.mappedModel;
     extra.push('--model', selectedModel);
   }
-  if (!flags.some(({ name }) => name === '--fallback-model')) {
+  if (includeFallback && !flags.some(({ name }) => name === '--fallback-model')) {
     // Pin the primary when no alternative is advertised so older workers cannot choose a stock fallback.
     extra.push('--fallback-model', resolveConfiguredCodexFallbackModel(codexProvider, selectedModel) ?? selectedModel);
   }

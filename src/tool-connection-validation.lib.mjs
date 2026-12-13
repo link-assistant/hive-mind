@@ -27,7 +27,7 @@ export const validateFormalAiDispatch = async ({ tool = 'claude', log = async ()
   return false;
 };
 
-export const validateToolConnection = async ({ tool = 'claude', model, verbose = false, useRouter = false, validateClaudeConnection, log, validateFormalAiToolConnection = null } = {}) => {
+export const validateToolConnection = async ({ tool = 'claude', model, verbose = false, useRouter = false, codexProvider, validateClaudeConnection, log, validateFormalAiToolConnection = null } = {}) => {
   assertRouterTaskAuthentication({ tool, env: { ...process.env, ...(useRouter === true ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
   const { isFormalAiModel } = await import('./formal-ai-model.lib.mjs');
   if (isFormalAiModel(model)) return validateFormalAiDispatch({ tool, log, validateFormalAiToolConnection });
@@ -35,7 +35,7 @@ export const validateToolConnection = async ({ tool = 'claude', model, verbose =
     return (await import('./opencode.lib.mjs')).validateOpenCodeConnection(model, { useRouter });
   }
   if (tool === 'codex') {
-    return (await import('./codex.lib.mjs')).validateCodexConnection(model, verbose, { useRouter });
+    return (await import('./codex.lib.mjs')).validateCodexConnection(model, verbose, { useRouter, codexProvider });
   }
   if (tool === 'agent') {
     return (await import('./agent.lib.mjs')).validateAgentConnection(model, { useRouter });

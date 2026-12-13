@@ -18,7 +18,20 @@ test('the pinned native stock catalog is accepted independently of discovery ord
   assert.doesNotThrow(() => assertCodexStockSkillDiscovery({ result: { data: [{ cwd, skills, errors: [] }] }, home, cwd }));
 });
 
-for (const variant of ['admin', 'user', 'repo', 'outside-stock', 'duplicate', 'missing', 'disabled', 'plugin', 'name', 'errors', 'wrong-cwd', 'missing-errors', 'malformed-skills', 'extra-result']) {
+for (const version of ['0.177.3', '0.177.4', '0.178.0']) {
+  test(`stock Codex ${version} admits the bundled sample whether or not it is discovered`, () => {
+    const home = '/synthetic/private-home';
+    const cwd = '/synthetic/project';
+    const manifest = { cliVersion: `codex-cli ${version}`, files: { 'active/SKILL.md': 'active-digest', 'match-settings-to-the-task/SKILL.md': 'sample-digest' } };
+    const skill = name => ({ name, path: path.join(home, '.codex/skills/.system', name, 'SKILL.md'), scope: 'system', enabled: true, pluginId: null });
+    const expected = { cwd, skills: [skill('active')], errors: [] };
+    assert.doesNotThrow(() => assertCodexStockSkillDiscovery({ result: { data: [expected] }, home, cwd, manifest }));
+    assert.throws(() => assertCodexStockSkillDiscovery({ result: { data: [{ ...expected, skills: [] }] }, home, cwd, manifest }), /skill discovery is not pristine/u);
+    assert.doesNotThrow(() => assertCodexStockSkillDiscovery({ result: { data: [{ ...expected, skills: [...expected.skills, skill('match-settings-to-the-task')] }] }, home, cwd, manifest }));
+  });
+}
+
+for (const variant of ['admin', 'user', 'repo', 'outside-stock', 'duplicate', 'empty', 'disabled', 'plugin', 'name', 'errors', 'wrong-cwd', 'missing-errors', 'malformed-skills', 'extra-result']) {
   test(`native stock discovery rejects ${variant} before trusting its file tree`, { timeout: 5000 }, async t => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'hive-3785-catalog-'));
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -49,7 +62,7 @@ readline.createInterface({input: process.stdin}).on('line', line => {
     if (['admin', 'user', 'repo'].includes(variant)) skills.push({name: 'synthetic-unapproved', path: '/synthetic/private/SKILL.md', scope: variant, enabled: true});
     if (variant === 'outside-stock') skills[0].path = '/synthetic/private/SKILL.md';
     if (variant === 'duplicate') skills[1] = skills[0];
-    if (variant === 'missing') skills.pop();
+    if (variant === 'empty') skills.length = 0;
     if (variant === 'disabled') skills[0].enabled = false;
     if (variant === 'plugin') skills[0].pluginId = 'synthetic-unapproved';
     if (variant === 'name') skills[0].name = 'synthetic-unapproved';

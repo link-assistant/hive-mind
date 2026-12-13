@@ -1,11 +1,8 @@
 /** Exact effort capabilities and nearest-level selection. No model calls or I/O. */
-import { CODEX_MODEL_VARIANTS } from './models/catalog.mjs';
-import { getRuntimeModelAlias } from './models/aliases.mjs';
-
-const resolveCodexModelId = model => getRuntimeModelAlias('codex', model) ?? CODEX_MODEL_VARIANTS[model] ?? model;
+import { resolveCodexModelId } from './models/catalog.mjs';
 
 // Ultra is a separate, more expensive delegation mode above single-agent max.
-export const REASONING_EFFORT_ORDER = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+export const REASONING_EFFORT_ORDER = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']);
 const acceptedEfforts = new Set([...REASONING_EFFORT_ORDER, 'auto']);
 const standard = ['low', 'medium', 'high', 'xhigh'];
 const maximum = [...standard, 'max'];
@@ -15,7 +12,7 @@ const delegated = [...maximum, 'ultra'];
 // Exact IDs only: a future generation must supply its own capabilities.
 const bundledEfforts = {
   // Verified against codex-cli 0.177.3.
-  'gpt-6.3-astra': delegated,
+  'gpt-6.3-astra': [...delegated, 'persistent'],
   // Verified against codex-cli 0.172.0.
   'gpt-6.2-sol': delegated,
   'gpt-6.2-astra': delegated,
@@ -58,7 +55,7 @@ export const normalizeReasoningCapabilities = (model = {}) => {
 
 export const getBundledReasoningCapabilities = model => {
   const id = String(resolveCodexModelId(model) ?? '').replace(/^openai[/.]/, '');
-  return bundledEfforts[id] ? { supportedReasoningEfforts: [...bundledEfforts[id]], defaultReasoningEffort: null } : null;
+  return bundledEfforts[id] ? { supportedReasoningEfforts: [...bundledEfforts[id]], defaultReasoningEffort: id === 'gpt-6.3-astra' ? 'medium' : null } : null;
 };
 
 /** Fresh first-party data wins; stale data is used only without a bundled answer. */

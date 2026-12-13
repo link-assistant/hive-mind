@@ -13,15 +13,16 @@ export function assertCodexStockSkillDiscovery({ result, home, cwd, manifest = C
   if (!Array.isArray(entries) || entries.length !== 1) rejectDiscovery();
   const entry = entries[0];
   if (entry?.cwd !== cwd || !Array.isArray(entry.errors) || entry.errors.length !== 0 || !Array.isArray(entry.skills)) rejectDiscovery();
+  // The staged CLI's pristine on-disk manifest also includes skills that its
+  // feature gates can omit from native discovery.
   const expected = new Map(
     Object.keys(manifest.files)
       .filter(file => file.endsWith('/SKILL.md'))
       .map(file => [path.join(home, '.codex/skills/.system', file), path.posix.basename(path.posix.dirname(file))])
   );
-  if (entry.skills.length !== expected.size) rejectDiscovery();
+  if (entry.skills.length > expected.size || (expected.size > 0 && entry.skills.length === 0)) rejectDiscovery();
   for (const skill of entry.skills) {
     if (!skill || typeof skill.path !== 'string' || !expected.has(skill.path) || skill.name !== expected.get(skill.path) || skill.scope !== 'system' || skill.enabled !== true || skill.pluginId != null) rejectDiscovery();
     expected.delete(skill.path);
   }
-  if (expected.size) rejectDiscovery();
 }

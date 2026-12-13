@@ -20,7 +20,7 @@
  */
 
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../formal-ai-model.lib.mjs';
-import { deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, listClaudeFamilies } from './aliases.mjs';
+import { deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, findCodexModelId, getRuntimeModelAlias, listClaudeFamilies } from './aliases.mjs';
 
 const formalAiNativeModelAliases = {
   [FORMAL_AI_MODEL_ALIAS]: FORMAL_AI_MODEL_ALIAS,
@@ -240,7 +240,7 @@ export const codexModels = {
 
 // Model slugs from `codex debug models` of the bundled Codex CLI. Everything else in codexModels is
 // still accepted for pinned configurations but no longer advertised (Issue #2591).
-export const CODEX_CURRENT_MODELS = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
+export const CODEX_CURRENT_MODELS = ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 // Reported with "visibility": "hide" — gated programs and Codex's own reviewer.
 export const CODEX_HIDDEN_MODELS = ['gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review'];
 
@@ -276,6 +276,12 @@ const getCodexModelVariants = () => {
 };
 
 export const CODEX_MODEL_VARIANTS = getCodexModelVariants();
+const codexVariantNames = Object.keys(CODEX_MODEL_VARIANTS);
+
+export const resolveCodexModelId = model => {
+  if (typeof model !== 'string') return model;
+  return getRuntimeModelAlias('codex', model) ?? CODEX_MODEL_VARIANTS[findCodexModelId(model, codexVariantNames)] ?? model;
+};
 
 // Qwen Code models
 // Qwen family models Qwen Code offers through its built-in providers

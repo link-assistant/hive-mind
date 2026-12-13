@@ -58,8 +58,8 @@ export const THRESHOLD_STRATEGIES = Object.freeze(['reject', 'enqueue', 'dequeue
 
 // Reciprocal of the golden ratio rounded to the policy's one-decimal percent.
 // Keep 61.8% itself on the throttled side of the boundary (issue #4190).
-const DEFAULT_QUEUE_THRESHOLD = 0.618;
-const DEFAULT_WEEKLY_THRESHOLD = 0.97;
+export const DEFAULT_QUEUE_THRESHOLD = 0.618;
+export const DEFAULT_WEEKLY_THRESHOLD = 0.97;
 
 /**
  * Validate a threshold strategy value

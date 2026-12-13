@@ -24,6 +24,28 @@ const { validateClaudeConnection } = await import('../src/claude.connection.lib.
 const { validateCodexConnection } = await import('../src/codex.lib.mjs');
 const { createUncaughtExceptionHandler, createUnhandledRejectionHandler, handleMainExecutionError } = await import('../src/solve.error-handlers.lib.mjs');
 
+for (const throwsOnFailure of [false, true]) {
+  test(`Claude's connection probe reports a provider hold without retrying (throws=${throwsOnFailure})`, { timeout: 10_000 }, async () => {
+    let probes = 0;
+    const holds = [];
+    const providerMessage = 'API Error: 400 This organization has been disabled. An organization admin can appeal at https://console.anthropic.com/appeal (Reference: TS-test)';
+    nativeCommand = command => {
+      if (command.includes('--version')) return { code: 0, stdout: '2.1.344' };
+      probes++;
+      const output = { code: 1, stderr: providerMessage };
+      if (throwsOnFailure) throw Object.assign(new Error('Claude exited unsuccessfully'), output);
+      return output;
+    };
+    const connected = await validateClaudeConnection('claude-opus-4-8', { onOrganizationHold: info => holds.push(info) });
+    assert.equal(connected, false);
+    assert.equal(probes, 1);
+    assert.equal(holds.length, 1);
+    assert.equal(holds[0].kind, 'organization_on_hold');
+    assert.equal(holds[0].referenceId, 'TS-test');
+    assert.equal(holds[0].apiErrorStatus, 400);
+  });
+}
+
 for (const [name, invoke] of [
   ['uncaught exception', (error, options) => createUncaughtExceptionHandler(options)(error)],
   ['unhandled rejection', (error, options) => createUnhandledRejectionHandler(options)(error)],

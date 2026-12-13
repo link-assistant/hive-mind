@@ -61,7 +61,7 @@ export async function runStartupChecks({ argv, log, safeExit, ensureDiskSpaceFor
   // Validate the selected AI tool connection before starting monitoring with the same model that will be used
   let isToolConnected;
   try {
-    isToolConnected = await validateToolConnection({ tool: argv.tool, model: argv.model, verbose: argv.verbose, useRouter: argv.useRouter === true, validateClaudeConnection, log });
+    isToolConnected = await validateToolConnection({ tool: argv.tool, model: argv.model, verbose: argv.verbose, useRouter: argv.useRouter === true, codexProvider: argv._codexProvider, validateClaudeConnection, log });
   } catch (error) {
     if (!error?.routerAuthViolation) throw error;
     await log(`❌ ${formatRouterAuthViolation(error.routerAuthViolation)}`, { level: 'error' });

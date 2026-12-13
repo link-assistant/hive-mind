@@ -414,6 +414,21 @@ await checkAsync('--refresh bypasses the cache', async () => {
   assert.equal(reads, 2);
 });
 
+await checkAsync('a cached empty Codex catalogue is refreshed without --refresh', async () => {
+  const env = makeEnv();
+  const openRouter = async () => ({ available: true, close: async () => {} });
+  let models = [];
+  const fetchers = { router: async () => ({ status: 'ok', models, meta: {}, error: null }) };
+  const options = { tool: 'codex', sourceIds: ['router'], env, fetchers, openRouter };
+  await loadModelCatalogue(options);
+  models = [{ id: 'openai.gpt-6.3-astra' }];
+  const { sources } = await loadModelCatalogue(options);
+  assert.deepEqual(
+    sources[0].models.map(model => model.id),
+    ['openai.gpt-6.3-astra']
+  );
+});
+
 await checkAsync('a failed live read keeps the last good answer instead of emptying the list', async () => {
   const env = makeEnv();
   let attempt = 0;

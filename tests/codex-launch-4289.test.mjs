@@ -1,7 +1,11 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { validateCodexLaunchModel } from '../src/codex-launch-model.lib.mjs';
 import { mapModelToId, resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
 import { getBundledReasoningCapabilities, normalizeCodexReasoningCapabilities } from '../src/model-reasoning.lib.mjs';
@@ -57,24 +61,68 @@ test('a known missing Codex model is rejected where the task will run', async ()
     image: 'example/task:fixture',
     env: {},
     readConfigured: async () => undefined,
-    latest: async () => '0.178.0',
-    run: async (binary, argv) => {
-      assert.equal(binary, 'docker');
-      assert.ok(argv.includes('--network=none'));
-      assert.ok(argv.includes('--read-only'));
-      return { stdout: 'codex-cli 0.175.0\n{"models":[{"slug":"gpt-6.2-astra"}]}' };
-    },
   };
-  assert.match(
+  const catalogue = (version, slug) => ({ stdout: `codex-cli ${version}\n${JSON.stringify({ models: [{ slug }] })}` });
+  const run = async (binary, argv) => {
+    assert.equal(binary, 'docker');
+    assert.ok(argv.includes(base.image));
+    if (argv.includes('--read-only')) {
+      assert.ok(argv.includes('--network=none'));
+      return catalogue('0.175.0', 'gpt-6.2-astra');
+    }
+    assert.match(argv.at(-1), /agentic-cli-freshness\.lib\.mjs/u);
+    throw new Error('stock discovery rejected by the image updater');
+  };
+  assert.match(await validateCodexLaunchModel({ ...base, run }), /could not pass the update or catalogue probe in the task image/u);
+  assert.equal(await validateCodexLaunchModel({ ...base, run: (binary, argv) => (argv.includes('--read-only') ? run(binary, argv) : catalogue('0.178.0', 'gpt-6.3-astra')) }), null);
+  const disabled = await validateCodexLaunchModel({ ...base, run, args: [...args, '--no-tool-update'] });
+  assert.match(disabled, /absent from the catalogue/u);
+  assert.doesNotMatch(disabled, /could not pass/u);
+  assert.equal(await validateCodexLaunchModel({ ...base, run, readConfigured: async () => args[1] }), null);
+  assert.equal(
     await validateCodexLaunchModel({
       ...base,
-      probe: async () => {
-        throw new Error('stock discovery rejected');
+      env: { HIVE_MIND_ALLOW_STOCK_CODEX: '0' },
+      run: async (binary, argv) => {
+        assert.ok(argv.includes('--read-only'));
+        assert.ok(argv.includes('HIVE_MIND_ALLOW_STOCK_CODEX=0'));
+        return catalogue('0.178.0', 'gpt-6.3-astra');
       },
     }),
-    /0\.178\.0 could not pass the update or catalogue probe/u
+    null
   );
-  assert.equal(await validateCodexLaunchModel({ ...base, probe: async () => ['gpt-6.3-astra'] }), null);
-  assert.match(await validateCodexLaunchModel({ ...base, args: [...args, '--no-tool-update'] }), /absent from the catalogue/u);
-  assert.equal(await validateCodexLaunchModel({ ...base, readConfigured: async () => args[1] }), null);
+});
+
+test('the task image probe reads the catalogue after the image updater succeeds', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'hive-image-catalogue-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = { PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir, FIXTURE_DIR: dir };
+  await writeFile(join(dir, 'solve'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+  await writeFile(
+    join(dir, 'codex'),
+    `#!/bin/sh
+if [ "$1" = --version ]; then
+  echo 'codex-cli 0.175.0'
+elif [ -f "$FIXTURE_DIR/updated" ]; then
+  echo '{"models":[{"slug":"gpt-6.3-astra"}]}'
+else
+  echo '{"models":[{"slug":"gpt-6.2-astra"}]}'
+fi
+`,
+    { mode: 0o700 }
+  );
+  await writeFile(
+    join(dir, 'agentic-cli-freshness.lib.mjs'),
+    `import { writeFile } from 'node:fs/promises';
+export async function ensureAgenticCliFreshness({ tools, force }) {
+  if (!force || tools.join() !== 'codex' || !process.env.HOME.startsWith(process.env.FIXTURE_DIR + '/')) throw new Error('Incorrect probe environment');
+  await writeFile(process.env.FIXTURE_DIR + '/updated', '');
+  return { status: 'checked', failed: [] };
+}`
+  );
+  const run = async (binary, args, options) => {
+    assert.equal(binary, 'docker');
+    return promisify(execFile)('/bin/sh', args.slice(args.indexOf('-ec')), { ...options, env });
+  };
+  assert.equal(await validateCodexLaunchModel({ model: 'gpt-6-3-astra', image: 'example/task:fixture', env, run, readConfigured: async () => undefined }), null);
 });

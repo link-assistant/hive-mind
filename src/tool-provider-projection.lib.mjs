@@ -25,7 +25,7 @@ import { REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_
 import { sanitizeCodexOperatorConfig } from './codex-capability-preflight.lib.mjs';
 import { DOCKER_CONTAINER_HOME } from './isolation-runner.git-config.lib.mjs';
 import { parseConfigContent } from './json-config.lib.mjs';
-import modelsDevProviderEnv from './models/provider-env.json' with { type: 'json' };
+import modelsDevProviderEnv from './models/provider-env.mjs';
 
 const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const MAX_PROJECTED_BYTES = 1024 * 1024;

@@ -10,8 +10,8 @@
  *
  * That sentence is not a transient API fault and not a usage limit: the provider
  * reports that this tool's subscription access is inactive. It does not establish
- * that the whole account is blocked. The run must stop immediately, preserve the
- * work, and tell the operator exactly what the provider reported and what to do.
+ * that the whole account is blocked. The run reports the provider evidence and
+ * the available remedies.
  *
  * This module also recognizes organization-wide holds, which require an appeal.
  * Two detection layers are used, strongest first:
@@ -424,7 +424,7 @@ export const formatSubscriptionErrorReport = (info, { tool = null, sessionId = n
  */
 export const formatSubscriptionDetectionLine = info => {
   if (!info) return '';
-  if (info.verifiable) return `⚠️ Unconfirmed access error — ${info.label}${info.code ? ` [${info.code}]` : ''}; it will be re-checked by retrying before the run stops`;
+  if (info.verifiable) return `⚠️ Unconfirmed access error — ${info.label}${info.code ? ` [${info.code}]` : ''}`;
   return `${SUBSCRIPTION_BLOCKED_MARKER} — ${info.label}`;
 };
 

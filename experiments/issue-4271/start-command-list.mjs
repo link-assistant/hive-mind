@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const packagePath = process.argv[2];
 const repairCli = process.argv[3];
 if (!packagePath) throw new Error('Provide the installed start-command package directory.');
 const cli = path.resolve(packagePath, 'src', 'bin', 'cli.js');
+const loadLibrary = async name => {
+  const module = await import(new URL(`../lib/${name}.js`, pathToFileURL(cli)));
+  return module.default ?? module;
+};
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-start-list-'));
 try {
   const docker = path.join(fixture, 'docker');
@@ -23,8 +27,7 @@ try {
     START_APP_FOLDER: path.join(fixture, '.start-command'),
     START_DOCKER_BIN: docker,
   };
-  const require = createRequire(cli);
-  const { ExecutionStore, ExecutionRecord, ExecutionStatus } = require('../lib/execution-store.js');
+  const { ExecutionStore, ExecutionRecord, ExecutionStatus } = await loadLibrary('execution-store');
   const store = new ExecutionStore({ appFolder: path.join(fixture, '.start-command'), useLinks: false });
   const list = format => execFileSync(process.execPath, [cli, '--list', ...format], { env, encoding: 'utf8' });
 
@@ -53,8 +56,8 @@ try {
   if (repairCli) {
     const appFolder = path.join(fixture, 'repair-store');
     const repairStore = new ExecutionStore({ appFolder, useLinks: true });
-    const { buildResumedSessionName, buildSnapshotImageName } = require('../lib/execution-resume.js');
-    const { buildCommandHandoffArgs, commandHandoffPath } = require('../lib/docker-command-handoff.js');
+    const { buildResumedSessionName, buildSnapshotImageName } = await loadLibrary('execution-resume');
+    const { buildCommandHandoffArgs, commandHandoffPath } = await loadLibrary('docker-command-handoff');
     const sessionName = 'repair-fixture';
     const resumedName = buildResumedSessionName(sessionName, 1);
     const snapshotImage = buildSnapshotImageName(sessionName, 1);

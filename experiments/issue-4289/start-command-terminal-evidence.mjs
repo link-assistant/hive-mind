@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const cli = resolve(process.argv[2], 'src/bin/cli.js');
-const require = createRequire(cli);
-const { ExecutionStore, ExecutionRecord } = require('../lib/execution-store.js');
+const storeModule = await import(new URL('../lib/execution-store.js', pathToFileURL(cli)));
+const { ExecutionStore, ExecutionRecord } = storeModule.default ?? storeModule;
 const fixture = await mkdtemp(join(tmpdir(), 'hive-start-evidence-'));
 try {
   const docker = join(fixture, 'docker');

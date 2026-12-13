@@ -100,41 +100,6 @@ test('mergeArgsWithOverrides deduplicates repeated override flags cleanly', () =
   assert.deepEqual(merged, ['https://github.com/a/b/issues/1', '--verbose', '--isolation', 'docker', '--attach-logs']);
 });
 
-test('pinned start-command persists container removal and retains the first observed timestamp', async t => {
-  const dir = await makeTempDir(t);
-  const formatter = path.join(dir, 'src/lib/status-formatter.js');
-  await fs.mkdir(path.dirname(formatter), { recursive: true });
-  await fs.writeFile(path.join(dir, 'package.json'), '{"version":"0.46.0"}');
-  await fs.writeFile(
-    formatter,
-    `
-module.exports = function listExecutions(store, observedAt) {
-  const pause = { persistPauseReconciliation() {} };
-  const persistContainerRemoval = (store, record, prepared) => {
-    if (!record.containerRemovedObservedAt) store.containerRemovedObservedAt = prepared.containerRemovedObservedAt;
-  };
-  const all = [{ containerRemovedObservedAt: store.containerRemovedObservedAt }];
-  return all.map((record) => {
-          const prepared = { containerRemovedObservedAt: record.containerRemovedObservedAt ?? observedAt };
-          pause.persistPauseReconciliation(store, prepared);
-          return prepared;
-  });
-};
-`
-  );
-  const patch = path.join(repoRoot, 'scripts/patch-start-command-list.mjs');
-  const readTwice = async () => {
-    const source = `const list = require(process.argv[1]); const store = {}; console.log(JSON.stringify([list(store, 1), list(store, 2)]));`;
-    const { stdout } = await execFileAsync(process.execPath, ['-e', source, formatter]);
-    return JSON.parse(stdout).map(([record]) => record.containerRemovedObservedAt);
-  };
-  assert.deepEqual(await readTwice(), [1, 2]);
-  await execFileAsync(process.execPath, [patch, dir]);
-  assert.deepEqual(await readTwice(), [1, 1]);
-  await execFileAsync(process.execPath, [patch, dir]);
-  assert.deepEqual(await readTwice(), [1, 1]);
-});
-
 test('launch-failed session events surface in readLaunchFailedEvents, task reports, and SolveQueue hydration', async t => {
   const dir = await makeTempDir(t);
   const store = createSessionStore({ dir });

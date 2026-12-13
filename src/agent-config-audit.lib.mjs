@@ -41,6 +41,7 @@ import { auditManagedAgentConfig, managedAgentConfigRoots } from './agent-config
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './agent-config-audit-codex.lib.mjs';
 import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from './claude-cloud-policy.lib.mjs';
 import { parseJsonWithComments } from './json-config.lib.mjs';
+import { OPENCODE_CAPABILITY_FIELDS } from './opencode-task-config.lib.mjs';
 
 /** MCP servers that belong to the minimal hive-mind configuration. */
 export const MINIMAL_MCP_SERVERS = Object.freeze(['playwright']);
@@ -408,7 +409,9 @@ const XDG_CAPABILITY_FIELDS = { agent: 'custom-agent', mode: 'custom-agent', com
 const auditOptionalToolConfig = ({ tool, configPath, config, allowedMcpServers, findings, mcpKeys, repairable = true }) => {
   if (!config) return;
   for (const key of mcpKeys) auditJsonMcpServers({ tool, configPath, config, key, allowedMcpServers, findings, repairable });
-  const fields = tool === 'agent' || tool === 'opencode' ? { ...OPTIONAL_CAPABILITY_FIELDS, ...XDG_CAPABILITY_FIELDS } : OPTIONAL_CAPABILITY_FIELDS;
+  const fields = { ...OPTIONAL_CAPABILITY_FIELDS };
+  if (tool === 'opencode' || tool === 'agent') Object.assign(fields, XDG_CAPABILITY_FIELDS);
+  if (tool === 'opencode') Object.assign(fields, OPENCODE_CAPABILITY_FIELDS);
   for (const [key, kind] of Object.entries(fields)) {
     const setting = config[key];
     if (!setting || (typeof setting === 'object' && !Object.keys(setting).length)) continue;

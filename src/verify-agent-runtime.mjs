@@ -22,12 +22,12 @@ export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
     [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.29.0'],
-    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '1.19.6'],
+    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.5.1'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
     [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.29.10'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
-    const version = stdout.trim();
+    const version = command === opencodeCommand ? stdout.trim().replace(/^opencode v/u, '') : stdout.trim();
     if (rolling) assert.match(version, /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/u, 'Installed data-storage CLI did not report a version.');
     else assert.equal(version, expected, 'Installed data-storage CLI version differs from the pinned runtime.');
     if (command === agentCommand) assert.ok(agentCliPrunesOrphanSnapshots(version), 'Installed Agent is older than its snapshot cleanup minimum.');

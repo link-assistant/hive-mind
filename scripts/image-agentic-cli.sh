@@ -43,5 +43,19 @@ case "$tool" in
       exec /home/box/.hive-native/bin/gemini "$@"
     fi
     ;;
+  opencode)
+    case "${1-}" in
+      -v|--version|-h|--help) exec /home/box/.bun/bin/opencode "$@" ;;
+      run|auth|models|mcp) set -- --standalone "$@" ;;
+    esac
+    config_dir=${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}
+    if [[ -z ${OPENCODE_CONFIG-} && -f "$config_dir/config.json" &&
+          ! -e "$config_dir/opencode.json" && ! -e "$config_dir/opencode.jsonc" ]]; then
+      export OPENCODE_CONFIG="$config_dir/config.json"
+    fi
+    hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
+    OPENCODE_CONFIG_CONTENT=$(node "$hive_src/opencode-task-config.lib.mjs")
+    export OPENCODE_CONFIG_CONTENT
+    ;;
 esac
 exec "/home/box/.bun/bin/$tool" "$@"

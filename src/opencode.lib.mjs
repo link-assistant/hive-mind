@@ -42,6 +42,7 @@ import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from './ai-
 import { buildOpencodeAuxiliaryAgentConfig, isAuxiliaryModelCallsDisabled } from './auxiliary-model-calls-policy.lib.mjs'; // Issue #2236
 import { assertSharedToolData } from './tool-data-mounts.lib.mjs';
 import { logFinalPrompts } from './prompt-log.lib.mjs';
+import { buildOpenCodePrivateConfig, detectOpenCodeV2, isOpenCodeV2 } from './opencode-task-config.lib.mjs';
 
 export { parseOpenCodeTokenUsage };
 
@@ -53,7 +54,8 @@ export const mapModelToId = model => {
 
 // Function to validate OpenCode connection
 export const validateOpenCodeConnection = async (model = defaultModels.opencode, { useRouter = false } = {}) => {
-  const runConnection = createRouterConnectionRunner({ $, tool: 'opencode', useRouter, log, env: () => ({ ...process.env, ...buildGeolocationEnv() }) });
+  const connectionEnv = { ...process.env, ...buildGeolocationEnv() };
+  const runConnection = createRouterConnectionRunner({ $, tool: 'opencode', useRouter, log, env: () => connectionEnv });
   const guardEnv = () => ({ ...process.env, ...(useRouter === true ? { HIVE_MIND_USE_ROUTER: '1' } : {}) });
   assertRouterTaskAuthentication({ tool: 'opencode', env: guardEnv() });
   await assertSharedToolData({ tool: 'opencode' });
@@ -66,6 +68,7 @@ export const validateOpenCodeConnection = async (model = defaultModels.opencode,
 
   const attemptValidation = async () => {
     try {
+      let standalone = [];
       if (retryCount === 0) {
         await log('🔍 Validating OpenCode connection...');
       } else {
@@ -78,6 +81,10 @@ export const validateOpenCodeConnection = async (model = defaultModels.opencode,
         const versionResult = await runConnection`timeout ${Math.floor(timeouts.opencodeCli / 1000)} opencode --version`;
         if (versionResult.code === 0) {
           const version = versionResult.stdout?.toString().trim();
+          if (isOpenCodeV2(version)) {
+            standalone = ['--standalone'];
+            connectionEnv.OPENCODE_CONFIG_CONTENT = buildOpenCodePrivateConfig(connectionEnv.OPENCODE_CONFIG_CONTENT);
+          }
           if (retryCount === 0) {
             await log(`📦 OpenCode CLI version: ${version}`);
           }
@@ -92,7 +99,8 @@ export const validateOpenCodeConnection = async (model = defaultModels.opencode,
       // Test basic OpenCode functionality with a simple "hi" message
       // Check for non-error result to validate the connection
       assertRouterTaskAuthentication({ tool: 'opencode', env: guardEnv() });
-      const testResult = await runConnection`printf %s ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })} | timeout ${Math.floor(timeouts.opencodeCli / 1000)} opencode run --format json --model ${mappedModel}`;
+      const args = [...standalone, 'run', '--format', 'json', '--model', mappedModel];
+      const testResult = await runConnection`printf %s ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })} | timeout ${Math.floor(timeouts.opencodeCli / 1000)} opencode ${args}`;
 
       if (testResult.code !== 0) {
         const stderr = testResult.stderr?.toString() || '';
@@ -268,15 +276,17 @@ export const executeOpenCodeCommand = async params => {
     const toolInvocation = await resolveFormalAiToolExecution({ tool: 'opencode', model: argv.model, toolPath: opencodePath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv), env: opencodeEnv });
     Object.assign(opencodeEnv, toolInvocation.env, buildGeolocationEnv(argv));
     await assertSharedToolData({ tool: 'opencode', env: opencodeEnv });
+    const standalone = (await detectOpenCodeV2(toolInvocation.command, opencodeEnv)) ? ['--standalone'] : [];
+    if (standalone.length) opencodeEnv.OPENCODE_CONFIG_CONTENT = buildOpenCodePrivateConfig(opencodeEnv.OPENCODE_CONFIG_CONTENT);
     const streamingTokenUsage = createAgentTokenUsage();
 
     // Build opencode command arguments
-    let opencodeArgs = `run --format json --model ${mappedModel}`;
-
+    const opencodeArgs = [...standalone, 'run', '--format', 'json'];
     if (argv.resume) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
-      opencodeArgs = `run --format json --session ${argv.resume} --model ${mappedModel}`;
+      opencodeArgs.push('--session', argv.resume);
     }
+    opencodeArgs.push('--model', mappedModel);
 
     // For OpenCode, we pass the prompt via stdin
     // The system prompt is typically not supported separately in opencode
@@ -290,7 +300,7 @@ export const executeOpenCodeCommand = async params => {
     await logFinalPrompts({ log, tool: 'opencode', prompts: [{ kind: 'combined', text: combinedPrompt, delivery: `stdin from file ${promptFile}`, keepEmpty: true }] }); // PR #4083 feedback
 
     // Build the full command - pipe the prompt file to opencode
-    const fullCommand = `(cd "${tempDir}" && cat "${promptFile}" | ${toolInvocation.displayCommand} ${opencodeArgs})`;
+    const fullCommand = `(cd "${tempDir}" && cat "${promptFile}" | ${[toolInvocation.displayCommand, ...opencodeArgs].join(' ')})`;
 
     const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
     if (preparedResult) return preparedResult;
@@ -349,21 +359,8 @@ export const executeOpenCodeCommand = async params => {
       await assertSharedToolData({ tool: 'opencode', env: opencodeEnv });
       if (argv.useRouter === true) opencodeEnv.HIVE_MIND_USE_ROUTER = '1';
       assertRouterTaskAuthentication({ tool: 'opencode', cwd: tempDir, env: opencodeEnv });
-      if (argv.resume) {
-        const commandRunner = $({
-          cwd: tempDir,
-          mirror: false,
-          env: opencodeEnv,
-        });
-        execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} run --format json --session ${argv.resume} --model ${mappedModel}`;
-      } else {
-        const commandRunner = $({
-          cwd: tempDir,
-          mirror: false,
-          env: opencodeEnv,
-        });
-        execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} run --format json --model ${mappedModel}`;
-      }
+      const commandRunner = $({ cwd: tempDir, mirror: false, env: opencodeEnv });
+      execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} ${opencodeArgs}`;
 
       routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: 'opencode', env: opencodeEnv, cwd: tempDir, log });
       await log(`${formatAligned('📋', 'Command details:', '')}`);

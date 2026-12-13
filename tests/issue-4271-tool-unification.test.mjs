@@ -12,6 +12,7 @@ import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/clau
 import { claudeAuthDockerProjection } from '../src/claude-auth-docker.lib.mjs';
 import { geminiStorageDockerProjection } from '../src/gemini-auth-docker.lib.mjs';
 import { planToolProviderProjection, readConfiguredProviderModel } from '../src/tool-provider-projection.lib.mjs';
+import { buildOpenCodePrivateConfig } from '../src/opencode-task-config.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { parseArguments } from '../src/solve.config.lib.mjs';
 import { DockerMountBackingError, mapDockerMountSources } from '../src/docker-mount-namespace.lib.mjs';
@@ -143,6 +144,41 @@ test('OpenCode and Agent copy only referenced provider files and strip global ag
     await fs.unlink(path.join(dir, 'api-key'));
     await assert.rejects(planToolProviderProjection({ tool, homeDir: home, env }), /provider credential file could not be projected/u);
   }
+});
+
+test('OpenCode 2 projects the selected native providers and legacy settings without global capabilities', async t => {
+  const home = await makeTempDir(t);
+  const dir = path.join(home, 'operator-config');
+  await fs.mkdir(dir);
+  const config = {
+    model: { providerID: 'gateway', model: 'custom', variant: 'high' },
+    providers: { gateway: { env: ['PRIVATE_TOKEN', 'OPENCODE_DB'], settings: { apiKey: '{file:key}' }, headers: { 'x-example': '{env:HEADER_TOKEN}' } } },
+    automations: true,
+    agents: { custom: {} },
+    commands: { alternate: {} },
+    references: { docs: {} },
+  };
+  await fs.writeFile(path.join(dir, 'key'), 'synthetic-key\n');
+  await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify({ providers: { gateway: { settings: { baseURL: 'https://gateway.invalid/v1' } } } }));
+  await fs.writeFile(path.join(dir, 'opencode.json'), JSON.stringify(config));
+  const env = { HIVE_MIND_OPENCODE_VERSION: '2.5.1', OPENCODE_CONFIG_DIR: dir, PRIVATE_TOKEN: 'synthetic-token', HEADER_TOKEN: 'synthetic-header', OPENCODE_DB: 'do-not-project' };
+  const plan = await planToolProviderProjection({ tool: 'opencode', homeDir: home, env });
+  const [credential, settings] = plan.copies;
+  assert.equal(credential.content, 'synthetic-key\n');
+  assert.match(settings.target, /hive-provider-config\/opencode\.json$/u);
+  const projected = JSON.parse(settings.content);
+  assert.deepEqual(projected.providers.gateway.settings, { baseURL: 'https://gateway.invalid/v1', apiKey: `{file:${credential.target}}` });
+  assert.deepEqual(projected.model, config.model);
+  for (const key of ['automations', 'agents', 'commands', 'references']) assert.equal(projected[key], undefined);
+  assert.deepEqual(plan.envNames.toSorted(), ['HEADER_TOKEN', 'OPENCODE_CONFIG_DIR', 'PRIVATE_TOKEN']);
+  assert.equal(await readConfiguredProviderModel('opencode', { homeDir: home, env }), 'gateway/custom#high');
+  assert.deepEqual(JSON.parse(buildOpenCodePrivateConfig(JSON.stringify(config))), { ...config, automations: false, update: 'disable' });
+  assert.deepEqual(
+    auditAgentConfig({ tool: 'opencode', homeDir: home, env })
+      .findings.map(finding => finding.name)
+      .sort(),
+    ['agents', 'automations', 'commands', 'references']
+  );
 });
 
 test('Codex state paths live directly inside ~/.codex and symlinks are relative', async t => {

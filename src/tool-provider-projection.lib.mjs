@@ -26,6 +26,7 @@ import { sanitizeCodexOperatorConfig } from './codex-capability-preflight.lib.mj
 import { DOCKER_CONTAINER_HOME } from './isolation-runner.git-config.lib.mjs';
 import { parseConfigContent } from './json-config.lib.mjs';
 import modelsDevProviderEnv from './models/provider-env.mjs';
+import { detectOpenCodeV2, isOpenCodeV2, OPENCODE_CAPABILITY_FIELDS } from './opencode-task-config.lib.mjs';
 
 const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const MAX_PROJECTED_BYTES = 1024 * 1024;
@@ -50,6 +51,7 @@ const XDG_CAPABILITY_KEYS = ['agent', 'mode', 'command', 'default_agent'];
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 const isAllowedEnvName = name => typeof name === 'string' && VALID_ENV_NAME.test(name) && !RESERVED_ENV_NAMES.has(name);
+const isProviderEnvName = name => isAllowedEnvName(name) && !/^(?:OPENCODE|LINK_ASSISTANT_AGENT)_(?:CONFIG(?:_CONTENT|_DIR)?|AUTH_CONTENT|DB|TEST_HOME)$/u.test(name);
 const geminiFamilyConfigDir = (tool, env, homeDir) => (tool === 'gemini' ? path.join(env.GEMINI_CLI_HOME || homeDir, '.gemini') : path.join(homeDir, '.qwen'));
 const xdgConfigNames = ['config.json', 'opencode.json', 'opencode.jsonc'];
 
@@ -102,7 +104,7 @@ function stripCapabilityKeys(obj) {
 function collectEnvRefsFromJson(value, out) {
   if (typeof value === 'string') {
     for (const match of value.matchAll(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/gu)) {
-      if (isAllowedEnvName(match[1])) out.add(match[1]);
+      if (isProviderEnvName(match[1])) out.add(match[1]);
     }
     return;
   }
@@ -302,6 +304,13 @@ function xdgConfigLocations(tool, env, homeDir) {
   return { app, prefix, globalDir: path.join(configHome, app), explicitFile: env[`${prefix}_CONFIG`], explicitDir: env[`${prefix}_CONFIG_DIR`], inline: env[`${prefix}_CONFIG_CONTENT`] };
 }
 
+// OpenCode 1.x loaded config.json below opencode.json. OpenCode 2.x accepts
+// the same settings, but no longer discovers the old filename.
+function mergeOpenCodeConfig(base, config) {
+  const entries = Object.entries(config).map(([key, value]) => [key, isPlainObject(value) && Object.hasOwn(base, key) && isPlainObject(base[key]) ? mergeOpenCodeConfig(base[key], value) : value]);
+  return { ...base, ...Object.fromEntries(entries) };
+}
+
 async function projectXdgProviderFiles(config, { sourceDir, targetDir, homeDir, fsImpl, copies, projectedFiles }) {
   async function rewrite(value) {
     if (typeof value === 'string') {
@@ -332,6 +341,8 @@ async function projectXdgProviderFiles(config, { sourceDir, targetDir, homeDir, 
   for (const provider of Object.values(config.provider ?? {})) {
     if (isPlainObject(provider?.options)) await rewrite(provider.options);
   }
+  for (const provider of Object.values(config.providers ?? {})) await rewrite(provider);
+  if (isPlainObject(config.identities)) await rewrite(config.identities);
 }
 
 /** Use the native model selection when Hive Mind would otherwise supply its own default. */
@@ -358,27 +369,32 @@ export async function readConfiguredProviderModel(tool, { env = process.env, hom
     model = tool === 'gemini' ? envModel || settings?.model?.name : settings?.model?.name || envModel;
   } else if (tool === 'opencode' || tool === 'agent') {
     const { globalDir, explicitFile, explicitDir, inline } = xdgConfigLocations(tool, env, homeDir);
-    const filenames = xdgConfigNames.map(name => path.join(globalDir, name));
+    const alternateOpenCodeGlobal = tool === 'opencode' && explicitDir && (await detectOpenCodeV2('opencode', env));
+    const filenames = xdgConfigNames.map(name => path.join(alternateOpenCodeGlobal ? explicitDir : globalDir, name));
     if (explicitFile) filenames.push(explicitFile);
-    if (explicitDir) filenames.push(...xdgConfigNames.slice(1).map(name => path.join(explicitDir, name)));
+    if (explicitDir && !alternateOpenCodeGlobal) filenames.push(...xdgConfigNames.slice(1).map(name => path.join(explicitDir, name)));
     const sources = await Promise.all(filenames.map(file => readRegularFileText(file, fsImpl)));
     for (const source of [...sources, inline]) {
       if (!source?.trim()) continue;
       const config = parseConfigContent(source);
-      if (typeof config?.model !== 'string') continue;
-      model = config.model;
+      if (typeof config?.model === 'string') model = config.model;
+      else if (tool === 'opencode' && typeof config?.model?.providerID === 'string' && typeof config.model.model === 'string') {
+        const { providerID, model: name, variant } = config.model;
+        model = `${providerID}/${name}${typeof variant === 'string' && variant ? `#${variant}` : ''}`;
+      }
     }
   }
   // The supported CLIs accept identifiers as command arguments, including
   // provider-qualified OpenCode model names and Claude's long-context suffix.
-  return typeof model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*(?:\[1m\])?$/iu.test(model) ? model : undefined;
+  const nativeModelPattern = tool === 'opencode' ? /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*(?:#[A-Za-z0-9._+-]+)?$/u : /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*(?:\[1m\])?$/iu;
+  return typeof model === 'string' && nativeModelPattern.test(model) ? model : undefined;
 }
 
 async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
   if (tool === 'opencode' && env.OPENCODE_AUTH_CONTENT) {
     // OpenCode 1.x uses the entire environment snapshot as the base for writes
     // to shared auth.json. Keep unrelated credentials safe from replacement.
-    throw new ToolProviderProjectionError('OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials. Use the native auth.json store or provider settings with an API key environment variable.');
+    throw new ToolProviderProjectionError('OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials on 1.x. Use opencode auth login or provider settings with an API key environment variable.');
   }
   const { app, prefix, globalDir, explicitFile, explicitDir, inline } = xdgConfigLocations(tool, env, homeDir);
   const targetDir = path.posix.join(DOCKER_CONTAINER_HOME, '.config', app);
@@ -386,18 +402,27 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
   const envRefs = new Set(OPENCODE_AGENT_PROVIDER_ENV_KEYS);
   const envMap = Object.create(null);
   const projectedFiles = new Map();
+  const nativeOpenCodeConfig = tool === 'opencode' && isOpenCodeV2(env.HIVE_MIND_OPENCODE_VERSION);
   const sanitizeConfig = async (parsed, sourceDir) => {
     if (!isPlainObject(parsed)) return {};
     const sanitized = stripCapabilityKeys(parsed);
     for (const key of XDG_CAPABILITY_KEYS) delete sanitized[key];
+    if (tool === 'opencode') {
+      for (const key of Object.keys(OPENCODE_CAPABILITY_FIELDS)) delete sanitized[key];
+      if (isPlainObject(sanitized.identities)) {
+        // OIDC can use the native credential store. Command identities would
+        // execute an operator's global program in a task.
+        sanitized.identities = Object.fromEntries(Object.entries(sanitized.identities).filter(([, identity]) => identity?.type === 'oidc'));
+      }
+    }
     collectEnvRefsFromJson(sanitized, envRefs);
-    for (const provider of Object.values(sanitized.provider ?? {})) {
-      if (Array.isArray(provider?.env)) for (const name of provider.env) if (isAllowedEnvName(name)) envRefs.add(name);
+    for (const provider of [...Object.values(sanitized.provider ?? {}), ...Object.values(sanitized.providers ?? {})]) {
+      if (Array.isArray(provider?.env)) for (const name of provider.env) if (isProviderEnvName(name)) envRefs.add(name);
     }
     if (sourceDir) await projectXdgProviderFiles(sanitized, { sourceDir, targetDir, homeDir, fsImpl, copies, projectedFiles });
     return sanitized;
   };
-  const configSources = [[globalDir, targetDir]];
+  const configSources = nativeOpenCodeConfig && explicitDir ? [] : [[globalDir, targetDir]];
   if (explicitDir) {
     const target = path.posix.join(targetDir, 'hive-provider-config');
     configSources.push([explicitDir, target]);
@@ -405,11 +430,16 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
   }
 
   for (const [source, destination] of configSources) {
+    let legacyConfig;
     for (const fileName of xdgConfigNames) {
       const target = path.posix.join(destination, fileName);
       const text = await readRegularFileText(path.join(source, fileName), fsImpl);
-      if (!text?.trim()) continue;
-      const parsed = parseConfigContent(text);
+      let parsed = text?.trim() ? parseConfigContent(text) : null;
+      if (nativeOpenCodeConfig && fileName === 'config.json') {
+        if (isPlainObject(parsed)) legacyConfig = parsed;
+        continue;
+      }
+      if (legacyConfig && fileName === 'opencode.json') parsed = mergeOpenCodeConfig(legacyConfig, isPlainObject(parsed) ? parsed : {});
       if (!isPlainObject(parsed)) continue;
       const sanitized = await sanitizeConfig(parsed, source);
       copies.push({ target, content: `${JSON.stringify(sanitized, null, 2)}\n` });

@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.54.3
+
+### Patch Changes
+
+- 1778496: Validate Codex models and updates against the runtime that will execute a task, support Astra version aliases and persistent reasoning, and restore the Codex router catalogue. Improve task listing, incident reports, Docker cleanup, and failed-task recovery.
+
 ## 2.54.2
 
 ### Patch Changes

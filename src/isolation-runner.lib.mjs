@@ -26,7 +26,6 @@ import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormal
 import { getDockerIsolationImage } from './hive-mind-image.lib.mjs';
 // Issue #2247 (H1): refresh a mutable task image before launch and record which one ran.
 import { buildTaskImageProvenanceEnv, refreshTaskImage } from './task-image-refresh.lib.mjs';
-import { validateCodexLaunchModel } from './codex-launch-model.lib.mjs';
 import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from './router-isolation.lib.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from './router-task-isolation.lib.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from './git-push-guard.lib.mjs';
@@ -438,6 +437,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
     if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter: options.useRouter === true || hasUseRouterFlag(args), env: hostEnv })) {
+      const { validateCodexLaunchModel } = await import('./codex-launch-model.lib.mjs');
       const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });
       if (error) return failLaunch(error);
     }

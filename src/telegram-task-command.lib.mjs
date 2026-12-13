@@ -308,7 +308,7 @@ export function registerTaskCommands(bot, options) {
       return;
     }
 
-    const modelError = await validateRuntimeModelInArgs(filteredArgs, getTaskToolFromArgs(filteredArgs), { deferCodexAvailability: (perCommandIsolation || options.isolationBackend) === 'docker' });
+    const modelError = await validateRuntimeModelInArgs(filteredArgs, getTaskToolFromArgs(filteredArgs));
     if (modelError) {
       await safeReply(ctx, `❌ ${escapeMarkdown(modelError)}`, { reply_to_message_id: ctx.message.message_id });
       return;

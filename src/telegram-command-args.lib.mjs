@@ -6,8 +6,6 @@
  */
 import { validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from './models/index.mjs';
 import { hasUseRouterFlag } from './router-isolation.lib.mjs';
-import { getModelFromArgs } from './model-args.lib.mjs';
-import { readConfiguredProviderModel } from './tool-provider-projection.lib.mjs';
 
 /**
  * Validate model-related flags in an argument array.
@@ -39,8 +37,7 @@ export function validateModelInArgs(args, tool = 'claude') {
 
 /** Runtime-aware counterpart used before Telegram queues a work session. */
 export async function validateRuntimeModelInArgs(args, tool = 'claude', options = {}) {
-  const validationOptions = { useRouter: hasUseRouterFlag(args), ...options };
-  if (!validationOptions.useRouter && getModelFromArgs(args) && validationOptions.configuredModel === undefined) validationOptions.configuredModel = await readConfiguredProviderModel(tool, validationOptions);
+  const validationOptions = { useRouter: hasUseRouterFlag(args), deferCodexAvailability: true, ...options };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--model' || args[i] === '-m') {
       if (i + 1 < args.length) {

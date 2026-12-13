@@ -206,7 +206,7 @@ export function registerFixCommand(bot, options) {
     const effectiveIsolation = overrideIsolation || perCommandIsolation;
     const mergedArgs = mergeArgsWithOverrides(filteredArgs, solveOverridesWithoutIsolation);
 
-    const modelError = await validateRuntimeModelInArgs(mergedArgs, getFixToolFromArgs(mergedArgs), { deferCodexAvailability: (effectiveIsolation || options.isolationBackend) === 'docker' });
+    const modelError = await validateRuntimeModelInArgs(mergedArgs, getFixToolFromArgs(mergedArgs));
     if (modelError) {
       await safeReply(ctx, `❌ ${escapeMarkdown(modelError)}`, { reply_to_message_id: ctx.message.message_id });
       return;

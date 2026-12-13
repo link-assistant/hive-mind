@@ -754,7 +754,8 @@ test('task collect and incident reports identify terminal tool sanitization fail
   const message = 'Sanitization failed; output was blocked.';
   const log = join(cwd, 'run.log');
   executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid: id, status: 'executed', exitCode: 1, logPath: 'run.log' }] })}'`);
-  for (const verdict of [`[2026-12-13T23:33:00.000Z] [ERROR] ❌ CODEX execution failed with ${message}`, `CLAUDE execution failed with ${message}`, message]) {
+  const automationVerdict = `❌ The AI session failed and the automation stopped (tool_failure).\n   ${message}\n❌ AI session failed (tool_failure)`;
+  for (const verdict of [`[2026-12-13T23:33:00.000Z] [ERROR] ❌ CODEX execution failed with ${message}`, `CLAUDE execution failed with ${message}`, message, automationVerdict]) {
     writeFileSync(log, `${verdict}\n❌ Error: solve exited with code 1\n`);
     const collect = run(['tasks', 'report', '--collect', id]);
     assert.equal(collect.status, 0, collect.stderr);

@@ -9,6 +9,7 @@ const subscriptionMarker = '⚠️ SUBSCRIPTION/ACCESS UNAVAILABLE';
 const subscriptionStopped = /^[A-Z][A-Z0-9_-]* stopped: .+\[([a-z0-9_]+)\]/u;
 const codexUpdateWarning = /^(?:🔄 )?⚠️\s+Could not update codex(?::|$)/u;
 const invalidModelVerdict = /^(?:Invalid model name(?:$|:)|Unrecognized model:|Model "[^"]+"(?: \([^)]+\))? is not in the .+catalogue)/u;
+const sanitizationMessage = 'Sanitization failed; output was blocked.';
 const sanitizationVerdict = /^(?:[A-Z][A-Z0-9_-]* execution failed with )?Sanitization failed; output was blocked\.$/u;
 const stripLogPrefix = line => line.replace(dockerLogPrefix, '').replace(solverLogPrefix, '').trimEnd();
 
@@ -33,6 +34,7 @@ function solveFailureSignature(text) {
   for (const raw of text.split('\n')) {
     const line = stripLogPrefix(raw);
     if (expectToolFailureDetail && line === `   ${maxOutputTokens}`) outputLimitReported = true;
+    const sanitizationDetail = expectToolFailureDetail && line === `   ${sanitizationMessage}`;
     expectToolFailureDetail = false;
     const normalized = line.startsWith('❌ ') ? line.slice('❌ '.length) : line;
     const stoppedMatch = subscriptionStopped.exec(normalized);
@@ -51,7 +53,7 @@ function solveFailureSignature(text) {
       outputLimitReported = line.includes(`working session (${maxOutputTokens});`);
       continue;
     }
-    if (sanitizationVerdict.test(normalized)) {
+    if (sanitizationDetail || sanitizationVerdict.test(normalized)) {
       signature = 'tool-sanitization';
       continue;
     }
@@ -60,6 +62,7 @@ function solveFailureSignature(text) {
     if (invalidModelVerdict.test(verdict)) invalidModel = true;
     // task wraps the child solve invocation. Its exit line adds no cause.
     if (/^Error: solve exited with code \d+$/.test(verdict)) continue;
+    if (signature === 'tool-sanitization' && (stoppedToolSession.test(line) || verdict === 'AI session failed (tool_failure)')) continue;
     signature = terminalSignatures.get(verdict);
     if (restartLimit.test(verdict)) signature = 'auto-restart-limit';
     else if (emptyRepositoryFailure.test(verdict)) signature = 'repository-empty';

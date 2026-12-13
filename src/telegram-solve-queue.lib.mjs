@@ -1124,6 +1124,7 @@ export class SolveQueue {
    *
    * Processing counts combine live executions and classified CLI jobs by task
    * identity, including queue items being launched.
+   * When accessibleTools is provided, idle queues require accessible limits.
    *
    * Output format:
    * ```
@@ -1138,17 +1139,26 @@ export class SolveQueue {
    */
   async formatStatus(options = {}) {
     const locale = getLocale(options);
-    // Always show per-tool breakdown for all known queues
+    const accessibleTools = options?.accessibleTools;
     const externalProcessing = await this.getExternalProcessingSnapshot(Object.keys(this.queues));
-    let message = `${lt('queues', {}, { locale })}\n`;
-    for (const [tool, toolQueue] of Object.entries(this.queues)) {
-      const pending = toolQueue.length;
-      const processing = externalProcessing.byTool[tool] || 0;
-      const paused = externalProcessing.paused?.filter(item => item.tool === tool).length || 0;
-      const pausedLabel = paused ? `, ⏸ ${lt('queue_paused', {}, { locale })}: ${paused}` : '';
-      message += `${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${pausedLabel})\n`;
+    const tools = new Set(Object.keys(this.queues));
+    const runningByTool = new Map();
+    const pausedByTool = new Map();
+    for (const { tool } of externalProcessing.items ?? []) runningByTool.set(tool, (runningByTool.get(tool) ?? 0) + 1);
+    for (const { tool } of externalProcessing.paused ?? []) pausedByTool.set(tool, (pausedByTool.get(tool) ?? 0) + 1);
+    if (accessibleTools) {
+      for (const tool of [...accessibleTools, ...Object.keys(externalProcessing.byTool), ...runningByTool.keys(), ...pausedByTool.keys()]) tools.add(tool);
     }
-    return message;
+    const rows = [];
+    for (const tool of tools) {
+      const pending = this.queues[tool]?.length ?? 0;
+      const processing = externalProcessing.byTool[tool] ?? runningByTool.get(tool) ?? 0;
+      const paused = pausedByTool.get(tool) ?? 0;
+      if (accessibleTools && !accessibleTools.has(tool) && !pending && !processing && !paused) continue;
+      const pausedLabel = paused ? `, ⏸ ${lt('queue_paused', {}, { locale })}: ${paused}` : '';
+      rows.push(`${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${pausedLabel})\n`);
+    }
+    return rows.length ? `${lt('queues', {}, { locale })}\n${rows.join('')}` : '';
   }
   /**
    * Format detailed queue status for Telegram message.

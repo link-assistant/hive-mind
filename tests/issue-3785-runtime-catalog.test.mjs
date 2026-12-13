@@ -18,6 +18,19 @@ test('the pinned native stock catalog is accepted independently of discovery ord
   assert.doesNotThrow(() => assertCodexStockSkillDiscovery({ result: { data: [{ cwd, skills, errors: [] }] }, home, cwd }));
 });
 
+for (const version of ['0.177.3', '0.177.4']) {
+  test(`stock Codex ${version} keeps the bundled sample in the filesystem manifest without discovering it`, () => {
+    const home = '/synthetic/private-home';
+    const cwd = '/synthetic/project';
+    const manifest = { cliVersion: `codex-cli ${version}`, files: { 'active/SKILL.md': 'active-digest', 'match-settings-to-the-task/SKILL.md': 'sample-digest' } };
+    const skill = name => ({ name, path: path.join(home, '.codex/skills/.system', name, 'SKILL.md'), scope: 'system', enabled: true, pluginId: null });
+    const expected = { cwd, skills: [skill('active')], errors: [] };
+    assert.doesNotThrow(() => assertCodexStockSkillDiscovery({ result: { data: [expected] }, home, cwd, manifest }));
+    assert.throws(() => assertCodexStockSkillDiscovery({ result: { data: [{ ...expected, skills: [] }] }, home, cwd, manifest }), /skill discovery is not pristine/u);
+    assert.throws(() => assertCodexStockSkillDiscovery({ result: { data: [{ ...expected, skills: [...expected.skills, skill('match-settings-to-the-task')] }] }, home, cwd, manifest }), /skill discovery is not pristine/u);
+  });
+}
+
 for (const variant of ['admin', 'user', 'repo', 'outside-stock', 'duplicate', 'missing', 'disabled', 'plugin', 'name', 'errors', 'wrong-cwd', 'missing-errors', 'malformed-skills', 'extra-result']) {
   test(`native stock discovery rejects ${variant} before trusting its file tree`, { timeout: 5000 }, async t => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'hive-3785-catalog-'));

@@ -27,6 +27,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
 // Only plain, serializable metadata is persisted. Runtime-only fields (the bot
 // instance, cached limits snapshots, transient error strings) are deliberately
@@ -474,4 +475,61 @@ export function createSessionStore(options = {}) {
 export async function getProtectedTaskContainerNames(store = createSessionStore()) {
   const sessions = await store.load();
   return new Set(sessions.filter(({ sessionInfo }) => sessionInfo.isolationBackend === 'docker' && (sessionInfo.paused || sessionInfo.pauseState || sessionInfo.stopRequestedByUser || sessionInfo.retainedForResume || sessionInfo.explicitResumePending)).map(({ sessionName, sessionInfo }) => sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName));
+}
+
+/**
+ * Read durable `launch-failed` completion records from `sessions-events.jsonl`,
+ * joined with their preceding `track` metadata (url, tool, isolationBackend).
+ * Used by `hive-manager tasks report` and Telegram `/queue` recovery so
+ * pre-container launch failures remain visible across restarts.
+ *
+ * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number }} [options]
+ * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: 'launch-failed', exitCode: null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
+ */
+export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100 } = {}) {
+  const eventsPath = path.join(dir, 'sessions-events.jsonl');
+  const fsp = fsImpl.promises || fs.promises;
+  let raw;
+  try {
+    raw = await fsp.readFile(eventsPath, 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return [];
+    return [];
+  }
+  const trackedBySession = new Map();
+  const launchFailed = [];
+  for (const line of raw.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let entry;
+    try {
+      entry = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    const eventType = typeof entry?.type === 'string' ? entry.type : typeof entry?.event === 'string' ? entry.event : null;
+    const sessionName = typeof entry?.sessionName === 'string' ? entry.sessionName : typeof entry?.session === 'string' ? entry.session : null;
+    if (!sessionName || !eventType) continue;
+    if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
+      trackedBySession.set(sessionName, entry.sessionInfo);
+    } else if (eventType === 'complete' && entry.status === 'launch-failed') {
+      const info = trackedBySession.get(sessionName);
+      const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
+      launchFailed.push({
+        sessionName,
+        ts: typeof entry.ts === 'string' ? entry.ts : null,
+        status: 'launch-failed',
+        exitCode: null,
+        reason: rawReason ? sanitizeCredentialText(rawReason) : null,
+        tool: typeof info?.tool === 'string' ? info.tool : null,
+        url: typeof info?.url === 'string' ? info.url : null,
+        isolationBackend: typeof info?.isolationBackend === 'string' ? info.isolationBackend : null,
+        startTime: typeof info?.startTime === 'string' ? info.startTime : null,
+      });
+    }
+  }
+  if (Number.isInteger(limit) && limit >= 0 && launchFailed.length > limit) {
+    return launchFailed.slice(-limit);
+  }
+  return launchFailed;
 }

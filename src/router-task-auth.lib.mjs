@@ -11,6 +11,7 @@ export function inspectRouterTaskEnvironment({ tool = 'claude', env = process.en
   if (!String(env?.HIVE_MIND_ROUTER_URL || '').trim()) return [violation('the router task origin is missing')];
   const normalizedTool = String(tool || 'claude').toLowerCase();
   if (normalizedTool === 'opencode' && env?.OPENCODE_AUTH_CONTENT) return [violation('the native OpenCode inline credential registry is present')];
+  if (normalizedTool === 'opencode' && env?.OPENCODE_DB) return [violation('an alternate OpenCode credential database is selected')];
   if (
     normalizedTool === 'antigravity' &&
     (env?.GOOGLE_APPLICATION_CREDENTIALS ||

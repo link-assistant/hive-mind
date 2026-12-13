@@ -617,3 +617,28 @@ export function reportDequeueDecision(queue, headDiagnostics, selected) {
     console.log(`[solve_queue] FIFO queue-jump: ${selected.tool} task started ahead of an older ${oldest.tool} task waiting ${formatDuration(waitedMs)} (${oldest.item.url}) — older task blocked by: ${blockedBy}`);
   }
 }
+
+/**
+ * Hydrate SolveQueue.failed from persisted `launch-failed` audit events
+ * so `/queue` preserves pre-container launch failures across bot restarts.
+ */
+export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass }) {
+  if (!queue || !Array.isArray(events) || events.length === 0) return 0;
+  const existingSessions = new Set(queue.failed.map(entry => entry.sessionName).filter(Boolean));
+  let added = 0;
+  for (const event of events) {
+    if (!event?.sessionName || existingSessions.has(event.sessionName)) continue;
+    const item = new SolveQueueItemClass({ url: event.url || event.sessionName, tool: event.tool || 'claude' });
+    item.sessionName = event.sessionName;
+    item.setFailed(event.reason || 'launch-failed');
+    const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
+    if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
+    queue.failed.push(item);
+    existingSessions.add(event.sessionName);
+    queue.stats.totalFailed = (queue.stats.totalFailed || 0) + 1;
+    added += 1;
+  }
+  while (queue.failed.length > 100) queue.failed.shift();
+  if (added > 0 && typeof queue.reconcileDependencies === 'function') queue.reconcileDependencies();
+  return added;
+}

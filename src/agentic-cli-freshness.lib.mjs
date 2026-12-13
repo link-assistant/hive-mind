@@ -35,6 +35,7 @@ export const FRESHNESS_TOOL_ALIASES = Object.freeze({
   'qwen-code': 'qwen',
   'github-copilot': 'copilot',
   'opencode-ai': 'opencode',
+  '@opencode/cli': 'opencode',
 });
 
 /** Normalize whatever a command calls its tool into updater target ids. */

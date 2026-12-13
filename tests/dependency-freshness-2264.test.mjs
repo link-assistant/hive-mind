@@ -285,7 +285,8 @@ assert.equal((dependabot.match(/cooldown:\s*\n\s*exclude: \['\*'\]/g) ?? []).len
 
 const releaseWorkflow = fs.readFileSync(path.join(repositoryRoot, '.github', 'workflows', 'release.yml'), 'utf8');
 assert.match(releaseWorkflow, /node scripts\/check-dependency-freshness\.mjs/);
-assert.match(releaseWorkflow, /detect-changes:[\s\S]*node scripts\/check-dependency-freshness\.mjs[\s\S]*node scripts\/detect-code-changes\.mjs/, 'the required detector rejects stale declarations before it publishes outputs');
+assert.match(releaseWorkflow, /detect-changes:[\s\S]*node scripts\/detect-code-changes\.mjs[\s\S]*if: steps\.changes\.outputs\.run-checks == 'true'[\s\S]*node scripts\/check-dependency-freshness\.mjs/, 'change detection gates the initial freshness check');
+assert.match(releaseWorkflow, /Recheck dependency and model freshness[^\n]*\n[^\n]*needs\.detect-changes\.outputs\.run-checks == 'true'/, 'the terminal freshness check uses the same gate');
 assert.match(releaseWorkflow, /pipeline-status:[\s\S]*needs:[\s\S]*- detect-changes/, 'the terminal status gate observes freshness failures');
 
 // Build-time `@latest` is not enough for a container that can live for months:

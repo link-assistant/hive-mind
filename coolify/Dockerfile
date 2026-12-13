@@ -19,10 +19,10 @@
 #
 # Build: docker build -f coolify/Dockerfile -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.359.8
+ARG FORMAL_AI_VERSION=0.359.9
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
-ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.1-cli
+ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.2-cli
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder
 ARG FORMAL_AI_VERSION
@@ -261,7 +261,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
     PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
-ARG START_COMMAND_VERSION=0.46.0
+ARG START_COMMAND_VERSION=0.48.0
 
 # Agent must search without executing binaries from its shared data directory.
 # Use the architecture-matched executable supplied by the native adapter input.
@@ -286,6 +286,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     fi && \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
+    node /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
     bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
@@ -296,12 +297,12 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.337
-ARG CODEX_CLI_VERSION=0.175.0
-ARG QWEN_CODE_VERSION=0.29.8
+ARG CLAUDE_CODE_VERSION=2.1.346
+ARG CODEX_CLI_VERSION=0.177.4
+ARG QWEN_CODE_VERSION=0.29.10
 ARG GEMINI_CLI_VERSION=0.73.0
-ARG OPENCODE_VERSION=1.19.6
-ARG COPILOT_CLI_VERSION=1.0.124
+ARG OPENCODE_VERSION=2.5.1
+ARG COPILOT_CLI_VERSION=1.0.125
 ARG AGENT_CLI_VERSION=0.29.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_CODEX_CLI_VERSION="${CODEX_CLI_VERSION}" \
@@ -315,7 +316,10 @@ RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && 
     bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
     rm /tmp/claude-code-install.sh && \
     bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}" "@qwen-code/qwen-code@${QWEN_CODE_VERSION}" \
-      "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@github/copilot@${COPILOT_CLI_VERSION}" "opencode-ai@${OPENCODE_VERSION}" "@link-assistant/agent@${AGENT_CLI_VERSION}"
+      "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@github/copilot@${COPILOT_CLI_VERSION}" "@link-assistant/agent@${AGENT_CLI_VERSION}" && \
+    bun install --backend=copyfile --trust -g "@opencode/cli@${OPENCODE_VERSION}"
+RUN --network=none --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    node /tmp/hive-mind-source/experiments/issue-4271/opencode-native.mjs "$BUN_INSTALL/bin/opencode"
 
 # Google's native installer verifies its platform-specific release checksum.
 # The session parent must belong to box before Docker mounts its children.
@@ -332,6 +336,7 @@ RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
     fi
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
+COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
 
 # --- Playwright MCP Setup ---
 # Box 2.1.1 pre-installs Playwright browsers and @playwright/test.
@@ -449,7 +454,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

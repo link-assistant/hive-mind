@@ -93,6 +93,21 @@ printf 'fixture 20971520 4096 %s 33%% /\\n' "$available"`
   return { ...env, setRecords };
 }
 
+test('persisted terminal Docker session history permits recovery while active attempts block it', t => {
+  const { write, preview, setRecords } = recoveryFixture(t);
+  setRecords(task(1));
+  const argv = [...recover, '--execution', id(1), '--attempt', '1'];
+  const session = { executionUuid: id(1), rootSessionName: 'task-1', isolationBackend: 'docker', url: target(1), status: 'executed' };
+  const snapshot = patch => write('state/sessions.json', { version: 1, sessions: { 'task-1': { ...session, ...patch } } });
+  snapshot();
+  assert.equal(preview(argv).candidates[0].id, id(1));
+  snapshot({ explicitResumePending: true });
+  assert.deepEqual(preview(argv).candidates, []);
+  snapshot();
+  write('active', `task-1-resume-1\ttask-1\t${id(1)}\n`);
+  assert.deepEqual(preview(argv).candidates, []);
+});
+
 test('review and resume a known Telegram alias and a policy-approved later OOM attempt', { timeout: 20_000 }, t => {
   const { write, run, read, preview, setRecords } = recoveryFixture(t);
   const later = task(2, { options: { ...task(2).options, sessionName: 'task-2-resume-1', resumeCount: 1 }, attempt: { number: 2 } });
@@ -134,7 +149,7 @@ test('recheck writable-layer space and defer active or bot-tracked families and 
   const { write, read, run, preview, setRecords } = recoveryFixture(t);
   const records = [task(1), task(2), task(3), task(4), task(5, { exitCode: 0, command: `solve ${target(3)}` }), task(6, { paused: true, command: 'unknown command', options: { ...task(6).options, rootSession: 'task-4' } })];
   setRecords(...records);
-  write('state/sessions.json', { sessions: { 'task-2': { executionUuid: id(2), url: target(2) } } });
+  write('state/sessions.json', { sessions: { 'task-2': { executionUuid: id(2), url: target(2), launchPending: true } } });
   assert.deepEqual(
     preview(recover).candidates.map(({ id }) => id),
     [id(1)]

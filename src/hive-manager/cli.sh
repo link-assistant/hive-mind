@@ -346,7 +346,7 @@ task_args() {
   case "$action" in
     list)
       if [[ ${2-} == --help || ${2-} == -h ]]; then
-        printf 'Usage: hive-manager tasks list [--running] [--output-format links-notation|json|text]\n'
+        printf 'Usage: hive-manager tasks list [--running] [--limit NUMBER] [--output-format links-notation|json|text]\n'
         printf 'List tracked executions and recent failures that occurred before launch.\n'
         return
       fi

@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { classifyTaskFailure } from '../../../task-failure-signature.lib.mjs';
+import { classifyTaskFailure, hasCodexUpdateFailure } from '../../../task-failure-signature.lib.mjs';
 
 const evidenceBytes = 4 * 1024 * 1024;
 
@@ -50,5 +50,5 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const repeatedCommands = repeatedCount(text, /"(?:command|cmd)"\s*:\s*"((?:[^"\\\n]|\\.){1,500})"/g, 20);
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"agent_message"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
-  return { available, bounded, signature, turns, noChanges, possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
+  return { available, bounded, signature, ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
 }

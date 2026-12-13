@@ -267,6 +267,13 @@ Control Center schedulers can switch their focused dependency, global-tool and s
 
 `tasks status ID` reports one execution. `tasks report` tallies execution states and lists recent failures with exit and memory evidence in JSON. Use `tasks attach ID --read-only` to follow a live task, `tasks resume ID` to restart the stored execution, or `tasks resume-all` to reconcile running records and watchers. `tasks cleanup-dry-run [ID]` previews stale record or task container cleanup and `tasks cleanup [ID]` performs it. `tasks alias` and `tasks rename` manage task names. `tasks upload-log ID` invokes the sanitized upload workflow. The installed [start-command](https://github.com/link-foundation/start) version determines which actions and arguments are supported.
 
+Use `tasks list --limit NUMBER` for the latest entries in the selected output format. Hive Mind images include the start-command 0.48.0 fix for detached Docker task cleanup and exit evidence. On a standalone host where you installed start-command 0.48.0 with npm, apply the same backport from your installed Hive Mind package.
+
+```bash
+npm_root="$(npm root -g)"
+bash "$npm_root/@link-assistant/hive-mind/src/hive-manager/task/apply-start-command-fixes.sh" "$npm_root/start-command"
+```
+
 To preserve a failed Docker task before removing its container, run `tasks backup-container CONTAINER --output NEW_DIRECTORY`, then preview removal with `tasks cleanup-backed-up NEW_DIRECTORY`. Supply `--apply SHA256` with the preview’s approval digest to remove the exact stopped container after rechecking the backup checksum and container identity. For an older container without task labels, add `--execution UUID` to the backup command. The manager checks that the stored Docker task recorded the same container, session and exit code. With `deploy tasks`, choose a directory on a persistent mount with enough free space. The private backup is a flattened Docker filesystem export. Inspect it with `tar -tzf NEW_DIRECTORY/filesystem.tar.gz`. Preserve mounted data and task logs separately. [Docker export](https://docs.docker.com/reference/cli/docker/container/export/)
 
 ### Host storage reporting and cleanup
@@ -312,7 +319,7 @@ Run `tasks repair-records [UUID]` when a detached Docker resume is running and i
 
 `tasks report --group --by-signature` also groups by known solver outcomes, such as an empty repository, a dirty checkout, an exhausted restart budget or a Codex output limit. It reads up to 512 KiB from the end of each attempt and returns groups without a signature when a cause cannot be established from the available evidence.
 
-`tasks report --collect UUID [--attempt NUMBER]` inspects up to 4 MiB of the selected attempt's log. It reports short success runs, retry and reconnection counts, and repeated commands, MCP calls or messages. The result contains counts and classifications without raw log lines. Historical collection needs stored log offsets to distinguish one attempt from the next.
+`tasks report UUID [--attempt NUMBER]` is shorthand for `tasks report --collect UUID [--attempt NUMBER]` and inspects up to 4 MiB of the selected attempt's log. It reports failure signatures, short success runs, retry and reconnection counts, and repeated commands, MCP calls or messages. The result contains counts and classifications without raw log lines. Historical collection needs stored log offsets to distinguish one attempt from the next.
 
 For repeat failures, use `--routes /path/to/routes.json` in place of `--follow-up`. The file is read in the environment that runs the command, so put it inside the container when using `deploy tasks`. Copy the `backend`, `kind` and `exitCode` values from `tasks report --group` and add the issue number in the selected destination repository. To route to a cause-specific issue, also copy the optional `signature` from `tasks report --group --by-signature`.
 

@@ -54,16 +54,12 @@ function belongsTo(name, family) {
 
 function recoveryPlan(executions, containers, sessions, policy) {
   const tasks = executions.map(taskFacts);
-  const busyTargets = new Set(
-    sessions
-      .filter(({ sessionInfo }) => sessionInfo.launchPending)
-      .map(({ sessionInfo }) => issueTarget(sessionInfo.url))
-      .filter(Boolean)
-  );
+  const pendingSessions = sessions.filter(({ sessionInfo }) => sessionInfo.launchPending || sessionInfo.explicitResumePending || sessionInfo.paused);
+  const busyTargets = new Set(pendingSessions.map(({ sessionInfo }) => issueTarget(sessionInfo.url)).filter(Boolean));
   const busyFamilies = new Set();
   for (const { task, target, family, container } of tasks) {
     const active = containers.some(active => active.uuid === task.uuid || active.name === container || (family && (active.family === family || belongsTo(active.name, family))));
-    const tracked = sessions.some(({ sessionName, sessionInfo }) => sessionInfo.executionUuid === task.uuid || belongsTo(sessionName, family) || (family && sessionInfo.rootSessionName === family));
+    const tracked = pendingSessions.some(({ sessionName, sessionInfo }) => sessionInfo.executionUuid === task.uuid || belongsTo(sessionName, family) || (family && sessionInfo.rootSessionName === family));
     if (active || tracked || task.status === 'executing' || task.paused === true || task.options?.launchPending === true) {
       if (target) busyTargets.add(target);
       if (family) busyFamilies.add(family);

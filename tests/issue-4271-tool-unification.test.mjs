@@ -10,6 +10,7 @@ import { CODEX_DOCKER_AUTH_HOME, codexAuthDockerProjection } from '../src/codex-
 import { dockerCodexExecutionHome } from '../src/codex-task-scope.lib.mjs';
 import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/claude-auth-authority.lib.mjs';
 import { claudeAuthDockerProjection } from '../src/claude-auth-docker.lib.mjs';
+import { geminiStorageDockerProjection } from '../src/gemini-auth-docker.lib.mjs';
 import { planToolProviderProjection, readConfiguredProviderModel } from '../src/tool-provider-projection.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { parseArguments } from '../src/solve.config.lib.mjs';
@@ -59,6 +60,27 @@ test('OpenCode reports an inline auth override before a task can replace shared 
   const options = { tool: 'opencode', homeDir: home, env: { OPENCODE_AUTH_CONTENT: '{"openai":{"type":"api","key":"synthetic"}}' } };
   await assert.rejects(planToolProviderProjection(options), /OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials/u);
   assert.deepEqual(await planToolProviderProjection({ ...options, useRouter: true }), { env: {}, envNames: [], copies: [] });
+});
+
+test('Gemini projects operator OAuth when only history uses selected native storage', { skip: process.platform !== 'linux' }, async t => {
+  const homeDir = await makeTempDir(t);
+  const config = path.join(homeDir, '.gemini');
+  const history = path.join(homeDir, 'native-history');
+  const auth = path.join(homeDir, 'native-auth');
+  for (const dir of [config, history, auth]) await fs.mkdir(dir, { mode: 0o700 });
+  const credentials = JSON.stringify({ access_token: 'synthetic', refresh_token: 'synthetic-refresh', token_type: 'Bearer', expiry_date: 4102444800000 });
+  await fs.writeFile(path.join(config, 'oauth_creds.json'), credentials, { mode: 0o600 });
+  await fs.writeFile(path.join(config, 'installation_id'), 'synthetic-installation');
+  const options = { tool: 'gemini', homeDir, env: { GEMINI_HISTORY_HOME: history } };
+  const historyProjection = await geminiStorageDockerProjection(options);
+  const historyPlan = await planToolProviderProjection({ ...options, nativeAuth: historyProjection });
+  assert.equal(historyPlan.copies.find(copy => copy.target.endsWith('/oauth_creds.json'))?.content, credentials);
+
+  await fs.rename(path.join(config, 'oauth_creds.json'), path.join(auth, 'oauth_creds.json'));
+  const selected = { ...options, env: { ...options.env, GEMINI_AUTH_HOME: auth } };
+  const authProjection = await geminiStorageDockerProjection(selected);
+  const authPlan = await planToolProviderProjection({ ...selected, nativeAuth: authProjection });
+  assert.deepEqual(authPlan.copies, [{ target: '/home/box/.gemini/installation_id', content: 'synthetic-installation' }]);
 });
 
 test('Qwen forwards configured provider env keys while removing global context loading', async t => {

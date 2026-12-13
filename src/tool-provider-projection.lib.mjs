@@ -260,11 +260,12 @@ async function planGeminiFamilyProjection({ tool, env, homeDir, fsImpl, nativeAu
     }
     copies.push({ target: path.posix.join(targetDir, 'settings.json'), content: `${JSON.stringify(sanitized, null, 2)}\n` });
   }
-  if (!nativeAuth) {
-    for (const fileName of tool === 'gemini' ? ['oauth_creds.json', 'google_accounts.json', 'installation_id'] : ['oauth_creds.json', 'installation_id']) {
-      const text = await readRegularFileText(path.join(baseDir, fileName), fsImpl);
-      if (text !== null) copies.push({ target: path.posix.join(targetDir, fileName), content: text });
-    }
+  const accountFiles = tool === 'gemini' ? ['oauth_creds.json', 'google_accounts.json'] : ['oauth_creds.json'];
+  // Gemini permits native history and OAuth to select their stores independently.
+  const fileNames = nativeAuth?.env?.GEMINI_AUTH_HOME ? ['installation_id'] : [...accountFiles, 'installation_id'];
+  for (const fileName of fileNames) {
+    const text = await readRegularFileText(path.join(baseDir, fileName), fsImpl);
+    if (text !== null) copies.push({ target: path.posix.join(targetDir, fileName), content: text });
   }
   const dotEnvFile = await readRegularFileText(path.join(baseDir, '.env'), fsImpl);
   const dotEnv = dotEnvFile ? parseEnv(dotEnvFile) : {};

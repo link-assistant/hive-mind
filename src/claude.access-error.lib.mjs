@@ -56,14 +56,14 @@ export const resolveClaudeAccessError = async ({ lastMessage, evidence, transcri
 /** Resolve terminal evidence once, sharing the bounded transcript read. */
 export const resolveClaudeFailureEvidence = async ({ lastMessage, limitReached, subscriptionError, exitCode, resultSuccessReceived, resultSummary, evidence, tempDir, sessionId, log, authFailureRetry = null, argv = null, waitForRetryDelay }) => {
   lastMessage = selectClaudeFailureMessage({ lastMessage, exitCode, resultSuccessReceived, resultSummary });
-  const usageLimit = !subscriptionError ? await resolveClaudeUsageLimit({ lastMessage, evidence, tempDir, sessionId, log }) : null;
-  if (!subscriptionError && !resultSuccessReceived) {
-    subscriptionError = await resolveClaudeAccessError({ lastMessage, evidence, transcript: usageLimit?.transcript, log });
-    if (subscriptionError) {
-      await log(formatSubscriptionDetectionLine(subscriptionError));
-    }
+  const usageLimit = !subscriptionError || subscriptionError.uncertain ? await resolveClaudeUsageLimit({ lastMessage, evidence, tempDir, sessionId, log }) : null;
+  if ((!subscriptionError || subscriptionError.uncertain) && !resultSuccessReceived) {
+    const observed = await resolveClaudeAccessError({ lastMessage, evidence, transcript: usageLimit?.transcript, log });
+    if (observed?.verifiable && !subscriptionError?.verifiable) await log(formatSubscriptionDetectionLine(observed));
+    subscriptionError = preferClaudeAccessError(subscriptionError, observed);
   }
   if (subscriptionError) {
+    if (!subscriptionError.verifiable) await log(formatSubscriptionDetectionLine(subscriptionError));
     lastMessage = subscriptionError.message || lastMessage;
     limitReached = false;
   } else if (usageLimit?.isUsageLimit) [limitReached, lastMessage] = [true, usageLimit.message];

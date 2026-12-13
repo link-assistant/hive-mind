@@ -287,16 +287,15 @@ const skipToolConnectionCheck = prepareOnly || argv.skipToolConnectionCheck || a
 const { cascadePlaywrightMcpDisable, ensureSolvePlaywrightMcpReady } = await import('./playwright-mcp.lib.mjs');
 await cascadePlaywrightMcpDisable(argv, log);
 if (!(await performSystemChecks(argv.minDiskSpace || 10240, skipToolConnectionCheck, argv.model, argv))) {
-  // Issue #2160: an exhausted host disk is an environment condition, not a defect in the issue.
-  // Exit with EX_TEMPFAIL (75) so an orchestrator can requeue the task, and skip the pre-exit
-  // notifier: posting "🚨 Solution Draft Failed — Reason: System checks failed" on the target
-  // repository's issue told its maintainers nothing they could act on.
+  // Issue #2160: an exhausted host disk is an environment condition. Requeue via EX_TEMPFAIL.
   if (argv.systemCheckFailure?.check === 'disk-space') {
     const { EXIT_CODE_INSUFFICIENT_DISK_SPACE } = await import('./disk-guard.lib.mjs');
     const { availableMB, requiredMB } = argv.systemCheckFailure;
     await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `Insufficient disk space on this host (${availableMB}MB available, ${requiredMB}MB required) — the issue itself was not attempted`, { skipPreExit: true });
   }
-  await safeExit(1, 'System checks failed');
+  const accessFailure = argv.systemCheckFailure?.check === 'claude-organization-hold' ? argv.systemCheckFailure.info : null;
+  if (accessFailure && isPrUrl) global.prNumber = urlNumber;
+  await safeExit(1, accessFailure ? `${SUBSCRIPTION_BLOCKED_MARKER} — ${formatSubscriptionErrorSummary(accessFailure)}` : 'System checks failed', { failureActionSection: accessFailure ? formatSubscriptionFailureActions(accessFailure) : null });
 }
 // Playwright MCP preflight is local/free and stays independent from paid tool connection checks.
 if (!prepareOnly && argv.playwrightMcp !== false) {

@@ -47,7 +47,7 @@ test('the structured hold on a synthetic assistant message reaches the final rep
     assert.match(text, /admin to appeal at https:\/\/console\.anthropic\.com\/appeal/);
     assert.match(text, /quote provider Reference ID TS-/);
     assert.match(text, /every run under this organization will fail/i);
-    assert.doesNotMatch(text, /\[unknown\]|resume session|no work is lost|settings\/billing|renew|API-key billing/i);
+    assert.doesNotMatch(text, /\[unknown\]|resume session|no work is lost|settings\/billing|renew|API-key billing|rerun with/i);
   }
   assert.ok(!comment.includes(SESSION_ID), 'an initialized ID does not prove a resumable session');
 });
@@ -84,6 +84,42 @@ test('only the terminal result may contain the structured hold', { timeout: 1500
   assert.equal(calls, 1);
 });
 
+test('a hold in the terminal transcript supersedes an ambiguous stream error', { timeout: 15000 }, async () => {
+  const denied = { ...ASSISTANT, error: 'authentication_failed', message: { content: [{ type: 'text', text: 'Failed to authenticate' }] } };
+  const terminalEntry = JSON.stringify({ type: 'assistant', isApiErrorMessage: true, message: ASSISTANT.message, ...HOLD_METADATA });
+  const { result, calls } = await replay({ events: [INIT, denied], transcript: [terminalEntry] });
+  assert.equal(result.subscriptionError?.kind, 'organization_on_hold');
+  assert.equal(result.subscriptionError?.referenceId, REFERENCE);
+  assert.equal(calls, 1);
+});
+
+test('a terminal API error cannot be reported as a successful session', { timeout: 15000 }, async () => {
+  const { result, calls } = await replay({ events: [INIT, { ...RESULT, ...HOLD_METADATA, is_error: undefined }], exitCode: 0 });
+  assert.equal(result.success, false);
+  assert.equal(result.subscriptionError?.kind, 'organization_on_hold');
+  assert.equal(calls, 1);
+});
+
+test('a stream error after a structured hold does not override the provider diagnosis or trigger a retry', { timeout: 15000 }, async () => {
+  const { result, calls, logs } = await replay({ events: [INIT, { ...ASSISTANT, ...HOLD_METADATA }], streamError: 'Request timed out' });
+  assert.equal(result.success, false);
+  assert.equal(result.subscriptionError?.kind, 'organization_on_hold');
+  assert.equal(result.resumableSessionId, null);
+  assert.equal(calls, 1);
+  assert.ok(logs.some(line => line.startsWith(SUBSCRIPTION_BLOCKED_MARKER)));
+});
+
+test('a successful result supersedes a temporary access denial in the same stream', { timeout: 15000 }, async () => {
+  const denied = { ...ASSISTANT, error: 'invalid_api_key', message: { content: [{ type: 'text', text: 'Invalid API key' }] } };
+  const success = { type: 'result', subtype: 'success', session_id: SESSION_ID, result: `Verified the wording “${HOLD_TEXT}” in a fixture.` };
+  const { result, logs } = await replay({ events: [INIT, denied, success], exitCode: 0 });
+  assert.equal(result.success, true);
+  assert.ok(
+    logs.every(line => !line.startsWith(SUBSCRIPTION_BLOCKED_MARKER)),
+    'a recovered error must not stop the hive'
+  );
+});
+
 test('the exact provider wording identifies a hold without structured fields', () => {
   const info = detectSubscriptionError({ tool: 'claude', message: HOLD_TEXT, errorCode: 'unknown' });
   assert.equal(info?.kind, 'organization_on_hold');
@@ -112,4 +148,37 @@ test('ambiguous wording presents a candidate cause and preserves the provider me
   assert.match(summary, /unrecognized_code/);
   assert.match(summary, /invalid_request_error/);
   assert.match(info.guidance.join('\n'), /confirm|verify/i);
+});
+
+test('provider policy denials point to the administrator and describe the actual restriction', () => {
+  for (const input of [
+    { tool: 'codex', apiErrorCode: 'disabled_by_admin' },
+    { tool: 'claude', message: 'Your organization has disabled API key authentication · Contact your admin' },
+  ]) {
+    const info = detectSubscriptionError(input);
+    assert.match(info.label, /admin|API key authentication/i);
+    assert.match(info.guidance.join('\n'), /admin/i);
+    assert.doesNotMatch(info.guidance.join('\n'), /renew|appeal|switch.*API.key/i);
+  }
+});
+
+test('permission_error does not imply a particular HTTP status or billing cause', () => {
+  const info = detectSubscriptionError({ tool: 'claude', apiErrorType: 'permission_error', apiErrorStatus: 400 });
+  const report = formatSubscriptionErrorReport(info).join('\n');
+  assert.match(report, /permission_error/);
+  assert.match(report, /HTTP status: 400/);
+  assert.doesNotMatch(report, /403|billing page|no reset time/i);
+  const telegram = formatSubscriptionBlockedSection(parseSubscriptionBlockFromLog(report));
+  assert.doesNotMatch(telegram, /403|no reset time|not a usage limit/i);
+});
+
+test('billing and retry guidance distinguish specific provider evidence from candidate causes', () => {
+  const balance = detectSubscriptionError({ tool: 'claude', apiErrorCode: 'credit_balance_low' });
+  assert.match(balance.reason, /credit balance/i);
+  assert.doesNotMatch(balance.reason, /expired|cancelled/i);
+  assert.doesNotMatch(balance.guidance.join('\n'), /renew/i);
+  const unclear = detectSubscriptionError({ tool: 'claude', errorCode: 'authentication_failed', message: 'Check whether your subscription has expired.' });
+  assert.equal(unclear.verifiable, true);
+  assert.equal(unclear.uncertain, true);
+  assert.equal(detectSubscriptionError({ tool: 'claude', message: 'Your subscription has not expired.' }), null);
 });

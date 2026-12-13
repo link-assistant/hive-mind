@@ -20,7 +20,7 @@ const fence = value => truncate(value || 'Unknown error').replaceAll('```', '` `
  * session log was never published, so the root cause could not be recovered
  * afterwards. Say what is missing and how to make the next run diagnosable.
  */
-const buildLogLine = logAttachmentAttempted => (logAttachmentAttempted ? 'Log attachment was attempted but failed. Check the solver terminal log for the complete failure output.' : 'Logs were not attached because `--attach-logs` was not enabled, so this comment is the only surviving record of the failure. Rerun with `--attach-logs --verbose` to publish the full session log with the raw tool error records.');
+const buildLogLine = logAttachmentAttempted => (logAttachmentAttempted ? 'Log attachment was attempted but failed. Check the solver terminal log for the complete failure output.' : 'Log attachment was disabled. The solver terminal log contains the complete failure output.');
 
 const isForkDivergenceFailure = reason => {
   const normalizedReason = String(reason || '').toLowerCase();

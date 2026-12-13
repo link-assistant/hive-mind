@@ -66,6 +66,7 @@ export function parseSubscriptionBlockFromLog(logText, { expectedTool = null } =
     guidance: [],
     committed: null,
     resumeCommand: null,
+    noResetTime: false,
     retried: null, // Issue #4053: "N time(s) over X; …" when the error was re-checked before stopping
     statusPage: null,
   };
@@ -84,6 +85,7 @@ export function parseSubscriptionBlockFromLog(logText, { expectedTool = null } =
     else if (line.startsWith('Retried:')) parsed.retried = stripPrefix(line, 'Retried:');
     else if (line.startsWith('Status page:')) parsed.statusPage = stripPrefix(line, 'Status page:');
     else if (line.startsWith('Why this stops the run:')) parsed.reason = stripPrefix(line, 'Why this stops the run:');
+    else if (line.startsWith('This is NOT a usage limit')) parsed.noResetTime = true;
     else if (line.startsWith('•')) parsed.guidance.push(line.slice(1).trim());
     else if (line.startsWith('💾')) parsed.committed = true;
     else if (line.startsWith('⚠️')) parsed.committed = false;
@@ -112,7 +114,8 @@ export function formatSubscriptionBlockedSection(parsed, { locale = null } = {})
   if (parsed.reason) body.push(`${lt('subscription_blocked_reason', {}, options)}: ${parsed.reason}`);
   if (parsed.retried) body.push(`${lt('subscription_blocked_retried', {}, options)}: ${truncate(parsed.retried, 200)}`);
   if (parsed.statusPage) body.push(`${lt('subscription_blocked_status', {}, options)}: ${truncate(parsed.statusPage, 300)}`);
-  body.push(lt(parsed.retried ? 'subscription_blocked_rechecked' : 'subscription_blocked_note', {}, options));
+  if (parsed.retried) body.push(lt('subscription_blocked_rechecked', {}, options));
+  else if (parsed.noResetTime) body.push(lt('subscription_blocked_note', {}, options));
   if (parsed.guidance.length) {
     body.push('');
     body.push(`${lt('subscription_blocked_steps', {}, options)}:`);

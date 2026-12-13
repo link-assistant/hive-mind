@@ -100,7 +100,7 @@ const ENGLISH_LIMITS = {
   subscription_blocked_resume: 'Resume after access is restored',
   subscription_blocked_retried: 'Retried',
   subscription_blocked_status: 'Status page',
-  subscription_blocked_rechecked: 'This is not a usage limit. The error was re-checked with retries before the run stopped. Check the provider status and the guidance below.',
+  subscription_blocked_rechecked: 'The error was re-checked with retries before the run stopped. Check the provider status and the guidance below.',
   telegram_api: 'Telegram Bot API',
   telegram_flood_control: 'flood control',
   telegram_last_rate_limit: 'Last 429: {{method}}',

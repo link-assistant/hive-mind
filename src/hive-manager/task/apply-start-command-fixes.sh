@@ -9,12 +9,12 @@ fi
 
 directory=$(cd -- "$1" && pwd -P)
 version=$(node -p 'const p = require(process.argv[1]); if (p.name !== "start-command") process.exit(1); p.version' "$directory/package.json")
-if [[ $version != 0.48.0 ]]; then
-  printf 'The Hive Mind start-command backport targets 0.48.0. Leaving %s as installed.\n' "$version" >&2
+if [[ $version != 0.48.0 && $version != 1.0.0 ]]; then
+  printf 'No Hive Mind start-command patch for version %s.\n' "$version" >&2
   exit 0
 fi
 
-patch="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/start-command-0.48.0.patch"
+patch="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/start-command-$version.patch"
 GIT_CEILING_DIRECTORIES="$(dirname -- "$directory")"
 export GIT_CEILING_DIRECTORIES
 if ! git -C "$directory" apply --reverse --check "$patch" >/dev/null 2>&1; then

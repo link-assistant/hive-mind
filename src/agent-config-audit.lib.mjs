@@ -403,11 +403,13 @@ const OPTIONAL_CAPABILITY_FIELDS = {
   skills: 'skill',
 };
 const OPTIONAL_CAPABILITY_CONTROLS = { extensions: ['disabled'], hooks: ['enabled'], skills: ['enabled', 'disabled'] };
+const XDG_CAPABILITY_FIELDS = { agent: 'custom-agent', mode: 'custom-agent', command: 'custom-command', default_agent: 'custom-agent' };
 
 const auditOptionalToolConfig = ({ tool, configPath, config, allowedMcpServers, findings, mcpKeys, repairable = true }) => {
   if (!config) return;
   for (const key of mcpKeys) auditJsonMcpServers({ tool, configPath, config, key, allowedMcpServers, findings, repairable });
-  for (const [key, kind] of Object.entries(OPTIONAL_CAPABILITY_FIELDS)) {
+  const fields = tool === 'agent' || tool === 'opencode' ? { ...OPTIONAL_CAPABILITY_FIELDS, ...XDG_CAPABILITY_FIELDS } : OPTIONAL_CAPABILITY_FIELDS;
+  for (const [key, kind] of Object.entries(fields)) {
     const setting = config[key];
     if (!setting || (typeof setting === 'object' && !Object.keys(setting).length)) continue;
     const controls = OPTIONAL_CAPABILITY_CONTROLS[key];
@@ -419,6 +421,13 @@ const auditOptionalToolConfig = ({ tool, configPath, config, allowedMcpServers, 
         : [[key]];
     for (const keyPath of keyPaths) {
       findings.push(makeFinding({ tool, kind, name: keyPath.join('.'), location: configPath, detail: 'configured globally', repair: repairable ? { type: 'delete-json-key', target: configPath, keyPath } : null }));
+    }
+  }
+  if (tool === 'gemini' || tool === 'qwen') {
+    for (const key of ['fileName', 'includeDirectories', 'loadFromIncludeDirectories', 'loadMemoryFromIncludeDirectories']) {
+      const setting = config.context?.[key];
+      if (!setting || (Array.isArray(setting) && !setting.length)) continue;
+      findings.push(makeFinding({ tool, kind: 'global-instructions', name: `context.${key}`, location: configPath, detail: 'configured globally', repair: repairable ? { type: 'delete-json-key', target: configPath, keyPath: ['context', key] } : null }));
     }
   }
 };

@@ -59,10 +59,8 @@ async function maybeAddMount(mounts, source, target, exists) {
  *     scoped-home copies can still diverge (issue #3785); this list alone does
  *     not attest a canonical credential authority;
  *   - `projects/` and `sessions/` stay on the host for audit and discovery;
- *   - everything else (config, plugins, marketplaces, skills, MCP registrations,
- *     settings) comes from the image, so a task can neither inherit a globally
- *     synced plugin such as Superpowers nor reconfigure the global state for the
- *     tasks that follow it.
+ *   - provider settings are copied into the private task config separately.
+ *     Writable configuration, skills, plugins and MCP registrations are isolated.
  *
  * `kind: 'file'` entries are only mounted when the host file exists (Docker
  * would otherwise create a directory in its place); `kind: 'dir'` entries are
@@ -87,7 +85,8 @@ export function codexTaskStorage({ homeDir, sessionId }) {
 /**
  * Is `relativePath` covered by one of the router-suppressed credential paths?
  * Suppression is by prefix so that `.claude` withholds `.claude/.credentials.json`
- * and `.claude/projects` alike: a routed task gets no vendor state at all.
+ * and `.claude/projects` alike. Codex session and audit mounts are shared
+ * independently of provider authentication.
  */
 function isSuppressedPath(relativePath, suppressed) {
   for (const prefix of suppressed) {

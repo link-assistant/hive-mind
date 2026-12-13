@@ -248,7 +248,7 @@ try {
 }
 // Enforce the audited global surfaces before any native CLI connection probe.
 // Disabling repair does not permit execution with known contamination.
-if (tool === 'claude' || tool === 'codex') {
+{
   const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
   await runAgentConfigAudit({ tool, env: process.env, autoRepair: !prepareOnly && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !prepareOnly, log, verbose: argv.verbose });
 }
@@ -264,8 +264,8 @@ if (!prepareOnly && argv.toolUpdate !== false) {
   const freshnessLine = describeFreshnessResult(freshness);
   if (freshnessLine) await log(`🔄 ${freshnessLine}`);
 }
-const modelOptions = { useRouter: argv.useRouter === true };
-if (tool === 'codex' && argv.model?.toLowerCase() === 'sol') argv.model = await resolveRuntimeDefaultModel(tool, { ...modelOptions, log });
+const modelOptions = { useRouter: argv.useRouter === true, configuredModel: argv._configuredProviderModel };
+if (tool === 'codex' && argv.model !== modelOptions.configuredModel && argv.model?.toLowerCase() === 'sol') argv.model = await resolveRuntimeDefaultModel(tool, { ...modelOptions, log });
 argv.originalModel ||= argv.model;
 await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(tool === 'codex' && { onResolved: value => (argv.model = value) }) });
 if (argv.fallbackModel) await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(tool === 'codex' && { onResolved: value => (argv.fallbackModel = value) }) });

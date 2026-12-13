@@ -15,6 +15,7 @@ const { codexStatePaths, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOper
 const { CODEX_SESSION_DIRECTORIES } = await import(new URL('codex-sessions.lib.mjs', source));
 const { dockerCodexExecutionHome, prepareCodexRolloutAliases } = await import(new URL('codex-task-scope.lib.mjs', source));
 const { migrateLegacyCodexRolloutPaths } = await import(new URL('codex-state/migrate-rollout-paths.mjs', source));
+const { planToolProviderProjection } = await import(new URL('tool-provider-projection.lib.mjs', source));
 
 const codex = process.argv[2] || 'codex';
 const imageWrapper = process.argv.includes('--image-wrapper');
@@ -23,13 +24,16 @@ const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-stock-codex-'));
 const operator = path.join(root, '.codex');
 const task = dockerCodexExecutionHome(root);
 const state = codexStatePaths(root);
+let providerRequest;
 const provider = createServer(async (request, response) => {
-  for await (const _ of request);
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
   if (!request.url.endsWith('/responses')) {
     response.writeHead(404);
     response.end();
     return;
   }
+  if (chunks.length > 0) providerRequest = { model: JSON.parse(Buffer.concat(chunks).toString()).model, authorization: request.headers.authorization };
   response.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'close' });
   for (const [type, value] of [
     ['response.created', { response: { id: 'synthetic-response' } }],
@@ -127,6 +131,20 @@ try {
   resumedDb.close();
   assert.equal(await fs.realpath(updated.rollout_path), await fs.realpath(row.rollout_path));
   console.log('Stock Codex shared atomic auth replacement, SQLite indexing, rollout visibility, and history recovery passed.');
+
+  // Exercise the named key and custom model through the real stock CLI, as
+  // opposed to the built-in OpenAI provider used by the storage checks above.
+  const customModel = 'gateway/gpt-5.6-luna';
+  const customConfig = `model = "${customModel}"\nmodel_provider = "gateway"\n[model_providers.gateway]\nname = "Gateway"\nbase_url = "${providerUrl}"\nenv_key = "HIVE_TEST_CODEX_GATEWAY_KEY"\nwire_api = "responses"\n[features]\nmemories = false\nplugins = false\n`;
+  await fs.writeFile(path.join(operator, 'config.toml'), customConfig);
+  const projection = await planToolProviderProjection({ tool: 'codex', homeDir: root, env: { ...env, HIVE_TEST_CODEX_GATEWAY_KEY: 'synthetic-provider-key' } });
+  assert.deepEqual(projection.envNames, ['HIVE_TEST_CODEX_GATEWAY_KEY']);
+  await fs.writeFile(path.join(task, 'config.toml'), projection.copies[0].content);
+  const custom = run(codex, ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', 'verify custom provider'], { ...options, env: { ...env, ...projection.env, CODEX_HOME: task } });
+  custom.child.stdin.end();
+  assert.match((await custom).stdout, /synthetic reply/u);
+  assert.deepEqual(providerRequest, { model: customModel, authorization: 'Bearer synthetic-provider-key' });
+  console.log('Stock Codex used the projected custom model and provider credential.');
 } finally {
   provider.closeAllConnections();
   provider.close();

@@ -1097,6 +1097,10 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   const planModelExplicitlyProvided = hasRawOption(rawArgs, '--plan-model');
   const thinkExplicitlyProvided = hasRawOption(rawArgs, '--think');
   const thinkingBudgetExplicitlyProvided = hasRawOption(rawArgs, '--thinking-budget');
+  const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
+  const configuredModel = await readConfiguredProviderModel(argv.tool || 'claude', { useRouter: argv.useRouter === true });
+  if (configuredModel && !modelExplicitlyProvided && !argv.plan) argv.model = configuredModel;
+  argv._configuredProviderModel = configuredModel;
 
   // Issue #2032: an omitted --think is equivalent to --think off, except when
   // an explicit token budget is the user's chosen reasoning control.
@@ -1255,7 +1259,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
     // User did not explicitly provide --model, so use the correct default for the tool
     // (Issue #1473: centralized in models/index.mjs)
-    argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
+    argv.model = (!argv.plan && configuredModel) || (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
   }
 
   // Escalate mode (issue #1885): when enabled and the user did not explicitly

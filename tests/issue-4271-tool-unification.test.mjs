@@ -10,7 +10,9 @@ import { CODEX_DOCKER_AUTH_HOME, codexAuthDockerProjection } from '../src/codex-
 import { dockerCodexExecutionHome } from '../src/codex-task-scope.lib.mjs';
 import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/claude-auth-authority.lib.mjs';
 import { claudeAuthDockerProjection } from '../src/claude-auth-docker.lib.mjs';
-import { planToolProviderProjection } from '../src/tool-provider-projection.lib.mjs';
+import { planToolProviderProjection, readConfiguredProviderModel } from '../src/tool-provider-projection.lib.mjs';
+import { validateRuntimeModelName } from '../src/models/index.mjs';
+import { parseArguments } from '../src/solve.config.lib.mjs';
 import { DockerMountBackingError, mapDockerMountSources } from '../src/docker-mount-namespace.lib.mjs';
 import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
 import { buildDockerIsolationStartArgs, shouldRunPrivilegedDockerIsolation } from '../src/isolation-runner.lib.mjs';
@@ -23,6 +25,100 @@ async function makeTempDir(t, prefix = 'hive-4271-') {
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   return dir;
 }
+
+test('solve preserves the selected Codex provider model for the Telegram command without --model', async t => {
+  const home = await makeTempDir(t);
+  const model = 'gateway/gpt-5.6-luna';
+  await fs.writeFile(path.join(home, 'config.toml'), `model = "${model}"\nmodel_provider = "gateway"\n[model_providers.gateway]\nenv_key = "ROUTER_CODEX_TOKEN"\n`);
+  t.mock.method(os, 'homedir', () => home);
+  const oldCodexHome = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  t.after(() => {
+    if (oldCodexHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = oldCodexHome;
+  });
+  const parse = (...args) => parseArguments(undefined, () => ['https://github.com/example/project/issues/1', '--tool', 'codex', '--think', 'xhigh', ...args]);
+  const argv = await parse();
+  assert.equal(argv.model, model);
+  assert.equal(argv.think, 'xhigh');
+  assert.equal(argv.fallbackModel, undefined);
+  const plan = await planToolProviderProjection({ tool: 'codex', homeDir: home, env: { CODEX_HOME: home, ROUTER_CODEX_TOKEN: 'synthetic' } });
+  assert.match(plan.copies[0].content, /model = "gateway\/gpt-5.6-luna"/u);
+  assert.deepEqual(plan.envNames, ['ROUTER_CODEX_TOKEN']);
+  const validation = await validateRuntimeModelName(argv.model, 'codex', { configuredModel: argv._configuredProviderModel, availableModels: ['gpt-6.2-sol'] });
+  assert.equal(validation.mappedModel, model);
+  assert.equal(validation.source, 'operator-config');
+  assert.equal((await validateRuntimeModelName(model, 'codex', { deferCodexAvailability: true })).source, 'operator-config');
+  assert.equal((await parse('--model', 'gpt-6.2-sol')).model, 'gpt-6.2-sol');
+  assert.equal((await parse('--use-router')).model, 'sol');
+  assert.equal((await validateRuntimeModelName(model, 'codex', { useRouter: true, configuredModel: model, availableModels: ['gpt-6.2-sol'], loadCatalogue: false })).valid, false);
+});
+
+test('OpenCode reports an inline auth override before a task can replace shared credentials', async t => {
+  const home = await makeTempDir(t);
+  const options = { tool: 'opencode', homeDir: home, env: { OPENCODE_AUTH_CONTENT: '{"openai":{"type":"api","key":"synthetic"}}' } };
+  await assert.rejects(planToolProviderProjection(options), /OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials/u);
+  assert.deepEqual(await planToolProviderProjection({ ...options, useRouter: true }), { env: {}, envNames: [], copies: [] });
+});
+
+test('Qwen forwards configured provider env keys while removing global context loading', async t => {
+  const home = await makeTempDir(t);
+  const dir = path.join(home, '.qwen');
+  await fs.mkdir(dir);
+  const settings = {
+    model: { name: 'provider-model' },
+    modelProviders: {
+      alternative: [
+        { id: 'provider-model', envKey: 'qwenProviderKey' },
+        { id: 'ignored', envKey: 'NODE_OPTIONS' },
+      ],
+    },
+    context: { fileName: 'CUSTOM.md', includeDirectories: ['/tmp/example'], loadFromIncludeDirectories: true },
+  };
+  await fs.writeFile(path.join(dir, 'settings.json'), JSON.stringify(settings));
+  await fs.writeFile(path.join(dir, '.env'), 'qwenProviderKey=from-file\n');
+  const env = { qwenProviderKey: 'from-environment', NODE_OPTIONS: 'unsafe' };
+  const plan = await planToolProviderProjection({ tool: 'qwen', homeDir: home, env });
+  assert.deepEqual(plan.env, { qwenProviderKey: 'from-environment' });
+  const projected = JSON.parse(plan.copies[0].content);
+  assert.deepEqual(projected.modelProviders, settings.modelProviders);
+  assert.deepEqual(projected.context, {});
+  assert.equal(await readConfiguredProviderModel('qwen', { homeDir: home, env }), 'provider-model');
+  assert.deepEqual(
+    auditAgentConfig({ tool: 'qwen', homeDir: home }).findings.map(finding => finding.name),
+    ['context.fileName', 'context.includeDirectories', 'context.loadFromIncludeDirectories']
+  );
+});
+
+test('OpenCode and Agent copy only referenced provider files and strip global agents and commands', async t => {
+  const home = await makeTempDir(t);
+  for (const [tool, app] of [
+    ['opencode', 'opencode'],
+    ['agent', 'link-assistant-agent'],
+  ]) {
+    const dir = path.join(home, '.config', app);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'api-key'), 'synthetic-credential\n', { mode: 0o600 });
+    const provider = { gateway: { env: ['CUSTOM_TOKEN'], options: { apiKey: '{file:api-key}' } } };
+    await fs.writeFile(path.join(dir, 'opencode.json'), JSON.stringify({ model: 'gateway/custom', provider, agent: { custom: {} }, command: { alternate: {} } }));
+    const env = { CUSTOM_TOKEN: 'synthetic-env-credential' };
+    const plan = await planToolProviderProjection({ tool, homeDir: home, env });
+    assert.deepEqual(plan.env, env);
+    const [credential, config] = plan.copies;
+    assert.equal(credential.content, 'synthetic-credential\n');
+    assert.match(credential.target, /\/hive-provider-files\/0$/u);
+    assert.equal(JSON.parse(config.content).provider.gateway.options.apiKey, `{file:${credential.target}}`);
+    assert.equal(JSON.parse(config.content).agent, undefined);
+    assert.equal(JSON.parse(config.content).command, undefined);
+    assert.equal(await readConfiguredProviderModel(tool, { homeDir: home, env }), 'gateway/custom');
+    assert.deepEqual(
+      auditAgentConfig({ tool, homeDir: home }).findings.map(finding => finding.name),
+      ['agent', 'command']
+    );
+    await fs.unlink(path.join(dir, 'api-key'));
+    await assert.rejects(planToolProviderProjection({ tool, homeDir: home, env }), /provider credential file could not be projected/u);
+  }
+});
 
 test('Codex state paths live directly inside ~/.codex and symlinks are relative', async t => {
   const home = await makeTempDir(t);

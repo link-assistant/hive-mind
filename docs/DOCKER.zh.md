@@ -2,7 +2,7 @@
 
 本文档介绍如何在 Docker 容器中运行 Hive Mind。
 
-对于 Claude 的隔离任务，`CLAUDE_CONFIG_DIR` 决定宿主机 `projects/` 和 `sessions/` 的来源，默认使用 `~/.claude`。任务仅将这两个目录挂载到私有的 `/home/box/.claude`，不会挂载操作员的配置。所选历史目录缺失时，即使默认目录存在也会阻止挂载；准备过程会拒绝链接和不安全路径。Router 模式不会获得供应商历史。独立凭据目录的选择保持独立。完整历史和默认认证迁移仍未完成。详见[英文说明](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)。
+Claude 的 `CLAUDE_CONFIG_DIR` 用于选择 `projects/` 和 `sessions/` 的来源，默认使用 `~/.claude`。Hive Mind 会验证所选路径是否安全。独立的 OAuth 凭据目录与供应商配置分别处理。[隔离任务存储说明](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
 
 ## 快速开始
 
@@ -345,27 +345,11 @@ docker run --rm -it \
 
 ### 使用持久化存储运行
 
-挂载各工具的应用目录，以便在容器重启后保留身份验证和工作内容。Docker 镜像中的 `HOME=/home/box`。Codex 将配置、rollout、共享凭据、SQLite 和审计状态存储在 `/home/box/.codex`。
+使用 `hive-manager deploy` 在容器重启后保留凭据和工作状态。管理器默认将宿主机状态存放在 `~/.hive-mind`，并将各工具的官方应用目录挂载到 `HOME=/home/box` 的容器中。[挂载路径表](DOCKER.md#running-with-persistent-storage)
 
 ```bash
-# Host directories used by the current local Docker workflow
-mkdir -p /root/.hive-mind/claude /root/.hive-mind/codex /root/.hive-mind/state /root/.hive-mind/agents/skills /root/.hive-mind/gh
-touch -a /root/.hive-mind/claude.json
-
-# Run with persistent mounts
-docker run -dit --user box --name hive-mind --restart unless-stopped \
-  -v /root/.hive-mind/claude:/home/box/.claude \
-  -v /root/.hive-mind/codex:/home/box/.codex \
-  -v /root/.hive-mind/state:/home/box/.hive-mind \
-  -v /root/.hive-mind/agents:/home/box/.agents \
-  -v /root/.hive-mind/claude.json:/home/box/.claude.json \
-  -v /root/.hive-mind/gh:/home/box/.config/gh \
-  konard/hive-mind:latest bash -l -c 'bash /home/box/start-bot.sh'
-
-# Fix ownership after the container starts
-BOX_UID=$(docker exec hive-mind id -u box)
-chown -R $BOX_UID:$BOX_UID /root/.hive-mind/claude /root/.hive-mind/codex /root/.hive-mind/state /root/.hive-mind/agents /root/.hive-mind/gh
-chown $BOX_UID:$BOX_UID /root/.hive-mind/claude.json
+hive-manager deploy --env-file ./telegram.env apply
+hive-manager deploy doctor
 ```
 
 Codex 应用目录包含以下文件和子目录。
@@ -377,11 +361,11 @@ Codex 应用目录包含以下文件和子目录。
 - `/home/box/.codex/sessions/`、`archived_sessions/`、`thread-writer-locks/` 和 `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/`（仓库作用域的能力工作状态，每个任务前重建）
 
-可选的 `/home/box/.agents` 保存长期运行容器自身的用户级 Agent Skill。`--isolation docker` 任务**不会**整体继承这些目录：自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起，任务容器只挂载凭据和选定的会话目录。Claude 为凭据文件 `~/.claude/.credentials.json` 以及 `~/.claude/projects`、`~/.claude/sessions`；Codex 为 `~/.codex/.hive-mind-auth/`、`~/.codex/.hive-mind-sqlite/`、`~/.codex/.hive-mind-audit/<session>/` 和 `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` 目录。插件、marketplace、技能、MCP 服务器和设置均来自镜像，并随容器一起消失。Hive Mind 在 `codex exec` 前读取 issue、全部评论和仓库指令文件，解析明确要求的插件和 Agent Skill，并将选定的提供者安装到 `.codex/hive-mind/repositories/<owner>/<repo>`。每个任务都从空的插件/技能状态重建此作用域，关闭远程插件同步，且不复制主机缓存或全局技能。技能文件不会部署或提交到目标仓库。
+每个任务都会收到一份临时的供应商配置。Claude 使用独立的 OAuth 凭据目录和共享历史，也可使用无需 OAuth 的 API 凭据。Codex 共享 `~/.codex` 下的凭据目录、SQLite、会话和审计。Gemini 和 Qwen 获得已清理的配置和凭据，Antigravity 通过 `--settings` 获取临时设置，Agent 和 OpenCode 获得临时 XDG 配置及共享数据目录，安装缓存和插件目录由 `noexec` 覆盖。投射时移除全局插件、技能、钩子、指令和额外 MCP 服务器。Router 提供任务专用令牌，同时保留共享的 Codex 会话、SQLite 和审计，且禁用 Codex memory。[各工具的配置与数据](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
 
-**共享的 Codex 凭据目录。** Codex 挂载整个 `~/.codex/.hive-mind-auth` 目录而不是单个文件，因此任何任务、根进程或 Router sidecar 对凭据的原子替换对所有进程都可见；写入方会获取官方的 `auth.lock` 和 `auth.json.lock` 锁（[issue #4248](./case-studies/issue-4248/README.md)）。Claude 仍使用文件绑定挂载，主机原子替换文件后该挂载仍指向旧 inode；[issue #3785 案例研究](./case-studies/issue-3785/README.md) 记录了这一限制。
+对于 OpenCode 1.x，请使用其原生 `auth.json` 或供应商的 API 密钥环境变量。Docker 任务拒绝 `OPENCODE_AUTH_CONTENT`，因为 OpenCode 可能用环境快照覆盖共享凭据存储中的无关条目。 [OpenCode #46128](https://github.com/anomalyco/opencode/issues/46128)
 
-根 Telegram bot 以及每次 `solve`/`hive` 启动都会在工具连接检查前审计已知的全局 Claude/Codex 配置入口，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。明确选择 Hive Mind 原生存储适配器的 Gemini 任务会使用单独验证的适配器版本。自定义 Codex 适配器只存在于使用 `HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像中。普通任务使用独立更新的上游 CLI。
+根 Telegram bot 审计全部七个工具。`solve`、`hive` 和 `task` 在使用所选工具前审计其全局配置，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。明确选择 Hive Mind 原生存储适配器的 Gemini 任务会使用单独验证的适配器版本。自定义 Codex 适配器只存在于使用 `HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像中。普通任务使用独立更新的上游 CLI。
 
 镜像会在发布构建时安装最新的稳定版代理 CLI，Hive Mind 会默认更新这些 CLI。可设置 `HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE=0` 来保留所选镜像中的版本，或使用 `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE` 排除指定 CLI。单个任务可用 `--no-tool-update` 跳过启动时的更新。运行 `hive-manager deploy update` 会拉取所选任务镜像并重新创建机器人。参见[构建和部署说明](./DOCKER.md#updating-task-images-and-their-clis)。
 
@@ -402,17 +386,8 @@ codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless 
 ### 以守护进程模式运行
 
 ```bash
-# Start a detached container with persistent auth mounts
-docker run -dit --user box --name hive-worker --restart unless-stopped \
-  -v /root/.hive-mind/claude:/home/box/.claude \
-  -v /root/.hive-mind/codex:/home/box/.codex \
-  -v /root/.hive-mind/state:/home/box/.hive-mind \
-  -v /root/.hive-mind/claude.json:/home/box/.claude.json \
-  -v /root/.hive-mind/gh:/home/box/.config/gh \
-  konard/hive-mind:latest bash -l -c 'bash /home/box/start-bot.sh'
-
-# Execute commands in the running container
-docker exec -it hive-worker bash
+hive-manager deploy --env-file ./telegram.env apply
+hive-manager deploy --tty exec -- bash
 
 # Inside the container, run your commands
 codex exec --model gpt-5.4-mini "hi"

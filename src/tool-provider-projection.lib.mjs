@@ -34,17 +34,20 @@ const CLAUDE_PROVIDER_ENV_KEYS = new Set(['API_TIMEOUT_MS', 'CLAUDE_CODE_OAUTH_T
 const CLAUDE_BEDROCK_ENV_KEYS = new Set(['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_REGION', 'AWS_DEFAULT_REGION']);
 const CLAUDE_VERTEX_ENV_KEYS = new Set(['GOOGLE_APPLICATION_CREDENTIALS', 'CLOUD_ML_REGION']);
 const CLAUDE_FOUNDRY_ENV_KEYS = new Set(['AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_TENANT_ID']);
-const GEMINI_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_ACCESS_TOKEN', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION'];
+const GEMINI_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_ACCESS_TOKEN', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION'];
 const QWEN_PROVIDER_ENV_KEYS = ['QWEN_API_KEY', 'QWEN_BASE_URL', 'DASHSCOPE_API_KEY', 'DASHSCOPE_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL'];
 const ANTIGRAVITY_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'ANTIGRAVITY_API_KEY'];
 const SHARED_OPENAI_PROVIDER_ENV_KEYS = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_ORGANIZATION', 'OPENAI_PROJECT'];
 const OPENCODE_AGENT_PROVIDER_ENV_KEYS = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'OPENROUTER_API_KEY', 'ZAI_API_KEY', 'ZHIPU_API_KEY', 'OPENCODE_API_KEY', 'KILO_API_KEY', 'KILOCODE_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'DEEPSEEK_API_KEY', 'XAI_API_KEY', 'TOGETHER_API_KEY', 'AZURE_OPENAI_API_KEY', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION'];
 
 const CAPABILITY_KEYS_TO_STRIP = new Set(['plugins', 'plugin', 'marketplaces', 'enabledPlugins', 'extraKnownMarketplaces', 'extensions', 'skills', 'hooks', 'mcp', 'mcpServers', 'mcp_servers', 'instructions', 'contextFileName', 'outputStyle']);
+const XDG_CAPABILITY_KEYS = ['agent', 'mode', 'command', 'default_agent'];
 
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 const isAllowedEnvName = name => typeof name === 'string' && VALID_ENV_NAME.test(name) && !RESERVED_ENV_NAMES.has(name);
+const geminiFamilyConfigDir = (tool, env, homeDir) => (tool === 'gemini' ? path.join(env.GEMINI_CLI_HOME || homeDir, '.gemini') : path.join(homeDir, '.qwen'));
+const xdgConfigNames = ['config.json', 'opencode.json', 'opencode.jsonc'];
 
 async function readRegularFileText(filePath, fsImpl = fs) {
   let handle;
@@ -229,15 +232,24 @@ async function planCodexProjection({ env, homeDir, fsImpl }) {
 
 async function planGeminiFamilyProjection({ tool, env, homeDir, fsImpl, nativeAuth }) {
   const dirName = tool === 'qwen' ? '.qwen' : '.gemini';
-  const baseDir = tool === 'gemini' && env.GEMINI_CLI_HOME ? path.join(env.GEMINI_CLI_HOME, '.gemini') : path.join(homeDir, dirName);
+  const baseDir = geminiFamilyConfigDir(tool, env, homeDir);
   const targetDir = path.posix.join(DOCKER_CONTAINER_HOME, dirName);
   const copies = [];
   const envMap = {};
-  const providerKeys = tool === 'qwen' ? QWEN_PROVIDER_ENV_KEYS : GEMINI_PROVIDER_ENV_KEYS;
+  const providerKeys = new Set(tool === 'qwen' ? QWEN_PROVIDER_ENV_KEYS : GEMINI_PROVIDER_ENV_KEYS);
 
   const settings = await readRegularJson(path.join(baseDir, 'settings.json'), fsImpl);
   if (settings) {
     const sanitized = stripCapabilityKeys(settings);
+    if (isPlainObject(sanitized.context)) {
+      for (const key of ['fileName', 'includeDirectories', 'loadFromIncludeDirectories', 'loadMemoryFromIncludeDirectories']) delete sanitized.context[key];
+    }
+    if (tool === 'qwen' && isPlainObject(sanitized.modelProviders)) {
+      for (const models of Object.values(sanitized.modelProviders)) {
+        if (!Array.isArray(models)) continue;
+        for (const model of models) if (isAllowedEnvName(model?.envKey)) providerKeys.add(model.envKey);
+      }
+    }
     copies.push({ target: path.posix.join(targetDir, 'settings.json'), content: `${JSON.stringify(sanitized, null, 2)}\n` });
   }
   if (!nativeAuth) {
@@ -274,45 +286,135 @@ async function planAntigravityProjection({ env, homeDir, fsImpl }) {
   return { env: envMap, copies };
 }
 
-async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
+function xdgConfigLocations(tool, env, homeDir) {
   const app = tool === 'agent' ? 'link-assistant-agent' : 'opencode';
   const prefix = tool === 'agent' ? 'LINK_ASSISTANT_AGENT' : 'OPENCODE';
   const configHome = env.XDG_CONFIG_HOME || path.join(homeDir, '.config');
+  return { app, prefix, globalDir: path.join(configHome, app), explicitFile: env[`${prefix}_CONFIG`], explicitDir: env[`${prefix}_CONFIG_DIR`], inline: env[`${prefix}_CONFIG_CONTENT`] };
+}
+
+async function projectXdgProviderFiles(config, { sourceDir, targetDir, homeDir, fsImpl, copies, projectedFiles }) {
+  async function rewrite(value) {
+    if (typeof value === 'string') {
+      let updated = value;
+      for (const [reference, filename] of value.matchAll(/\{file:([^}]+)\}/gu)) {
+        const source = filename.startsWith('~/') ? path.join(homeDir, filename.slice(2)) : path.resolve(sourceDir, filename);
+        let target = projectedFiles.get(source);
+        if (!target) {
+          if (projectedFiles.size >= 16) throw new Error('Too many provider credential files to project.');
+          const content = await readRegularFileText(source, fsImpl);
+          if (content === null) throw new Error('A provider credential file could not be projected from the selected configuration.');
+          target = path.posix.join(targetDir, 'hive-provider-files', String(projectedFiles.size));
+          copies.push({ target, content });
+          projectedFiles.set(source, target);
+        }
+        updated = updated.replace(reference, () => `{file:${target}}`);
+      }
+      return updated;
+    }
+    if (Array.isArray(value)) {
+      for (const [index, item] of value.entries()) value[index] = await rewrite(item);
+    } else if (isPlainObject(value)) {
+      for (const [key, nested] of Object.entries(value)) value[key] = await rewrite(nested);
+    }
+    return value;
+  }
+
+  for (const provider of Object.values(config.provider ?? {})) {
+    if (isPlainObject(provider?.options)) await rewrite(provider.options);
+  }
+}
+
+/** Use the native model selection when Hive Mind would otherwise supply its own default. */
+export async function readConfiguredProviderModel(tool, { env = process.env, homeDir = os.homedir(), useRouter = false, fsImpl = fs } = {}) {
+  if (useRouter || /^(?:1|true)$/u.test(env.HIVE_MIND_USE_ROUTER)) return undefined;
+  let model;
+  if (tool === 'claude') {
+    const { settingsEnv, operatorModel } = await readClaudeProviderSettings(resolveClaudeConfigDirectory(env, homeDir), env, fsImpl);
+    model = settingsEnv.ANTHROPIC_MODEL || operatorModel;
+  } else if (tool === 'codex') {
+    const config = await readRegularFileText(path.join(env.CODEX_HOME || path.join(homeDir, '.codex'), 'config.toml'), fsImpl);
+    try {
+      if (config) model = parseToml(config).model;
+    } catch {
+      // The config audit is responsible for reporting invalid TOML.
+    }
+  } else if (tool === 'gemini' || tool === 'qwen') {
+    const directory = geminiFamilyConfigDir(tool, env, homeDir);
+    const settings = await readRegularJson(path.join(directory, 'settings.json'), fsImpl);
+    const dotEnvFile = await readRegularFileText(path.join(directory, '.env'), fsImpl);
+    const dotEnv = dotEnvFile ? parseEnv(dotEnvFile) : {};
+    const modelKey = tool === 'gemini' ? 'GEMINI_MODEL' : 'OPENAI_MODEL';
+    const envModel = env[modelKey] ?? dotEnv[modelKey];
+    model = tool === 'gemini' ? envModel || settings?.model?.name : settings?.model?.name || envModel;
+  } else if (tool === 'opencode' || tool === 'agent') {
+    const { globalDir, explicitFile, explicitDir, inline } = xdgConfigLocations(tool, env, homeDir);
+    const filenames = xdgConfigNames.map(name => path.join(globalDir, name));
+    if (explicitFile) filenames.push(explicitFile);
+    if (explicitDir) filenames.push(...xdgConfigNames.slice(1).map(name => path.join(explicitDir, name)));
+    const sources = await Promise.all(filenames.map(file => readRegularFileText(file, fsImpl)));
+    for (const source of [...sources, inline]) {
+      if (!source?.trim()) continue;
+      const config = parseConfigContent(source);
+      if (typeof config?.model !== 'string') continue;
+      model = config.model;
+    }
+  }
+  // The supported CLIs accept identifiers as command arguments, including
+  // provider-qualified OpenCode model names and Claude's long-context suffix.
+  return typeof model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*(?:\[1m\])?$/iu.test(model) ? model : undefined;
+}
+
+async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
+  if (tool === 'opencode' && env.OPENCODE_AUTH_CONTENT) {
+    // OpenCode 1.x uses the entire environment snapshot as the base for writes
+    // to shared auth.json. Keep unrelated credentials safe from replacement.
+    throw new Error('OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials. Use the native auth.json store or provider settings with an API key environment variable.');
+  }
+  const { app, prefix, globalDir, explicitFile, explicitDir, inline } = xdgConfigLocations(tool, env, homeDir);
   const targetDir = path.posix.join(DOCKER_CONTAINER_HOME, '.config', app);
   const copies = [];
   const envRefs = new Set(OPENCODE_AGENT_PROVIDER_ENV_KEYS);
   const envMap = Object.create(null);
-  const configSources = [[path.join(configHome, app), targetDir]];
-  if (env[`${prefix}_CONFIG_DIR`]) {
+  const projectedFiles = new Map();
+  const sanitizeConfig = async (parsed, sourceDir) => {
+    if (!isPlainObject(parsed)) return {};
+    const sanitized = stripCapabilityKeys(parsed);
+    for (const key of XDG_CAPABILITY_KEYS) delete sanitized[key];
+    collectEnvRefsFromJson(sanitized, envRefs);
+    for (const provider of Object.values(sanitized.provider ?? {})) {
+      if (Array.isArray(provider?.env)) for (const name of provider.env) if (isAllowedEnvName(name)) envRefs.add(name);
+    }
+    if (sourceDir) await projectXdgProviderFiles(sanitized, { sourceDir, targetDir, homeDir, fsImpl, copies, projectedFiles });
+    return sanitized;
+  };
+  const configSources = [[globalDir, targetDir]];
+  if (explicitDir) {
     const target = path.posix.join(targetDir, 'hive-provider-config');
-    configSources.push([env[`${prefix}_CONFIG_DIR`], target]);
+    configSources.push([explicitDir, target]);
     addEnvValue(envMap, `${prefix}_CONFIG_DIR`, target);
   }
 
   for (const [source, destination] of configSources) {
-    for (const fileName of ['config.json', 'opencode.json', 'opencode.jsonc']) {
+    for (const fileName of xdgConfigNames) {
       const target = path.posix.join(destination, fileName);
       const text = await readRegularFileText(path.join(source, fileName), fsImpl);
       if (!text?.trim()) continue;
       const parsed = parseConfigContent(text);
       if (!isPlainObject(parsed)) continue;
-      const sanitized = stripCapabilityKeys(parsed);
-      collectEnvRefsFromJson(sanitized, envRefs);
+      const sanitized = await sanitizeConfig(parsed, source);
       copies.push({ target, content: `${JSON.stringify(sanitized, null, 2)}\n` });
     }
   }
-  const explicitFile = env[`${prefix}_CONFIG`];
   const explicitConfig = explicitFile && (await readRegularFileText(explicitFile, fsImpl));
   if (explicitConfig?.trim()) {
     const target = path.posix.join(targetDir, 'hive-provider.jsonc');
-    const sanitized = stripCapabilityKeys(parseConfigContent(explicitConfig));
-    collectEnvRefsFromJson(sanitized, envRefs);
+    const sanitized = await sanitizeConfig(parseConfigContent(explicitConfig), path.dirname(explicitFile));
     copies.push({ target, content: `${JSON.stringify(sanitized, null, 2)}\n` });
     addEnvValue(envMap, `${prefix}_CONFIG`, target);
   }
-  if (env[`${prefix}_CONFIG_CONTENT`]) {
-    const sanitized = stripCapabilityKeys(parseConfigContent(env[`${prefix}_CONFIG_CONTENT`]));
-    collectEnvRefsFromJson(sanitized, envRefs);
+  if (inline) {
+    const sanitized = await sanitizeConfig(parseConfigContent(inline), tool === 'opencode' ? homeDir : null);
     addEnvValue(envMap, `${prefix}_CONFIG_CONTENT`, JSON.stringify(sanitized));
   }
   for (const key of envRefs) if (Object.hasOwn(env, key)) addEnvValue(envMap, key, env[key]);

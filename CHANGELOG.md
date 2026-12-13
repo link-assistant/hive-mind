@@ -1,5 +1,13 @@
 # @link-assistant/hive-mind
 
+## 2.54.2
+
+### Patch Changes
+
+- 7322b65: Embed the sales script flowchart as both PNG and SVG in the English, Chinese, Hindi and Russian sales guides and case studies.
+
+  Refresh the command-stream pin to match the current release.
+
 ## 2.54.1
 
 ### Patch Changes

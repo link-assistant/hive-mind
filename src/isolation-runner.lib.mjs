@@ -429,9 +429,18 @@ export async function executeWithIsolation(command, args, options = {}) {
     console.log(`[VERBOSE] isolation-runner: Backend: ${backend}, Session ID: ${sessionId}`);
   }
   const hostEnv = options.env || process.env;
+  let imageProvenance = null;
   if (backend === 'docker') {
     const daemonError = await checkDockerDaemonReachability(hostEnv);
     if (daemonError) return failLaunch(daemonError);
+    // Validate against the same refreshed image that the task will use.
+    const image = getDockerIsolationImage({ env: hostEnv });
+    imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
+    if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter: options.useRouter === true || hasUseRouterFlag(args), env: hostEnv })) {
+      const { validateCodexLaunchModel } = await import('./codex-launch-model.lib.mjs');
+      const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });
+      if (error) return failLaunch(error);
+    }
   }
   // Issue #2146 / PR #2147 review: a Formal AI task gets its own sidecar,
   // started on demand and reachable only over an internal Docker network. The
@@ -490,20 +499,6 @@ export async function executeWithIsolation(command, args, options = {}) {
       // Authority errors name paths and the operator action, never credential contents.
       return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.');
     }
-  }
-  // Issue #2247 (H1): `konard/hive-mind:latest` pulled a week earlier is still
-  // "present", so Docker's default pull policy reused it and every task on
-  // 2026-09-13 ran `solve v2.22.0` while v2.28.1 was published. Refresh the
-  // reference before the container is created - once per process, and only when
-  // the tag is mutable or the nested daemon lacks the image prepared on the host.
-  // Resolve the digest either way.
-  let imageProvenance = null;
-  if (backend === 'docker') {
-    imageProvenance = await refreshTaskImage({
-      image: getDockerIsolationImage({ env: effectiveOptions.env || process.env }),
-      env: hostEnv,
-      log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null,
-    });
   }
   let dockerStart;
   let startCommandArgs;

@@ -51,7 +51,7 @@ function appendTextFailures(output, failures) {
   const rows = failures.filter(task => !seen.has(task.uuid));
   if (rows.length === 0) return output;
   const header = output.trimEnd().replace(/^Count: (\d+)$/mu, (_, count) => `Count: ${Number(count) + rows.length}`);
-  const sections = rows.map(task => `UUID:              ${oneLine(task.uuid)}\nStatus:            ${task.status}\nExit Reason:       ${oneLine(task.exitReason)}\nStart Time:        ${task.startTime ?? 'N/A'}\nEnd Time:          ${task.endTime ?? 'N/A'}`);
+  const sections = rows.map(task => `Execution Status\n${'='.repeat(50)}\nUUID:              ${oneLine(task.uuid)}\nStatus:            ${task.status}\nExit Reason:       ${oneLine(task.exitReason)}\nStart Time:        ${task.startTime ?? 'N/A'}\nEnd Time:          ${task.endTime ?? 'N/A'}`);
   return `${header}\n\n${sections.join('\n\n')}\n`;
 }
 
@@ -76,16 +76,49 @@ function appendLinoFailures(output, failures) {
   return `${header}\n${sections.join('\n')}\n`;
 }
 
+function compareStartTimes(a, b) {
+  return (Date.parse(b) || 0) - (Date.parse(a) || 0);
+}
+
+function limitRenderedList(output, limit, { recordStart, timeField, countField, separator }) {
+  const [header, ...records] = output.trimEnd().split(recordStart);
+  const selected = records.sort((a, b) => compareStartTimes(timeField.exec(a)?.[1], timeField.exec(b)?.[1])).slice(0, limit);
+  return `${[header.trimEnd().replace(countField, (_, label) => `${label}${selected.length}`), ...selected.map(record => record.trimEnd())].join(separator)}\n`;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    const args = process.argv.slice(2);
+    const args = [];
+    let limit;
+    for (let i = 2; i < process.argv.length; i++) {
+      const arg = process.argv[i];
+      if (arg !== '--limit' && !arg.startsWith('--limit=')) {
+        args.push(arg);
+        continue;
+      }
+      const value = arg === '--limit' ? process.argv[++i] : arg.slice('--limit='.length);
+      if (limit !== undefined || !/^\d+$/.test(value ?? '') || !Number.isSafeInteger(Number(value)) || Number(value) < 1) throw new Error('Specify --limit once with a positive integer.');
+      limit = Number(value);
+    }
     const output = await loadList(args);
     const failures = args.includes('--running') ? [] : await launchFailedTasks();
     let result = output;
-    if (failures.length > 0) {
-      if (output.startsWith('{')) result = `${JSON.stringify(appendJsonFailures(output, failures), null, 2)}\n`;
-      else if (output.startsWith('Executions\n')) result = appendTextFailures(output, failures);
+    if (failures.length > 0 || limit !== undefined) {
+      if (output.startsWith('{')) {
+        const data = appendJsonFailures(output, failures);
+        if (limit !== undefined) {
+          data.executions.sort((a, b) => compareStartTimes(a.startTime, b.startTime));
+          data.executions = data.executions.slice(0, limit);
+          data.count = data.executions.length;
+        }
+        result = `${JSON.stringify(data, null, 2)}\n`;
+      } else if (output.startsWith('Executions\n')) result = appendTextFailures(output, failures);
       else if (output.startsWith('executions\n')) result = appendLinoFailures(output, failures);
+    }
+    if (limit !== undefined && result.startsWith('Executions\n')) {
+      result = limitRenderedList(result, limit, { recordStart: /\n\n(?=Execution Status\n=+\nUUID:)/u, timeField: /^Start Time:[ \t]+([^\n]+)/mu, countField: /^(Count: )\d+$/mu, separator: '\n\n' });
+    } else if (limit !== undefined && result.startsWith('executions\n')) {
+      result = limitRenderedList(result, limit, { recordStart: /\n(?= {4}\S)/u, timeField: /^ {6}startTime "?([^"\n]+)/mu, countField: /^( {2}count )\d+$/mu, separator: '\n' });
     }
     process.stdout.write(result);
   } catch (error) {

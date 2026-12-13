@@ -226,10 +226,18 @@ await checkAsync('--json prints the merged structure so it can be piped', async 
   assert.equal(parsed.cliUpdate.status, 'checked', 'R6: the update outcome is part of the machine-readable answer');
 });
 
-await checkAsync('--refresh is passed through to the catalogue loader', async () => {
-  let seen = null;
-  await runHiveModels(['--tool', 'codex', '--refresh'], { env: {}, log: () => {}, error: () => {}, loadCatalogue: async options => ((seen = options.refresh), sampleMerged()), freshness: async () => ({ status: 'disabled' }) });
-  assert.equal(seen, true);
+await checkAsync('--refresh checks both the catalogue and CLI freshness even inside the throttle window', async () => {
+  let refresh = null;
+  let force = null;
+  await runHiveModels(['--tool', 'codex', '--refresh'], {
+    env: {},
+    log: () => {},
+    error: () => {},
+    loadCatalogue: async options => ((refresh = options.refresh), sampleMerged()),
+    freshness: async options => ((force = options.force), { status: 'disabled' }),
+  });
+  assert.equal(refresh, true);
+  assert.equal(force, true);
 });
 
 await checkAsync('one tool failing does not lose the tools that worked', async () => {
@@ -454,6 +462,9 @@ check('the freshness summary only speaks when it has something to say', () => {
   assert.equal(describeFreshnessResult({ status: 'checked', updated: [], upToDate: [{ id: 'claude' }], failed: [] }), null, 'nothing changed, so say nothing');
   assert.match(describeFreshnessResult({ status: 'checked', updated: [{ id: 'codex', from: '1.0.0', to: '1.1.0' }], failed: [] }), /Updated codex 1\.0\.0 → 1\.1\.0/);
   assert.match(describeFreshnessResult({ status: 'checked', updated: [], failed: [{ id: 'codex' }] }), /Could not update codex/);
+  const mixed = describeFreshnessResult({ status: 'checked', updated: [{ id: 'claude', from: '1.0.0', to: '1.1.0' }], failed: [{ id: 'codex', error: 'Stock discovery rejected the upgrade.' }] });
+  assert.match(mixed, /Updated claude 1\.0\.0 → 1\.1\.0/);
+  assert.match(mixed, /Could not update codex: Stock discovery rejected the upgrade\./);
   assert.match(describeFreshnessResult({ status: 'busy', updated: [], failed: [] }), /other tasks are running/);
 });
 

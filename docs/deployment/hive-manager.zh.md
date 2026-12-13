@@ -287,6 +287,13 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks status ID` 报告单次执行。`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
 
+使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含 start-command 0.48.0 的补丁，用于修复后台 Docker 任务清理和退出证据。在使用 npm 安装了 start-command 0.48.0 的独立主机上，通过已安装的 Hive Mind 软件包应用同一补丁。
+
+```bash
+npm_root="$(npm root -g)"
+bash "$npm_root/@link-assistant/hive-mind/src/hive-manager/task/apply-start-command-fixes.sh" "$npm_root/start-command"
+```
+
 删除失败 Docker 任务容器前，先运行 `tasks backup-container CONTAINER --output NEW_DIRECTORY` 保存，再用 `tasks cleanup-backed-up NEW_DIRECTORY` 预览删除。把批准摘要传给 `--apply SHA256`，校验备份及身份后只删除确切停止容器。旧容器无任务标签时给备份命令加 `--execution UUID`。Manager 核对记录中的容器、会话和退出码。用 `deploy tasks` 时，选择持久挂载上空间充足的目录。私有备份是扁平导出，用 `tar -tzf NEW_DIRECTORY/filesystem.tar.gz` 检查。另行保存挂载数据和任务日志。[Docker export](https://docs.docker.com/reference/cli/docker/container/export/)
 
 <a name="host-storage-reporting-and-cleanup"></a>
@@ -336,7 +343,7 @@ Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时�
 
 `tasks report --group --by-signature` 也按 solver 已知结果分组，如空仓库、工作区有修改、重启次数用完或 Codex 输出上限。每次尝试读取末尾最多 512 KiB。证据不足以判断原因时，返回没有签名的组。
 
-`tasks report --collect UUID [--attempt NUMBER]` 检查所选尝试日志最多 4 MiB。报告快速成功、重试及重连计数，以及重复命令、MCP 调用或消息。输出包含计数和分类，省略原日志行。收集历史记录需要已存日志偏移量来区分尝试。
+`tasks report UUID [--attempt NUMBER]` 是 `tasks report --collect UUID [--attempt NUMBER]` 的简写，检查所选尝试日志最多 4 MiB。报告失败特征、快速成功、重试及重连计数，以及重复命令、MCP 调用或消息。输出包含计数和分类，省略原日志行。收集历史记录需要已存日志偏移量来区分尝试。
 
 重复失败时用 `--routes /path/to/routes.json` 代替 `--follow-up`。文件由运行命令的环境读取，用 `deploy tasks` 时放在容器内。从 `tasks report --group` 复制 `backend`、`kind` 和 `exitCode`，填入所选目标仓库的问题号。按特定原因路由时还可从 `tasks report --group --by-signature` 复制选填的 `signature`。
 

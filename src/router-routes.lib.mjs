@@ -34,8 +34,8 @@
 /**
  * Pre-1.0 routes. Everything hangs off the origin: Anthropic at `/v1/messages`,
  * the OpenAI-compatible surface at `/v1`, GitHub at `/api/v3` and `/api/graphql`,
- * git at `/git`. One `/v1/models` serves every provider the router has adopted,
- * so there is a single catalogue endpoint rather than one per service.
+ * git at `/git`. The generic catalogue is at `/v1/models`, and the Codex
+ * client catalogue also includes its subscription providers.
  */
 const LEGACY_DIALECT = Object.freeze({
   id: 'legacy',
@@ -56,7 +56,7 @@ const LEGACY_DIALECT = Object.freeze({
     graphql: '/api/graphql',
     git: '/git',
   }),
-  catalogues: Object.freeze([Object.freeze({ service: 'openai', path: '/v1/models', shape: 'openai' })]),
+  catalogues: Object.freeze([Object.freeze({ service: 'openai', path: '/v1/models', shape: 'openai' }), Object.freeze({ service: 'codex', path: '/api/codex/v1/models', shape: 'openai', toolOnly: true })]),
   // An unmodified `gh` reaches the REST proxy, because its own base — /api/v3/ — is where the router serves it.
   ghReachable: true,
 });
@@ -234,7 +234,7 @@ export function buildRouterCatalogueEndpoints({ baseUrl, dialect } = {}) {
   const endpoints = [];
   for (const entry of dialect.catalogues || []) {
     const url = buildRouterRouteUrl(baseUrl, entry.path);
-    if (url) endpoints.push({ service: entry.service, url, shape: entry.shape });
+    if (url) endpoints.push({ service: entry.service, url, shape: entry.shape, ...(entry.toolOnly && { toolOnly: true }) });
   }
   return endpoints;
 }

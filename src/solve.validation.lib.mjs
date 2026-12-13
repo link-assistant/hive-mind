@@ -128,7 +128,7 @@ export const validateGitHubUrl = issueUrl => {
 };
 
 // Show security warning for attach-logs option
-export const showAttachLogsWarning = async shouldAttachLogs => {
+export const showAttachLogsWarning = async (shouldAttachLogs, { interactive = process.stdin.isTTY && process.stdout.isTTY } = {}) => {
   if (!shouldAttachLogs) return;
 
   await log('');
@@ -144,6 +144,7 @@ export const showAttachLogsWarning = async shouldAttachLogs => {
   await log('   ⚠️  DO NOT use this option with public repositories or if the log');
   await log('       might contain sensitive data that should not be shared publicly.');
   await log('');
+  if (!interactive) return;
   await log('   Continuing in 5 seconds... (Press Ctrl+C to abort)');
   await log('');
 

@@ -7,6 +7,13 @@ const maxOutputTokens = 'Incomplete response returned, reason: max_output_tokens
 const stoppedToolSession = /^❌ The AI session failed and (?:`--[\w-]+`|the automation) stopped \(tool_failure\)\.$/;
 const subscriptionMarker = '⚠️ SUBSCRIPTION/ACCESS UNAVAILABLE';
 const subscriptionStopped = /^[A-Z][A-Z0-9_-]* stopped: .+\[([a-z0-9_]+)\]/u;
+const codexUpdateWarning = /^(?:🔄 )?⚠️\s+Could not update codex(?::|$)/u;
+const invalidModelVerdict = /^(?:Invalid model name(?:$|:)|Unrecognized model:|Model "[^"]+"(?: \([^)]+\))? is not in the .+catalogue)/u;
+const stripLogPrefix = line => line.replace(dockerLogPrefix, '').replace(solverLogPrefix, '').trimEnd();
+
+export function hasCodexUpdateFailure(text) {
+  return text.split('\n').some(line => codexUpdateWarning.test(stripLogPrefix(line)));
+}
 const terminalSignatures = new Map([
   ['Auto-restart limit reached', 'auto-restart-limit'],
   ['No progress between sessions', 'no-progress'],
@@ -18,11 +25,12 @@ const terminalSignatures = new Map([
 function solveFailureSignature(text) {
   let signature;
   let subscriptionSignature;
+  let invalidModel = false;
   let executionError;
   let outputLimitReported = false;
   let expectToolFailureDetail = false;
   for (const raw of text.split('\n')) {
-    const line = raw.replace(dockerLogPrefix, '').replace(solverLogPrefix, '').trimEnd();
+    const line = stripLogPrefix(raw);
     if (expectToolFailureDetail && line === `   ${maxOutputTokens}`) outputLimitReported = true;
     expectToolFailureDetail = false;
     const normalized = line.startsWith('❌ ') ? line.slice('❌ '.length) : line;
@@ -44,6 +52,7 @@ function solveFailureSignature(text) {
     }
     if (!line.startsWith('❌ ')) continue;
     const verdict = line.slice('❌ '.length);
+    if (invalidModelVerdict.test(verdict)) invalidModel = true;
     // task wraps the child solve invocation. Its exit line adds no cause.
     if (/^Error: solve exited with code \d+$/.test(verdict)) continue;
     signature = terminalSignatures.get(verdict);
@@ -57,7 +66,8 @@ function solveFailureSignature(text) {
     outputLimitReported = false;
     expectToolFailureDetail = stoppedToolSession.test(line);
   }
-  return signature ?? subscriptionSignature;
+  if (invalidModel) return 'invalid-model';
+  return signature ?? subscriptionSignature ?? (hasCodexUpdateFailure(text) ? 'codex-update-failed' : undefined);
 }
 
 /** Classify a bounded log excerpt from a single completed attempt. */

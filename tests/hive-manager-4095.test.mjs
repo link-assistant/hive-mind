@@ -435,6 +435,7 @@ test('packaged maintenance commands keep their implementation and backup restore
 
 test('standalone dispatches maintenance through an available bin and preserves exit status', { timeout: 10000 }, t => {
   const { standalone, executable } = fixture(t);
+  executable('hive-manager', 'exit 1');
   executable('hive-models', 'printf "<%s>\\n" "$@"; exit 13');
   const result = standalone(['models', '--tool', 'formal-ai', '--json']);
   assert.equal(result.status, 13, result.stderr);
@@ -694,6 +695,59 @@ test('task evidence reports log outcomes and repetitions without emitting privat
   assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
 });
 
+test('task list limits recent executions and launch failures in every output format', t => {
+  const { cwd, executable, run } = fixture(t);
+  const old = '40950000-0000-4000-a000-000000000001';
+  const recent = '40950000-0000-4000-a000-000000000002';
+  const startTime = '2026-11-20T08:00:00Z';
+  writeFileSync(join(cwd, 'sessions-events.jsonl'), JSON.stringify({ type: 'complete', sessionName: recent, status: 'launch-failed', ts: '2026-11-21T08:00:00Z' }) + '\n');
+  executable(
+    '$',
+    `[[ "$1" == --list && "$2" == --output-format && "$#" == 3 ]]
+case "$3" in
+  json) printf '%s\\n' '${JSON.stringify({ count: 1, executions: [{ uuid: old, startTime }] })}' ;;
+  text) printf 'Executions\\n====\\nCount: 1\\n\\nExecution Status\\n====\\nUUID: ${old}\\nStart Time: ${startTime}\\n' ;;
+  links-notation) printf 'executions\\n  count 1\\n  records\\n    ${old}\\n      startTime "${startTime}"\\n' ;;
+esac`
+  );
+  const environment = { HIVE_MIND_STATE_DIR: cwd };
+  for (const format of ['json', 'text', 'links-notation']) {
+    const result = run(['tasks', 'list', '--limit', '1', '--output-format', format], { environment });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(recent));
+    assert.ok(!result.stdout.includes(old));
+    if (format === 'json') assert.equal(JSON.parse(result.stdout).count, 1);
+    else assert.match(result.stdout, /(?:Count:|count) 1\b/u);
+  }
+  assert.match(run(['tasks', 'list', '--limit=0'], { environment }).stderr, /positive integer/u);
+});
+
+test('a positional task report surfaces invalid Codex models and update failures', t => {
+  const { cwd, executable, run } = fixture(t);
+  const id = '42890000-0000-4000-a000-000000000001';
+  const warning = '[2026-11-20T08:00:00Z] [INFO] 🔄 ⚠️ Could not update codex: private synthetic discovery details';
+  const failure = '[2026-11-20T08:00:01Z] [ERROR] ❌ Unrecognized model: "gpt-6.3-astra"';
+  const log = join(cwd, 'run.log');
+  const writeLog = (...lines) => writeFileSync(log, lines.join('\n') + '\n');
+  writeLog(warning, failure, '❌ Invalid model name');
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid: id, status: 'executed', exitCode: 1, logPath: 'run.log' }] })}'`);
+  const collect = run(['tasks', 'report', id]);
+  assert.equal(collect.status, 0, collect.stderr);
+  assert.equal(JSON.parse(collect.stdout).evidence.signature, 'invalid-model');
+  assert.equal(JSON.parse(collect.stdout).evidence.codexUpdateFailed, true);
+  assert.doesNotMatch(collect.stdout, /private synthetic/u);
+  const grouped = run(['tasks', 'report', '--group', '--by-signature']);
+  assert.equal(JSON.parse(grouped.stdout).groups[0].signature, 'invalid-model');
+  const incident = run(['tasks', 'report', '--incident', id]);
+  assert.equal(incident.status, 0, incident.stderr);
+  assert.match(JSON.parse(incident.stdout).body, /Log signature `invalid-model`\n- Codex update failed/u);
+  assert.match(run(['tasks', 'report', id, '--incident', id]).stderr, /one task separately/u);
+  writeLog(warning);
+  assert.equal(JSON.parse(run(['tasks', 'report', id]).stdout).evidence.signature, 'codex-update-failed');
+  writeLog(JSON.stringify({ type: 'agent_message', text: failure }));
+  assert.equal(JSON.parse(run(['tasks', 'report', id]).stdout).evidence.signature, undefined);
+});
+
 test('browser activity authorizes only an evidenced idle Claude browser without a pending tool call', t => {
   const { run } = fixture(t);
   const start = Date.parse('2026-11-20T08:00:00Z');
@@ -930,14 +984,18 @@ test('MTProxy MSS unit uses the original published port after destination NAT', 
 });
 
 test('agent config audit requires explicit repair before modifying the fixture home', { timeout: 10000 }, t => {
-  const { cwd, run } = fixture(t);
+  const { cwd, executable, run } = fixture(t);
+  executable('npm', 'exit 1');
+  executable('codex', 'exit 1');
   const options = { environment: { HOME: cwd, CODEX_HOME: join(cwd, '.codex'), CLAUDE_CONFIG_DIR: join(cwd, '.claude') } };
   assert.notEqual(run(['audit-config'], options).status, 0);
   assert.throws(() => statSync(join(cwd, '.codex/config.toml')), { code: 'ENOENT' });
   const repaired = run(['audit-config', '--repair'], options);
   assert.equal(repaired.status, 0, repaired.stderr);
   assert.match(readFileSync(join(cwd, '.codex/config.toml'), 'utf8'), /remote_plugin = false/);
-  assert.equal(run(['audit-config'], options).status, 0);
+  const clean = run(['audit-config'], options);
+  assert.equal(clean.status, 0);
+  assert.match(clean.stdout, /Global agent configuration is clean/u);
 });
 
 test('proxy packet captures compare external directions without assuming full payloads were saved', { timeout: 10000 }, t => {

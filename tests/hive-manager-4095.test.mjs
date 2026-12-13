@@ -706,7 +706,7 @@ test('task list limits recent executions and launch failures in every output for
     `[[ "$1" == --list && "$2" == --output-format && "$#" == 3 ]]
 case "$3" in
   json) printf '%s\\n' '${JSON.stringify({ count: 1, executions: [{ uuid: old, startTime }] })}' ;;
-  text) printf 'Executions\\n====\\nCount: 1\\n\\nUUID: ${old}\\nStart Time: ${startTime}\\n' ;;
+  text) printf 'Executions\\n====\\nCount: 1\\n\\nExecution Status\\n====\\nUUID: ${old}\\nStart Time: ${startTime}\\n' ;;
   links-notation) printf 'executions\\n  count 1\\n  records\\n    ${old}\\n      startTime "${startTime}"\\n' ;;
 esac`
   );

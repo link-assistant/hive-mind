@@ -51,7 +51,7 @@ function appendTextFailures(output, failures) {
   const rows = failures.filter(task => !seen.has(task.uuid));
   if (rows.length === 0) return output;
   const header = output.trimEnd().replace(/^Count: (\d+)$/mu, (_, count) => `Count: ${Number(count) + rows.length}`);
-  const sections = rows.map(task => `UUID:              ${oneLine(task.uuid)}\nStatus:            ${task.status}\nExit Reason:       ${oneLine(task.exitReason)}\nStart Time:        ${task.startTime ?? 'N/A'}\nEnd Time:          ${task.endTime ?? 'N/A'}`);
+  const sections = rows.map(task => `Execution Status\n${'='.repeat(50)}\nUUID:              ${oneLine(task.uuid)}\nStatus:            ${task.status}\nExit Reason:       ${oneLine(task.exitReason)}\nStart Time:        ${task.startTime ?? 'N/A'}\nEnd Time:          ${task.endTime ?? 'N/A'}`);
   return `${header}\n\n${sections.join('\n\n')}\n`;
 }
 
@@ -116,7 +116,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       else if (output.startsWith('executions\n')) result = appendLinoFailures(output, failures);
     }
     if (limit !== undefined && result.startsWith('Executions\n')) {
-      result = limitRenderedList(result, limit, { recordStart: /\n\n(?=UUID:)/u, timeField: /^Start Time:\s+([^\n]+)/mu, countField: /^(Count: )\d+$/mu, separator: '\n\n' });
+      result = limitRenderedList(result, limit, { recordStart: /\n\n(?=Execution Status\n=+\nUUID:)/u, timeField: /^Start Time:[ \t]+([^\n]+)/mu, countField: /^(Count: )\d+$/mu, separator: '\n\n' });
     } else if (limit !== undefined && result.startsWith('executions\n')) {
       result = limitRenderedList(result, limit, { recordStart: /\n(?= {4}\S)/u, timeField: /^ {6}startTime "?([^"\n]+)/mu, countField: /^( {2}count )\d+$/mu, separator: '\n' });
     }

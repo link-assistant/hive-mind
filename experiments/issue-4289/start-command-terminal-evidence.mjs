@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const cli = resolve(process.argv[2], 'src/bin/cli.js');
 const require = createRequire(cli);
@@ -62,6 +63,18 @@ esac
   assert.match(listed.attemptHistory[0].exitReason, /cgroup-oom-killer/u);
   for (const id of [stopped, noKill, restarted]) assert.equal(executions.find(record => record.uuid === id).options.exitEvidence.mainOom, false);
   assert.equal(store.get(oom).options.exitEvidence.mainOom, false, 'listing must preserve the stored evidence');
+
+  const recent = save({ status: 'executed', startTime: '2026-01-02T00:00:00Z' });
+  const list = fileURLToPath(new URL('../../src/hive-manager/task/list.mjs', import.meta.url));
+  await symlink(cli, join(fixture, '$'));
+  const managerEnv = { ...env, HIVE_MIND_STATE_DIR: fixture, PATH: `${fixture}:${env.PATH}` };
+  for (const format of ['json', 'text', 'links-notation']) {
+    const output = execFileSync(process.execPath, [list, '--limit', '1', '--output-format', format], { encoding: 'utf8', env: managerEnv });
+    assert.ok(output.includes(recent));
+    assert.ok(!output.includes(stale) && !output.includes(oom));
+    if (format === 'json') assert.equal(JSON.parse(output).count, 1);
+    else assert.match(output, /(?:Count:|count) 1\b/u);
+  }
 } finally {
   await rm(fixture, { recursive: true, force: true });
 }

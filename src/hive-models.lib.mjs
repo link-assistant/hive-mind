@@ -149,7 +149,7 @@ export const runHiveModels = async (argv, deps = {}) => {
 
   // R6: refresh the CLIs before answering, so the list describes the binaries
   // the next run will actually use. Best-effort — never fatal.
-  const refreshed = await freshness({ tools: args.tools, env, verbose: args.verbose, enabled: args.update, log: async message => debug(message) });
+  const refreshed = await freshness({ tools: args.tools, env, verbose: args.verbose, enabled: args.update, force: args.refresh, log: async message => debug(message) });
   debug(`cli freshness: ${refreshed.status}${refreshed.reason ? ` (${refreshed.reason})` : ''}`);
   const freshnessLine = describeFreshnessResult(refreshed);
 

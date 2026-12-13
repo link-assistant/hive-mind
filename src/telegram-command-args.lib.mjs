@@ -5,6 +5,9 @@
  * exercised without booting Telegraf (issue #2198).
  */
 import { validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from './models/index.mjs';
+import { hasUseRouterFlag } from './router-isolation.lib.mjs';
+import { getModelFromArgs } from './model-args.lib.mjs';
+import { readConfiguredProviderModel } from './tool-provider-projection.lib.mjs';
 
 /**
  * Validate model-related flags in an argument array.
@@ -35,18 +38,19 @@ export function validateModelInArgs(args, tool = 'claude') {
 }
 
 /** Runtime-aware counterpart used before Telegram queues a work session. */
-export async function validateRuntimeModelInArgs(args, tool = 'claude') {
-  const useRouter = args.some(arg => arg === '--use-router' || arg === '--use-router=true');
+export async function validateRuntimeModelInArgs(args, tool = 'claude', options = {}) {
+  const validationOptions = { useRouter: hasUseRouterFlag(args), ...options };
+  if (!validationOptions.useRouter && getModelFromArgs(args) && validationOptions.configuredModel === undefined) validationOptions.configuredModel = await readConfiguredProviderModel(tool, validationOptions);
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--model' || args[i] === '-m') {
       if (i + 1 < args.length) {
         // eslint-disable-next-line no-await-in-loop -- stops at the first invalid --model
-        const validation = await validateRuntimeModelName(args[i + 1], tool, { useRouter, deferCodexAvailability: true });
+        const validation = await validateRuntimeModelName(args[i + 1], tool, validationOptions);
         if (!validation.valid) return validation.message;
       }
     } else if (args[i].startsWith('--model=')) {
       // eslint-disable-next-line no-await-in-loop -- stops at the first invalid --model
-      const validation = await validateRuntimeModelName(args[i].substring('--model='.length), tool, { useRouter, deferCodexAvailability: true });
+      const validation = await validateRuntimeModelName(args[i].substring('--model='.length), tool, validationOptions);
       if (!validation.valid) return validation.message;
     } else if (args[i] === '--sub-agent-model' || args[i].startsWith('--sub-agent-model=')) {
       const modelName = args[i] === '--sub-agent-model' ? args[i + 1] : args[i].substring('--sub-agent-model='.length);

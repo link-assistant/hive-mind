@@ -38,6 +38,7 @@ import { withStateLock } from './state-lock.lib.mjs';
 import { getInstalledCodexStockManifest } from './codex-installed-stock.lib.mjs';
 import { codexStockSkillsDigest } from './codex-stock-skills.lib.mjs';
 import { publishBunCliUpdate, updateNativeClaude } from './agentic-cli-install.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -335,7 +336,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
       }
 
       const getActiveTasks = getActiveTasksImpl ?? (await import('./cleanup.os.lib.mjs')).getActiveTasks;
-      const activeTasks = await getActiveTasks({ resolveBranches: false });
+      const activeTasks = (await getActiveTasks({ resolveBranches: false, excludeDocker: true })).filter(task => task.isolation !== 'docker');
       if (activeTasks.length > 0) {
         if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${activeTasks.length} active task(s); deferring the CLI refresh`);
         return { status: 'busy', activeTaskCount: activeTasks.length, updated: [], upToDate: [], failed: [] };
@@ -390,7 +391,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
           else await installAgenticCli(target, { run, env });
         } catch (error) {
           tools[target.id].failedCheck = true;
-          const message = error?.stderr?.toString?.().trim() || error?.message || String(error);
+          const message = sanitizeCredentialText(error?.stderr?.toString?.().trim() || error?.message || String(error));
           if (log) await log(`⚠️ Could not update ${target.id}: ${message}`);
           failed.push({ id: target.id, installed, latest, error: message });
           continue;

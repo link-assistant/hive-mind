@@ -632,7 +632,7 @@ const requireCleanAuditedConfig = async options => {
  * @param {{ tool?: string, homeDir?: string, env?: object, systemRoots?: object, autoRepair?: boolean, requireClean?: boolean, log?: Function, verbose?: boolean, fsImpl?: typeof fs, allowedMcpServers?: string[], codexCommand?: string, codexStockManifest?: object }} [options]
  * @returns {Promise<{ findings: object[], repaired: object[], failed: object[], skipped: object[] }>}
  */
-export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir(), env = {}, systemRoots = managedAgentConfigRoots(), autoRepair = true, requireClean = false, log = async () => {}, verbose = false, fsImpl = fs, allowedMcpServers = MINIMAL_MCP_SERVERS, codexCommand = 'codex', codexStockManifest } = {}) => {
+export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir(), env = {}, systemRoots = managedAgentConfigRoots(), autoRepair = true, requireClean = false, log = async () => {}, verbose = false, fsImpl = fs, allowedMcpServers = MINIMAL_MCP_SERVERS, codexCommand = 'codex', codexStockManifest, publishedCodexStockManifest } = {}) => {
   const scope = AUDITABLE_TOOLS.includes(tool) ? tool : 'all';
   // Capture configuration selectors and check for changes before admission.
   const selectedEnv = env;
@@ -651,7 +651,7 @@ export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir()
     if (AUDIT_CONFIG_SELECTORS.some(name => selectedEnv[name] !== env[name])) throw new Error('Global agent configuration has unsafe effective path changes or modified inline settings; no repair or admission is permitted.');
     if (selectedSystemRoots.claude !== systemRoots.claude || selectedSystemRoots.codex !== systemRoots.codex) throw new Error('Managed agent configuration has unsafe effective path changes; no repair or admission is permitted.');
   };
-  const auditOptions = { tool: scope, homeDir, env, systemRoots, fsImpl, allowedMcpServers, readStockManifest, stockEnvironment };
+  const auditOptions = { tool: scope, homeDir, env, systemRoots, fsImpl, allowedMcpServers, readStockManifest, publishedCodexStockManifest, stockEnvironment };
   const auditInputs = await validateAgentConfigAuditInputs(auditOptions);
   const { findings, repairable, warnOnly } = auditAgentConfig(auditOptions);
   const managed = (await auditManagedAgentConfig(auditOptions)).findings;

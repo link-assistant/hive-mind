@@ -43,7 +43,8 @@ export * from './catalog.mjs';
 import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, antigravityModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels } from './catalog.mjs';
 // "Latest version" aliases derived from model IDs (issue #2591).
 export { clearRuntimeModelAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveFamilyAliasesForTool, deriveQwenFamilyAliases, expandClaudeVersionShorthand, getRuntimeModelAlias, listClaudeFamilies, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
-import { compareNumericVersions, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
+import { codexVersionMatches, codexVersionSpelling, compareNumericVersions, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, findCodexModelId, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
+import { resolveCodexModelId } from './catalog.mjs';
 
 // ─── MODEL MAPPING FUNCTIONS ─────────────────────────────────────────────────
 
@@ -89,15 +90,7 @@ const installedCodexHiddenModels = new Set();
 const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
 
 const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-sol$/i;
-const codexVersionSpelling = model => model.toLowerCase().replace(/^((?:[\w.-]+\/|openai\.)?gpt-)(\d+(?:[.-]\d+)*)(-[a-z][a-z0-9.-]*)$/u, (_, prefix, version, suffix) => prefix + version.replaceAll('-', '.') + suffix);
-const CODEX_VERSIONED_ID = /^(?:(?:[\w.-]+\/|openai\.))?gpt-\d+(?:[.-]\d+)*(?:-[a-z][a-z0-9.-]*)?$/iu;
-const codexVersionMatches = (model, ids) => ids.filter(id => codexVersionSpelling(id) === codexVersionSpelling(model));
-const findCodexModelId = (model, ids) => {
-  const exact = ids.find(id => id.toLowerCase() === model.toLowerCase());
-  if (exact) return exact;
-  const matching = codexVersionMatches(model, ids);
-  return matching.length === 1 ? matching[0] : null;
-};
+export const isVersionedCodexModel = model => typeof model === 'string' && /^(?:(?:[\w.-]+\/|openai\.))?gpt-\d+(?:[.-]\d+)*(?:-[a-z][a-z0-9.-]*)?$/iu.test(model);
 
 /** Re-read the live catalogue after the CLI has been replaced. */
 export const invalidateInstalledCodexModels = () => {
@@ -187,7 +180,7 @@ export const mapModelForTool = (tool, model) => {
     case 'opencode':
       return opencodeModels[model] || model;
     case 'codex':
-      return CODEX_MODEL_VARIANTS[findCodexModelId(String(model), Object.keys(CODEX_MODEL_VARIANTS))] || model;
+      return resolveCodexModelId(model);
     case 'gemini':
       return geminiModels[model] || model;
     case 'qwen':
@@ -217,7 +210,7 @@ export const isModelCompatibleWithTool = (tool, model) => {
     case 'opencode':
       return mappedModel.includes('/') || Object.keys(opencodeModels).includes(model);
     case 'codex':
-      return Object.hasOwn(CODEX_MODEL_VARIANTS, model) || Boolean(getRuntimeModelAlias('codex', model));
+      return Object.hasOwn(CODEX_MODEL_VARIANTS, mappedModel) || Boolean(getRuntimeModelAlias('codex', model));
     case 'gemini':
       return Object.keys(geminiModels).includes(model) || mappedModel.startsWith('gemini-');
     case 'qwen':
@@ -662,22 +655,28 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
     // The operator's provider can serve IDs absent from public CLI catalogues.
     return { valid: true, mappedModel: model, has1mSuffix: /\[1m\]$/iu.test(model), source: 'operator-config' };
   }
-  const staticValidation = validateModelName(model, toolName);
+  const directCodex = toolName === 'codex' && !options.useRouter;
+  const lookupModel = directCodex && typeof model === 'string' ? model.replace(/^openai[/.](?=gpt-)/iu, '') : model;
+  const staticValidation = validateModelName(lookupModel, toolName);
   if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
 
   const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
   // Queues and orchestrators can run with an older CLI than the eventual task.
   // The actual launch checks its catalogue after CLI refresh.
-  if (options.deferCodexAvailability && toolName === 'codex' && !has1mSuffix && CODEX_VERSIONED_ID.test(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
+  if (options.deferCodexAvailability && !options.useRouter && options.availableModels === undefined && toolName === 'codex' && !has1mSuffix && isVersionedCodexModel(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
   const loadCatalogue = options.loadCatalogue || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
   const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, { ...options, loadCatalogue }) : options.availableModels;
   const liveModelIds = normalizeRuntimeModelIds(availableModels);
   const suffix = has1mSuffix ? '[1m]' : '';
 
   if (toolName === 'codex' && !has1mSuffix && typeof baseModel === 'string') {
-    const exact = findCodexModelId(baseModel, liveModelIds);
-    if (exact) return { valid: true, mappedModel: exact, has1mSuffix: false, source: 'live' };
-    const equivalent = codexVersionMatches(baseModel, liveModelIds);
+    const lookupId = directCodex ? baseModel.replace(/^openai[/.](?=gpt-)/iu, '') : baseModel;
+    const exact = findCodexModelId(lookupId, liveModelIds);
+    if (exact) {
+      if (exact.toLowerCase() !== lookupId.toLowerCase()) registerRuntimeModelAlias('codex', lookupId, exact);
+      return { valid: true, mappedModel: exact, has1mSuffix: false, source: 'live' };
+    }
+    const equivalent = codexVersionMatches(lookupId, liveModelIds);
     if (equivalent.length > 1) return { valid: false, message: `Ambiguous Codex model "${model}". Use an exact model ID: ${equivalent.join(', ')}.` };
     if (options.useRouter && /^gpt-/i.test(baseModel)) {
       const qualified = liveModelIds.filter(id => /^openai[/.]/i.test(id) && codexVersionSpelling(id.replace(/^openai[/.]/i, '')) === codexVersionSpelling(baseModel));
@@ -1215,6 +1214,9 @@ export const resolveDefaultFallbackModel = (tool, model) => {
 
   const toolName = (tool || 'claude').toString().toLowerCase();
   const resolvedModel = resolveModelId(model, toolName);
+  if (toolName === 'codex' && typeof resolvedModel === 'string' && resolvedModel.startsWith('openai/')) {
+    return defaultFallbackModels.codex[resolvedModel.replace(/^openai\//u, 'openai.')]?.replace(/^openai\./u, 'openai/') ?? null;
+  }
   return defaultFallbackModels[toolName]?.[resolvedModel] || null;
 };
 

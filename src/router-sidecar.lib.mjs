@@ -441,7 +441,7 @@ const resolveOptionalRouterCredentialMounts = async ({ mounts, tool, resolveMoun
   }
 };
 
-export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, imageTimeoutMs = DEFAULT_IMAGE_TIMEOUT_MS, homeDir = os.homedir(), existsSync: exists = pathExists, resolveCodexMounts = null, resolveCredentialMounts = null, log = null, verbose = false, now = () => new Date(), healthAttempts, healthDelayMs, sleepImpl = sleep, lockOptions = {} } = {}) => {
+export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool, catalogueClient, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, imageTimeoutMs = DEFAULT_IMAGE_TIMEOUT_MS, homeDir = os.homedir(), existsSync: exists = pathExists, resolveCodexMounts = null, resolveCredentialMounts = null, log = null, verbose = false, now = () => new Date(), healthAttempts, healthDelayMs, sleepImpl = sleep, lockOptions = {} } = {}) => {
   if (!sessionId) throw new Error('acquireRouterSidecar requires a sessionId');
 
   const endpoint = resolveRouterBaseUrl({ env });
@@ -570,7 +570,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
 
     // The recorder's Router image requires a token bound to the client dialect.
     // Agent uses the Anthropic route, and Antigravity uses the Gemini route.
-    const client = env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1' ? ({ agent: 'claude', antigravity: 'gemini' }[tool] ?? tool) : undefined;
+    const client = catalogueClient ?? (env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1' ? ({ agent: 'claude', antigravity: 'gemini' }[tool] ?? tool) : undefined);
     const issued = await issueRouterTaskToken({ sessionId, githubRepo, client, run, timeoutMs, log, verbose });
     if (issued.error || !issued.token) {
       return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: issued.error || 'router issued no token' };

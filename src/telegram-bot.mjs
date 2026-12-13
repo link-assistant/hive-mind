@@ -486,9 +486,9 @@ const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpt
 const { registerSubscribeCommands } = await import('./telegram-subscribers.lib.mjs'); // #1688
 registerSubscribeCommands(bot, sharedCommandOpts);
 const { registerTaskCommands } = await import('./telegram-task-command.lib.mjs');
-const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, taskEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, taskEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, isolationBackend: ISOLATION_BACKEND });
 const { registerFixCommand } = await import('./telegram-fix-command.lib.mjs');
-const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
+const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides, isolationBackend: ISOLATION_BACKEND });
 const { registerOrganizeCommand } = await import('./telegram-organize-command.lib.mjs');
 const { handleOrganizeCommand, ORGANIZE_COMMAND_NAMES } = registerOrganizeCommand(bot, {
   ...sharedCommandOpts,
@@ -683,7 +683,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     }
   }
   // Validate model name with helpful error message (before yargs validation)
-  const modelError = await validateRuntimeModelInArgs(args, solveTool);
+  const modelError = await validateRuntimeModelInArgs(args, solveTool, { deferCodexAvailability: (effectiveSolveIsolation || ISOLATION_BACKEND) === 'docker' });
   if (modelError) {
     return fail(`❌ ${escapeMarkdown(modelError)}`, OPTIONS);
   }
@@ -936,7 +936,7 @@ async function handleHiveCommand(ctx) {
   }
 
   // Validate model name with helpful error message (before yargs validation)
-  const hiveModelError = await validateRuntimeModelInArgs(args, hiveTool);
+  const hiveModelError = await validateRuntimeModelInArgs(args, hiveTool, { deferCodexAvailability: (effectiveHiveIsolation || ISOLATION_BACKEND) === 'docker' });
   if (hiveModelError) {
     await safeReply(ctx, `❌ ${escapeMarkdown(hiveModelError)}`, { reply_to_message_id: ctx.message.message_id });
     return;

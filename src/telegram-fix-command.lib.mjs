@@ -13,9 +13,8 @@ import { calculateLevenshteinDistance } from './option-suggestions.lib.mjs';
 import { getLinoYargsFactory } from './cli-arguments.lib.mjs';
 import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from './solve.config.lib.mjs';
 import { parseArgsWithYargs } from './telegram-solve-command.lib.mjs';
-import { validateRuntimeModelName } from './models/index.mjs';
 import { FIX_MODES, parseFixRepository } from './fix.args.lib.mjs';
-import { getModelFromArgs } from './model-args.lib.mjs';
+import { validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from './telegram-markdown.lib.mjs';
 import { parseTelegramCommandPrefix } from './telegram-command-text.lib.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from './telegram-isolation.lib.mjs';
@@ -55,14 +54,6 @@ export function getFixToolFromArgs(args) {
     if (args[i].startsWith('--tool=')) return args[i].substring('--tool='.length);
   }
   return 'claude';
-}
-
-async function validateFixModel(args) {
-  const model = getModelFromArgs(args);
-  if (!model) return null;
-  const useRouter = args.some(arg => arg === '--use-router' || arg === '--use-router=true');
-  const validation = await validateRuntimeModelName(model, getFixToolFromArgs(args), { useRouter, deferCodexAvailability: true });
-  return validation.valid ? null : validation.message;
 }
 
 export function buildFixCommandArgs(text) {
@@ -215,7 +206,7 @@ export function registerFixCommand(bot, options) {
     const effectiveIsolation = overrideIsolation || perCommandIsolation;
     const mergedArgs = mergeArgsWithOverrides(filteredArgs, solveOverridesWithoutIsolation);
 
-    const modelError = await validateFixModel(mergedArgs);
+    const modelError = await validateRuntimeModelInArgs(mergedArgs, getFixToolFromArgs(mergedArgs), { deferCodexAvailability: (effectiveIsolation || options.isolationBackend) === 'docker' });
     if (modelError) {
       await safeReply(ctx, `❌ ${escapeMarkdown(modelError)}`, { reply_to_message_id: ctx.message.message_id });
       return;

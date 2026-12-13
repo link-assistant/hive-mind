@@ -139,6 +139,8 @@ export const isModelCatalogueEntryFresh = (entry, { ttlMs = null, env = process.
   return age < (ttlMs ?? resolveModelCatalogueTtlMs(env));
 };
 
+const isEmptyCodexRouterEntry = (entry, source, tool) => source === 'router' && tool === 'codex' && entry?.models?.length === 0;
+
 /**
  * Call one source, honouring the cache.
  *
@@ -150,7 +152,8 @@ export const isModelCatalogueEntryFresh = (entry, { ttlMs = null, env = process.
 const loadOneSource = async (source, { tool, env, cache, refresh, now, fetchers, routerContext, codexBinary, cacheOnlySourceIds }) => {
   const key = modelCatalogueCacheKey(source.id, tool);
   const previous = cache.entries?.[key] ?? null;
-  const cached = source.id === 'codex-cli' && codexBinary && previous?.meta?.binary !== codexBinary ? null : previous;
+  const wrongBinary = source.id === 'codex-cli' && codexBinary && previous?.meta?.binary !== codexBinary;
+  const cached = wrongBinary || isEmptyCodexRouterEntry(previous, source.id, tool) ? null : previous;
   const fresh = !refresh && isModelCatalogueEntryFresh(cached, { env, now });
   if (cacheOnlySourceIds.includes(source.id)) {
     return cached?.status === 'ok' ? { ...cached, id: source.id, label: source.label, kind: source.kind, cached: true, stale: !fresh, ageMs: modelCatalogueEntryAgeMs(cached, now) } : { id: source.id, status: 'skipped', models: [], meta: {}, error: 'no cached metadata' };
@@ -191,7 +194,7 @@ const loadOneSource = async (source, { tool, env, cache, refresh, now, fetchers,
  * `acquireRouterSidecar` returns the configured URL and the operator's token
  * without touching Docker, and `close()` is then a no-op.
  */
-export const openRouterCatalogueSession = async ({ env = process.env, run = undefined, acquire = acquireRouterSidecar, release = releaseRouterSidecar, log = null, sessionId = null } = {}) => {
+export const openRouterCatalogueSession = async ({ tool, env = process.env, run = undefined, acquire = acquireRouterSidecar, release = releaseRouterSidecar, log = null, sessionId = null } = {}) => {
   const closed = { available: false, close: async () => {} };
   if (!isRouterCatalogueEnabled(env)) return { ...closed, reason: 'router catalogue reads are disabled (HIVE_MIND_MODELS_ROUTER=0)' };
 
@@ -201,7 +204,7 @@ export const openRouterCatalogueSession = async ({ env = process.env, run = unde
   const id = sessionId || `models-${process.pid}-${Date.now()}`;
   let lease;
   try {
-    lease = await acquire({ sessionId: id, env, log, ...(run ? { run } : {}) });
+    lease = await acquire({ sessionId: id, tool, catalogueClient: tool === 'codex' ? 'codex' : undefined, env, log, ...(run ? { run } : {}) });
   } catch (error) {
     // Docker missing, daemon down, image unpullable: a host without a router is
     // a normal host, so this is a skipped source and not a failed command.
@@ -275,9 +278,9 @@ export const loadModelCatalogue = async ({ tool = 'claude', env = process.env, f
 
       let routerSession = { available: false, reason: hotLoad ? 'router was not needed' : 'hot load is disabled' };
       const routerEntry = cache.entries[modelCatalogueCacheKey('router', toolName)];
-      const routerIsFresh = !refresh && routerEntry?.status === 'ok' && isModelCatalogueEntryFresh(routerEntry, { env, now });
+      const routerIsFresh = !refresh && routerEntry?.status === 'ok' && !isEmptyCodexRouterEntry(routerEntry, 'router', toolName) && isModelCatalogueEntryFresh(routerEntry, { env, now });
       if (hotLoad && !routerIsFresh && !cacheOnlySourceIds.includes('router') && applicable.some(source => source.id === 'router')) {
-        routerSession = await openRouter({ env, run, log });
+        routerSession = await openRouter({ tool: toolName, env, run, log });
       }
 
       const sources = [];

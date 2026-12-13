@@ -13,7 +13,7 @@
  */
 
 import { buildRouterCodexConfig, buildRouterGitConfigEntries, buildRouterTaskEnv, buildRouterTaskWiringScript, describeRouterCoverageGaps, getInternalRouterBaseUrl, getRouterSuppressedCredentialPaths, isRouterEnabled, normalizeRouterBaseUrl, resolveRouterBaseUrl, resolveRouterGhHost, resolveRouterGitHubRouting, ROUTER_CA_BUNDLE_CONTAINER_PATH, ROUTER_CA_CONTAINER_PATH, ROUTER_GITHUB_API_HOST, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/router-isolation.lib.mjs';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationStart } from '../src/isolation-runner.lib.mjs';
 import assert from 'node:assert/strict';
 
 let passed = 0;
@@ -191,11 +191,14 @@ const failedGuard = () => ({ installed: false, dir: GUARD_DIR, hookPath: `${GUAR
 
 const launchOptions = { sessionId: 'sess-2164', tool: 'claude', env: {}, homeDir: HOME, existsSync: existsAll, installGuard: installedGuard };
 const defaultArgs = await buildDockerIsolationStartArgs('solve', ['https://github.com/o/r/issues/1'], launchOptions);
-const routedArgs = await buildDockerIsolationStartArgs('solve', ['https://github.com/o/r/issues/1'], { ...launchOptions, useRouter: true, routerToken: 'la_sk_task' });
+const { startArgs: routedArgs, launchEnv } = await prepareDockerIsolationStart('solve', ['https://github.com/o/r/issues/1'], { ...launchOptions, useRouter: true, routerToken: TASK_TOKEN });
 
 assertDeepEqual(envValues(defaultArgs, 'ANTHROPIC_BASE_URL'), [], 'a default launch injects no router endpoint');
 assertDeepEqual(envValues(routedArgs, 'ANTHROPIC_BASE_URL'), [ROUTER], 'a routed launch points Claude Code at the sidecar');
-assertEqual(matches(envValues(routedArgs, 'HIVE_MIND_ROUTER_TOKEN'), ['la_sk_task']), true, "the task's own token is passed in, not the operator's credential");
+assertEqual(launchEnv.HIVE_MIND_ROUTER_TOKEN === TASK_TOKEN && launchEnv.ANTHROPIC_AUTH_TOKEN === TASK_TOKEN && launchEnv.GH_TOKEN === TASK_TOKEN, true, 'the scoped token travels through the launcher environment');
+const githubHeaderName = Object.keys(launchEnv).find(name => launchEnv[name] === `Authorization: Bearer ${TASK_TOKEN}`);
+assertEqual(Boolean(githubHeaderName) && routedArgs.includes(githubHeaderName), true, 'the Git authorization header travels by environment name');
+assertEqual(routedArgs.includes('HIVE_MIND_ROUTER_TOKEN') && routedArgs.every(arg => !arg.includes(TASK_TOKEN)), true, 'the launch argv names the token without containing its value');
 assertDeepEqual(envValues(routedArgs, 'NODE_EXTRA_CA_CERTS'), [ROUTER_CA_CONTAINER_PATH], 'and at the CA it will be given while the start gate still holds it');
 assertEqual(
   routedArgs.some(value => value.includes('.claude')),

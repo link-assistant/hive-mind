@@ -25,6 +25,7 @@ import { REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_
 import { sanitizeCodexOperatorConfig } from './codex-capability-preflight.lib.mjs';
 import { DOCKER_CONTAINER_HOME } from './isolation-runner.git-config.lib.mjs';
 import { parseConfigContent } from './json-config.lib.mjs';
+import modelsDevProviderEnv from './models/provider-env.json' with { type: 'json' };
 
 const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const MAX_PROJECTED_BYTES = 1024 * 1024;
@@ -38,7 +39,10 @@ const GEMINI_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GOOGLE_API_
 const QWEN_PROVIDER_ENV_KEYS = ['QWEN_API_KEY', 'QWEN_BASE_URL', 'DASHSCOPE_API_KEY', 'DASHSCOPE_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL'];
 const ANTIGRAVITY_PROVIDER_ENV_KEYS = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'ANTIGRAVITY_API_KEY'];
 const SHARED_OPENAI_PROVIDER_ENV_KEYS = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_ORGANIZATION', 'OPENAI_PROJECT'];
-const OPENCODE_AGENT_PROVIDER_ENV_KEYS = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'OPENROUTER_API_KEY', 'ZAI_API_KEY', 'ZHIPU_API_KEY', 'OPENCODE_API_KEY', 'KILO_API_KEY', 'KILOCODE_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'DEEPSEEK_API_KEY', 'XAI_API_KEY', 'TOGETHER_API_KEY', 'AZURE_OPENAI_API_KEY', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION'];
+// The provider catalogue is a local snapshot of the env declarations in
+// https://models.dev/api.json. Explicit provider.env and {env:...} references
+// also work for private providers and ones added after the snapshot.
+const OPENCODE_AGENT_PROVIDER_ENV_KEYS = [...modelsDevProviderEnv, 'OPENAI_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'GOOGLE_GEMINI_BASE_URL', 'ZAI_API_KEY', 'KILOCODE_API_KEY', 'AZURE_OPENAI_API_KEY', 'AWS_SESSION_TOKEN', 'AWS_DEFAULT_REGION'];
 
 const CAPABILITY_KEYS_TO_STRIP = new Set(['plugins', 'plugin', 'marketplaces', 'enabledPlugins', 'extraKnownMarketplaces', 'extensions', 'skills', 'hooks', 'mcp', 'mcpServers', 'mcp_servers', 'instructions', 'contextFileName', 'outputStyle']);
 const XDG_CAPABILITY_KEYS = ['agent', 'mode', 'command', 'default_agent'];
@@ -48,6 +52,10 @@ const isPlainObject = value => Boolean(value) && typeof value === 'object' && !A
 const isAllowedEnvName = name => typeof name === 'string' && VALID_ENV_NAME.test(name) && !RESERVED_ENV_NAMES.has(name);
 const geminiFamilyConfigDir = (tool, env, homeDir) => (tool === 'gemini' ? path.join(env.GEMINI_CLI_HOME || homeDir, '.gemini') : path.join(homeDir, '.qwen'));
 const xdgConfigNames = ['config.json', 'opencode.json', 'opencode.jsonc'];
+
+// Only messages constructed without operator config values or paths may use
+// this class. Launch diagnostics can appear in Telegram or a task report.
+export class ToolProviderProjectionError extends Error {}
 
 async function readRegularFileText(filePath, fsImpl = fs) {
   let handle;
@@ -167,7 +175,7 @@ export async function hasClaudeApiKeyAuthAsync({ env = process.env, homeDir = os
 async function projectGoogleApplicationCredentials(envMap, copies, targetDir, tool, fsImpl) {
   if (!envMap.GOOGLE_APPLICATION_CREDENTIALS) return;
   const credentials = await readRegularJson(envMap.GOOGLE_APPLICATION_CREDENTIALS, fsImpl);
-  if (!credentials) throw new Error(`${tool} application credentials could not be projected from GOOGLE_APPLICATION_CREDENTIALS.`);
+  if (!credentials) throw new ToolProviderProjectionError(`${tool} application credentials could not be projected from GOOGLE_APPLICATION_CREDENTIALS.`);
   const target = path.posix.join(targetDir, 'hive-google-application-credentials.json');
   copies.push({ target, content: `${JSON.stringify(credentials)}\n` });
   envMap.GOOGLE_APPLICATION_CREDENTIALS = target;
@@ -301,9 +309,9 @@ async function projectXdgProviderFiles(config, { sourceDir, targetDir, homeDir, 
         const source = filename.startsWith('~/') ? path.join(homeDir, filename.slice(2)) : path.resolve(sourceDir, filename);
         let target = projectedFiles.get(source);
         if (!target) {
-          if (projectedFiles.size >= 16) throw new Error('Too many provider credential files to project.');
+          if (projectedFiles.size >= 16) throw new ToolProviderProjectionError('Too many provider credential files to project.');
           const content = await readRegularFileText(source, fsImpl);
-          if (content === null) throw new Error('A provider credential file could not be projected from the selected configuration.');
+          if (content === null) throw new ToolProviderProjectionError('A provider credential file could not be projected from the selected configuration.');
           target = path.posix.join(targetDir, 'hive-provider-files', String(projectedFiles.size));
           copies.push({ target, content });
           projectedFiles.set(source, target);
@@ -369,7 +377,7 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
   if (tool === 'opencode' && env.OPENCODE_AUTH_CONTENT) {
     // OpenCode 1.x uses the entire environment snapshot as the base for writes
     // to shared auth.json. Keep unrelated credentials safe from replacement.
-    throw new Error('OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials. Use the native auth.json store or provider settings with an API key environment variable.');
+    throw new ToolProviderProjectionError('OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials. Use the native auth.json store or provider settings with an API key environment variable.');
   }
   const { app, prefix, globalDir, explicitFile, explicitDir, inline } = xdgConfigLocations(tool, env, homeDir);
   const targetDir = path.posix.join(DOCKER_CONTAINER_HOME, '.config', app);
@@ -418,6 +426,7 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
     addEnvValue(envMap, `${prefix}_CONFIG_CONTENT`, JSON.stringify(sanitized));
   }
   for (const key of envRefs) if (Object.hasOwn(env, key)) addEnvValue(envMap, key, env[key]);
+  await projectGoogleApplicationCredentials(envMap, copies, targetDir, tool === 'opencode' ? 'OpenCode' : 'Agent', fsImpl);
   return { env: envMap, copies };
 }
 

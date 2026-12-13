@@ -101,10 +101,13 @@ test('OpenCode and Agent copy only referenced provider files and strip global ag
     await fs.writeFile(path.join(dir, 'api-key'), 'synthetic-credential\n', { mode: 0o600 });
     const provider = { gateway: { env: ['CUSTOM_TOKEN'], options: { apiKey: '{file:api-key}' } } };
     await fs.writeFile(path.join(dir, 'opencode.json'), JSON.stringify({ model: 'gateway/custom', provider, agent: { custom: {} }, command: { alternate: {} } }));
-    const env = { CUSTOM_TOKEN: 'synthetic-env-credential' };
+    const vertexFile = path.join(home, 'vertex.json');
+    await fs.writeFile(vertexFile, '{"type":"authorized_user"}', { mode: 0o600 });
+    const env = { CUSTOM_TOKEN: 'synthetic-env-credential', FIREWORKS_API_KEY: 'synthetic-fireworks-key', GOOGLE_APPLICATION_CREDENTIALS: vertexFile, UNRELATED_SECRET: 'do-not-project' };
     const plan = await planToolProviderProjection({ tool, homeDir: home, env });
-    assert.deepEqual(plan.env, env);
-    const [credential, config] = plan.copies;
+    const [credential, config, vertex] = plan.copies;
+    assert.deepEqual(plan.env, { CUSTOM_TOKEN: env.CUSTOM_TOKEN, FIREWORKS_API_KEY: env.FIREWORKS_API_KEY, GOOGLE_APPLICATION_CREDENTIALS: vertex.target });
+    assert.equal(JSON.parse(vertex.content).type, 'authorized_user');
     assert.equal(credential.content, 'synthetic-credential\n');
     assert.match(credential.target, /\/hive-provider-files\/0$/u);
     assert.equal(JSON.parse(config.content).provider.gateway.options.apiKey, `{file:${credential.target}}`);

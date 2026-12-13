@@ -151,8 +151,10 @@ test('the launcher builder uses attested sources and preserves mount flags', asy
 });
 
 let binaryLookups = 0;
-for (const dangling of [false, true]) {
-  test(`production launch refuses unverifiable mounts with ${dangling ? 'dangling' : 'valid'} operator credentials`, { timeout: 5000 }, async t => {
+for (const credentialState of ['valid', 'dangling', 'inline OpenCode override']) {
+  test(`production launch reports preparation failures with ${credentialState} credentials`, { timeout: 5000 }, async t => {
+    const dangling = credentialState === 'dangling';
+    const inlineOverride = credentialState === 'inline OpenCode override';
     const value = await fixture(t);
     const bin = path.join(value.root, 'bin');
     const callsPath = path.join(value.root, 'calls.jsonl');
@@ -179,8 +181,17 @@ for (const dangling of [false, true]) {
       });
       console.error = (...args) => messages.push(args.join(' '));
       console.warn = () => {};
-      const result = await executeWithIsolation('solve', [], { backend: 'docker', homeDir: value.root, tool: 'codex', sessionId: 'synthetic-refused', env: { PATH: bin, HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'synthetic:1', HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' } });
+      const env = { PATH: bin, HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'synthetic:1', HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' };
+      if (inlineOverride) env.OPENCODE_AUTH_CONTENT = 'synthetic-inline-secret';
+      const result = await executeWithIsolation('solve', [], { backend: 'docker', homeDir: value.root, tool: inlineOverride ? 'opencode' : 'codex', sessionId: 'synthetic-refused', env });
       assert.equal(result.success, false);
+      assert.equal(binaryLookups, previousLookups + 1, 'only the binary lookup runs; no task command is invoked');
+      if (inlineOverride) {
+        assert.match(result.error, /Task provider preparation failed\. OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials/u);
+        assert.ok(messages.some(message => message.includes(result.error)));
+        assert.doesNotMatch(messages.join(''), /synthetic-inline-secret/u);
+        return;
+      }
       const reason = `Task mount preparation failed. ${diagnostic}`;
       if (dangling) {
         assert.ok(result.error.startsWith(reason));
@@ -190,7 +201,6 @@ for (const dangling of [false, true]) {
       } else {
         assert.equal(result.error, reason);
       }
-      assert.equal(binaryLookups, previousLookups + 1, 'only the binary lookup runs; no task command is invoked');
       assert.equal(messages.join('').includes('private-docker-diagnostic-sentinel'), false);
       const calls = (await fs.readFile(callsPath, 'utf8'))
         .trim()

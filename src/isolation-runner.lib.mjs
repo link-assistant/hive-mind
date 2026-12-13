@@ -69,7 +69,7 @@ export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_A
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './isolation-runner.git-config.lib.mjs';
-import { copyDockerProjectedFile, planToolProviderProjection } from './tool-provider-projection.lib.mjs';
+import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from './tool-provider-projection.lib.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './isolation-runner.mounts.lib.mjs';
 export { resolveHostGitIdentityPaths };
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
@@ -180,7 +180,7 @@ export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = 
  * policy), so a host image seeded into the nested daemon via box passthrough is
  * reused instead of re-downloaded — no `--pull` plumbing required (issue #1879).
  */
-async function prepareDockerIsolationStart(command, args, options) {
+export async function prepareDockerIsolationStart(command, args, options) {
   const { sessionId, tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, routerToken = null, installGuard = installGitPushGuard, imageProvenance = null } = options;
   // Explicit authority selection cannot fall back to native credential mounts
   // when token provisioning fails, including callers of this builder directly.
@@ -223,14 +223,12 @@ async function prepareDockerIsolationStart(command, args, options) {
   if (env.HIVE_MIND_FORMAL_AI_BASE_URL && env[FORMAL_AI_SIDECAR_WARNING_ENV]) {
     startArgs.push('-e', `${FORMAL_AI_SIDECAR_WARNING_ENV}=${env[FORMAL_AI_SIDECAR_WARNING_ENV]}`);
   }
-  for (const [name, value] of Object.entries(routerEnv)) {
-    startArgs.push('-e', `${name}=${value}`);
-  }
   for (const [name, value] of Object.entries(toolDataContainerEnv({ tool: normalizeTool(tool), identity: options.sharedDataIdentity, useRouter: routerWired }))) {
     startArgs.push('-e', `${name}=${value}`);
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
   const providerProjection = await planToolProviderProjection({ tool, env, homeDir, useRouter: routerWired, nativeAuth });
+  const launchEnv = { ...providerProjection.env };
   for (const name of providerProjection.envNames) startArgs.push('-e', name);
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
   const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
@@ -256,7 +254,14 @@ async function prepareDockerIsolationStart(command, args, options) {
       gitConfigEntries.unshift(['core.hooksPath', GIT_PUSH_GUARD_CONTAINER_DIR]);
       if (hasForcePushOptIn(args)) startArgs.push('-e', `${GIT_PUSH_GUARD_ESCAPE_ENV}=1`);
     }
-    for (const [name, value] of Object.entries(buildGitConfigEnv(gitConfigEntries))) {
+    Object.assign(routerEnv, buildGitConfigEnv(gitConfigEntries));
+  }
+  for (const [name, value] of Object.entries(routerEnv)) {
+    // Keep both the scoped token and its Git transport header out of argv.
+    if (value === routerToken || value === `Authorization: Bearer ${routerToken}`) {
+      startArgs.push('-e', name);
+      launchEnv[name] = value;
+    } else {
       startArgs.push('-e', `${name}=${value}`);
     }
   }
@@ -283,7 +288,7 @@ async function prepareDockerIsolationStart(command, args, options) {
   const taskCommand = buildShellCommand(command, args);
   const failClosedStartGate = gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
   startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));
-  return { startArgs, gitConfig, providerProjection, mountTargets: resolvedMounts.map(mount => mount.target) };
+  return { startArgs, gitConfig, providerProjection, launchEnv, mountTargets: resolvedMounts.map(mount => mount.target) };
 }
 export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
   const { startArgs } = await prepareDockerIsolationStart(command, args, options);
@@ -513,6 +518,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     await cleanupPreparedDockerHostPaths(preparedHostPaths?.created);
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
+    if (error instanceof ToolProviderProjectionError) return failLaunch(`Task provider preparation failed. ${error.message}`);
     const detail = error instanceof DockerMountBackingError ? error.message : 'Verify persisted source mounts before retrying.';
     return failLaunch(`Task mount preparation failed. ${detail}`);
   }
@@ -530,7 +536,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
-  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.providerProjection.env } : process.env;
+  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : process.env;
   const result = await runStartCommand(binPath, startCommandArgs, startEnv);
   if (verbose) {
     const stream = result.success ? console.log : console.error;

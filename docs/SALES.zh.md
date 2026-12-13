@@ -19,6 +19,8 @@
 
 如需公开联络方式或安排演示，请[通过 Telegram 联系 @drakonard](https://t.me/drakonard)。请使用你实际运营的聊天群的邀请链接。[原始销售流程图和案例研究](case-studies/issue-4236/README.zh.md)记录了这套话术的来历。
 
+![销售话术流程图（SVG）](assets/sales-script/sales-script.zh.svg)
+
 ## 转售话术
 
 > 你可以派生 Hive Mind，以自己的品牌销售给客户，并提供自己的托管、部署、培训和支持。如果你的 Hive Mind 业务有利润，也愿意回馈，我们邀请你拿出这部分利润的 10%，用于支持上游开发。这些贡献能让 Hive Mind 及其各个派生版本变得更好。欢迎来谈优先支持、缺陷修复和功能需求，我们可以一起商量哪些事项优先、何时处理。

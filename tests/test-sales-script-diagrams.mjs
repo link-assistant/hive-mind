@@ -7,7 +7,7 @@
 // Issue #4236: the sales-script flowchart was attached only in Russian, and the English,
 // Chinese and Hindi docs embedded that Russian SVG. This test keeps one translated SVG and
 // PNG per language, generated from the original layout, and checks each document embeds
-// the diagram in its own language.
+// both formats in its own language.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -109,24 +109,24 @@ const DOCUMENTS = [
 
 for (const { file, prefix } of DOCUMENTS) {
   for (const language of SALES_SCRIPT_LANGUAGES) {
-    test(`${file(language)} embeds the ${language} flowchart`, () => {
+    test(`${file(language)} embeds the ${language} PNG and SVG`, () => {
       const markdown = readFileSync(file(language), 'utf8');
-      const links = [...markdown.matchAll(/(!?)\[[^\]]*\]\(([^)]+)\)/g)];
+      const links = [...markdown.matchAll(/(!?)\[([^\]]*)\]\(([^)]+)\)/g)];
       const ownPng = `${prefix}${salesScriptAssetName(language, 'png')}`;
       const ownSvg = `${prefix}${salesScriptAssetName(language, 'svg')}`;
-      assert(
-        links.some(([, image, target]) => image && target === ownPng),
-        `no image ${ownPng}`
-      );
       for (const assetPath of [ownPng, ownSvg]) {
         assert(
-          links.some(([, image, target]) => !image && target === assetPath),
+          links.some(([, image, label, target]) => image && label.trim() && target === assetPath),
+          `no image with alternative text for ${assetPath}`
+        );
+        assert(
+          links.some(([, image, , target]) => !image && target === assetPath),
           `no download link to ${assetPath}`
         );
       }
-      for (const [, image, target] of links) {
+      for (const [, image, , target] of links) {
         if (image && /evidence\/sales-(1200|2400)\./.test(target)) throw new Error(`embeds original evidence: ${target}`);
-        if (/sales-script\.[a-z]+\.(svg|png)$/.test(target)) assert(target === ownPng || (!image && target === ownSvg), `unexpected diagram: ${target}`);
+        if (/sales-script\.[a-z]+\.(svg|png)$/.test(target)) assert(target === ownPng || target === ownSvg, `unexpected diagram: ${target}`);
       }
     });
   }

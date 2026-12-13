@@ -19,6 +19,8 @@ Demonstrate Hive Mind on a real GitHub issue. Let the prospect review the result
 
 For a public point of contact or to arrange a demonstration, [message @drakonard on Telegram](https://t.me/drakonard). Use an invitation for the chat you actually operate. The [original sales diagrams and case study](case-studies/issue-4236/README.md) document the conversation behind this script.
 
+![Sales script flowchart in SVG](assets/sales-script/sales-script.en.svg)
+
 ## Resale pitch
 
 > You can fork Hive Mind, give it your own name and sell it to your customers. You can package it with your own hosting, setup, training and support. If your Hive Mind offering earns a profit and you want to give back, we invite you to contribute 10% of that profit to support upstream development. Contributions help us improve Hive Mind and its forks. We welcome conversations about priority support, bug fixes and feature requests and can discuss what to prioritize and when.

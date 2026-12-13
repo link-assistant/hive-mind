@@ -11,7 +11,7 @@
 | 2026-12-07  | अपस्ट्रीम सुधार मर्ज हुआ। इस अध्ययन में प्रमाणीकृत GitHub डाउनलोड से दोनों मूल फ़ाइलें ली गईं। तुलना के लिए रास्टर चित्र की जाँच की गई और वेक्टर चित्र रेंडर किया गया।                                                                                                                            |
 | 2026-12-09  | मेंटेनर ने [बताया](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222) कि अंग्रेज़ी, चीनी और हिंदी पेजों पर अब भी रूसी PNG और SVG दिख रहे हैं। [PR #4265](https://github.com/link-assistant/hive-mind/pull/4265) मूल लेआउट से हर भाषा में दोनों फ़ॉर्मैट बनाता है। |
 
-[इश्यू का पाठ](evidence/issue.json) · [इश्यू की टिप्पणियाँ](evidence/issue-comments.json) · [शुरुआत में PR की बातचीत](evidence/pr-start-comments.json) · [GitHub समयरेखा](evidence/timeline.json)
+[इश्यू का पाठ](evidence/issue.json) · [इश्यू की टिप्पणियाँ](evidence/issue-comments.json) · [शुरुआत में PR की बातचीत](evidence/pr-start-comments.json) · [आरेख पर प्रतिक्रिया](evidence/pr-diagram-feedback.json) · [GitHub समयरेखा](evidence/timeline.json)
 
 [2,400 × 2,400 का मूल PNG](evidence/sales-2400.png) · [1,200 × 1,200 का मूल SVG](evidence/sales-1200.svg) · [हिंदी PNG](../../assets/sales-script/sales-script.hi.png) · [हिंदी SVG](../../assets/sales-script/sales-script.hi.svg)
 
@@ -36,7 +36,9 @@ PR #4237 ने स्क्रिप्ट का अनुवाद पाठ 
 
 अब [आरेख लाइब्रेरी](../../../scripts/sales-script-diagram.lib.mjs) में लेआउट और हर भाषा के शब्द एक जगह हैं। रूसी शब्दों के साथ यह संलग्न SVG को बाइट-दर-बाइट दोबारा बनाती है, इसलिए हर अनुवाद में मूल ज्यामिति और रंग बने रहते हैं। [रेंडर स्क्रिप्ट](../../../scripts/render-sales-script-diagrams.mjs) SVG लिखती है और headless Chrome में हर लेबल को मापती है, ताकि लंबा अनुवाद अपने बॉक्स से बाहर न जाए। फिर यह DejaVu Sans, Noto Sans SC और Noto Sans Devanagari से 2,400 × 2,400 के PNG बनाती है। [रिग्रेशन टेस्ट](../../../tests/test-sales-script-diagrams.mjs) तब विफल होता है जब SVG पुराना हो, रूसी के अलावा किसी आरेख में सिरिलिक पाठ हो, PNG मौजूदा SVG से न बना हो, या किसी पेज में दूसरी भाषा का आरेख लगा हो।
 
-मार्गदर्शिका और केस स्टडी में PNG दिखता है, ताकि हर ब्राउज़र में अक्षर एक जैसे दिखें। भाषा का फ़ॉन्ट उपलब्ध हो तो लिंक किए गए SVG में पाठ चुना जा सकता है।
+मेंटेनर ने पुष्टि की कि डिफ़ॉल्ट शाखा की बिक्री मार्गदर्शिकाओं में आरेख नहीं था और कहा कि दोनों फ़ॉर्मेट सीधे हर पेज पर दिखने चाहिए। मार्गदर्शिकाएँ और केस स्टडी दोनों फ़ाइलें सापेक्ष पथ से दिखाती हैं। PNG के अक्षर हर ब्राउज़र में एक जैसे दिखते हैं। उपयुक्त फ़ॉन्ट उपलब्ध होने पर SVG खोलकर उसका पाठ चुना जा सकता है। [मेंटेनर की अगली टिप्पणी](https://github.com/link-assistant/hive-mind/pull/4265#issuecomment-7675657465) · [GitHub पर चित्र जोड़ने का तरीका](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images)
+
+![बिक्री स्क्रिप्ट का हिंदी SVG आरेख](../../assets/sales-script/sales-script.hi.svg)
 
 दूसरे तरीकों पर भी विचार किया गया। GitHub अनुवाद योग्य पाठ से Mermaid फ़्लोचार्ट बना देता है, लेकिन Mermaid मूल डिज़ाइन नहीं दोहरा सकता और साझा करने के लिए PNG नहीं देता। हर SVG को हाथ से बदलने पर वह मूल से भटकता है और शब्द बदलते ही यही गलती दोहराई जाती है। पाठ को आउटलाइन में बदलने से फ़ॉन्ट पर निर्भरता खत्म होती है, पर SVG का पाठ चुनने और खोजने लायक नहीं रहता। जिनके पास फ़ॉन्ट नहीं हैं, वे PNG देख सकते हैं।
 

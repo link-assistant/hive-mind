@@ -11,7 +11,7 @@
 | 2026-12-07 | The upstream patch merged. This investigation recovered both originals directly through the authenticated GitHub attachment path, inspected the raster and rendered the vector for comparison.                                                                                                                                  |
 | 2026-12-09 | The maintainer [reported](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222) that the English, Chinese and Hindi pages still showed the Russian PNG and SVG. [PR #4265](https://github.com/link-assistant/hive-mind/pull/4265) generates both formats in every language from the original layout. |
 
-[Issue body](evidence/issue.json) · [Issue comments](evidence/issue-comments.json) · [PR conversation at intake](evidence/pr-start-comments.json) · [GitHub timeline](evidence/timeline.json)
+[Issue body](evidence/issue.json) · [Issue comments](evidence/issue-comments.json) · [PR conversation at intake](evidence/pr-start-comments.json) · [Diagram feedback](evidence/pr-diagram-feedback.json) · [GitHub timeline](evidence/timeline.json)
 
 [Open the original 2,400 × 2,400 PNG](evidence/sales-2400.png) · [Open the original 1,200 × 1,200 SVG](evidence/sales-1200.svg) · [English PNG](../../assets/sales-script/sales-script.en.png) · [English SVG](../../assets/sales-script/sales-script.en.svg)
 
@@ -36,7 +36,9 @@ PR #4237 translated the script into text tables but embedded the Russian attachm
 
 [The diagram library](../../../scripts/sales-script-diagram.lib.mjs) now holds the layout and the strings for each language. With the Russian strings it reproduces the attached SVG byte for byte, so every translation keeps the original geometry and colors. [The render script](../../../scripts/render-sales-script-diagrams.mjs) writes the SVGs and measures every label in headless Chrome, so a longer translation cannot overflow its box. It then renders 2,400 × 2,400 PNGs with DejaVu Sans, Noto Sans SC and Noto Sans Devanagari. [The regression test](../../../tests/test-sales-script-diagrams.mjs) fails when an SVG is stale, when a non-Russian diagram contains Cyrillic text, when a PNG was not rendered from the current SVG, or when a page embeds a diagram in another language.
 
-The guide and case study display the PNG so every browser shows the same lettering. The linked SVG keeps the text selectable when the viewer has a font for the language.
+The maintainer confirmed that the sales guides on the default branch had no diagram and asked for both formats to appear directly on each page. The guides and case studies use relative image references for both files. The PNG has the same lettering in every browser. Opening the SVG lets the reader select its text when a suitable font is available. [Maintainer’s follow-up](https://github.com/link-assistant/hive-mind/pull/4265#issuecomment-7675657465) · [GitHub image syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images)
+
+![English sales script flowchart in SVG](../../assets/sales-script/sales-script.en.svg)
 
 Other approaches were considered. GitHub renders Mermaid flowcharts from translatable text, but Mermaid cannot reproduce the original design and gives no PNG to share. Editing each SVG by hand drifts from the original and repeats the bug whenever the wording changes. Converting text to outlines makes rendering font-independent but removes selectable, searchable text from the SVG. The PNGs cover viewers without the fonts.
 

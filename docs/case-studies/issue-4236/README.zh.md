@@ -11,7 +11,7 @@
 | 2026-12-07  | 上游修复合并。本次调查经 GitHub 认证路径取回原图，检查了位图，并渲染矢量图进行对照。                                                                                                                                                               |
 | 2026-12-09  | 维护者[指出](https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222)英文、中文和印地语页面仍显示俄语 PNG 和 SVG。[PR #4265](https://github.com/link-assistant/hive-mind/pull/4265) 基于原始版式为每种语言生成这两种格式。 |
 
-[问题正文](evidence/issue.json) · [问题评论](evidence/issue-comments.json) · [接手时的 PR 讨论](evidence/pr-start-comments.json) · [GitHub 时间线](evidence/timeline.json)
+[问题正文](evidence/issue.json) · [问题评论](evidence/issue-comments.json) · [接手时的 PR 讨论](evidence/pr-start-comments.json) · [流程图反馈](evidence/pr-diagram-feedback.json) · [GitHub 时间线](evidence/timeline.json)
 
 [打开 2,400 × 2,400 PNG 原图](evidence/sales-2400.png) · [打开 1,200 × 1,200 SVG 原图](evidence/sales-1200.svg) · [中文 PNG](../../assets/sales-script/sales-script.zh.png) · [中文 SVG](../../assets/sales-script/sales-script.zh.svg)
 
@@ -36,7 +36,9 @@ PR #4237 把话术翻译成了文字表格，但每个页面嵌入的仍是俄�
 
 现在由[流程图库](../../../scripts/sales-script-diagram.lib.mjs)统一保存版式和各语言文字。使用俄语文字时，它生成的 SVG 与附件逐字节一致，因此每种译文都保留原图的几何结构和配色。[渲染脚本](../../../scripts/render-sales-script-diagrams.mjs)写出 SVG，并在无界面 Chrome 中测量每个标签，译文再长也不会溢出方框。随后它使用 DejaVu Sans、Noto Sans SC 和 Noto Sans Devanagari 渲染 2,400 × 2,400 的 PNG。[回归测试](../../../tests/test-sales-script-diagrams.mjs)会在以下情况失败：SVG 过期、非俄语流程图含有西里尔字母、PNG 不是由当前 SVG 渲染，或页面嵌入了其他语言的流程图。
 
-指南和案例研究嵌入 PNG，以便在不同浏览器中显示相同的字形。设备安装了相应语言的字体时，可以在链接中的 SVG 里选中文字。
+维护者确认默认分支的销售指南没有流程图，并要求在各页面直接显示两种格式。销售指南和案例研究通过相对路径嵌入这两份文件。PNG 在不同浏览器中显示相同的字形。设备有合适的字体时，打开 SVG 即可选中文字。[维护者的后续反馈](https://github.com/link-assistant/hive-mind/pull/4265#issuecomment-7675657465) · [GitHub 图片语法](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images)
+
+![销售话术流程图中文版（SVG）](../../assets/sales-script/sales-script.zh.svg)
 
 我们也比较了其他做法。GitHub 能根据可翻译的文字渲染 Mermaid 流程图，但它无法还原原图设计，也不提供可分享的 PNG。逐个手工修改 SVG 会偏离原图，而且每次措辞变化都会重犯同样的错误。把文字转成轮廓可以摆脱字体依赖，但 SVG 中的文字将无法选择和搜索。没有相应字体的读者可以查看 PNG。
 

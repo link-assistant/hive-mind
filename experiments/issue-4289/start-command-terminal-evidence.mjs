@@ -35,6 +35,8 @@ esac
     return record.uuid;
   };
   const live = ['running', 'paused', 'unavailable'].map(session => save({ options: options(session) }));
+  live.push(save({ options: { ...options(), containerId: 'running' } }));
+  live.push(save({ options: options() }));
   const stale = save({ options: options('exited') });
   const preview = run('--cleanup-dry-run');
   assert.match(preview, /Found 1 stale record/u);

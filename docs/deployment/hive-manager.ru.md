@@ -287,6 +287,13 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks status ID` описывает одно выполнение. `tasks report` считает состояния и выводит недавние сбои с кодами и сведениями о памяти в JSON. `tasks attach ID --read-only` подключается к текущей задаче, `tasks resume ID` возобновляет запись, `tasks resume-all` сверяет активные записи и наблюдатели. `tasks cleanup-dry-run [ID]` показывает план очистки устаревших записей или контейнеров, `tasks cleanup [ID]` применяет его. `tasks alias` и `tasks rename` управляют именами. `tasks upload-log ID` запускает очищенную загрузку. Возможности определяет установленная версия [start-command](https://github.com/link-foundation/start).
 
+Команда `tasks list --limit NUMBER` выводит последние записи в выбранном формате. Образы Hive Mind содержат исправление start-command 0.48.0 для очистки отсоединённых задач Docker и сведений о завершении. На отдельном хосте со start-command 0.48.0, установленным через npm, примените тот же патч из установленного пакета Hive Mind.
+
+```bash
+npm_root="$(npm root -g)"
+bash "$npm_root/@link-assistant/hive-mind/src/hive-manager/task/apply-start-command-fixes.sh" "$npm_root/start-command"
+```
+
 Перед удалением контейнера сохраните сбойную задачу через `tasks backup-container CONTAINER --output NEW_DIRECTORY` и просмотрите удаление через `tasks cleanup-backed-up NEW_DIRECTORY`. Передайте digest с `--apply SHA256`, чтобы удалить лишь точный остановленный контейнер после проверки суммы копии и ID. Для старого контейнера без меток добавьте `--execution UUID`. Менеджер проверяет контейнер, сеанс и код выхода по записи. Для `deploy tasks` выберите каталог постоянного монтирования с местом. Закрытая копия — плоский экспорт. Осмотрите её через `tar -tzf NEW_DIRECTORY/filesystem.tar.gz`. Данные монтирований и журналы сохраните отдельно. [Docker export](https://docs.docker.com/reference/cli/docker/container/export/)
 
 <a name="host-storage-reporting-and-cleanup"></a>
@@ -336,7 +343,7 @@ hive-manager tasks recover-failed --execution UUID --attempt 2 --max-resumes 2 -
 
 `tasks report --group --by-signature` также группирует известные исходы, включая пустой репозиторий, изменённую рабочую копию, исчерпанные перезапуски и лимит вывода Codex. Читается до 512 КиБ с конца попытки. При недостатке данных группа не получает сигнатуру.
 
-`tasks report --collect UUID [--attempt NUMBER]` проверяет до 4 МиБ журнала попытки. Отмечает короткие успешные запуски, число повторов и подключений, повторяющиеся команды, вызовы MCP и сообщения. Результат содержит числа и классы без строк журнала. Для истории нужны смещения, разделяющие попытки.
+`tasks report UUID [--attempt NUMBER]` — сокращение для `tasks report --collect UUID [--attempt NUMBER]`. Команда проверяет до 4 МиБ журнала попытки и указывает сигнатуры сбоев, короткие успешные запуски, число повторов и подключений, повторяющиеся команды, вызовы MCP и сообщения. Результат содержит числа и классы без строк журнала. Для истории нужны смещения, разделяющие попытки.
 
 Для повторных сбоев используйте `--routes /path/to/routes.json` вместо `--follow-up`. Файл читает окружение команды, поэтому с `deploy tasks` поместите его в контейнер. Скопируйте `backend`, `kind` и `exitCode` из `tasks report --group` и добавьте номер задачи выбранного репозитория. Для маршрута по причине скопируйте необязательное `signature` из `tasks report --group --by-signature`.
 

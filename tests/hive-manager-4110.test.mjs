@@ -101,9 +101,11 @@ test('persisted terminal Docker session history permits recovery while active at
   const snapshot = patch => write('state/sessions.json', { version: 1, sessions: { 'task-1': { ...session, ...patch } } });
   snapshot();
   assert.equal(preview(argv).candidates[0].id, id(1));
+  snapshot({ paused: true });
+  assert.equal(preview(argv).candidates[0].id, id(1));
   snapshot({ explicitResumePending: true });
   assert.deepEqual(preview(argv).candidates, []);
-  snapshot();
+  snapshot({ paused: true });
   write('active', `task-1-resume-1\ttask-1\t${id(1)}\n`);
   assert.deepEqual(preview(argv).candidates, []);
 });

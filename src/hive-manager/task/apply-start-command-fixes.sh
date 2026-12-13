@@ -15,7 +15,8 @@ if [[ $version != 0.48.0 ]]; then
 fi
 
 patch="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/start-command-0.48.0.patch"
-export GIT_CEILING_DIRECTORIES="$(dirname -- "$directory")"
+GIT_CEILING_DIRECTORIES="$(dirname -- "$directory")"
+export GIT_CEILING_DIRECTORIES
 if ! git -C "$directory" apply --reverse --check "$patch" >/dev/null 2>&1; then
   git -C "$directory" apply "$patch"
 fi

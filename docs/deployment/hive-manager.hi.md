@@ -287,6 +287,13 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks status ID` एक एक्ज़ीक्यूशन दिखाता है। `tasks report` स्थिति और एग्ज़िट व मेमोरी साक्ष्य समेत हाल की विफलता JSON में देता है। लाइव कार्य के लिए `tasks attach ID --read-only`, सहेजे काम को रीस्टार्ट करने के लिए `tasks resume ID` और चल रहे रिकॉर्ड व वॉचर मिलाने के लिए `tasks resume-all` लें। `tasks cleanup-dry-run [ID]` पुराने रिकॉर्ड या कंटेनर सफ़ाई का प्रीव्यू है और `tasks cleanup [ID]` उसे करता है। `tasks alias` व `tasks rename` नाम सँभालते हैं। `tasks upload-log ID` सैनिटाइज़ किया अपलोड चलाता है। क्रिया और आर्ग्युमेंट इंस्टॉल किए [start-command](https://github.com/link-foundation/start) पर निर्भर हैं।
 
+चुने हुए आउटपुट फ़ॉर्मैट में नवीनतम रिकॉर्ड देखने के लिए `tasks list --limit NUMBER` चलाएँ। Hive Mind इमेज में अलग चलने वाले Docker कार्यों की सफ़ाई और एग्ज़िट साक्ष्य के लिए start-command 0.48.0 का पैच शामिल है। जिस स्टैंडअलोन होस्ट पर npm से start-command 0.48.0 इंस्टॉल किया है, वहाँ इंस्टॉल किए गए Hive Mind पैकेज से वही पैच लगाएँ।
+
+```bash
+npm_root="$(npm root -g)"
+bash "$npm_root/@link-assistant/hive-mind/src/hive-manager/task/apply-start-command-fixes.sh" "$npm_root/start-command"
+```
+
 विफल Docker कार्य का कंटेनर हटाने से पहले `tasks backup-container CONTAINER --output NEW_DIRECTORY` से बचाएँ और `tasks cleanup-backed-up NEW_DIRECTORY` का प्रीव्यू देखें। `--apply SHA256` में मंज़ूरी डाइजेस्ट देने पर बैकअप चेकसम और पहचान की फिर जाँच के बाद सटीक बंद कंटेनर हटता है। पुराने बिना लेबल कंटेनर के लिए `--execution UUID` बैकअप में लगाएँ। मैनेजर रिकॉर्ड में कंटेनर, सत्र और एग्ज़िट कोड मिलाता है। `deploy tasks` के लिए पर्याप्त जगह वाला स्थायी माउंट चुनें। निजी बैकअप फ़्लैट फ़ाइल सिस्टम है। `tar -tzf NEW_DIRECTORY/filesystem.tar.gz` से देखें। माउंट डेटा और लॉग अलग रखें। [Docker export](https://docs.docker.com/reference/cli/docker/container/export/)
 
 <a name="host-storage-reporting-and-cleanup"></a>
@@ -336,7 +343,7 @@ hive-manager tasks recover-failed --execution UUID --attempt 2 --max-resumes 2 -
 
 `tasks report --group --by-signature` खाली रिपॉज़िटरी, बदला चेकआउट, रीस्टार्ट बजट और Codex आउटपुट सीमा जैसे ज्ञात सॉल्वर नतीजे भी समूहित करता है। हर प्रयास की आखिरी 512 KiB तक पढ़ता है। वजह तय न हो तो बिना सिग्नेचर का समूह मिलता है।
 
-`tasks report --collect UUID [--attempt NUMBER]` चुने प्रयास का अधिकतम 4 MiB लॉग देखता है। इसमें छोटी सफल रन, रिट्राई और रीकनेक्ट गिनती तथा दोहराए कमांड, MCP कॉल या संदेश आते हैं। परिणाम में वर्ग और गिनती हैं, मूल लॉग पंक्तियाँ नहीं। पुराने प्रयास अलग करने के लिए सहेजे लॉग ऑफ़सेट चाहिए।
+`tasks report UUID [--attempt NUMBER]`, `tasks report --collect UUID [--attempt NUMBER]` का छोटा रूप है और चुने प्रयास का अधिकतम 4 MiB लॉग देखता है। इसमें विफलता की पहचान, छोटी सफल रन, रिट्राई और रीकनेक्ट गिनती तथा दोहराए कमांड, MCP कॉल या संदेश आते हैं। परिणाम में वर्ग और गिनती हैं, मूल लॉग पंक्तियाँ नहीं। पुराने प्रयास अलग करने के लिए सहेजे लॉग ऑफ़सेट चाहिए।
 
 बार-बार विफलता के लिए `--follow-up` की जगह `--routes /path/to/routes.json` लें। कमांड वाला परिवेश फ़ाइल पढ़ता है, इसलिए `deploy tasks` पर उसे कंटेनर में रखें। `tasks report --group` से `backend`, `kind`, `exitCode` कॉपी करें और चुनी रिपॉज़िटरी का इश्यू नंबर डालें। वजह-विशिष्ट इश्यू के लिए `tasks report --group --by-signature` से वैकल्पिक `signature` भी लें।
 

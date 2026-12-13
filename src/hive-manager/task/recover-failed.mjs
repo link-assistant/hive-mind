@@ -54,7 +54,7 @@ function belongsTo(name, family) {
 
 function recoveryPlan(executions, containers, sessions, policy) {
   const tasks = executions.map(taskFacts);
-  const pendingSessions = sessions.filter(({ sessionInfo }) => sessionInfo.launchPending || sessionInfo.explicitResumePending || sessionInfo.paused);
+  const pendingSessions = sessions.filter(({ sessionInfo }) => sessionInfo.launchPending || sessionInfo.explicitResumePending);
   const busyTargets = new Set(pendingSessions.map(({ sessionInfo }) => issueTarget(sessionInfo.url)).filter(Boolean));
   const busyFamilies = new Set();
   for (const { task, target, family, container } of tasks) {

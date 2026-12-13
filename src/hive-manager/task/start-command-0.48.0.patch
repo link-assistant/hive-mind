@@ -11,21 +11,24 @@ index 9ac9523..3f40b6f 100644
      return output;
    });
 diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
-index f3119f9..4a7e75f 100644
+index f3119f9..e6506b4 100644
 --- a/src/lib/execution-store.js
 +++ b/src/lib/execution-store.js
-@@ -678,14 +678,20 @@ class ExecutionStore {
+@@ -678,14 +678,23 @@ class ExecutionStore {
 
      const staleRecords = [];
 
 +    const canCheckStaleness = (record) => {
 +      if (require('./launch-owner').hasActiveLaunch(record)) return false;
-+      if (!require('./status-probe').isDetachedDockerRecord(record)) return true;
++      const options = record.options;
++      if (options?.isolated !== 'docker' || options.isolationMode !== 'detached') return true;
++      const container = options.sessionName || options.containerId;
++      if (!container) return false;
 +
 +      // A detached wrapper can exit as soon as the Docker task starts.
 +      // Only a confirmed terminal Docker state permits cleanup.
 +      const { state } = require('./execution-pause').inspectPauseState(
-+        record.options.sessionName
++        container
 +      );
 +      return ['exited', 'dead', 'removed'].includes(state);
 +    };
@@ -42,7 +45,7 @@ index f3119f9..4a7e75f 100644
        let isStale = false;
        let reason = '';
 
-@@ -737,7 +743,15 @@ class ExecutionStore {
+@@ -737,7 +746,16 @@ class ExecutionStore {
            const index = currentRecords.findIndex(
              (r) => r.uuid === staleRecord.uuid
            );
@@ -53,6 +56,7 @@ index f3119f9..4a7e75f 100644
 +            current.startTime === staleRecord.startTime &&
 +            current.attempt?.number === staleRecord.attempt?.number &&
 +            current.options?.sessionName === staleRecord.options?.sessionName &&
++            current.options?.containerId === staleRecord.options?.containerId &&
 +            current.options?.resumeCount === staleRecord.options?.resumeCount &&
 +            canCheckStaleness(current)
 +          ) {

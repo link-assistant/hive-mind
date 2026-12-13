@@ -11,6 +11,7 @@
  */
 
 import { lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
+import { limitsAuthenticationExpired } from './usage-limits-cache.lib.mjs';
 
 const PROVIDER_LABELS = Object.freeze({ claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' });
 
@@ -57,7 +58,7 @@ export function describeLimitsFailure(result, options = {}) {
 }
 
 export function describeAuthenticatedLimitsFailure(result, options = {}) {
-  if (!result?.authenticated || !['temporary', 'rate_limited'].includes(result.failureKind)) return null;
+  if (!result?.authenticated || limitsAuthenticationExpired(result) || !['temporary', 'rate_limited'].includes(result.failureKind)) return null;
   return describeLimitsFailure(result, options);
 }
 

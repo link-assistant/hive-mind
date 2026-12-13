@@ -4,7 +4,7 @@ import { isRouterEnabled, resolveRouterBaseUrl } from './router-isolation.lib.mj
 import { formatLocalizedResetTime } from './limits-i18n.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
-import { hasLimitPercentage } from './limits-window-format.lib.mjs';
+import { hasDisplayableClaudeLimits, hasDisplayableCodexLimits } from './limits-visibility.lib.mjs';
 import { cacheTtl } from './config.lib.mjs';
 
 const cached = new Map();
@@ -40,8 +40,8 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
   if (pending.has(key)) return pending.get(key);
   const temporarilyUnavailable = details => {
     // A configured Router client token alone does not verify the upstream account.
-    const usage = hit?.result.usage;
-    const authenticated = hit?.result.success === true && Date.now() - hit.at < cacheTtl.api && [usage?.currentSession, usage?.allModels, usage?.sonnetOnly].some(hasLimitPercentage);
+    const hasLimits = tool === 'claude' ? hasDisplayableClaudeLimits : hasDisplayableCodexLimits;
+    const authenticated = Boolean(hit && Date.now() - hit.at < cacheTtl.api && hasLimits(hit.result));
     return { ...temporaryLimitsFailure(tool, details), source: 'router', authenticated };
   };
   const request = (async () => {

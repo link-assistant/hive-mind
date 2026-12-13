@@ -2,7 +2,8 @@ import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedRelativeTime, 
 import { getProgressBar } from './progress-bar.lib.mjs';
 
 export function hasLimitPercentage(window) {
-  return window?.percentage !== null && window?.percentage !== undefined;
+  const value = window?.percentage;
+  return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
 }
 
 export function getLocalizedResetTime(window, options = {}) {
@@ -49,7 +50,9 @@ export function formatLimitWindowSection(label, window, periodHours, threshold, 
   const locale = resolveLimitLocale(options);
   let section = `${label}\n`;
   if (hasLimitPercentage(window)) {
-    const timePassed = calculateTimePassedPercentage(window.resetsAt, periodHours, options?.now ?? undefined);
+    const windowSeconds = Number(window.windowSeconds);
+    const durationHours = Number.isFinite(windowSeconds) && windowSeconds > 0 ? windowSeconds / 3600 : periodHours;
+    const timePassed = calculateTimePassedPercentage(window.resetsAt, durationHours, options?.now ?? undefined);
     if (timePassed !== null) {
       section += `${getProgressBar(timePassed)} ${timePassed}% ${lt('passed', {}, { locale })}\n`;
     }

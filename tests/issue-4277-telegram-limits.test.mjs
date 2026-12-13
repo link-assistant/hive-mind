@@ -39,6 +39,23 @@ test('/limits hides inaccessible providers and stale metadata, but retains pendi
   assert.doesNotMatch(await render(limits), /Queues/);
 });
 
+test('/limits shows tracked work for tools whose queues have not been opened', async () => {
+  const queue = new SolveQueue({
+    autoStart: false,
+    getToolProcessSnapshot: async () => [],
+    getRunningSessionItems: async () => [
+      { tool: 'opencode', sessionName: 'opencode-task', status: 'running' },
+      { tool: 'copilot', sessionName: 'copilot-task', status: 'paused' },
+    ],
+  });
+  assert.equal(queue.queues.opencode, undefined);
+  assert.equal(queue.queues.copilot, undefined);
+  const message = await render({}, queue);
+  assert.match(message, /opencode \(pending: 0, processing: 1\)/);
+  assert.match(message, /copilot \(pending: 0, processing: 0, ⏸ Paused: 1\)/i);
+  assert.doesNotMatch(message, /claude|codex|antigravity/i);
+});
+
 test('/limits uses provider windows to keep idle queues eligible', async () => {
   const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   const antigravity = await getCachedAntigravityLimits(false, { env: { HOME: '/test/4277-active' }, run: async () => ({ stdout: `Gemini Models\tFive Hour Limit Remaining\t95%\t${resetsAt}` }) });
@@ -56,6 +73,33 @@ test('/limits uses provider windows to keep idle queues eligible', async () => {
   const empty = { success: true, usage: { currentSession: { percentage: null } } };
   const emptyMessage = await render({ claude: empty, codex: empty, codexSubscription: storedCodexPlan });
   assert.doesNotMatch(emptyMessage, /Queues|Claude|Codex|ChatGPT|Current week/);
+});
+
+test('/limits uses the available Codex meter when the account has no primary quota windows', async t => {
+  const now = Date.parse('2026-12-11T03:46:03Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const codex = {
+    success: true,
+    additionalRateLimits: [{ limitName: 'Spark', currentSession: { percentage: 0, windowSeconds: 10800, resetsAt: '2026-12-11T05:46:03Z' } }],
+  };
+  const message = await render({ codex });
+  assert.match(message, /Spark\nsession\n[▓░]+ 33% passed\n[▓░│]+ 0% used\nResets in 2h 0m \(Dec 11, 5:46am UTC\)/);
+  assert.match(message, /codex \(pending: 0, processing: 0\)/);
+  const invalid = { success: true, usage: { currentSession: { percentage: '' }, allModels: { percentage: 'unavailable' } } };
+  assert.doesNotMatch(await render({ claude: invalid, codex: invalid }), /Claude|Codex|Queues|NaN/i);
+});
+
+test('/limits drops quota and retry notices if credentials expire between collection and rendering', async t => {
+  const now = 1760000000000;
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const authExpiresAt = now + 1000;
+  const limits = {
+    claude: { success: true, usage: { currentSession: { percentage: 10 } }, authExpiresAt },
+    codex: { success: false, failureKind: 'temporary', authenticated: true, provider: 'codex', httpStatus: 503, cause: 'http', authExpiresAt },
+  };
+  assert.match(await render(limits), /Claude 5 hour session[\s\S]*Codex limits are temporarily unavailable/);
+  t.mock.timers.tick(1000);
+  assert.doesNotMatch(await render(limits), /Claude|Codex|Queues/i);
 });
 
 test('Antigravity failures require recent account evidence and sign-out discards it immediately', async () => {
@@ -145,4 +189,31 @@ test('a configured Router client can only report temporary errors after upstream
   assert.match(await render({ codex: await getLimits() }), /temporarily unavailable \(HTTP 503\)/);
   fetch.mock.mockImplementation(async () => new globalThis.Response(null, { status: 401 }));
   assert.equal(describeAuthenticatedLimitsFailure(await getLimits()), null);
+});
+
+test('Router uses the same quota eligibility for both normal and temporary responses', async t => {
+  const env = { HIVE_MIND_USE_ROUTER: '1', HIVE_MIND_ROUTER_URL: 'https://router.example.test', HIVE_MIND_ROUTER_TOKEN: 'synthetic-router-additional-meters' };
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-11T03:46:03Z') });
+  const subscriptions = [
+    { provider: 'anthropic', state: 'available', windows: [{ name: 'five_hour', used_percentage: 0, resets_at: '2026-12-11T07:46:03Z' }] },
+    {
+      provider: 'openai',
+      state: 'available',
+      windows: [],
+      additional_limits: [{ limit_name: 'Spark', windows: [{ name: 'primary', used_percentage: 0, window_seconds: 18000, resets_at: '2026-12-11T07:46:03Z' }] }],
+    },
+  ];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => globalThis.Response.json({ schema_version: 1, subscriptions }));
+  const message = async () => render({ claude: await getSelectedRouterLimits('claude', { env }), codex: await getSelectedRouterLimits('codex', { env }) });
+  assert.match(await message(), /Spark\nsession\n[▓░]+ 20% passed\n[▓░│]+ 0% used/);
+  t.mock.timers.tick(10001);
+  fetch.mock.mockImplementation(async () => new globalThis.Response(null, { status: 429 }));
+  const retry = await message();
+  for (const [label, tool] of [
+    ['Claude', 'claude'],
+    ['Codex', 'codex'],
+  ]) {
+    assert.match(retry, new RegExp(`${label} limits are temporarily unavailable \\(HTTP 429\\)`));
+    assert.match(retry, new RegExp(`${tool} \\(pending: 0, processing: 0\\)`));
+  }
 });

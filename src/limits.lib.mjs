@@ -23,6 +23,7 @@ import { getSelectedRouterLimits } from './limits-router.lib.mjs';
 import { getAntigravityLimits } from './limits-antigravity.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { getDisplayableCodexMeters, hasPositiveCreditBalance, hasPrimaryCodexLimits } from './limits-visibility.lib.mjs';
 import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './limits-window-format.lib.mjs';
 export { getProgressBar } from './progress-bar.lib.mjs';
 import { getProgressBar } from './progress-bar.lib.mjs';
@@ -30,6 +31,7 @@ import { formatTelegramLimitsSection } from './telegram-limits-section.lib.mjs';
 import { getTelegramRateLimits } from './telegram-rate-limit.lib.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.lib.mjs';
 export { calculateTimePassedPercentage, parseRetryAfterMs };
+export { hasDisplayableCodexLimits } from './limits-visibility.lib.mjs';
 export { getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo };
 // Initialize dayjs plugins
 dayjs.extend(utc);
@@ -312,18 +314,6 @@ function formatPlainTitledCodeSection(section) {
   if (!body) return formatCodeBlock(title);
   return `${title}\n\n${formatCodeBlock(body)}`;
 }
-function hasPositivePercentage(value) {
-  if (value === null || value === undefined) return false;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) && numeric > 0;
-}
-function hasPositiveCreditBalance(credits) {
-  if (!credits) return false;
-  if (credits.unlimited) return true;
-  const numeric = Number.parseFloat(String(credits.balance ?? '0'));
-  return Number.isFinite(numeric) && numeric > 0;
-}
-
 /**
  * Get GitHub API rate limits by calling gh api rate_limit
  * Returns rate limit info for core, search, graphql, and other resources
@@ -671,6 +661,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
   // Issue #3785: the default follows the shared credential authority once established.
   credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
   let checkAuthentication;
+  let authExpiresAt = null;
   let readingResponse = false;
   try {
     const authenticationUnchanged = await captureLimitsAuthentication(credentialsPath, claudeLimitsAuthAdmission(credentialsPath, verbose));
@@ -694,7 +685,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
       };
     }
     const expiresAt = credentials.claudeAiOauth.expiresAt;
-    const authExpiresAt = Number.isFinite(expiresAt) ? expiresAt : null;
+    authExpiresAt = Number.isFinite(expiresAt) ? expiresAt : null;
     checkAuthentication = async () => (await authenticationUnchanged()) && (authExpiresAt === null || Date.now() < authExpiresAt);
     const expiredAuthentication = { success: false, error: 'Claude authentication expired. Please use `/solve` or `/hive` commands to trigger re-authentication of Claude.', failureKind: 'auth' };
     if (authExpiresAt !== null && Date.now() >= authExpiresAt) return expiredAuthentication;
@@ -743,7 +734,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
         };
       }
       // 5xx/408/425: the provider is having trouble, not the account (issue #4053).
-      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('claude', { status: response.status, statusText: response.statusText }), authenticated: true };
+      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('claude', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
       return {
         success: false,
         error: `Failed to fetch usage from API: ${response.status} ${response.statusText}`,
@@ -796,7 +787,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
     // A timeout or network error is temporary; a malformed body (SyntaxError) is not.
     if (readingResponse && error?.name !== 'SyntaxError') {
       if (!(await checkAuthentication())) return changedLimitsAuthentication();
-      return { ...temporaryLimitsFailure('claude', { cause: limitsFetchErrorCause(error) }), authenticated: true };
+      return { ...temporaryLimitsFailure('claude', { cause: limitsFetchErrorCause(error) }), authenticated: true, authExpiresAt };
     }
     return {
       success: false,
@@ -823,6 +814,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
   let checkAuthentication;
+  let authExpiresAt = null;
   let readingResponse = false;
   try {
     const authenticationUnchanged = await captureLimitsAuthentication(authPath, codexLimitsAuthAdmission(authPath, verbose));
@@ -851,7 +843,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       };
     }
     const accessClaims = decodeJwtPayload(accessToken);
-    const authExpiresAt = Number.isFinite(accessClaims?.exp) ? accessClaims.exp * 1000 : null;
+    authExpiresAt = Number.isFinite(accessClaims?.exp) ? accessClaims.exp * 1000 : null;
     checkAuthentication = async () => (await authenticationUnchanged()) && (authExpiresAt === null || Date.now() < authExpiresAt);
     const expiredAuthentication = { success: false, error: 'Codex authentication expired. Please re-authenticate Codex with your ChatGPT account.', failureKind: 'auth' };
     if (authExpiresAt !== null && Date.now() >= authExpiresAt) return expiredAuthentication;
@@ -901,7 +893,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
         };
       }
 
-      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('codex', { status: response.status, statusText: response.statusText }), authenticated: true };
+      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('codex', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
       return {
         success: false,
         error: `Failed to fetch Codex usage from API: ${response.status} ${response.statusText}`,
@@ -951,7 +943,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     }
     if (readingResponse && error?.name !== 'SyntaxError') {
       if (!(await checkAuthentication())) return changedLimitsAuthentication();
-      return { ...temporaryLimitsFailure('codex', { cause: limitsFetchErrorCause(error) }), authenticated: true };
+      return { ...temporaryLimitsFailure('codex', { cause: limitsFetchErrorCause(error) }), authenticated: true, authExpiresAt };
     }
     return {
       success: false,
@@ -1085,7 +1077,7 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
   const locale = resolveLimitLocale(options);
   const subscription = options?.subscription || null;
   const usage = codexLimits?.usage || null;
-  const additionalRateLimits = codexLimits?.additionalRateLimits || [];
+  const meters = getDisplayableCodexMeters(codexLimits);
   const credits = codexLimits?.credits || null;
   const planType = subscription?.planType || codexLimits?.planType || null;
   const heading = formatSubscriptionHeading('codex', subscription, { locale, planType }) || lt('codex_limits', {}, { locale });
@@ -1104,16 +1096,23 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
   const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale });
 
   section += [sessionSection, weeklySection].filter((_, index) => (index === 0 ? hasLimitPercentage(usage?.currentSession) : hasLimitPercentage(usage?.allModels))).join('\n');
-  const visibleAdditionalRateLimits = additionalRateLimits.filter(limit => hasPositivePercentage(limit.allModels?.percentage));
-  if (visibleAdditionalRateLimits.length > 0) {
+  const hasPrimaryLimits = hasPrimaryCodexLimits(codexLimits);
+  if (meters.length > 0) {
     section += `\n${lt('additional_codex_limits', {}, { locale })}\n`;
-    for (const limit of visibleAdditionalRateLimits) {
+    for (const limit of meters) {
+      const name = String(limit.limitName || 'additional').replaceAll('`', "'");
+      if (!hasPrimaryLimits) {
+        section += `${name}\n`;
+        if (hasLimitPercentage(limit.currentSession)) section += formatLimitWindowSection(lt('session', {}, { locale }), limit.currentSession, 5, DISPLAY_THRESHOLDS.CODEX_5_HOUR_SESSION, { locale });
+        if (hasLimitPercentage(limit.allModels)) section += formatLimitWindowSection(lt('week', {}, { locale }), limit.allModels, 168, weeklyThreshold, { locale });
+        continue;
+      }
       const sessionPct = limit.currentSession?.percentage;
       const weeklyPct = limit.allModels?.percentage;
       const windowTexts = [];
-      if (sessionPct !== null && sessionPct !== undefined) windowTexts.push(`${lt('session', {}, { locale })} ${Math.floor(sessionPct)}%`);
-      if (weeklyPct !== null && weeklyPct !== undefined) windowTexts.push(`${lt('week', {}, { locale })} ${Math.floor(weeklyPct)}%`);
-      section += `${limit.limitName}: ${windowTexts.join(', ')}\n`;
+      if (hasLimitPercentage(limit.currentSession)) windowTexts.push(`${lt('session', {}, { locale })} ${Math.floor(sessionPct)}%`);
+      if (hasLimitPercentage(limit.allModels)) windowTexts.push(`${lt('week', {}, { locale })} ${Math.floor(weeklyPct)}%`);
+      section += `${name}: ${windowTexts.join(', ')}\n`;
     }
   }
   if (hasPositiveCreditBalance(credits)) {
@@ -1126,10 +1125,6 @@ export function formatCodexLimitsSection(codexLimits, codexError = null, options
     if (subscriptionLines) section += subscriptionLines;
   }
   return useTitledLayout ? `${heading}\n\n${formatCodeBlock(section)}` : section;
-}
-
-export function hasDisplayableCodexLimits(result) {
-  return Boolean(result?.success && (hasLimitPercentage(result.usage?.currentSession) || hasLimitPercentage(result.usage?.allModels) || result.additionalRateLimits?.some(limit => hasPositivePercentage(limit.allModels?.percentage)) || hasPositiveCreditBalance(result.credits)));
 }
 
 // ============================================================================

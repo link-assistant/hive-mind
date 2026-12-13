@@ -1,12 +1,13 @@
 import { t } from './i18n.lib.mjs';
-import { formatCodexLimitsSection, formatUsageMessage, hasDisplayableCodexLimits } from './limits.lib.mjs';
+import { formatCodexLimitsSection, formatUsageMessage } from './limits.lib.mjs';
 import { describeAuthenticatedLimitsFailure } from './limits-unavailable.lib.mjs';
-import { formatGroupedLimitWindows, hasLimitPercentage } from './limits-window-format.lib.mjs';
+import { hasDisplayableClaudeLimits, hasDisplayableCodexLimits } from './limits-visibility.lib.mjs';
+import { formatGroupedLimitWindows } from './limits-window-format.lib.mjs';
 
 export async function formatTelegramLimitsMessage(limits, queue, { locale } = {}) {
   const claudeError = describeAuthenticatedLimitsFailure(limits.claude, { locale });
   const codexError = describeAuthenticatedLimitsFailure(limits.codex, { locale });
-  const claude = limits.claude?.success && [limits.claude.usage?.currentSession, limits.claude.usage?.allModels, limits.claude.usage?.sonnetOnly].some(hasLimitPercentage) ? limits.claude.usage : null;
+  const claude = hasDisplayableClaudeLimits(limits.claude) ? limits.claude.usage : null;
   const codex = hasDisplayableCodexLimits(limits.codex) ? limits.codex : null;
   const antigravity = limits.antigravity?.success ? formatGroupedLimitWindows(limits.antigravity.usage?.groups, { locale }) : describeAuthenticatedLimitsFailure(limits.antigravity, { locale });
 

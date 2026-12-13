@@ -76,8 +76,8 @@ export async function captureLimitsAuthentication(credentialsPath, validateCrede
   return async () => version !== null && (await authenticationMatches(credentialsPath, version, validateCredentials));
 }
 
-function limitsAuthenticationExpired(result) {
-  return result.authExpiresAt != null && Date.now() >= result.authExpiresAt;
+export function limitsAuthenticationExpired(result) {
+  return result?.authExpiresAt != null && Date.now() >= result.authExpiresAt;
 }
 
 /**

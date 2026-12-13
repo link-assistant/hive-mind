@@ -6,7 +6,7 @@ import { isVersionedCodexModel, validateRuntimeModelName } from './models/index.
 import { readConfiguredProviderModel } from './tool-provider-projection.lib.mjs';
 
 const execFileAsync = promisify(execFile);
-const probeHome = 'HOME="$(mktemp -d)"; export HOME CODEX_HOME="$HOME/codex";';
+const probeHome = 'HOME="$(mktemp -d)"; export HOME CODEX_HOME="$HOME/codex"; mkdir "$CODEX_HOME";';
 const probeCatalogue = `
 command=codex
 if [ "\${HIVE_MIND_ALLOW_STOCK_CODEX:-1}" = 0 ] && [ -n "$HIVE_MIND_IMAGE_NATIVE_BIN" ]; then

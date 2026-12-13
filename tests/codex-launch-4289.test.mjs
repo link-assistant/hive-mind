@@ -101,6 +101,7 @@ test('the task image probe reads the catalogue after the image updater succeeds'
   await writeFile(
     join(dir, 'codex'),
     `#!/bin/sh
+[ -d "$CODEX_HOME" ] || exit 1
 if [ "$1" = --version ]; then
   echo 'codex-cli 0.175.0'
 elif [ -f "$FIXTURE_DIR/updated" ]; then

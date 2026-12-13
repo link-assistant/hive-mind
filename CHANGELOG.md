@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.54.1
+
+### Patch Changes
+
+- d2d653c: Report Claude organization holds with the provider's error details and admin appeal instructions during startup and execution. Distinguish access restrictions from billing failures, and show resume guidance when saved Claude session history is available.
+- c7d7706: Show Antigravity usage and time passed for each quota window in Telegram. Show subscription limits only when accessible and keep queue rows for tools with pending, running, or paused work.
+
 ## 2.54.0
 
 ### Minor Changes

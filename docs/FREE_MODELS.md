@@ -75,7 +75,7 @@ On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and o
 
 ### 5. Other free OpenCode Zen models (Issue #2591)
 
-Served free by the live OpenCode Zen catalogue on 2026-12-12. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
+Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |

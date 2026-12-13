@@ -61,7 +61,7 @@ for (const [tool, app] of [
   assert.equal(mount, `${path.join(expectedHome, '.local/share', app)}:${target}`);
   const marker = planned.find(arg => arg.startsWith(`${SHARED_TOOL_DATA_ENV}=`));
   assert.ok(marker, 'the production planner must pass the prepared directory identity');
-  const cacheMounts = planned.flatMap((arg, index) => (arg === '--mount' ? ['--mount', planned[index + 1]] : []));
+  const cacheMounts = planned.flatMap((arg, index) => (arg === '--tmpfs' ? ['--tmpfs', planned[index + 1]] : []));
   const names = [0, 1].map(() => `hive-data-contract-${randomUUID()}`);
   const check = (name, operation) => docker(['exec', name, 'node', '--max-old-space-size=64', '--input-type=module', '-e', `${validator}\nawait assertSharedToolData({tool:${JSON.stringify(tool)}});\n${operation}`]);
   const requireGeneration = generation => `if(JSON.parse(await fs.readFile(${JSON.stringify(`${target}/auth.json`)})).synthetic!==${JSON.stringify(generation)})throw new Error('Credential generation mismatch');`;

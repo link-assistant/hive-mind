@@ -21,7 +21,6 @@ import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs
 const CODEX_0_161_MODELS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 
 const CODEX_0_172_MODELS = [...CODEX_0_161_MODELS, 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'];
-
 const CODEX_0_177_MODELS = [...CODEX_0_172_MODELS, 'gpt-6.3-astra'];
 
 let passed = 0;

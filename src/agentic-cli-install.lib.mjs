@@ -18,7 +18,9 @@ export async function publishBunCliUpdate({ target, version, env, run, io, comma
   const temporary = nextLink(command);
   let published = false;
   try {
-    await run('bun', ['install', '--backend=copyfile', '-g', `${target.package}@${version}`], {
+    // The OpenCode wrapper selects and links the native binary in postinstall.
+    const trust = target.package === '@opencode/cli' ? ['--trust'] : [];
+    await run('bun', ['install', '--backend=copyfile', ...trust, '-g', `${target.package}@${version}`], {
       encoding: 'utf8',
       timeout,
       env: { ...env, BUN_INSTALL: stage, BUN_INSTALL_BIN: binDir, BUN_INSTALL_GLOBAL_DIR: path.join(stage, 'install/global') },

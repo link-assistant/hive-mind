@@ -1233,6 +1233,7 @@ async function onBotLaunched() {
   const subscribersLib = await import('./telegram-subscribers.lib.mjs');
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
+  await queue.hydrateRecentFailures().catch(() => {});
   const restore = tasks => stateLib.restoreQueuedTasks({ tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore });
   if (isShuttingDown) return;

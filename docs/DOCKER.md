@@ -410,7 +410,7 @@ penalty cap still in place is watched as penalized, so the cap is lifted later.
 A task that was capped shows a `🐢 CPU penalty` section in its completion
 message.
 
-start-command 0.37.8 (the version in the Hive Mind images) has its own opt-in
+The bundled start-command also provides opt-in CPU penalties through
 `$ --cpu-penalty*` with the same options and defaults. Hive Mind does not pass
 it: the bot's own monitor works with every start-command version and reports a
 penalty in the completion message. Do not enable both penalties for the same
@@ -534,62 +534,63 @@ If the first command shows `playwright` and the second does not, the host-mounte
 
 ### Running with Persistent Storage
 
-To persist authentication and work between container restarts, mount the actual per-tool directories instead of a generic `/home/box` volume. In our Docker images `HOME=/home/box`, so Codex stores its configuration and rollouts in `/home/box/.codex` and its shared credential, SQLite and audit state in `/home/box/.hive-mind` ([issue #4248](./case-studies/issue-4248/README.md)). Persist both directories together.
+Use `hive-manager deploy` to preserve authentication and work between container restarts. The manager initializes the host state directory (`~/.hive-mind` by default) and maps its contents to the official app paths. The Docker images set `HOME=/home/box`.
 
 ```bash
-# Host directories used by the current local Docker workflow
-mkdir -p /root/.hive-mind/claude /root/.hive-mind/codex /root/.hive-mind/state /root/.hive-mind/agents/skills /root/.hive-mind/gh
-touch -a /root/.hive-mind/claude.json
-
-# Run with persistent mounts
-docker run -dit --user box --name hive-mind --restart unless-stopped \
-  -v /root/.hive-mind/claude:/home/box/.claude \
-  -v /root/.hive-mind/codex:/home/box/.codex \
-  -v /root/.hive-mind/state:/home/box/.hive-mind \
-  -v /root/.hive-mind/agents:/home/box/.agents \
-  -v /root/.hive-mind/claude.json:/home/box/.claude.json \
-  -v /root/.hive-mind/gh:/home/box/.config/gh \
-  konard/hive-mind:latest bash -l -c 'bash /home/box/start-bot.sh'
-
-# Fix ownership after the container starts
-BOX_UID=$(docker exec hive-mind id -u box)
-chown -R $BOX_UID:$BOX_UID /root/.hive-mind/claude /root/.hive-mind/codex /root/.hive-mind/state /root/.hive-mind/agents /root/.hive-mind/gh
-chown $BOX_UID:$BOX_UID /root/.hive-mind/claude.json
+hive-manager deploy --env-file ./telegram.env apply
+hive-manager deploy doctor
 ```
 
-The two mounted Codex directories keep the files we rely on:
+| Host entry under the configured state directory | Root container path                                                     |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `claude`, `claude.json`                         | `~/.claude`, `~/.claude.json`                                           |
+| `codex`                                         | `~/.codex`                                                              |
+| `gemini`                                        | `~/.gemini`                                                             |
+| `antigravity`, `antigravity-config`             | `~/.gemini/antigravity-cli`, `~/.config/antigravity`                    |
+| `qwen`                                          | `~/.qwen`                                                               |
+| `agent`, `agent-config`                         | `~/.local/share/link-assistant-agent`, `~/.config/link-assistant-agent` |
+| `opencode`, `opencode-config`                   | `~/.local/share/opencode`, `~/.config/opencode`                         |
+| `agents`, `gh`, `git`                           | `~/.agents`, `~/.config/gh`, `~/.config/git`                            |
+| `hive`, `start-command`, `start-logs`           | `~/.hive-mind`, `~/.start-command`, `/tmp/start-command/logs`           |
 
-- `/home/box/.hive-mind/codex-auth/auth.json` (the shared credential; `/home/box/.codex/auth.json` is a link to it, so persisting only `/home/box/.codex` loses the login when the container is recreated)
-- `/home/box/.hive-mind/codex-sqlite/` (`CODEX_SQLITE_HOME`, shared by the root process, tasks and the Router sidecar)
-- `/home/box/.hive-mind/codex-audit/<session>/` (per-task audit output)
+The Codex app folder holds these files and directories.
+
+- `/home/box/.codex/.hive-mind-auth/auth.json` (shared credentials, used by `/home/box/.codex/auth.json`)
+- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, shared by the root process, tasks and the Router sidecar)
+- `/home/box/.codex/.hive-mind-audit/<session>/` (per-task audit output)
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` and `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/` (repository-scoped capability working state, rebuilt before each task)
 
-The optional `/home/box/.agents/skills/` mount stores user-level Agent Skills for the long-running container itself. It is **not** propagated into `--isolation docker` task containers (see the next section). Hive Mind does not deploy or commit these capabilities to the target repository.
+To preserve SQLite history from a legacy deployment, stop all Codex processes, including tasks and the Router, before moving the legacy `codex-sqlite` directory and its contents from the Hive Mind state volume to `.hive-mind-sqlite` in the Codex volume. Move the whole directory while the destination is absent. If the destination already contains a database, keep both volumes and reconcile them before replacing either one. In the upgraded root container, run the following command as the container user before starting Codex again. It updates indexed paths for sessions created in the former task home.
+
+```bash
+node "$(dirname "$(readlink -f "$(command -v hive)")")/codex-state/migrate-rollout-paths.mjs"
+```
+
+Keep the root `~/.agents` directory free of user-level skills. Task capabilities declared by the repository are resolved in a private scope.
 
 ### What a `--isolation docker` task receives (issue #2190)
 
-Since [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) a task container no longer inherits the whole `~/.claude`, `~/.claude.json`, `~/.codex` or `~/.agents` tree of the host. The current mount builder exposes credential files and selected session directories:
+Every task starts with a private tool configuration. Hive Mind copies sanitized provider settings and selected credentials before the task starts. Provider environment variables are passed by name, and copied files are written through stdin with private permissions. Plugins, skills, hooks, global instructions and extra MCP servers stay outside that projection. A task’s config changes disappear with its container.
 
-| Tool   | Shared with every task (bind-mounted)                                                                                                                                            | Per container (from the image)                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| claude | `~/.claude/.credentials.json`, `~/.claude/projects/`, `~/.claude/sessions/`                                                                                                      | `~/.claude.json`, `settings.json`, `plugins/`, `skills/`, `commands/`, `agents/` |
-| codex  | `~/.hive-mind/codex-auth/`, `~/.hive-mind/codex-sqlite/`, `~/.hive-mind/codex-audit/<session>/`, `~/.codex/{sessions,archived_sessions,thread-writer-locks,rollout-migrations}/` | `config.toml`, MCP servers, `plugins/`, `skills/`, `~/.agents/`                  |
-| all    | `~/.config/gh`, standard XDG Git directory when available and selected                                                                                                           | Private copy of a standalone Git config, when selected                           |
+| Tool               | Shared state mounts in direct mode                                                                                                                                         | Disposable provider configuration                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Claude             | Canonical OAuth credential directory and `projects/` and `sessions/`                                                                                                       | Provider settings and relevant `~/.claude.json` fields, including API-key authentication without OAuth                          |
+| Codex              | `.hive-mind-auth/`, `.hive-mind-sqlite/`, `.hive-mind-audit/<session>/`, `sessions/`, `archived_sessions/`, `thread-writer-locks/`, `rollout-migrations/` under `~/.codex` | Sanitized `config.toml` and the environment keys named by its providers                                                         |
+| Gemini and Qwen    | Independently selected Gemini native auth and history directories                                                                                                          | Sanitized settings, OAuth files when native auth is unselected, and provider variables from the root environment or tool `.env` |
+| Antigravity        | `brain/`, `conversations/`, `presence/` under `~/.gemini/antigravity-cli`                                                                                                  | OAuth token, `credential-user-scope`, and sanitized provider configuration via `--settings`                                     |
+| Agent and OpenCode | App data under `~/.local/share`, with `noexec` tmpfs masks over executable and plugin directories                                                                          | Sanitized XDG provider settings and referenced credential files                                                                 |
 
-Why:
+Git identity and GitHub access are configured independently of the AI tool. `--use-router` supplies the task’s scoped Router credential and withholds direct provider settings and credentials. Routed Codex tasks continue to share SQLite, sessions and audit state, with Codex memory disabled. Codex shares its credential directory with the Router sidecar so root, task and sidecar can use atomic replacement and the stock `auth.lock` and `auth.json.lock` locks. [Codex credential and session behavior](./case-studies/issue-4248/README.md) [Router authentication](./ROUTER.md)
 
-- **Shared Codex credential directory.** Codex mounts the whole `~/.hive-mind/codex-auth` directory, not a file, so an atomic credential replacement by any task, the root process or the Router sidecar is visible to all of them; writers take the stock `auth.lock` and `auth.json.lock` locks ([issue #4248](./case-studies/issue-4248/README.md)). Claude still uses a file bind mount, which retains an inode across host atomic replacement; [the issue #3785 case study](./case-studies/issue-3785/README.md) documents that limitation.
-- **No global reconfiguration from inside a task.** Plugins, marketplaces, skills, MCP registrations and settings a task installs stay in that container and disappear with it; the next task starts from the image defaults again.
-- **No inherited bloat.** A plugin synced into the host's global state (the `superpowers` plugin from the Codex remote catalog or the official Claude marketplace was the trigger for issue #2190) is never mounted into a task, so it cannot make the agent refuse to work or inflate its token usage.
-- **Audit stays global.** `projects/` and `sessions/` are still mounted from the host, so transcripts of every task can be discovered and audited in one place.
+The images install OpenCode 2.x from `@opencode/cli`. OpenCode imports the legacy `auth.json` once and writes credentials and sessions to its native `~/.local/share/opencode/opencode.db`. Stop OpenCode tasks and back up that app directory before upgrading the root and task images together. Use `opencode auth login` or a provider API key to configure authentication. Docker tasks reject the old `OPENCODE_AUTH_CONTENT` override because it can overwrite unrelated credentials on 1.x. [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1) [Credential overwrite issue](https://github.com/anomalyco/opencode/issues/46128)
 
-Hive Mind creates the session directories on the host before launching a task. The credential file is never created for you: an empty `auth.json` makes Codex fail with `EOF while parsing`, so log in once on the host (or seed it with `{}` and log in from a task). With `--use-router` none of the vendor paths is mounted at all: the task authenticates only with its own router token ([docs/ROUTER.md](./ROUTER.md)).
+OpenCode shares native data while each Hive Mind run uses a private server with scheduled automations disabled. The provider projection accepts both `provider` and `providers` settings and copies referenced credentials into task-private files. Use `opencode.json` or `opencode.jsonc` for direct native launches. If your root profile uses both the old `config.json` and an `opencode.json` file, consolidate the provider settings into the latter before upgrading. [OpenCode legacy configuration issue](https://github.com/anomalyco/opencode/issues/70569)
 
-For Claude, `CLAUDE_CONFIG_DIR` selects the host source of `projects/` and `sessions/`; otherwise their source is `~/.claude`. The task receives these two directories under its private `/home/box/.claude`, without mounting the operator's configuration root or changing its settings. A missing selected history directory blocks mount selection even when conventional history exists. Preparation refuses linked or unsafe selected storage. Dedicated credential-parent selection remains independent, and this projection does not establish complete Claude history or default authentication migration.
+For Claude, `CLAUDE_CONFIG_DIR` selects the source of `projects/` and `sessions/`. The default is `~/.claude`. Hive Mind prepares the selected history storage and rejects linked or unsafe paths. The credential directory is selected independently.
 
-The root Telegram bot and every `solve`/`hive` start audit the known global Claude/Codex configuration surfaces before tool connection checks. Repair is enabled by default. Disable repair with `--no-agent-config-auto-repair` or `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0`; remaining findings or repair failures still block execution. Dry-run/command-preparation inspection does not repair state. The audit checks bundled Codex skills against an independently generated reference from the installed CLI, or the reviewed native 0.172.0 manifest. Hive Mind records previous stock fingerprints before it updates Codex so a clean cache from the previous version can still be recognized. Changed, incomplete or linked stock files block admission before repair.
+The root Telegram bot audits all seven tools. Direct `solve`, `hive` and `task` audit the selected tool before using it. Findings or repair failures block execution. Repair is enabled by default. `--no-agent-config-auto-repair` on `solve` and `hive` or `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` on any command disable repair. Dry-run and command preparation inspect without changing state. The audit checks Codex stock skills against a reference from the installed CLI or the reviewed custom runtime manifest. Changed, incomplete or linked stock files block admission.
 
 Gemini tasks that explicitly select Hive Mind's native storage adapter use the separately verified adapter version. The custom Codex adapter exists only in images built with `HIVE_MIND_BUILD_CUSTOM_CODEX=true`. Ordinary tasks use the upstream CLIs, which update independently.
 
@@ -621,17 +622,8 @@ customized; those states need direct MCP startup debugging.
 ### Running in Detached Mode
 
 ```bash
-# Start a detached container with persistent auth mounts
-docker run -dit --user box --name hive-worker --restart unless-stopped \
-  -v /root/.hive-mind/claude:/home/box/.claude \
-  -v /root/.hive-mind/codex:/home/box/.codex \
-  -v /root/.hive-mind/state:/home/box/.hive-mind \
-  -v /root/.hive-mind/claude.json:/home/box/.claude.json \
-  -v /root/.hive-mind/gh:/home/box/.config/gh \
-  konard/hive-mind:latest bash -l -c 'bash /home/box/start-bot.sh'
-
-# Execute commands in the running container
-docker exec -it hive-worker bash
+hive-manager deploy --env-file ./telegram.env apply
+hive-manager deploy --tty exec -- bash
 
 # Inside the container, run your commands
 codex exec --model gpt-5.4-mini "hi"

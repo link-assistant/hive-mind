@@ -12,7 +12,8 @@
  */
 import { getLimitCache } from './limits.lib.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './telegram-solve-queue.helpers.lib.mjs';
-import { collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './telegram-solve-queue.helpers.lib.mjs';
+import { collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './telegram-solve-queue.helpers.lib.mjs';
+import { readLaunchFailedEvents } from './session-store.lib.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from './queue-config.lib.mjs';
 import { QUEUE_CONFIG } from './queue-config.lib.mjs';
 import { escapeMarkdown } from './telegram-markdown.lib.mjs';
@@ -981,6 +982,10 @@ export class SolveQueue {
     while (this.failed.length > 100) this.failed.shift();
     this.stats.totalFailed++;
     this.reconcileDependencies();
+  }
+  async hydrateRecentFailures(options = {}) {
+    const events = await readLaunchFailedEvents(options);
+    return hydrateFailedQueueItems({ queue: this, events, SolveQueueItemClass: SolveQueueItem });
   }
   /**
    * Execute a queue item

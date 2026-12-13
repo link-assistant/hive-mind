@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify, parseArgs } from 'node:util';
+import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { incidentKey, postIncident, publicationUrl } from './lib/incident-publication.mjs';
@@ -12,10 +11,11 @@ import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs'
 import { resolveBotStateDir } from '../../session-store.lib.mjs';
 import { withStateLock } from '../../state-lock.lib.mjs';
 import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
+import { listTrackedTasks } from './list.mjs';
 
 export { latestAttempt, taskAttempts } from './lib/inspection.mjs';
+export { listTrackedTasks } from './list.mjs';
 
-const execFileAsync = promisify(execFile);
 const usage = `Usage: hive-manager tasks report [--limit NUMBER] [--group [--by-signature]]
        hive-manager tasks report --collect UUID [--attempt NUMBER]
        hive-manager tasks report --window UUID [--attempt NUMBER]
@@ -101,17 +101,6 @@ async function publishIncident({ destination, followUp, title, body, marker, id,
     },
     { timeoutMs: 5000, staleMs: 60 * 60 * 1000 }
   );
-}
-
-export async function listTrackedTasks(timeout = 120_000) {
-  try {
-    const { stdout } = await execFileAsync('$', ['--list', '--output-format', 'json'], { timeout, maxBuffer: 32 * 1024 * 1024 });
-    const { executions } = JSON.parse(stdout);
-    if (!Array.isArray(executions)) throw new Error();
-    return executions;
-  } catch {
-    throw new Error('Could not load start-command task records. Check that $ is installed and that tasks list succeeds.');
-  }
 }
 
 async function report() {

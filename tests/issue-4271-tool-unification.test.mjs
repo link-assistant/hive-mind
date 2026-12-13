@@ -12,7 +12,8 @@ import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/clau
 import { claudeAuthDockerProjection } from '../src/claude-auth-docker.lib.mjs';
 import { geminiStorageDockerProjection } from '../src/gemini-auth-docker.lib.mjs';
 import { planToolProviderProjection, readConfiguredProviderModel } from '../src/tool-provider-projection.lib.mjs';
-import { buildOpenCodePrivateConfig } from '../src/opencode-task-config.lib.mjs';
+import { buildOpenCodePrivateConfig, configureOpenCodeTask } from '../src/opencode-task-config.lib.mjs';
+import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
 import { parseArguments } from '../src/solve.config.lib.mjs';
 import { DockerMountBackingError, mapDockerMountSources } from '../src/docker-mount-namespace.lib.mjs';
@@ -61,6 +62,29 @@ test('OpenCode reports an inline auth override before a task can replace shared 
   const options = { tool: 'opencode', homeDir: home, env: { OPENCODE_AUTH_CONTENT: '{"openai":{"type":"api","key":"synthetic"}}' } };
   await assert.rejects(planToolProviderProjection(options), /OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials/u);
   assert.deepEqual(await planToolProviderProjection({ ...options, useRouter: true }), { env: {}, envNames: [], copies: [] });
+});
+
+test('routed OpenCode pins its model and token reference and refuses another credential database', () => {
+  const env = {
+    HIVE_MIND_ROUTER_URL: 'https://router.example',
+    HIVE_MIND_ROUTER_ROUTES: 'legacy',
+    HIVE_MIND_ROUTER_TOKEN: 'synthetic-router-token',
+    OPENAI_BASE_URL: 'https://router.example/v1',
+    OPENAI_API_KEY: 'synthetic-router-token',
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({ providers: { upstream: { settings: { baseURL: 'https://other.example' } } }, mcp: { playwright: { enabled: false } } }),
+  };
+  assert.deepEqual(inspectRouterTaskEnvironment({ tool: 'opencode', env }), []);
+  const selection = configureOpenCodeTask({ env, model: 'formalai/formal-ai', routed: true, native: true });
+  const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+  assert.equal(config.model, selection);
+  assert.equal(config.small_model, selection);
+  assert.equal(config.provider[config.enabled_providers[0]].models['task-model'].id, 'formal-ai');
+  assert.deepEqual(config.provider[config.enabled_providers[0]].options, { baseURL: env.OPENAI_BASE_URL, apiKey: '{env:OPENAI_API_KEY}' });
+  assert.deepEqual(config.mcp, { playwright: { enabled: false } });
+  assert.equal(config.automations, false);
+  assert.doesNotMatch(env.OPENCODE_CONFIG_CONTENT, /synthetic-router-token|other\.example/u);
+  const [violation] = inspectRouterTaskEnvironment({ tool: 'opencode', env: { ...env, OPENCODE_DB: '/tmp/other.db' } });
+  assert.match(violation.reason, /alternate OpenCode credential database/u);
 });
 
 test('Gemini projects operator OAuth when only history uses selected native storage', { skip: process.platform !== 'linux' }, async t => {

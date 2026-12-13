@@ -189,6 +189,8 @@ Claude and Codex use the same retained monitoring before input attachment or com
 
 The file guard also refuses Agent/OpenCode `auth.json` under conventional or selected XDG data roots, and Gemini/Qwen `oauth_creds.json` under conventional or selected native configuration/authentication roots. It resolves relative roots against the native working directory and expands Qwen’s `~` selector. OpenCode’s inline `OPENCODE_AUTH_CONTENT` registry is refused. Existing bounded file inspection and retained polling cover these stores; provider settings, other environment selectors and in-memory native credentials still need complete request mediation.
 
+OpenCode uses a generated OpenAI-compatible provider for connection checks and task runs. Use the exact ID advertised by the selected Router catalogue. The provider sends that ID with the scoped task token to the selected Router endpoint. Routed task containers use private OpenCode data, and the guard rejects an explicit `OPENCODE_DB` selector.
+
 Router guard diagnostics are best effort: throwing or rejected loggers cannot disable monitoring or create unhandled rejections. Synchronous or asynchronous stop-handler failures retain the original violation and do not trigger a second stop attempt. This preserves the security decision; successful cancellation still depends on the native stop operation.
 
 All six tools also monitor running version and connection-validation commands. Each probe receives its admitted native environment, including explicit Router selection and Agent/Codex overlays. A violation stops the probe and remains a security refusal if the file disappears, preventing ordinary version fallback, Claude pipe fallback or retry. Ordinary validation preserves its native credential stores.

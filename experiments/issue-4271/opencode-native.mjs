@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import console from 'node:console';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { buildOpenCodePrivateConfig } from '../../src/opencode-task-config.lib.mjs';
+import process from 'node:process';
+import { buildOpenCodePrivateConfig, configureOpenCodeTask } from '../../src/opencode-task-config.lib.mjs';
 
 const [, , executable, legacyExecutable] = process.argv;
 assert.ok(executable, 'Pass the OpenCode 2.x executable and optionally the 1.x executable.');
@@ -62,9 +64,9 @@ async function run(command, args, stdin = '', options = {}) {
   return stdout;
 }
 
-async function runTask(command, { legacy = false, session } = {}) {
-  const args = [...(legacy ? [] : ['--standalone']), 'run', '--format', 'json', '--model', 'fixture/fixture-model', ...(session ? ['--session', session] : [])];
-  const output = await run(command, args, 'Reply briefly.', legacy ? {} : { OPENCODE_CONFIG_CONTENT: buildOpenCodePrivateConfig() });
+async function runTask(command, { legacy = false, session, model = 'fixture/fixture-model', options = {} } = {}) {
+  const args = [...(legacy ? [] : ['--standalone']), 'run', '--format', 'json', '--model', model, ...(session ? ['--session', session] : [])];
+  const output = await run(command, args, 'Reply briefly.', { ...(legacy ? {} : { OPENCODE_CONFIG_CONTENT: buildOpenCodePrivateConfig() }), ...options });
   const records = output
     .split('\n')
     .filter(line => line.startsWith('{'))
@@ -140,6 +142,19 @@ try {
   console.log('OpenCode 2.x resumed the existing session and used the custom provider and credential with both config formats.');
   assert.ok(requests.length >= 2);
   assert.ok(requests.every(request => request.url === '/v1/chat/completions' && request.model === 'fixture-model' && request.authorization === `Bearer ${env.SYNTHETIC_OPENCODE_KEY}`));
+
+  const routerModel = 'router-fixture/fixture-model';
+  const routerKey = 'synthetic-router-token';
+  for (const [command, legacy, prefix] of [...(legacyExecutable ? [[legacyExecutable, true, '/v1']] : []), [executable, false, '/v1'], [executable, false, '/api/services/openai/v1']]) {
+    const options = { OPENAI_BASE_URL: `http://127.0.0.1:${server.address().port}${prefix}`, OPENAI_API_KEY: routerKey };
+    const model = configureOpenCodeTask({ env: options, model: routerModel, routed: true, native: !legacy });
+    assert.ok(!options.OPENCODE_CONFIG_CONTENT.includes(routerKey));
+    const beforeRouter = requests.length;
+    await runTask(command, { legacy, model, options });
+    assert.ok(requests.length > beforeRouter);
+    assert.ok(requests.slice(beforeRouter).every(request => request.url === `${prefix}/chat/completions` && request.model === routerModel && request.authorization === `Bearer ${routerKey}`));
+  }
+  console.log('OpenCode used the Router URL and task token with the exact catalogue model ID.');
 } finally {
   server.close();
   await rm(root, { force: true, recursive: true });

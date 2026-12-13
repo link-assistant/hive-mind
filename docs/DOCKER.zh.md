@@ -363,7 +363,9 @@ Codex 应用目录包含以下文件和子目录。
 
 每个任务都会收到一份临时的供应商配置。Claude 使用独立的 OAuth 凭据目录和共享历史，也可使用无需 OAuth 的 API 凭据。Codex 共享 `~/.codex` 下的凭据目录、SQLite、会话和审计。Gemini 和 Qwen 获得已清理的配置和凭据，Antigravity 通过 `--settings` 获取临时设置，Agent 和 OpenCode 获得临时 XDG 配置及共享数据目录，安装缓存和插件目录由 `noexec` 覆盖。投射时移除全局插件、技能、钩子、指令和额外 MCP 服务器。Router 提供任务专用令牌，同时保留共享的 Codex 会话、SQLite 和审计，且禁用 Codex memory。[各工具的配置与数据](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
 
-对于 OpenCode 1.x，请使用其原生 `auth.json` 或供应商的 API 密钥环境变量。Docker 任务拒绝 `OPENCODE_AUTH_CONTENT`，因为 OpenCode 可能用环境快照覆盖共享凭据存储中的无关条目。 [OpenCode #46128](https://github.com/anomalyco/opencode/issues/46128)
+镜像通过 `@opencode/cli` 安装 OpenCode 2.x。OpenCode 会一次性导入旧版 `auth.json`，并将凭据和会话保存在原生数据库 `~/.local/share/opencode/opencode.db`。升级前请停止 OpenCode 任务并备份该应用目录，然后一并升级根容器和任务镜像。使用 `opencode auth login` 或提供商 API 密钥配置认证。Docker 任务拒绝旧的 `OPENCODE_AUTH_CONTENT`，因为 OpenCode 1.x 可能用它覆盖其他凭据。 [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1) [OpenCode #46128](https://github.com/anomalyco/opencode/issues/46128)
+
+OpenCode 共享原生数据，每次 Hive Mind 运行使用私有服务并禁用定时自动化。配置投射支持 `provider` 和 `providers`，并将引用的凭据复制到任务的私有文件中。直接运行原生命令时请使用 `opencode.json` 或 `opencode.jsonc`。如果根配置同时使用旧 `config.json` 和 `opencode.json`，请在升级前将提供商设置合并到后者。 [OpenCode #70569](https://github.com/anomalyco/opencode/issues/70569)
 
 根 Telegram bot 审计全部七个工具。`solve`、`hive` 和 `task` 在使用所选工具前审计其全局配置，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。明确选择 Hive Mind 原生存储适配器的 Gemini 任务会使用单独验证的适配器版本。自定义 Codex 适配器只存在于使用 `HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像中。普通任务使用独立更新的上游 CLI。
 

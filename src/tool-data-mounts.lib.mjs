@@ -1,8 +1,9 @@
-/** Native data/config separation for agent 0.29.0 and OpenCode 1.19.5.
+/** Native data/config separation for Agent and OpenCode.
  *
  * Share the parent of auth.json, not its initial inode: native rename, unlink
- * and reauthentication must reach the same directory. Conversation databases,
- * WAL sidecars, indexes and snapshots also live here. Configuration and caches
+ * and reauthentication must reach the same directory. OpenCode 2 also stores
+ * credentials in its conversation SQLite database. WAL sidecars, indexes and
+ * snapshots live in the same data root. Configuration and caches
  * use separate XDG roots. Mask known cache and capability names inside the
  * data authority, including agent's legacy executable cache.
  *

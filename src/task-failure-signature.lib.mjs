@@ -9,6 +9,7 @@ const subscriptionMarker = '⚠️ SUBSCRIPTION/ACCESS UNAVAILABLE';
 const subscriptionStopped = /^[A-Z][A-Z0-9_-]* stopped: .+\[([a-z0-9_]+)\]/u;
 const codexUpdateWarning = /^(?:🔄 )?⚠️\s+Could not update codex(?::|$)/u;
 const invalidModelVerdict = /^(?:Invalid model name(?:$|:)|Unrecognized model:|Model "[^"]+"(?: \([^)]+\))? is not in the .+catalogue)/u;
+const sanitizationVerdict = /^(?:[A-Z][A-Z0-9_-]* execution failed with )?Sanitization failed; output was blocked\.$/u;
 const stripLogPrefix = line => line.replace(dockerLogPrefix, '').replace(solverLogPrefix, '').trimEnd();
 
 export function hasCodexUpdateFailure(text) {
@@ -48,6 +49,10 @@ function solveFailureSignature(text) {
     }
     if (line.startsWith('🩹 PR #') && line.endsWith('run end (AI session failed (tool_failure))')) {
       outputLimitReported = line.includes(`working session (${maxOutputTokens});`);
+      continue;
+    }
+    if (sanitizationVerdict.test(normalized)) {
+      signature = 'tool-sanitization';
       continue;
     }
     if (!line.startsWith('❌ ')) continue;

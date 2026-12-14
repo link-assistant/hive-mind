@@ -1,0 +1,14 @@
+The published link-cli 3.6.2 archive still locks serde, serde_core and serde_derive at 1.0.229. All three are yanked in the crates.io index. Hive Mind's [release run](https://github.com/link-assistant/hive-mind/actions/runs/49286641923) logged warnings for each during installation. A successful locked build still carries the withdrawn versions.
+
+Reproduce without compiling with these commands.
+
+    curl -fsSL https://static.crates.io/crates/link-cli/link-cli-3.6.2.crate | tar xz
+    cd link-cli-3.6.2
+    grep -A1 -E '^name = "serde(_core|_derive)?"' Cargo.lock
+    cargo update -p serde@1.0.229 --precise 1.0.230
+
+The last command moved all three to 1.0.230 in our reproduction. For a consumer workaround verify the archive digest against the registry, apply that precise update in the extracted directory, check the resulting lock diff and install with `cargo install --path . --locked`. We implemented this in [Hive Mind PR 4303](https://github.com/link-assistant/hive-mind/pull/4303).
+
+Please update the source lock, run locked tests and publish a patch with the refreshed Cargo.lock. A prepublish check of the packaged lock for yanked versions would catch a recurrence.
+
+The same archive also locks serde_json 1.0.154. We verified that cargo update -p serde_json --precise 1.0.157 succeeds after updating serde.

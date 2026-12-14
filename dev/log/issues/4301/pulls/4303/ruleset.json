@@ -1,0 +1,1 @@
+{"bypass_actors":[],"conditions":{"ref_name":{"exclude":[],"include":["~ALL"]}},"enforcement":"active","name":"no-destruction-possible","rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}

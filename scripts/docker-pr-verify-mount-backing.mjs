@@ -123,7 +123,9 @@ try {
       }
       // Issue #3785: default (migrated) authority, concurrent root/two-peer native
       // refresh against a strict rotating provider, with a file-only control.
-      const refreshResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, '--env', `HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-claude-refresh.mjs "$(command -v hive)"'], 360_000);
+      const diagnostics = process.env.HIVE_MIND_CI_VERBOSE === 'true' ? ['--env', 'HIVE_MOUNT_TEST_DIAGNOSTICS=1'] : [];
+      const refreshResult = await docker(['exec', ...diagnostics, '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, '--env', `HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-claude-refresh.mjs "$(command -v hive)"'], 360_000);
+      if (diagnostics.length) process.stderr.write(refreshResult.stderr);
       process.stdout.write(`${variant}: ${refreshResult.stdout}`);
       const geminiCommand = `set -euo pipefail
         launcher=$(command -v hive)

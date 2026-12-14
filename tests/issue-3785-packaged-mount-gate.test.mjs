@@ -46,7 +46,7 @@ if(args[0]==='run'){
     );
     const args = [fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
     if (selection !== 'all') args.push(selection);
-    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(custom)), HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else await pending;
     const commands = (await fs.readFile(calls, 'utf8'))
@@ -97,6 +97,7 @@ if(args[0]==='run'){
       for (const control of history) assert.ok(control.includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'native peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-history.mjs,readonly')));
       const refresh = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-refresh.mjs'));
+      assert.equal(refresh[0].includes('HIVE_MOUNT_TEST_DIAGNOSTICS=1'), Boolean(custom));
       assert.equal(refresh.length, 1, 'each daemon requires the default-authority concurrent native refresh control');
       assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-refresh.mjs,readonly')));

@@ -22,7 +22,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
  * in `rejected`; only `models` records requests the provider actually served.
  */
 export function createRotatingProvider({ key, cert }) {
-  const state = { current: null, consumed: new Set(), revoked: new Set(), exchanges: [], duplicates: [], models: [], rejected: [], expiredAccess: new Set(), failures: [], hold: null, entered: null };
+  const state = { current: null, consumed: new Set(), revoked: new Set(), exchanges: [], duplicates: [], models: [], rejected: [], sharedRequests: [], expiredAccess: new Set(), failures: [], hold: null, entered: null };
   const send = (response, status, value) => {
     const body = JSON.stringify(value);
     response.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Connection: 'close' });
@@ -57,6 +57,8 @@ export function createRotatingProvider({ key, cert }) {
       if (request.method === 'POST' && endpoint === '/v1/messages' && !request.socket.encrypted) {
         const match = /^Bearer SYNTHETIC-ACCESS-G([0-9]{1,4})$/u.exec(request.headers.authorization || '');
         assert.ok(match, 'Model request without a synthetic access generation.');
+        const peer = /SYNTHETIC-REFRESH-SHARED-([012])-3785/u.exec(text)?.[1];
+        if (peer) state.sharedRequests.push({ peer, generation: Number(match[1]) });
         if (state.expiredAccess.has(Number(match[1]))) {
           state.rejected.push(Number(match[1]));
           return send(response, 401, { type: 'error', error: { type: 'authentication_error', message: 'Synthetic OAuth access token has expired.' } });
@@ -101,6 +103,7 @@ export function createRotatingProvider({ key, cert }) {
     state.duplicates = [];
     state.models = [];
     state.rejected = [];
+    state.sharedRequests = [];
     if (revoked) state.revoked.add(generation);
   };
   /** Record that access generation `n` was published already expired. */
@@ -122,6 +125,25 @@ export function createRotatingProvider({ key, cert }) {
     };
   };
   return { server, state };
+}
+
+// A native waiter can receive a 401 while the owner holds the refresh lock.
+// Require a single successful retry by that same peer (RFC 6750 section 3.1).
+export function assertSharedRefresh(provider, outputs) {
+  assert.deepEqual(provider.exchanges, [0], 'Shared-parent peers must exchange each generation exactly once.');
+  assert.deepEqual(provider.models, [1, 1, 1], 'All three processes must use the single rotated generation.');
+  assert.ok(provider.rejected.every(generation => generation === 0), 'Only expired G0 may be refused.');
+  assert.equal(outputs.length, 3);
+  assert.equal(provider.sharedRequests.length, provider.models.length + provider.rejected.length);
+  for (const [index, output] of outputs.entries()) {
+    const attempts = provider.sharedRequests.filter(request => request.peer === String(index)).map(request => request.generation);
+    assert.deepEqual(attempts, attempts.length === 2 ? [0, 1] : [1], `Unexpected shared refresh sequence for peer ${index}.`);
+    assert.equal(output.code ?? 0, 0, `Shared refresh peer ${index} exited unsuccessfully.`);
+    const result = output.stdout.trim().split('\n').findLast(line => line.startsWith('{'));
+    const value = JSON.parse(result);
+    assert.equal(value.type, 'result');
+    assert.equal(value.is_error, false, `Shared refresh peer ${index} did not complete.`);
+  }
 }
 
 export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new URL('../src/hive.mjs', import.meta.url)), nativeBinary, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host', log = message => console.log(message) } = {}) {
@@ -235,7 +257,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     const diagnose = (phase, outputs = []) => {
       if (process.env.HIVE_MOUNT_TEST_DIAGNOSTICS !== '1') return;
       // Synthetic generations and bounded native output only; no real credentials exist here.
-      console.error(JSON.stringify({ phase, exchanges: provider.exchanges, duplicates: provider.duplicates, models: provider.models, rejected: provider.rejected, outputs: outputs.map(output => `${output?.stdout || ''}${output?.stderr || ''}`.slice(0, 2048)) }));
+      console.error(JSON.stringify({ phase, exchanges: provider.exchanges, duplicates: provider.duplicates, models: provider.models, rejected: provider.rejected, sharedRequests: provider.sharedRequests, outputs: outputs.map(output => `${output?.stdout || ''}${output?.stderr || ''}`.slice(0, 2048)) }));
     };
     const [peer0, peer1] = names.shared;
     const results = [];
@@ -244,17 +266,16 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     await publish(0, true);
     provider.expect(0);
     let gate = provider.pause();
-    let pending = ['root', peer0, peer1].map(side => invoke(side, nativeArgs('SHARED')));
+    let pending = ['root', peer0, peer1].map((side, index) => invoke(side, nativeArgs(`SHARED-${index}`)));
     await Promise.race([gate.arrived, sleep(20_000)]);
     // Give every peer time to reach its own refresh decision while the owner's exchange is outstanding.
     await sleep(6000);
     gate.release();
-    diagnose('shared', await Promise.all(pending));
-    assert.deepEqual(provider.exchanges, [0], 'Shared-parent peers must exchange each generation exactly once.');
-    assert.deepEqual(provider.models, [1, 1, 1], 'All three processes must use the single rotated generation.');
-    assert.deepEqual(provider.rejected, [], 'No shared-parent process may send the expired predecessor.');
+    const sharedOutputs = await Promise.all(pending);
+    diagnose('shared', sharedOutputs);
+    assertSharedRefresh(provider, sharedOutputs);
     assert.equal((await stored()).refreshToken, 'SYNTHETIC-REFRESH-G1');
-    results.push('shared-parent: 1 exchange, 3 model requests');
+    results.push(`shared-parent: 1 exchange, 3 model requests, ${provider.rejected.length} expired requests refused and retried`);
 
     // B. Negative control: the same timing with file-only binds duplicates the exchange.
     // Publish first: a file bind pins the inode current at container creation.
@@ -295,6 +316,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     gate = provider.pause();
     const loggingOut = invoke(peer0, nativeArgs('LOGOUT-OWNER'));
     await Promise.race([gate.arrived, sleep(20_000)]);
+    assert.deepEqual(provider.exchanges, [40], 'Logout must interrupt an active exchange.');
     const blocked = ['root', peer1].map(side => invoke(side, nativeArgs('LOGOUT-WAITER')));
     await sleep(3000);
     await fs.unlink(auth);

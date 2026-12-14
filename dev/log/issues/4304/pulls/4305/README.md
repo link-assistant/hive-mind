@@ -34,3 +34,9 @@ Run node --test --test-concurrency=1 tests/issue-3785-rotating-provider.test.mjs
 ## PR verification follow-up
 
 The synchronize and ready checks on 7d6bb333f reported the same Prettier failure at 49356705435 L8555 and 49356713723 L12729. The manual Docker check 49357379707 was cancelled because it required the same lint job. Applied locked Prettier 3.10.3, checked all changed modules with Prettier and ESLint with zero warnings, and reran the three provider tests successfully.
+
+## December 14 follow-up on 0e0903a31
+
+- The checks-only Docker run 49357693204 passed on c07b4fbf2. All three builds completed. The next commit added session logs at 18:44:07. The four workflows started at 18:44:21. Runs 49363857744, 49363857757 and 49363857993 had no error or warning annotations. All five downloads are archived under ci-logs.
+- At 18:41:00.928, between the two commits, npm published js-tokens 10.0.3. Verify with `npm view js-tokens time --json`. In 49363857934, lines 4288–4291 show the single stale 10.0.2 lock at 18:45:12 and zero unresolved dependencies. Lines 5004–5005 at 18:46:13 identify detect-changes as the only failing prerequisite of Pipeline Status. No additional gate failed independently.
+- Reproduce with `node scripts/check-dependency-freshness.mjs` on 0e0903a31 against the updated registry. The root lock is the only tracked npm lock containing js-tokens. @babel/code-frame allows ^10.0.0. Use the existing [npm update command](https://github.com/npm/cli/blob/latest/docs/lib/content/commands/npm-update.md) with `npm update js-tokens --package-lock-only --ignore-scripts --no-audit --no-fund`. This changes just the version, tarball URL and integrity. The SHA-512 entry matches npm metadata. Keep the online freshness check and terminal status gate enabled. A publication between runs is expected and requires no template or library change.

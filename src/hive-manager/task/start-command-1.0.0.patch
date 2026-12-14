@@ -61,8 +61,132 @@ index 0accb33..3794329 100644
            ) {
              continue;
            }
+diff --git a/src/lib/exit-reason.js b/src/lib/exit-reason.js
+index 6ea18e1..2de71fb 100644
+--- a/src/lib/exit-reason.js
++++ b/src/lib/exit-reason.js
+@@ -114,13 +114,19 @@ function findExitReasonMarker(text, accept = () => true) {
+   if (!text) {
+     return null;
+   }
++  // AI event logs can quote an entire fatal error inside a command or result.
++  const runtimeOutput = text
++    .split('\n')
++    .map((line) => line.replace(/^(?:\S+Z +)?(?:\[\S+Z\] +)?(?:\[(?:INFO|WARNING|WARN|ERROR|STDOUT|STDERR)\] +)?/, '').trimStart())
++    .filter((line) => !/^(?:\{|\[\s*[{"\]]|\$ )/.test(line))
++    .join('\n');
+   for (const marker of EXIT_REASON_MARKERS) {
+     if (!accept(marker)) {
+       continue;
+     }
+-    const match = marker.pattern.exec(text);
++    const match = marker.pattern.exec(runtimeOutput);
+     if (match) {
+-      return { reason: marker.reason, line: extractLineAt(text, match.index) };
++      return { reason: marker.reason, line: extractLineAt(runtimeOutput, match.index) };
+     }
+   }
+   return null;
+@@ -183,30 +189,31 @@ function resolveMemoryExhaustion(input) {
+   }
+
+   const evidence = input.exitEvidence || fromLog(input.logTail);
+-  if (evidence.daemonRestart) {
++  if (evidence.daemonRestart || isStopExit(input, signalNameForExitCode(exitCode))) {
+     return null;
+   }
+-  const marker = detectMemoryMarker(input.logTail);
++  const mainOom = isOomKillOfCommand(input);
++  const marker = mainOom ? null : detectMemoryMarker(input.logTail);
+   if (
+     marker &&
+     !(marker.reason.includes('kernel-oom-killer') && !evidence.mainOom)
+   ) {
+     return { memoryExhausted: true, memoryExhaustedReason: marker.line };
+   }
+-  if (input.oomKilled === true && isOomKillOfCommand(input)) {
++  if (input.oomKilled === true && mainOom) {
+     return {
+       memoryExhausted: true,
+       memoryExhaustedReason: 'Docker reported State.OOMKilled=true',
+     };
+   }
+   const oomKills = cgroupOomKills(input.cgroupMemory);
+-  if (oomKills > 0 && isOomKillOfCommand(input)) {
++  if (oomKills > 0 && mainOom) {
+     return {
+       memoryExhausted: true,
+       memoryExhaustedReason: `cgroup memory.events reported oom_kill=${oomKills}`,
+     };
+   }
+-  if (isOomKillOfCommand(input)) {
++  if (mainOom) {
+     return {
+       memoryExhausted: true,
+       memoryExhaustedReason:
+@@ -317,13 +324,20 @@ function describeExitCode(exitCode) {
+   };
+ }
+
++function isStopExit(input, signalName) {
++  const requested = Date.parse(input.stopRequestedAt);
++  const finished = Date.parse(input.finishedAt);
++  return (
++    ['SIGINT', 'SIGTERM', 'SIGKILL'].includes(signalName) &&
++    Number.isFinite(requested) &&
++    (!Number.isFinite(finished) || requested <= finished) &&
++    !isOomKillOfCommand(input)
++  );
++}
++
+ /**
+  * Resolve the best available hint for why an execution ended.
+- *
+- * Precedence: the log marker (evidence written by the command itself), then the
+- * cgroup OOM observation when the exit fits an OOM kill of the command (#180),
+- * then the signal encoded in the exit code.
+- *
++ * A recorded stop or main-process cgroup kill takes precedence over log text.
+  * @param {{exitCode?: number|null, logTail?: string|null, oomKilled?: boolean, cgroupMemory?: object|null}|null} input
+  * @returns {string|null} Exit reason hint, or null when nothing is known
+  */
+@@ -338,19 +352,15 @@ function resolveExitReason(input) {
+     return 'killed (docker daemon restart)';
+   }
+   const signalName = signalNameForExitCode(input.exitCode);
+-  const requested = Date.parse(input.stopRequestedAt);
+-  const finished = Date.parse(input.finishedAt);
+-  if (
+-    (signalName === 'SIGTERM' || signalName === 'SIGKILL') &&
+-    Number.isFinite(requested) &&
+-    (!Number.isFinite(finished) || requested <= finished) &&
+-    !isOomKillOfCommand(input)
+-  ) {
++  if (isStopExit(input, signalName)) {
+     return `stopped by request (${signalName})`;
+   }
+   if (evidence.daemonRestart) {
+     return 'killed (docker daemon restart)';
+   }
++  if (isOomKillOfCommand(input)) {
++    return CGROUP_OOM_EXIT_REASON;
++  }
+   const logReason = detectExitReason(input.logTail);
+   if (
+     logReason &&
+@@ -359,10 +369,6 @@ function resolveExitReason(input) {
+     return logReason;
+   }
+
+-  if (isOomKillOfCommand(input)) {
+-    return CGROUP_OOM_EXIT_REASON;
+-  }
+-
+   return signalName
+     ? `signal (${signalName}${signalName === 'SIGKILL' ? '; cause unknown' : ''})`
+     : null;
 diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
-index 1be4fcd..8173c5f 100644
+index 1be4fcd..e13c838 100644
 --- a/src/lib/status-formatter.js
 +++ b/src/lib/status-formatter.js
 @@ -24,7 +24,7 @@ import {
@@ -74,7 +198,24 @@ index 1be4fcd..8173c5f 100644
  import {
    attachContainerRemoval,
    persistContainerRemoval,
-@@ -445,6 +445,32 @@ function attachMemoryExhaustion(record, logTail) {
+@@ -419,10 +419,16 @@ function attachMemoryExhaustion(record, logTail) {
+     oomKilled: record.oomKilled,
+     cgroupMemory: record.cgroupMemory,
+     exitEvidence: record.options?.exitEvidence,
++    stopRequestedAt: record.options?.stopRequestedAt,
++    finishedAt:
++      record.endTimeSource === END_TIME_SOURCE.DOCKER_FINISHED_AT
++        ? record.endTime
++        : null,
+   });
+
+   if (!memory) {
+     if (
++      record.exitReason?.startsWith('stopped by request (') ||
+       record.memoryExhaustedReason?.startsWith('Docker reported') ||
+       record.memoryExhaustedReason?.startsWith('cgroup memory.events') ||
+       record.memoryExhaustedReason?.startsWith('Exit-time evidence')
+@@ -445,6 +451,32 @@ function attachMemoryExhaustion(record, logTail) {
    return enriched;
  }
 
@@ -107,7 +248,7 @@ index 1be4fcd..8173c5f 100644
  /**
   * Enrich execution record with live session status and exit diagnostics.
   *
-@@ -479,10 +505,7 @@ function enrichDetachedStatus(record) {
+@@ -479,10 +511,7 @@ function enrichDetachedStatus(record) {
      ),
      probe
    );
@@ -119,7 +260,7 @@ index 1be4fcd..8173c5f 100644
    const copy = Object.assign(
      Object.create(Object.getPrototypeOf(enriched)),
      enriched
-@@ -490,8 +513,7 @@ function enrichDetachedStatus(record) {
+@@ -490,8 +519,7 @@ function enrichDetachedStatus(record) {
    if (record.attemptHistory) {
      copy.attemptHistory = enrichAttemptHistory(
        record,

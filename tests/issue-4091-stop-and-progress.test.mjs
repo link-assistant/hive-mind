@@ -240,7 +240,7 @@ test('SIGKILL during an operator stop reports the interrupted log upload without
   const command = JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'rg "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory"' } });
   const stdout = `2026-12-13T17:46:20.123456789Z [2026-12-13T17:46:20.123Z] [STDOUT] ${command}`;
   const progress = solveProgressLogLine(watchEvent({ phase: 'uploading-log' }));
-  const logText = `${stdout}\n⚠️  Session interrupted by user (SIGTERM)\n${progress}`;
+  const logText = `${stdout}\n2026-12-13T17:46:21.123456789Z ⚠️  Session interrupted by user (SIGTERM)\n2026-12-13T17:46:22.123456789Z ${progress}`;
   const memoryEvidence = { reportedMemoryExhausted: true, reportedMemoryExhaustedReason: stdout };
   const stopped = describeKillCause({ logText, exitCode: 137, reportedExitReason: 'stopped by request (SIGKILL)', ...memoryEvidence });
   const notice = buildKillRecoveryNotice({ diagnosis: stopped, exitCode: 137 });

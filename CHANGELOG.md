@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.54.6
+
+### Patch Changes
+
+- 1fa227b: Preserve Antigravity work and continue after quota resets. Apply Antigravity account quota thresholds to the Telegram solve queue and hold tasks when either quota window is exhausted. Restore Codex usage bars for operator-managed authentication.
+- 4c8fe58: Validate Antigravity models before launching work, resolve family aliases such as `hydrogen` with the requested thinking level, and disable the native background updater in headless runs.
+
 ## 2.54.5
 
 ### Patch Changes

@@ -121,7 +121,6 @@
     "node-pty@1.1.0": false
   },
   "overrides": {
-    "minimatch": "^11.0.5",
-    "cross-spawn@<8": "^7.1.2"
+    "minimatch": "^11.0.5"
   }
 }

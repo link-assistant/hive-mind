@@ -24,17 +24,48 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const DEFAULT_EXCEPTIONS_PATH = fileURLToPath(new URL('./npm-audit-exceptions.json', import.meta.url));
 const FAILING_SEVERITIES = new Set(['high', 'critical']);
 
-/** High and critical advisories in an `npm audit --json` report, one per advisory URL and package. */
-export function failingAdvisories(report) {
-  if (!report || typeof report !== 'object' || report.error || typeof report.vulnerabilities !== 'object' || report.vulnerabilities === null) {
+const severities = new Set(['info', 'low', 'moderate', 'high', 'critical']);
+
+/** As in the JS pipeline template, every reference must lead to evidence.
+ * Walk backwards from direct advisories once, including through cycles. */
+function validateReport(report) {
+  const entries = report?.vulnerabilities;
+  if (report?.error || !entries || typeof entries !== 'object' || Array.isArray(entries)) {
     throw new Error(`npm audit did not produce a report${report?.error ? `: ${report.error.summary || report.error.code || JSON.stringify(report.error)}` : ''}`);
   }
+  const parents = new Map();
+  const supported = new Set();
+  for (const [name, entry] of Object.entries(entries)) {
+    if (!severities.has(entry?.severity) || !Array.isArray(entry.via) || !entry.via.length) throw new Error(`npm audit: invalid vulnerability for ${name}`);
+    for (const via of entry.via) {
+      if (typeof via === 'string') {
+        if (!Object.hasOwn(entries, via)) throw new Error(`npm audit: missing reference ${via} from ${name}`);
+        if (!parents.has(via)) parents.set(via, []);
+        parents.get(via).push(name);
+        continue;
+      }
+      const identified = (typeof via?.url === 'string' && via.url.startsWith('https://')) || Number.isInteger(via?.source);
+      if (!identified || !severities.has(via.severity) || !['name', 'range', 'title'].every(key => typeof via[key] === 'string' && via[key].trim())) throw new Error(`npm audit: invalid advisory for ${name}`);
+      supported.add(name);
+    }
+  }
+  for (const name of supported) {
+    for (const parent of parents.get(name) ?? []) supported.add(parent);
+  }
+  for (const name of Object.keys(entries)) {
+    if (!supported.has(name)) throw new Error(`npm audit: no advisory reachable from ${name}`);
+  }
+  return Object.values(entries);
+}
+
+/** High and critical advisories in an npm report, one per advisory and package. */
+export function failingAdvisories(report) {
   const advisories = new Map();
-  for (const entry of Object.values(report.vulnerabilities)) {
-    for (const via of entry?.via ?? []) {
-      // String entries point at another package's entry, which lists the advisory itself.
-      if (typeof via !== 'object' || !via || !FAILING_SEVERITIES.has(via.severity)) continue;
-      advisories.set(`${via.url} ${via.name}`, { url: via.url, package: via.name, range: via.range, severity: via.severity, title: via.title });
+  for (const entry of validateReport(report)) {
+    for (const via of entry.via) {
+      if (typeof via === 'string' || !FAILING_SEVERITIES.has(via.severity)) continue;
+      const url = via.url || `npm advisory ${via.source}`;
+      advisories.set(`${url} ${via.name}`, { url, package: via.name, range: via.range, severity: via.severity, title: via.title });
     }
   }
   return [...advisories.values()];

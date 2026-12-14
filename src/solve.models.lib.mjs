@@ -4,7 +4,7 @@ import { canonicalFormalAiModel, resolveConfiguredCodexFallbackModel, resolveDef
 
 export async function prepareSolveModels(argv, safeExit) {
   const tool = argv.tool || 'claude';
-  const options = { useRouter: argv.useRouter === true, configuredModel: argv._configuredProviderModel };
+  const options = { think: argv.think, thinkingBudget: argv.thinkingBudget, useRouter: argv.useRouter === true, configuredModel: argv._configuredProviderModel };
   let requestedModel = argv.model;
   if (tool === 'codex') {
     const useConfiguredDefault = argv._codexUseDefault || argv.model?.toLowerCase() === 'default';
@@ -18,7 +18,7 @@ export async function prepareSolveModels(argv, safeExit) {
     }
   }
   argv.originalModel ||= requestedModel;
-  const onResolved = option => (tool === 'codex' ? { onResolved: value => (argv[option] = value) } : {});
+  const onResolved = option => (tool === 'codex' || tool === 'antigravity' ? { onResolved: value => (argv[option] = value) } : {});
   if (!(await validateAndExitOnInvalidModel(requestedModel, tool, safeExit, { ...options, ...onResolved('model') }))) return;
   if (options.codexProvider && !argv._fallbackModelExplicit) {
     argv.fallbackModel = resolveConfiguredCodexFallbackModel(options.codexProvider, argv.model) ?? undefined;
@@ -34,7 +34,7 @@ export async function prepareSolveModels(argv, safeExit) {
       await safeExit(1, '--plan-model requires Claude or Antigravity');
       return;
     }
-    await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: options.useRouter });
+    await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { ...options, ...onResolved('planModel') });
   }
   if (argv.subAgentModel) await validateAndExitOnInvalidClaudeSubAgentModel(argv.subAgentModel, tool, safeExit);
 }

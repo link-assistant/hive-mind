@@ -136,12 +136,14 @@ test('Telegram sends concrete provider models and rejects an unadvertised model 
   for (const [tool, model] of [
     ['codex', 'formal-ai'],
     ['claude', 'opus'],
-    ['antigravity', 'hydrogen'],
   ]) {
     const unchanged = [target, '--model', model];
     assert.equal(await validateRuntimeModelInArgs(unchanged, tool), null);
     assert.deepEqual(unchanged, [target, '--model', model]);
   }
+  const antigravity = [target, '--model', 'hydrogen'];
+  assert.equal(await validateRuntimeModelInArgs(antigravity, 'antigravity', { availableModels: ['gemini-4-hydrogen-high'] }), null);
+  assert.deepEqual(antigravity, [target, '--model', 'gemini-4-hydrogen']);
   const routed = [target, '--use-router'];
   assert.equal(await validateRuntimeModelInArgs(routed, 'codex'), null);
   assert.deepEqual(routed, [target, '--use-router']);

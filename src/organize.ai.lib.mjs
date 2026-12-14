@@ -39,7 +39,7 @@ export function buildOrganizationInvocation({ tool, model, think = null, codexRe
 
   switch (tool) {
     case 'antigravity':
-      return buildAntigravityPlanningInvocation({ model, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ think }) });
+      return buildAntigravityPlanningInvocation({ model, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ model, think }) });
     case 'claude': {
       Object.assign(env, buildClaudePromptCacheEnv(env));
       const thinkingEnv = getClaudeEnv({ model, thinkLevel: think, thinkingBudget: getThinkingLevelToTokens()[think] });
@@ -210,7 +210,7 @@ export async function runOrganizationClassifier({ prompts, tool = 'claude', mode
   if (!ORGANIZE_TOOLS.includes(normalizedTool)) throw new Error(`Unsupported organization tool "${normalizedTool}". Supported tools: ${ORGANIZE_TOOLS.join(', ')}`);
   const { resolveRuntimeDefaultModel, validateRuntimeModelName } = await import('./models/index.mjs');
   // The Codex planning command runs with --ignore-user-config.
-  const modelOptions = { codexProvider: null, log };
+  const modelOptions = { codexProvider: null, log, think };
   const selectedModel = model || (await resolveRuntimeDefaultModel(normalizedTool, modelOptions));
   const validation = await validateRuntimeModelName(selectedModel, normalizedTool, modelOptions);
   if (!validation.valid) throw new Error(validation.message);

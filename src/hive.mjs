@@ -344,7 +344,8 @@ if (isRunningDirectly) {
       argv.model = configuredModel ?? (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
     }
     // Validate models before collecting issues or spawning solve workers.
-    const modelOptions = { useRouter: argv.useRouter === true, deferCodexAvailability: true, configuredModel };
+    const antigravity = tool === 'antigravity';
+    const modelOptions = { think: argv.think, thinkingBudget: argv.thinkingBudget, useRouter: argv.useRouter === true, deferCodexAvailability: true, configuredModel };
     if (tool === 'codex' && (!modelExplicitlyProvided || !isFormalAiModel(argv.model))) {
       const { getConfiguredCodexProvider } = await import('./models/codex-provider.mjs');
       modelOptions.codexProvider = await getConfiguredCodexProvider(modelOptions);
@@ -352,19 +353,23 @@ if (isRunningDirectly) {
     }
     const customCodex = Boolean(modelOptions.codexProvider);
     if (customCodex) argv._codexProvider = modelOptions.codexProvider;
-    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(customCodex && { onResolved: value => (argv.model = value) }) });
+    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...((customCodex || antigravity) && { onResolved: value => (argv.model = value) }) });
     if (argv.fallbackModel) {
-      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(customCodex && { providerOnly: true, onResolved: value => (argv.fallbackModel = value) }) });
+      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...((customCodex || antigravity) && { providerOnly: customCodex, onResolved: value => (argv.fallbackModel = value) }) });
     }
     if (argv.planModel) {
       if (!['claude', 'antigravity'].includes(tool)) {
         await log(`❌ --plan-model supports Claude and Antigravity (current tool: ${tool})`, { level: 'error' });
         await safeExit(1, '--plan-model requires Claude or Antigravity');
       }
-      await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { useRouter: argv.useRouter === true });
+      await validateAndExitOnInvalidModel(argv.planModel, tool, safeExit, { ...modelOptions, ...(antigravity && { onResolved: value => (argv.planModel = value) }) });
     }
     if (argv.subAgentModel) {
       await validateAndExitOnInvalidClaudeSubAgentModel(argv.subAgentModel, tool, safeExit);
+    }
+    if (antigravity) {
+      const { needsAntigravityXhighForwarding } = await import('./antigravity-runtime.lib.mjs');
+      if ([argv.model, argv.planModel, argv.fallbackModel].some(model => needsAntigravityXhighForwarding(model, modelOptions))) argv.think = 'xhigh';
     }
     // Handle -s (--skip-issues-with-prs) and --auto-continue interaction
     const hasExplicitAutoContinue = rawArgs.includes('--auto-continue');

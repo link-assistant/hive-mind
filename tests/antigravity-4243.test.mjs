@@ -261,7 +261,7 @@ test('reads the native step list and keeps failed or skipped steps visible', asy
 });
 
 test('exposes native models, same-process input, and Gemini router protocol', async () => {
-  assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity'), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'bundled' });
+  assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity', { availableModels: null }), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'provider' });
   assert.equal(getLiveInputCapability('antigravity').mode, 'stream');
   const route = { baseUrl: 'http://router.test', tool: 'antigravity' };
   const { canonical, legacy } = ROUTER_ROUTE_DIALECTS;

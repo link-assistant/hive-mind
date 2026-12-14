@@ -65,7 +65,7 @@ diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
 index 1be4fcd..8173c5f 100644
 --- a/src/lib/status-formatter.js
 +++ b/src/lib/status-formatter.js
-@@ -26,5 +26,5 @@
+@@ -26,5 +26,5 @@ import {
  import { formatCgroupMemory } from './cgroup-memory.js';
 -import { addLostWatcherEvidence } from './exit-evidence.js';
 +import { addLostWatcherEvidence, fromLog } from './exit-evidence.js';

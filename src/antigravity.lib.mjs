@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
+import { ANTIGRAVITY_HEADLESS_ENV, resolveAntigravityEffort } from './antigravity-runtime.lib.mjs';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from './bidirectional-interactive.lib.mjs';
 import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
@@ -28,11 +29,12 @@ const tool = 'antigravity';
 const toolLabel = 'Antigravity CLI';
 const defaultCommand = () => process.env.ANTIGRAVITY_PATH || 'agy';
 const noop = async () => {};
+export { resolveAntigravityEffort } from './antigravity-runtime.lib.mjs';
 
 export const formatAntigravityFrame = content => JSON.stringify({ event: 'user', message: { content } }) + '\n';
 
 export const readAntigravityCapabilities = async (command = defaultCommand(), { run = execFileAsync } = {}) => {
-  const { stdout, stderr } = await run(command, ['--help'], { timeout: 10_000 });
+  const { stdout, stderr } = await run(command, ['--help'], { timeout: 10_000, env: { ...process.env, ...ANTIGRAVITY_HEADLESS_ENV } });
   const help = `${stdout ?? ''}\n${stderr ?? ''}`;
   const has = flag => new RegExp(`(?:^|\\s)${flag}(?=\\s|[=,]|$)`, 'm').test(help);
   const output = has('--output-format');
@@ -52,18 +54,6 @@ export const validateAntigravityConnection = async (_model, { log = console.erro
     await log(`❌ ${toolLabel} unavailable: ${error.message}. Install it with curl -fsSL https://antigravity.google/cli/install.sh | bash, or run agy update.`, { level: 'error' });
     return false;
   }
-};
-
-export const resolveAntigravityEffort = argv => {
-  if (argv.think === 'ultra') return 'max';
-  if (argv.think === 'minimal') return 'low';
-  if (['low', 'medium', 'high', 'xhigh', 'max'].includes(argv.think)) return argv.think;
-  const budget = Number(argv.thinkingBudget);
-  if (!(budget > 0)) return null;
-  if (budget <= 4_096) return 'low';
-  if (budget <= 8_192) return 'medium';
-  if (budget <= 16_384) return 'high';
-  return budget <= 32_768 ? 'xhigh' : 'max';
 };
 
 export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, toolWorkspace, settings = {}, settingsFile, planning = false }) => {
@@ -253,7 +243,7 @@ const openLiveInput = (stdin, handler, input) => {
   };
 };
 
-export const runAntigravitySession = async ({ command, invocation, cwd, env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
+export const runAntigravitySession = async ({ command, invocation, cwd, env = process.env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
   const { args, input, format, nativeGoal } = invocation;
   const live = format === 'duplex' && handler;
   if (!createCommand) {
@@ -261,7 +251,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env, han
     ({ command: createCommand } = await globalThis.use('command-stream'));
   }
   assertRouterTaskAuthentication({ tool, cwd, env });
-  const process = createCommand(command, args, { cwd, env, stdin: live ? 'pipe' : input, capture: false }).runner();
+  const process = createCommand(command, args, { cwd, env: { ...env, ...ANTIGRAVITY_HEADLESS_ENV }, stdin: live ? 'pipe' : input, capture: false }).runner();
   const stream = streamWithRouterAuthenticationGuard({ command: process, tool, cwd, env, log });
   const iterator = stream[Symbol.asyncIterator]();
   const loopGuard = createToolCallLoopGuard({ log, limit: resolveRepeatedToolCallLimit({ argv }), stopSession: () => process.kill('SIGTERM') });

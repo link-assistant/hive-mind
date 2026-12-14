@@ -31,3 +31,22 @@ export const resolveAntigravityEffort = ({ think, thinkingBudget, model }) => {
 
 // Older Docker images forward max verbatim even for models that use xhigh.
 export const needsAntigravityXhighForwarding = (model, options) => resolveAntigravityEffort({ ...options, model }) === 'xhigh' && resolveAntigravityEffort({ ...options, model: undefined }) === 'max';
+
+export const validateAntigravityEffort = ({ model, mappedModel, effort, liveModelIds, useRouter }) => {
+  const parsed = parseAntigravityModelId(mappedModel);
+  if (effort && parsed?.tier && effort !== parsed.tier) {
+    return { valid: false, message: `Antigravity model "${model}" selects ${parsed.tier} effort and conflicts with the requested ${effort} effort.` };
+  }
+  if (effort && liveModelIds.length && !useRouter && !parsed?.tier) {
+    const tiers = new Set(
+      liveModelIds
+        .map(id => parseAntigravityModelId(id))
+        .filter(entry => entry?.base.toLowerCase() === mappedModel.toLowerCase())
+        .map(entry => entry.tier)
+    );
+    const supported = ANTIGRAVITY_MODEL_TIERS.filter(tier => tiers.has(tier));
+    const message = supported.length ? `supports these efforts: ${supported.join(', ')}` : 'does not support --effort';
+    return { valid: false, message: `Antigravity model "${model}" ${message}. Requested effort: ${effort}.` };
+  }
+  return null;
+};

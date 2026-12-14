@@ -24,7 +24,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 import { log } from '../lib.mjs';
-import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId, resolveAntigravityEffort } from '../antigravity-runtime.lib.mjs';
+import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../antigravity-runtime.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../formal-ai-model.lib.mjs';
 import { isRouterEnabled } from '../router-isolation.lib.mjs';
 import { getConfiguredCodexProvider } from './codex-provider.mjs';
@@ -651,21 +651,8 @@ const validateAntigravityRuntimeModel = (model, staticValidation, liveModelIds, 
 
   const { mappedModel, exact } = selection;
   const effort = resolveAntigravityEffort({ ...options, model: mappedModel });
-  const parsed = parseAntigravityModelId(mappedModel);
-  if (effort && parsed?.tier && effort !== parsed.tier) {
-    return { valid: false, message: `Antigravity model "${model}" selects ${parsed.tier} effort and conflicts with the requested ${effort} effort.` };
-  }
-  if (effort && live && !options.useRouter && !parsed?.tier) {
-    const tiers = new Set(
-      modelIds
-        .map(id => parseAntigravityModelId(id))
-        .filter(entry => entry?.base.toLowerCase() === mappedModel.toLowerCase())
-        .map(entry => entry.tier)
-    );
-    const supported = ANTIGRAVITY_MODEL_TIERS.filter(tier => tiers.has(tier));
-    const message = supported.length ? `supports these efforts: ${supported.join(', ')}` : 'does not support --effort';
-    return { valid: false, message: `Antigravity model "${model}" ${message}. Requested effort: ${effort}.` };
-  }
+  const effortError = validateAntigravityEffort({ model, mappedModel, effort, liveModelIds, useRouter: options.useRouter });
+  if (effortError) return effortError;
   traceModelResolution(live ? 'antigravity live' : 'antigravity bundled', { model, mappedModel, effort });
   return { valid: true, mappedModel, has1mSuffix: false, source: live ? (exact ? 'live' : 'live-alias') : 'bundled' };
 };

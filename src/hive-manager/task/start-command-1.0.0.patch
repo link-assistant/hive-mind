@@ -1,7 +1,8 @@
 diff --git a/src/lib/execution-attempt.js b/src/lib/execution-attempt.js
+index 768df15..fa42185 100644
 --- a/src/lib/execution-attempt.js
 +++ b/src/lib/execution-attempt.js
-@@ -179,6 +179,7 @@
+@@ -179,6 +179,7 @@ function enrichAttemptHistory(record, enrich, bytes) {
        },
      };
      const output = enrich(input, tail);
@@ -10,9 +11,10 @@ diff --git a/src/lib/execution-attempt.js b/src/lib/execution-attempt.js
      return output;
    });
 diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
+index 0accb33..5d5daf2 100644
 --- a/src/lib/execution-store.js
 +++ b/src/lib/execution-store.js
-@@ -37,7 +37,7 @@
+@@ -37,7 +37,7 @@ import * as codec from 'lino-objects-codec';
  import { envNames } from './docker-runtime-args.js';
  import { hasActiveLaunch } from './launch-owner.js';
  import { findRecord } from './execution-identity.js';
@@ -21,7 +23,7 @@ diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
 
  // Synchronous wrapper using Bun's native ESM support
  function encodeSync(data) {
-@@ -678,11 +678,21 @@
+@@ -678,11 +678,20 @@ class ExecutionStore {
 
      const staleRecords = [];
 
@@ -32,8 +34,7 @@ diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
 +      const container = options.sessionName || options.containerId;
 +      if (!container) return false;
 +
-+      // A detached wrapper can exit as soon as the Docker task starts.
-+      // Only a confirmed terminal Docker state permits cleanup.
++      // The launcher can exit while the detached Docker task is still running.
 +      const { state } = inspectPauseState(container);
 +      return ['exited', 'dead', 'removed'].includes(state);
 +    };
@@ -47,7 +48,7 @@ diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
        let isStale = false;
        let reason = '';
 
-@@ -739,8 +749,10 @@
+@@ -739,8 +748,10 @@ class ExecutionStore {
              current.pid !== stale.pid ||
              current.startTime !== stale.startTime ||
              current.attempt?.number !== stale.attempt?.number ||
@@ -61,9 +62,10 @@ diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
              continue;
            }
 diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
+index 1be4fcd..8173c5f 100644
 --- a/src/lib/status-formatter.js
 +++ b/src/lib/status-formatter.js
-@@ -24,7 +24,7 @@
+@@ -24,7 +24,7 @@ import {
  import { FATAL_MARKER_TAIL_BYTES, readLogTail } from './isolation-log-utils.js';
  import { END_TIME_SOURCE } from './detached-finalize.js';
  import { formatCgroupMemory } from './cgroup-memory.js';
@@ -72,7 +74,7 @@ diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
  import {
    attachContainerRemoval,
    persistContainerRemoval,
-@@ -445,6 +445,32 @@
+@@ -445,6 +445,32 @@ function attachMemoryExhaustion(record, logTail) {
    return enriched;
  }
 
@@ -105,7 +107,7 @@ diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
  /**
   * Enrich execution record with live session status and exit diagnostics.
   *
-@@ -479,10 +505,7 @@
+@@ -479,10 +505,7 @@ function enrichDetachedStatus(record) {
      ),
      probe
    );
@@ -117,7 +119,7 @@ diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
    const copy = Object.assign(
      Object.create(Object.getPrototypeOf(enriched)),
      enriched
-@@ -490,8 +513,7 @@
+@@ -490,8 +513,7 @@ function enrichDetachedStatus(record) {
    if (record.attemptHistory) {
      copy.attemptHistory = enrichAttemptHistory(
        record,

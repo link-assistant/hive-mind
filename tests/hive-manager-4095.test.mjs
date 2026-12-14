@@ -748,6 +748,26 @@ test('a positional task report surfaces invalid Codex models and update failures
   assert.equal(JSON.parse(run(['tasks', 'report', id]).stdout).evidence.signature, undefined);
 });
 
+test('task collect and incident reports identify terminal tool sanitization failures', t => {
+  const { cwd, executable, run } = fixture(t);
+  const id = '42920000-0000-4000-a000-000000000001';
+  const message = 'Sanitization failed; output was blocked.';
+  const log = join(cwd, 'run.log');
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid: id, status: 'executed', exitCode: 1, logPath: 'run.log' }] })}'`);
+  const automationVerdict = `❌ The AI session failed and the automation stopped (tool_failure).\n   ${message}\n❌ AI session failed (tool_failure)`;
+  for (const verdict of [`[2026-12-13T23:33:00.000Z] [ERROR] ❌ CODEX execution failed with ${message}`, `CLAUDE execution failed with ${message}`, message, automationVerdict]) {
+    writeFileSync(log, `${verdict}\n❌ Error: solve exited with code 1\n`);
+    const collect = run(['tasks', 'report', '--collect', id]);
+    assert.equal(collect.status, 0, collect.stderr);
+    assert.equal(JSON.parse(collect.stdout).evidence.signature, 'tool-sanitization');
+  }
+  const incident = run(['tasks', 'report', '--incident', id]);
+  assert.equal(incident.status, 0, incident.stderr);
+  assert.match(JSON.parse(incident.stdout).body, /Log signature `tool-sanitization`/u);
+  writeFileSync(log, `[STDOUT] [OUTPUT WITHHELD: sanitization failed (ERR_RESIDUAL)]\n${JSON.stringify({ text: message })}\n`);
+  assert.equal(JSON.parse(run(['tasks', 'report', '--collect', id]).stdout).evidence.signature, undefined);
+});
+
 test('browser activity authorizes only an evidenced idle Claude browser without a pending tool call', t => {
   const { run } = fixture(t);
   const start = Date.parse('2026-11-20T08:00:00Z');

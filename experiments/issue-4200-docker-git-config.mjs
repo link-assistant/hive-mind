@@ -30,8 +30,8 @@ const makeHome = async name => {
 async function waitForDetachedSessions() {
   if (!detachedSessions.size) return;
   const require = createRequire(await fs.realpath(await findStartCommandBinary()));
-  const storeModule = await import(pathToFileURL(require.resolve('start-command/execution-store')).href);
-  const { ExecutionStore, LockManager } = storeModule.default ?? storeModule;
+  const executionStore = await import(pathToFileURL(require.resolve('start-command/execution-store')).href);
+  const { ExecutionStore, LockManager } = executionStore.default ?? executionStore;
   const store = new ExecutionStore({ appFolder, useLinks: false });
   const lock = new LockManager(store.lockFilePath);
   const pending = new Set(detachedSessions);

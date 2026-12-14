@@ -3,11 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 
-const cli = resolve(process.argv[2], 'src/bin/cli.js');
-const storeModule = await import(new URL('../lib/execution-store.js', pathToFileURL(cli)));
-const { ExecutionStore, ExecutionRecord } = storeModule.default ?? storeModule;
+const startCommand = resolve(process.argv[2], 'src');
+const cli = join(startCommand, 'bin/cli.js');
+const executionStore = await import(pathToFileURL(join(startCommand, 'lib/execution-store.js')).href);
+const { ExecutionStore, ExecutionRecord } = executionStore.default ?? executionStore;
 const fixture = await mkdtemp(join(tmpdir(), 'hive-start-evidence-'));
 try {
   const docker = join(fixture, 'docker');
@@ -26,7 +28,7 @@ esac
     { mode: 0o700 }
   );
   const env = { ...process.env, START_APP_FOLDER: fixture, START_DOCKER_BIN: docker };
-  const run = (...args) => execFileSync(process.execPath, [cli, ...args], { env, encoding: 'utf8' });
+  const run = (...args) => execFileSync('bun', [cli, ...args], { env, encoding: 'utf8' });
   const store = new ExecutionStore({ appFolder: fixture, useLinks: false });
   const options = sessionName => ({ isolated: 'docker', isolationMode: 'detached', sessionName });
   const save = properties => {

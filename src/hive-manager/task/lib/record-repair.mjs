@@ -19,9 +19,12 @@ export async function startLibraries() {
     const { name, version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
     if (name !== 'start-command' || !repairStartVersions.includes(version)) throw new Error();
     const require = createRequire(executable);
-    const libraries = ['execution-store', 'execution-resume', 'execution-attempt', 'docker-cleanup', 'docker-command-handoff', 'launch-owner'];
-    const modules = await Promise.all(libraries.map(name => import(pathToFileURL(require.resolve(`../lib/${name}.js`)).href)));
-    return Object.assign({ require }, ...modules.map(module => module.default ?? module));
+    const load = filename => import(pathToFileURL(require.resolve(`../lib/${filename}.js`)).href);
+    const libraries = await Promise.all(['execution-store', 'execution-resume', 'execution-attempt', 'docker-cleanup', 'docker-command-handoff', 'launch-owner'].map(load));
+    return {
+      require,
+      ...Object.assign({}, ...libraries.map(library => library.default ?? library)),
+    };
   } catch {
     throw new HiveManagerError('START_COMMAND_UNAVAILABLE', `Recorded-resume repair needs the start-command ${repairStartVersions.join(' or ')} executable installed on PATH.`);
   }

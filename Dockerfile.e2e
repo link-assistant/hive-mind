@@ -18,6 +18,6 @@ ENV HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
 RUN --mount=type=bind,source=experiments/issue-4271/start-command-list.mjs,target=/tmp/verify-start-command-list.mjs,readonly \
     bun install --backend=copyfile --global "@link-assistant/agent@${AGENT_CLI_VERSION}" "start-command@${START_COMMAND_VERSION}" && \
     bash /opt/hive-e2e/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
-    node /tmp/verify-start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" && \
+    bun /tmp/verify-start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" && \
     agent --version
 RUN npm --prefix /opt/hive-e2e ci --omit=dev --ignore-scripts

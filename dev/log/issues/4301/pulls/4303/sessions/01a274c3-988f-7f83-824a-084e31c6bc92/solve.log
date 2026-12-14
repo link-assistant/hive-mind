@@ -1327,3 +1327,313 @@ remote:
 [2026-12-14T14:27:55.420Z] [INFO]    Solve resume mode:   "/home/box/.nvm/versions/node/v26.15.0/bin/node" "/home/box/.bun/install/global/node_modules/@link-assistant/hive-mind/src/solve.mjs" "https://github.com/link-assistant/hive-mind/issues/4301" --resume "01a274c3-988f-7f83-824a-084e31c6bc92" --tool "codex" --model "gpt-6.3-astra" --fallback-model "gpt-6.2-sol" --working-directory "/tmp/gh-issue-solver-1797255212093"
 [2026-12-14T14:27:55.426Z] [INFO] 
 [2026-12-14T14:27:55.436Z] [INFO] 🔍 Development log finalize: issue #4301, PR #4303, branch issue-4301-d0680b28eeea, session 01a274c3-988f-7f83-824a-084e31c6bc92, log slice from byte 0
+[2026-12-14T14:28:40.738Z] [INFO]   🔒 Sanitized 52 secrets:
+[2026-12-14T14:28:40.741Z] [INFO]       • Known tokens: 0
+[2026-12-14T14:28:40.761Z] [INFO]       • Secretlint: 0 detections
+[2026-12-14T14:28:40.780Z] [INFO]       • @link-foundation/sensitive-data-sanitizer: 52 detections
+[2026-12-14T14:28:40.786Z] [INFO]       • Hex tokens: 0
+[2026-12-14T14:29:10.129Z] [INFO]   🔒 Sanitized 42 secrets:
+[2026-12-14T14:29:10.132Z] [INFO]       • Known tokens: 0
+[2026-12-14T14:29:10.142Z] [INFO]       • Secretlint: 0 detections
+[2026-12-14T14:29:10.148Z] [INFO]       • @link-foundation/sensitive-data-sanitizer: 42 detections
+[2026-12-14T14:29:10.153Z] [INFO]       • Hex tokens: 0
+[2026-12-14T14:29:50.794Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4301/pulls/4303/sessions/01a274c3-988f-7f83-824a-084e31c6bc92 (log bytes 0-686783)
+[2026-12-14T14:29:50.797Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4301/pulls/4303
+[2026-12-14T14:29:51.118Z] [STDOUT] [issue-4301-d0680b28eeea 2ef1194fc] Add development log for issue #4301 PR #4303
+ 3 files changed, 2271 insertions(+)
+ create mode 100644 dev/log/issues/4301/pulls/4303/sessions/01a274c3-988f-7f83-824a-084e31c6bc92/codex-01a274c3-988f-7f83-824a-084e31c6bc92.jsonl
+ create mode 100644 dev/log/issues/4301/pulls/4303/sessions/01a274c3-988f-7f83-824a-084e31c6bc92/metadata.json
+ create mode 100644 dev/log/issues/4301/pulls/4303/sessions/01a274c3-988f-7f83-824a-084e31c6bc92/solve.log
+[2026-12-14T14:29:51.120Z] [INFO] ✅ Development log committed
+[2026-12-14T14:29:54.310Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   896552c7c..2ef1194fc  issue-4301-d0680b28eeea -> issue-4301-d0680b28eeea
+[2026-12-14T14:29:54.328Z] [INFO] ✅ Development log pushed
+[2026-12-14T14:29:54.354Z] [INFO] 🔍 Checking if AI created any comments during session (--auto-attach-solution-summary)...
+[2026-12-14T14:29:54.954Z] [INFO] 🔎 Checking comments by 'konard' after session start 2026-12-14T13:34:48.084Z (PR #4303, issue #4301)
+[2026-12-14T14:29:55.524Z] [INFO]    📨 PR conversation comments after session start by 'konard' (excluding tool-generated): 0
+[2026-12-14T14:29:55.995Z] [INFO]    📝 PR review (inline) comments after session start by 'konard': 0
+[2026-12-14T14:29:56.625Z] [INFO]    📝 PR reviews after session start by 'konard': 0
+[2026-12-14T14:29:57.128Z] [INFO]    📨 Issue comments after session start by 'konard' (excluding tool-generated): 0
+[2026-12-14T14:29:57.133Z] [INFO] 📝 No AI comments detected, attaching working session summary...
+[2026-12-14T14:29:59.987Z] [INFO] ✅ Working session summary attached to pr #4303 (id=7702416190)
+[2026-12-14T14:29:59.992Z] [INFO] 
+[2026-12-14T14:29:59.992Z] [INFO] 🔍 Searching for created pull requests or comments...
+[2026-12-14T14:30:00.714Z] [INFO] 
+[2026-12-14T14:30:00.714Z] [INFO] 🔍 Checking for pull requests from branch issue-4301-d0680b28eeea...
+[2026-12-14T14:30:01.656Z] [INFO]   ✅ Found pull request #4303: "ci: fix false greens in smoke tests and npm audits and repair yanked Serde locks (#4301)"
+[2026-12-14T14:30:08.836Z] [INFO]    🔍 PR #4303 draft state: isDraft=false, state=OPEN
+[2026-12-14T14:30:08.847Z] [INFO] ✅ PR status: Already in ready for review
+[2026-12-14T14:30:08.858Z] [INFO] 
+[2026-12-14T14:30:08.858Z] [INFO] 📎 Uploading solution draft log to Pull Request...
+[2026-12-14T14:30:08.875Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"uploading-log","since":"2026-12-14T14:30:08.868Z","at":"2026-12-14T14:30:08.868Z"}
+[2026-12-14T14:30:08.881Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-14T14:30:08.959Z] [INFO] 📈 Resource usage (log upload start, 674KB log):
+[2026-12-14T14:30:08.959Z] [INFO]    CPU load: 2.31 3.05 3.24 (6 CPUs)
+[2026-12-14T14:30:08.959Z] [INFO]    Memory: 10.1 GB available / 11.7 GB total (1.6 GB used)
+[2026-12-14T14:30:08.959Z] [INFO]    Process RSS: 183 MB, V8 heap: 55 MB used of 1.6 GB limit (3.5%)
+[2026-12-14T14:30:08.959Z] [INFO]    Disk (/): 133.3 GB available / 192.7 GB total (30.8% used)
+[2026-12-14T14:30:08.959Z] [INFO]    Container memory (cgroup v2): 690 MB used of 2.9 GB limit, peak 2.9 GB; processes killed by the OOM killer so far: 0
+[2026-12-14T14:30:08.959Z] [INFO] 📈 [RESOURCES] phase=log_upload_start ts=2026-12-14T14%3A30%3A08.950Z load1=2.31 load5=3.05 load15=3.24 cpuCount=6 memTotalBytes=12541456384 memAvailableBytes=10866446336 memUsedBytes=1675010048 processRssBytes=191553536 processHeapUsedBytes=57880576 processHeapTotalBytes=64442368 processExternalBytes=8796938 processHeapLimitBytes=1668546560 processHeapUsedPercent=3.4689218381775335 diskPath=%2F diskTotalBytes=206900281344 diskAvailableBytes=143138721792 diskUsedBytes=63744782336 diskUsedPercent=30.809422743130828 mem=10.1%20GB%20available%20%2F%2011.7%20GB%20total heap=55%20MB%20used%20of%201.6%20GB%20limit%20(3.5%25) disk=133.3%20GB%20available%20%2F%20192.7%20GB%20total cgroupVersion=2 cgroupMemLimitBytes=3135361024 cgroupMemCurrentBytes=723857408 cgroupMemPeakBytes=3135959040 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-14T14:30:08.977Z] [INFO]   🤖 Using result JSON modelUsage (1 models): gpt-6.3-astra
+[2026-12-14T14:30:10.052Z] [INFO]   🤖 Model info fetched for comment
+[2026-12-14T14:30:10.060Z] [INFO]   ⏭️  Log is 674KB — skipping inline comment construction, the log goes straight to gh-upload-log
+[2026-12-14T14:30:10.067Z] [INFO]   📁 Log file too large for inline comment (674KB), using gh-upload-log
+[2026-12-14T14:30:10.070Z] [INFO]   📎 Uploading log using gh-upload-log...
+[2026-12-14T14:30:13.034Z] [INFO]   🔍 Repository visibility: public, log upload will be public
+[2026-12-14T14:30:18.537Z] [INFO]   🧼 Streamed sanitize: 692488 bytes in 1 block(s)
+[2026-12-14T14:30:18.542Z] [INFO]   📤 Running: gh-upload-log /tmp/hive-mind-log-upload-om95I1/sanitized.log --public --description "Solution draft log for https://github.com/link-assistant/hive-mind/pull/4303" --verbose
+[2026-12-14T14:30:18.551Z] [STDERR] [use-m] use('child_process') loading (alias child_process-v-latest)
+[2026-12-14T14:30:18.555Z] [STDERR] [use-m] use('child_process') loaded in 3ms
+[2026-12-14T14:30:29.916Z] [INFO]   🔍 Fetching gist metadata for raw URL resolution (gistId=97cf31b4e9206693ca761afea2c631f7)
+[2026-12-14T14:30:30.714Z] [INFO]   📥 Gist metadata fetch completed (code=0)
+[2026-12-14T14:30:30.720Z] [INFO]   🧩 Gist metadata resolved owner=konard, commitSha=c6c8f4c102c13163a9c970e06955e87de8429d86, fileName=tmp-hive-mind-log-upload-om95I1-sanitized.log.txt
+[2026-12-14T14:30:30.727Z] [INFO]   ✅ Upload successful: https://gist.github.com/konard/97cf31b4e9206693ca761afea2c631f7
+[2026-12-14T14:30:30.731Z] [INFO]   📊 Type: gist, Chunks: 1
+[2026-12-14T14:30:30.734Z] [INFO]   🔗 Raw URL: https://gist.githubusercontent.com/konard/97cf31b4e9206693ca761afea2c631f7/raw/c6c8f4c102c13163a9c970e06955e87de8429d86/tmp-hive-mind-log-upload-om95I1-sanitized.log.txt
+[2026-12-14T14:30:30.775Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-14T14:30:32.022Z] [INFO]   ✅ Solution draft log uploaded to Pull Request as public Gist (comment id=7702431781)
+[2026-12-14T14:30:32.026Z] [INFO]   🔗 Log URL: https://gist.githubusercontent.com/konard/97cf31b4e9206693ca761afea2c631f7/raw/c6c8f4c102c13163a9c970e06955e87de8429d86/tmp-hive-mind-log-upload-om95I1-sanitized.log.txt
+[2026-12-14T14:30:32.031Z] [INFO]   📊 Log size: 674KB
+[2026-12-14T14:30:32.040Z] [INFO] 📈 Resource usage (log upload end):
+[2026-12-14T14:30:32.040Z] [INFO]    CPU load: 2.01 2.93 3.19 (6 CPUs)
+[2026-12-14T14:30:32.040Z] [INFO]    Memory: 10.0 GB available / 11.7 GB total (1.7 GB used)
+[2026-12-14T14:30:32.040Z] [INFO]    Process RSS: 199 MB, V8 heap: 70 MB used of 1.6 GB limit (4.4%)
+[2026-12-14T14:30:32.040Z] [INFO]    Disk (/): 133.3 GB available / 192.7 GB total (30.8% used)
+[2026-12-14T14:30:32.040Z] [INFO]    Container memory (cgroup v2): 715 MB used of 2.9 GB limit, peak 2.9 GB; processes killed by the OOM killer so far: 0
+[2026-12-14T14:30:32.040Z] [INFO] 📈 [RESOURCES] phase=log_upload_end ts=2026-12-14T14%3A30%3A32.034Z load1=2.01 load5=2.93 load15=3.19 cpuCount=6 memTotalBytes=12541456384 memAvailableBytes=10735366144 memUsedBytes=1806090240 processRssBytes=208396288 processHeapUsedBytes=73181160 processHeapTotalBytes=77996032 processExternalBytes=5865276 processHeapLimitBytes=1668546560 processHeapUsedPercent=4.385922560051306 diskPath=%2F diskTotalBytes=206900281344 diskAvailableBytes=143131598848 diskUsedBytes=63751905280 diskUsedPercent=30.812865437337777 mem=10.0%20GB%20available%20%2F%2011.7%20GB%20total heap=70%20MB%20used%20of%201.6%20GB%20limit%20(4.4%25) disk=133.3%20GB%20available%20%2F%20192.7%20GB%20total cgroupVersion=2 cgroupMemLimitBytes=3135361024 cgroupMemCurrentBytes=749359104 cgroupMemPeakBytes=3135959040 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-14T14:30:32.049Z] [INFO] 
+[2026-12-14T14:30:32.049Z] [INFO] 🎉 SUCCESS: A solution draft has been prepared as a pull request
+[2026-12-14T14:30:32.053Z] [INFO] 📍 URL: https://github.com/link-assistant/hive-mind/pull/4303
+[2026-12-14T14:30:32.061Z] [INFO] 📎 Solution draft log has been attached to the Pull Request
+[2026-12-14T14:30:32.069Z] [INFO] 
+[2026-12-14T14:30:32.069Z] [INFO] ✨ Please review the pull request for the proposed solution draft.
+[2026-12-14T14:30:32.081Z] [INFO] 
+[2026-12-14T14:30:32.081Z] [INFO] 🔄 Auto-merge mode enabled - will merge the pull request once CI passes and it is mergeable
+[2026-12-14T14:30:32.097Z] [INFO]    Completion restarts skipped: the requirements report is experimental and off by default (--requirements-report enables it)
+[2026-12-14T14:30:32.103Z] [INFO] 
+[2026-12-14T14:30:32.107Z] [INFO] 🔍 Auto-restart debug:
+[2026-12-14T14:30:32.110Z] [INFO]    argv.watch (user flag): false
+[2026-12-14T14:30:32.115Z] [INFO]    shouldRestart (auto-detected): false
+[2026-12-14T14:30:32.118Z] [INFO]    temporaryWatch (will be enabled): false
+[2026-12-14T14:30:32.120Z] [INFO]    prNumber: 4303
+[2026-12-14T14:30:32.123Z] [INFO]    prBranch: null
+[2026-12-14T14:30:32.125Z] [INFO]    branchName: issue-4301-d0680b28eeea
+[2026-12-14T14:30:32.128Z] [INFO]    isContinueMode: false
+[2026-12-14T14:30:32.132Z] [INFO] 
+[2026-12-14T14:30:32.136Z] [INFO] 📊 startWatchMode called with:
+[2026-12-14T14:30:32.139Z] [INFO]    argv.watch: false
+[2026-12-14T14:30:32.144Z] [INFO]    params.prNumber: 4303
+[2026-12-14T14:30:32.152Z] [INFO]    Watch mode not enabled - exiting startWatchMode
+[2026-12-14T14:30:32.186Z] [STDOUT] Initial commit with task details
+
+Adding .gitkeep for PR creation (default mode).
+This file will be removed when the task is complete.
+
+Issue: https://github.com/link-assistant/hive-mind/issues/4301
+
+[2026-12-14T14:30:32.196Z] [INFO] 🔄 Cleanup:                  Reverting .gitkeep commit
+[2026-12-14T14:30:32.203Z] [INFO]    Using saved commit hash: 5205f82...
+[2026-12-14T14:30:32.843Z] [STDOUT] From https://github.com/link-assistant/hive-mind
+ * branch                issue-4301-d0680b28eeea -> FETCH_HEAD
+[2026-12-14T14:30:32.884Z] [STDOUT] Already up to date.
+[2026-12-14T14:30:32.897Z] [INFO]    Synced local branch before cleanup
+[2026-12-14T14:30:32.939Z] [INFO]    .gitkeep changed after the initial auto-commit; leaving PR changes untouched
+[2026-12-14T14:30:33.715Z] [INFO]    🔍 PR #4303 draft state: isDraft=false, state=OPEN
+[2026-12-14T14:30:33.719Z] [INFO]   ✅ PR status:              Already in ready for review
+[2026-12-14T14:30:34.387Z] [VERBOSE] [VERBOSE] /merge: Merge permissions for link-assistant/hive-mind: push=true, admin=true, maintain=true
+[2026-12-14T14:30:34.390Z] [VERBOSE] [VERBOSE] /merge: Can merge: true
+[2026-12-14T14:30:34.407Z] [INFO] 
+[2026-12-14T14:30:34.410Z] [INFO] 🔄 AUTO-RESTART-UNTIL-MERGEABLE MODE ACTIVE 
+[2026-12-14T14:30:34.412Z] [INFO]    Monitoring PR:          #4303
+[2026-12-14T14:30:34.415Z] [INFO]    Mode:                   Auto-merge (will merge when ready)
+[2026-12-14T14:30:34.419Z] [INFO]    Checking interval:      120 seconds (minimum: 120s)
+[2026-12-14T14:30:34.422Z] [INFO]    Initial cooldown:       120 seconds
+[2026-12-14T14:30:34.425Z] [INFO]    Max restart iterations: 5
+[2026-12-14T14:30:34.429Z] [INFO]    Max limit resumes:      5
+[2026-12-14T14:30:34.433Z] [INFO]    Watch timeout:          24 hour(s)
+[2026-12-14T14:30:34.436Z] [INFO]    Wait for all repo actions: No (PR-scoped CI only)
+[2026-12-14T14:30:34.438Z] [INFO]    Stop conditions:        PR merged, PR closed, or becomes mergeable
+[2026-12-14T14:30:34.440Z] [INFO]    Restart triggers:       New comments and reviews, unresolved review threads, review bot findings, issue title/description edits, CI failures, merge conflicts
+[2026-12-14T14:30:34.459Z] [INFO]    Review bots:            chatgpt-codex-connector[bot], coderabbitai[bot], copilot-pull-request-reviewer[bot], gemini-code-assist[bot], sourcery-ai[bot], qodo-merge-pro[bot], cursor[bot], greptile-apps[bot] (wait up to 15 minute(s) for their review of the head commit)
+[2026-12-14T14:30:34.471Z] [INFO] 
+[2026-12-14T14:30:34.475Z] [INFO] Press Ctrl+C to stop watching manually
+[2026-12-14T14:30:34.479Z] [INFO] 
+[2026-12-14T14:30:34.490Z] [INFO] ⏳ Initial cooldown:         Waiting 120s before first check...
+[2026-12-14T14:30:34.499Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":0,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:30:34.496Z"}
+[2026-12-14T14:32:34.505Z] [INFO] ✅ Cooldown complete:        Starting monitoring loop
+[2026-12-14T14:32:34.542Z] [INFO] 
+[2026-12-14T14:32:34.575Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":1,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:32:34.566Z"}
+[2026-12-14T14:32:38.293Z] [INFO] 🔍 Check #1:                 2026-12-14T14:32:34.566Z
+[2026-12-14T14:32:40.140Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:32:40.145Z] [VERBOSE] [VERBOSE] /merge:   Total: 26, Passed: 24, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 2, Queued: 0
+[2026-12-14T14:32:40.148Z] [INFO] [VERBOSE] /merge: 2 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:32:40.151Z] [VERBOSE] [2026-12-14T14:32:40.150Z] [VERBOSE] /merge: 2 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:32:40.157Z] [INFO] [VERBOSE] /merge:   - test-compilation: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151724398953
+[2026-12-14T14:32:40.160Z] [VERBOSE] [2026-12-14T14:32:40.158Z] [VERBOSE] /merge:   - test-compilation: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151724398953
+[2026-12-14T14:32:40.170Z] [INFO] [VERBOSE] /merge:   - CodeQL (javascript-typescript): in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581562/job/151723727486
+[2026-12-14T14:32:40.176Z] [VERBOSE] [2026-12-14T14:32:40.173Z] [VERBOSE] /merge:   - CodeQL (javascript-typescript): in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581562/job/151723727486
+[2026-12-14T14:32:41.107Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:32:41.112Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":1,"blocker":"ci_pending","blockerLabel":"CI","detail":"CI/CD checks are still running or queued","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:32:41.110Z"}
+[2026-12-14T14:32:49.092Z] [INFO]   ⏳ Waiting for CI:         CI/CD checks are still running or queued
+[2026-12-14T14:32:49.103Z] [INFO]                            test-compilation [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151724398953
+[2026-12-14T14:32:49.105Z] [INFO]                            CodeQL (javascript-typescript) [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581562/job/151723727486
+[2026-12-14T14:32:49.108Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:32:49.111Z] [INFO] 
+[2026-12-14T14:34:49.164Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":2,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:34:49.158Z"}
+[2026-12-14T14:34:52.432Z] [INFO] 🔍 Check #2:                 2026-12-14T14:34:49.158Z
+[2026-12-14T14:34:54.304Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:34:54.330Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:34:54.340Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:34:54.342Z] [VERBOSE] [2026-12-14T14:34:54.341Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:34:54.346Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:34:54.349Z] [VERBOSE] [2026-12-14T14:34:54.347Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:34:55.003Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:34:55.007Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":2,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:34:55.005Z"}
+[2026-12-14T14:35:02.561Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:35:02.628Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:35:02.671Z] [INFO] 
+[2026-12-14T14:37:02.851Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":3,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:37:02.832Z"}
+[2026-12-14T14:37:06.903Z] [INFO] 🔍 Check #3:                 2026-12-14T14:37:02.830Z
+[2026-12-14T14:37:08.608Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:37:08.637Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:37:08.648Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:37:08.651Z] [VERBOSE] [2026-12-14T14:37:08.650Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:37:08.654Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:37:08.657Z] [VERBOSE] [2026-12-14T14:37:08.655Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:37:09.326Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:37:09.329Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":3,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:37:09.328Z"}
+[2026-12-14T14:37:16.486Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:37:16.491Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:37:16.499Z] [INFO] 
+[2026-12-14T14:39:16.598Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":4,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:39:16.591Z"}
+[2026-12-14T14:39:20.003Z] [INFO] 🔍 Check #4:                 2026-12-14T14:39:16.591Z
+[2026-12-14T14:39:21.592Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:39:21.626Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:39:21.632Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:39:21.636Z] [VERBOSE] [2026-12-14T14:39:21.635Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:39:21.639Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:39:21.640Z] [VERBOSE] [2026-12-14T14:39:21.640Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:39:22.383Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:39:22.391Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":4,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:39:22.389Z"}
+[2026-12-14T14:39:29.130Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:39:29.132Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:39:29.141Z] [INFO] 
+[2026-12-14T14:41:29.161Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":5,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:41:29.156Z"}
+[2026-12-14T14:41:32.225Z] [INFO] 🔍 Check #5:                 2026-12-14T14:41:29.156Z
+[2026-12-14T14:41:34.107Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:41:34.137Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:41:34.162Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:41:34.168Z] [VERBOSE] [2026-12-14T14:41:34.165Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:41:34.172Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:41:34.183Z] [VERBOSE] [2026-12-14T14:41:34.182Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:41:34.871Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:41:34.875Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":5,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:41:34.873Z"}
+[2026-12-14T14:41:41.447Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:41:41.450Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:41:41.455Z] [INFO] 
+[2026-12-14T14:43:41.485Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":6,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:43:41.478Z"}
+[2026-12-14T14:43:45.035Z] [INFO] 🔍 Check #6:                 2026-12-14T14:43:41.478Z
+[2026-12-14T14:43:46.817Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:43:46.840Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:43:46.853Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:43:46.855Z] [VERBOSE] [2026-12-14T14:43:46.854Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:43:46.857Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:43:46.861Z] [VERBOSE] [2026-12-14T14:43:46.859Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:43:47.519Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:43:47.521Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":6,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:43:47.520Z"}
+[2026-12-14T14:43:54.148Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:43:54.153Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:43:54.163Z] [INFO] 
+[2026-12-14T14:45:54.224Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":7,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:45:54.218Z"}
+[2026-12-14T14:45:58.043Z] [INFO] 🔍 Check #7:                 2026-12-14T14:45:54.218Z
+[2026-12-14T14:45:59.864Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:45:59.909Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:45:59.917Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:45:59.919Z] [VERBOSE] [2026-12-14T14:45:59.918Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:45:59.921Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:45:59.922Z] [VERBOSE] [2026-12-14T14:45:59.921Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:46:00.815Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:46:00.818Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":7,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:46:00.817Z"}
+[2026-12-14T14:46:10.226Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:46:10.230Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:46:10.233Z] [INFO] 
+[2026-12-14T14:48:10.346Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":8,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:48:10.330Z"}
+[2026-12-14T14:48:13.764Z] [INFO] 🔍 Check #8:                 2026-12-14T14:48:10.329Z
+[2026-12-14T14:48:15.512Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:48:15.540Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:48:15.550Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:48:15.551Z] [VERBOSE] [2026-12-14T14:48:15.551Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:48:15.554Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:48:15.556Z] [VERBOSE] [2026-12-14T14:48:15.554Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:48:16.212Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:48:16.215Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":8,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:48:16.214Z"}
+[2026-12-14T14:48:23.601Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:48:23.605Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:48:23.607Z] [INFO] 
+[2026-12-14T14:50:23.715Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":9,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:50:23.709Z"}
+[2026-12-14T14:50:27.438Z] [INFO] 🔍 Check #9:                 2026-12-14T14:50:23.709Z
+[2026-12-14T14:50:29.024Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: pending
+[2026-12-14T14:50:29.047Z] [VERBOSE] [VERBOSE] /merge:   Total: 31, Passed: 30, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 1, Queued: 0
+[2026-12-14T14:50:29.054Z] [INFO] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:50:29.056Z] [VERBOSE] [2026-12-14T14:50:29.055Z] [VERBOSE] /merge: 1 check-run(s) still running/queued on PR #4303 HEAD https://github.com/link-assistant/hive-mind/pull/4303/commits/2ef1194fcbfb221ee887f9ed91de4f73229aa661:
+[2026-12-14T14:50:29.058Z] [INFO] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:50:29.060Z] [VERBOSE] [2026-12-14T14:50:29.058Z] [VERBOSE] /merge:   - test-suites: in_progress (currently executing) — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:50:29.675Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: UNSTABLE, isDraft: false
+[2026-12-14T14:50:29.684Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":9,"blocker":"ci_pending","blockerLabel":"CI","detail":"test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463","since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:50:29.680Z"}
+[2026-12-14T14:50:37.294Z] [INFO]   ⏳ Waiting for CI:         test-suites [in_progress] — https://github.com/link-assistant/hive-mind/actions/runs/49309581348/job/151725172463
+[2026-12-14T14:50:37.304Z] [INFO]   ⏱️ Next check in:          120 seconds...
+[2026-12-14T14:50:37.308Z] [INFO] 
+[2026-12-14T14:52:37.419Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":10,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:52:37.413Z"}
+[2026-12-14T14:52:40.124Z] [INFO] 🔍 Check #10:                2026-12-14T14:52:37.413Z
+[2026-12-14T14:52:41.851Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: success
+[2026-12-14T14:52:41.880Z] [VERBOSE] [VERBOSE] /merge:   Total: 45, Passed: 45, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 0, Queued: 0
+[2026-12-14T14:52:42.523Z] [VERBOSE] [VERBOSE] /merge: Found 4 workflow run(s) for https://github.com/link-assistant/hive-mind/commit/2ef1194fcbfb221ee887f9ed91de4f73229aa661
+[2026-12-14T14:52:42.524Z] [VERBOSE] [VERBOSE] /merge:   - Workflows [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309580658
+[2026-12-14T14:52:42.527Z] [VERBOSE] [VERBOSE] /merge:   - Broken Link Checker [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309580631
+[2026-12-14T14:52:42.529Z] [VERBOSE] [VERBOSE] /merge:   - Security [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309581562
+[2026-12-14T14:52:42.530Z] [VERBOSE] [VERBOSE] /merge:   - Checks and release [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309581348
+[2026-12-14T14:52:43.134Z] [VERBOSE] [VERBOSE] /merge: PR #4303 mergeable: true, state: CLEAN, isDraft: false
+[2026-12-14T14:52:43.137Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"watch","check":10,"blocker":"none","blockerLabel":"nothing (no merge blockers)","detail":null,"since":"2026-12-14T14:30:34.395Z","deadline":"2026-12-15T14:30:34.395Z","at":"2026-12-14T14:52:43.136Z"}
+[2026-12-14T14:52:50.265Z] [INFO]   🔍 Multi-mechanism CI consensus check: Waiting 10s then verifying...
+[2026-12-14T14:53:02.048Z] [VERBOSE] [VERBOSE] /merge: PR #4303 detailed CI status: success
+[2026-12-14T14:53:02.078Z] [VERBOSE] [VERBOSE] /merge:   Total: 45, Passed: 45, Failed: 0, Approval required: 0, Cancelled: 0, Stale: 0, Pending: 0, Queued: 0
+[2026-12-14T14:53:03.125Z] [VERBOSE] [VERBOSE] /merge: Found 4 workflow run(s) for https://github.com/link-assistant/hive-mind/commit/2ef1194fcbfb221ee887f9ed91de4f73229aa661
+[2026-12-14T14:53:03.134Z] [VERBOSE] [VERBOSE] /merge:   - Workflows [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309580658
+[2026-12-14T14:53:03.142Z] [VERBOSE] [VERBOSE] /merge:   - Broken Link Checker [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309580631
+[2026-12-14T14:53:03.146Z] [VERBOSE] [VERBOSE] /merge:   - Security [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309581562
+[2026-12-14T14:53:03.150Z] [VERBOSE] [VERBOSE] /merge:   - Checks and release [completed/success]: https://github.com/link-assistant/hive-mind/actions/runs/49309581348
+[2026-12-14T14:53:03.154Z] [VERBOSE] [VERBOSE] consensus: CheckRuns=true(success), WorkflowRuns=true(4), AllCommits=skip, RepoActions=skip → AGREE
+[2026-12-14T14:53:03.158Z] [INFO]   ✅ All CI mechanisms agree: CheckRuns=success, WorkflowRuns=complete(4), RepoActions=skipped
+[2026-12-14T14:53:03.175Z] [INFO] ✅ PR IS MERGEABLE!          
+[2026-12-14T14:53:04.609Z] [INFO] 🔗 Ensuring PR #4303 links issue #4301 before merging...
+[2026-12-14T14:53:09.180Z] [INFO] Issue links verified for 1 issue(s) on PR #4303
+[2026-12-14T14:53:09.188Z] [INFO] Requirements report check skipped: it is experimental and off by default (--requirements-report or HIVE_MIND_REQUIREMENTS_REPORT=true enables it)
+[2026-12-14T14:53:09.194Z] [INFO] 🔀 Auto-merging PR...        
+[2026-12-14T14:53:12.020Z] [STDOUT] Issue links verified for 1 issue(s) on PR #4303
+[2026-12-14T14:53:12.021Z] [STDOUT] Requirements report check skipped: it is experimental and off by default (--requirements-report or HIVE_MIND_REQUIREMENTS_REPORT=true enables it)
+[2026-12-14T14:53:28.272Z] [STDOUT] 🔒 Closed by GitHub: link-assistant/hive-mind#4301
+[2026-12-14T14:53:28.273Z] [VERBOSE] [VERBOSE] /merge: Successfully merged PR #4303
+[2026-12-14T14:53:28.288Z] [INFO] 🎉 PR MERGED SUCCESSFULLY!   
+[2026-12-14T14:53:28.296Z] [INFO]    Pull request:           #4303 has been auto-merged
+[2026-12-14T14:53:28.305Z] [INFO]    Linked issues:          🔒 Closed by GitHub: link-assistant/hive-mind#4301
+[2026-12-14T14:53:29.939Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"finished","decision":"success","reason":"auto-merged","check":10,"since":"2026-12-14T14:30:34.395Z","at":"2026-12-14T14:53:29.937Z"}
+[2026-12-14T14:53:29.947Z] [INFO] 
+[2026-12-14T14:53:29.947Z] [INFO] 📁 Keeping directory (auto-cleanup is off by default for public repositories): /tmp/gh-issue-solver-1797255212093
+[2026-12-14T14:53:30.442Z] [INFO] 
+[2026-12-14T14:53:30.442Z] [INFO] 📁 Complete log file: /home/box/solve-2026-12-14T13-32-57-286Z.log
+[2026-12-14T14:53:30.447Z] [INFO] 
+[2026-12-14T14:53:30.447Z] [INFO] 🔍 Active Node.js handles at exit (2 handles, 1 requests):
+[2026-12-14T14:53:30.453Z] [INFO]    Handle: Socket (fd=2)
+[2026-12-14T14:53:30.460Z] [INFO]    Handle: Socket (fd=1)
+[2026-12-14T14:53:30.467Z] [INFO]    Request: FSReqPromise
+[2026-12-14T14:53:30.480Z] [INFO] 📈 Resource usage (solve exit 0):
+[2026-12-14T14:53:30.480Z] [INFO]    CPU load: 0.12 0.29 0.98 (6 CPUs)
+[2026-12-14T14:53:30.480Z] [INFO]    Memory: 10.1 GB available / 11.7 GB total (1.6 GB used)
+[2026-12-14T14:53:30.480Z] [INFO]    Process RSS: 199 MB, V8 heap: 72 MB used of 1.6 GB limit (4.5%)
+[2026-12-14T14:53:30.480Z] [INFO]    Disk (/): 133.3 GB available / 192.7 GB total (30.8% used)
+[2026-12-14T14:53:30.480Z] [INFO]    Container memory (cgroup v2): 716 MB used of 2.9 GB limit, peak 2.9 GB; processes killed by the OOM killer so far: 0
+[2026-12-14T14:53:30.480Z] [INFO] 📈 [RESOURCES] phase=solve_exit ts=2026-12-14T14%3A53%3A30.471Z load1=0.12 load5=0.29 load15=0.98 cpuCount=6 memTotalBytes=12541456384 memAvailableBytes=10846302208 memUsedBytes=1695154176 processRssBytes=208547840 processHeapUsedBytes=75087776 processHeapTotalBytes=79048704 processExternalBytes=5918334 processHeapLimitBytes=1668546560 processHeapUsedPercent=4.5001906329782 diskPath=%2F diskTotalBytes=206900281344 diskAvailableBytes=143128645632 diskUsedBytes=63754858496 diskUsedPercent=30.814292799340777 mem=10.1%20GB%20available%20%2F%2011.7%20GB%20total heap=72%20MB%20used%20of%201.6%20GB%20limit%20(4.5%25) disk=133.3%20GB%20available%20%2F%20192.7%20GB%20total cgroupVersion=2 cgroupMemLimitBytes=3135361024 cgroupMemCurrentBytes=750505984 cgroupMemPeakBytes=3135959040 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-14T14:53:30.494Z] [INFO] 
+[2026-12-14T14:53:30.500Z] [INFO] ✅ Process completed
+[2026-12-14T14:53:30.510Z] [INFO] 📁 Full log file: /home/box/solve-2026-12-14T13-32-57-286Z.log
+[2026-12-14T14:53:30.513Z] [INFO] 🔍 Development log finalize: issue #4301, PR #4303, branch issue-4301-d0680b28eeea, session 01a274c3-988f-7f83-824a-084e31c6bc92, log slice from byte 0

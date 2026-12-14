@@ -30,3 +30,7 @@ The local best-practice sections 1–5 map to change detection, line limits, for
 ## Reproduction
 
 Run node --test --test-concurrency=1 tests/issue-3785-rotating-provider.test.mjs tests/issue-3785-packaged-mount-gate.test.mjs tests/cleanup-task-fixtures-budget-4025.test.mjs tests/ci-integrity-2150.test.mjs after npm ci. Also run node --test tests/formal-ai-draft-outcome-3910.test.mjs tests/ci-locks-4301.test.mjs and node tests/test-issue-2187-current-dependency-pins.mjs. For native integration use docker-image-check.yml with both standard and dind on disposable runners. The original timing-dependent failure can occur when the provider holds rotation for six seconds.
+
+## PR verification follow-up
+
+The synchronize and ready checks on 7d6bb333f reported the same Prettier failure at 49356705435 L8555 and 49356713723 L12729. The manual Docker check 49357379707 was cancelled because it required the same lint job. Applied locked Prettier 3.10.3, checked all changed modules with Prettier and ESLint with zero warnings, and reran the three provider tests successfully.

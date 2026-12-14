@@ -70,7 +70,12 @@ test('shared refresh requires every peer to recover from its own refused predece
   state.expireAccess(0);
   state.exchanges.push(0);
   const outputs = Array.from({ length: 3 }, () => ({ stdout: '{"type":"result","is_error":false}' }));
-  for (const [peer, generation] of [[1, 0], [0, 1], [1, 1], [2, 1]]) {
+  for (const [peer, generation] of [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [2, 1],
+  ]) {
     const response = await message(server.address().port, generation, peer);
     assert.equal(response.status, generation ? 200 : 401);
     await response.text();
@@ -78,14 +83,7 @@ test('shared refresh requires every peer to recover from its own refused predece
   assertSharedRefresh(state, outputs);
   const clean = { ...state, rejected: [], sharedRequests: state.sharedRequests.slice(1) };
   assertSharedRefresh(clean, outputs);
-  for (const override of [
-    { exchanges: [0, 0] },
-    { models: [0, 1, 1] },
-    { sharedRequests: state.sharedRequests.slice(1) },
-    { sharedRequests: [...state.sharedRequests].reverse() },
-    { sharedRequests: state.sharedRequests.map(request => ({ ...request, peer: '0' })) },
-    { rejected: [0, 0], sharedRequests: [state.sharedRequests[0], ...state.sharedRequests] },
-  ]) {
+  for (const override of [{ exchanges: [0, 0] }, { models: [0, 1, 1] }, { sharedRequests: state.sharedRequests.slice(1) }, { sharedRequests: [...state.sharedRequests].reverse() }, { sharedRequests: state.sharedRequests.map(request => ({ ...request, peer: '0' })) }, { rejected: [0, 0], sharedRequests: [state.sharedRequests[0], ...state.sharedRequests] }]) {
     assert.throws(() => assertSharedRefresh({ ...state, ...override }, outputs), assert.AssertionError);
   }
   assert.throws(() => assertSharedRefresh(state, [{ code: 1 }, ...outputs.slice(1)]), /exited unsuccessfully/);

@@ -132,14 +132,20 @@ export function createRotatingProvider({ key, cert }) {
 export function assertSharedRefresh(provider, outputs) {
   assert.deepEqual(provider.exchanges, [0], 'Shared-parent peers must exchange each generation exactly once.');
   assert.deepEqual(provider.models, [1, 1, 1], 'All three processes must use the single rotated generation.');
-  assert.ok(provider.rejected.every(generation => generation === 0), 'Only expired G0 may be refused.');
+  assert.ok(
+    provider.rejected.every(generation => generation === 0),
+    'Only expired G0 may be refused.'
+  );
   assert.equal(outputs.length, 3);
   assert.equal(provider.sharedRequests.length, provider.models.length + provider.rejected.length);
   for (const [index, output] of outputs.entries()) {
     const attempts = provider.sharedRequests.filter(request => request.peer === String(index)).map(request => request.generation);
     assert.deepEqual(attempts, attempts.length === 2 ? [0, 1] : [1], `Unexpected shared refresh sequence for peer ${index}.`);
     assert.equal(output.code ?? 0, 0, `Shared refresh peer ${index} exited unsuccessfully.`);
-    const result = output.stdout.trim().split('\n').findLast(line => line.startsWith('{'));
+    const result = output.stdout
+      .trim()
+      .split('\n')
+      .findLast(line => line.startsWith('{'));
     const value = JSON.parse(result);
     assert.equal(value.type, 'result');
     assert.equal(value.is_error, false, `Shared refresh peer ${index} did not complete.`);

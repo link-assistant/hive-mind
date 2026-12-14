@@ -503,7 +503,7 @@ merge-manifest:
 - **把这个 job 放到 schedule 上**，而不只是放在 push 上。只有定时运行才能发现代码停止变动之后才发布的 advisory。
 - **显式设置级别。** 默认值是 `low`，那会让所有人习惯于忽略这个 job；完全不加 flag 与刻意写上 `--audit-level=high` 是两种不同的失败。
 - **审计每一个用于安装的 lockfile。** 只审计根 lockfile 的任务会漏掉 workflow 运行 `npm ci` 的嵌套 lockfile。用 `git ls-files '*/package-lock.json'` 找到它们，并为每个 lockfile 单独记录已接受的安全公告（issue #4221）。
-- **覆盖精确的传递依赖版本锁定。** `command-stream` 将 `cross-spawn` 精确锁定为 `7.0.6`，因此 `npm audit fix` 只能提供降级。一条 `overrides` 记录（`"cross-spawn": "^7.1.2"`）可以立即修复依赖树。向上游报告该锁定，以便日后移除 override（link-foundation/command-stream#242）。
+- **临时覆盖精确锁定的传递依赖版本。** `command-stream` 曾将 `cross-spawn` 锁定为 `7.0.6`，当时通过 `overrides` 记录（`"cross-spawn": "^7.1.2"`）修复了漏洞（link-foundation/command-stream#242）。向上游报告这一锁定，并在升级到采用已修复依赖的版本后移除覆盖。`command-stream@4` 需要 `cross-spawn@^8.0.0`，可与需要 7.x 的其他软件包并存。
 
 ### 16. 在构建之前先证明你能发布
 

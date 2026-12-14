@@ -1,7 +1,7 @@
 /**
- * Interrupt wrapper factory for CTRL+C handling in solve sessions.
+ * Interrupt wrapper factory for signal handling in solve sessions.
  *
- * On SIGINT, auto-commits uncommitted changes, restores the pull request draft state and
+ * On SIGINT or SIGTERM, auto-commits uncommitted changes, restores the pull request draft state and
  * uploads session logs if --attach-logs is enabled.
  */
 
@@ -9,7 +9,7 @@ import { describeSolveProgressForDiagnostics, getLastSolveProgress } from './sol
 import { prepareInterruptedLogUpload } from './log-upload-snapshot.lib.mjs';
 
 /**
- * Creates an interrupt wrapper function that auto-commits and uploads logs on CTRL+C.
+ * Creates an interrupt wrapper function that auto-commits and uploads logs on shutdown.
  * @param {object} deps - Dependencies
  * @param {object} deps.cleanupContext - Mutable context object with tempDir, argv, branchName, prNumber, owner, repo
  * @param {Function} deps.checkForUncommittedChanges - Tool-specific function to check and commit changes
@@ -22,16 +22,11 @@ import { prepareInterruptedLogUpload } from './log-upload-snapshot.lib.mjs';
  * @returns {Function} Async interrupt wrapper
  */
 export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChanges, shouldAttachLogs, attachLogToGitHub, getLogFile, sanitizeLogContent, $, log, getLastProgress = getLastSolveProgress, prepareUpload = prepareInterruptedLogUpload }) => {
-  return async () => {
+  return async (signal = 'SIGINT') => {
     const ctx = cleanupContext;
     if (!ctx.tempDir || !ctx.argv) return;
 
-    // Issue #2052: the interrupt handler races the isolation backend's grace
-    // period — `docker stop` sends SIGTERM, waits ~10s, then SIGKILL. Auto-commit
-    // is fast, but attaching a multi-MB log to a Gist/PR can take several seconds
-    // and may be cut off by SIGKILL, which is exactly "no log uploaded on stop".
-    // These verbose timing traces make the race measurable on the next iteration
-    // (they are silent unless --verbose is set).
+    // Docker can send SIGKILL if cleanup outlasts the stop grace period.
     const verbose = ctx.argv.verbose || false;
     const startedAt = Date.now();
     const trace = async message => {
@@ -39,14 +34,12 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     };
     await trace('handler entered');
 
-    await log('\n⚠️  Session interrupted by user (CTRL+C)');
-    // Issue #4091: name what was interrupted. `/stop` arrives as this CTRL+C; the
-    // shutdown flag is already set, so the watch loop parks before its next
-    // GitHub call and the in-flight check is abandoned, not awaited.
+    const interruption = `Session interrupted by user (${signal})`;
+    await log(`\n⚠️  ${interruption}`);
     const lastPhase = describeSolveProgressForDiagnostics(getLastProgress());
-    if (lastPhase) await log(`🛑 Stopped by operator (CTRL+C or /stop) during ${lastPhase}`);
+    if (lastPhase) await log(`🛑 Stopped by operator (${signal}) during ${lastPhase}`);
 
-    // Always auto-commit uncommitted changes on CTRL+C to preserve work
+    // Always auto-commit uncommitted changes on interrupt to preserve work
     if (ctx.branchName) {
       await trace('auto-commit: start');
       try {
@@ -57,7 +50,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
           ctx.branchName,
           $,
           log,
-          true, // always autoCommit on CTRL+C to preserve work
+          true, // always autoCommit on interrupt to preserve work
           false // no autoRestart
         );
         await trace('auto-commit: done');
@@ -68,7 +61,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
       }
     }
 
-    // Issue #2182: CTRL+C ends the working session, so the pull request must go back to
+    // Issue #2182: An interrupt ends the working session, so the pull request must go back to
     // "ready for review" exactly like a normal session end. This runs before the log upload
     // on purpose: it is two fast gh calls, while attaching a multi-MB log can be cut off by
     // the isolation backend's SIGKILL (#2052). A pull request left in draft can never be
@@ -76,7 +69,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     try {
       const { restorePullRequestsLeftInDraft } = await import('./pr-draft-state.lib.mjs');
       await trace('draft-restore: start');
-      await restorePullRequestsLeftInDraft({ $, log, reason: 'session interrupted (CTRL+C)' });
+      await restorePullRequestsLeftInDraft({ $, log, reason: `session interrupted (${signal})` });
       await trace('draft-restore: done');
     } catch (restoreError) {
       await log(`⚠️  Could not restore pull request draft state on interrupt: ${restoreError.message}`, {
@@ -89,8 +82,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
       await log('📎 Uploading interrupted session logs to Pull Request...');
       await trace('log-upload: start');
       try {
-        // Issue #4091: start-command SIGKILLs ~10 s after CTRL+C. Upload only the
-        // part not uploaded yet, capped, so the upload fits in that window.
+        // Upload only the part not uploaded yet to conserve the stop grace period.
         let upload = { logFile: getLogFile(), tail: false };
         try {
           upload = await prepareUpload({ logFile: getLogFile() });
@@ -109,7 +101,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
           log,
           sanitizeLogContent,
           verbose: ctx.argv.verbose || false,
-          errorMessage: `Session interrupted by user (CTRL+C)${lastPhase ? ` — stopped by operator during ${lastPhase}` : ''}${upload.tail ? `. This comment holds ${upload.description}.` : ''}`,
+          errorMessage: `${interruption}${lastPhase ? ` — stopped by operator during ${lastPhase}` : ''}${upload.tail ? `. This comment holds ${upload.description}.` : ''}`,
           // Issue #1225: Pass model and tool info for PR comments
           requestedModel: ctx.argv.model,
           tool: ctx.argv.tool || 'claude',

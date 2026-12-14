@@ -158,7 +158,7 @@ const heapMarkerLine = buildResourceMarker({
 const fromTelemetry = describeKillCause({ logText: `${heapMarkerLine}\n`, oomKilled: false, exitCode: 139, system: healthySystem });
 assert(fromTelemetry.cause === KILL_CAUSE_OUT_OF_MEMORY, `a heap at 93.7% of its limit plus a signal exit is an OOM, not a forced kill (got ${fromTelemetry.cause})`);
 assert(fromTelemetry.summary.includes("runtime's own heap was exhausted"), `the summary says which limit was hit: ${fromTelemetry.summary}`);
-assert(fromTelemetry.summary.includes('host memory was fine'), 'the summary explains why the host looked healthy instead of contradicting itself');
+assert(fromTelemetry.summary.includes('Last sampled host memory'), 'the summary explains why the host looked healthy instead of contradicting itself');
 assert(
   fromTelemetry.evidence.some(line => line.includes('V8 heap reading')),
   `the heap reading is listed as evidence: ${JSON.stringify(fromTelemetry.evidence)}`

@@ -24,7 +24,7 @@ import { reportSolveProgress } from './solve-progress.lib.mjs'; // Issue #4091: 
 import { getSessionIssueContext, reportLivePullRequestLink } from './session-live-pr-link.lib.mjs'; // Issue #3469: PR link while running.
 import { getIsolationSessionState as getIsolationSessionStateImpl } from './session-monitor.isolation-state.lib.mjs';
 // Issue #2303: a docker exit docker never observed is a kill, and the host disk is sampled while the session runs.
-import { reclassifyUnobservedDockerExit } from './session-monitor.unobserved-exit.lib.mjs';
+import { END_TIME_SOURCE_OBSERVED_AT, reclassifyUnobservedDockerExit } from './session-monitor.unobserved-exit.lib.mjs';
 import { observeHostDiskForSession } from './session-monitor.host-disk.lib.mjs';
 import { exec as execCallback } from 'child_process';
 import fs from 'fs/promises';
@@ -806,6 +806,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (enforcement?.stopped) return;
   }
   if (!stillRunning) {
+    const observedEndTime = new Date();
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     let dockerTaskContainerAction = null;
     try {
@@ -895,40 +896,6 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (resolution.scanned) persistSessionSnapshot(sessionName, sessionInfo);
         return resolution.id;
       };
-      // Issue #1927: for a killed /solve, offer a command using the last tool
-      // session ID in the log. Issue #2189 additionally *starts* that command
-      // by default (`--on-session-kill=resume`), bounded by
-      // `--session-kill-resume-attempts`, so the work is not left for a human
-      // to notice hours later.
-      const resumeExtraSections = [];
-      let killResumeCommand = null;
-      try {
-        const outcome = classifySessionOutcome({ exitCode: finalExitCode, status: resolvedStatus });
-        const isResumableCommand = (sessionInfo?.command || 'solve') === 'solve';
-        if (outcome.killed && isResumableCommand && !sessionInfo?.stopRequestedByUser && !sessionInfo?.containerResourceLimitExceeded && pullRequestState?.merged !== true) {
-          const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
-          // The id must be the AI TOOL's session id, not the isolation session
-          //   id (sessionInfo.sessionId — wrong namespace for `solve --resume`).
-          //   Scan backwards through this task's captured log for its last
-          //   `Session ID:` marker. Do not guess from neighboring UUID-named
-          //   logs: start-command stores unrelated tasks in the same backend
-          //   directory, which caused issue #2109's invalid resume id.
-          const lastSessionId = await resolveLastToolSessionId(logPath);
-          const resumeCommand = buildResumeCommand({ sessionInfo, lastSessionId });
-          const resumeSection = formatResumeSection({ lastSessionId, command: resumeCommand });
-          killResumeCommand = resumeCommand?.display || null;
-          if (resumeSection) {
-            resumeExtraSections.push(resumeSection);
-            if (verbose) {
-              console.log(`[VERBOSE] Session ${sessionName} was killed; offering resume from last session ${lastSessionId}`);
-            }
-          }
-        }
-      } catch (resumeError) {
-        if (verbose) {
-          console.log(`[VERBOSE] Could not build resume section for ${sessionName}: ${resumeError?.message || resumeError}`);
-        }
-      }
       // Issue #1945/#1988: append a "💾 Disk usage" block from repository
       // size markers and, for docker isolation, the container writable layer.
       const diskExtraSections = [];
@@ -993,7 +960,31 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // message is built so the Telegram report and the pull-request notice
       // below name the very same recovery session.
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
-      const shouldAttemptKillRecovery = (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const operatorStopped = sessionInfo?.stopRequestedByUser || killReport.diagnosis?.stoppedByOperator;
+      // Offer manual resume using the tool session ID, except after an operator stop.
+      const resumeExtraSections = [];
+      let killResumeCommand = null;
+      try {
+        const isResumableCommand = (sessionInfo?.command || 'solve') === 'solve';
+        if (completionOutcome.killed && isResumableCommand && !operatorStopped && !sessionInfo?.containerResourceLimitExceeded && pullRequestState?.merged !== true) {
+          const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
+          const lastSessionId = await resolveLastToolSessionId(logPath);
+          const resumeCommand = buildResumeCommand({ sessionInfo, lastSessionId });
+          const resumeSection = formatResumeSection({ lastSessionId, command: resumeCommand });
+          killResumeCommand = resumeCommand?.display || null;
+          if (resumeSection) {
+            resumeExtraSections.push(resumeSection);
+            if (verbose) {
+              console.log(`[VERBOSE] Session ${sessionName} was killed; offering resume from last session ${lastSessionId}`);
+            }
+          }
+        }
+      } catch (resumeError) {
+        if (verbose) {
+          console.log(`[VERBOSE] Could not build resume section for ${sessionName}: ${resumeError?.message || resumeError}`);
+        }
+      }
+      const shouldAttemptKillRecovery = (killReport.killed || killReport.oomEventOnly) && !operatorStopped && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
@@ -1002,7 +993,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
       // Issue #2888: a recovery session solve refused for disk space is relaunched;
       // issue #2887: so is an in-place recovery whose command never started (126/127).
-      if (shouldAttemptKillRecovery || (!killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
+      if (shouldAttemptKillRecovery || (!operatorStopped && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const recovered = await runKillRecoveryForCompletion({
           exitCode: finalExitCode,
           sessionName,
@@ -1035,14 +1026,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (recovered.section) killReport.sections.push(recovered.section);
       }
       {
-        const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
+        const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.resumeDetail || killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
         if (lifecycle) killReport.sections.push(lifecycle);
       }
       const message = formatSessionCompletionMessage({
         sessionName,
         sessionInfo,
         statusResult,
-        observedEndTime: new Date(),
+        observedEndTime,
         exitCode: finalExitCode,
         infoBlock: sessionInfo?.infoBlock || '',
         pullRequestUrl,
@@ -1052,6 +1043,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         recoveryCount: killRecovery.resumed ? killRecovery.attempt : null,
         launchUnobserved,
         killCause: killReport.diagnosis?.cause || null,
+        stoppedByOperator: operatorStopped,
       });
       if (killReport.killed || killReport.recovered || killReport.oomEventOnly) {
         const notice = await announceKillOnPullRequest({
@@ -1061,12 +1053,15 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           diagnosis: killReport.diagnosis,
           exitCode: finalExitCode,
           observedAt: killReport.observedAt,
+          detectedAt: observedEndTime.toISOString(),
+          finishedAt: statusResult?.endTimeSource === END_TIME_SOURCE_OBSERVED_AT ? null : statusResult?.endTime,
           policy: killReport.policy,
           recovered: killReport.recovered,
           oomEventOnly: killReport.oomEventOnly,
           deliberateStop: killReport.deliberateStop,
           resumed: killRecovery.resumed,
           recoverySessionId: killRecovery.resumed ? killRecovery.sessionId : null,
+          resumeDetail: killRecovery.resumeDetail,
           attempt: killRecovery.resumed ? killRecovery.attempt : null,
           maxAttempts: killRecovery.resumed ? killRecovery.maxAttempts : null,
           resumeCommand: killResumeCommand,

@@ -202,7 +202,7 @@ export function insertInfoBlockUrlLine(infoBlock, line, { locale = null } = {}) 
 const KILL_CAUSE_LABELS = { 'out-of-memory': 'out of memory', 'disk-full': 'disk full', 'forced-kill': 'forced kill' };
 
 /** @telegram-markdown Telegram legacy-Markdown text (issue #3505). */
-export function formatSessionCompletionMessage({ sessionName, sessionInfo, statusResult = null, observedEndTime = new Date(), exitCode = null, infoBlock = '', pullRequestUrl = null, pullRequestState = null, extraSections = [], locale = null, resumedAs = null, recoveryCount = null, launchUnobserved = false, killCause = null } = {}) {
+export function formatSessionCompletionMessage({ sessionName, sessionInfo, statusResult = null, observedEndTime = new Date(), exitCode = null, infoBlock = '', pullRequestUrl = null, pullRequestState = null, extraSections = [], locale = null, resumedAs = null, recoveryCount = null, launchUnobserved = false, killCause = null, stoppedByOperator = false } = {}) {
   const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
   const outcome = classifySessionOutcome({ exitCode: finalExitCode, status: statusResult?.status || null });
   const { failed, killed, signal } = outcome;
@@ -215,7 +215,7 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
   // exit (143/137) must NOT read as "out of memory or forced kill". A user stop
   // is an orderly, intentional termination, so surface it as such regardless of
   // which signal actually delivered the kill.
-  const stopRequestedByUser = Boolean(sessionInfo?.stopRequestedByUser);
+  const stopRequestedByUser = Boolean(stoppedByOperator || sessionInfo?.stopRequestedByUser);
   const pullRequestMerged = pullRequestState?.merged === true || Boolean(pullRequestState?.mergedAt);
   let statusEmojiOverride = null;
   let statusText;

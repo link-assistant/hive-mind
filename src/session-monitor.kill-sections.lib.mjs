@@ -158,7 +158,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     // failure an OOM casualty — solve may have stopped on purpose. A SIGKILL
     // after that verdict (e.g. while the final log upload runs) ends a run that
     // was already over, so a kill is checked too.
-    const deliberateStop = oomEventOnly || killed ? await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset }) : null;
+    const deliberateStop = (oomEventOnly || killed) && !diagnosis?.stoppedByOperator ? await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset }) : null;
 
     const sections = [];
     if (recovered) {
@@ -216,7 +216,7 @@ export async function defaultAttachLog(options) {
  * @param {Object} options
  * @returns {Promise<{posted: boolean, url: string|null, skipped: string|null, logUploaded: boolean}>}
  */
-export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
+export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, finishedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, resumeDetail = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
   const skip = reason => ({ posted: false, url: null, skipped: reason, logUploaded: false });
   // Issue #2301: a session started on a pull request URL has no *linked* pull
   // request to look up — the pull request is the one it was started on.
@@ -244,12 +244,15 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     exitCode,
     sessionName,
     observedAt,
+    detectedAt,
+    finishedAt,
     policy,
     survived: recovered,
     oomEventOnly,
     deliberateStop,
     resumed,
     recoverySessionId,
+    resumeDetail,
     attempt,
     maxAttempts,
     resumeCommand,

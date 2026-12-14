@@ -25,6 +25,7 @@ import { resolveOomKilledState } from '../src/session-monitor.oom.lib.mjs';
 import { buildKillRecoveryNotice } from '../src/session-kill-recovery.lib.mjs';
 import { recoverKilledSession, collectPreviousExecutionUuids } from '../src/session-kill-resume.lib.mjs';
 import { resolveSessionKillResumeAttempts, DEFAULT_SESSION_KILL_RESUME_ATTEMPTS } from '../src/session-kill-policy.lib.mjs';
+import { buildResourceMarker } from '../src/solve.resource-diagnostics.lib.mjs';
 import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
 import { collectExecutingItems, formatQueueExecutingItems } from '../src/telegram-solve-queue.helpers.lib.mjs';
 import { findDeliberateSolveStop, detectDeliberateSolveStop } from '../src/session-kill-attribution.lib.mjs';
@@ -119,6 +120,43 @@ test('overlapping monitor ticks recover a killed session once and report it once
     assert.doesNotMatch(completions[0].message, /Work session failed/);
     assert.match(completions[0].message, /^⚠️ /, 'a running recovery is a warning, not a failure');
     assert.match(completions[0].message, /automatic recoveries: 1/);
+  } finally {
+    resetSessionMonitorForTests();
+    await fs.rm(logPath, { force: true });
+  }
+});
+
+test('monitor reports the exit, detection and earlier OOM separately and explains the fresh recovery on both surfaces', async () => {
+  await initI18n('en');
+  const sessionName = '42930000-0000-4000-a000-000000000001';
+  const endTime = '2026-10-02T11:10:00.000Z';
+  const afterClone = buildResourceMarker({ phase: 'after_clone', timestamp: '2026-10-02T09:00:00.000Z', memory: { availableBytes: 9e9, totalBytes: 12e9 }, cgroupMemory: { currentBytes: 350e6, oomEvents: 0, oomKills: 0 } });
+  const logPath = await writeLog('fresh-recovery', `📌 Session ID: ${TOOL_SESSION}\n${afterClone}\n`);
+  const { bot, edits, comments, launches, options } = makeHarness(async () => ({ exists: true, status: 'executed', exitCode: 137, oomKilled: true, isolation: 'docker', logPath, endTime, cgroupMemory: { oomEvents: 16, oomKills: 5 } }));
+  Object.assign(options.isolationRunner, {
+    checkDockerContainerExists: async () => true,
+    inspectDockerTaskLaunch: async () => ({ commandHandoff: true }),
+    resumeIsolatedSession: async () => ({ success: false, error: 'Snapshot preflight failed: ENOENT' }),
+  });
+  resetSessionMonitorForTests();
+  try {
+    trackSession(sessionName, makeSessionInfo(sessionName, logPath), false);
+    const before = Date.now();
+    await monitorSessions(bot, false, options);
+    assert.equal(launches.length, 1);
+    const notice = comments.find(body => body.includes('<!-- hive-mind:session-kill-notice -->'));
+    assert.ok(notice);
+    assert.match(notice, new RegExp(`Exited at:\\*\\* ${endTime}`));
+    assert.match(notice, /OOM event observed at:\*\* 2026-10-02T10:02:24\.000Z/);
+    const detected = Date.parse(/Detected at:\*\* (\S+)/.exec(notice)?.[1]);
+    assert.ok(detected >= before && detected <= Date.now(), 'detection reflects this monitor tick');
+    const fallback = /Snapshot preflight failed: ENOENT.*fresh container without the previous container’s workspace or build caches/;
+    assert.match(notice, fallback);
+    assert.match(notice, /Last sampled host memory \(phase `after_clone`\).*2026-10-02T09:00:00.000Z/);
+    assert.match(notice, /watcher container cgroup reading .*5 process\(es\) killed by the OOM killer, memory.events oom=16/);
+    assert.doesNotMatch(notice, /session-end memory|memory.events oom=0|0 process\(es\) killed/);
+    assert.match(edits.at(-1).message, fallback);
+    assert.ok(edits.every(edit => !edit.message.includes('with docker start: no snapshot needed')));
   } finally {
     resetSessionMonitorForTests();
     await fs.rm(logPath, { force: true });

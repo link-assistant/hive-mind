@@ -702,7 +702,7 @@ try {
     await log('\n🛑 Graceful shutdown requested during the AI working session — the session has finished.', { level: 'warning' });
     await log('   Auto-committing any uncommitted changes, then shutting down...', { level: 'warning' });
     try {
-      await interruptWrapper();
+      await interruptWrapper(workingSessionState.shutdownSignal);
     } catch (interruptError) {
       await log(`⚠️  Auto-commit on graceful shutdown failed: ${cleanErrorMessage(interruptError)}`, { level: 'warning' });
     }

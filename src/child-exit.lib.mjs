@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { readSessionLogLine } from './session-log-evidence.lib.mjs';
+
 /**
  * Say why a child process ended (issue #2135).
  *
@@ -92,14 +94,14 @@ export const isLikelyOutOfMemoryExit = ({ code = null, signal = null }) => signa
  * spawns more than Node, so the other runtimes it drives are covered too.
  */
 export const FATAL_MEMORY_PATTERNS = [
-  { id: 'v8-heap-limit', runtime: 'Node.js/V8', pattern: /FATAL ERROR:[^\n]*Reached heap limit/ },
-  { id: 'v8-ineffective-mark-compacts', runtime: 'Node.js/V8', pattern: /FATAL ERROR:[^\n]*Ineffective mark-compacts near heap limit/ },
-  { id: 'v8-heap-out-of-memory', runtime: 'Node.js/V8', pattern: /JavaScript heap out of memory/ },
-  { id: 'v8-last-few-gcs', runtime: 'Node.js/V8', pattern: /<--- Last few GCs --->/ },
-  { id: 'v8-array-buffer-allocation', runtime: 'Node.js/V8', pattern: /Array buffer allocation failed/ },
-  { id: 'rust-allocation-failed', runtime: 'Rust', pattern: /memory allocation of \d+ bytes failed/ },
-  { id: 'go-runtime-out-of-memory', runtime: 'Go', pattern: /fatal error: runtime: out of memory/ },
-  { id: 'cpp-bad-alloc', runtime: 'C/C++', pattern: /std::bad_alloc/ },
+  { id: 'v8-heap-limit', runtime: 'Node.js/V8', pattern: /^FATAL ERROR:.*Reached heap limit/ },
+  { id: 'v8-ineffective-mark-compacts', runtime: 'Node.js/V8', pattern: /^FATAL ERROR:.*Ineffective mark-compacts near heap limit/ },
+  { id: 'v8-heap-out-of-memory', runtime: 'Node.js/V8', pattern: /^(?:FATAL ERROR:.*)?JavaScript heap out of memory/ },
+  { id: 'v8-last-few-gcs', runtime: 'Node.js/V8', pattern: /^<--- Last few GCs --->$/ },
+  { id: 'v8-array-buffer-allocation', runtime: 'Node.js/V8', pattern: /^(?:FATAL ERROR:.*)?Array buffer allocation failed/ },
+  { id: 'rust-allocation-failed', runtime: 'Rust', pattern: /^memory allocation of \d+ bytes failed/ },
+  { id: 'go-runtime-out-of-memory', runtime: 'Go', pattern: /^fatal error: runtime: out of memory/ },
+  { id: 'cpp-bad-alloc', runtime: 'C/C++', pattern: /^(?:terminate called after throwing an instance of |what\(\):\s*)?['"]?std::bad_alloc/ },
 ];
 
 /**
@@ -115,15 +117,20 @@ export const FATAL_MEMORY_PATTERNS = [
  */
 export const findFatalMemoryMarker = text => {
   if (!text || typeof text !== 'string') return null;
-  for (const { id, runtime, pattern } of FATAL_MEMORY_PATTERNS) {
-    const match = pattern.exec(text);
-    if (!match) continue;
-    const lineStart = text.lastIndexOf('\n', match.index) + 1;
-    const lineEndIndex = text.indexOf('\n', match.index);
-    const line = text.slice(lineStart, lineEndIndex < 0 ? undefined : lineEndIndex).trim();
-    return { id, runtime, line: line.length > 300 ? `${line.slice(0, 300)}…` : line };
+  let bestIndex = FATAL_MEMORY_PATTERNS.length;
+  let marker = null;
+  for (const raw of text.split('\n')) {
+    const line = readSessionLogLine(raw).message.trimStart();
+    for (let index = 0; index < bestIndex; index++) {
+      const { id, runtime, pattern } = FATAL_MEMORY_PATTERNS[index];
+      if (!pattern.test(line)) continue;
+      marker = { id, runtime, line: line.length > 300 ? `${line.slice(0, 300)}…` : line };
+      bestIndex = index;
+      break;
+    }
+    if (bestIndex === 0) break;
   }
-  return null;
+  return marker;
 };
 
 /**

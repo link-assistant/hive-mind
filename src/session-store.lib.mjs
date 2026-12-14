@@ -89,6 +89,7 @@ const PERSISTABLE_FIELDS = [
   'oomEventObservedAt',
   'killRecoveryAttempts',
   'killRecoverySessionId',
+  'killRecoveryDetail',
   'killRecoveryOfSession',
   'rootSessionName',
   'rootStartTime',

@@ -81,6 +81,7 @@ const FORMAL_AI_COMPOSE_HOSTNAME = 'link-assistant-formal-ai';
 const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
 // Force a POSIX shell for the inner command of Docker-isolated tasks. solve/ hive/task live on the image's baked-in PATH, so `sh -c` resolves them without needing a login shell. Forcing the shell (instead of start's 'auto') also skips start's shell-detection probe, which would otherwise `docker run` a throwaway container — booting the dind image's dockerd entrypoint — purely to check whether bash exists. See issue #1914.
 const DOCKER_ISOLATION_SHELL = 'sh';
+const DOCKER_STOP_TIMEOUT_SECONDS = '60';
 // Free-space floor (GiB) below which the preflight warns that an impending isolation-image pull may fail with `no space left on device`. The Hive Mind isolation images are well over 30 GB extracted, so a host/nested daemon with less headroom than this cannot safely pull one. Diagnostic only — never blocks startup. See issue #1914.
 const DOCKER_ISOLATION_LOW_DISK_GIB = 40;
 // Docker-only start gate used to capture the container writable-layer baseline before the task command begins cloning or generating files. Unlimited tasks retain a timeout fallback so a parent exit cannot strand them. Resource-limited tasks fail closed and require an explicit release: a timeout could otherwise start user code after limit enforcement and container cleanup both failed.
@@ -195,7 +196,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const image = getDockerIsolationImage({ env });
   // The monitor owns the container's end-of-task cleanup policy. An explicit
   // stop must retain the container even if the child exits gracefully.
-  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container'];
+  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container', '--stop-timeout', DOCKER_STOP_TIMEOUT_SECONDS];
   if (shouldRunPrivilegedDockerIsolation(image, env)) {
     startArgs.push('--privileged');
   }
@@ -710,7 +711,7 @@ export async function listIsolationSessions(verbose = false) {
   }
 }
 /**
- * Ask the `$` CLI to gracefully stop an isolated session by sending CTRL+C.
+ * Ask the `$` CLI to stop an isolated session using its backend's graceful stop.
  *
  * Wraps `$ --stop <uuid>` from start-command (link-foundation/start#112).
  * Works for any isolation backend (screen, tmux, docker, …) — `$` knows the
@@ -734,7 +735,8 @@ export async function stopIsolatedSession(sessionId, verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`${binPath} --stop ${sessionId}`;
+    // The launcher applies this default only to Docker. The CLI flag would reject screen and tmux.
+    const result = await $({ mirror: false, env: { ...process.env, START_DOCKER_STOP_TIMEOUT: DOCKER_STOP_TIMEOUT_SECONDS } })`${binPath} --stop ${sessionId}`;
     const stdout = result.stdout?.toString() || '';
     const stderr = result.stderr?.toString() || '';
     if (verbose) {

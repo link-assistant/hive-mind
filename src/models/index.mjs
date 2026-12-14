@@ -25,6 +25,9 @@ if (typeof globalThis.use === 'undefined') {
 
 import { log } from '../lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../formal-ai-model.lib.mjs';
+import { isRouterEnabled } from '../router-isolation.lib.mjs';
+import { getConfiguredCodexProvider } from './codex-provider.mjs';
+import { CODEX_DEFAULT_FALLBACK_CHAIN, selectConfiguredCodexDefault, selectConfiguredCodexFallback, selectLatestCodexSolModel, validateConfiguredCodexModel } from './codex-selection.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,17 +37,17 @@ const execFileAsync = promisify(execFile);
 // Formal AI sidecar lifecycle, issue #2146) do not have to import this catalogue
 // and its `use-m` bootstrap. Re-exported here so the public surface is unchanged.
 export { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID, canonicalFormalAiModel, isFormalAiModel } from '../formal-ai-model.lib.mjs';
+export { selectLatestCodexSolModel } from './codex-selection.mjs';
 
 // The bundled catalogue itself lives in ./catalog.mjs (issue #2202); everything
 // it exports is re-exported here, so `src/models/index.mjs` remains the single
 // import site for callers. The named import is what the functions below read —
 // `export *` re-exports without binding the names locally.
 export * from './catalog.mjs';
-import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, antigravityModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels } from './catalog.mjs';
+import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, antigravityModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels, resolveCodexModelId } from './catalog.mjs';
 // "Latest version" aliases derived from model IDs (issue #2591).
 export { clearRuntimeModelAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveFamilyAliasesForTool, deriveQwenFamilyAliases, expandClaudeVersionShorthand, getRuntimeModelAlias, listClaudeFamilies, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
-import { codexVersionMatches, codexVersionSpelling, compareNumericVersions, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, findCodexModelId, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
-import { resolveCodexModelId } from './catalog.mjs';
+import { codexVersionMatches, codexVersionSpelling, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, findCodexModelId, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
 
 // ─── MODEL MAPPING FUNCTIONS ─────────────────────────────────────────────────
 
@@ -84,12 +87,6 @@ export const getDefaultModelForTool = tool => {
 };
 let installedCodexCatalogue;
 const installedCodexHiddenModels = new Set();
-// Issue #2290: the preferred default is discovered from the installed Codex
-// catalogue. This chain is only consulted when that catalogue exposes no Sol
-// model at all, and remains ordered by capability rather than release number.
-const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
-
-const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-sol$/i;
 export const isVersionedCodexModel = model => typeof model === 'string' && /^(?:(?:[\w.-]+\/|openai\.))?gpt-\d+(?:[.-]\d+)*(?:-[a-z][a-z0-9.-]*)?$/iu.test(model);
 
 /** Re-read the live catalogue after the CLI has been replaced. */
@@ -97,13 +94,6 @@ export const invalidateInstalledCodexModels = () => {
   installedCodexCatalogue = undefined;
   installedCodexHiddenModels.clear();
 };
-
-/** The newest Sol ID advertised by a Codex catalogue, without a bundled allowlist. */
-export const selectLatestCodexSolModel = (models = []) =>
-  [...new Set(Array.isArray(models) ? models.filter(model => typeof model === 'string') : [])]
-    .map(model => ({ model, match: model.match(CODEX_SOL_PATTERN) }))
-    .filter(candidate => candidate.match)
-    .sort((left, right) => compareNumericVersions(right.match[2].replaceAll('-', '.'), left.match[2].replaceAll('-', '.')) || Number(Boolean(left.match[1])) - Number(Boolean(right.match[1])))[0]?.model ?? null;
 
 export const getInstalledCodexModels = async () => {
   const now = Date.now();
@@ -144,6 +134,11 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   if (toolName !== 'codex') {
     return preferredDefault;
   }
+
+  options = { ...options, useRouter: isRouterEnabled(options) };
+  const provider = await configuredCodexProviderFor(options);
+  if (provider) return selectConfiguredCodexDefault(provider);
+  if (!options.useRouter && options.configuredModel) return options.configuredModel;
 
   const availableCodexModels = options.availableCodexModels === undefined ? await discoverRuntimeModels('codex', options) : options.availableCodexModels;
 
@@ -612,6 +607,13 @@ const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds) => {
   return modelId ? { alias, modelId, mappedModel: `${prefix.toLowerCase()}${modelId}` } : null;
 };
 
+const configuredCodexProviderFor = options => {
+  if (options.useRouter) return null;
+  if (options.codexProvider !== undefined) return options.codexProvider;
+  if (options.availableModels !== undefined || options.availableCodexModels !== undefined) return null;
+  return getConfiguredCodexProvider(options);
+};
+
 const discoverRuntimeModels = async (toolName, options) => {
   const installed = toolName === 'codex' && !options.useRouter ? await getInstalledCodexModels() : null;
   const discovered = normalizeRuntimeModelIds(installed);
@@ -646,19 +648,32 @@ const discoverRuntimeModels = async (toolName, options) => {
  */
 export const validateRuntimeModelName = async (model, tool = 'claude', options = {}) => {
   const toolName = String(tool || 'claude').toLowerCase();
+  if (toolName === 'codex') options = { ...options, useRouter: isRouterEnabled(options) };
+  const directCodex = toolName === 'codex' && !options.useRouter;
+  const stockModelName = value => (directCodex && typeof value === 'string' ? value.replace(/^openai[/.](?=gpt-)/iu, '') : value);
+  let staticValidation = validateModelName(stockModelName(model), toolName);
+  if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) {
+    if (options.providerOnly) return { valid: false, message: 'Choose a fallback model from the configured Codex provider. Formal AI uses its own provider.' };
+    return { ...staticValidation, source: 'bundled' };
+  }
+
+  if (toolName === 'codex') {
+    const provider = await configuredCodexProviderFor(options);
+    if (provider) return validateConfiguredCodexModel(model, provider, staticValidation.mappedModel);
+  }
+
   let configuredModel = options.configuredModel;
   if (!options.useRouter && configuredModel === undefined && options.deferCodexAvailability) {
     const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
     configuredModel = await readConfiguredProviderModel(toolName, options);
   }
+  if (toolName === 'codex' && typeof model === 'string' && model.toLowerCase() === 'default') {
+    model = await resolveRuntimeDefaultModel(toolName, { ...options, configuredModel, codexProvider: null, availableCodexModels: options.availableModels });
+    staticValidation = validateModelName(stockModelName(model), toolName);
+  }
   if (typeof model === 'string' && model === configuredModel && !options.useRouter) {
-    // The operator's provider can serve IDs absent from public CLI catalogues.
     return { valid: true, mappedModel: model, has1mSuffix: /\[1m\]$/iu.test(model), source: 'operator-config' };
   }
-  const directCodex = toolName === 'codex' && !options.useRouter;
-  const lookupModel = directCodex && typeof model === 'string' ? model.replace(/^openai[/.](?=gpt-)/iu, '') : model;
-  const staticValidation = validateModelName(lookupModel, toolName);
-  if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
 
   const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
   // Queues and orchestrators can run with an older CLI than the eventual task.
@@ -670,7 +685,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
   const suffix = has1mSuffix ? '[1m]' : '';
 
   if (toolName === 'codex' && !has1mSuffix && typeof baseModel === 'string') {
-    const lookupId = directCodex ? baseModel.replace(/^openai[/.](?=gpt-)/iu, '') : baseModel;
+    const lookupId = stockModelName(baseModel);
     const exact = findCodexModelId(lookupId, liveModelIds);
     if (exact) {
       if (exact.toLowerCase() !== lookupId.toLowerCase()) registerRuntimeModelAlias('codex', lookupId, exact);
@@ -1189,10 +1204,10 @@ export const defaultFallbackModels = {
     'openai.gpt-6.1-sol': 'openai.gpt-6-sol',
     'gpt-6.2-sol': 'gpt-6.1-sol',
     'openai.gpt-6.2-sol': 'openai.gpt-6.1-sol',
-    'gpt-6.3-astra': 'gpt-6.2-sol',
-    'openai.gpt-6.3-astra': 'openai.gpt-6.2-sol',
     'gpt-6.2-astra': 'gpt-6.2-sol',
     'openai.gpt-6.2-astra': 'openai.gpt-6.2-sol',
+    'gpt-6.3-astra': 'gpt-6.2-sol',
+    'openai.gpt-6.3-astra': 'openai.gpt-6.2-sol',
     'gpt-5.6-sol': 'gpt-5.6-terra',
     'gpt-5.6-terra': 'gpt-5.5',
     'gpt-5.6-luna': 'gpt-5.5',
@@ -1219,6 +1234,8 @@ export const resolveDefaultFallbackModel = (tool, model) => {
   }
   return defaultFallbackModels[toolName]?.[resolvedModel] || null;
 };
+
+export const resolveConfiguredCodexFallbackModel = (provider, model, previousModels = []) => selectConfiguredCodexFallback(provider, model, previousModels, defaultFallbackModels.codex);
 
 /**
  * Fetch model info and build the complete model information string for PR comments.

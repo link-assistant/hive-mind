@@ -85,7 +85,7 @@ if (isRunningDirectly) {
     const { validateClaudeConnection } = claudeLib;
     // Import model validation library
     const modelValidation = await import('./models/index.mjs');
-    const { validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels } = modelValidation;
+    const { isFormalAiModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels } = modelValidation;
     const githubLib = await import('./github.lib.mjs');
     const { checkGitHubPermissions, fetchAllIssuesWithPagination, fetchProjectIssues, isRateLimitError, batchCheckPullRequestsForIssues, parseGitHubUrl, batchCheckArchivedRepositories } = githubLib;
     // Import YouTrack-related functions
@@ -343,10 +343,18 @@ if (isRunningDirectly) {
     if (argv.tool && !argv.plan && !modelExplicitlyProvided && defaultModels[argv.tool]) {
       argv.model = configuredModel ?? (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
     }
-    // Validate model names EARLY (simple string check, always runs)
-    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true, configuredModel });
+    // Validate models before collecting issues or spawning solve workers.
+    const modelOptions = { useRouter: argv.useRouter === true, deferCodexAvailability: true, configuredModel };
+    if (tool === 'codex' && (!modelExplicitlyProvided || !isFormalAiModel(argv.model))) {
+      const { getConfiguredCodexProvider } = await import('./models/codex-provider.mjs');
+      modelOptions.codexProvider = await getConfiguredCodexProvider(modelOptions);
+      if (modelOptions.codexProvider && !modelExplicitlyProvided && !argv.plan) argv.model = 'default';
+    }
+    const customCodex = Boolean(modelOptions.codexProvider);
+    if (customCodex) argv._codexProvider = modelOptions.codexProvider;
+    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(customCodex && { onResolved: value => (argv.model = value) }) });
     if (argv.fallbackModel) {
-      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
+      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(customCodex && { providerOnly: true, onResolved: value => (argv.fallbackModel = value) }) });
     }
     if (argv.planModel) {
       if (!['claude', 'antigravity'].includes(tool)) {

@@ -308,7 +308,7 @@ export function registerTaskCommands(bot, options) {
       return;
     }
 
-    const modelError = await validateRuntimeModelInArgs(filteredArgs, getTaskToolFromArgs(filteredArgs));
+    const modelError = await validateRuntimeModelInArgs(filteredArgs, getTaskToolFromArgs(filteredArgs), { includeFallback: false });
     if (modelError) {
       await safeReply(ctx, `❌ ${escapeMarkdown(modelError)}`, { reply_to_message_id: ctx.message.message_id });
       return;

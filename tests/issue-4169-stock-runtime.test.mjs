@@ -8,11 +8,13 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
 import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
+import { readCodexStockManifest } from '../src/codex-runtime-probe.lib.mjs';
 
 const skill = 'create-statusline/SKILL.md';
+const settingsSkill = 'match-settings-to-the-task/SKILL.md';
 const skillContents = 'A stock skill from the test runtime.';
 
-async function fixture(t, { packageVersion = '0.172.0', codexVersion = packageVersion, claudeLabel = '2.1.332 (Claude Code)', scope = 'system' } = {}) {
+async function fixture(t, { packageVersion = '0.172.0', codexVersion = packageVersion, claudeLabel = '2.1.332 (Claude Code)', scope = 'system', materializeSettingsSkill = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'hive-4169-stock-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const homeDir = path.join(root, 'operator');
@@ -55,6 +57,11 @@ if (process.argv.includes('--version')) {
     mkdirSync(path.dirname(file), {recursive: true});
     writeFileSync(file, ${JSON.stringify(skillContents)});
     const skills = [{name: 'create-statusline', path: file, scope: ${JSON.stringify(scope)}, enabled: true, pluginId: null}];
+    if (${materializeSettingsSkill}) {
+      const settings = path.join(process.env.CODEX_HOME, 'skills/.system', ${JSON.stringify(settingsSkill)});
+      mkdirSync(path.dirname(settings), {recursive: true});
+      writeFileSync(settings, ${JSON.stringify(skillContents)});
+    }
     console.log(JSON.stringify({id, result: {data: [{cwd: process.cwd(), skills, errors: []}]}}));
   });
 }
@@ -64,6 +71,13 @@ if (process.argv.includes('--version')) {
   const env = { PATH: bin, HIVE_MIND_ALLOW_STOCK_CODEX: '1', OPENAI_API_KEY: 'synthetic probe credential' };
   return { root, homeDir, stock, env, codexCommand, claudeCommand, geminiCommand: path.join(root, 'missing-gemini') };
 }
+
+test('the stock probe attests bundled skills that Codex gates out of native discovery', { timeout: 10000 }, async t => {
+  const version = '0.177.3';
+  const { codexCommand } = await fixture(t, { packageVersion: version, materializeSettingsSkill: true });
+  const manifest = await readCodexStockManifest({ entrypoint: codexCommand, version });
+  assert.deepEqual(Object.keys(manifest.files).sort(), [skill, settingsSkill].sort());
+});
 
 test('new Claude and Codex reach the independent Gemini gate after checking the selected stock runtime', { timeout: 10000 }, async t => {
   const options = await fixture(t);

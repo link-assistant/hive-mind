@@ -10,8 +10,9 @@
  *      and main turned green with the translations still out of date. A push
  *      whose previous head never passed now compares from the last green head
  *      and hands that range to validate-docs through `compare-base`.
- * F3 - prevent cross-spawn 7.0.6 from returning to the lockfile
- *      (critical advisory GHSA-ghv9-86vm-4v8m).
+ * F3 - command-stream used to pin cross-spawn 7.0.6 (critical advisory
+ *      GHSA-ghv9-86vm-4v8m). Every locked copy must be patched, and
+ *      command-stream must be able to load with the resolved dependency.
  * F5 - the dependency freshness gate threw on the sanitizer's
  *      `^22.22.2 || ^24.15.0 || >=26.0.0` engines range.
  * F6 - the scheduled CodeQL run saved a TRAP cache key the push run of the
@@ -180,7 +181,7 @@ test('F2: validate-docs diffs the range detect-changes verified', () => {
   assert.match(validateDocs.slice(0, validateDocs.indexOf('\n    steps:')), /needs: \[detect-changes/);
 });
 
-test('F3: all locked cross-spawn versions include the security fix', () => {
+test('F3: cross-spawn is patched and command-stream can load', async () => {
   const lock = JSON.parse(read('package-lock.json'));
   const copies = Object.entries(lock.packages).filter(([path]) => path.endsWith('node_modules/cross-spawn'));
   assert.ok(copies.length > 0, 'cross-spawn is in the lockfile');
@@ -188,6 +189,8 @@ test('F3: all locked cross-spawn versions include the security fix', () => {
     const [major, minor, patch] = version.split('.').map(Number);
     assert.ok(major > 7 || (major === 7 && (minor > 1 || (minor === 1 && patch >= 2))), `${path} ${version} is patched against GHSA-ghv9-86vm-4v8m`);
   }
+  const { $ } = await import('command-stream');
+  assert.equal(typeof $, 'function');
 });
 
 test('F5: engines ranges with ||, caret and x-ranges are read instead of rejected', async () => {

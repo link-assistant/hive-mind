@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets } from './agentic-cli-updater.lib.mjs';
+import { isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { getModelFromArgs } from './model-args.lib.mjs';
+import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
 import { isVersionedCodexModel, validateRuntimeModelName } from './models/index.mjs';
 import { readConfiguredProviderModel } from './tool-provider-projection.lib.mjs';
 
@@ -40,6 +42,12 @@ async function readImageCatalogue(image, { run, useNative, refresh = false }) {
 
 /** Check the selected task image before creating the tracked task container. */
 export async function validateCodexLaunchModel({ args = [], model = getModelFromArgs(args), image, digest, env = process.env, homeDir, run = execFileAsync, readConfigured = readConfiguredProviderModel }) {
+  if (isFormalAiModel(model)) return null;
+  const provider = await getConfiguredCodexProvider({ env, homeDir });
+  if (provider) {
+    const validation = await validateRuntimeModelName(model ?? 'default', 'codex', { env, codexProvider: provider });
+    return validation.valid ? null : validation.message;
+  }
   if (!isVersionedCodexModel(model)) return null;
   if (model === (await readConfigured('codex', { env, homeDir }))) return null;
   const useNative = env.HIVE_MIND_ALLOW_STOCK_CODEX === '0' || env.CODEX_AUTH_HOME !== undefined;
@@ -54,7 +62,7 @@ export async function validateCodexLaunchModel({ args = [], model = getModelFrom
   } catch {
     return `Could not verify Codex model "${model}" in task image "${image}". Check the task image and its codex debug models output before retrying.`;
   }
-  const validate = availableModels => validateRuntimeModelName(model, 'codex', { availableModels });
+  const validate = availableModels => validateRuntimeModelName(model, 'codex', { availableModels, env });
   if ((await validate(catalogue.models)).valid) return null;
 
   const missing = `Codex model "${model}" is absent from the catalogue in task image "${image}"${catalogue.version ? ` (Codex ${catalogue.version})` : ''}.`;

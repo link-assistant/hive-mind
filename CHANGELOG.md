@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.54.5
+
+### Patch Changes
+
+- 138e822: Resolve Codex defaults, aliases, and capacity fallbacks using the custom provider configured in Codex. Validate models before cloning and pass concrete provider model IDs from Telegram to isolated tasks.
+
 ## 2.54.4
 
 ### Patch Changes

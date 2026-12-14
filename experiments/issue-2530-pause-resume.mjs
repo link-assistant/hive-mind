@@ -1,4 +1,4 @@
-/** With Docker and start-command 0.48.0 on PATH: node experiments/issue-2530-pause-resume.mjs */
+/** With Docker and the pinned start-command on PATH: node experiments/issue-2530-pause-resume.mjs */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

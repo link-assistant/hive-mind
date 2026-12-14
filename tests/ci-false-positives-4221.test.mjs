@@ -284,7 +284,7 @@ test('F11: npm-audit covers every committed npm lockfile', () => {
   const workflow = read('.github/workflows/security.yml');
   const job = workflow.slice(workflow.indexOf('\n  npm-audit:'), workflow.indexOf('\n  pipeline-status:'));
   assert.match(job, /npm audit --package-lock-only --audit-level=high --json > npm-audit\.json/, 'the root lockfile keeps its exceptions');
-  const pathspec = /git ls-files -- '([^']+)' ':!:docs\/\*\*'/.exec(job)?.[1];
+  const pathspec = /git ls-files -z -- '([^']+)' ':!:docs\/\*\*'/.exec(job)?.[1];
   assert.ok(pathspec, 'the nested lockfiles are discovered, not listed by hand');
   const audited = git(repoRoot, ['ls-files', '--', pathspec, ':!:docs/**']).split('\n');
   const used = [

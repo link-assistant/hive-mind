@@ -30,11 +30,11 @@ const expected = {
   jscpdThreshold: 12,
   lintStaged: '17.7.0',
   node: '26.15.0',
-  prettier: '3.10.2',
+  prettier: '3.10.3',
   qwenCode: '0.30.0',
   sentry: '11.27.0',
   sentryProfiler: '2.5.0',
-  startCommand: '1.0.0',
+  startCommand: '1.0.1',
   useM: '8.18.2',
 };
 

@@ -20,6 +20,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { ANTIGRAVITY_HEADLESS_ENV } from './antigravity-runtime.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { assertTokenFreeUrl } from './model-catalogue-sources.lib.mjs';
 import { normalizeCodexReasoningCapabilities, normalizeReasoningCapabilities } from './model-reasoning.lib.mjs';
@@ -43,7 +44,7 @@ export const fetchAntigravityCatalogue = async ({ env = process.env, run = execF
   const command = env.ANTIGRAVITY_PATH || 'agy';
   const args = env.GEMINI_API_KEY ? ['--settings', '{"modelProvider":"gemini"}', 'models'] : ['models'];
   try {
-    const { stdout } = await run(command, args, { env, encoding: 'utf8', timeout: DEFAULT_CATALOGUE_TIMEOUT_MS });
+    const { stdout } = await run(command, args, { env: { ...env, ...ANTIGRAVITY_HEADLESS_ENV }, encoding: 'utf8', timeout: DEFAULT_CATALOGUE_TIMEOUT_MS });
     const models = String(stdout)
       .split(/\r?\n/)
       .flatMap(line => {

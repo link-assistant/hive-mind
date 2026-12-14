@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ANTIGRAVITY_HEADLESS_ENV } from './antigravity-runtime.lib.mjs';
 import { buildAntigravityProviderSettings, formatAntigravityFrame, runAntigravitySession } from './antigravity.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
@@ -17,7 +18,7 @@ export function buildAntigravityPlanningInvocation({ model, userPrompt, schema, 
   if (model && model.toLowerCase() !== 'auto') args.push('--model', isFormalAiModel(model) ? FORMAL_AI_MODEL_ALIAS : model);
   if (effort) args.push('--effort', effort);
   if (schema) args.push('--json-schema', JSON.stringify(schema));
-  return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(userPrompt), format: 'duplex', env };
+  return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(userPrompt), format: 'duplex', env: { ...env, ...ANTIGRAVITY_HEADLESS_ENV } };
 }
 
 export async function planTaskWithAntigravity({ argv, model, prompt, systemPrompt, screenName, log, baseEnv = process.env }) {
@@ -54,6 +55,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
     if (argv.isolation === 'docker') {
       env.HIVE_MIND_AGY_PLANNING_RULES = instructions;
       const forwarded = ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'TZ', 'HIVE_MIND_AGY_PLANNING_RULES'].filter(key => env[key]).flatMap(key => ['--env', key]);
+      forwarded.push('--env', `AGY_CLI_DISABLE_AUTO_UPDATE=${ANTIGRAVITY_HEADLESS_ENV.AGY_CLI_DISABLE_AUTO_UPDATE}`);
       if (routed || formalAi) forwarded.push('--env', 'AGY_ADC_AUTH=false', '--env', 'GOOGLE_APPLICATION_CREDENTIALS=');
       // Write the rule inside the container so remote Docker daemons do not need a host path.
       const setup = 'workdir=$(mktemp -d) || exit; cd "$workdir" || exit; umask 077; printf "%s\\n" "$HIVE_MIND_AGY_PLANNING_RULES" > AGENTS.md || exit; unset HIVE_MIND_AGY_PLANNING_RULES; exec agy "$@"';

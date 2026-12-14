@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.54.4
+
+### Patch Changes
+
+- 2d6d94a: Keep agent sessions running when terminal sanitization withholds output, recognize sanitizer failures in task reports, and stop Codex subprocesses when stream handling aborts. Update the sanitizer to preserve long Codex JSON output containing escaped quotes and percent signs.
+
 ## 2.54.3
 
 ### Patch Changes

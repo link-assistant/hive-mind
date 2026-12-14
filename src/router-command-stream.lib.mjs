@@ -39,13 +39,14 @@ export function resolveRouterAuthenticationError(error, options) {
 }
 
 /** Arm before any post-command await; close also covers unconsumed output. */
-export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, log }) {
+export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, log, cancelCommand = runner => runner.kill?.('SIGKILL') }) {
   let stopping = Promise.resolve();
   let stopRequested = false;
+  let completed = false;
   const stopCommand = () => {
     if (!stopRequested) {
       stopRequested = true;
-      stopping = Promise.resolve().then(() => command.kill?.('SIGKILL'));
+      stopping = Promise.resolve().then(() => cancelCommand(command));
     }
     return stopping;
   };
@@ -58,21 +59,30 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
   });
   const close = async ({ cancel = false } = {}) => {
     await guard.check();
-    if (cancel) stopCommand();
+    if (cancel && !completed) stopCommand();
     await stopping.catch(() => {});
     guard.stop();
     return guard.violation ? Object.assign(new Error(formatRouterAuthViolation(guard.violation)), { code: 'ROUTER_AUTH_VIOLATION', routerAuthViolation: guard.violation }) : null;
   };
   const stream = (async function* () {
-    let completed = false;
+    let iterator;
     try {
       await guard.first;
       if (!guard.violation) {
-        yield* command.stream();
+        const output = command.stream();
+        iterator = output[Symbol.asyncIterator]?.() ?? output[Symbol.iterator]();
+        for (;;) {
+          const next = await iterator.next();
+          if (next.done) break;
+          yield next.value;
+        }
         completed = true;
       }
     } finally {
+      // Cancel before returning the underlying iterator. command-stream can
+      // kill the shell on return, reparenting any still-live PTY subprocesses.
       const error = await close({ cancel: !completed });
+      if (!completed) await iterator?.return?.();
       // Refuse even when the consumer returns early or an ordinary stream fails.
       // eslint-disable-next-line no-unsafe-finally
       if (error) throw error;

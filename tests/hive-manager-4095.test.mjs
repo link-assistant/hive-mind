@@ -695,6 +695,42 @@ test('task evidence reports log outcomes and repetitions without emitting privat
   assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
 });
 
+test('Codex evidence counts actual turns and command runs and attributes a Docker stop', t => {
+  const { cwd, executable, run } = fixture(t);
+  const id = '42930000-0000-4000-a000-000000000001';
+  const command = 'private task command';
+  const runItem = (type, id, command) => ({ type: `item.${type}`, item: { id, type: 'command_execution', command } });
+  const events = [
+    { type: 'turn.completed' }, // The bounded log can start after turn.started.
+    { type: 'turn.started' },
+    runItem('started', 'item_1', command),
+    runItem('completed', 'item_1', command),
+    runItem('started', 'item_2', 'one-off command'),
+    runItem('completed', 'item_2', 'one-off command'),
+    { type: 'turn.completed' },
+    { type: 'thread.started' },
+    { type: 'turn.started' },
+    runItem('started', 'item_1', command),
+    runItem('completed', 'item_1', command),
+    { type: 'turn.failed' },
+  ];
+  const log = events.map(event => `2026-12-13T17:00:00.123456789Z [2026-12-13T17:00:00.123Z] [STDOUT] ${JSON.stringify(event)}`);
+  log.push('[2026-12-13T17:00:00.123Z] [STDERR] {"type":"turn.completed"}', '{"type":', '{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"type":"turn.completed"}}}');
+  writeFileSync(join(cwd, 'codex.log'), `${log.join('\n')}\n`);
+  const task = { uuid: id, status: 'executed', exitCode: 137, memoryExhausted: true, endTime: '2026-12-13T17:01:00Z', logPath: 'codex.log', options: { isolated: 'docker', stopRequestedAt: '2026-12-13T17:00:00Z' } };
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [task] })}'`);
+  const collection = run(['tasks', 'report', '--collect', id]);
+  assert.equal(collection.status, 0, collection.stderr);
+  const { evidence } = JSON.parse(collection.stdout);
+  assert.equal(evidence.turns, 3);
+  assert.deepEqual(evidence.repeatedCommands, [2]);
+  assert.equal(evidence.signature, 'operator-stop');
+  assert.doesNotMatch(collection.stdout, /private task command/);
+  const incident = run(['tasks', 'report', '--incident', id]);
+  assert.equal(incident.status, 0, incident.stderr);
+  assert.match(JSON.parse(incident.stdout).body, /Stopped by operator\n- Log signature `operator-stop`/);
+});
+
 test('task list limits recent executions and launch failures in every output format', t => {
   const { cwd, executable, run } = fixture(t);
   const old = '40950000-0000-4000-a000-000000000001';

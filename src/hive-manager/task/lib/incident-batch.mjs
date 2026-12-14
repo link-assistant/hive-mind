@@ -47,7 +47,7 @@ async function renderReport(entry, policy) {
   const { sanitizeForPublication } = await import('../../../token-sanitization.lib.mjs');
   const { id, attempt, backend, exitCode, startedAt, finishedAt, installedVersion, hostSignature, laterSucceeded, evidence, action, route } = entry;
   const signature = typeof evidence?.signature === 'string' && /^[a-z0-9-]{1,50}$/.test(evidence.signature) ? evidence.signature : undefined;
-  const classification = failureKind({ exitCode, oomKilled: entry.memoryExhausted === true });
+  const classification = failureKind({ exitCode, oomKilled: entry.memoryExhausted === true }, signature);
   const reportMarker = marker(entry);
   const lines = [reportMarker, '## Task failure', '', `- Execution \`${id}\``, `- Attempt ${attempt}`, `- Backend \`${backend}\``, `- Exit code ${exitCode}`, `- ${classification}`, `- Started ${timestamp(startedAt)}`, `- Finished ${timestamp(finishedAt)}`];
   if (signature) lines.push(`- Failure signature \`${signature}\``);
@@ -127,7 +127,7 @@ export async function planIncidentBatch(tasks, options) {
       evidence,
     };
     if (policy) {
-      entry.route = routedIssue(policy.routes, backend, attempt, hostSignature ?? evidence.signature);
+      entry.route = routedIssue(policy.routes, backend, attempt, hostSignature ?? evidence.signature, evidence.signature);
       const state = await batchPublicationState(policy.destination, marker(entry)).read();
       Object.assign(entry, await reconcile(entry, policy, index, state));
     }

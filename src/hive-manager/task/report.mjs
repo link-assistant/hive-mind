@@ -43,7 +43,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
   const backend = taskBackend(task);
   validateHostSignature(hostSignature, backend, attempt.exitCode);
   const evidence = await attemptEvidence(task, attempts, attempt);
-  const followUp = routes === undefined ? explicitFollowUp : routedIssue(validateIncidentRoutes(JSON.parse(await readFile(routes, 'utf8'))), backend, attempt, hostSignature ?? evidence.signature);
+  const followUp = routes === undefined ? explicitFollowUp : routedIssue(validateIncidentRoutes(JSON.parse(await readFile(routes, 'utf8'))), backend, attempt, hostSignature ?? evidence.signature, evidence.signature);
   const title = await sanitizeForPublication(`[hive-manager] Task failure ${task.uuid} (attempt ${attempt.number})`);
   const marker = `<!-- hive-manager-task: ${task.uuid}/${attempt.number} -->`;
   const body = await sanitizeForPublication(`${marker}
@@ -53,7 +53,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 - Attempt ${attempt.number}
 - Backend \`${backend}\`
 - Exit code ${attempt.exitCode}
-- ${failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
+- ${failureKind(attempt, evidence.signature)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - Started ${timestamp(attempt.startedAt)}
 - Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}
 

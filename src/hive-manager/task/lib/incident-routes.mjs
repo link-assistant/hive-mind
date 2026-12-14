@@ -20,8 +20,8 @@ export function validateIncidentRoutes(routes) {
   return routes.map(({ backend, kind, exitCode, issue, signature }) => ({ backend, kind, exitCode, issue, signature }));
 }
 
-export function routedIssue(routes, backend, attempt, signature) {
-  const kind = failureKind(attempt);
+export function routedIssue(routes, backend, attempt, signature, logSignature = signature) {
+  const kind = failureKind(attempt, logSignature);
   const matches = routes.filter(route => route.backend === backend && route.exitCode === attempt.exitCode && route.kind === kind);
   return (matches.find(route => route.signature !== undefined && route.signature === signature) ?? matches.find(route => route.signature === undefined))?.issue;
 }

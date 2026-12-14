@@ -23,6 +23,7 @@ const countdown = String.raw`(?:\d+\s*[dhms]\s*)+`;
 const relativeReset = new RegExp(`^(?:in\\s+)?(${countdown})$`, 'i');
 const resetCountdown = new RegExp(`\\bresets\\s+in\\s+(${countdown})\\b`, 'i');
 const absoluteReset = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2}| UTC)\b/i;
+const explicitReset = new RegExp(`\\bresets\\s+(?:at\\s+)?(${absoluteReset.source})`, 'i');
 const durationUnits = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 };
 
 /**
@@ -138,7 +139,7 @@ export function extractResetTime(message, detectedAt = Date.now()) {
 
   // Normalize whitespace for easier matching
   const normalized = message.replace(/\s+/g, ' ');
-  const providerTime = normalized.match(resetCountdown)?.[1]?.trim() ?? normalized.match(absoluteReset)?.[0] ?? normalized.trim().match(relativeReset)?.[1];
+  const providerTime = normalized.match(resetCountdown)?.[1]?.trim() ?? normalized.match(explicitReset)?.[1] ?? normalized.match(absoluteReset)?.[0] ?? normalized.trim().match(relativeReset)?.[1];
   const providerReset = parseProviderResetTime(providerTime, detectedAt);
   if (providerReset) return providerReset.toISOString();
 

@@ -46,6 +46,7 @@ test('weekly waits retain days for countdowns and explicit UTC timestamps', t =>
   assert.equal(calculateWaitTime(weeklyReset), Date.parse(weeklyReset) - observedAt);
   assert.equal(calculateWaitTime('2026-12-14 12:19 UTC'), Date.parse('2026-12-14T12:19:00Z') - observedAt);
   assert.equal(detectUsageLimit('Quota reached. Resets at 2026-12-14 12:19 UTC.').resetTime, '2026-12-14T12:19:00.000Z');
+  assert.equal(extractResetTime(`[2026-12-10T22:20:36Z] Quota exceeded. Resets at ${weeklyReset}`), '2026-12-14T12:19:51.000Z');
   assert.equal(extractResetTime('2026-12-14T13:19:51+01:00'), '2026-12-14T12:19:51.000Z');
   assert.equal(calculateWaitTime('2026-12-10T20:00:00Z'), 0);
 });
@@ -115,7 +116,7 @@ test('Antigravity usage is parsed before the text display cap and refreshed when
   t.mock.timers.enable({ apis: ['Date'], now: observedAt });
   const env = { HOME: '/hive-fixture/quota-4279', HIVE_MIND_USE_ROUTER: '0' };
   const first = ['Antigravity account usage'.padEnd(910, '-'), `Gemini Models\tWeekly Limit Remaining\t24%\t${weeklyReset}`, `Gemini Models\tFive Hour Limit Remaining\t95%\t${fiveHourReset}`, 'Expired Models\tWeekly Limit Remaining\t0%\t2026-12-01T10:00:00Z', `Other Models\tFive Hour Limit Remaining\t0%\t${fiveHourReset}`, 'Third Models\tFive Hour Limit Remaining\t0%\t2026-12-11T08:00:00Z', 'Fourth Models\tFive Hour Limit Remaining\t0%\t2026-12-11T07:55:00Z'].join('\n');
-  const second = `Gemini Models\tFive Hour Limit Remaining\t95%\t${weeklyReset}`;
+  const second = 'Gemini Models\tFive Hour Limit Remaining\t95%\t3h5m57s\nGemini Models\tWeekly Limit Remaining\t24%\t2026-12-14 12:19 UTC';
   const run = t.mock.fn(async () => ({ stdout: first }));
   const firstResult = await getCachedAntigravityLimits(false, { env, run });
   assert.equal(firstResult.usage.report.length, 900);
@@ -129,6 +130,8 @@ test('Antigravity usage is parsed before the text display cap and refreshed when
   t.mock.timers.tick(1000);
   const refreshed = await getCachedAntigravityLimits(false, { env, run: async () => ({ stdout: second }) });
   assert.equal(refreshed.usage.currentSession.percentage, 5);
+  assert.equal(refreshed.usage.currentSession.resetsAt, '2026-12-11T11:05:58.000Z');
+  assert.equal(refreshed.usage.allModels.resetsAt, '2026-12-14T12:19:00.000Z');
 });
 
 test('queue holds Antigravity at zero remaining and applies both configured strategies below exhaustion', async t => {

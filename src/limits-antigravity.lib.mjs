@@ -4,6 +4,7 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { isTemporaryLimitsHttpStatus, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
 import { DEFAULT_QUEUE_THRESHOLD, DEFAULT_WEEKLY_THRESHOLD, thresholdToPercent } from './queue-config.lib.mjs';
+import { extractResetTime } from './usage-limit.lib.mjs';
 import { isRouterEnabled } from './router-isolation.lib.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -14,13 +15,16 @@ const periods = {
 
 export function parseAntigravityQuotaGroups(report) {
   const groups = new Map();
+  const observedAt = Date.now();
   for (const line of stripVTControlCharacters(String(report ?? '')).split(/\r?\n/)) {
     const fields = line.split('\t');
     if (fields.length !== 4) continue;
-    const [model, label, remaining, resetsAt] = fields.map(field => field.trim());
+    const [model, label, remaining, rawReset] = fields.map(field => field.trim());
     const period = label.match(/^(Five Hour|Weekly) Limit Remaining$/i)?.[1];
     const percent = remaining.match(/^(\d{1,3}(?:\.\d+)?)%$/)?.[1];
-    if (!model || !period || percent === undefined || !/^\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2})$/i.test(resetsAt) || !Number.isFinite(Date.parse(resetsAt))) continue;
+    if (!model || !period || percent === undefined) continue;
+    const resetsAt = /^\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2})$/i.test(rawReset) ? rawReset : extractResetTime(rawReset, observedAt);
+    if (!resetsAt || !Number.isFinite(Date.parse(resetsAt))) continue;
     const percentage = 100 - Number(percent);
     if (percentage < 0) continue;
     const name = sanitizeCredentialText(model).replaceAll('`', "'");
@@ -67,7 +71,10 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
       const groups = parseAntigravityQuotaGroups(output.stdout);
       if (groups.length) {
         cache.set(key, true, ttlMs);
-        const report = sanitizeCredentialText(stripVTControlCharacters(String(output.stdout))).trim().replaceAll('`', "'").slice(0, 900);
+        const report = sanitizeCredentialText(stripVTControlCharacters(String(output.stdout)))
+          .trim()
+          .replaceAll('`', "'")
+          .slice(0, 900);
         return { success: true, usage: { groups, report, ...activeQuotaWindows(groups) } };
       }
     } catch (error) {

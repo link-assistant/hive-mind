@@ -1,0 +1,17 @@
+✔ October 30 replay keeps the missing effect, exit 5, external 403 and Actions evidence (3.047342ms)
+✔ health groups the capability gap even when optional upload results differ (3.282781ms)
+✔ task and verification outcomes stay distinct from process and publication (2.004727ms)
+✔ a successful candidate can recover from intermediate compile and runtime errors (0.347668ms)
+✔ Formal AI #1485 deferral stays before effects and does not count as execution (0.899428ms)
+✔ only a same-source continuation with passing independent checks gets no-op acceptance (1.525034ms)
+✔ job lookup binds the numeric job to the current runner and run attempt (2.095046ms)
+✔ the direct Formal AI workflow entry point publishes a consumable draft record (2090.059374ms)
+✔ artifact staging only sends recognized logs through the sanitizer (994.937249ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4394.860376

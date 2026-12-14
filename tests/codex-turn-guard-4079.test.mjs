@@ -192,7 +192,7 @@ globalThis.use ??= async name => {
   return import(packageName);
 };
 
-async function runCodex(attempts) {
+async function runCodex(attempts, { verbose = false } = {}) {
   const { executeCodexCommand } = await import('../src/codex.lib.mjs');
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "hive-4079 checkout's path-"));
   const calls = [];
@@ -216,7 +216,7 @@ async function runCodex(attempts) {
         },
       };
     };
-  const argv = { model: 'gpt-6.1-sol', verbose: false, agentMemoryDisabled: false, auxiliaryModelCallsDisabled: false };
+  const argv = { model: 'gpt-6.1-sol', verbose, agentMemoryDisabled: false, auxiliaryModelCallsDisabled: false };
   try {
     const result = await executeCodexCommand({
       tempDir,
@@ -242,6 +242,16 @@ async function runCodex(attempts) {
 const started = { text: ndjson({ type: 'thread.started', thread_id: 'thread-4079' }, { type: 'turn.started' }) };
 const succeeded = { text: ndjson({ type: 'item.completed', item: { id: 'm', type: 'agent_message', text: 'Done.' } }, { type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }) };
 const truncated = { text: ndjson({ type: 'error', message: 'Incomplete response returned, reason: max_output_tokens' }, { type: 'turn.failed', error: { message: 'Incomplete response returned, reason: max_output_tokens' } }) };
+
+test('verbose output keeps Codex JSON records intact across stdout chunks', { timeout: 20000 }, async () => {
+  const { logs, result } = await runCodex([{ chunks: [started, { text: succeeded.text.slice(0, 25) }, { text: succeeded.text.slice(25) }], code: 0 }], { verbose: true });
+  assert.equal(result.success, true);
+  const eventTypes = logs
+    .filter(({ options }) => options?.stream === 'stdout')
+    .flatMap(({ message }) => message.trim().split('\n'))
+    .map(line => JSON.parse(line).type);
+  assert.deepEqual(eventTypes, ['thread.started', 'turn.started', 'item.completed', 'turn.completed']);
+});
 
 test('executeCodexCommand resumes a max_output_tokens failure instead of failing the run', { timeout: 20000 }, async () => {
   const { result, argv, calls, prompts, logs, tempDir } = await runCodex([{ chunks: [started, truncated] }, { chunks: [started, succeeded], code: 0 }]);

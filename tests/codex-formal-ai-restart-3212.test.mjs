@@ -238,7 +238,7 @@ for (const selection of ['environment', 'argv']) {
           assert.equal(result.success, true);
           assert.equal(executions.length, 1);
           assert.match(executions[0].command, /^sh -c /u, 'a Router task must not source a profile after authentication admission');
-          if (resume) assert.ok(executions[0].command.includes(`exec resume "${thread}"`));
+          if (resume) assert.ok(executions[0].command.includes(` resume "${thread}"`));
         })
       );
     }

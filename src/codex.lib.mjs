@@ -31,6 +31,7 @@ const __codexBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && a
 import { sanitizeObjectStrings } from './unicode-sanitization.lib.mjs';
 import { firstErrorText } from './error-text.lib.mjs'; // Issue #2141
 import { createLineBuffer } from './json-stream.lib.mjs'; // Issue #2119
+import { shellQuote as quoteShellArgument } from './shell-command.lib.mjs';
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './tool-call-loop-guard.lib.mjs'; // Issue #2316, #2395
 import { createCodexTurnGuard, decideCodexContinuation, resolveCodexTurnLimits } from './codex-turn-guard.lib.mjs'; // Issue #4079
 import { mapModelToId, resolveCodexReasoningEffort } from './codex.options.lib.mjs';
@@ -746,10 +747,12 @@ export const executeCodexCommand = async params => {
     }
 
     // Build codex command arguments once so the logged command matches the executed command.
+    const checkoutArgument = quoteShellArgument(tempDir);
     let codexArgs = 'exec';
     if (isResumeMode) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
-      codexArgs += ` resume ${shellQuote(argv.resume)} --model ${shellQuote(mappedModel)}`;
+      // The rollout may point at a checkout that only existed in the previous container.
+      codexArgs += ` -C ${checkoutArgument} resume ${shellQuote(argv.resume)} --model ${shellQuote(mappedModel)}`;
     } else {
       codexArgs += ` --model ${shellQuote(mappedModel)}`;
     }
@@ -827,7 +830,7 @@ export const executeCodexCommand = async params => {
     // Issue #2324: a pipe inside the quoted script makes command-stream take its
     // unowned Node pipeline path, so kill() cannot stop the actual shell. Redirect
     // the same prompt file instead, keeping the shell and its process group owned.
-    const fullCommand = `(${buildFormalAiEnvExports(toolInvocation.env)}cd ${shellQuote(tempDir)} && ${toolInvocation.displayCommand} ${codexArgs} < ${shellQuote(promptFile)})`;
+    const fullCommand = `(${buildFormalAiEnvExports(toolInvocation.env)}cd ${checkoutArgument} && ${toolInvocation.displayCommand} ${codexArgs} < ${shellQuote(promptFile)})`;
     const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
     if (preparedResult) return preparedResult;
     let sessionId = argv.resume || null;
@@ -926,11 +929,9 @@ export const executeCodexCommand = async params => {
       for await (const chunk of routerStream) {
         if (chunk.type === 'stdout') {
           const raw = chunk.data.toString();
-          if (argv.verbose) {
-            await log(raw, { stream: 'stdout' });
-          }
           lastMessage = raw;
           const output = codexStdoutLines.write(raw);
+          if (argv.verbose && output) await log(output, { stream: 'stdout' });
           await codexAttribution.observeText(output); // Issue #3279: before any commit the turn makes
           await toolCallLoopGuard.observeOutput(output);
           await codexTurnGuard.observeStdout(output);
@@ -990,7 +991,10 @@ export const executeCodexCommand = async params => {
       ]) {
         if (!remaining.trim()) continue;
         if (source === 'stderr') stderrError = findCodexStderrError(remaining, stderrError);
-        else await codexAttribution.observeText(remaining);
+        else {
+          if (argv.verbose) await log(remaining, { stream: 'stdout' });
+          await codexAttribution.observeText(remaining);
+        }
         codexJsonState = parseCodexExecJsonOutput(remaining, codexJsonState, mappedModel, { source, onEvent: retryProgress.observe });
         await retryProgress.flushLog();
         await baseBranchCommandIntervention.handleCommandExecutions(codexJsonState.commandExecutions);

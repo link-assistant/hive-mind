@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.54.7
+
+### Patch Changes
+
+- 6d1a93c: Repair yanked Serde pins in image builds and CI, and reject incomplete npm audit reports.
+- 1649074: Verify each native Claude client completes a shared refresh in Docker, including recovery from a refused expired request.
+
 ## 2.54.6
 
 ### Patch Changes

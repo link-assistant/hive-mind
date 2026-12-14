@@ -503,6 +503,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
 };
 // Show session summary and handle limit reached scenarios
 export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs = false) => {
+  const shouldContinueOnReset = limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && global.limitResetTime;
   await log('\n=== Session Summary ===');
   // Issue #1745: report how many tokens were masked during this run, with the
   // "use --dangerously-skip-output-sanitization to skip" hint when > 0.
@@ -538,27 +539,18 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
     }
     await log('');
 
-    if (limitReached) {
+    if (limitReached && !shouldContinueOnReset) {
       await log('⏰ LIMIT REACHED DETECTED!');
-      if ((argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && global.limitResetTime) {
-        const isRestart = !!argv.autoRestartOnLimitReset;
-        await log(`\n🔄 AUTO-${isRestart ? 'RESTART' : 'RESUME'} ON LIMIT RESET ENABLED - Will ${isRestart ? 'restart' : 'resume'} at ${global.limitResetTime}`);
-        // Pass tempDir to ensure resumed session uses the same working directory
-        // This is critical for Claude Code session resume to work correctly
-        await autoContinueWhenLimitResets(issueUrl, sessionId, argv, shouldAttachLogs, tempDir, isRestart);
-      } else {
-        if (global.limitResetTime) {
-          await log(`\n⏰ Limit resets at: ${global.limitResetTime}`);
-        }
-        await log('\n💡 After the limit resets, resume using the command above.');
-
-        if (argv.autoCleanup !== false) {
-          await log('');
-          await log('⚠️  Note: Temporary directory will be automatically cleaned up.');
-          await log('   To keep the directory for debugging or resuming, use --no-auto-cleanup');
-        }
+      if (global.limitResetTime) {
+        await log(`\n⏰ Limit resets at: ${global.limitResetTime}`);
       }
-    } else {
+      await log('\n💡 After the limit resets, resume using the command above.');
+      if (argv.autoCleanup !== false) {
+        await log('');
+        await log('⚠️  Note: Temporary directory will be automatically cleaned up.');
+        await log('   To keep the directory for debugging or resuming, use --no-auto-cleanup');
+      }
+    } else if (!limitReached) {
       // Show note about auto-cleanup only when enabled
       if (argv.autoCleanup !== false) {
         await log('ℹ️  Note: Temporary directory will be automatically cleaned up.');
@@ -576,6 +568,13 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
     // Always use absolute path for log file display
     const logFilePath = path.resolve(getLogFile());
     await log(`📁 Log file available: ${logFilePath}`);
+  }
+
+  if (shouldContinueOnReset) {
+    const isRestart = argv.autoRestartOnLimitReset || !sessionId;
+    const mode = isRestart ? 'restart' : 'resume';
+    await log(`\n🔄 AUTO-${mode.toUpperCase()} ON LIMIT RESET ENABLED - Will ${mode} at ${global.limitResetTime}`);
+    await autoContinueWhenLimitResets(issueUrl, sessionId, argv, shouldAttachLogs, tempDir, isRestart);
   }
 
   // Issue #2239: verify the GitHub file links this session published and repair

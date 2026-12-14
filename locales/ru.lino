@@ -255,6 +255,11 @@ ru
     plan "План"
     ram "RAM"
     reason
+      antigravity
+        5
+          hour
+            session "Использовано {{currentPercent}}% лимита 5-часового сеанса Antigravity (порог: {{thresholdPercent}})"
+        weekly "Использовано {{currentPercent}}% недельного лимита Antigravity (порог: {{thresholdPercent}})"
       claude
         5
           hour

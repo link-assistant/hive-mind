@@ -486,11 +486,12 @@ export const parseResetTime = timeStr => {
 // already handles: explicit year, weekly date+time, time-only (rolls forward to the
 // next occurrence), and an optional IANA timezone. We then return the real diff.
 //
-// @param {string} resetTime - Reset time string (time-only, date+time, or date+year+time)
+// @param {string} resetTime - Reset time string (including countdowns and absolute timestamps)
 // @param {string|null} timezone - Optional IANA timezone (e.g. "Europe/Berlin")
+// @param {number} detectedAt - Timestamp in milliseconds used to anchor a countdown
 // @returns {number} - Milliseconds until reset (never negative)
-export const calculateWaitTime = (resetTime, timezone = null) => {
-  const resetDate = parseResetTimeToDate(resetTime, timezone);
+export const calculateWaitTime = (resetTime, timezone = null, detectedAt = Date.now()) => {
+  const resetDate = parseResetTimeToDate(resetTime, timezone, detectedAt);
 
   if (resetDate && resetDate.isValid()) {
     const diffMs = resetDate.valueOf() - Date.now();

@@ -4,6 +4,7 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { isTemporaryLimitsHttpStatus, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
 import { DEFAULT_QUEUE_THRESHOLD, DEFAULT_WEEKLY_THRESHOLD, thresholdToPercent } from './queue-config.lib.mjs';
+import { extractResetTime } from './usage-limit.lib.mjs';
 import { isRouterEnabled } from './router-isolation.lib.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -14,13 +15,16 @@ const periods = {
 
 export function parseAntigravityQuotaGroups(report) {
   const groups = new Map();
+  const observedAt = Date.now();
   for (const line of stripVTControlCharacters(String(report ?? '')).split(/\r?\n/)) {
     const fields = line.split('\t');
     if (fields.length !== 4) continue;
-    const [model, label, remaining, resetsAt] = fields.map(field => field.trim());
+    const [model, label, remaining, rawReset] = fields.map(field => field.trim());
     const period = label.match(/^(Five Hour|Weekly) Limit Remaining$/i)?.[1];
     const percent = remaining.match(/^(\d{1,3}(?:\.\d+)?)%$/)?.[1];
-    if (!model || !period || percent === undefined || !/^\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2})$/i.test(resetsAt) || !Number.isFinite(Date.parse(resetsAt))) continue;
+    if (!model || !period || percent === undefined) continue;
+    const resetsAt = /^\d{4}-\d{2}-\d{2}T\S+(?:Z|[+-]\d{2}:\d{2})$/i.test(rawReset) ? rawReset : extractResetTime(rawReset, observedAt);
+    if (!resetsAt || !Number.isFinite(Date.parse(resetsAt))) continue;
     const percentage = 100 - Number(percent);
     if (percentage < 0) continue;
     const name = sanitizeCredentialText(model).replaceAll('`', "'");
@@ -29,6 +33,24 @@ export function parseAntigravityQuotaGroups(report) {
     groups.get(name).set(window.windowSeconds, window);
   }
   return Array.from(groups, ([name, windows]) => ({ name, windows: [...windows.values()].sort((a, b) => a.windowSeconds - b.windowSeconds) }));
+}
+
+// Keep every group for /limits. Admission and recovery need the most
+// restrictive active window, including its own reset and model group.
+function activeQuotaWindows(groups, now = Date.now()) {
+  const selected = {};
+  for (const { name, windows } of groups) {
+    for (const { windowSeconds, percentage, resetsAt } of windows) {
+      const reset = Date.parse(resetsAt);
+      if (reset <= now) continue;
+      const key = windowSeconds === periods.weekly.windowSeconds ? 'allModels' : 'currentSession';
+      const current = selected[key];
+      if (!current || percentage > current.percentage || (percentage === current.percentage && reset > Date.parse(current.resetsAt))) {
+        selected[key] = { percentage, resetsAt: new Date(reset).toISOString(), modelGroup: name };
+      }
+    }
+  }
+  return selected;
 }
 
 const activeChecks = new WeakMap();
@@ -49,7 +71,11 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
       const groups = parseAntigravityQuotaGroups(output.stdout);
       if (groups.length) {
         cache.set(key, true, ttlMs);
-        return { success: true, usage: { groups } };
+        const report = sanitizeCredentialText(stripVTControlCharacters(String(output.stdout)))
+          .trim()
+          .replaceAll('`', "'")
+          .slice(0, 900);
+        return { success: true, usage: { groups, report, ...activeQuotaWindows(groups) } };
       }
     } catch (error) {
       if (error.code === 'ENOENT') {
@@ -66,7 +92,7 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
     // The CLI has no separate auth status command. A recent successful quota
     // lookup is evidence of sign-in, and every new command checks for logout.
     const authFailure = /\b(?:sign[ -]?in|log[ -]?in|unauthenticated|unauthorized|invalid_grant)\b/i.test(detail) || status === 401 || status === 403;
-    if (verbose) console.log(`[VERBOSE] /limits Antigravity quota unavailable (${status || (timedOut ? 'timeout' : 'no usable windows')})`);
+    if (verbose) console.log(`[VERBOSE] /limits Antigravity quota unavailable (${status || (timedOut ? 'timeout' : authFailure ? 'sign-in required' : 'no usable windows')})`);
     if (!authFailure && temporary && cache.get(key)) return { ...temporaryLimitsFailure('antigravity', { status: status || null, cause: timedOut ? 'timeout' : null }), authenticated: true };
     if (authFailure || !temporary) cache.delete(key);
     return { success: false, error: sanitizeCredentialText(detail).replaceAll('`', "'").slice(0, 900) || 'No Antigravity account quota was returned.' };

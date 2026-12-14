@@ -256,6 +256,7 @@ function getWeeklyThresholdOverride(metric, prefix) {
 const weeklyOverrides = {
   claude: getWeeklyThresholdOverride('claudeWeekly', 'HIVE_MIND_CLAUDE_WEEKLY'),
   codex: getWeeklyThresholdOverride('codexWeekly', 'HIVE_MIND_CODEX_WEEKLY'),
+  antigravity: getWeeklyThresholdOverride('antigravityWeekly', 'HIVE_MIND_ANTIGRAVITY_WEEKLY'),
 };
 
 export function resolveWeeklyQueueThreshold(tool, monthlyUsd) {
@@ -274,6 +275,8 @@ const thresholds = {
   claudeWeekly: resolveWeeklyQueueThreshold('claude'),
   codex5Hour: getThresholdConfig('codex5Hour', 'HIVE_MIND_CODEX_5_HOUR_SESSION_THRESHOLD', 'HIVE_MIND_CODEX_5_HOUR_SESSION_STRATEGY', 'dequeue-one-at-a-time'),
   codexWeekly: resolveWeeklyQueueThreshold('codex'),
+  antigravity5Hour: getThresholdConfig('antigravity5Hour', 'HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_THRESHOLD', 'HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_STRATEGY', 'dequeue-one-at-a-time'),
+  antigravityWeekly: resolveWeeklyQueueThreshold('antigravity'),
   githubApi: getThresholdConfig('githubApi', 'HIVE_MIND_GITHUB_API_THRESHOLD', 'HIVE_MIND_GITHUB_API_STRATEGY', 'enqueue'),
 };
 
@@ -306,6 +309,8 @@ export const QUEUE_CONFIG = {
   CLAUDE_WEEKLY_THRESHOLD: thresholds.claudeWeekly.value,
   CODEX_5_HOUR_SESSION_THRESHOLD: thresholds.codex5Hour.value,
   CODEX_WEEKLY_THRESHOLD: thresholds.codexWeekly.value,
+  ANTIGRAVITY_5_HOUR_SESSION_THRESHOLD: thresholds.antigravity5Hour.value,
+  ANTIGRAVITY_WEEKLY_THRESHOLD: thresholds.antigravityWeekly.value,
   GITHUB_API_THRESHOLD: thresholds.githubApi.value,
 
   // Timing
@@ -357,6 +362,8 @@ export const DISPLAY_THRESHOLDS = {
   CLAUDE_WEEKLY: thresholdToPercent(QUEUE_CONFIG.CLAUDE_WEEKLY_THRESHOLD),
   CODEX_5_HOUR_SESSION: thresholdToPercent(QUEUE_CONFIG.CODEX_5_HOUR_SESSION_THRESHOLD),
   CODEX_WEEKLY: thresholdToPercent(QUEUE_CONFIG.CODEX_WEEKLY_THRESHOLD),
+  ANTIGRAVITY_5_HOUR_SESSION: thresholdToPercent(QUEUE_CONFIG.ANTIGRAVITY_5_HOUR_SESSION_THRESHOLD),
+  ANTIGRAVITY_WEEKLY: thresholdToPercent(QUEUE_CONFIG.ANTIGRAVITY_WEEKLY_THRESHOLD),
   GITHUB_API: thresholdToPercent(QUEUE_CONFIG.GITHUB_API_THRESHOLD),
 };
 

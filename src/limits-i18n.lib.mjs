@@ -39,6 +39,8 @@ const ENGLISH_LIMITS = {
   passed: 'passed',
   plan: 'Plan',
   ram: 'RAM',
+  reason_antigravity_5_hour_session: 'Antigravity 5 hour session limit is {{currentPercent}}% (threshold: {{thresholdPercent}})',
+  reason_antigravity_weekly: 'Antigravity weekly limit is {{currentPercent}}% (threshold: {{thresholdPercent}})',
   reason_claude_5_hour_session: 'Claude 5 hour session limit is {{currentPercent}}% (threshold: {{thresholdPercent}})',
   reason_claude_running: 'Claude process is already running',
   reason_claude_weekly: 'Claude weekly limit is {{currentPercent}}% (threshold: {{thresholdPercent}})',

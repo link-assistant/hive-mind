@@ -36,10 +36,12 @@ const expectedMetrics = {
   claudeWeekly: 'CLAUDE_WEEKLY',
   codex5Hour: 'CODEX_5_HOUR_SESSION',
   codexWeekly: 'CODEX_WEEKLY',
+  antigravity5Hour: 'ANTIGRAVITY_5_HOUR_SESSION',
+  antigravityWeekly: 'ANTIGRAVITY_WEEKLY',
   githubApi: 'GITHUB_API',
 };
 
-test('six defaults are 61.8% and both weekly fallbacks are 97%', () => {
+test('short window and resource defaults are 61.8% and weekly fallbacks are 97%', () => {
   assert.deepEqual(Object.keys(QUEUE_CONFIG.thresholds).sort(), Object.keys(expectedMetrics).sort());
   for (const [metric, alias] of Object.entries(expectedMetrics)) {
     const weekly = metric.endsWith('Weekly');
@@ -63,6 +65,8 @@ test('links notation and environment overrides take precedence over the default 
       ram: QUEUE_CONFIG.thresholds.ram,
       claudeWeekly: resolveWeeklyQueueThreshold('claude', 500),
       codexWeekly: resolveWeeklyQueueThreshold('codex', 100),
+      antigravity5Hour: QUEUE_CONFIG.thresholds.antigravity5Hour,
+      antigravityWeekly: QUEUE_CONFIG.thresholds.antigravityWeekly,
     }));`,
     ],
     {
@@ -71,13 +75,17 @@ test('links notation and environment overrides take precedence over the default 
       timeout: 10000,
       env: {
         ...process.env,
-        HIVE_MIND_QUEUE_CONFIG: '((disk (61.8% reject)) (claude-weekly (0% reject)))',
+        HIVE_MIND_QUEUE_CONFIG: '((disk (61.8% reject)) (claude-weekly (0% reject)) (antigravity-weekly (80% reject)))',
         HIVE_MIND_DISK_THRESHOLD: '0.8',
         HIVE_MIND_GITHUB_API_THRESHOLD: '0.5',
         HIVE_MIND_GITHUB_API_STRATEGY: 'dequeue-one-at-a-time',
         HIVE_MIND_CLAUDE_WEEKLY_THRESHOLD: '0.8',
         HIVE_MIND_CODEX_WEEKLY_THRESHOLD: '0.75',
         HIVE_MIND_CODEX_WEEKLY_STRATEGY: 'enqueue',
+        HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_THRESHOLD: '0.55',
+        HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_STRATEGY: 'enqueue',
+        HIVE_MIND_ANTIGRAVITY_WEEKLY_THRESHOLD: '0.75',
+        HIVE_MIND_ANTIGRAVITY_WEEKLY_STRATEGY: 'enqueue',
       },
     }
   );
@@ -91,6 +99,8 @@ test('links notation and environment overrides take precedence over the default 
     ram: { value: 0.618, strategy: 'enqueue' },
     claudeWeekly: { value: 0, strategy: 'reject' },
     codexWeekly: { value: 0.75, strategy: 'enqueue' },
+    antigravity5Hour: { value: 0.55, strategy: 'enqueue' },
+    antigravityWeekly: { value: 0.8, strategy: 'reject' },
   });
 });
 

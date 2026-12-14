@@ -55,9 +55,16 @@ test('a run without a loop failure still exits 0', async () => {
 test('every loop stop on a failed AI session records the failure', async () => {
   for (const file of ['src/solve.auto-merge.lib.mjs', 'src/solve.watch.lib.mjs']) {
     const source = await fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8');
-    const stops = [...source.matchAll(/reason: '(tool_failure(?:_after_resume)?)'[\s\S]{0,600}?(?:return \{|break;)/g)];
-    assert.ok(stops.length > 0, file);
-    for (const [block, reason] of stops) assert.match(block, new RegExp(`recordLoopToolFailure\\(\\{ reason: '${reason}'`), `${file}: ${reason}`);
+    const reports = source.split('await reportAutomationStop({').slice(1);
+    const reasons = [];
+    for (const report of reports) {
+      const end = report.indexOf('});');
+      const reason = report.slice(0, end).match(/reason: '(tool_failure(?:_after_resume)?|usage_limit_reset_unknown)'/)?.[1];
+      if (!reason) continue;
+      reasons.push(reason);
+      assert.match(report.slice(end + 3).trimStart(), new RegExp(`^recordLoopToolFailure\\(\\{ reason: '${reason}'`), `${file}: ${reason}`);
+    }
+    assert.ok(reasons.includes('tool_failure'), file);
   }
 });
 

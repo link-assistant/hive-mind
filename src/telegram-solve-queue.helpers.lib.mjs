@@ -495,6 +495,9 @@ export function formatWaitingReason(metric, currentValue, threshold, options = {
   const currentPercent = Math.round(currentValue * 10) / 10;
   const params = { currentPercent, thresholdPercent, metric };
 
+  if (metric === 'antigravity_5_hour_session' || metric === 'antigravity_weekly') {
+    return lt(`reason_${metric}`, params, { locale });
+  }
   if (locale && locale !== 'en') {
     switch (metric) {
       case 'ram':

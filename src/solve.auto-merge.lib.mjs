@@ -33,10 +33,10 @@ const { createWatchProgress, createWatchStallGuard, runWatchWithProgress } = awa
 // Issue #2182: guard rails for this loop (wall-clock ceiling, draft self-heal,
 // classified merge failures). See solve.auto-merge-guards.lib.mjs.
 const autoMergeGuards = await import('./solve.auto-merge-guards.lib.mjs');
-const { buildDeliberateDraftFeedback, DRAFT_RECHECK_DELAY_MS, evaluateWatchTimeout, resolveDraftBlocker, resolveMergeFailure, revertPlaceholderBeforeMerge } = autoMergeGuards;
+const { announceUsageLimitWait, buildDeliberateDraftFeedback, DRAFT_RECHECK_DELAY_MS, evaluateWatchTimeout, resolveDraftBlocker, resolveMergeFailure, revertPlaceholderBeforeMerge } = autoMergeGuards;
 // Re-exported so callers and tests keep a single entry point for the watch loop.
 export const { DEFAULT_WATCH_TIMEOUT_HOURS, normalizeWatchTimeoutHours } = autoMergeGuards;
-const { sanitizeLogContent, attachLogToGitHub, getLastLogAttachOutcome } = await import('./github.lib.mjs');
+const { sanitizeLogContent, attachLogToGitHub, getLastLogAttachOutcome, getToolDisplayName } = await import('./github.lib.mjs');
 
 // Import shared utilities from the restart-shared module
 import * as restartShared from './solve.restart-shared.lib.mjs';
@@ -69,7 +69,7 @@ const { checkForExistingComment, checkForNonBotComments, checkForIssueMetadataCh
 const { buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopForCancelledCIReview } = await import('./cancelled-ci-rerun.lib.mjs');
 
 // Issue #1625: Shared marker constants + posting/tracking helpers
-const { READY_FOR_REVIEW_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, AUTO_MERGED_MARKER, postTrackedComment } = await import('./tool-comments.lib.mjs');
+const { READY_FOR_REVIEW_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, AUTO_MERGED_MARKER, postTrackedComment } = await import('./tool-comments.lib.mjs');
 // Issue #2148: in-process usage-limit continuations bypass startWorkSession,
 // so post their session boundary explicitly before invoking `--resume`.
 const { postWorkSessionStartComment, SESSION_TYPES } = await import('./solve.session.lib.mjs');
@@ -216,8 +216,8 @@ const runWatchLoop = async (params, watch) => {
     watch.checks = ++iteration;
     const currentTime = new Date();
     watchProgress.startCheck(iteration);
-    // Issue #2182: hard wall-clock ceiling for the whole monitoring loop.
-    const watchTimeout = evaluateWatchTimeout({ watchTimeoutHours, watchStartedAt, now: Date.now(), checksCompleted: iteration - 1 });
+    // Issue #2182: bound monitoring time outside scheduled Antigravity quota waits.
+    const watchTimeout = evaluateWatchTimeout({ watchTimeoutHours, watchStartedAt, now: Date.now(), pausedMs: watchProgress.pausedMs, checksCompleted: iteration - 1 });
     if (watchTimeout) {
       await log('');
       await log(formatAligned('⏱️', 'WATCH TIMEOUT REACHED:', watchTimeout.message, 2), { level: 'error' });
@@ -858,14 +858,22 @@ const runWatchLoop = async (params, watch) => {
           feedbackLines,
           argv,
         });
-        let resumedAfterUsageLimit = false;
+        let limitContinuation = null;
         if (!toolResult.success) {
           // Issue #1356: Check for usage limit errors FIRST (most specific)
           // When usage limit is reached, wait for limitResetTime + buffer + jitter,
           // then resume the session using --resume <sessionId> with a "Continue" prompt.
           // Issue #1570: Always post a GitHub comment to notify the user about the delay
           // and when exactly execution will be resumed, so the user doesn't think the process is stuck.
-          if (isUsageLimitReached(toolResult)) {
+          while (isUsageLimitReached(toolResult)) {
+            const resetTime = toolResult.limitResetTime;
+            const { commitUncommittedChangesOnCriticalError } = await import('./critical-error-commit.lib.mjs');
+            await commitUncommittedChangesOnCriticalError({ tempDir, branchName: effectiveBranch, $, log, reason: 'usage limit reached' });
+            if (argv.tool === 'antigravity' && !resetTime) {
+              await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', verbose: argv.verbose, log });
+              recordLoopToolFailure({ reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', message: 'Antigravity reported quota exhaustion without a reset time' });
+              return { success: false, reason: 'usage_limit_reset_unknown', latestSessionId: toolResult.sessionId || latestSessionId, latestAnthropicCost };
+            }
             if (hasReachedAutoIterationLimit(limitResumeCount, maxAutoResumeIterations)) {
               await log('');
               await log(formatAligned('⚠️', 'AUTO-RESUME LIMIT REACHED', `Stopping after ${limitResumeCount} limit-reset continuation${limitResumeCount !== 1 ? 's' : ''}`));
@@ -876,32 +884,10 @@ const runWatchLoop = async (params, watch) => {
               return { success: false, reason: 'auto_resume_limit_reached', latestSessionId, latestAnthropicCost };
             }
             limitResumeCount++;
-            const resumeSessionId = toolResult.sessionId;
-            const resetTime = toolResult.limitResetTime;
+            const resumeSessionId = argv.autoRestartOnLimitReset ? null : toolResult.sessionId;
+            const continuation = resumeSessionId ? 'resume' : 'restart';
             const baseWaitMs = resetTime ? calculateWaitTime(resetTime, toolResult.limitTimezone || null) : 0;
-            const bufferMs = limitReset.bufferMs;
-            const jitterMs = Math.floor(Math.random() * limitReset.jitterMs);
-            const waitMs = baseWaitMs + bufferMs + jitterMs;
-            const bufferMinutes = Math.round(bufferMs / 60000);
-            const jitterSeconds = Math.round(jitterMs / 1000);
-            const waitMinutes = Math.round(waitMs / 60000);
-            // Issue #1570: Calculate the actual resume time for user display
-            const resumeDate = new Date(Date.now() + waitMs);
-            const resumeTimeUTC = resumeDate
-              .toISOString()
-              .replace('T', ' ')
-              .replace(/\.\d+Z$/, ' UTC');
-            await log('');
-            await log(formatAligned('⏳', 'USAGE LIMIT REACHED', ''));
-            await log(formatAligned('', 'Reset time:', resetTime || 'Unknown', 2));
-            await log(formatAligned('', 'Waiting:', `${waitMinutes} min (reset + ${bufferMinutes} min buffer + ${jitterSeconds}s jitter)`, 2));
-            await log(formatAligned('', 'Resume at:', resumeTimeUTC, 2));
-            await log(formatAligned('', 'Auto-resume iteration:', maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`, 2));
-            await log(formatAligned('', 'Action:', 'Posting GitHub comment and waiting for limit reset', 2));
-            if (resumeSessionId) {
-              await log(formatAligned('', 'Session ID:', resumeSessionId, 2));
-            }
-            await log('');
+            const resumeAt = await announceUsageLimitWait({ resetTime, baseWaitMs, bufferMs: limitReset.bufferMs, maxJitterMs: limitReset.jitterMs, limitResumeCount, maxAutoResumeIterations, resumeSessionId, log, formatAligned });
             // Issue #1570: Post a GitHub comment to notify the user about the usage limit delay.
             // This follows the same pattern as solve.watch.lib.mjs to ensure consistent user experience.
             const shouldAttachLogs = argv.attachLogs || argv['attach-logs'];
@@ -924,9 +910,9 @@ const runWatchLoop = async (params, watch) => {
                     anthropicTotalCostUSD: toolResult.anthropicTotalCostUSD || latestAnthropicCost,
                     isUsageLimit: true,
                     limitResetTime: resetTime,
-                    toolName: `Anthropic ${(argv.tool || 'claude').charAt(0).toUpperCase() + (argv.tool || 'claude').slice(1)} Code`,
+                    toolName: getToolDisplayName(argv.tool),
                     isAutoResumeEnabled: true,
-                    autoResumeMode: 'resume',
+                    autoResumeMode: continuation,
                     requestedModel: argv.originalModel || argv.model,
                     tool: argv.tool || 'claude',
                     publicPricingEstimate: toolResult.publicPricingEstimate,
@@ -946,14 +932,16 @@ const runWatchLoop = async (params, watch) => {
                 await log(formatAligned('', `⚠️  Usage limit comment upload error: ${cleanErrorMessage(commentError)}`, '', 2));
               }
             }
-            // Wait until the limit resets
-            await interruptibleSleep(waitMs);
-            await log(formatAligned('✅', 'Usage limit wait complete', 'Resuming session...'));
+            const waitingSince = Date.now();
+            await interruptibleSleep(Math.max(0, resumeAt - waitingSince));
+            if (argv.tool === 'antigravity') watchProgress.excludeWait(Math.max(0, Date.now() - waitingSince));
+            await parkIfShuttingDown(log);
+            await log(formatAligned('✅', 'Usage limit wait complete', resumeSessionId ? 'Resuming session...' : 'Restarting session...'));
             await log('');
 
             // Resume the session: execute with --resume <sessionId> and a "Continue" prompt
             // This preserves context and the system message from the original session
-            if (resumeSessionId) {
+            if (resumeSessionId || argv.tool === 'antigravity' || argv.autoRestartOnLimitReset) {
               // Issue #2148: this continuation stays in the same Claude session,
               // but it does not pass through the top-level startWorkSession path.
               // Publish the existing auto-resume marker at the real boundary.
@@ -964,7 +952,7 @@ const runWatchLoop = async (params, watch) => {
                 $,
                 log,
                 formatAligned,
-                sessionType: SESSION_TYPES.AUTO_RESUME,
+                sessionType: resumeSessionId ? SESSION_TYPES.AUTO_RESUME : SESSION_TYPES.AUTO_RESTART,
                 argv,
               });
               const resumeArgv = { ...argv, resume: resumeSessionId };
@@ -977,7 +965,7 @@ const runWatchLoop = async (params, watch) => {
                 branchName: prBranch || branchName,
                 tempDir,
                 mergeStateStatus,
-                feedbackLines: [promptText('prompt.templates.feedback.continue')],
+                feedbackLines: resumeSessionId ? [promptText('prompt.templates.feedback.continue')] : feedbackLines,
                 argv: resumeArgv,
               });
               if (resumeResult.success) {
@@ -985,11 +973,11 @@ const runWatchLoop = async (params, watch) => {
                 // path as every other iteration. That path publishes the
                 // summary and log, verifies the issue link, and tracks comments.
                 toolResult = resumeResult;
-                resumedAfterUsageLimit = true;
-                await log(formatAligned('✅', `${argv.tool.toUpperCase()} resume completed:`, 'Checking if PR is now mergeable...'));
+                limitContinuation = continuation;
+                await log(formatAligned('✅', `${argv.tool.toUpperCase()} ${continuation} completed:`, 'Checking if PR is now mergeable...'));
               } else if (isUsageLimitReached(resumeResult)) {
-                // Hit the limit again immediately after resume — store for next outer iteration
-                await log(formatAligned('⚠️', 'Usage limit hit again after resume', 'Will retry in next check cycle', 2));
+                toolResult = resumeResult;
+                continue;
               } else {
                 // Resume failed for a non-limit reason — stop the loop
                 await log('');
@@ -1038,10 +1026,11 @@ const runWatchLoop = async (params, watch) => {
               // No session ID available — cannot resume, restart fresh in next iteration
               await log(formatAligned('⚠️', 'No session ID for resume', 'Will restart fresh in next check cycle', 2));
             }
-            if (!toolResult.success) {
-              lastCheckTime = new Date();
-              continue;
-            }
+            break;
+          }
+          if (isUsageLimitReached(toolResult)) {
+            lastCheckTime = new Date();
+            continue;
           }
           // Issue #2408: a tool killed by SIGKILL (exit 137, OOM) resumes its own session in-process.
           // Issue #2498: once the pull request is merged nothing is recovered; the next pass sees the merge and finishes.
@@ -1160,8 +1149,9 @@ const runWatchLoop = async (params, watch) => {
                 // Issue #1323: Use the restart count (actual AI executions) instead of iteration (check cycles)
                 // Issue #2119: `N/M` like every other auto-restart label, so the
                 // limit is visible in the log title too.
-                const autoResumeLabel = maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`;
-                const customTitle = resumedAfterUsageLimit ? `⏰ ${AUTO_RESUME_ON_LIMIT_RESET_MARKER} ${autoResumeLabel} Log` : `🔄 ${AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER} ${formatAutoRestartLabel()}`;
+                const limitContinuationLabel = maxAutoResumeIterations === 0 ? `${limitResumeCount}` : `${limitResumeCount}/${maxAutoResumeIterations}`;
+                const limitMarker = limitContinuation === 'resume' ? `⏰ ${AUTO_RESUME_ON_LIMIT_RESET_MARKER}` : `🔄 ${AUTO_RESTART_ON_LIMIT_RESET_MARKER}`;
+                const customTitle = limitContinuation ? `${limitMarker} ${limitContinuationLabel} Log` : `🔄 ${AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER} ${formatAutoRestartLabel()}`;
                 await attachLogToGitHub({
                   logFile,
                   targetType: 'pr',

@@ -255,6 +255,11 @@ hi
     plan "प्लान"
     ram "RAM"
     reason
+      antigravity
+        5
+          hour
+            session "Antigravity 5 घंटे की सत्र सीमा का {{currentPercent}}% उपयोग हुआ है (थ्रेशोल्ड: {{thresholdPercent}})"
+        weekly "Antigravity साप्ताहिक सीमा का {{currentPercent}}% उपयोग हुआ है (थ्रेशोल्ड: {{thresholdPercent}})"
       claude
         5
           hour

@@ -736,6 +736,7 @@ try {
     const shouldAutoContinueOnReset = shouldAutoResumeOnReset || shouldAutoRestartOnReset;
     // If limit was reached but neither auto-resume nor auto-restart is enabled, fail immediately
     if (!shouldAutoContinueOnReset) {
+      if (argv.tool === 'antigravity') await (await import('./critical-error-commit.lib.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: 'usage limit reached' });
       await log('\n❌ USAGE LIMIT REACHED!');
       await log('   The AI tool has reached its usage limit.');
       // Always show manual resume command in console so users can resume after limit resets
@@ -826,7 +827,7 @@ try {
       await safeExit(1, 'Usage limit reached - use --auto-resume-on-limit-reset or --auto-restart-on-limit-reset to wait for reset');
     } else {
       // auto-resume-on-limit-reset or auto-restart-on-limit-reset is enabled - attach logs and/or post waiting comment Determine the mode type for comment formatting
-      const limitContinueMode = shouldAutoRestartOnReset ? 'restart' : 'resume';
+      const limitContinueMode = shouldAutoRestartOnReset || !sessionId ? 'restart' : 'resume';
       if (prNumber && global.limitResetTime) {
         // If --attach-logs is enabled, upload logs with usage limit details
         if (shouldAttachLogs && sessionId) {
@@ -904,7 +905,7 @@ try {
   }
   // Skip failure exit if limit reached with auto-resume (continues to showSessionSummary/autoContinueWhenLimitResets)
   // Issue #2492: --auto-restart-on-limit-reset alone must skip it too, or the run fails after the comment promised a restart.
-  const shouldSkipFailureExitForAutoLimitContinue = (limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset)) || toolResult.restartWithFeedback; // Issue #2316: the restart loop runs the next session with feedback
+  const shouldSkipFailureExitForAutoLimitContinue = (limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && (argv.tool !== 'antigravity' || global.limitResetTime)) || toolResult.restartWithFeedback; // Issue #2316: the restart loop runs the next session with feedback
   if ((!success || errorDuringExecution) && !shouldSkipFailureExitForAutoLimitContinue) {
     // Issue #942: show all three resume options on failure for richer guidance.   1. Interactive claude  - opens Claude Code interactively (claude only)   2. Autonomous claude   - one-shot claude --resume w/ --dangerously-skip-permissions -p (claude only)   3. Solve resume        - re-enters solve.mjs with --resume, preserving tool/model/dir
     const toolForFailure = argv.tool || 'claude';
@@ -938,7 +939,7 @@ try {
     let preservedWork = null;
     try {
       const { criticalErrorRecovery } = await import('./config.lib.mjs');
-      if (criticalErrorRecovery.autoCommitUncommittedChanges) {
+      if (criticalErrorRecovery.autoCommitUncommittedChanges || (limitReached && argv.tool === 'antigravity')) {
         const { commitUncommittedChangesOnCriticalError, describePreservedWork } = await import('./critical-error-commit.lib.mjs');
         // Issue #2161: a lost subscription may not return soon, so this emergency commit is what saves hours of work — name it as such.
         preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079/#4252: the failure comment names where the work went

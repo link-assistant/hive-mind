@@ -3,7 +3,7 @@
  *
  * These are the two decision functions the queue consults before starting a
  * command: `checkSystemResources` (RAM, CPU, disk) and `checkApiLimits`
- * (Claude/Codex session + weekly usage, GitHub API). Both return the same
+ * (Claude, Codex and Antigravity quota windows, GitHub API). Both return the same
  * shape — the reasons a command must wait, whether the queue must fall back to
  * one-at-a-time, and whether the command must be rejected outright.
  *
@@ -16,10 +16,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2175
  */
 
-import { getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from './limits.lib.mjs';
+import { getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from './limits.lib.mjs';
 import { formatWaitingReason } from './telegram-solve-queue.helpers.lib.mjs';
 import { QUEUE_CONFIG, resolveWeeklyQueueThreshold } from './queue-config.lib.mjs';
-import { lt } from './limits-i18n.lib.mjs';
+import { formatLimitResetsAt, formatLocalizedResetTime, lt } from './limits-i18n.lib.mjs';
 
 /**
  * Normalize the locale argument, which callers pass either as a bare string or
@@ -284,6 +284,36 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
           } else {
             reasons.push(reason);
           }
+        }
+      }
+    }
+  } else if (tool === 'antigravity') {
+    const antigravity = await (options.getAntigravityLimits ?? getCachedAntigravityLimits)(queue.verbose);
+    if (antigravity.success) {
+      const { currentSession, allModels } = antigravity.usage;
+      const windows = [
+        [currentSession, 'antigravity_5_hour_session', QUEUE_CONFIG.thresholds.antigravity5Hour],
+        [allModels, 'antigravity_weekly', QUEUE_CONFIG.thresholds.antigravityWeekly],
+      ];
+      const exhausted = windows.filter(([window]) => window?.percentage === 100);
+      for (const [window, metric, { value, strategy }] of exhausted.length ? exhausted : windows) {
+        if (!window || (window.percentage < 100 && window.percentage / 100 < value)) continue;
+        const reason = formatWaitingReason(metric, window.percentage, value, { locale });
+        if (window.percentage === 100) {
+          queue.recordThrottle(`${metric}_100`);
+          const reset = window.resetsAt && formatLocalizedResetTime(window.resetsAt, { locale });
+          reasons.push(reset ? `${reason}. ${formatLimitResetsAt(reset, { locale })}` : reason);
+          continue;
+        }
+        queue.recordThrottle(`${metric}_${strategy}`);
+        if (strategy === 'reject') {
+          rejected = true;
+          rejectReason = reason;
+        } else if (strategy === 'dequeue-one-at-a-time') {
+          oneAtATime = true;
+          if (totalToolProcessing > 0) reasons.push(appendWaitingForCurrentCommand(reason, locale));
+        } else {
+          reasons.push(reason);
         }
       }
     }

@@ -255,6 +255,11 @@ en
     plan "Plan"
     ram "RAM"
     reason
+      antigravity
+        5
+          hour
+            session "Antigravity 5 hour session limit is {{currentPercent}}% (threshold: {{thresholdPercent}})"
+        weekly "Antigravity weekly limit is {{currentPercent}}% (threshold: {{thresholdPercent}})"
       claude
         5
           hour

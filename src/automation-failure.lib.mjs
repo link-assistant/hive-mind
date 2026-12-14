@@ -22,7 +22,7 @@ let loopToolFailure = null;
 /**
  * Record that an AI session failed inside a loop and the loop stopped.
  * @param {Object} failure
- * @param {string} failure.reason - Stop reason (`tool_failure`, `tool_failure_after_resume`).
+ * @param {string} failure.reason - Stop reason for the failed AI session.
  * @param {string} [failure.mode] - Which loop stopped.
  * @param {string|null} [failure.message] - The session error.
  */

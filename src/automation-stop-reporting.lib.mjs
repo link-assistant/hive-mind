@@ -101,6 +101,11 @@ export const STOP_REASONS = {
     detail: 'A repository, pull request, or branch answered with 404/410 while checking CI status.',
     nextSteps: ['Verify the repository, pull request, and branches still exist and that the token has access to them.'],
   },
+  usage_limit_reset_unknown: {
+    title: 'Antigravity reported quota exhaustion without a reset time',
+    detail: 'The Antigravity error and the account quota report did not provide an active reset time. The automation stopped after attempting to preserve unfinished work.',
+    nextSteps: ['Check `agy usage` and re-run after the quota resets.'],
+  },
   auto_resume_limit_reached: {
     title: 'the usage-limit auto-resume budget was exhausted',
     detail: 'The AI session hit provider usage limits more times than `--auto-resume-max-iterations` allows.',

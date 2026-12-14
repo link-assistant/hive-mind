@@ -115,6 +115,33 @@ test('through recoverKilledSession, a disk refusal reports why and starts fresh'
   });
   assert.equal(recovered.resumed, true);
   assert.equal(recovered.inPlace, false);
+  assert.match(recovered.resumeDetail, /Waiting for disk.*fresh container without the previous container’s workspace or build caches/);
   assert.equal(tracked[0].name, 'fresh');
   assert.ok(events.some(event => /Not snapshotting router-725: Waiting for disk/.test(event.reason || '')));
+});
+
+test('accepted Docker recovery reports the mode returned by the launcher', async () => {
+  for (const [mode, detail] of [
+    [RESUME_MODES.DOCKER_START, /reused the stopped Docker container via docker start/],
+    [RESUME_MODES.DOCKER_SNAPSHOT, /started a Docker container from a snapshot/],
+  ]) {
+    const runner = fakeRunner({ freeGiB: 500 });
+    runner.inspectDockerTaskLaunch = async () => ({ commandHandoff: true });
+    runner.resumeIsolatedSession = async () => ({ success: true, mode, sessionName: mode === RESUME_MODES.DOCKER_START ? 'router-725' : 'router-725-resume-1' });
+    runner.executeWithIsolation = async () => assert.fail('the retained workspace should be reused');
+    runner.generateSessionId = () => assert.fail('the launcher already supplied a session');
+    const events = [];
+    const recovered = await recoverKilledSession({
+      sessionName: 'router-725',
+      sessionInfo: info('router-725', 21.2),
+      runner,
+      killed: true,
+      env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },
+      readLastSessionId: () => 'thread',
+      trackSession: () => {},
+      onLifecycle: async event => events.push(event),
+    });
+    assert.match(recovered.resumeDetail, detail);
+    assert.equal(events.find(event => event.stage === 'accepted')?.reason, recovered.resumeDetail);
+  }
 });

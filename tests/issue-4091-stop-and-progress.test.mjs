@@ -6,7 +6,7 @@
  *  - c: the Telegram `/solve` reply shows elapsed monitoring time on one line.
  *  - e: the log footer explains that monitoring continues. The terminal
  *    watch marker is emitted without a separate GitHub comment.
- *  - f: `/stop` (CTRL+C, then SIGKILL after start-command's grace) during the
+ *  - f: `/stop` (SIGTERM, then SIGKILL after start-command's grace) during the
  *    watch loop: the loop parks before its next GitHub call, the interrupt
  *    handler uploads only the log tail and says "stopped by operator" with the
  *    last phase and blocker; the kill notice says the same.
@@ -201,13 +201,13 @@ test('(f) the interrupt handler names the last phase and uploads the log tail', 
     getLastProgress: () => watchEvent({ blocker: 'ci_pending', detail: 'W pending' }),
     prepareUpload: async () => ({ logFile: '/tmp/solve.log.interrupted-tail.log', tail: true, description: 'the session log tail since the last upload (bytes 10–20 of 20)' }),
   });
-  await interrupt();
+  await interrupt('SIGTERM');
   const phase = 'phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending, since 2026-11-19T02:00:00.000Z, deadline 2026-11-19T04:15:00.000Z, last heartbeat 2026-11-19T03:00:00.000Z';
-  assert.ok(logs.includes(`🛑 Stopped by operator (CTRL+C or /stop) during ${phase}`), logs.join('\n'));
+  assert.ok(logs.includes(`🛑 Stopped by operator (SIGTERM) during ${phase}`), logs.join('\n'));
   assert.equal(attached.length, 1);
   assert.equal(attached[0].logFile, '/tmp/solve.log.interrupted-tail.log');
   assert.equal(attached[0].customTitle, '🤖 Interrupted session log (tail since the last upload)');
-  assert.equal(attached[0].errorMessage, `Session interrupted by user (CTRL+C) — stopped by operator during ${phase}. This comment holds the session log tail since the last upload (bytes 10–20 of 20).`);
+  assert.equal(attached[0].errorMessage, `Session interrupted by user (SIGTERM) — stopped by operator during ${phase}. This comment holds the session log tail since the last upload (bytes 10–20 of 20).`);
 });
 
 test('(f) the kill notice after /stop says "stopped by operator" with the last phase and blocker', () => {
@@ -215,9 +215,9 @@ test('(f) the kill notice after /stop says "stopped by operator" with the last p
   const diagnosis = describeKillCause({ logText, exitCode: 137 });
   assert.equal(diagnosis.stoppedByOperator, true);
   assert.match(diagnosis.lastPhase, /^phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);
-  assert.match(diagnosis.summary, /^stopped by operator \(\/stop\) — CTRL\+C was sent, then the process was killed during phase `watch_until_mergeable`/);
+  assert.match(diagnosis.summary, /^stopped by operator — the process ended with SIGKILL during phase `watch_until_mergeable`/);
   const notice = buildKillRecoveryNotice({ diagnosis, exitCode: 137, sessionName: 's1' });
-  assert.match(notice, /## 🛑 Working session stopped by operator \(\/stop\)/);
+  assert.match(notice, /## 🛑 Working session stopped by operator/);
   assert.match(notice, /- \*\*Last phase:\*\* phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);
   assert.match(notice, /It is not resumed automatically/);
 
@@ -234,6 +234,28 @@ test('(f) describeSolveProgressForDiagnostics and the remembered last marker', (
   assert.match(lines[0], /^\[HIVE-MIND SOLVE\] \{"phase":"watch"/);
   assert.equal(describeSolveProgressForDiagnostics({ phase: 'uploading-log', since: 'S' }), 'phase `uploading-log`, since S');
   resetSolveProgressForTests();
+});
+
+test('SIGKILL during an operator stop reports the interrupted log upload without a false heap diagnosis', () => {
+  const command = JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'rg "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory"' } });
+  const stdout = `2026-12-13T17:46:20.123456789Z [2026-12-13T17:46:20.123Z] [STDOUT] ${command}`;
+  const progress = solveProgressLogLine(watchEvent({ phase: 'uploading-log' }));
+  const logText = `${stdout}\n2026-12-13T17:46:21.123456789Z ⚠️  Session interrupted by user (SIGTERM)\n2026-12-13T17:46:22.123456789Z ${progress}`;
+  const memoryEvidence = { reportedMemoryExhausted: true, reportedMemoryExhaustedReason: stdout };
+  const stopped = describeKillCause({ logText, exitCode: 137, reportedExitReason: 'stopped by request (SIGKILL)', ...memoryEvidence });
+  const notice = buildKillRecoveryNotice({ diagnosis: stopped, exitCode: 137 });
+  assert.match(notice, /SIGKILL interrupted in-container cleanup while solve was uploading its log/);
+  assert.doesNotMatch(notice, /heap|CTRL\+C|out of memory/);
+
+  const oom = describeKillCause({ logText: stdout, exitCode: 137, oomKilled: true, ...memoryEvidence });
+  assert.match(oom.summary, /container OOM event/);
+  assert.equal(oom.fatalMemoryMarker, null);
+  assert.equal(oom.reportedMemoryExhaustion, false);
+
+  const healthy = describeKillCause({ logText: stdout, exitCode: 137, ...memoryEvidence });
+  assert.match(healthy.summary, /^forced kill/);
+  const fatal = describeKillCause({ logText: '[2026-12-13T17:46:22.000Z] [STDERR] FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory', exitCode: 134 });
+  assert.match(fatal.summary, /runtime hit its own heap limit/);
 });
 
 // ---------------------------------------------------------------- (g) timestamps

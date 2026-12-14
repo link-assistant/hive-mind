@@ -192,9 +192,9 @@ globalThis.use ??= async name => {
   return import(packageName);
 };
 
-async function runCodex(attempts) {
+async function runCodex(attempts, { verbose = false } = {}) {
   const { executeCodexCommand } = await import('../src/codex.lib.mjs');
-  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'hive-4079-'));
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "hive-4079 checkout's path-"));
   const calls = [];
   const prompts = [];
   const logs = [];
@@ -216,7 +216,7 @@ async function runCodex(attempts) {
         },
       };
     };
-  const argv = { model: 'gpt-6.1-sol', verbose: false, agentMemoryDisabled: false, auxiliaryModelCallsDisabled: false };
+  const argv = { model: 'gpt-6.1-sol', verbose, agentMemoryDisabled: false, auxiliaryModelCallsDisabled: false };
   try {
     const result = await executeCodexCommand({
       tempDir,
@@ -233,7 +233,7 @@ async function runCodex(attempts) {
       calculatePricing: async () => ({ totalCostUSD: null }),
       waitForRetryDelay: async () => {},
     });
-    return { result, argv, calls, prompts, logs };
+    return { result, argv, calls, prompts, logs, tempDir };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
@@ -243,12 +243,22 @@ const started = { text: ndjson({ type: 'thread.started', thread_id: 'thread-4079
 const succeeded = { text: ndjson({ type: 'item.completed', item: { id: 'm', type: 'agent_message', text: 'Done.' } }, { type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }) };
 const truncated = { text: ndjson({ type: 'error', message: 'Incomplete response returned, reason: max_output_tokens' }, { type: 'turn.failed', error: { message: 'Incomplete response returned, reason: max_output_tokens' } }) };
 
+test('verbose output keeps Codex JSON records intact across stdout chunks', { timeout: 20000 }, async () => {
+  const { logs, result } = await runCodex([{ chunks: [started, { text: succeeded.text.slice(0, 25) }, { text: succeeded.text.slice(25) }], code: 0 }], { verbose: true });
+  assert.equal(result.success, true);
+  const eventTypes = logs
+    .filter(({ options }) => options?.stream === 'stdout')
+    .flatMap(({ message }) => message.trim().split('\n'))
+    .map(line => JSON.parse(line).type);
+  assert.deepEqual(eventTypes, ['thread.started', 'turn.started', 'item.completed', 'turn.completed']);
+});
+
 test('executeCodexCommand resumes a max_output_tokens failure instead of failing the run', { timeout: 20000 }, async () => {
-  const { result, argv, calls, prompts, logs } = await runCodex([{ chunks: [started, truncated] }, { chunks: [started, succeeded], code: 0 }]);
+  const { result, argv, calls, prompts, logs, tempDir } = await runCodex([{ chunks: [started, truncated] }, { chunks: [started, succeeded], code: 0 }]);
   assert.equal(result.success, true);
   assert.equal(calls.length, 2);
   assert.equal(argv.resume, 'thread-4079');
-  assert.match(calls[1], /exec resume.*thread-4079/);
+  assert.ok(calls[1].includes(`exec -C '${tempDir.replaceAll("'", "'\\''")}' resume "thread-4079"`), calls[1]);
   assert.match(prompts[1], /max_output_tokens/, 'the resumed turn is told why');
   assert.ok(!/max_output_tokens/.test(prompts[0]));
   assert.ok(logs.some(line => /Resuming Codex session thread-4079: the response hit max_output_tokens \(1\/3, issue #4079\)/.test(line.message)));
@@ -258,7 +268,7 @@ test('the incident replay: degenerate tool arguments on stderr stop the turn, an
   const { result, calls, prompts, logs } = await runCodex([{ chunks: [started, { stream: 'stderr', text: toolResult(63437) }, truncated] }, { chunks: [started, succeeded], code: 0 }]);
   assert.equal(result.success, true);
   assert.equal(calls.length, 2);
-  assert.match(calls[1], /exec resume.*thread-4079/);
+  assert.match(calls[1], /exec -C .* resume.*thread-4079/);
   assert.match(prompts[1], /degenerated into 200 repeated or empty lines \("\."\)/);
   assert.ok(logs.some(line => /Codex output degenerated/.test(line.message)));
   assert.ok(logs.some(line => /Resuming Codex session thread-4079: the output degenerated/.test(line.message)));

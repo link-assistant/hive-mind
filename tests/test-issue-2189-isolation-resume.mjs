@@ -185,6 +185,7 @@ echo 'Error: No execution found with UUID or session name: u-9' >&2
 exit 1
 `;
 const stopOkStub = `#!/bin/sh
+[ "$1" = --stop ] && [ "$2" = u-1 ] && [ "$START_DOCKER_STOP_TIMEOUT" = 60 ] || exit 1
 echo 'Stopped execution u-1'
 exit 0
 `;

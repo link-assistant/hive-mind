@@ -74,8 +74,8 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
   const SESSION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   /**
    * Issue #1871: Find a tracked, still-running session for a GitHub issue/PR URL
-   * and report whether it can be stopped by forwarding CTRL+C to the
-   * start-command session UUID.
+   * and report whether its start-command session UUID is available for a
+   * graceful stop request.
    *
    * The `/stop <url>` Telegram flow originally consulted only the in-memory solve
    * queue. But a `/solve` or `/codex` that starts immediately (queue empty)

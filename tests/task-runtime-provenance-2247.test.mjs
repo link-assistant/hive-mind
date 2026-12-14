@@ -143,6 +143,7 @@ const startArgs = await buildDockerIsolationStartArgs('solve', ['https://example
   installGuard: () => null,
   imageProvenance: { image: 'konard/hive-mind:latest', digest: DIGEST },
 });
+assert.equal(startArgs[startArgs.indexOf('--stop-timeout') + 1], '60');
 const envFlags = startArgs.filter((value, index) => startArgs[index - 1] === '-e');
 assert.ok(envFlags.includes(`${TASK_IMAGE_ENV.image}=konard/hive-mind:latest`), 'the task is told which image it runs inside');
 assert.ok(envFlags.includes(`${TASK_IMAGE_ENV.digest}=${DIGEST}`), 'and which digest');

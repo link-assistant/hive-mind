@@ -1,4 +1,4 @@
-/** With Docker and start-command 0.44.0 on PATH: node experiments/issue-2530-pause-resume.mjs */
+/** With Docker and the pinned start-command on PATH: node experiments/issue-2530-pause-resume.mjs */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,7 @@ const containers = new Set([name]);
 const root = await mkdtemp(join(tmpdir(), 'hive-pause-smoke-'));
 process.env.START_TEMP_ROOT = root;
 process.env.START_APP_FOLDER = join(root, 'state');
-const script = 'ulimit -v 65536; mkdir -p /task; test -f /task/uncommitted || echo retained-work > /task/uncommitted; i=$(cat /task/progress 2>/dev/null || echo 0); trap "exit 0" TERM; while [ "$i" -lt 90 ]; do i=$((i+1)); echo "$i" > /task/progress; echo "progress=$i"; sleep 1; done';
+const script = 'ulimit -v 65536; mkdir -p /task; test -f /task/uncommitted || echo retained-work > /task/uncommitted; i=$(cat /task/progress 2>/dev/null || echo 0); trap "sleep 11; echo cleanup-complete; exit 143" TERM; while [ "$i" -lt 90 ]; do i=$((i+1)); echo "$i" > /task/progress; echo "progress=$i"; sleep 1; done';
 const activeSessions = new Map();
 const controls = createSessionPauseControls({ activeSessions, sessionsInFlight: new Set(), findSession: id => ({ sessionName: id, sessionInfo: activeSessions.get(id) }), getRunner: async () => runner, persist: () => {} });
 
@@ -76,8 +76,11 @@ try {
 
   checked(await controls.pauseTrackedSession(name, { requestedBy: 'ci', reason: 'stop from paused' }));
   await runner.markDockerTaskForStop(name);
-  checked(await controls.stopTrackedDockerSession(name, { requestedBy: 'ci' }));
+  const stopped = checked(await controls.stopTrackedDockerSession(name, { requestedBy: 'ci' }));
+  assert.match(stopped.output, /\bstopTimeout 60\b/u);
   assert.equal(await runner.inspectDockerContainerState(name), 'exited');
+  assert.equal(await docker(['inspect', '--format', '{{.State.ExitCode}}', name]), '143');
+  assert.match(await log(), /^cleanup-complete$/m);
   const resumed = checked(await controls.resumeStoppedSession(name));
   const next = resumed.sessionId;
   containers.add(next);
@@ -86,7 +89,7 @@ try {
   const limits = JSON.parse(await docker(['inspect', '--format', '{{json .HostConfig}}', next]));
   assert.equal(limits.Memory, 64 * 1024 * 1024);
   assert.equal(limits.NanoCpus, 200000000);
-  console.log('Stop while frozen, retained filesystem resume, and CPU/RAM limits verified.');
+  console.log('Stop while frozen, cleanup beyond 10 seconds, retained filesystem resume, and CPU/RAM limits verified.');
 } finally {
   for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});
   await rm(root, { recursive: true, force: true });

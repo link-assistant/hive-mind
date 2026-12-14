@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/isolation-runner.lib.mjs';
 
@@ -28,8 +29,8 @@ const makeHome = async name => {
 
 async function waitForDetachedSessions() {
   if (!detachedSessions.size) return;
-  const require = createRequire(await fs.realpath(await findStartCommandBinary()));
-  const { ExecutionStore, LockManager } = require('start-command/execution-store');
+  const { resolve } = createRequire(await fs.realpath(await findStartCommandBinary()));
+  const { ExecutionStore, LockManager } = await import(pathToFileURL(resolve('start-command/execution-store')).href);
   const store = new ExecutionStore({ appFolder, useLinks: false });
   const lock = new LockManager(store.lockFilePath);
   const pending = new Set(detachedSessions);

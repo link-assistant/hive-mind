@@ -29,6 +29,8 @@ import { resumeKilledSessionInPlace } from './session-kill-resume.in-place.lib.m
 import { FRESH_RESUME_OUTCOMES, resolveFreshRecoveryCommand } from './session-kill-resume.fresh-session.lib.mjs';
 import { isDiskRefusedRecovery, relaunchDiskRefusedRecovery } from './session-kill-resume.disk-retry.lib.mjs';
 import { detectFailedInPlaceStart, relaunchFailedInPlaceStart } from './session-kill-resume.start-failure.lib.mjs';
+import { RESUME_MODES } from './isolation-runner.resume.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
 /** Field recording how many automatic recovery sessions this session produced. */
 export const KILL_RESUME_ATTEMPTS_FIELD = 'killRecoveryAttempts';
@@ -164,15 +166,28 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     let containerResourceLimits = sessionInfo?.containerResourceLimits || null;
     let launchCommand = plan.command;
     let freshResume = null;
+    let resumeDetail = null;
+
+    if (backend === 'docker') {
+      if (inPlace.mode === RESUME_MODES.DOCKER_START) resumeDetail = 'Recovery reused the stopped Docker container via docker start.';
+      else if (inPlace.mode === RESUME_MODES.DOCKER_SNAPSHOT) resumeDetail = 'Recovery started a Docker container from a snapshot of the stopped container.';
+      else if (inPlace.mode === RESUME_MODES.RELAUNCH) resumeDetail = 'The stopped container became unavailable. Recovery started a fresh Docker container without its previous workspace or build caches.';
+      else if (!inPlace.resumed) {
+        const reason = inPlace.error ? sanitizeCredentialText(inPlace.error).replace(/\s+/g, ' ').trim().slice(0, 400) : inPlace.reason;
+        resumeDetail = `Retained Docker resume was unavailable (${reason}). Recovery uses a fresh container without the previous container’s workspace or build caches.`;
+        await notify({ phase: 'launching', attempt: plan.attempt, reason: resumeDetail });
+      }
+    }
 
     if (!inPlace.resumed) {
-      if (inPlace.error) await notify({ phase: 'launching', attempt: plan.attempt, reason: `${inPlace.error} Starting a fresh isolated session.` });
       // Issue #2888: a new container resumes only a tool session it can reach.
       const fresh = await resolveFreshCommand({ sessionName, sessionInfo, command: plan.command, runner, verbose });
       launchCommand = fresh?.command || plan.command;
       freshResume = fresh?.outcome || null;
-      if (fresh?.outcome === FRESH_RESUME_OUTCOMES.DROPPED) await notify({ phase: 'launching', attempt: plan.attempt, reason: fresh.detail });
-      else if (fresh?.detail) console.log(`[session-kill-resume] ${sessionName}: ${fresh.detail}`);
+      if (fresh?.outcome === FRESH_RESUME_OUTCOMES.DROPPED) {
+        resumeDetail = [resumeDetail, fresh.detail].filter(Boolean).join(' ');
+        await notify({ phase: 'launching', attempt: plan.attempt, reason: resumeDetail });
+      } else if (fresh?.detail) console.log(`[session-kill-resume] ${sessionName}: ${fresh.detail}`);
       newSessionId = runner.generateSessionId();
       const tool = sessionInfo?.tool || 'claude';
       const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
@@ -228,6 +243,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         dockerBackendGoneFirstSeenAt: undefined,
         // The recovery session has not been recovered itself (yet) (#2408).
         killRecoverySessionId: undefined,
+        killRecoveryDetail: undefined,
         containerFilesystemStartBytes,
         containerResourceLimits,
         // Issue #2408: a snapshot resume starts a new, empty writable layer;
@@ -244,6 +260,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       sessionInfo[KILL_RESUME_ATTEMPTS_FIELD] = plan.attempt;
       // Persisted with the counter, so a repeated completion finds it (#2408).
       sessionInfo.killRecoverySessionId = newSessionId;
+      sessionInfo.killRecoveryDetail = resumeDetail;
       // Issue #2889: a docker-start resume runs in this very container, which
       // the killed session's completion must therefore not remove.
       sessionInfo.killRecoveryContainerName = inPlace.resumed ? inPlace.containerName || null : null;
@@ -260,8 +277,8 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       const how = inPlace.resumed ? `resumed in place (${inPlace.mode || 'unknown mode'})` : `started fresh (in-place resume skipped: ${inPlace.reason})`;
       console.log(`[VERBOSE] Session ${sessionName} was killed; recovery session ${newSessionId} ${how} (attempt ${plan.attempt}/${plan.maxAttempts}): ${launchCommand.display}`);
     }
-    await notify({ phase: 'launching', stage: 'accepted', attempt: plan.attempt, nextSession: newSessionId, executionUuid });
-    return { resumed: true, reason: inPlace.resumed ? inPlace.reason : 'started', sessionId: newSessionId, display: launchCommand.display, inPlace: inPlace.resumed, delayMs, freshResume };
+    await notify({ phase: 'launching', stage: 'accepted', attempt: plan.attempt, nextSession: newSessionId, executionUuid, reason: resumeDetail });
+    return { resumed: true, reason: inPlace.resumed ? inPlace.reason : 'started', sessionId: newSessionId, display: launchCommand.display, inPlace: inPlace.resumed, delayMs, freshResume, resumeDetail };
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not start recovery session for ${sessionName}: ${error?.message || error}`);
@@ -287,7 +304,7 @@ export async function recoverKilledSession({ sessionName, sessionInfo, logPath =
     const argv = argvFromSessionArgs(sessionInfo?.args);
     const attempt = Number.isFinite(sessionInfo?.[KILL_RESUME_ATTEMPTS_FIELD]) ? sessionInfo[KILL_RESUME_ATTEMPTS_FIELD] : 1;
     if (verbose) console.log(`[VERBOSE] Session ${sessionName} already started recovery session ${existing}; not starting another (issue #2408)`);
-    return { resumed: true, reason: 'already-recovered', policy: resolveOnSessionKillPolicy({ argv, env, sessionInfo }), sessionId: existing, display: null, attempt, maxAttempts: resolveSessionKillResumeAttempts({ argv, env }), inPlace: false };
+    return { resumed: true, reason: 'already-recovered', policy: resolveOnSessionKillPolicy({ argv, env, sessionInfo }), sessionId: existing, display: null, attempt, maxAttempts: resolveSessionKillResumeAttempts({ argv, env }), inPlace: false, resumeDetail: sessionInfo.killRecoveryDetail || null };
   }
   let plan;
   try {
@@ -303,7 +320,7 @@ export async function recoverKilledSession({ sessionName, sessionInfo, logPath =
   }
 
   const started = await startKillRecoverySession({ sessionName, sessionInfo, plan, runner, trackSession, persistSnapshot, env, sleep, random, onLifecycle, snapshotGuard, resolveFreshCommand, skipInPlace, verbose });
-  return { resumed: started.resumed, reason: started.reason, policy: plan.policy, sessionId: started.sessionId, display: started.display, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: started.inPlace === true };
+  return { resumed: started.resumed, reason: started.reason, policy: plan.policy, sessionId: started.sessionId, display: started.display, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: started.inPlace === true, resumeDetail: started.resumeDetail || null };
 }
 
 /**
@@ -332,5 +349,5 @@ export async function runKillRecoveryForCompletion({ locale = null, exitCode = n
     maxAttempts: recovery.maxAttempts,
     locale,
   });
-  return { recovery, section };
+  return { recovery, section: [section, recovery.resumeDetail].filter(Boolean).join('\n') };
 }

@@ -79,7 +79,7 @@
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
-    "command-stream": "3.4.0",
+    "command-stream": "4.0.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-n": "^18.6.0",
@@ -92,7 +92,7 @@
     "test-anywhere": "^0.9.1"
   },
   "dependencies": {
-    "@link-foundation/sensitive-data-sanitizer": "^2.3.0",
+    "@link-foundation/sensitive-data-sanitizer": "^2.3.2",
     "@secretlint/core": "^14.1.0",
     "@secretlint/profiler": "^14.1.0",
     "@sentry/node": "^11.27.0",
@@ -121,7 +121,6 @@
     "node-pty@1.1.0": false
   },
   "overrides": {
-    "minimatch": "^11.0.5",
-    "cross-spawn": "^7.1.2"
+    "minimatch": "^11.0.5"
   }
 }

@@ -13,6 +13,8 @@ export interface TaskAttemptRecord {
   finishedAt?: string | null;
   logOffset?: number | null;
   command?: string;
+  exitReason?: string | null;
+  stopRequestedAt?: string | null;
   oomKilled?: boolean;
   memoryExhausted?: boolean;
 }
@@ -21,9 +23,8 @@ export interface TaskRecord extends TaskAttemptRecord {
   uuid: string;
   startTime?: string | null;
   paused?: boolean;
-  exitReason?: string | null;
   logPath?: string | null;
-  options?: { isolated?: string; resumeCount?: number | string; recoveryAttempts?: number | string };
+  options?: { isolated?: string; resumeCount?: number | string; recoveryAttempts?: number | string; stopRequestedAt?: string | null };
   attempt?: { number?: number; startedAt?: string | null; logOffset?: number | null };
   attemptHistory?: readonly (TaskAttemptRecord & { number: number })[];
 }
@@ -48,7 +49,7 @@ export interface TaskFailureGroups {
   }[];
 }
 
-export type TaskFailureSignature = 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'codex-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-failure';
+export type TaskFailureSignature = 'operator-stop' | 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'codex-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-failure';
 
 export interface TaskSelection {
   uuid: string;

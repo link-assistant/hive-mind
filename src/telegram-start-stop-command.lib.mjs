@@ -10,12 +10,12 @@
  * - Graceful stop: existing queue items continue to process
  * - Read-only commands (/help, /limits, /version) remain available when stopped
  * - Write commands (/solve, /hive) are rejected when stopped
- * - `/stop <UUID>` or reply-to-message-with-UUID forwards CTRL+C to the
+ * - `/stop <UUID>` or reply-to-message-with-UUID requests a stop for the
  *   matching isolated solve/hive session via `$ --stop <UUID>` from
  *   link-foundation/start (issue #524).
  * - `/stop <issue-or-pr-url>` (or reply to a message that contains one) looks
  *   the URL up in the in-memory solve queue and either cancels the queued
- *   item or forwards CTRL+C to the running isolated session (issue #1780).
+ *   item or requests a stop for the running isolated session (issue #1780).
  * - `/stop <issue-or-pr-url>` also consults the session-monitor registry of
  *   running detached sessions, so it can interrupt a task that started
  *   immediately (queue empty) and was therefore never left in the queue's
@@ -459,7 +459,7 @@ export function registerStartStopCommands(bot, options) {
   }
 
   /**
-   * Forward CTRL+C to a running isolated session via `$ --stop <uuid>`.
+   * Request a stop for a running isolated session via `$ --stop <uuid>`.
    * Posts an ack reply, edits it with the result. Used by both the
    * `/stop <UUID>` path (issue #524) and the `/stop <url>` path when the
    * matched queue item is already executing in an isolated session
@@ -470,7 +470,7 @@ export function registerStartStopCommands(bot, options) {
    */
   async function runStopIsolatedSessionFlow(ctx, sessionId) {
     const message = ctx.message;
-    const ack = await safeReply(ctx, `⏹️ Asking session \`${sessionId}\` to stop (sending CTRL+C via \`$ --stop\`)…`, {
+    const ack = await safeReply(ctx, `⏹️ Asking session \`${sessionId}\` to stop via \`$ --stop\`…`, {
       parse_mode: 'Markdown',
       reply_to_message_id: message.message_id,
     });
@@ -564,7 +564,7 @@ export function registerStartStopCommands(bot, options) {
 
     // Not in a per-tool queue → must be in `processing`. If it was started
     // via an isolation backend, item.sessionName is the start-command UUID
-    // and we can forward CTRL+C to it. Non-isolated runs have a screen name
+    // and we can request a stop for it. Non-isolated runs have a screen name
     // that is not UUID-shaped — we can't safely interrupt those from here.
     const sessionId = item.sessionName && UUID_RE.test(item.sessionName) ? item.sessionName : null;
     if (sessionId) {
@@ -575,11 +575,11 @@ export function registerStartStopCommands(bot, options) {
 
   // /stop command. Three modes (checked in this order, before any reply
   // rejection so the queue-card-reply ergonomics from issue #1780 work):
-  //   1. `/stop <UUID>` or reply with UUID — forward CTRL+C via
+  //   1. `/stop <UUID>` or reply with UUID — request a stop via
   //      `$ --stop <UUID>` (issue #524).
   //   2. `/stop <issue-or-pr-url>` or reply containing that URL — look up
   //      the matching solve queue item; cancel it if queued, forward
-  //      CTRL+C if running with isolation (issue #1780).
+  //      a stop if running with isolation (issue #1780).
   //   3. bare `/stop` (optionally with a free-text reason) — pause new task
   //      acceptance for the chat (issue #1081).
   // Only accessible by chat owner (creator) in modes 1, 2 (in groups).
@@ -650,11 +650,11 @@ export function registerStartStopCommands(bot, options) {
       // Issue #1871: when the queue has no record of the task (it started
       // immediately and was dispatched to a detached session) but the session
       // monitor still tracks a running isolated session for this URL, forward
-      // CTRL+C to its start-command UUID. This is the common case for tasks
+      // a stop for its start-command UUID. This is the common case for tasks
       // that begin executing right away with an isolation backend.
       const queueHasTask = lookup.action === 'cancel-queued' || lookup.action === 'stop-running';
       if (!queueHasTask && runningSession?.stoppable && runningSession.sessionId) {
-        VERBOSE && console.log(`[VERBOSE] /stop: forwarding CTRL+C to tracked session ${runningSession.sessionId} for ${url} (queue action=${lookup.action})`);
+        VERBOSE && console.log(`[VERBOSE] /stop: requesting a stop for tracked session ${runningSession.sessionId} for ${url} (queue action=${lookup.action})`);
         await runStopIsolatedSessionFlow(ctx, runningSession.sessionId);
         return;
       }
@@ -664,7 +664,7 @@ export function registerStartStopCommands(bot, options) {
         // running-but-non-stoppable (non-isolation) session, say so; otherwise
         // fall back to the UUID hint.
         if (runningSession) {
-          await safeReply(ctx, `⚠️ Found a running task for ${shownUrl}, but it was not started with an isolation backend, so \`/stop\` cannot forward CTRL+C to it.\n\nNext time run it with the default isolation backend or pass \`--isolation docker\` to make this task interruptible via \`/stop\`.`, {
+          await safeReply(ctx, `⚠️ Found a running task for ${shownUrl}, but it was not started with an isolation backend, so \`/stop\` cannot request a stop for it.\n\nNext time run it with the default isolation backend or pass \`--isolation docker\` to make this task interruptible via \`/stop\`.`, {
             parse_mode: 'Markdown',
             reply_to_message_id: message.message_id,
           });
@@ -679,10 +679,10 @@ export function registerStartStopCommands(bot, options) {
 
       if (lookup.action === 'not-found') {
         // The session monitor also had no stoppable session (otherwise we would
-        // have forwarded CTRL+C above). If it tracked a non-isolation session,
+        // have requested a stop above). If it tracked a non-isolation session,
         // explain why it can't be stopped; otherwise report not found.
         if (runningSession) {
-          await safeReply(ctx, `⚠️ Found a running task for ${shownUrl}, but it was not started with an isolation backend, so \`/stop\` cannot forward CTRL+C to it.\n\nNext time run it with the default isolation backend or pass \`--isolation docker\` to make this task interruptible via \`/stop\`.`, {
+          await safeReply(ctx, `⚠️ Found a running task for ${shownUrl}, but it was not started with an isolation backend, so \`/stop\` cannot request a stop for it.\n\nNext time run it with the default isolation backend or pass \`--isolation docker\` to make this task interruptible via \`/stop\`.`, {
             parse_mode: 'Markdown',
             reply_to_message_id: message.message_id,
           });
@@ -714,7 +714,7 @@ export function registerStartStopCommands(bot, options) {
       }
 
       if (lookup.action === 'stop-running') {
-        VERBOSE && console.log(`[VERBOSE] /stop: forwarding CTRL+C to running session ${lookup.sessionId} for ${url}`);
+        VERBOSE && console.log(`[VERBOSE] /stop: requesting a stop for running session ${lookup.sessionId} for ${url}`);
         await runStopIsolatedSessionFlow(ctx, lookup.sessionId);
         return;
       }
@@ -722,7 +722,7 @@ export function registerStartStopCommands(bot, options) {
       // running-not-isolated: a started, non-isolated screen session. We
       // could shell out to `screen -X -S <name> stuff $'\003'`, but that's
       // brittle and out of scope for #1780. Tell the user how to recover.
-      await safeReply(ctx, `⚠️ Found a running task for ${shownUrl}, but it was not started with an isolation backend, so \`/stop\` cannot forward CTRL+C to it.\n\nNext time run it with the default isolation backend or pass \`--isolation docker\` to make this task interruptible via \`/stop\`.`, {
+      await safeReply(ctx, `⚠️ Found a running task for ${shownUrl}, but it was not started with an isolation backend, so \`/stop\` cannot request a stop for it.\n\nNext time run it with the default isolation backend or pass \`--isolation docker\` to make this task interruptible via \`/stop\`.`, {
         parse_mode: 'Markdown',
         reply_to_message_id: message.message_id,
       });

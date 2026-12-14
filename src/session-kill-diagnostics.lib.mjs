@@ -30,6 +30,7 @@ import { formatBytes, formatHeapUsage, parseResourceMarkers } from './solve.reso
 import { findFatalMemoryMarker } from './child-exit.lib.mjs';
 import { readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from './solve-progress.lib.mjs'; // Issue #4091
+import { findSessionInterruptMarker, isRequestedStopReason } from './session-log-evidence.lib.mjs';
 
 const exec = promisify(execCallback);
 
@@ -394,13 +395,22 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // Issue #2498: how close the container came to its own limit, and how many
   // processes the OOM killer took there — one OOM event can take several.
   const cgroupMarker = selectLastCgroupResourceMarker(parsed);
-  const cgroupLine = describeCgroupMemory(cgroupMarker?.cgroupMemory);
+  const sessionCgroup = cgroupMarker?.cgroupMemory;
+  const cgroupLine =
+    sessionCgroup &&
+    describeCgroupMemory({
+      ...sessionCgroup,
+      // The watcher carries the latest counters. Keep earlier counts if they captured evidence the watcher missed.
+      oomKills: reportedCgroupMemory?.oomKills >= sessionCgroup.oomKills ? null : sessionCgroup.oomKills,
+      oomEvents: reportedCgroupMemory?.oomEvents >= sessionCgroup.oomEvents ? null : sessionCgroup.oomEvents,
+    });
   if (cgroupLine) evidence.push(`last session container cgroup reading — ${cgroupLine}${cgroupMarker.timestamp ? ` at ${cgroupMarker.timestamp}` : ''} (phase \`${cgroupMarker.phase}\`)`);
   const reportedCgroupLine = describeCgroupMemory(reportedCgroupMemory);
   if (reportedCgroupLine) evidence.push(`start-command watcher container cgroup reading — ${reportedCgroupLine}`);
   // Either source can miss the final increment when the cgroup disappears.
   // A zero in one sample must not erase a positive task observation in another.
   const taskCgroupOomObserved = reportedCgroupMemory?.oomKills > 0 || cgroupMarker?.cgroupMemory?.oomKills > 0;
+  const hasCgroupKillAtExit = (exitCode === null || exitCode === 137) && (oomKilled || taskCgroupOomObserved);
   if (oomKilled) evidence.push('container reports `State.OOMKilled = true` (an OOM event hit the container cgroup)');
   if (monitorOomKills !== null && monitorOomKills > 0) evidence.push(`${system?.sessionScoped === true ? 'session' : 'monitor'} cgroup \`memory.events\` reports ${monitorOomKills} OOM kill(s)${system?.sessionScoped === true ? '' : ' (not attributed to this task)'}`);
   const systemMemoryLine = describeMemory(system?.memory, null);
@@ -415,14 +425,14 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // zero for a V8 self-abort. Only an abnormal ending is allowed to be upgraded,
   // so a log that merely mentions the phrase cannot manufacture a diagnosis.
   const abnormalExit = exitCode === null || exitCode !== 0;
-  // Issue #4091: what the session was doing (its last `[HIVE-MIND SOLVE]` marker),
-  // and whether its interrupt handler ran — `/stop` arrives as CTRL+C first.
-  const lastPhase = describeSolveProgressForDiagnostics(parseSolveProgressEvent(logText));
+  const progress = parseSolveProgressEvent(logText);
+  const lastPhase = describeSolveProgressForDiagnostics(progress);
   if (lastPhase) evidence.push(`last \`/solve\` phase marker: ${lastPhase}`);
-  const interruptLine = abnormalExit && [null, 130, 137, 143].includes(exitCode) && /Session interrupted by user \(CTRL\+C\)/.test(String(logText || '')) ? 'Session interrupted by user (CTRL+C)' : null;
-  if (interruptLine) evidence.push(`the log shows the interrupt handler ran (\`${interruptLine}\`): the stop was requested with CTRL+C (\`/stop\` sends it through \`$ --stop\`) before the process was killed`);
-  const stoppedByOperator = Boolean(stopRequestedByUser || interruptLine);
-  const fatalMemoryMarker = abnormalExit ? findFatalMemoryMarker(logText) : null;
+  const interruptLine = [null, 130, 137, 143].includes(exitCode) ? findSessionInterruptMarker(logText) : null;
+  if (interruptLine) evidence.push(`the log shows the interrupt handler ran (\`${interruptLine}\`)`);
+  const stoppedByOperator = abnormalExit && Boolean(stopRequestedByUser || interruptLine || isRequestedStopReason(reportedExitReason));
+  if (stoppedByOperator && exitCode === 137 && progress?.phase === 'uploading-log') evidence.push('SIGKILL interrupted in-container cleanup while solve was uploading its log');
+  const fatalMemoryMarker = abnormalExit && !stoppedByOperator && !hasCgroupKillAtExit ? findFatalMemoryMarker(logText) : null;
   const diskFullMarker = abnormalExit ? findDiskFullMarker(logText) : null;
   if (diskFullMarker) evidence.push(`the log reports a full disk: \`${diskFullMarker.line}\``);
   if (fatalMemoryMarker) {
@@ -436,29 +446,36 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // bounded window we read, but `$` saw it when the command exited. The local
   // scan stays as defense in depth — these fields are absent on an older `$`.
   const reportedExitReasonText = typeof reportedExitReason === 'string' && reportedExitReason.trim() ? reportedExitReason.trim() : null;
-  let reportedMemoryExhaustion = abnormalExit && (reportedMemoryExhausted === true || (reportedExitReasonText !== null && reportedExitReasonText.startsWith(UPSTREAM_MEMORY_EXHAUSTION_PREFIX)));
+  const memoryExitReason = reportedExitReasonText?.startsWith(UPSTREAM_MEMORY_EXHAUSTION_PREFIX);
+  let reportedMemoryExhaustion = abnormalExit && (reportedMemoryExhausted === true || memoryExitReason === true);
   // `memory-exhaustion (v8-heap-limit)` → `v8-heap-limit`: the prefix is already
   // said in words by the surrounding sentence, so only the mechanism is new.
-  const reportedMechanism =
-    reportedMemoryExhaustion && reportedExitReasonText
-      ? reportedExitReasonText
-          .slice(UPSTREAM_MEMORY_EXHAUSTION_PREFIX.length)
-          .trim()
-          .replace(/^\((.*)\)$/, '$1') || null
-      : null;
+  const reportedMechanism = memoryExitReason
+    ? reportedExitReasonText
+        .slice(UPSTREAM_MEMORY_EXHAUSTION_PREFIX.length)
+        .trim()
+        .replace(/^\((.*)\)$/, '$1') || null
+    : null;
   // Issue #2498: a report derived only from the sticky container flag says no
   // more than `oomKilled` — and for an ordinary exit nothing about the main process.
   const reportedFromContainerFlag = reportedMemoryExhaustion && (reportedMemoryExhaustedReason === UPSTREAM_CONTAINER_FLAG_REASON || (reportedMechanism === UPSTREAM_CONTAINER_FLAG_MECHANISM && !reportedMemoryExhaustedReason));
+  const reportedFromCgroup = /^(?:cgroup memory\.events reported oom_kill=[1-9]\d*|Exit-time evidence reported a main-process OOM kill)$/.test(reportedMemoryExhaustedReason || '');
+  const reportedFatalMarker = !hasCgroupKillAtExit && findFatalMemoryMarker(reportedMemoryExhaustedReason);
+  const reasonWithoutLogEvidence = !reportedMemoryExhaustedReason && !(hasCgroupKillAtExit && reportedMechanism === 'v8-heap-limit');
   if (reportedFromContainerFlag) {
     if (!oomKilled) evidence.push('container reports `State.OOMKilled = true` via `$ --status` (an OOM event hit the container cgroup)');
     oomKilled = true;
     reportedMemoryExhaustion = false;
-  } else if (reportedMemoryExhaustion) {
+  } else if (stoppedByOperator || (!reasonWithoutLogEvidence && !reportedFromCgroup && !reportedFatalMarker)) {
+    // Validate supplied log evidence because the launcher's tail can match quoted tool output (start#292).
+    reportedMemoryExhaustion = false;
+  }
+  if (reportedMemoryExhaustion) {
     const detail = reportedMemoryExhaustedReason ? `: \`${reportedMemoryExhaustedReason}\`` : '';
     evidence.push(`\`$ --status\` reports memory exhaustion${reportedMechanism ? ` (\`${reportedMechanism}\`)` : ''}${detail}`);
-  } else if (reportedExitReasonText && abnormalExit) {
+  } else if (reportedExitReasonText && abnormalExit && !memoryExitReason) {
     // Issue #4091: start-command cannot see who sent the signal; for a `/stop` it was the stop itself.
-    const sentByStop = (stopRequestedByUser || interruptLine) && /cause unknown/i.test(reportedExitReasonText) ? ' — the signal came from the requested stop (start-command sends SIGKILL when its stop grace period runs out), so "cause unknown" only means start-command did not record the sender' : '';
+    const sentByStop = stoppedByOperator && /cause unknown/i.test(reportedExitReasonText) ? ' — the launcher did not record the sender of the signal' : '';
     evidence.push(`\`$ --status\` reports \`exitReason = ${reportedExitReasonText}\`${sentByStop}`);
   }
 
@@ -488,23 +505,25 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     cause = KILL_CAUSE_FORCED_KILL;
   }
 
+  const hostMemorySample = memoryLine ? `Last sampled host memory (phase \`${memoryMarker.phase}\`): ${memoryLine}.` : '';
+  const hostMemorySuffix = hostMemorySample ? ` ${hostMemorySample}` : '';
   let summary;
   if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0)) {
     // Issue #2189: appending "10.3 GB of 11.7 GB RAM available" to "out of
     // memory" reads as a contradiction. For a runtime self-abort the host being
     // healthy is the whole point, so say which limit was actually hit.
-    summary = `out of memory — the ${fatalMemoryMarker.runtime} runtime hit its own heap limit, not the machine's: \`${fatalMemoryMarker.line}\`${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
+    summary = `out of memory — the ${fatalMemoryMarker.runtime} runtime hit its own heap limit, not the machine's: \`${fatalMemoryMarker.line}\`${hostMemorySuffix}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && heapExhausted && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0) && !memoryExhausted) {
     // Same shape as the fatal-marker case, but reconstructed from telemetry when
     // the fatal line itself was lost (truncated tail, killed before flushing).
-    summary = `out of memory — the runtime's own heap was exhausted: ${heapLine}${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
+    summary = `out of memory — the runtime's own heap was exhausted: ${heapLine}${hostMemorySuffix}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && reportedMemoryExhaustion && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0) && !memoryExhausted) {
     // Only `$` saw the evidence (our bounded window missed the fatal line).
     // Quote what it saw rather than falling back to the host-memory phrasing,
     // which would again read as a contradiction on a healthy machine.
-    summary = `out of memory — start-command reported memory exhaustion${reportedMechanism ? ` (${reportedMechanism})` : ''}${reportedMemoryExhaustedReason ? `: \`${reportedMemoryExhaustedReason}\`` : ''}${memoryLine ? ` (host memory was fine: ${memoryLine})` : ''}`;
-  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && containerOomObserved && !memoryExhausted && victims.length === 0 && memoryLine) {
-    summary = `container OOM event — a process in the task cgroup was killed earlier; the session-end memory reading was ${memoryLine}`;
+    summary = `out of memory — start-command reported memory exhaustion${reportedMechanism ? ` (${reportedMechanism})` : ''}${reportedMemoryExhaustedReason ? `: \`${reportedMemoryExhaustedReason}\`` : ''}${hostMemorySuffix}`;
+  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && containerOomObserved && !memoryExhausted && victims.length === 0) {
+    summary = `container OOM event — the kernel killed a process in the task cgroup.${hostMemorySuffix}`;
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY) {
     const victim = victims.length > 0 ? `, kernel OOM killer terminated \`${victims[victims.length - 1].comm || 'unknown'}\` (pid ${victims[victims.length - 1].pid ?? '?'})` : '';
     summary = `out of memory${memoryLine ? ` — ${memoryLine}` : ''}${victim}`;
@@ -513,7 +532,9 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     summary = `disk full${fullDiskLine ? ` — ${fullDiskLine}` : ''}`;
   } else if (cause === KILL_CAUSE_FORCED_KILL) {
     const healthy = [memoryLine ? `memory (${memoryLine})` : null, diskLine ? diskLine : null].filter(Boolean).join(', ');
-    summary = stoppedByOperator ? `stopped by operator (/stop) — CTRL+C was sent, then the process was killed${lastPhase ? ` during ${lastPhase}` : ''}` : `forced kill${healthy ? ` — ${healthy} were within normal limits` : ' — no resource exhaustion was observed'}`;
+    const stopMethod = stopRequestedByUser || isRequestedStopReason(reportedExitReason) ? ' (/stop)' : '';
+    const stopSignal = exitCode === 137 ? ' — the process ended with SIGKILL' : '';
+    summary = stoppedByOperator ? `stopped by operator${stopMethod}${stopSignal}${lastPhase ? ` during ${lastPhase}` : ''}` : `forced kill${healthy ? ` — ${healthy} were within normal limits` : ' — no resource exhaustion was observed'}`;
   } else if (unobservedExit) {
     summary = 'unknown — the container was removed while still running, and no memory or disk exhaustion was observed';
   } else if (statusQueryFailure) {

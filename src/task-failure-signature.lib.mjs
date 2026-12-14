@@ -1,3 +1,5 @@
+import { findSessionInterruptMarker, isRequestedStopReason } from './session-log-evidence.lib.mjs';
+
 const solverLogPrefix = /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(?:INFO|ERROR|WARNING|WARN)\] /;
 const dockerLogPrefix = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z /;
 const dirtyCheckout = /^Repository has uncommitted changes after clone(?:$|:| \(.+\)$)/;
@@ -73,6 +75,12 @@ function solveFailureSignature(text) {
 /** Classify a bounded log excerpt from a single completed attempt. */
 export function classifyTaskFailure(attempt, text = '') {
   if (!(attempt.exitCode > 0)) return undefined;
+  if ([130, 137, 143].includes(attempt.exitCode)) {
+    const requested = Date.parse(attempt.stopRequestedAt ?? attempt.options?.stopRequestedAt);
+    const finished = Date.parse(attempt.endTime ?? attempt.finishedAt);
+    const stopPrecededExit = Number.isFinite(requested) && (!Number.isFinite(finished) || requested <= finished);
+    if (isRequestedStopReason(attempt.exitReason) || (stopPrecededExit && attempt.oomKilled !== true) || findSessionInterruptMarker(text)) return 'operator-stop';
+  }
   if (attempt.exitCode === 127 && /^\s*\/[\w-]+\s/.test(attempt.command || '')) return 'alias-127';
   if (/no rollout found for thread id/i.test(text)) return 'codex-no-rollout';
   if (text.includes('Result event received') && text.includes('Stream timeout') && text.includes('failed with exit code 143')) return 'stream-close-timeout';

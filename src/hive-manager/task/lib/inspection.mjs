@@ -32,8 +32,10 @@ export function timestamp(value) {
   return Number.isFinite(milliseconds) ? new Date(milliseconds).toISOString() : 'Unknown';
 }
 
-export function failureKind({ status, exitCode, oomKilled, memoryExhausted }) {
+export function failureKind(attempt, signature = classifyTaskFailure(attempt)) {
+  const { status, exitCode, oomKilled, memoryExhausted } = attempt;
   if (status === 'launch-failed') return 'Launch failure (pre-container)';
+  if (signature === 'operator-stop') return 'Stopped by operator';
   if (oomKilled === true || memoryExhausted === true) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';
   if (exitCode >= 128) return 'Signal-range exit code';
@@ -85,7 +87,7 @@ function* failedAttempts(tasks) {
 
 function addFailureGroup(groups, task, attempt, signature) {
   const backend = taskBackend(task);
-  const kind = failureKind(attempt);
+  const kind = failureKind(attempt, signature);
   const exitCode = attempt.exitCode;
   const key = `${backend}:${kind}:${exitCode}:${signature ?? ''}`;
   const group = groups.get(key) ?? { backend, kind, exitCode, count: 0, latest: null };

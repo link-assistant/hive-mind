@@ -213,7 +213,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   const launch = command && typeof runner?.inspectDockerTaskLaunch === 'function' ? await Promise.resolve(runner.inspectDockerTaskLaunch(decision.containerName, { verbose })).catch(() => null) : null;
   let guarded;
   if (!command || launch?.commandHandoff) {
-    if (command) await Promise.resolve(notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Resuming in the same container ${decision.containerName} with docker start: no snapshot needed.` })).catch(() => {});
+    if (command) await Promise.resolve(notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Attempting to resume using the stopped container ${decision.containerName}.` })).catch(() => {});
     guarded = { skipped: false, result: await resume() };
   } else {
     // Legacy containers behind a fail-closed start gate shed their build
@@ -226,7 +226,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;
     if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName} was not possible (${reason}): ${result?.error || 'no reason given'}`);
-    return requireRetained ? { ...miss(reason), error: result?.error } : miss(reason);
+    return { ...miss(reason), error: result?.error };
   }
 
   // `docker-snapshot` names the new container `<session>-resume-<attempt>`; the

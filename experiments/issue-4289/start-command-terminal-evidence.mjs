@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const cli = resolve(process.argv[2], 'src/bin/cli.js');
-const require = createRequire(cli);
-const { ExecutionStore, ExecutionRecord } = require('../lib/execution-store.js');
+const { ExecutionStore, ExecutionRecord } = await import(new URL('../lib/execution-store.js', pathToFileURL(cli)));
+const { resolveExitReason, resolveMemoryExhaustion } = await import(new URL('../lib/exit-reason.js', pathToFileURL(cli)));
+const fatal = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
+const quoted = `[2026-01-01T00:01:00Z] [STDOUT] ${JSON.stringify({ type: 'item.completed', item: { command: `rg '${fatal}'`, aggregated_output: fatal } })}`;
+assert.equal(resolveMemoryExhaustion({ exitCode: 137, logTail: quoted }), null);
+assert.match(resolveExitReason({ exitCode: 137, logTail: quoted }), /signal \(SIGKILL/u);
+assert.equal(resolveMemoryExhaustion({ exitCode: 134, logTail: `2026-01-01T00:01:00.123Z ${fatal}` }).memoryExhaustedReason, fatal);
+const interrupted = { exitCode: 137, logTail: fatal, stopRequestedAt: '2026-01-01T00:00:58Z', finishedAt: '2026-01-01T00:01:00Z' };
+assert.equal(resolveMemoryExhaustion(interrupted), null);
+assert.equal(resolveExitReason(interrupted), 'stopped by request (SIGKILL)');
+const cgroupKill = { ...interrupted, oomKilled: true, exitEvidence: { mainOom: true } };
+assert.equal(resolveExitReason(cgroupKill), 'memory-exhaustion (cgroup-oom-killer)');
+assert.equal(resolveMemoryExhaustion(cgroupKill).memoryExhaustedReason, 'Docker reported State.OOMKilled=true');
+
 const fixture = await mkdtemp(join(tmpdir(), 'hive-start-evidence-'));
 try {
   const docker = join(fixture, 'docker');
@@ -52,7 +63,9 @@ esac
   const evidence = { mainOom: false, daemonRestart: false };
   const historical = { number: 1, ...terminal, cgroupMemory: memory, exitEvidence: evidence };
   const oom = save({ ...terminal, cgroupMemory: memory, options: { ...options('oom'), exitEvidence: evidence }, attempt: { number: 2 }, attemptHistory: [historical] });
-  const stopped = save({ ...terminal, cgroupMemory: memory, options: { ...options('stopped'), exitEvidence: evidence, stopRequestedAt: '2026-01-01T00:00:58Z' } });
+  const stoppedLog = join(fixture, 'stopped.log');
+  await writeFile(stoppedLog, `${quoted}\n${fatal}\n`);
+  const stopped = save({ ...terminal, cgroupMemory: memory, logPath: stoppedLog, options: { ...options('stopped'), exitEvidence: evidence, stopRequestedAt: '2026-01-01T00:00:58Z' } });
   const noKill = save({ ...terminal, cgroupMemory: { ...memory, oomKills: 0 }, options: { ...options('no-kill'), exitEvidence: evidence } });
   const restarted = save({ ...terminal, cgroupMemory: memory, options: { ...options('restarted'), exitEvidence: { ...evidence, daemonRestart: true } } });
   const { executions } = JSON.parse(run('--list', '--output-format', 'json'));
@@ -61,6 +74,9 @@ esac
   assert.match(listed.exitReason, /cgroup-oom-killer/u);
   assert.equal(listed.attemptHistory[0].exitEvidence.mainOom, true);
   assert.match(listed.attemptHistory[0].exitReason, /cgroup-oom-killer/u);
+  const operatorStop = executions.find(record => record.uuid === stopped);
+  assert.equal(operatorStop.exitReason, 'stopped by request (SIGKILL)');
+  assert.equal(operatorStop.memoryExhausted, undefined);
   for (const id of [stopped, noKill, restarted]) assert.equal(executions.find(record => record.uuid === id).options.exitEvidence.mainOom, false);
   assert.equal(store.get(oom).options.exitEvidence.mainOom, false, 'listing must preserve the stored evidence');
 

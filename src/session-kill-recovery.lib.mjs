@@ -62,7 +62,9 @@ export function killRecoveryHeadline(cause) {
  * @param {Object} [options.diagnosis] - Result of describeKillCause()
  * @param {number|null} [options.exitCode]
  * @param {string} [options.sessionName]
- * @param {string|null} [options.observedAt] - ISO timestamp of the kill/OOM event
+ * @param {string|null} [options.observedAt] - ISO timestamp of the earlier container OOM event
+ * @param {string|null} [options.detectedAt] - When the monitor detected that the session had ended
+ * @param {string|null} [options.finishedAt] - The recorded session exit time, when available
  * @param {string} [options.policy] - Resolved --on-session-kill policy
  * @param {boolean} [options.resumed] - A new working session was actually started
  * @param {boolean} [options.survived] - The work session completed after a child OOM event
@@ -76,7 +78,7 @@ export function killRecoveryHeadline(cause) {
  * @param {string|null} [options.logUrl] - URL of the uploaded intermediate log
  * @returns {string} Markdown body
  */
-export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, sessionName = null, observedAt = null, policy = null, resumed = false, survived = false, oomEventOnly = false, deliberateStop = null, recoverySessionId = null, resumeCommand = null, attempt = null, maxAttempts = null, attachLogs = false, logAttached = false, logUrl = null } = {}) {
+export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, sessionName = null, observedAt = null, detectedAt = null, finishedAt = null, policy = null, resumed = false, survived = false, oomEventOnly = false, deliberateStop = null, recoverySessionId = null, resumeDetail = null, resumeCommand = null, attempt = null, maxAttempts = null, attachLogs = false, logAttached = false, logUrl = null } = {}) {
   const cause = diagnosis?.cause || null;
   const stoppedByOperator = diagnosis?.stoppedByOperator === true;
   // Issue #2498: when solve stopped on its own (e.g. expired authentication),
@@ -88,8 +90,7 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
   else if (stopLine) title = '⚠️ Working session was killed after solve had already stopped on its own';
   else if (oomEventOnly) title = resumed ? '⚠️ Work session restarted after a failed run with a container OOM event' : '⚠️ Container OOM event during a failed work session';
   else if (resumed) title = '⚠️ Working session restarted after a kill — outcome pending';
-  // Issue #4091: `/stop` ends in a SIGKILL after start-command's grace period; say who stopped it.
-  else if (stoppedByOperator && !survived) title = '🛑 Working session stopped by operator (/stop)';
+  else if (stoppedByOperator && !survived) title = '🛑 Working session stopped by operator';
   // Issue #2498 (package-registry-manager#31): a session that exited 0 was
   // never killed or restarted, so "recovered from out of memory" read as if a
   // recovery had happened. Say what did happen instead.
@@ -103,7 +104,9 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
 
   const facts = [];
   if (exitCode !== null && exitCode !== undefined) facts.push(`- **Exit code:** ${exitCode}`);
-  if (observedAt) facts.push(oomEventOnly || survived ? `- **OOM event observed at:** ${observedAt}` : `- **Detected at:** ${observedAt}`);
+  if (finishedAt) facts.push(`- **Exited at:** ${finishedAt}`);
+  if (detectedAt) facts.push(`- **Detected at:** ${detectedAt}`);
+  if (observedAt) facts.push(`- **OOM event observed at:** ${observedAt}`);
   if (sessionName) facts.push(`- **Working session:** \`${sessionName}\``);
   if (diagnosis?.lastPhase) facts.push(`- **Last phase:** ${diagnosis.lastPhase}`);
   if (policy) facts.push(`- **On-kill policy:** \`${policy}\`${policy === ON_SESSION_KILL_RESUME ? ' (`--on-session-kill=resume`)' : ' (`--on-session-kill=report`)'}`);
@@ -120,6 +123,7 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
     const attemptSuffix = attempt && maxAttempts ? ` (attempt ${attempt}/${maxAttempts})` : '';
     const sessionSuffix = recoverySessionId ? ` Its working session is \`${recoverySessionId}\`.` : '';
     lines.push(`🔄 A **new working session was started** to recover from this event${attemptSuffix}. The launch was accepted; activity and the final outcome are not yet confirmed.${sessionSuffix}`, '');
+    if (resumeDetail) lines.push(resumeDetail, '');
   } else if (stopLine && oomEventOnly) {
     lines.push('A child process was OOM-killed earlier, but the work process kept running and later stopped for the reason above. No replacement session was launched.', '');
   } else if (stopLine) {
@@ -129,7 +133,7 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
   } else if (oomEventOnly) {
     lines.push('The work process survived the container OOM event but later exited with a failure. No replacement session was launched.', '');
   } else if (stoppedByOperator) {
-    lines.push('An operator stopped this working session (CTRL+C, sent by `/stop`). It is not resumed automatically. Nothing below this comment was produced by it.', '');
+    lines.push('An operator stopped this working session. It is not resumed automatically. Nothing below this comment was produced by it.', '');
   } else {
     lines.push('This working session did not continue. Nothing below this comment was produced by it.', '');
   }

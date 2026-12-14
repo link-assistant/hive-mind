@@ -50,7 +50,7 @@ try {
     assert.equal(commands.length, 1);
     if (expected) assert.ok(commands[0].includes(`model_reasoning_effort=${expected}`));
     else assert.ok(!commands[0].includes('model_reasoning_effort='));
-    if (resume) assert.ok(commands[0].includes('exec resume'));
+    if (resume) assert.match(commands[0], /exec -C .* resume /);
   }
   const binDir = path.join(workspace, 'bin');
   const capturedArgs = path.join(workspace, 'connection-args.json');

@@ -405,7 +405,7 @@ export const installGlobalExitHandlers = ({ handleProcessErrors = true } = {}) =
     if (interruptFunction && !interruptHandlerRan) {
       interruptHandlerRan = true;
       try {
-        await interruptFunction();
+        await interruptFunction('SIGINT');
       } catch {
         // Ignore interrupt handler errors
       }
@@ -461,7 +461,7 @@ export const installGlobalExitHandlers = ({ handleProcessErrors = true } = {}) =
     if (interruptFunction && !interruptHandlerRan) {
       interruptHandlerRan = true;
       try {
-        await interruptFunction();
+        await interruptFunction('SIGTERM');
       } catch {
         // Ignore interrupt handler errors
       }

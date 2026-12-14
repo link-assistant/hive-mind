@@ -23,6 +23,7 @@ import { readLogTailText } from './log-bounded-read.lib.mjs';
 import { safeEditMessageText } from './telegram-safe-reply.lib.mjs';
 import { formatExecutingWorkSessionMessage } from './work-session-formatting.lib.mjs';
 import { t } from './i18n.lib.mjs';
+import { readSessionLogLine } from './session-log-evidence.lib.mjs';
 
 function text(locale, key, fallback, params = {}) {
   if (locale) return t(key, params, { locale });
@@ -80,7 +81,8 @@ export const resetSolveProgressForTests = () => {
 export function parseSolveProgressEvent(logText) {
   const lines = String(logText || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
-    const match = /^(?:\[[^\]]*\] )*\[HIVE-MIND SOLVE\] (\{.*\})\r?$/.exec(lines[i]);
+    const { message } = readSessionLogLine(lines[i]);
+    const match = /^(?:\[[^\]]*\] )*\[HIVE-MIND SOLVE\] (\{.*\})$/.exec(message);
     if (!match) continue;
     try {
       const event = JSON.parse(match[1]);

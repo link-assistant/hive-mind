@@ -26,8 +26,8 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-COPY scripts/install-image-formal-ai.sh /tmp/install-image-formal-ai.sh
-RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 
 FROM konard/hive-mind-dind:${HIVE_MIND_VERSION}
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).

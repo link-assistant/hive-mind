@@ -41,15 +41,17 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-COPY scripts/install-image-formal-ai.sh /tmp/install-image-formal-ai.sh
-RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 
 # Issue #4143: link-cli (`clink`) keeps the binary doublets copy of the bot
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
 ARG LINK_CLI_VERSION=3.6.2
-RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"
 
 FROM ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486 AS jq-distribution
 

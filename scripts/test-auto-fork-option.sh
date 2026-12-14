@@ -18,10 +18,6 @@
 
 set -euo pipefail
 
-# The dry-run checks below exercise the real CLI, which makes several GitHub API
-# calls before it reaches the auto-fork decision. Measured at ~32s; allow 3x.
-DRY_RUN_TIMEOUT="${DRY_RUN_TIMEOUT:-120s}"
-
 failed=0
 
 # Assert that a log file contains a pattern, without aborting the whole run on
@@ -56,18 +52,34 @@ assert_log_matches "solve.mjs documents --auto-fork" "auto-fork" "solve_help.log
 timeout 60s ./src/hive.mjs --help >hive_help.log 2>&1
 assert_log_matches "hive.mjs documents --auto-fork" "auto-fork" "hive_help.log"
 
-# 2. The flag reaches the auto-fork decision at runtime. The command exits
-#    non-zero (the fixture repository does not exist), which is expected and not
-#    what is under test, hence `|| true` — the assertion is on the output.
-echo ""
-echo "Testing solve.mjs with --auto-fork and --dry-run..."
-timeout "$DRY_RUN_TIMEOUT" ./src/solve.mjs https://github.com/test/repo/issues/1 --auto-fork --dry-run --skip-tool-check 2>&1 | tee solve_auto_fork.log || true
-assert_log_matches "solve.mjs acts on --auto-fork" "([Aa]uto-fork)" "solve_auto_fork.log"
+# 2. Solve skips fork detection in dry runs. Exercise the real parser and
+# decision with a local read-only public repository fixture instead (#4301).
+fixture=$(mktemp -d)
+trap 'rm -rf "$fixture"' EXIT
+cat > "$fixture/gh" <<'STUB'
+#!/bin/sh
+case "$*" in
+  'api repos/test/repo --jq .permissions') echo '{"push":false}' ;;
+  'api repos/test/repo --jq .visibility') echo public ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$fixture/gh"
+PATH="$fixture:$PATH" GH_TOKEN='' GITHUB_TOKEN='' timeout 60s node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { parseArguments } from './src/solve.config.lib.mjs';
+import { handleAutoForkOption } from './src/solve.fork-detection.lib.mjs';
+for (const enabled of [false, true]) {
+  const argv = await parseArguments(undefined, () => ['https://github.com/test/repo/issues/1', enabled ? '--auto-fork' : '--no-auto-fork']);
+  assert.equal(argv.autoFork, enabled);
+  await handleAutoForkOption({ owner: 'test', repo: 'repo', argv, safeExit: assert.fail });
+  assert.equal(Boolean(argv.fork), enabled);
+}
+JS
+echo "PASS: solve selects fork mode only when enabled"
 
-echo ""
-echo "Testing hive.mjs with --auto-fork and --dry-run..."
-timeout "$DRY_RUN_TIMEOUT" ./src/hive.mjs https://github.com/test/repo --auto-fork --dry-run --skip-tool-check --once --max-issues 1 2>&1 | tee hive_auto_fork.log || true
-assert_log_matches "hive.mjs acts on --auto-fork" "([Aa]uto-fork)" "hive_auto_fork.log"
+bash scripts/test-hive-dry-run-integration.sh --auto-fork
+assert_log_matches "hive.mjs enables --auto-fork" "Auto-Fork: ENABLED" "hive_dry_run.log"
 
 # 3. The deprecated entry point still accepts the flag rather than rejecting it
 #    as unknown.
@@ -75,7 +87,12 @@ echo ""
 echo "Testing deprecated start-screen.mjs accepts --auto-fork without opening a screen..."
 NODE_BIN="${NODE_BIN:-$(command -v node)}"
 NO_SCREEN_PATH="$(dirname "${NODE_BIN}")"
-PATH="${NO_SCREEN_PATH}" HIVE_MIND_SUPPRESS_DEPRECATIONS=1 "${NODE_BIN}" ./src/start-screen.mjs solve https://github.com/test/repo/issues/1 --auto-fork --dry-run 2>&1 | tee start_screen_auto_fork.log || true
+screen_status=0
+PATH="${NO_SCREEN_PATH}" HIVE_MIND_SUPPRESS_DEPRECATIONS=1 "${NODE_BIN}" ./src/start-screen.mjs solve https://github.com/test/repo/issues/1 --auto-fork --dry-run >start_screen_auto_fork.log 2>&1 || screen_status=$?
+if [ "$screen_status" -ne 1 ]; then
+  cat start_screen_auto_fork.log
+  exit 1
+fi
 assert_log_matches "start-screen.mjs reports screen is unavailable rather than failing on the flag" "(GNU Screen is not installed|screen.*not.*installed)" "start_screen_auto_fork.log"
 
 if grep -q "Unknown option" start_screen_auto_fork.log; then

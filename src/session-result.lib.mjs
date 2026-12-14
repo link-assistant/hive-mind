@@ -52,7 +52,7 @@ export const classifySessionResult = async ({ toolResult, argv, owner, repo, prN
     if (result && typeof result === 'object') result = { ...result, observedToolCallLoop: observedLoop };
   }
   const verdict = takeRepeatedToolCallVerdict();
-  if (!verdict || !result) return result;
+  if (!verdict || !result || result.subscriptionError) return result;
 
   const restarting = willRestartAfterSession(argv);
   await log(`🛑 Session ended: ${REPEATED_TOOL_CALL_REASON} - ${verdict.reason}`, { level: 'warning' });

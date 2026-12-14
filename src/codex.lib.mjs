@@ -36,7 +36,7 @@ import { createCodexTurnGuard, decideCodexContinuation, resolveCodexTurnLimits }
 import { mapModelToId, resolveCodexReasoningEffort } from './codex.options.lib.mjs';
 import { resolveRuntimeCodexReasoningEffort } from './codex.reasoning.lib.mjs';
 import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from './codex.run-diagnostics.lib.mjs'; // Issue #2130
-import { buildCodexMemoryBudgetPrompt, buildCodexProcessFailure, findCodexStderrError, normalizeCodexExit } from './codex.process-exit.lib.mjs';
+import { abortCodexCommand, buildCodexMemoryBudgetPrompt, buildCodexProcessFailure, findCodexStderrError, normalizeCodexExit } from './codex.process-exit.lib.mjs';
 import { readCgroupMemory } from './solve.resource-diagnostics.lib.mjs';
 import { readCodexLastMessage } from './codex.last-message.lib.mjs';
 import { createInteractiveHandler } from './interactive-mode.lib.mjs';
@@ -456,13 +456,13 @@ export const calculateCodexPricing = async (modelId, tokenUsage) => {
   }
 };
 // Function to validate Codex CLI connection
-export const validateCodexConnection = async (model = defaultModels.codex, verbose = false, { useRouter = false } = {}) => {
+export const validateCodexConnection = async (model = defaultModels.codex, verbose = false, { useRouter = false, codexProvider = null } = {}) => {
   const runConnection = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log });
   const checkRouter = env => assertRouterTaskAuthentication({ tool: 'codex', env: { ...env, ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
   checkRouter(process.env);
-  // Map model alias to full ID
-  const mappedModel = mapModelToId(model);
-  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter }, { log });
+  const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
+  const mappedModel = codexProvider || model === (await readConfiguredProviderModel('codex', { useRouter })) ? model : mapModelToId(model);
+  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
   const reasoningArgs = reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : [];
   if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
   try {
@@ -538,7 +538,7 @@ export const executeCodex = async params => {
   // Import prompt building functions from codex.prompts.lib.mjs
   const { buildUserPrompt, buildSystemPrompt } = await import('./codex.prompts.lib.mjs');
   const { checkModelVisionCapability } = await import('./claude.lib.mjs');
-  const mappedModel = mapModelToId(argv.model);
+  const mappedModel = argv._codexProvider || argv.model === argv._configuredProviderModel ? argv.model : mapModelToId(argv.model);
   const modelSupportsVision = await checkModelVisionCapability(mappedModel);
   if (argv.verbose) {
     await log(`👁️  Model vision capability: ${modelSupportsVision ? 'supported' : 'not supported'}`, { verbose: true });
@@ -686,7 +686,8 @@ export const executeCodexCommand = async params => {
     await log(`   Load: ${resourcesBefore.load}`, { verbose: true });
     let execCommand;
     let routerStream;
-    const mappedModel = mapModelToId(argv.model);
+    let codexTurnGuard;
+    const mappedModel = argv._codexProvider || argv.model === argv._configuredProviderModel ? argv.model : mapModelToId(argv.model);
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
       baseCodexHome: capabilityPreflight?.baseCodexHome,
@@ -858,7 +859,7 @@ export const executeCodexCommand = async params => {
       });
       // A login profile must not replace the Router environment after admission.
       execCommand = isRouterAuthGuardRequired(routerGuardEnv) ? launch`sh -c ${fullCommand}` : launch`sh -lc ${fullCommand}`;
-      routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: 'codex', env: routerGuardEnv, cwd: tempDir, log });
+      routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: 'codex', env: routerGuardEnv, cwd: tempDir, log, cancelCommand: abortCodexCommand });
       await log(`${formatAligned('📋', 'Command details:', '')}`);
       await log(formatAligned('📂', 'Working directory:', tempDir, 2));
       await log(formatAligned('🌿', 'Branch:', branchName, 2));
@@ -889,7 +890,7 @@ export const executeCodexCommand = async params => {
         },
       });
       const toolCallLoopGuard = createToolCallLoopGuard({ log, limit: resolveRepeatedToolCallLimit({ argv }), stopSession: async () => execCommand?.kill?.('SIGTERM') }); // Issue #2316; opt-in since #2395
-      const codexTurnGuard = createCodexTurnGuard({ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async () => execCommand?.kill?.('SIGTERM'), log }); // Issue #4079
+      codexTurnGuard = createCodexTurnGuard({ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async () => execCommand?.kill?.('SIGTERM'), log }); // Issue #4079
       codexTurnGuard.start();
       let codexJsonState = {
         sessionId: null,
@@ -1202,6 +1203,7 @@ export const executeCodexCommand = async params => {
       }
       return buildRunResult({ success: true, pluginProvisioning });
     } catch (error) {
+      codexTurnGuard?.end();
       const routerError = (await routerStream?.close({ cancel: true })) || resolveRouterAuthenticationError(error, { tool: 'codex', env: codexEnv, cwd: tempDir });
       if (routerError) return { success: false, sessionId, routerAuthViolation: routerError.routerAuthViolation, errorInfo: { hasError: true, message: routerError.message }, result: routerError.message };
       // Don't report auth errors to Sentry as they are user configuration issues

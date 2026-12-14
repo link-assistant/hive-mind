@@ -76,6 +76,10 @@ export async function captureLimitsAuthentication(credentialsPath, validateCrede
   return async () => version !== null && (await authenticationMatches(credentialsPath, version, validateCredentials));
 }
 
+export function limitsAuthenticationExpired(result) {
+  return result?.authExpiresAt != null && Date.now() >= result.authExpiresAt;
+}
+
 /**
  * Shared cache for the Claude and Codex usage APIs.
  *
@@ -88,6 +92,7 @@ export async function captureLimitsAuthentication(credentialsPath, validateCrede
  *   the credentials change;
  * - an auth failure is cached until the TTL ends or the credentials file
  *   changes (the CLI refreshed the token), whichever comes first;
+ * - results tied to an access token are invalid after its known expiry;
  * - concurrent callers share one in-flight request.
  *
  * @param {Object} params
@@ -112,24 +117,24 @@ export async function getCachedUsageLimits({ key, fetchLimits, credentialsPath, 
   if (validateCredentials && !(await validateCredentials())) return changedLimitsAuthentication();
   const minutes = Math.round(usageTtlMs / 60000);
   const cached = cache.get(key, usageTtlMs);
-  if (cached && version !== null && cached.credentialsVersion === version) {
+  if (cached && version !== null && cached.credentialsVersion === version && !limitsAuthenticationExpired(cached.result)) {
     if (verbose) console.log(`[VERBOSE] /limits-cache: Using cached ${key} limits (TTL: ${minutes} minutes)`);
     return cached.result;
   }
   const failure = cache.get(`${key}-failure`);
   if (failure) {
-    if (version === failure.credentialsVersion) {
+    if (version === failure.credentialsVersion && !limitsAuthenticationExpired(failure.result)) {
       if (verbose) console.log(`[VERBOSE] /limits-cache: Using cached ${key} ${failure.result.failureKind} failure (not calling the usage API again until ${new Date(failure.until).toISOString()})`);
       return failure.result;
     }
-    if (verbose) console.log(`[VERBOSE] /limits-cache: ${credentialsPath} changed since the ${key} failure, fetching again`);
+    if (verbose) console.log(`[VERBOSE] /limits-cache: Credentials changed or expired since the ${key} failure, fetching again`);
     cache.delete(`${key}-failure`);
   }
   const requestKey = `${key}:${version}`;
   if (usageLimitsInFlight.has(requestKey)) {
     if (verbose) console.log(`[VERBOSE] /limits-cache: Joining in-flight ${key} limits request`);
     const result = await usageLimitsInFlight.get(requestKey);
-    return (await authenticationMatches(credentialsPath, version, validateCredentials)) ? result : changedLimitsAuthentication();
+    return (await authenticationMatches(credentialsPath, version, validateCredentials)) && !limitsAuthenticationExpired(result) ? result : changedLimitsAuthentication();
   }
   if (verbose) console.log(`[VERBOSE] /limits-cache: Cache miss for ${key} limits, fetching from API...`);
   const request = (async () => {
@@ -137,6 +142,7 @@ export async function getCachedUsageLimits({ key, fetchLimits, credentialsPath, 
     // generation's cache entry, even when its HTTP response was successful.
     const result = await fetchLimits();
     if (!(await authenticationMatches(credentialsPath, version, validateCredentials))) return changedLimitsAuthentication();
+    if (limitsAuthenticationExpired(result)) return changedLimitsAuthentication();
     if (result.success) {
       cache.set(key, { result, credentialsVersion: version }, usageTtlMs);
     } else if (result.failureKind === 'rate_limited' || result.failureKind === 'auth') {

@@ -2,13 +2,14 @@ import { execFile } from 'node:child_process';
 import { readFile, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { HiveManagerError } from '../../lib/error.mjs';
 import { taskUuidPattern } from './inspection.mjs';
 
 const run = promisify(execFile);
 const containerIdPattern = /^[a-f\d]{64}$/;
-export const repairStartVersions = ['0.44.0', '0.45.0'];
+export const repairStartVersions = ['0.44.0', '0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0'];
 
 export async function startLibraries() {
   try {
@@ -18,14 +19,11 @@ export async function startLibraries() {
     const { name, version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
     if (name !== 'start-command' || !repairStartVersions.includes(version)) throw new Error();
     const require = createRequire(executable);
+    const load = filename => import(pathToFileURL(require.resolve(`../lib/${filename}.js`)).href);
+    const libraries = await Promise.all(['execution-store', 'execution-resume', 'execution-attempt', 'docker-cleanup', 'docker-command-handoff', 'launch-owner'].map(load));
     return {
       require,
-      ...require('../lib/execution-store.js'),
-      ...require('../lib/execution-resume.js'),
-      ...require('../lib/execution-attempt.js'),
-      ...require('../lib/docker-cleanup.js'),
-      ...require('../lib/docker-command-handoff.js'),
-      ...require('../lib/launch-owner.js'),
+      ...Object.assign({}, ...libraries.map(library => library.default ?? library)),
     };
   } catch {
     throw new HiveManagerError('START_COMMAND_UNAVAILABLE', `Recorded-resume repair needs the start-command ${repairStartVersions.join(' or ')} executable installed on PATH.`);

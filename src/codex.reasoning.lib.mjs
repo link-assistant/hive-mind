@@ -5,6 +5,12 @@ import { fetchCodexCliCatalogue } from './model-catalogue-fetch.lib.mjs';
 
 export const resolveRuntimeCodexReasoningEffort = async (argv, { getCatalogue = loadModelCatalogue, env = process.env, log = null, maxEffort = null, ...options } = {}) => {
   let catalogue;
+  if (argv?._codexProvider) {
+    catalogue = { sources: [{ id: 'configured-provider', status: 'ok', models: argv._codexProvider.models ?? [] }] };
+    const result = resolveCodexReasoningEffort(argv, { catalogue, maxEffort });
+    if (log) await log(`Codex reasoning effort: ${result.reasoningEffort ?? 'model default'} (${result.source})`, { verbose: true });
+    return result;
+  }
   const binary = argv?.codexPath || env.CODEX_PATH || 'codex';
   const routed = argv?.useRouter || /^(1|true|yes)$/i.test(String(env.HIVE_MIND_USE_ROUTER ?? ''));
   try {

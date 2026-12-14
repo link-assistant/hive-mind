@@ -33,7 +33,7 @@ const test = async (name, fn) => {
 
 console.log('Issue #2591: latest-version model aliases');
 
-await test('the reported command: --tool codex --model astra resolves to the current Astra', async () => {
+await test('the reported command: --tool codex --model astra resolves to GPT-6.3 Astra', async () => {
   const validation = validateModelName('astra', 'codex');
   assert.equal(validation.valid, true, validation.message);
   assert.equal(validation.mappedModel, 'gpt-6.3-astra');

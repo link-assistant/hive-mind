@@ -42,6 +42,7 @@ function prepareSandbox() {
   mkdirSync(bin);
   mkdirSync(home);
   const alive = join(dir, 'alive');
+  const ready = join(dir, 'ready');
   const pullStarted = join(dir, 'pull-started');
   writeFileSync(alive, '');
   // `docker pull` hangs until the test removes the `alive` file (at most 30 s).
@@ -60,7 +61,7 @@ esac`
   // start-command (`$`) must be found, or the launch stops before the pull.
   // It is never reached: the launch waits on the pull until the test ends.
   writeExecutable(join(bin, '$'), `echo "$ $*" >> "${join(dir, 'calls.log')}"\nexit 1`);
-  return { dir, bin, home, alive, pullStarted, callsLog: join(dir, 'calls.log') };
+  return { dir, bin, home, alive, ready, pullStarted, callsLog: join(dir, 'calls.log') };
 }
 
 function commandUpdate(id, text) {
@@ -109,7 +110,15 @@ function runBot({ sandbox, batches, watch, deadlineMs }) {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       detached: true,
     });
-    child.stdout.on('data', chunk => (output += chunk));
+    let startupObserved = false;
+    child.stdout.on('data', chunk => {
+      output += chunk;
+      // The first heartbeat follows restoration of the saved bot state.
+      if (!startupObserved && output.includes('EVENT heartbeat ')) {
+        startupObserved = true;
+        writeFileSync(sandbox.ready, '');
+      }
+    });
     child.stderr.on('data', chunk => (output += chunk));
     let finished = false;
     const finish = reason => {
@@ -137,7 +146,7 @@ test('a /codex launch stuck in docker pull does not delay /help in another updat
   const sandbox = prepareSandbox();
   try {
     const batches = [
-      { atMs: 100, updates: [commandUpdate(1, '/codex https://github.com/o/r/issues/1 --model formal-ai')] },
+      { afterFile: sandbox.ready, updates: [commandUpdate(1, '/codex https://github.com/o/r/issues/1 --model formal-ai')] },
       { afterFile: sandbox.pullStarted, updates: [commandUpdate(2, '/help'), commandUpdate(3, '/codex https://github.com/o/r/issues/1 --model formal-ai')] },
     ];
     const isHelpReply = event => event.type === 'api' && event.method === 'sendMessage' && /SwarmMindBot Help/.test(event.payload?.text || '');

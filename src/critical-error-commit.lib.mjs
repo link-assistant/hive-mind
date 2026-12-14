@@ -101,7 +101,7 @@ export const describePreservedWork = preserved => {
   if (preserved.target === 'pull-request-branch') {
     const where = preserved.pushed ? `committed and pushed to this pull request's branch \`${preserved.branch}\` as ${short}` : `committed to this pull request's branch \`${preserved.branch}\` as ${short} (not pushed - see the log)`;
     const undo = preserved.pushed ? ` If that work is not wanted, revert it with \`git revert ${short}\`.` : '';
-    return `The uncommitted changes${countFiles(preserved.preserved)} were ${where}, so the next run continues from them.${undo}${skippedNote(preserved)}`;
+    return `The uncommitted changes${countFiles(preserved.preserved)} were ${where}.${undo}${skippedNote(preserved)}`;
   }
   const why = preserved.fallbackReason === 'requested' ? ' as requested (`--auto-commit-to-recovery-branch`)' : preserved.fallbackReason ? ` because they could not be committed to the pull request branch (${preserved.fallbackReason})` : '';
   const where = preserved.pushed ? `pushed to the branch \`${preserved.recoveryBranch}\` (commit ${short})` : `committed locally as \`${preserved.recoveryBranch}\` (push failed - see the log)`;
@@ -208,7 +208,7 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     }
     const subject = `🛟 Auto-commit uncommitted work on failure (${reason})`.replace(/\s+/g, ' ');
     const commitSubject = subject.length > 120 ? `${subject.slice(0, 117)}...` : subject;
-    const body = `Reason: ${reason}\n\nHive Mind committed the work the AI session left uncommitted when the run stopped, so it is not lost (issue #4252).`;
+    const body = `Reason: ${reason}\n\nHive Mind created a snapshot of eligible uncommitted files when the run stopped (issue #4252).`;
     const commitResult = await git`git commit-tree ${tree} -p ${head} -m ${commitSubject} -m ${body}`;
     const commit = commitResult.stdout?.toString().trim();
     if (commitResult.code !== 0 || !commit) {
@@ -245,17 +245,19 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     // Fallback (#2315 layout): the PR branch, index and working tree stay as they are.
     const recoveryBranch = recoveryBranchFor(branchName);
     if (fallbackReason !== 'requested') await log(`   ↪️ Falling back to ${recoveryBranch}: ${fallbackReason}`);
-    await git`git update-ref ${`refs/heads/${recoveryBranch}`} ${commit}`;
+    const recoveryRef = await git`git update-ref ${`refs/heads/${recoveryBranch}`} ${commit}`;
     const outcome = { committed: true, pushed: false, target: 'recovery-branch', branch: branchName, recoveryBranch, fallbackReason, commit, preserved, skipped };
-    await log(`✅ Uncommitted changes preserved as ${commit.slice(0, 8)} on ${recoveryBranch} (the PR branch is not changed).`);
-    if (!push || !branchName) return outcome;
+    const localOutcome = recoveryRef.code === 0 ? outcome : { committed: false, pushed: false, skipped };
+    if (localOutcome.committed) await log(`✅ Uncommitted changes preserved as ${commit.slice(0, 8)} on ${recoveryBranch}.`);
+    else await log(`⚠️ Could not record local recovery branch ${recoveryBranch}: ${output(recoveryRef)}`, { level: 'warning' });
+    if (!push || !branchName) return localOutcome;
     const pushResult = await git`git push --force origin ${`${commit}:refs/heads/${recoveryBranch}`} 2>&1`;
     if (pushResult.code === 0) {
       await log(`✅ Preserved work pushed to ${recoveryBranch}.`);
       return { ...outcome, pushed: true };
     }
-    await log(`⚠️ Preserved locally but could not push ${recoveryBranch}: ${output(pushResult)}`, { level: 'warning' });
-    return outcome;
+    await log(`⚠️ Could not push ${recoveryBranch}: ${output(pushResult)}`, { level: 'warning' });
+    return localOutcome;
   } catch (error) {
     reportError(error, { context: 'commit_uncommitted_on_critical_error', tempDir, operation: 'auto_commit_recovery' });
     await log(`⚠️ Error while preserving work before recovery (continuing anyway): ${error.message}`, { level: 'warning' });

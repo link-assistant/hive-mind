@@ -56,7 +56,7 @@ export const validateAntigravityConnection = async (_model, { log = console.erro
   }
 };
 
-export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, toolWorkspace, settings = {}, planning = false }) => {
+export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, toolWorkspace, settings = {}, settingsFile, planning = false }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
   const args = planning ? ['--mode', 'plan'] : [capability.permissionFlag];
   const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
@@ -69,9 +69,9 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
   }
   if (workspaceTmpDir && capability.workspace) args.push('--add-dir', workspaceTmpDir);
   if (toolWorkspace && capability.workspace) args.push('--add-dir', toolWorkspace);
-  if (Object.keys(settings).length) {
+  if (settingsFile || Object.keys(settings).length) {
     if (!capability.settings) throw new Error('This version of agy does not support per-run --settings');
-    args.push('--settings', JSON.stringify(settings));
+    args.push('--settings', settingsFile ?? JSON.stringify(settings));
   }
   const format = capability.format;
   const nativeGoal = !planning && argv.nativeGoal === true;
@@ -387,6 +387,7 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env = pr
 export const executeAntigravity = async params => {
   const { argv, log, owner, repo, prNumber, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
   let toolWorkspace;
+  let settingsDirectory;
   const makeWorkspace = async () => (toolWorkspace ??= await mkdtemp(join(tmpdir(), 'hive-agy-tools-')));
   try {
     if (argv.promptSubagentsViaAgentCommander) {
@@ -411,6 +412,16 @@ export const executeAntigravity = async params => {
     const capability = await readAntigravityCapabilities(antigravityPath);
     const playwrightSettings = {};
     await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace });
+    const projectedSettings = process.env.HIVE_MIND_PARENT_SESSION_ID && !argv.useRouter ? await readAntigravityConfig(join(homedir(), '.gemini', 'antigravity-cli', 'settings.json')) : {};
+    const invocationSettings = async (model, env, overrides) => {
+      const provider = buildAntigravityProviderSettings({ model, env });
+      const settings = { ...provider, ...projectedSettings, ...(isFormalAiModel(model) ? provider : {}), ...overrides };
+      if (Object.keys(projectedSettings).length === 0) return { settings };
+      settingsDirectory ??= await mkdtemp(join(tmpdir(), 'hive-agy-settings-'));
+      const settingsFile = join(settingsDirectory, 'settings.json');
+      await writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+      return { settingsFile };
+    };
     const delivery = capability.format === 'duplex' ? 'stream-json stdin' : '--print argument';
     if (capability.format !== 'duplex' && argv.acceptIncommingCommentsAsInput) {
       const feedback = argv.autoRestartUntilMergeable === false ? 'Enable --auto-restart-until-mergeable to deliver new events after the session.' : 'The restart loop can deliver new events after the session.';
@@ -424,14 +435,13 @@ export const executeAntigravity = async params => {
     if (argv.planModel && !argv.resume) {
       const model = argv.planModel;
       const env = await resolveEnv(model);
-      const settings = {
-        ...buildAntigravityProviderSettings({ model, env }),
+      const settings = await invocationSettings(model, env, {
         allowNonWorkspaceAccess: false,
         toolPermission: 'request-review',
         permissions: { deny: ['command(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*/*)', 'unsandboxed(*)'] },
-      };
+      });
       const prompt = `${combinedPrompt}\n\nPlan this work. Return the proposed steps for the execution worker. Do not make any changes or publish anything in this planning phase.`;
-      const invocation = buildAntigravityInvocation({ capability, argv: { ...argv, model }, prompt, workspaceTmpDir, settings, planning: true });
+      const invocation = buildAntigravityInvocation({ capability, argv: { ...argv, model }, prompt, workspaceTmpDir, ...settings, planning: true });
       await log(`📋 Antigravity planning model: ${model}`);
       await logFinalPrompts({ log, tool: `${tool} (plan)`, prompts: [{ kind: 'combined', text: prompt, delivery }] });
       if (!isPrepareOnly(argv)) {
@@ -477,8 +487,8 @@ export const executeAntigravity = async params => {
     for (;;) {
       const env = await resolveEnv(argv.model);
       // agy defaults to account login unless the invocation selects the API provider.
-      const settings = { ...playwrightSettings, ...buildAntigravityProviderSettings({ model: argv.model, env }) };
-      const invocation = buildAntigravityInvocation({ capability, argv, prompt: workerPrompt, workspaceTmpDir, toolWorkspace, settings });
+      const settings = await invocationSettings(argv.model, env, playwrightSettings);
+      const invocation = buildAntigravityInvocation({ capability, argv, prompt: workerPrompt, workspaceTmpDir, toolWorkspace, ...settings });
       const displayArgs = invocation.args.map((arg, index) => {
         if (arg.startsWith('--print=')) return '--print=<prompt>';
         return invocation.args[index - 1] === '--settings' ? '<session settings>' : arg;
@@ -553,6 +563,7 @@ export const executeAntigravity = async params => {
     await log(`❌ ${toolLabel}: ${error.message}`, { level: 'error' });
     return { success: false, errorDuringExecution: !isPrepareOnly(argv), sessionId: argv.resume || null, errorInfo: { message: error.message }, routerAuthViolation: error.routerAuthViolation };
   } finally {
+    if (settingsDirectory) await rm(settingsDirectory, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary settings: ${error.message}`));
     if (toolWorkspace) await rm(toolWorkspace, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary tool workspace: ${error.message}`));
   }
 };

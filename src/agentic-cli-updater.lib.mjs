@@ -38,6 +38,7 @@ import { withStateLock } from './state-lock.lib.mjs';
 import { getInstalledCodexStockManifest } from './codex-installed-stock.lib.mjs';
 import { codexStockSkillsDigest } from './codex-stock-skills.lib.mjs';
 import { publishBunCliUpdate, updateNativeClaude } from './agentic-cli-install.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -65,7 +66,7 @@ export const AGENTIC_CLI_TARGETS = Object.freeze([
   { id: 'antigravity', package: 'Google Antigravity CLI', binary: 'agy', installer: 'antigravity' },
   { id: 'qwen', package: '@qwen-code/qwen-code', binary: 'qwen', installer: 'bun' },
   { id: 'copilot', package: '@github/copilot', binary: 'copilot', installer: 'bun' },
-  { id: 'opencode', package: 'opencode-ai', binary: 'opencode', installer: 'bun' },
+  { id: 'opencode', package: '@opencode/cli', binary: 'opencode', installer: 'bun' },
   { id: 'claude-profiles', package: '@link-assistant/claude-profiles', binary: 'claude-profiles', installer: 'bun' },
   { id: 'gh-setup-git-identity', package: 'gh-setup-git-identity', binary: 'gh-setup-git-identity', installer: 'bun' },
   { id: 'gh-pull-all', package: 'gh-pull-all', binary: 'gh-pull-all', installer: 'bun' },
@@ -151,7 +152,7 @@ export const writeAgenticCliState = async (state, { env = process.env, fsImpl = 
 };
 
 // The image dispatchers can select an independent native storage adapter.
-const imageStockCommand = (target, env) => (env.HIVE_MIND_IMAGE_NATIVE_BIN && env.BUN_INSTALL && ['codex', 'gemini'].includes(target.id) ? path.join(env.BUN_INSTALL, 'bin', target.binary) : null);
+const imageStockCommand = (target, env) => (env.HIVE_MIND_IMAGE_NATIVE_BIN && env.BUN_INSTALL && ['codex', 'gemini', 'opencode'].includes(target.id) ? path.join(env.BUN_INSTALL, 'bin', target.binary) : null);
 const managedAgentIds = new Set(['claude', 'codex', 'agent', 'gemini', 'qwen', 'copilot', 'opencode']);
 
 async function updateManagedAgent(target, version, { env, run, fsImpl }) {
@@ -335,7 +336,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
       }
 
       const getActiveTasks = getActiveTasksImpl ?? (await import('./cleanup.os.lib.mjs')).getActiveTasks;
-      const activeTasks = await getActiveTasks({ resolveBranches: false });
+      const activeTasks = (await getActiveTasks({ resolveBranches: false, excludeDocker: true })).filter(task => task.isolation !== 'docker');
       if (activeTasks.length > 0) {
         if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${activeTasks.length} active task(s); deferring the CLI refresh`);
         return { status: 'busy', activeTaskCount: activeTasks.length, updated: [], upToDate: [], failed: [] };
@@ -346,7 +347,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
       const failed = [];
       let tools = { ...state.tools };
 
-      for (const target of targets) {
+      for (let target of targets) {
         tools[target.id] = { ...tools[target.id], checkedAt: now().toISOString(), failedCheck: false };
         const installed = await readInstalledCliVersion(target, { run, env, fsImpl, log, verbose });
         if (!installed) {
@@ -354,6 +355,9 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
           if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${target.id} is not installed here; skipping`);
           continue;
         }
+        // Changing to the v2 package migrates the native database on next use.
+        // Existing v1 installations stay on their package during idle updates.
+        if (target.id === 'opencode' && installed.startsWith('1.')) target = { ...target, package: 'opencode-ai' };
 
         const usesVendorUpdater = target.installer === 'antigravity';
         // The vendor version is only used to compare against the installed CLI.
@@ -387,7 +391,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
           else await installAgenticCli(target, { run, env });
         } catch (error) {
           tools[target.id].failedCheck = true;
-          const message = error?.stderr?.toString?.().trim() || error?.message || String(error);
+          const message = sanitizeCredentialText(error?.stderr?.toString?.().trim() || error?.message || String(error));
           if (log) await log(`⚠️ Could not update ${target.id}: ${message}`);
           failed.push({ id: target.id, installed, latest, error: message });
           continue;

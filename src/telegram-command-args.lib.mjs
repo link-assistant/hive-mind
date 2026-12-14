@@ -4,18 +4,11 @@
  * Kept outside the entry point so the validation and locale propagation can be
  * exercised without booting Telegraf (issue #2198).
  */
-import { validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from './models/index.mjs';
+import { isFormalAiModel, resolveConfiguredCodexFallbackModel, validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from './models/index.mjs';
+import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
+import { hasUseRouterFlag } from './router-isolation.lib.mjs';
 import { needsAntigravityXhighForwarding } from './antigravity-runtime.lib.mjs';
 import { normalizeThinkLevel } from './think-level.lib.mjs';
-
-const modelFlags = new Set(['--model', '-m']);
-const antigravityModelFlags = new Set([...modelFlags, '--worker-model', '--plan-model', '--fallback-model']);
-
-const readOption = (args, index) => {
-  const arg = args[index];
-  const equals = arg.indexOf('=');
-  return equals === -1 ? { flag: arg, value: args[index + 1], valueIndex: index + 1, prefix: '' } : { flag: arg.slice(0, equals), value: arg.slice(equals + 1), valueIndex: index, prefix: arg.slice(0, equals + 1) };
-};
 
 /**
  * Validate model-related flags in an argument array.
@@ -46,52 +39,82 @@ export function validateModelInArgs(args, tool = 'claude') {
 }
 
 /** Runtime-aware counterpart used before Telegram queues a work session. */
-export async function validateRuntimeModelInArgs(args, tool = 'claude', options = {}) {
+export async function validateRuntimeModelInArgs(args, tool = 'claude', { includeFallback = true, ...options } = {}) {
+  const end = args.includes('--') ? args.indexOf('--') : args.length;
+  const useRouter = hasUseRouterFlag(args.slice(0, end));
   const antigravity = tool === 'antigravity';
-  const flags = antigravity ? antigravityModelFlags : modelFlags;
-  const models = [];
-  let useRouter = false;
   let thinkOption;
   let thinkingBudget;
-  const end = args.indexOf('--');
-  for (let i = 0; i < args.length; i++) {
-    if (i === end) break;
-    if (args[i] === '--use-router' || args[i] === '--use-router=true') useRouter = true;
-    else if (args[i] === '--no-use-router' || args[i] === '--use-router=false') useRouter = false;
-    const option = readOption(args, i);
-    if (option.value === undefined || option.valueIndex === end) continue;
-    if (flags.has(option.flag) || option.flag === '--sub-agent-model') models.push(option);
-    else if (antigravity && option.flag === '--think') thinkOption = option;
-    else if (antigravity && option.flag === '--thinking-budget') thinkingBudget = option.value;
-    else continue;
-    i = option.valueIndex;
+  const flags = [];
+  for (let index = 0; index < end; index++) {
+    const match = /^(--model|-m|--worker-model|--fallback-model|--sub-agent-model|--plan-model|--think|--thinking-budget)(?:=(.*))?$/u.exec(args[index]);
+    if (!match) continue;
+    const [, name, inline] = match;
+    const valueIndex = inline === undefined ? index + 1 : index;
+    const value = inline ?? args[valueIndex];
+    if (inline === undefined && (valueIndex >= end || value?.startsWith('-'))) continue;
+    const option = { name, value, valueIndex, prefix: inline === undefined ? '' : `${name}=` };
+    if (name === '--think') thinkOption = option;
+    else if (name === '--thinking-budget') thinkingBudget = value;
+    else if (antigravity || name !== '--plan-model') flags.push(option);
+    index = valueIndex;
   }
-  let think;
-  try {
-    think = normalizeThinkLevel(thinkOption?.value);
-  } catch (error) {
-    return error.message;
+
+  const primary = flags.findLast(({ name }) => ['--model', '-m', '--worker-model'].includes(name));
+  const modelOptions = { useRouter, deferCodexAvailability: true, ...options };
+  if (tool.toLowerCase() === 'codex' && modelOptions.availableModels === undefined && modelOptions.codexProvider === undefined) {
+    modelOptions.codexProvider = isFormalAiModel(primary?.value) ? null : await getConfiguredCodexProvider(modelOptions);
   }
-  const modelOptions = { ...options, think, thinkingBudget, useRouter, deferCodexAvailability: true };
-  const resolved = [];
-  for (const { flag, value, valueIndex, prefix } of models) {
-    if (flag === '--sub-agent-model') {
+  if (antigravity) {
+    try {
+      modelOptions.think = normalizeThinkLevel(thinkOption?.value);
+      modelOptions.thinkingBudget = thinkingBudget;
+    } catch (error) {
+      return error.message;
+    }
+  }
+  const { codexProvider } = modelOptions;
+  const updates = [];
+  let selectedModel;
+  for (const { name, value, valueIndex, prefix } of flags) {
+    if (name === '--sub-agent-model') {
       if (!value) continue;
       if (tool !== 'claude') return `--sub-agent-model is only supported with --tool claude (current tool: ${tool})`;
       const validation = validateClaudeSubAgentModelName(value);
       if (!validation.valid) return `Invalid --sub-agent-model: ${validation.message}`;
-    } else {
-      // eslint-disable-next-line no-await-in-loop -- stops at the first invalid model flag
-      const validation = await validateRuntimeModelName(value, tool, modelOptions);
-      if (!validation.valid) return validation.message;
-      if (antigravity) resolved.push({ valueIndex, prefix, model: validation.mappedModel });
+      continue;
     }
+    const isFallback = name === '--fallback-model';
+    if (isFallback && !codexProvider && !antigravity) continue;
+    // eslint-disable-next-line no-await-in-loop -- stops at the first invalid model flag
+    const validation = await validateRuntimeModelName(value, tool, { ...modelOptions, providerOnly: Boolean(codexProvider && isFallback) });
+    if (!validation.valid) return validation.message;
+    if (codexProvider || antigravity) updates.push({ model: validation.mappedModel, valueIndex, value: `${prefix}${validation.mappedModel}` });
+    if (!isFallback) selectedModel = validation.mappedModel;
   }
-  for (const { valueIndex, prefix, model } of resolved) args[valueIndex] = prefix + model;
-  if (resolved.some(({ model }) => needsAntigravityXhighForwarding(model, modelOptions))) {
-    if (thinkOption) args[thinkOption.valueIndex] = thinkOption.prefix + 'xhigh';
-    else args.splice(end === -1 ? args.length : end, 0, '--think', 'xhigh');
+
+  if (antigravity) {
+    for (const { valueIndex, value } of updates) args[valueIndex] = value;
+    if (updates.some(({ model }) => needsAntigravityXhighForwarding(model, modelOptions))) {
+      if (thinkOption) args[thinkOption.valueIndex] = thinkOption.prefix + 'xhigh';
+      else args.splice(end, 0, '--think', 'xhigh');
+    }
+    return null;
   }
+  if (!codexProvider) return null;
+  const extra = [];
+  if (!primary) {
+    const validation = await validateRuntimeModelName('default', 'codex', modelOptions);
+    if (!validation.valid) return validation.message;
+    selectedModel = validation.mappedModel;
+    extra.push('--model', selectedModel);
+  }
+  if (includeFallback && !flags.some(({ name }) => name === '--fallback-model')) {
+    // Pin the primary when no alternative is advertised so older workers cannot choose a stock fallback.
+    extra.push('--fallback-model', resolveConfiguredCodexFallbackModel(codexProvider, selectedModel) ?? selectedModel);
+  }
+  for (const { valueIndex, value } of updates) args[valueIndex] = value;
+  args.splice(end, 0, ...extra);
   return null;
 }
 

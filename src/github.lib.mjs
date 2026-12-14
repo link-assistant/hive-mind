@@ -564,7 +564,8 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;
   // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.
-  const failureReport = { logSizeBytes: 0, isPublic: false, attempts: null, failureAction: '' };
+  const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
+  const failureReport = { logSizeBytes: 0, isPublic: false, attempts: null, failureAction: errorMessage ? failureAction : '' };
   const reportUploadFailure = async failureReason => {
     const posted = await postLogUploadFailureComment({ $, owner, repo, targetNumber, targetType, log, errorMessage, failureReason, logFile, sessionEndFooter, ...failureReport });
     if (posted === true) outcome.uploadFailureCommentPosted = true; // Issue #4087
@@ -669,8 +670,6 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
         }
       }
     }
-    const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
-    if (errorMessage) failureReport.failureAction = failureAction;
     // Issue #2189: choose the publication route from the file size BEFORE touching
     // the bytes. The old order read the log, sanitized it and escaped it — three
     // full-size strings — and only then discovered the comment was far over

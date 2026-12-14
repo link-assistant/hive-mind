@@ -505,7 +505,7 @@ merge-manifest:
 - **Job को schedule पर रखें**, केवल push पर नहीं। Code बदलना बंद हो जाने के बाद प्रकाशित हुई advisory को केवल एक scheduled run ही पकड़ सकता है।
 - **Level स्पष्ट रूप से सेट करें।** Default `low` है, जो सबको job की अनदेखी करना सिखा देता है; कोई flag न होना और जानबूझकर `--audit-level=high` लगाना — ये दो अलग विफलताएँ हैं।
 - **हर उस lockfile का audit करें जिससे install होता है।** सिर्फ़ root lockfile का audit करने वाला job उन nested lockfiles को छोड़ देता है जिन पर workflow `npm ci` चलाता है। उन्हें `git ls-files '*/package-lock.json'` से खोजें, और स्वीकार किए गए advisories हर lockfile के लिए अलग रखें (issue #4221)।
-- **Exact transitive pin को override करें।** `command-stream` `cross-spawn` को ठीक `7.0.6` पर pin करता है, इसलिए `npm audit fix` सिर्फ़ downgrade सुझाता है। एक `overrides` entry (`"cross-spawn": "^7.1.2"`) tree को अभी ठीक कर देती है। Pin की रिपोर्ट upstream में करें ताकि बाद में override हटाया जा सके (link-foundation/command-stream#242)।
+- **Exact transitive pin के लिए अस्थायी override लगाएँ।** जब `command-stream` ने `cross-spawn` को `7.0.6` पर pin किया था, तब `overrides` entry (`"cross-spawn": "^7.1.2"`) ने सुरक्षा समस्या हल की (link-foundation/command-stream#242)। Pin की रिपोर्ट upstream में करें और ठीक की गई dependency वाला release अपनाने के बाद override हटाएँ। `command-stream@4` को `cross-spawn@^8.0.0` चाहिए और वह 7.x की ज़रूरत वाले दूसरे packages के साथ चल सकता है।
 
 ### 16. Build करने से पहले सिद्ध करें कि आप Publish कर सकते हैं
 

@@ -24,7 +24,7 @@ import { ANTIGRAVITY_HEADLESS_ENV } from './antigravity-runtime.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { assertTokenFreeUrl } from './model-catalogue-sources.lib.mjs';
 import { normalizeCodexReasoningCapabilities, normalizeReasoningCapabilities } from './model-reasoning.lib.mjs';
-import { ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_PORT } from './router-isolation.lib.mjs';
+import { getInternalRouterBaseUrl, ROUTER_SIDECAR_CONTAINER_NAME } from './router-isolation.lib.mjs';
 import { buildRouterCatalogueEndpoints, ROUTER_TOOL_SERVICE } from './router-routes.lib.mjs';
 import { selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
@@ -163,12 +163,11 @@ export const fetchRouterCatalogue = async ({ baseUrl, dialect, token = null, too
   if (!token) return skipped('no router token available');
 
   // On the canonical dialect there is one catalogue per service, so asking about
-  // one tool should not fan out across all five. On the legacy dialect the single
-  // `/v1/models` already answers for every adopted provider, and the filter falls
-  // through to it because no entry matches the tool's service name.
+  // one tool should not fan out across all five. The legacy Codex subscription
+  // catalogue requires the client-specific path and a matching signed client.
   const service = tool ? ROUTER_TOOL_SERVICE[String(tool).toLowerCase()] : null;
   const wanted = service ? endpoints.filter(endpoint => endpoint.service === service) : [];
-  const selected = wanted.length > 0 ? wanted : endpoints;
+  const selected = wanted.length > 0 ? wanted : endpoints.filter(endpoint => !endpoint.toolOnly);
 
   const models = [];
   const meta = { endpoints: [], usingFallback: null, degradedProviders: [], healthyProviders: [] };
@@ -176,7 +175,8 @@ export const fetchRouterCatalogue = async ({ baseUrl, dialect, token = null, too
   for (const endpoint of selected) {
     assertTokenFreeUrl(endpoint.url, 'router');
     try {
-      const payload = transport === 'http' ? await fetchJsonCatalogue(endpoint.url, { sourceId: 'router', headers: { Authorization: `Bearer ${token}` }, fetchImpl, timeoutMs }) : await fetchRouterCatalogueViaExec({ url: endpoint.url, token, containerName, run, timeoutMs });
+      const clientHeaders = endpoint.service === 'codex' ? { 'x-link-assistant-client': 'codex' } : {};
+      const payload = transport === 'http' ? await fetchJsonCatalogue(endpoint.url, { sourceId: 'router', headers: { ...clientHeaders, Authorization: `Bearer ${token}` }, fetchImpl, timeoutMs }) : await fetchRouterCatalogueViaExec({ url: endpoint.url, token, clientHeaders, containerName, run, timeoutMs });
       const entries = normalizeCataloguePayload({ shape: endpoint.shape, payload });
       for (const entry of entries) models.push({ ...entry, service: endpoint.service });
       const endpointMeta = extractRouterCatalogueMeta(payload);
@@ -192,6 +192,9 @@ export const fetchRouterCatalogue = async ({ baseUrl, dialect, token = null, too
   if (models.length === 0 && errors.length > 0) return failed(errors.join('; '));
   meta.degradedProviders = [...new Set(meta.degradedProviders)];
   meta.healthyProviders = [...new Set(meta.healthyProviders)];
+  if (service === 'codex' && models.length === 0) {
+    return { ...failed('The router returned no accessible Codex models. Check the router token’s Codex client binding and the provider’s credential health.'), meta };
+  }
   if (errors.length > 0) meta.partialErrors = errors;
   return ok(models, meta);
 };
@@ -200,18 +203,14 @@ export const fetchRouterCatalogue = async ({ baseUrl, dialect, token = null, too
  * Read one catalogue endpoint from inside the sidecar.
  *
  * TLS verification is disabled for this call for the same reason the health
- * probe disables it: the certificate names the network alias, the request is a
- * loopback socket inside the container, and there is no network for anyone to
- * sit in the middle of. The alternative — shipping the CA back into an image
- * Hive Mind does not own — buys nothing here.
+ * probe disables it. The network alias resolves to the sidecar’s own listening
+ * interface from inside the container.
  */
-export const fetchRouterCatalogueViaExec = async ({ url, token, containerName = ROUTER_SIDECAR_CONTAINER_NAME, run = execFileAsync, timeoutMs = DEFAULT_CATALOGUE_TIMEOUT_MS } = {}) => {
+export const fetchRouterCatalogueViaExec = async ({ url, token, clientHeaders = {}, containerName = ROUTER_SIDECAR_CONTAINER_NAME, run = execFileAsync, timeoutMs = DEFAULT_CATALOGUE_TIMEOUT_MS } = {}) => {
   assertTokenFreeUrl(url, 'router');
-  // The container reaches itself on loopback; the authority in `url` is the
-  // alias, which does not resolve from inside.
-  const loopback = String(url).replace(/^https?:\/\/[^/]+/, `https://127.0.0.1:${ROUTER_SIDECAR_PORT}`);
-  assertTokenFreeUrl(loopback, 'router');
-  const script = `fetch(${JSON.stringify(loopback)},{headers:{Authorization:"Bearer "+process.env.ROUTER_CATALOGUE_TOKEN}}).then(r=>r.ok?r.text():Promise.reject(new Error("HTTP "+r.status))).then(t=>{process.stdout.write(t)}).catch(e=>{process.stderr.write(String(e&&e.message||e));process.exit(1)})`;
+  const sidecarUrl = String(url).replace(/^https?:\/\/[^/]+/, getInternalRouterBaseUrl());
+  assertTokenFreeUrl(sidecarUrl, 'router');
+  const script = `fetch(${JSON.stringify(sidecarUrl)},{headers:{...${JSON.stringify(clientHeaders)},Authorization:"Bearer "+process.env.ROUTER_CATALOGUE_TOKEN}}).then(r=>r.ok?r.text():Promise.reject(new Error("HTTP "+r.status))).then(t=>{process.stdout.write(t)}).catch(e=>{process.stderr.write(String(e&&e.message||e));process.exit(1)})`;
   try {
     const { stdout } = await run('docker', ['exec', '--env', 'NODE_TLS_REJECT_UNAUTHORIZED=0', '--env', `ROUTER_CATALOGUE_TOKEN=${token}`, containerName, 'bun', '-e', script], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 10 * 1024 * 1024 });
     return JSON.parse(stdout);

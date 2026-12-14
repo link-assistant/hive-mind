@@ -272,6 +272,9 @@ try {
   await log(formatAligned('🔒', 'Isolation:', argv.isolation));
   await log(formatAligned('✂️', 'Split mode:', argv.split ? `enabled (count: ${argv.splitCount})` : 'disabled'));
 
+  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
+  await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
+
   // Issue #2202 (R6): refresh the agentic CLI before the run drives it, for the
   // same reason /solve does — and, for the same reason, not on a dry run, which
   // drives no CLI at all. Never fatal: a registry outage must not cost the
@@ -283,8 +286,10 @@ try {
     if (freshnessLine) await log(`🔄 ${freshnessLine}`);
   }
 
+  const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
   const modelOptions = { useRouter: argv.useRouter === true };
-  selectedModel = argv.model || (await resolveRuntimeDefaultModel(argv.tool, { ...modelOptions, log }));
+  modelOptions.configuredModel = await readConfiguredProviderModel(argv.tool, modelOptions);
+  selectedModel = argv.model || (argv.tool === 'codex' ? 'default' : modelOptions.configuredModel || (await resolveRuntimeDefaultModel(argv.tool, { ...modelOptions, log })));
   const validation = await validateRuntimeModelName(selectedModel, argv.tool, modelOptions);
   if (!validation.valid) throw new Error(validation.message);
   if (validation.warning) await log(validation.warning, { level: 'warn' });

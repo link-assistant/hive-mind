@@ -75,6 +75,18 @@ export const sanitizeCredentialText = (input, options = {}) => {
   return output;
 };
 
+const TERMINAL_SANITIZATION_CODES = new Set(['ERR_RESIDUAL', 'ERR_SANITIZATION', 'ERR_PRIVATE_MAP']);
+
+/** Terminal diagnostics can continue after dropping content the scanner refused. */
+export const sanitizeTerminalText = (input, options) => {
+  try {
+    return sanitizeCredentialText(input, options);
+  } catch (error) {
+    const code = error?.code;
+    return `[OUTPUT WITHHELD: sanitization failed (${TERMINAL_SANITIZATION_CODES.has(code) ? code : 'ERR_SANITIZATION'})]\n`;
+  }
+};
+
 /**
  * Return a non-sensitive indication that another sanitizer pass would change
  * the text. Callers never receive the matching value.
@@ -92,6 +104,7 @@ export const findCredentialResiduals = input => {
  * so credentials split at arbitrary chunk boundaries are never emitted raw.
  */
 export const createCredentialStreamSanitizer = options => {
+  const sanitize = options?.terminal ? sanitizeTerminalText : sanitizeCredentialText;
   let pending = '';
   let decoder = new StringDecoder('utf8');
 
@@ -119,14 +132,14 @@ export const createCredentialStreamSanitizer = options => {
           // Text before the marker can be released, but the marker and every
           // following byte stay private until the matching end or flush.
           if (begin.index > 0) {
-            output += sanitizeCredentialText(pending.slice(0, begin.index), options);
+            output += sanitize(pending.slice(0, begin.index), options);
             pending = pending.slice(begin.index);
           }
           break;
         }
 
         const keyEnd = endIndex + endMarker.length;
-        output += sanitizeCredentialText(pending.slice(0, keyEnd), options);
+        output += sanitize(pending.slice(0, keyEnd), options);
         pending = pending.slice(keyEnd);
         continue;
       }
@@ -142,7 +155,9 @@ export const createCredentialStreamSanitizer = options => {
       // same way an unterminated PEM block is held above.
       const releaseEnd = wrappedBase64HoldStart(pending, boundary + 1) ?? boundary + 1;
       if (releaseEnd <= 0) break;
-      output += sanitizeCredentialText(pending.slice(0, releaseEnd), options);
+      // In terminal mode a refusal replaces this span, so it leaves pending
+      // immediately. The next partial record still needs its full context.
+      output += sanitize(pending.slice(0, releaseEnd), options);
       pending = pending.slice(releaseEnd);
     }
 
@@ -159,7 +174,7 @@ export const createCredentialStreamSanitizer = options => {
       decoder = new StringDecoder('utf8');
       const complete = pending;
       pending = '';
-      return sanitizeCredentialText(complete, options);
+      return complete ? sanitize(complete, options) : '';
     },
   };
 };

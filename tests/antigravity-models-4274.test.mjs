@@ -34,6 +34,7 @@ test('Antigravity checks bundled and unknown IDs against the installed catalogue
   }
   assert.deepEqual(sources, [['antigravity-cli'], ['antigravity-cli']]);
   assert.equal(validateModelName('hygrogen', 'antigravity').valid, false);
+  assert.equal((await validate('hygrogen', { configuredModel: 'hygrogen' })).valid, false);
 });
 
 test('Antigravity resolves available family tiers and reports effort problems for known models', async () => {

@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 import uuid
 
 from gemini_restorable_tui import require_clean_startup_diagnostics
+from gemini_tls_proxy import handle_gemini_tunnel
 from native_process_group import stop_process_group
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -384,15 +385,7 @@ try:
             if len(requests) > 128 or self.path not in ('cloudcode-pa.googleapis.com:443', 'oauth2.googleapis.com:443', 'www.googleapis.com:443'):
                 self.send(403, {'error': 'Synthetic fixture refuses this origin.'})
                 return
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.flush()
-            try:
-                with context.wrap_socket(self.connection, server_side=True) as secure:
-                    Handler(secure, self.client_address, self.server)
-            except (ssl.SSLError, OSError) as error:
-                errors.append(type(error).__name__)
-            self.close_connection = True
+            handle_gemini_tunnel(self, context, errors)
 
         def handle_provider(self):
             target = urlsplit(self.path)

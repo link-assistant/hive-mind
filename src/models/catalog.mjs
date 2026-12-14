@@ -20,7 +20,7 @@
  */
 
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../formal-ai-model.lib.mjs';
-import { deriveAntigravityFamilyAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, listClaudeFamilies } from './aliases.mjs';
+import { deriveAntigravityFamilyAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, findCodexModelId, getRuntimeModelAlias, listClaudeFamilies } from './aliases.mjs';
 
 const formalAiNativeModelAliases = {
   [FORMAL_AI_MODEL_ALIAS]: FORMAL_AI_MODEL_ALIAS,
@@ -276,6 +276,12 @@ const getCodexModelVariants = () => {
 };
 
 export const CODEX_MODEL_VARIANTS = getCodexModelVariants();
+const codexVariantNames = Object.keys(CODEX_MODEL_VARIANTS);
+
+export const resolveCodexModelId = model => {
+  if (typeof model !== 'string') return model;
+  return getRuntimeModelAlias('codex', model) ?? CODEX_MODEL_VARIANTS[findCodexModelId(model, codexVariantNames)] ?? model;
+};
 
 // Qwen Code models
 // Qwen family models Qwen Code offers through its built-in providers

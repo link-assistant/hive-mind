@@ -34,7 +34,7 @@ import { getMergedModelCatalogue, isModelCatalogueEntryFresh, isModelHotLoadEnab
 import { ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
 import { dockerErrorMessage } from '../src/docker-sidecar.lib.mjs';
 import { registerRouterProvider } from '../src/router-sidecar.lib.mjs';
-import { buildRouterProviderArgs } from '../src/router-isolation.lib.mjs';
+import { buildRouterProviderArgs, getInternalRouterBaseUrl } from '../src/router-isolation.lib.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -276,6 +276,28 @@ await checkAsync('on the canonical dialect it asks only the service that serves 
   assert.ok(calls[0].includes('/codex/'), calls[0]);
 });
 
+await checkAsync('the Codex sidecar reads subscription models with the scoped client request', async () => {
+  const token = 'synthetic-codex-catalogue-token';
+  const options = { baseUrl: 'https://link-assistant-router', dialect: ROUTER_ROUTE_DIALECTS.legacy, token, tool: 'codex' };
+  const result = await fetchRouterCatalogue({
+    ...options,
+    run: async (binary, args) => {
+      assert.equal(binary, 'docker');
+      assert.ok(args.includes(`ROUTER_CATALOGUE_TOKEN=${token}`));
+      const request = args.at(-1);
+      assert.ok(request.includes(`${getInternalRouterBaseUrl()}/api/codex/v1/models`), request);
+      assert.ok(request.includes('"x-link-assistant-client":"codex"'), request);
+      assert.ok(!request.includes(token));
+      return { stdout: '{"data":[{"id":"openai.gpt-6.3-astra"}]}' };
+    },
+  });
+  assert.equal(result.status, 'ok', result.error);
+  assert.equal(result.models[0].id, 'openai.gpt-6.3-astra');
+  const empty = await fetchRouterCatalogue({ ...options, run: async () => ({ stdout: '{"data":[]}' }) });
+  assert.equal(empty.status, 'error');
+  assert.match(empty.error, /credential health/u);
+});
+
 await checkAsync('with no token it is skipped rather than attempted', async () => {
   const result = await fetchRouterCatalogue({
     baseUrl: 'https://link-assistant-router',
@@ -390,6 +412,21 @@ await checkAsync('--refresh bypasses the cache', async () => {
   await loadModelCatalogue({ tool: 'claude', env, fetchers, openRouter });
   await loadModelCatalogue({ tool: 'claude', env, fetchers, openRouter, refresh: true });
   assert.equal(reads, 2);
+});
+
+await checkAsync('a cached empty Codex catalogue is refreshed without --refresh', async () => {
+  const env = makeEnv();
+  const openRouter = async () => ({ available: true, close: async () => {} });
+  let models = [];
+  const fetchers = { router: async () => ({ status: 'ok', models, meta: {}, error: null }) };
+  const options = { tool: 'codex', sourceIds: ['router'], env, fetchers, openRouter };
+  await loadModelCatalogue(options);
+  models = [{ id: 'openai.gpt-6.3-astra' }];
+  const { sources } = await loadModelCatalogue(options);
+  assert.deepEqual(
+    sources[0].models.map(model => model.id),
+    ['openai.gpt-6.3-astra']
+  );
 });
 
 await checkAsync('a failed live read keeps the last good answer instead of emptying the list', async () => {

@@ -21,7 +21,7 @@ import { createInteractiveHandler, isInteractiveModeSupported } from '../src/int
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
 import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
 import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
-import { captureLimitsSnapshot, formatLimitsDeltaBlock } from '../src/telegram-show-limits.lib.mjs';
+import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/telegram-show-limits.lib.mjs';
 
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
@@ -405,12 +405,33 @@ test('quota snapshots use the Antigravity account authority', async () => {
       run: async (command, args) => {
         assert.equal(command, 'agy');
         assert.deepEqual(args, ['usage', '--output-format', 'text']);
-        return { stdout: 'Gemini Flash     75% left\n' };
+        return { stdout: 'Gemini Models\tWeekly Limit Remaining\t24%\t2026-12-14T12:19:51Z\nGemini Models\tFive Hour Limit Remaining\t95%\t2026-12-11T07:46:03Z\nFlash Models\tFive Hour Limit Remaining\t100%\t2026-12-11T07:46:03Z\n' };
       },
     });
   const snapshot = await captureLimitsSnapshot({ tool: 'antigravity', limitsLib: { getCachedAntigravityLimits: fetch } });
-  assert.equal(snapshot.usage.report, 'Gemini Flash     75% left');
-  assert.match(formatLimitsDeltaBlock(snapshot, snapshot), /Gemini Flash +75% left/);
+  assert.deepEqual(
+    snapshot.usage.groups.map(({ name, windows }) => [name, windows.map(({ windowSeconds, percentage, resetsAt }) => [windowSeconds, percentage, resetsAt])]),
+    [
+      [
+        'Gemini Models',
+        [
+          [18000, 5, '2026-12-11T07:46:03Z'],
+          [604800, 76, '2026-12-14T12:19:51Z'],
+        ],
+      ],
+      ['Flash Models', [[18000, 0, '2026-12-11T07:46:03Z']]],
+    ]
+  );
+  snapshot.capturedAt = '2026-12-11T03:46:03Z';
+  const block = formatLimitsSnapshotBlock(snapshot, { locale: 'en' });
+  assert.match(block, /Gemini Models\n5 hour session\n[▓░]+ 20% passed\n[▓░│]+ 5% used\nResets in 4h 0m \(Dec 11, 7:46am UTC\)/);
+  assert.match(block, /Current week\n[▓░]+ 52% passed\n[▓░│]+ 76% used/);
+  assert.match(block, /Flash Models\n5 hour session\n[▓░]+ 20% passed\n[▓░│]+ 0% used/);
+  assert.match(formatLimitsSnapshotBlock(snapshot, { locale: 'ru' }), /Сброс через .*UTC\)/);
+  const legacy = { ...snapshot, usage: { report: 'Gemini Models\tFive Hour Limit Remaining\t95%\t2026-12-11T07:46:03Z' } };
+  assert.match(formatLimitsSnapshotBlock(legacy, { locale: 'en' }), /5% used\nResets in 4h 0m/);
+  const end = { ...snapshot, capturedAt: '2026-12-11T04:46:03Z' };
+  assert.match(formatLimitsDeltaBlock(snapshot, end, { locale: 'en' }), /Start \(Antigravity\)[\s\S]*20% passed[\s\S]*End \(Antigravity\)[\s\S]*40% passed/);
   const apiKey = await getCachedAntigravityLimits(false, { env: { GEMINI_API_KEY: 'test-secret' }, run: () => assert.fail('API key mode has no account quota') });
   assert.match(apiKey.error, /Google AI Studio/);
 });

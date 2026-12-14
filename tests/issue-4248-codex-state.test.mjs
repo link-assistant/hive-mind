@@ -10,7 +10,7 @@ import { runCodexCapabilityPreflight } from '../src/codex-capability-preflight.l
 import { DEFAULT_PLAYWRIGHT_MCP, applyRepositoryPlaywrightPromptPolicy, readRepositoryCodexConfig } from '../src/codex-repository-config.lib.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from '../src/codex-state/shared.mjs';
 import { mergeRouterCodexConfig } from '../src/codex-state/router-config.mjs';
-import { importCodexSqliteState } from '../src/codex-state/sqlite.mjs';
+import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
 import { resolveRouterTaskRoute } from '../src/router-isolation.lib.mjs';
 import { isRouterCodexApiKeyDeployment, prepareRouterCodexMounts } from '../src/router-sidecar.lib.mjs';
 import { seedFormalAiClientHome } from '../src/formal-ai-runtime.lib.mjs';
@@ -106,37 +106,23 @@ test('Router keeps MCPs and feature flags when replacing its provider', async t 
   assert.equal(await fs.readFile(outside, 'utf8'), 'model = "operator"\n');
 });
 
-test('operator databases migrate from live WAL and preserve existing shared state', async t => {
+test('Codex launch and Router use one live SQLite database without importing a second copy', async t => {
   const root = await fixture(t);
-  const codexHome = path.join(root, '.codex');
+  await fs.mkdir(path.join(root, '.codex'), { mode: 0o700 });
   const { sqlite } = codexStatePaths(root);
-  await fs.mkdir(codexHome);
-  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
-  const original = new DatabaseSync(path.join(codexHome, 'state_5.sqlite'));
-  t.after(() => original.close());
-  original.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE threads (name TEXT); INSERT INTO threads VALUES ('previous');");
-  await fs.writeFile(path.join(codexHome, 'memories_1.sqlite'), 'private memory fixture');
-  await Promise.all([importCodexSqliteState(codexHome, sqlite), importCodexSqliteState(codexHome, sqlite)]);
-  assert.deepEqual(await fs.readdir(sqlite), ['state_5.sqlite']);
-  const shared = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
-  t.after(() => shared.close());
-  assert.equal(shared.prepare('SELECT name FROM threads').get().name, 'previous');
-  shared.exec("UPDATE threads SET name = 'shared'");
-  await importCodexSqliteState(codexHome, sqlite);
-  assert.equal(shared.prepare('SELECT name FROM threads').get().name, 'shared');
-  assert.equal(original.prepare('SELECT name FROM threads').get().name, 'previous');
-});
-
-test('operator database import refuses a linked source directory', async t => {
-  const root = await fixture(t);
-  const original = path.join(root, 'foreign');
-  const codexHome = path.join(root, '.codex');
-  const { sqlite } = codexStatePaths(root);
-  await fs.mkdir(original);
-  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
-  await fs.symlink(original, codexHome);
-  await assert.rejects(importCodexSqliteState(codexHome, sqlite), /physical Codex home directory/u);
-  assert.deepEqual(await fs.readdir(sqlite), []);
+  await prepareDockerIsolationHostPaths({ homeDir: root, tool: 'codex', sessionId: 'live-wal', env: {} });
+  const operator = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
+  t.after(() => operator.close());
+  operator.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE threads (name TEXT); INSERT INTO threads VALUES ('operator');");
+  const router = await prepareRouterCodexMounts({ homeDir: root, env: {} });
+  assert.equal(router.find(mount => mount.envVar === 'CODEX_SQLITE_HOME').source, sqlite);
+  const task = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
+  t.after(() => task.close());
+  assert.equal(task.prepare('SELECT name FROM threads').get().name, 'operator');
+  task.exec("UPDATE threads SET name = 'task'");
+  assert.equal(operator.prepare('SELECT name FROM threads').get().name, 'task');
+  assert.ok((await fs.readdir(sqlite)).includes('state_5.sqlite-wal'));
+  await assert.rejects(fs.stat(path.join(root, '.hive-mind', 'codex-sqlite')), { code: 'ENOENT' });
 });
 
 test('a relocated Codex home keeps the same credential, database and audit roots', async t => {
@@ -153,8 +139,8 @@ test('a relocated Codex home keeps the same credential, database and audit roots
   t.after(() => preflight.dispose());
   const { auth, sqlite, audit } = codexStatePaths(root);
   assert.equal(preflight.sqliteHome, sqlite);
-  assert.equal(await fs.readlink(path.join(preflight.codexHome, 'auth.json')), path.join(auth, 'auth.json'));
-  assert.ok((await fs.readlink(path.join(preflight.codexHome, 'generated_images'))).startsWith(`${audit}/run-`));
+  assert.equal(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'auth.json'))), path.join(auth, 'auth.json'));
+  assert.ok(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'generated_images'))).startsWith(`${audit}/run-`));
 });
 
 test('operator import waits for the stock credential commit lock before publishing', async t => {
@@ -185,7 +171,7 @@ test('operator import waits for the stock credential commit lock before publishi
     await migration;
   }
   assert.equal(await fs.readFile(sharedFile, 'utf8'), 'operator credential');
-  assert.equal(await fs.readlink(path.join(home, 'auth.json')), sharedFile);
+  assert.equal(path.resolve(home, await fs.readlink(path.join(home, 'auth.json'))), sharedFile);
 });
 
 test('Router recording detects unsupported image and transparent GitHub routing', () => {
@@ -200,11 +186,11 @@ test('sidecar sees the shared auth and history while API-only mode omits authori
   const configured = await prepareRouterCodexMounts({ homeDir, env: {} });
   const auth = configured.find(entry => entry.envVar === 'CODEX_HOME');
   assert.equal(auth.source, codexStatePaths(homeDir).auth);
-  assert.equal(auth.target, '/home/box/.hive-mind/codex-auth');
+  assert.equal(auth.target, '/home/box/.codex/.hive-mind-auth');
   assert.equal(auth.credentialPresent, false);
   assert.ok(configured.some(entry => entry.envVar === 'CODEX_SQLITE_HOME' && entry.source === codexStatePaths(homeDir).sqlite));
-  assert.ok(configured.some(entry => entry.target === '/home/box/.hive-mind/codex-execution/sessions' && entry.readOnly));
-  assert.ok(configured.some(entry => entry.target === '/home/box/.hive-mind/codex-audit' && entry.readOnly));
+  assert.ok(configured.some(entry => entry.target === '/home/box/.codex/.hive-mind-execution/sessions' && entry.readOnly));
+  assert.ok(configured.some(entry => entry.target === '/home/box/.codex/.hive-mind-audit' && entry.readOnly));
   const apiOnly = await prepareRouterCodexMounts({ homeDir, env: { HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH: '0' } });
   assert.deepEqual(
     apiOnly,
@@ -237,6 +223,6 @@ test('Formal AI Codex seed links the shared authority without taking a snapshot'
   const home = path.join(realHome, 'formal-ai');
   await seedFormalAiClientHome({ client: { id: 'codex', global_configs: [{ format: 'toml', path: '.codex/config.toml' }] }, realHome, home, env: {} });
   const target = path.join(codexStatePaths(realHome).auth, 'auth.json');
-  assert.equal(await fs.readlink(path.join(operator, 'auth.json')), target);
-  assert.equal(await fs.readlink(path.join(home, '.codex/auth.json')), target);
+  assert.equal(path.resolve(operator, await fs.readlink(path.join(operator, 'auth.json'))), target);
+  assert.equal(path.resolve(path.join(home, '.codex'), await fs.readlink(path.join(home, '.codex/auth.json'))), target);
 });

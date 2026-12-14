@@ -9,6 +9,8 @@ fi
 
 directory=$(cd -- "$1" && pwd -P)
 version=$(node -p 'const p = require(process.argv[1]); if (p.name !== "start-command") process.exit(1); p.version' "$directory/package.json")
+# 1.0.1 changed a neighboring import, but still needs the same backport.
+if [[ $version == 1.0.1 ]]; then version=1.0.0; fi
 if [[ $version != 0.48.0 && $version != 1.0.0 ]]; then
   printf 'No Hive Mind start-command patch for version %s.\n' "$version" >&2
   exit 0

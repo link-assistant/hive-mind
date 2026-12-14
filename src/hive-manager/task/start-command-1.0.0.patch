@@ -65,9 +65,7 @@ diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
 index 1be4fcd..8173c5f 100644
 --- a/src/lib/status-formatter.js
 +++ b/src/lib/status-formatter.js
-@@ -24,7 +24,7 @@ import {
- import { FATAL_MARKER_TAIL_BYTES, readLogTail } from './isolation-log-utils.js';
- import { END_TIME_SOURCE } from './detached-finalize.js';
+@@ -26,5 +26,5 @@
  import { formatCgroupMemory } from './cgroup-memory.js';
 -import { addLostWatcherEvidence } from './exit-evidence.js';
 +import { addLostWatcherEvidence, fromLog } from './exit-evidence.js';

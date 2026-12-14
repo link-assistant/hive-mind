@@ -20,15 +20,14 @@ const credential = path.join(homeDir, '.codex/auth.json');
 const options = { homeDir, tool: 'codex', sessionId: 'mount-contract-check', env, resolveMountSources: resolveDockerIsolationMountSources };
 await fs.writeFile(credential, '{"synthetic":"canonical"}', { mode: 0o600, flag: 'wx' });
 await prepareDockerIsolationHostPaths(options);
-const directories = ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'];
-const state = ['codex-sqlite', 'codex-audit/mount-contract-check'];
-const daemonAuth = path.join(expectedHome, '.hive-mind', 'codex-auth');
+const directories = ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations', '.hive-mind-sqlite', '.hive-mind-audit/mount-contract-check'];
+const daemonAuth = path.join(expectedHome, '.codex', '.hive-mind-auth');
 
 async function verifyMountedTask() {
   const fs = await import('node:fs');
   const { default: assert } = await import('node:assert/strict');
   const [id, names] = process.argv.slice(1);
-  const auth = '/probe/codex-auth/auth.json';
+  const auth = '/probe/.hive-mind-auth/auth.json';
   if (id === '0') {
     assert.equal(JSON.parse(fs.readFileSync(auth, 'utf8')).synthetic, 'rotated');
   } else {
@@ -40,14 +39,14 @@ async function verifyMountedTask() {
 const getMounts = async useRouter => {
   const args = await buildDockerIsolationStartArgs('solve', [], { ...options, useRouter, ...(useRouter ? { routerToken: 'synthetic-tasks-only' } : {}) });
   const mounts = args.flatMap((arg, index) => (arg === '--volume' ? [{ source: args[index + 1].split(':')[0], target: args[index + 1].split(':')[1] }] : []));
-  assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.hive-mind/codex-sqlite'));
+  assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.codex/.hive-mind-sqlite'));
   assert.ok(!mounts.some(mount => mount.target === '/home/box/.codex/auth.json' || mount.target === '/home/box/.codex' || mount.target === '/home/box/.agents'));
   assert.equal(
-    mounts.some(mount => mount.target === '/home/box/.hive-mind/codex-auth'),
+    mounts.some(mount => mount.target === '/home/box/.codex/.hive-mind-auth'),
     !useRouter
   );
-  const entries = [...directories.map(name => ['.codex', name]), ...state.map(name => ['.hive-mind', name])];
-  if (!useRouter) entries.push(['.hive-mind', 'codex-auth']);
+  const entries = directories.map(name => ['.codex', name]);
+  if (!useRouter) entries.push(['.codex', '.hive-mind-auth']);
   const flags = entries.flatMap(([parent, name]) => {
     const mount = mounts.find(entry => entry.target === `/home/box/${parent}/${name}`);
     assert.equal(mount?.source, path.join(expectedHome, parent, name));
@@ -62,7 +61,7 @@ const sandbox = ['--pull', 'never', '--network', 'none', '--read-only', '--cap-d
 try {
   const legacyPath = '/probe/legacy/auth.json';
   const legacyDir = path.join(homeDir, '.hive-mind', 'legacy-probe');
-  await fs.mkdir(legacyDir);
+  await fs.mkdir(legacyDir, { recursive: true });
   await docker([
     'run',
     '--detach',
@@ -114,21 +113,21 @@ try {
   };
   await waitFor('ready');
   // The operator and the legacy task have distinct mount namespaces.
-  const canonical = path.join(homeDir, '.hive-mind', 'codex-auth', 'auth.json');
+  const canonical = path.join(homeDir, '.codex', '.hive-mind-auth', 'auth.json');
   await fs.writeFile(`${canonical}.synthetic`, '{"synthetic":"rotated"}', { mode: 0o600 });
   await fs.rename(`${canonical}.synthetic`, canonical);
   await fs.writeFile(path.join(legacyDir, 'rotated'), '');
   assert.deepEqual(JSON.parse(await waitFor('observed')), ['canonical', 'rotated']);
   const taskMounts = [await getMounts(false), await getMounts(true)];
-  const results = await Promise.allSettled(names.map((name, index) => docker(['run', '--rm', '--name', name, ...sandbox, '--entrypoint', 'node', ...taskMounts[index], image, '--max-old-space-size=64', '-e', `(${verifyMountedTask})()`, String(index), JSON.stringify([...directories, 'codex-sqlite', 'mount-contract-check'])])));
+  const results = await Promise.allSettled(names.map((name, index) => docker(['run', '--rm', '--name', name, ...sandbox, '--entrypoint', 'node', ...taskMounts[index], image, '--max-old-space-size=64', '-e', `(${verifyMountedTask})()`, String(index), JSON.stringify(['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations', '.hive-mind-sqlite', 'mount-contract-check'])])));
   for (const result of results) if (result.status === 'rejected') throw result.reason;
   for (const directory of directories) for (const index of [0, 1]) assert.equal(await fs.readFile(path.join(fixture, `home/.codex/${directory}/task-${index}`), 'utf8'), 'persisted');
-  for (const directory of state) for (const index of [0, 1]) assert.equal(await fs.readFile(path.join(homeDir, '.hive-mind', directory, `task-${index}`), 'utf8'), 'persisted');
   assert.ok((await fs.lstat(credential)).isSymbolicLink());
   assert.equal(await fs.readFile(credential, 'utf8'), '{"synthetic":"rotated"}');
   console.log('Installed-package mount backing verified for direct and routed tasks. Legacy file bind returned EBUSY and retained the retired credential.');
 } finally {
   await Promise.all([...names, legacyName].map(name => docker(['rm', '-f', name]).catch(() => {})));
   await fs.rm(credential, { force: true });
+  await Promise.all(['.hive-mind-auth', '.hive-mind-sqlite', '.hive-mind-audit'].map(name => fs.rm(path.join(homeDir, '.codex', name), { recursive: true, force: true })));
   await fs.rm(path.join(homeDir, '.hive-mind'), { recursive: true, force: true });
 }

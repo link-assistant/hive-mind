@@ -94,14 +94,15 @@ const ENGLISH_LIMITS = {
   subscription_blocked_title: 'Tool subscription/access unavailable',
   subscription_blocked_provider: 'Provider said',
   subscription_blocked_code: 'Error code',
+  subscription_blocked_error_type: 'Error type',
   subscription_blocked_reason: 'Why the run stopped',
-  subscription_blocked_note: 'This is not a usage limit. The provider gave no reset time; retrying or switching only the model is not expected to restore access.',
+  subscription_blocked_note: 'This is not a usage limit. The provider gave no reset time.',
   subscription_blocked_steps: 'What to do',
   subscription_blocked_preserved: 'Uncommitted work was auto-committed before stopping.',
   subscription_blocked_resume: 'Resume after access is restored',
   subscription_blocked_retried: 'Retried',
   subscription_blocked_status: 'Status page',
-  subscription_blocked_rechecked: 'This is not a usage limit. The error was re-checked with retries before the run stopped; if the status page reports an incident, resume after it is resolved, otherwise re-login.',
+  subscription_blocked_rechecked: 'The error was re-checked with retries before the run stopped. Check the provider status and the guidance below.',
   telegram_api: 'Telegram Bot API',
   telegram_flood_control: 'flood control',
   telegram_last_rate_limit: 'Last 429: {{method}}',
@@ -241,7 +242,7 @@ export function formatLocalizedRelativeTime(isoDate, options = {}) {
     const target = dayjs(isoDate);
     if (!target.isValid()) return null;
 
-    const diffMs = target.diff(dayjs());
+    const diffMs = target.diff(dayjs(options?.now ?? undefined));
     if (diffMs < 0) return null;
 
     const totalMinutes = Math.floor(diffMs / (1000 * 60));

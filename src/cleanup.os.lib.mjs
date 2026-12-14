@@ -269,9 +269,10 @@ function readProcScreenSessionName(pid) {
  * Snapshot Linux process records used by process diagnostics and orphan
  * cleanup. Returns an empty list when procfs is unavailable.
  *
- * @returns {Array<{pid: number, ppid: number, pgid: number|null, sid: number|null, state: string|null, commandName: string|null, cmdline: string, cwd: string|null, exe: string|null, screenSessionName: string|null}>}
+ * @param {{includeMetadata?: boolean}} [options] Read command lines, paths, and screen names by default.
+ * @returns {Array<{pid: number, ppid: number, pgid: number|null, sid: number|null, state: string|null, commandName: string|null, cmdline?: string, cwd?: string|null, exe?: string|null, screenSessionName?: string|null}>}
  */
-export function listProcessRecords() {
+export function listProcessRecords({ includeMetadata = true } = {}) {
   let pids;
   try {
     pids = fs.readdirSync('/proc').filter(name => /^\d+$/.test(name));
@@ -284,18 +285,14 @@ export function listProcessRecords() {
     const pid = Number(pidText);
     const stat = parseProcStat(readProcText(`/proc/${pid}/stat`));
     if (!stat) continue;
-    records.push({
-      pid,
-      ppid: stat.ppid,
-      pgid: stat.pgid,
-      sid: stat.sid,
-      state: stat.state,
-      commandName: stat.commandName,
-      cmdline: readProcCmdline(pid, stat.commandName),
-      cwd: readProcLink(`/proc/${pid}/cwd`),
-      exe: readProcLink(`/proc/${pid}/exe`),
-      screenSessionName: readProcScreenSessionName(pid),
-    });
+    const record = { pid, ...stat };
+    if (includeMetadata) {
+      record.cmdline = readProcCmdline(pid, stat.commandName);
+      record.cwd = readProcLink(`/proc/${pid}/cwd`);
+      record.exe = readProcLink(`/proc/${pid}/exe`);
+      record.screenSessionName = readProcScreenSessionName(pid);
+    }
+    records.push(record);
   }
   return records;
 }
@@ -627,7 +624,7 @@ export function signalOrphanedAgentTrees(report, options = {}) {
  *
  * @returns {Promise<Array<{owner, repo, type, number}>>}
  */
-export async function listActiveTaskRefsFromProc() {
+export async function listActiveTaskRefsFromProc({ sameMountNamespace = false } = {}) {
   const refs = [];
   const seen = new Set();
   let pids;
@@ -645,9 +642,15 @@ export async function listActiveTaskRefsFromProc() {
       )
     )
   );
-  for (const cmdline of cmdlines) {
+  const namespace = sameMountNamespace ? await fs.promises.readlink('/proc/self/ns/mnt').catch(() => null) : null;
+  for (const [index, cmdline] of cmdlines.entries()) {
     if (!cmdline || !/github\.com/.test(cmdline)) continue;
-    for (const ref of extractTaskRefsFromCommand(cmdline)) {
+    const taskRefs = extractTaskRefsFromCommand(cmdline);
+    if (namespace && taskRefs.length) {
+      const taskNamespace = await fs.promises.readlink(`/proc/${pids[index]}/ns/mnt`).catch(() => null);
+      if (taskNamespace && taskNamespace !== namespace) continue;
+    }
+    for (const ref of taskRefs) {
       const key = `${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -831,12 +834,13 @@ export async function listSessionTasks(options = {}) {
  * @param {Object} [options]
  * @param {boolean} [options.useSessions=true] - also consult `$ --list` sessions
  * @param {boolean} [options.resolveBranches=true] - resolve PR head branches via gh
+ * @param {boolean} [options.excludeDocker=false] - restrict activity to tasks sharing this installation
  * @param {Array} [options.sessionTasks] - pre-fetched `listSessionTasks()` result to reuse
  * @returns {Promise<Array<{owner, repo, type, number, branch: string|null}>>}
  */
 export async function getActiveTasks(options = {}) {
-  const { useSessions = true, resolveBranches = true, sessionTasks = null } = options;
-  const refs = [...(await listActiveTaskRefsFromProc())];
+  const { useSessions = true, resolveBranches = true, sessionTasks = null, excludeDocker = false } = options;
+  const refs = [...(await listActiveTaskRefsFromProc({ sameMountNamespace: excludeDocker }))];
   const seen = new Set(refs.map(r => `${r.owner}/${r.repo}#${r.number}:${r.type}`));
 
   if (useSessions) {
@@ -845,7 +849,7 @@ export async function getActiveTasks(options = {}) {
     // catalog is read only once).
     const allSessionTasks = sessionTasks || (await listSessionTasks({ verbose: false, resolveBranches: false }));
     for (const task of allSessionTasks) {
-      if (task.terminal) continue;
+      if (task.terminal || (excludeDocker && task.isolation === 'docker')) continue;
       const key = `${task.owner}/${task.repo}#${task.number}:${task.type}`;
       if (!seen.has(key)) {
         seen.add(key);

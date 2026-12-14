@@ -85,7 +85,7 @@ if (isRunningDirectly) {
     const { validateClaudeConnection } = claudeLib;
     // Import model validation library
     const modelValidation = await import('./models/index.mjs');
-    const { validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels } = modelValidation;
+    const { isFormalAiModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels } = modelValidation;
     const githubLib = await import('./github.lib.mjs');
     const { checkGitHubPermissions, fetchAllIssuesWithPagination, fetchProjectIssues, isRateLimitError, batchCheckPullRequestsForIssues, parseGitHubUrl, batchCheckArchivedRepositories } = githubLib;
     // Import YouTrack-related functions
@@ -329,6 +329,9 @@ if (isRunningDirectly) {
       }
     }
     const modelExplicitlyProvided = rawArgs.some(arg => /^(?:--model|-m|--worker-model)(?:=|$)/u.test(arg));
+    const tool = argv.tool || 'claude';
+    const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
+    const configuredModel = await readConfiguredProviderModel(tool, { useRouter: argv.useRouter === true });
     // --plan flag expansion: shortcut for --plan-model opus --worker-model sonnet (Issue #1223)
     if (argv.tool === 'antigravity' && argv.plan) {
       argv.planModel ??= modelExplicitlyProvided ? argv.model : defaultModels.antigravity;
@@ -338,13 +341,20 @@ if (isRunningDirectly) {
       if (!modelExplicitlyProvided) argv.model = 'sonnet';
     }
     if (argv.tool && !argv.plan && !modelExplicitlyProvided && defaultModels[argv.tool]) {
-      argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
+      argv.model = configuredModel ?? (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
     }
-    // Validate model names EARLY (simple string check, always runs)
-    const tool = argv.tool || 'claude';
-    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
+    // Validate models before collecting issues or spawning solve workers.
+    const modelOptions = { useRouter: argv.useRouter === true, deferCodexAvailability: true, configuredModel };
+    if (tool === 'codex' && (!modelExplicitlyProvided || !isFormalAiModel(argv.model))) {
+      const { getConfiguredCodexProvider } = await import('./models/codex-provider.mjs');
+      modelOptions.codexProvider = await getConfiguredCodexProvider(modelOptions);
+      if (modelOptions.codexProvider && !modelExplicitlyProvided && !argv.plan) argv.model = 'default';
+    }
+    const customCodex = Boolean(modelOptions.codexProvider);
+    if (customCodex) argv._codexProvider = modelOptions.codexProvider;
+    await validateAndExitOnInvalidModel(argv.model, tool, safeExit, { ...modelOptions, ...(customCodex && { onResolved: value => (argv.model = value) }) });
     if (argv.fallbackModel) {
-      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { useRouter: argv.useRouter === true, deferCodexAvailability: true });
+      await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...modelOptions, ...(customCodex && { providerOnly: true, onResolved: value => (argv.fallbackModel = value) }) });
     }
     if (argv.planModel) {
       if (!['claude', 'antigravity'].includes(tool)) {
@@ -545,8 +555,8 @@ if (isRunningDirectly) {
       subscriptionBlock = { workerId, line: line.trim() };
       log(`\n${SUBSCRIPTION_BLOCKED_MARKER} — worker ${workerId} reported unavailable access to the tool:`, { level: 'error' }).catch(() => {});
       log(`   ${subscriptionBlock.line}`, { level: 'error' }).catch(() => {});
-      log('   Stopping the hive: every remaining issue would fail the same way until access is restored.', { level: 'error' }).catch(() => {});
-      log('   In-flight workers finish (and auto-commit their work) before the run ends.', { level: 'error' }).catch(() => {});
+      log('   Stopping queued work because other workers may encounter the same access error.', { level: 'error' }).catch(() => {});
+      log('   In-flight workers can finish before the run ends.', { level: 'error' }).catch(() => {});
       issueQueue.stop();
     };
     // Worker function to process issues from queue
@@ -1271,7 +1281,7 @@ if (isRunningDirectly) {
     const startupChecksLib = await import('./hive.startup-checks.lib.mjs');
     // Enforce the audited global surfaces before connection probes or workers.
     // A dry run inspects without repairing state or admitting a worker.
-    if (argv.tool === 'claude' || argv.tool === 'codex') {
+    {
       const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
       await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
     }

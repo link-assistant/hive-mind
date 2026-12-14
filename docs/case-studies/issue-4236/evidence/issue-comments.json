@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "author": {
+      "login": "konard"
+    },
+    "body": "PNG and SVG were not converted to target languages, so en, Chinese and Hindi all show ru language, that is clearly a bug.",
+    "createdAt": "2026-12-09T18:23:27Z",
+    "url": "https://github.com/link-assistant/hive-mind/issues/4236#issuecomment-7561449222"
+  }
+]

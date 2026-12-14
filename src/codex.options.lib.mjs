@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 
-import { CODEX_MODEL_VARIANTS } from './models/catalog.mjs';
-import { getRuntimeModelAlias } from './models/aliases.mjs';
+import { resolveCodexModelId } from './models/catalog.mjs';
 import { REASONING_EFFORT_ORDER, getModelReasoningCapabilities, normalizeReasoningCapabilities, selectSupportedReasoningEffort } from './model-reasoning.lib.mjs';
 
 // A live-catalogue alias recorded by validation wins (issue #2591).
-export const mapModelToId = model => getRuntimeModelAlias('codex', model) || CODEX_MODEL_VARIANTS[model] || model;
+export const mapModelToId = resolveCodexModelId;
 
 // Translate the shared --think level into a requested Codex effort. The selected
 // model's capabilities are applied below: none, minimal, max and ultra are not
@@ -20,6 +19,7 @@ const THINK_LEVEL_TO_CODEX_REASONING = {
   xhigh: 'xhigh',
   ultra: 'ultra',
   max: 'max',
+  persistent: 'persistent',
 };
 
 // Issue #2027: GPT-5.6 Sol's multi-agent `ultra` mode spawns subagents and consumes far more

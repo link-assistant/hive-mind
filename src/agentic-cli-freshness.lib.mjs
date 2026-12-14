@@ -24,6 +24,7 @@
  */
 
 import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, updateAgenticClisWhenIdle } from './agentic-cli-updater.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 
 const KNOWN_TOOL_IDS = new Set(AGENTIC_CLI_TARGETS.map(target => target.id));
 
@@ -35,6 +36,7 @@ export const FRESHNESS_TOOL_ALIASES = Object.freeze({
   'qwen-code': 'qwen',
   'github-copilot': 'copilot',
   'opencode-ai': 'opencode',
+  '@opencode/cli': 'opencode',
 });
 
 /** Normalize whatever a command calls its tool into updater target ids. */
@@ -102,17 +104,22 @@ export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env,
     if (result.updated?.some(entry => entry.id === 'codex')) (await import('./models/index.mjs')).invalidateInstalledCodexModels();
     return { tools: only, updated: [], upToDate: [], failed: [], ...result };
   } catch (error) {
-    const message = String(error?.message ?? error);
+    const message = sanitizeCredentialText(String(error?.message ?? error));
     if (verbose && log) await log(`[VERBOSE] agentic-cli-freshness: refresh failed — ${message}`);
     return { status: 'error', reason: message, tools: only, updated: [], upToDate: [], failed: [] };
   }
 };
 
-/** One human-readable line summarising a freshness result, or null when there is nothing to say. */
+/** Human-readable update diagnostics, or null when there is nothing to say. */
 export const describeFreshnessResult = result => {
   if (!result) return null;
-  if (result.updated?.length > 0) return `⬆️ Updated ${result.updated.map(entry => `${entry.id} ${entry.from} → ${entry.to}`).join(', ')}`;
-  if (result.failed?.length > 0) return `⚠️ Could not update ${result.failed.map(entry => entry.id).join(', ')}`;
+  const lines = [];
+  if (result.updated?.length > 0) lines.push(`⬆️ Updated ${result.updated.map(entry => `${entry.id} ${entry.from} → ${entry.to}`).join(', ')}`);
+  for (const { id, error } of result.failed ?? []) {
+    const detail = error ? sanitizeCredentialText(String(error)).replace(/\s+/gu, ' ').trim() : '';
+    lines.push(`⚠️ Could not update ${id}${detail ? `: ${detail}` : ''}`);
+  }
+  if (lines.length > 0) return lines.join('\n');
   if (result.status === 'busy') return 'Skipped the CLI update check: other tasks are running.';
   return null;
 };

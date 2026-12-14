@@ -119,8 +119,8 @@ assertDeepEqual(
 );
 assertDeepEqual(
   buildRouterCatalogueEndpoints({ baseUrl: ORIGIN, dialect: legacy }).map(entry => entry.url),
-  [`${ORIGIN}/v1/models`],
-  'the legacy dialect has one merged catalogue instead'
+  [`${ORIGIN}/v1/models`, `${ORIGIN}/api/codex/v1/models`],
+  'the legacy dialect offers a merged catalogue and a Codex client route'
 );
 assertDeepEqual(
   buildRouterCatalogueEndpoints({ baseUrl: ORIGIN, dialect: canonical }).map(entry => entry.shape),

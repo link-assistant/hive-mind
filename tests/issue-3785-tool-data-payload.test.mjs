@@ -15,6 +15,7 @@ test('installed tool-data validation payload loads without the package filesyste
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-tool-payload-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const captured = path.join(root, 'payload.json');
+  const taskArgs = path.join(root, 'task-args.json');
   const home = path.join(root, 'home');
   await fs.mkdir(path.join(root, 'bin'));
   await fs.writeFile(
@@ -27,7 +28,10 @@ if (args[0] === 'run') {
   const mounts=args.filter(arg=>arg.startsWith('type=bind,source=')).map(arg=>Object.fromEntries(arg.split(',').map(item=>item.split('='))));
   if(mounts[0]?.target.startsWith('/__hive_mount_probe/')) {
     console.log(JSON.stringify(mounts.map(mount=>{const info=fs.statSync(mount.source,{bigint:true});return info.dev+':'+info.ino+':'+(info.isDirectory()?'directory':'file');})));
-  } else console.log('synthetic-container');
+  } else {
+    fs.writeFileSync(${JSON.stringify(taskArgs)}, JSON.stringify(args));
+    console.log('synthetic-container');
+  }
 }
 if (args[0] === 'exec') {
   fs.writeFileSync(${JSON.stringify(captured)}, JSON.stringify(args.at(-1)));
@@ -39,6 +43,12 @@ if (args[0] === 'exec') {
   // The intentional Docker refusal stops before any operation can read tool
   // state. Capture the exact payload assembled by the production image gate.
   await assert.rejects(execute(process.execPath, [path.join(repository, 'scripts/verify-mounted-tool-data.mjs'), path.join(repository, 'src/hive.mjs')], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 }));
+  const args = JSON.parse(await fs.readFile(taskArgs, 'utf8'));
+  const masks = args.filter((arg, index) => args[index - 1] === '--tmpfs');
+  assert.ok(
+    masks.some(mount => mount.startsWith('/home/box/.local/share/link-assistant-agent/bin:noexec,')),
+    'the Docker fixture must apply the launcher’s executable cache mask'
+  );
   const payload = JSON.parse(await fs.readFile(captured, 'utf8'));
   const boundary = payload.indexOf('\nawait assertSharedToolData(');
   assert.ok(boundary > 0, 'capture the validator before its synthetic filesystem operation');

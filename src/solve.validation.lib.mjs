@@ -128,7 +128,7 @@ export const validateGitHubUrl = issueUrl => {
 };
 
 // Show security warning for attach-logs option
-export const showAttachLogsWarning = async shouldAttachLogs => {
+export const showAttachLogsWarning = async (shouldAttachLogs, { interactive = process.stdin.isTTY && process.stdout.isTTY } = {}) => {
   if (!shouldAttachLogs) return;
 
   await log('');
@@ -144,6 +144,7 @@ export const showAttachLogsWarning = async shouldAttachLogs => {
   await log('   ⚠️  DO NOT use this option with public repositories or if the log');
   await log('       might contain sensitive data that should not be shared publicly.');
   await log('');
+  if (!interactive) return;
   await log('   Continuing in 5 seconds... (Press Ctrl+C to abort)');
   await log('');
 
@@ -358,7 +359,7 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
     } else if (argv.tool === 'codex') {
       // Validate Codex connection
       const codexLib = await import('./codex.lib.mjs');
-      isToolConnected = await codexLib.validateCodexConnection(model, argv.verbose, { useRouter: argv.useRouter === true });
+      isToolConnected = await codexLib.validateCodexConnection(model, argv.verbose, { useRouter: argv.useRouter === true, codexProvider: argv._codexProvider });
       if (!isToolConnected) {
         await log('❌ Cannot proceed without Codex connection', { level: 'error' });
         return false;
@@ -384,9 +385,14 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
       }
     } else {
       // Validate Claude CLI connection (default)
-      const isClaudeConnected = await validateClaudeConnection(model, { useRouter: argv.useRouter === true });
+      const isClaudeConnected = await validateClaudeConnection(model, {
+        useRouter: argv.useRouter === true,
+        onOrganizationHold: info => {
+          argv.systemCheckFailure = { check: 'claude-organization-hold', info };
+        },
+      });
       if (!isClaudeConnected) {
-        await log('❌ Cannot proceed without Claude CLI connection', { level: 'error' });
+        if (argv.systemCheckFailure?.check !== 'claude-organization-hold') await log('❌ Cannot proceed without Claude CLI connection', { level: 'error' });
         return false;
       }
     }

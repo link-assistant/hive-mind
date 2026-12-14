@@ -2,6 +2,29 @@ import { promptText } from './prompt-text.lib.mjs';
 /** Process-level diagnostics when Codex cannot emit a protocol error. */
 import { constants } from 'node:os';
 
+/** Stop Codex and any tool subprocesses in their own PTY or process group. */
+export async function abortCodexCommand(command) {
+  const pid = command.pid;
+  if (Number.isSafeInteger(pid) && pid > 1) {
+    if (process.platform === 'linux') {
+      const { listProcessRecords, signalProcessTree } = await import('./cleanup.os.lib.mjs');
+      // Take the snapshot while the runner still owns its descendants. After
+      // the stream closes, detached children can already have been reparented.
+      signalProcessTree(pid, listProcessRecords({ includeMetadata: false }), { signal: 'SIGKILL' });
+    }
+    if (process.platform !== 'win32') {
+      // The command-stream shell's group can still exist after the shell exits.
+      try {
+        process.kill(-pid, 'SIGKILL');
+      } catch {
+        // The group may already be gone. The runner also handles direct PIDs.
+      }
+    }
+  }
+  command.kill?.('SIGKILL');
+  if (pid) await command.waitForExit?.();
+}
+
 export function normalizeCodexExit({ code, signal = null }) {
   const signalNumber = constants.signals[signal];
   const exitCode = signalNumber ? 128 + signalNumber : Number.isInteger(code) ? code : 1;

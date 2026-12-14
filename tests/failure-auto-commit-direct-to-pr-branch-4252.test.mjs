@@ -145,6 +145,18 @@ test('detached HEAD falls back to recovery/<branch>', async () => {
   assert.match(describePreservedWork(preserved), /could not be committed to the pull request branch \(HEAD is detached\)/);
 });
 
+test('a failed recovery ref does not report that work was preserved locally', async () => {
+  const { work, head } = await prBranch();
+  git(work, 'branch', 'recovery');
+  await leaveWork(work);
+  const messages = [];
+  const result = await preserve(work, { useRecoveryBranch: true, push: false, log: async message => messages.push(message) });
+  assert.equal(result.committed, false);
+  assert.equal(git(work, 'rev-parse', 'HEAD'), head);
+  assert.match(messages.join('\n'), /Could not record local recovery branch/);
+  assert.doesNotMatch(messages.join('\n'), /Uncommitted changes preserved/);
+});
+
 test('a merge in progress falls back to recovery/<branch> instead of committing a one-parent merge', async () => {
   const { remote, work, head } = await prBranch();
   git(work, 'checkout', '-q', '-b', 'other');
@@ -204,6 +216,9 @@ test('the subscription-block report says where the work went', () => {
   assert.match(direct, new RegExp(`💾 Uncommitted changes were auto-committed to the PR branch ${BRANCH}`));
   const fallback = formatSubscriptionErrorReport(info, { branchName: BRANCH, committed: true, preservedTarget: 'recovery-branch' }).join('\n');
   assert.match(fallback, new RegExp(`💾 Uncommitted changes were auto-committed to the recovery/${BRANCH} branch`));
+  const unavailable = formatSubscriptionErrorReport(info, { branchName: BRANCH, committed: false }).join('\n');
+  assert.match(unavailable, /No recovery commit was recorded/);
+  assert.doesNotMatch(unavailable, /working tree was clean/);
 });
 
 test('every failure path uses the shared filtered helper; the opt-in is wired and off by default', async () => {

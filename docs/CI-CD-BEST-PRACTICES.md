@@ -504,7 +504,7 @@ Two complementary tools, in their own workflow, triggered on changes to `.github
 - **Put the job on the schedule**, not only on push. A scheduled run is the only thing that can notice an advisory published after the code stopped changing.
 - **Set the level explicitly.** The default is `low`, which trains everyone to ignore the job; no flag at all is a different failure from a deliberate `--audit-level=high`.
 - **Audit every lockfile you install from.** A job that audits only the root lockfile misses the nested ones a workflow runs `npm ci` on. Find them with `git ls-files '*/package-lock.json'`, and keep accepted advisories per lockfile (issue #4221).
-- **Override an exact transitive pin.** `command-stream` pins `cross-spawn` to exactly `7.0.6`, so `npm audit fix` offers only a downgrade. An `overrides` entry (`"cross-spawn": "^7.1.2"`) fixes the tree today. Report the pin upstream so the override can be removed later (link-foundation/command-stream#242).
+- **Use a temporary override for an exact transitive pin.** When `command-stream` pinned `cross-spawn` to `7.0.6`, an `overrides` entry (`"cross-spawn": "^7.1.2"`) resolved the advisory (link-foundation/command-stream#242). Report the pin upstream and remove the override after upgrading to a release with a patched dependency. `command-stream@4` requires `cross-spawn@^8.0.0` and can use it alongside other packages that require 7.x.
 
 ### 16. Prove You Can Publish Before You Build
 

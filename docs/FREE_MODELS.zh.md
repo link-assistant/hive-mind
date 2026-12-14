@@ -75,7 +75,7 @@ Hive-mind 支持来自两个提供商的免费模型：
 
 ### 5. 其他免费 OpenCode Zen 模型（Issue #2591）
 
-截至 2026-12-12，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
+截至 2026-12-09，实时 OpenCode Zen 目录免费提供以下模型。每个短别名对于 `--tool agent` 和 `--tool opencode` 都映射到 `opencode/<alias>`：
 
 | 短别名                        | 模型 ID                                |
 | ----------------------------- | -------------------------------------- |

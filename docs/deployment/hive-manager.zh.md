@@ -40,7 +40,7 @@ try {
 | `collectTaskEvidence(tasks, { uuid, attempt })` | 返回有长度限制的尝试日志摘要。两个选择函数省略 `attempt` 时均取最近一次尝试。                                                           | `tasks report --collect UUID`    |
 | `previewTaskRecordRepair({ uuids, appFolder })` | 读取 start-command 的存储并检查运行中的 Docker 快照。对匹配 UUID 返回带容器名的 `eligible` 或 `ambiguous`。无合格快照则该 UUID 无结果。 | `tasks repair-records [UUID...]` |
 
-将 start-command JSON 任务清单或现有快照中的 `executions` 数组传给检查函数。`collectTaskEvidence` 读取选定记录中的 `logPath`。只提供任务主机上的可信记录。记录修复预览需 start-command 0.44.0 或 0.45.0 的可执行文件（`$`）及位于 `PATH` 的 Docker。`appFolder` 默认取 `START_APP_FOLDER` 或 `~/.start-command`。`uuids` 为空或省略时检查全部记录。
+将 start-command JSON 任务清单或现有快照中的 `executions` 数组传给检查函数。`collectTaskEvidence` 读取选定记录中的 `logPath`。只提供任务主机上的可信记录。记录修复预览需 start-command 0.44.0 至 0.48.0 或 1.0.0 的可执行文件（`$`）及位于 `PATH` 的 Docker。`appFolder` 默认取 `START_APP_FOLDER` 或 `~/.start-command`。`uuids` 为空或省略时检查全部记录。
 
 根据 `HiveManagerError.code` 处理无效选择（`INVALID_INPUT`、`TASK_NOT_FOUND`、`ATTEMPT_NOT_FOUND`、`TASK_WINDOW_UNAVAILABLE`）以及修复依赖或读取故障（`START_COMMAND_UNAVAILABLE`、`TASK_RECORDS_UNAVAILABLE`、`DOCKER_INSPECTION_FAILED`）。预览会报告歧义。只有 `tasks repair-records --apply` 在复核资格后接管快照并连接监视进程。部署配置、调度、事故通知和秘密由运营者管理。部署应用、接管及发布沿用既有 CLI 批准参数。
 
@@ -210,7 +210,7 @@ hive-manager deploy --profile ./production.conf --force update
 
 ### 按配置执行自动修复
 
-在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 或 0.45.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
+在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 至 0.48.0 或 1.0.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
 
 预览以 JSON 返回，读取主机运行时长、有限的日志计数和 Docker 状态。检查内存以及主机、部署状态、回执和守护进程文件系统的可用块和 inode。它从执行存储盘点任务，报告已观察到的监视进程与已记录的连接，以及缺少记录的活动 Docker 容器。监视观察是即时检查。执行中记录若未发现监视进程，需要运营者复核。现有任务容器和监视进程会保留。
 
@@ -287,6 +287,13 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks status ID` 报告单次执行。`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
 
+使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含 start-command 的补丁，用于修复后台 Docker 任务清理和退出证据。在使用 npm 安装了 start-command 0.48.0 的独立主机上，通过已安装的 Hive Mind 软件包应用同一补丁。
+
+```bash
+npm_root="$(npm root -g)"
+bash "$npm_root/@link-assistant/hive-mind/src/hive-manager/task/apply-start-command-fixes.sh" "$npm_root/start-command"
+```
+
 删除失败 Docker 任务容器前，先运行 `tasks backup-container CONTAINER --output NEW_DIRECTORY` 保存，再用 `tasks cleanup-backed-up NEW_DIRECTORY` 预览删除。把批准摘要传给 `--apply SHA256`，校验备份及身份后只删除确切停止容器。旧容器无任务标签时给备份命令加 `--execution UUID`。Manager 核对记录中的容器、会话和退出码。用 `deploy tasks` 时，选择持久挂载上空间充足的目录。私有备份是扁平导出，用 `tar -tzf NEW_DIRECTORY/filesystem.tar.gz` 检查。另行保存挂载数据和任务日志。[Docker export](https://docs.docker.com/reference/cli/docker/container/export/)
 
 <a name="host-storage-reporting-and-cleanup"></a>
@@ -330,13 +337,13 @@ hive-manager tasks recover-failed --execution UUID --attempt 2 --max-resumes 2 -
 
 `tasks check-uploads` 采样 Linux 同用户的上传及脱敏进程。默认检查运行至少 30 分钟、三秒内平均占单 CPU 至少 80%、没有观察到 I/O 进展的进程。`--terminate PID` 复核身份与进展后向选定进程发信号。
 
-Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0 和 0.45.0 的执行存储。记录已标为运行时用 `tasks resume-all`。
+Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0 至 0.48.0 或 1.0.0 的执行存储。记录已标为运行时用 `tasks resume-all`。
 
 `tasks report --group` 统计重复失败，包括之后成功的任务曾有的失败，并按后端、分类和退出码分组。`tasks report --incident UUID --attempt NUMBER --destination OWNER/REPO` 预览单个确认故障的事故，默认最近尝试。故障属于现有开放问题时加 `--follow-up ISSUE_NUMBER`。审阅 JSON 后用 `--publish REVIEW_DIGEST` 创建问题或发布批准的评论。报告含执行 ID、时间、后端、退出状态和分类。需要日志可另用 `tasks upload-log ID` 上传。
 
 `tasks report --group --by-signature` 也按 solver 已知结果分组，如空仓库、工作区有修改、重启次数用完或 Codex 输出上限。每次尝试读取末尾最多 512 KiB。证据不足以判断原因时，返回没有签名的组。
 
-`tasks report --collect UUID [--attempt NUMBER]` 检查所选尝试日志最多 4 MiB。报告快速成功、重试及重连计数，以及重复命令、MCP 调用或消息。输出包含计数和分类，省略原日志行。收集历史记录需要已存日志偏移量来区分尝试。
+`tasks report UUID [--attempt NUMBER]` 是 `tasks report --collect UUID [--attempt NUMBER]` 的简写，检查所选尝试日志最多 4 MiB。报告失败特征、快速成功、重试及重连计数，以及重复命令、MCP 调用或消息。输出包含计数和分类，省略原日志行。收集历史记录需要已存日志偏移量来区分尝试。
 
 重复失败时用 `--routes /path/to/routes.json` 代替 `--follow-up`。文件由运行命令的环境读取，用 `deploy tasks` 时放在容器内。从 `tasks report --group` 复制 `backend`、`kind` 和 `exitCode`，填入所选目标仓库的问题号。按特定原因路由时还可从 `tasks report --group --by-signature` 复制选填的 `signature`。
 

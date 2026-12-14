@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { getCachedAntigravityLimits, resetLimitCache } from '../src/limits.lib.mjs';
+import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
 import { QUEUE_CONFIG } from '../src/queue-config.lib.mjs';
 import { announceUsageLimitWait, evaluateWatchTimeout } from '../src/solve.auto-merge-guards.lib.mjs';
 import { calculateWaitTime } from '../src/solve.validation.lib.mjs';
@@ -121,12 +121,11 @@ test('Antigravity usage is parsed before the text display cap and refreshed when
   assert.equal(firstResult.usage.report.length, 900);
   assert.deepEqual(firstResult.usage.allModels, { percentage: 76, resetsAt: '2026-12-14T12:19:51.000Z', modelGroup: 'Gemini Models' });
   assert.deepEqual(firstResult.usage.currentSession, { percentage: 100, resetsAt: '2026-12-11T08:00:00.000Z', modelGroup: 'Third Models' });
-  assert.equal(await getCachedAntigravityLimits(false, { env, run }), firstResult);
-  assert.equal(run.mock.callCount(), 1);
-  // Populate the cache shortly before the reset so normal TTL expiry cannot
-  // account for the refresh at the exact reset boundary.
-  t.mock.timers.setTime(Date.parse('2026-12-11T07:59:59Z'));
-  await getCachedAntigravityLimits(false, { env, refresh: true, run: async () => ({ stdout: first }) });
+  assert.equal(firstResult.usage.groups.length, 5);
+  t.mock.timers.setTime(Date.parse('2026-12-11T08:00:00Z'));
+  const expired = await getCachedAntigravityLimits(false, { env, run });
+  assert.equal(expired.usage.currentSession, undefined);
+  assert.equal(run.mock.callCount(), 2);
   t.mock.timers.tick(1000);
   const refreshed = await getCachedAntigravityLimits(false, { env, run: async () => ({ stdout: second }) });
   assert.equal(refreshed.usage.currentSession.percentage, 5);
@@ -134,49 +133,45 @@ test('Antigravity usage is parsed before the text display cap and refreshed when
 
 test('queue holds Antigravity at zero remaining and applies both configured strategies below exhaustion', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: observedAt });
-  const previous = { router: process.env.HIVE_MIND_USE_ROUTER, apiKey: process.env.GEMINI_API_KEY };
-  process.env.HIVE_MIND_USE_ROUTER = '0';
-  delete process.env.GEMINI_API_KEY;
   const short = QUEUE_CONFIG.thresholds.antigravity5Hour;
   const weekly = QUEUE_CONFIG.thresholds.antigravityWeekly;
   const overrides = [{ ...short }, { ...weekly }];
   t.after(() => {
     Object.assign(short, overrides[0]);
     Object.assign(weekly, overrides[1]);
-    if (previous.router === undefined) delete process.env.HIVE_MIND_USE_ROUTER;
-    else process.env.HIVE_MIND_USE_ROUTER = previous.router;
-    if (previous.apiKey !== undefined) process.env.GEMINI_API_KEY = previous.apiKey;
-    resetLimitCache();
   });
   const recorded = [];
   const queue = { verbose: false, recordThrottle: reason => recorded.push(reason) };
-  const report = async (sessionRemaining, weeklyRemaining) =>
-    getCachedAntigravityLimits(false, {
-      refresh: true,
-      run: async () => ({ stdout: `Gemini Models\tWeekly Limit Remaining\t${weeklyRemaining}%\t${weeklyReset}\nGemini Models\tFive Hour Limit Remaining\t${sessionRemaining}%\t${fiveHourReset}` }),
-    });
-  const check = (count = 0, locale = 'en') => checkApiLimits(queue, false, count, 'antigravity', { locale });
+  let getAntigravityLimits;
+  const report = (sessionRemaining, weeklyRemaining) => {
+    getAntigravityLimits = () =>
+      getCachedAntigravityLimits(false, {
+        env: { HOME: '/hive-fixture/queue-4279' },
+        run: async () => ({ stdout: `Gemini Models\tWeekly Limit Remaining\t${weeklyRemaining}%\t${weeklyReset}\nGemini Models\tFive Hour Limit Remaining\t${sessionRemaining}%\t${fiveHourReset}` }),
+      });
+  };
+  const check = (count = 0, locale = 'en') => checkApiLimits(queue, false, count, 'antigravity', { locale, getAntigravityLimits });
 
   Object.assign(short, { value: 0.618, strategy: 'reject' });
   Object.assign(weekly, { value: 0.97, strategy: 'dequeue-one-at-a-time' });
-  await report(0, 100);
+  report(0, 100);
   assert.equal((await check()).rejected, false);
   assert.match((await check()).reasons[0], /Antigravity 5 hour session limit is 100%.*Resets/);
   assert.ok(recorded.includes('antigravity_5_hour_session_100'));
   assert.equal((await checkApiLimits(queue, false, 0, 'gemini')).ok, true);
-  await report(100, 0);
+  report(100, 0);
   assert.match((await check(0, 'ru')).reasons[0], /100% недельного лимита Antigravity/);
   assert.ok(recorded.includes('antigravity_weekly_100'));
 
-  await report(38, 100);
+  report(38, 100);
   assert.equal((await check()).rejected, true);
   short.strategy = 'enqueue';
   assert.equal((await check()).ok, false);
   assert.equal((await check()).rejected, false);
-  await report(100, 2);
+  report(100, 2);
   assert.equal((await check()).ok, true);
   assert.equal((await check()).oneAtATime, true);
   assert.equal((await check(1)).ok, false);
-  await report(100, 4);
+  report(100, 4);
   assert.equal((await check(1)).ok, true);
 });

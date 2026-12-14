@@ -95,7 +95,7 @@ assert.match(verbose.body, /_Runtime: solve `v2\.33\.11`/);
 
 const limitGuidance = buildPrePullRequestFailureActionSection('Auto-restart limit reached');
 assert.doesNotMatch(limitGuidance, /account|permissions/i, 'a restart limit is not an account or permissions problem');
-assert.equal(limitGuidance, '### What you can do\n- Check the reason above and the log, then rerun the solver.');
+assert.equal(limitGuidance, '### What you can do\n- Check the reason above and the log before deciding whether to rerun the solver.');
 
 // ---------------------------------------------------------------------------
 // 4. Auto-restart comments: no footer that repeats the budget or the marker.

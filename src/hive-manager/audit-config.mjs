@@ -1,15 +1,57 @@
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runAgentConfigAudit } from '../agent-config-audit.lib.mjs';
+import { probePublishedCodex } from '../agentic-cli-install.lib.mjs';
+import { AGENTIC_CLI_TARGETS, readInstalledCliVersion, readLatestPublishedVersion } from '../agentic-cli-updater.lib.mjs';
+import { readCodexStockManifest } from '../codex-runtime-probe.lib.mjs';
+import { sanitizeCredentialText } from '../credential-sanitization-core.lib.mjs';
+import { verifyStockCodexCommand } from '../native-codex-command.lib.mjs';
 
-const args = process.argv.slice(2);
-const usage = 'Usage: hive-manager audit-config [--repair]\nAudit global agent settings and quarantine supported additions with --repair.\n';
-if (args.length === 1 && ['-h', '--help'].includes(args[0])) {
-  process.stdout.write(usage);
-} else if (args.length > 1 || (args.length === 1 && args[0] !== '--repair')) {
-  process.stderr.write(usage);
-  process.exitCode = 1;
-} else {
+const codex = AGENTIC_CLI_TARGETS.find(target => target.id === 'codex');
+
+export async function auditPublishedCodex({ env, log, warn, installed = readInstalledCliVersion, latest = readLatestPublishedVersion, probe = probePublishedCodex, verifyInstalled = verifyStockCodexCommand }) {
+  const installedVersion = await installed(codex, { env });
+  if (!installedVersion) return undefined;
+  const version = await latest(codex);
+  if (!version) {
+    warn('⚠️ Could not check the latest published @openai/codex version.');
+    return undefined;
+  }
   try {
-    await runAgentConfigAudit({ env: process.env, autoRepair: args[0] === '--repair', requireClean: true, log: async message => console.log(message) });
+    const runtime = version === installedVersion ? await verifyInstalled({ env, searchPath: env.PATH }).catch(() => null) : null;
+    const manifest = runtime?.version === version ? await readCodexStockManifest({ ...runtime, searchPath: env.PATH }) : await probe({ version, env });
+    log(`✅ Published @openai/codex ${version} passed the stock runtime probe (installed ${installedVersion}).`);
+    return manifest;
+  } catch (error) {
+    const detail = sanitizeCredentialText(error?.stderr?.toString?.().trim() || error?.message || String(error));
+    warn(`⚠️ Published @openai/codex ${version} failed the stock runtime probe (installed ${installedVersion}): ${detail}`);
+    return undefined;
+  }
+}
+
+export async function auditConfig(args = process.argv.slice(2), { env = process.env, log = console.log, warn = console.error, probe = auditPublishedCodex, audit = runAgentConfigAudit } = {}) {
+  const usage = 'Usage: hive-manager audit-config [--repair]\nAudit global agent settings and quarantine supported additions with --repair.\n';
+  if (args.length === 1 && ['-h', '--help'].includes(args[0])) {
+    log(usage.trimEnd());
+    return 0;
+  }
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--repair')) {
+    warn(usage.trimEnd());
+    return 1;
+  }
+  const publishedCodexStockManifest = await probe({ env, log, warn });
+  const result = await audit({ env, autoRepair: args[0] === '--repair', requireClean: true, log, publishedCodexStockManifest });
+  if (result.findings.length === 0) {
+    log('✅ Global agent configuration is clean across all audited tools (0 findings).');
+  } else if (result.repaired.length > 0 && result.failed.length === 0) {
+    log(`✅ Global agent configuration repaired (${result.repaired.length} item${result.repaired.length === 1 ? '' : 's'}).`);
+  }
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    process.exitCode = await auditConfig();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -4,6 +4,8 @@ import { isRouterEnabled, resolveRouterBaseUrl } from './router-isolation.lib.mj
 import { formatLocalizedResetTime } from './limits-i18n.lib.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
 import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { hasDisplayableClaudeLimits, hasDisplayableCodexLimits } from './limits-visibility.lib.mjs';
+import { cacheTtl } from './config.lib.mjs';
 
 const cached = new Map();
 const pending = new Map();
@@ -36,6 +38,12 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
   const hit = cached.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.result;
   if (pending.has(key)) return pending.get(key);
+  const temporarilyUnavailable = details => {
+    // A configured Router client token alone does not verify the upstream account.
+    const hasLimits = tool === 'claude' ? hasDisplayableClaudeLimits : hasDisplayableCodexLimits;
+    const authenticated = Boolean(hit && Date.now() - hit.at < cacheTtl.api && hasLimits(hit.result));
+    return { ...temporaryLimitsFailure(tool, details), source: 'router', authenticated };
+  };
   const request = (async () => {
     try {
       const response = await fetch(`${endpoint.baseUrl}/api/usage/${provider}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
@@ -43,7 +51,7 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
       if (!response.ok) {
         await response.body?.cancel();
         // Issue #4053: an overloaded/unreachable authority is temporary; the next /limits call asks again.
-        if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure(tool, { status: response.status }), source: 'router' };
+        if (response.status === 429 || isTemporaryLimitsHttpStatus(response.status)) return temporarilyUnavailable({ status: response.status });
         return unavailable(`usage API returned HTTP ${response.status}; check the backend version and client authorization.`);
       }
       const data = await response.json();
@@ -70,7 +78,7 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
       };
     } catch (error) {
       // Errors/bodies from an authority can contain credentials or identifiers.
-      if (error?.name !== 'SyntaxError') return { ...temporaryLimitsFailure(tool, { cause: limitsFetchErrorCause(error) }), source: 'router' };
+      if (error?.name !== 'SyntaxError') return temporarilyUnavailable({ cause: limitsFetchErrorCause(error) });
       return unavailable('usage request failed; check connectivity and the backend contract.');
     }
   })();

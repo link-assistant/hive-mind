@@ -28,7 +28,7 @@
 // Canonical think levels in ascending intensity order. `adaptive` is a distinct
 // mode (provider-managed), not a point on the numeric intensity scale, so it is
 // listed separately and never produced by numeric coercion.
-export const CANONICAL_THINK_LEVELS = Object.freeze(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max']);
+export const CANONICAL_THINK_LEVELS = Object.freeze(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max', 'persistent']);
 
 export const ADAPTIVE_THINK_LEVEL = 'adaptive';
 
@@ -53,6 +53,7 @@ const THINK_LEVEL_SYNONYMS = Object.freeze({
   max: 'max',
   maximum: 'max',
   full: 'max',
+  persistent: 'persistent',
   adaptive: 'adaptive',
   auto: 'adaptive',
 });

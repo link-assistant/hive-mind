@@ -149,15 +149,22 @@ export const runHiveModels = async (argv, deps = {}) => {
 
   // R6: refresh the CLIs before answering, so the list describes the binaries
   // the next run will actually use. Best-effort — never fatal.
-  const refreshed = await freshness({ tools: args.tools, env, verbose: args.verbose, enabled: args.update, log: async message => debug(message) });
+  const refreshed = await freshness({ tools: args.tools, env, verbose: args.verbose, enabled: args.update, force: args.refresh, log: async message => debug(message) });
   debug(`cli freshness: ${refreshed.status}${refreshed.reason ? ` (${refreshed.reason})` : ''}`);
   const freshnessLine = describeFreshnessResult(refreshed);
 
   const results = {};
   let failures = 0;
+  let routerUnavailable = false;
   for (const tool of args.tools) {
     try {
-      results[tool] = await loadCatalogue({ tool, env, refresh: args.refresh, log: async message => debug(message) });
+      const effectiveEnv = routerUnavailable && env.HIVE_MIND_MODELS_ROUTER !== '0' ? { ...env, HIVE_MIND_MODELS_ROUTER: '0' } : env;
+      const merged = await loadCatalogue({ tool, env: effectiveEnv, refresh: args.refresh, log: async message => debug(message) });
+      results[tool] = merged;
+      const routerStatus = merged?.catalogue?.router;
+      if (!routerUnavailable && routerStatus?.available === false && routerStatus.reason && routerStatus.reason !== 'router was not needed' && !routerStatus.reason.includes('disabled')) {
+        routerUnavailable = true;
+      }
     } catch (err) {
       failures += 1;
       error(`Could not build the ${tool} catalogue: ${err?.message ?? err}`);

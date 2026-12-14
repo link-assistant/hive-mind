@@ -32,11 +32,12 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1848
  */
 
+import os from 'node:os';
 import path from 'node:path';
 import { promises as fsp } from 'node:fs';
 
 import { isConfirmationYes, readConfirmationLine } from './confirmation.lib.mjs';
-import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup } from './cleanup.lib.mjs';
+import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup, resolveCleanupLogPaths } from './cleanup.lib.mjs';
 import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainers, removeDockerContainer } from './cleanup.os.lib.mjs';
 import { formatProcessDebugReport } from './process-debug.lib.mjs';
 import { classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from './agent-snapshot-store.lib.mjs';
@@ -187,14 +188,37 @@ if (options.targetPids.length > 0) options.debugProcesses = true;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 const scriptDir = path.dirname(process.argv[1]);
-const logFile = path.join(scriptDir, `cleanup-${timestamp}.log`);
+const logTargets = resolveCleanupLogPaths({
+  homeDir: os.homedir(),
+  tmpDir: os.tmpdir(),
+  env: process.env,
+  timestamp,
+});
+let activeLogFile = logTargets.primaryPath;
+let preparedPrimaryLogDir = false;
+
+async function writeCleanupLogLine(entry) {
+  try {
+    if (!preparedPrimaryLogDir && activeLogFile === logTargets.primaryPath) {
+      await fsp.mkdir(logTargets.primaryDir, { recursive: true, mode: 0o700 });
+      preparedPrimaryLogDir = true;
+    }
+    await fsp.appendFile(activeLogFile, entry, { mode: 0o600 });
+    await fsp.chmod(activeLogFile, 0o600);
+  } catch {
+    if (activeLogFile !== logTargets.fallbackPath) {
+      activeLogFile = logTargets.fallbackPath;
+      await fsp
+        .appendFile(activeLogFile, entry, { mode: 0o600 })
+        .then(() => fsp.chmod(activeLogFile, 0o600))
+        .catch(() => {});
+    }
+  }
+}
 
 async function log(message, { level = 'info' } = {}) {
   const sanitizedMessage = sanitizeCredentialText(message);
-  await fsp
-    .appendFile(logFile, `[${new Date().toISOString()}] [${level.toUpperCase()}] ${sanitizedMessage}\n`, { mode: 0o600 })
-    .then(() => fsp.chmod(logFile, 0o600))
-    .catch(() => {});
+  await writeCleanupLogLine(`[${new Date().toISOString()}] [${level.toUpperCase()}] ${sanitizedMessage}\n`);
   if (level === 'error') console.error(sanitizedMessage);
   else if (level === 'warn' || level === 'warning') console.warn(sanitizedMessage);
   else console.log(sanitizedMessage);
@@ -202,10 +226,7 @@ async function log(message, { level = 'info' } = {}) {
 
 function vlog(message) {
   if (options.verbose) return log(message);
-  return fsp
-    .appendFile(logFile, `[${new Date().toISOString()}] [DEBUG] ${sanitizeCredentialText(message)}\n`, { mode: 0o600 })
-    .then(() => fsp.chmod(logFile, 0o600))
-    .catch(() => {});
+  return writeCleanupLogLine(`[${new Date().toISOString()}] [DEBUG] ${sanitizeCredentialText(message)}\n`);
 }
 
 /**
@@ -228,8 +249,7 @@ function computeSelfPaths(tempRoot) {
 }
 
 async function main() {
-  await fsp.writeFile(logFile, `# Cleanup Log - ${new Date().toISOString()}\n\n`, { mode: 0o600 }).catch(() => {});
-  await fsp.chmod(logFile, 0o600).catch(() => {});
+  await writeCleanupLogLine(`# Cleanup Log - ${new Date().toISOString()}\n\n`);
 
   const tempRoot = getTempRoot();
   await log('🧹 hive-mind cleanup');
@@ -264,7 +284,7 @@ async function main() {
       }
     }
 
-    await log(`\n📁 Log file: ${logFile}`);
+    await log(`\n📁 Log file: ${activeLogFile}`);
     return;
   }
 
@@ -500,7 +520,7 @@ async function main() {
     });
   }
 
-  await log(`\n📁 Log file: ${logFile}`);
+  await log(`\n📁 Log file: ${activeLogFile}`);
 }
 
 main().catch(async error => {

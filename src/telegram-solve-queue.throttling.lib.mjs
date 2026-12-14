@@ -288,7 +288,7 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
       }
     }
   } else if (tool === 'antigravity') {
-    const antigravity = await getCachedAntigravityLimits(queue.verbose);
+    const antigravity = await (options.getAntigravityLimits ?? getCachedAntigravityLimits)(queue.verbose);
     if (antigravity.success) {
       const { currentSession, allModels } = antigravity.usage;
       const windows = [

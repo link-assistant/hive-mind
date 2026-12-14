@@ -17,8 +17,9 @@ import { assertAdmittedClaudeAuth } from './claude-canonical-auth.lib.mjs';
 import { assertRouterTaskAuthentication } from './router-auth-guard.lib.mjs';
 import { createRouterConnectionRunner } from './router-command-stream.lib.mjs';
 import { buildClaudePromptCacheEnv } from './claude-prompt-cache.lib.mjs';
+import { detectSubscriptionError, formatSubscriptionErrorReport, SUBSCRIPTION_ERROR_KINDS } from './subscription-error.lib.mjs';
 
-export const validateClaudeConnection = async (model = 'haiku', { useRouter = false } = {}) => {
+export const validateClaudeConnection = async (model = 'haiku', { useRouter = false, onOrganizationHold } = {}) => {
   const runConnection = createRouterConnectionRunner({ $, tool: 'claude', useRouter, log, env: () => ({ ...process.env, ...buildClaudePromptCacheEnv(), ...buildGeolocationEnv() }) });
   const checkRouter = () => assertRouterTaskAuthentication({ tool: 'claude', env: { ...process.env, ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
   checkRouter();
@@ -32,6 +33,19 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
   let retryCount = 0;
   const transientRetryBudget = createTransientRetryBudget();
   const authFailureRetry = createAuthFailureRetry({ tool: 'claude', budget: transientRetryBudget, log }); // Issue #4053
+  const reportOrganizationHold = async output => {
+    const message =
+      [output.stdout, output.stderr]
+        .filter(value => value?.length)
+        .join('\n')
+        .trim() || (output instanceof Error ? output.message : '');
+    const status = message.match(/\bAPI Error:\s*(\d{3})\b/i)?.[1];
+    const info = detectSubscriptionError({ tool: 'claude', message, apiErrorStatus: status ? Number(status) : null });
+    if (info?.kind !== SUBSCRIPTION_ERROR_KINDS.ORGANIZATION_ON_HOLD) return false;
+    for (const line of formatSubscriptionErrorReport(info)) await log(line, { level: 'error' });
+    onOrganizationHold?.(info);
+    return true;
+  };
   // Returns true when a retry was performed (caller should recurse), false when the budget is spent.
   const retryAfterOverload = async context => {
     const retryDecision = transientRetryBudget.evaluate({
@@ -83,6 +97,7 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
         result = await runConnection`printf hi | claude --model ${mappedModel} -p --append-system-prompt ${withGeolocationPolicy('')}`;
       } catch (pipeError) {
         if (pipeError.routerAuthViolation) throw pipeError;
+        if (await reportOrganizationHold(pipeError)) return false;
         await log(`⚠️  Pipe validation failed (${pipeError.code}), trying timeout approach...`);
         try {
           checkRouter();
@@ -101,6 +116,7 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
           throw timeoutError;
         }
       }
+      if (await reportOrganizationHold(result)) return false;
       const stdout = result.stdout?.toString() || '';
       const stderr = result.stderr?.toString() || '';
       const checkForJsonError = text => {
@@ -165,6 +181,7 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
       return true;
     } catch (error) {
       if (error.routerAuthViolation) throw error;
+      if (await reportOrganizationHold(error)) return false;
       const errorStr = error.message || error.toString();
       if ((errorStr.includes('API Error: 500') && errorStr.includes('Overloaded')) || (errorStr.includes('API Error: 529') && errorStr.includes('Overloaded')) || (errorStr.includes('api_error') && errorStr.includes('Overloaded')) || (errorStr.includes('overloaded_error') && errorStr.includes('Overloaded'))) {
         if (await retryAfterOverload('during validation')) return await attemptValidation();

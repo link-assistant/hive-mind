@@ -175,6 +175,15 @@ export const deriveFamilyAliasesForTool = (tool, models) => {
 
 const runtimeModelAliases = new Map();
 
+export const codexVersionSpelling = model => model.toLowerCase().replace(/^((?:[\w.-]+\/|openai\.)?gpt-)(\d+(?:[.-]\d+)*)(-[a-z][a-z0-9.-]*)$/u, (_, prefix, version, suffix) => prefix + version.replaceAll('-', '.') + suffix);
+export const codexVersionMatches = (model, ids) => ids.filter(id => codexVersionSpelling(id) === codexVersionSpelling(model));
+export const findCodexModelId = (model, ids) => {
+  const exact = ids.find(id => id.toLowerCase() === model.toLowerCase());
+  if (exact) return exact;
+  const matching = codexVersionMatches(model, ids);
+  return matching.length === 1 ? matching[0] : null;
+};
+
 export const registerRuntimeModelAlias = (tool, alias, modelId) => {
   if (!tool || typeof alias !== 'string' || typeof modelId !== 'string') return;
   const toolName = String(tool).toLowerCase();

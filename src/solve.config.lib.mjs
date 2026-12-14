@@ -436,13 +436,13 @@ export const SOLVE_OPTION_DEFINITIONS = {
   think: {
     type: 'string',
     description:
-      'Thinking level hint. Levels (ascending): off, minimal, low, medium, high, xhigh, ultra, max, plus the special `adaptive` mode. ' +
+      'Thinking level hint. Levels include off, minimal, low, medium, high, xhigh, max and ultra, plus adaptive for Claude and persistent for supported Codex models. ' +
       'Off synonyms (all mean disabled, or the closest safe equivalent): off/disable/disabled/no/none. An omitted --think means off. ' +
       'Numeric intensities are accepted for precision: percentages 0%..100%, fractions 0.0..1.0, and the integers 0 (off) and 1 (max). ' +
       '`adaptive` requests provider-managed adaptive thinking and fails immediately for models/tools that do not support it (only adaptive-only Claude models: Opus 4.7+, Fable 5, Mythos 5, Sonnet 5). ' +
       'For Claude, levels translate to --thinking-budget for Claude Code >= 2.1.12 (off=0, minimal=~4000, low=~8000, medium=~16000, high=~24000, xhigh/ultra/max=31999) and to CLAUDE_CODE_EFFORT_LEVEL when supported (minimal→low). Adaptive-only models that cannot disable thinking use their lowest effort for off. ' +
       '`ultra` maps to the highest supported Claude effort (Claude "ultracode"-class reasoning). ' +
-      'For Codex (GPT-5.6 Sol), mapped 1:1 to reasoning effort (off=none, minimal=minimal, low=low, medium=medium, high=high, xhigh=xhigh, ultra=ultra, max=max); ultra runs the multi-agent mode paired with a rollout token budget cap. Default: off.',
+      'For Codex, off maps to none and other levels map to the closest effort the model supports. Ultra uses a rollout token budget cap. Persistent lets supported models keep working on long-running tasks. Default: off.',
     default: 'off',
   },
   'thinking-budget': {
@@ -484,7 +484,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'fallback-model': {
     type: 'string',
-    description: 'Fallback model to switch to on model capacity/overload errors (and, for Fable 5, on safety-classifier refusals). When supported, retries resume the same session with this model. An explicit value is pinned exactly; the built-in defaults form a chain that steps to the next-closest model on repeated capacity errors. Defaults include Claude fable -> fable-5-1 -> fable-5 -> opus and Codex astra -> gpt-6.2-sol -> gpt-6.1-sol -> gpt-6-sol -> gpt-5.6-sol -> gpt-5.6-terra -> gpt-5.5 -> gpt-5.4.',
+    description: 'Fallback model to switch to on model capacity/overload errors (and, for Fable 5, on safety-classifier refusals). When supported, retries resume the same session with this model. An explicit value is pinned exactly; the built-in defaults form a chain that steps to the next-closest model on repeated capacity errors. Claude fable steps down through fable-5-1, fable-5 and opus. Codex gpt-6.3-astra and gpt-6.2-astra step down through gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol, gpt-5.6-sol, gpt-5.6-terra, gpt-5.5 and gpt-5.4.',
     default: undefined,
   },
   'sub-agent-model': {
@@ -1018,6 +1018,12 @@ export const normalizeAndValidateThink = argv => {
     }
   }
 
+  if (argv.think === 'persistent' && argv.tool !== 'codex') {
+    const err = new Error('--think persistent requires --tool codex.');
+    err._enhanced = true;
+    throw err;
+  }
+
   // `--think adaptive` requests provider-managed adaptive thinking and must fail
   // immediately when the selected tool/model does not support it. Only
   // adaptive-only Claude models expose an adaptive mode.
@@ -1097,6 +1103,10 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   const planModelExplicitlyProvided = hasRawOption(rawArgs, '--plan-model');
   const thinkExplicitlyProvided = hasRawOption(rawArgs, '--think');
   const thinkingBudgetExplicitlyProvided = hasRawOption(rawArgs, '--thinking-budget');
+  const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
+  const configuredModel = await readConfiguredProviderModel(argv.tool || 'claude', { useRouter: argv.useRouter === true });
+  if (configuredModel && !modelExplicitlyProvided && !argv.plan) argv.model = configuredModel;
+  argv._configuredProviderModel = configuredModel;
 
   // Issue #2032: an omitted --think is equivalent to --think off, except when
   // an explicit token budget is the user's chosen reasoning control.
@@ -1255,7 +1265,8 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
     // User did not explicitly provide --model, so use the correct default for the tool
     // (Issue #1473: centralized in models/index.mjs)
-    argv.model = argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool];
+    argv.model = (!argv.plan && configuredModel) || (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
+    argv._codexUseDefault = argv.tool === 'codex' && !argv.plan;
   }
 
   // Escalate mode (issue #1885): when enabled and the user did not explicitly

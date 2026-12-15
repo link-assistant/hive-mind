@@ -190,6 +190,7 @@ export class SolveQueue {
       qwen: [],
       gemini: [],
       antigravity: [],
+      opencode: [],
     };
     this.processing = new Map();
     this.startReservations = new Map();

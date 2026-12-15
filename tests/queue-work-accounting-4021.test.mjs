@@ -55,10 +55,10 @@ test('each supported tool excludes its service/administrative modes and counts f
   const modes = { claude: ['auth', 'gateway', 'update'], codex: ['app-server', 'exec-server', 'login'], agent: ['mcp', 'auth', 'models'], qwen: ['serve', 'daemon', 'managed-runtime-bootstrap-worker'], gemini: ['mcp', 'extensions', 'skills'] };
   for (const tool of ['claude', 'codex', 'agent', 'qwen', 'gemini']) {
     for (const args of [...modes[tool].map(mode => [mode]), ['--version'], ['--help'], ['--config', 'model=x', 'mcp', 'list']]) {
-      assert.equal(classifyToolProcesses([record(10, 1, [tool, ...args])]).length, 0, `${tool} ${args}`);
+      assert.equal(classifyToolProcesses([record(10, 2, [tool, ...args])]).length, 0, `${tool} ${args}`);
     }
-    assert.equal(classifyToolProcesses([record(10, 1, [tool, '-p', 'app-server --help'])]).length, 1, `${tool} prompt is not a service command`);
-    assert.equal(classifyToolProcesses([record(10, 1, [tool])]).length, 1, `${tool} interactive CLI`);
+    assert.equal(classifyToolProcesses([record(10, 2, [tool, '-p', 'app-server --help'])]).length, 1, `${tool} prompt is not a service command`);
+    assert.equal(classifyToolProcesses([record(10, 2, [tool])]).length, 1, `${tool} interactive CLI`);
   }
 });
 
@@ -69,24 +69,24 @@ test("bare prompt words are not mistaken for another tool's subcommands", { time
     ['qwen', 'config'],
     ['codex', 'server'],
   ]) {
-    assert.equal(classifyToolProcesses([record(10, 1, [tool, prompt])]).length, 1, `${tool} ${prompt}`);
+    assert.equal(classifyToolProcesses([record(10, 2, [tool, prompt])]).length, 1, `${tool} ${prompt}`);
   }
-  assert.deepEqual(classifyToolProcesses([record(10, 1, ['codex', '--enable', 'feature', 'app-server']), record(20, 1, ['gemini', '--experimental-acp'])]), []);
+  assert.deepEqual(classifyToolProcesses([record(10, 2, ['codex', '--enable', 'feature', 'app-server']), record(20, 2, ['gemini', '--experimental-acp'])]), []);
 });
 
 test('installed Qwen entry wrappers and vendor-specific background runtimes are classified', { timeout: 10000 }, () => {
   const entry = '/opt/node_modules/@qwen-code/qwen-code/cli-entry.js';
-  assert.equal(classifyToolProcesses([record(10, 1, ['node', entry, '-p', 'work'])]).length, 1);
-  const jobs = classifyToolProcesses([record(10, 1, ['node', entry, '-p', 'work']), record(20, 10, ['node', '--expose-gc', '/opt/node_modules/@qwen-code/qwen-code/cli.js', '-p', 'work'])]);
+  assert.equal(classifyToolProcesses([record(10, 2, ['node', entry, '-p', 'work'])]).length, 1);
+  const jobs = classifyToolProcesses([record(10, 2, ['node', entry, '-p', 'work']), record(20, 10, ['node', '--expose-gc', '/opt/node_modules/@qwen-code/qwen-code/cli.js', '-p', 'work'])]);
   assert.equal(jobs.length, 1);
   assert.deepEqual(jobs[0].pids, [10, 20]);
   for (const mode of ['serve', 'daemon', 'managed-runtime-bootstrap', 'managed-runtime-bootstrap-worker']) {
-    assert.equal(classifyToolProcesses([record(10, 1, ['node', entry, mode])]).length, 0, mode);
+    assert.equal(classifyToolProcesses([record(10, 2, ['node', entry, mode])]).length, 0, mode);
   }
 });
 
 test('foreground wrapper/native trees count once, independent siblings count separately', { timeout: 10000 }, () => {
-  const records = [record(20, 1, ['node', '--max-old-space-size=256', '/opt/node_modules/@openai/codex/bin/codex.js', 'exec', 'work']), record(21, 20, ['/opt/vendor/codex', 'exec', 'work']), record(22, 1, ['codex', 'exec', 'other work'])];
+  const records = [record(20, 2, ['node', '--max-old-space-size=256', '/opt/node_modules/@openai/codex/bin/codex.js', 'exec', 'work']), record(21, 20, ['/opt/vendor/codex', 'exec', 'work']), record(22, 2, ['codex', 'exec', 'other work'])];
   const jobs = classifyToolProcesses(records);
   assert.equal(jobs.length, 2);
   assert.deepEqual(jobs[0].pids, [20, 21]);
@@ -94,7 +94,7 @@ test('foreground wrapper/native trees count once, independent siblings count sep
 });
 
 test('native version paths and Node CLI entrypoints work without matching prompt mentions', { timeout: 10000 }, () => {
-  const jobs = classifyToolProcesses([record(20, 1, ['/home/box/.local/share/claude/versions/2.1.269', '-p', 'work'], { commandName: 'claude' }), record(30, 1, ['node', '/opt/node_modules/@anthropic-ai/claude-code/cli.js', '-p', 'work']), record(40, 1, ['node', '/opt/node_modules/@google/gemini-cli/dist/index.js', '-p', 'work']), record(50, 1, ['node', '/opt/node_modules/@qwen-code/qwen-code/cli.js', '-p', 'work']), record(60, 1, ['node', '/opt/node_modules/@link-assistant/agent/bin/cli.js', 'run']), record(70, 1, ['node', 'unrelated.js', 'codex', 'exec']), record(80, 1, ['bash', '-c', 'codex exec work'])]);
+  const jobs = classifyToolProcesses([record(20, 2, ['/home/box/.local/share/claude/versions/2.1.269', '-p', 'work'], { commandName: 'claude' }), record(30, 2, ['node', '/opt/node_modules/@anthropic-ai/claude-code/cli.js', '-p', 'work']), record(40, 2, ['node', '/opt/node_modules/@google/gemini-cli/dist/index.js', '-p', 'work']), record(50, 2, ['node', '/opt/node_modules/@qwen-code/qwen-code/cli.js', '-p', 'work']), record(60, 2, ['node', '/opt/node_modules/@link-assistant/agent/bin/cli.js', 'run']), record(70, 2, ['node', 'unrelated.js', 'codex', 'exec']), record(80, 2, ['bash', '-c', 'codex exec work'])]);
   assert.deepEqual(
     jobs.map(job => job.tool),
     ['claude', 'claude', 'gemini', 'qwen', 'agent']
@@ -102,7 +102,7 @@ test('native version paths and Node CLI entrypoints work without matching prompt
 });
 
 test('zombies and exited processes are excluded; ancestry cycles are bounded', { timeout: 10000 }, () => {
-  const jobs = classifyToolProcesses([record(10, 1, ['codex', 'exec'], { state: 'Z' }), record(11, 1, ['claude'], { state: 'X' }), record(20, 21, ['codex', 'exec']), record(21, 20, ['sh'])]);
+  const jobs = classifyToolProcesses([record(10, 2, ['codex', 'exec'], { state: 'Z' }), record(11, 2, ['claude'], { state: 'X' }), record(20, 21, ['codex', 'exec']), record(21, 20, ['sh'])]);
   assert.equal(jobs.length, 1);
   assert.deepEqual(jobs[0].ancestorPids, [20, 21]);
 });
@@ -110,7 +110,7 @@ test('zombies and exited processes are excluded; ancestry cycles are bounded', {
 test('the process reader classifies NUL-separated argv and tolerates vanished PIDs', { timeout: 10000 }, async () => {
   const procRoot = await mkdtemp(join(tmpdir(), 'queue-work-4021-'));
   try {
-    for (const proc of [...services, record(20, 1, ['codex', 'exec', 'work'])]) {
+    for (const proc of [...services, record(20, 2, ['codex', 'exec', 'work'])]) {
       const dir = join(procRoot, String(proc.pid));
       await mkdir(dir);
       await writeFile(join(dir, 'stat'), `${proc.pid} (${proc.argv[0]}) ${proc.state} ${proc.ppid} 0 0`);
@@ -143,7 +143,7 @@ for (const tool of ['claude', 'codex']) {
     });
   }
   test(`${tool} real work blocks at 98% and permits parallel work at 50%`, { timeout: 10000 }, async () => {
-    const queue = queueFor({ records: [...services, record(20, 1, [tool, '-p', 'work'])] });
+    const queue = queueFor({ records: [...services, record(20, 2, [tool, '-p', 'work'])] });
     await cacheUsage(98);
     const blocked = await queue.canStartCommand({ tool });
     assert.equal(blocked.canStart, false);
@@ -172,7 +172,7 @@ test('active app-server-backed turns count from executions, regardless of daemon
 
 test('one snapshot deduplicates tracked screen work, queue launch and native wrapper pairs', { timeout: 10000 }, async () => {
   await cacheUsage(98);
-  const records = [record(10, 1, ['node', 'solve.mjs', url]), record(20, 10, ['node', '/opt/codex/bin/codex.js', 'exec']), record(21, 20, ['codex', 'exec'])];
+  const records = [record(10, 2, ['node', 'solve.mjs', url]), record(20, 10, ['node', '/opt/codex/bin/codex.js', 'exec']), record(21, 20, ['codex', 'exec'])];
   const sessions = [{ sessionName: 'screen-one', tool: 'codex', url, status: 'executing', isolationBackend: 'screen', processIds: { wrapperPid: 10 } }];
   const queue = queueFor({ records, sessions });
   queue.processing.set('launch', { id: 'launch', tool: 'codex', url });
@@ -192,7 +192,7 @@ test('one snapshot deduplicates tracked screen work, queue launch and native wra
 });
 
 test('STY joins detached work; Docker PIDs do not collide with host PIDs', { timeout: 10000 }, () => {
-  const jobs = classifyToolProcesses([record(20, 1, ['claude', '-p', 'work'], { screenSessionName: '100.screen-one' })]);
+  const jobs = classifyToolProcesses([record(20, 2, ['claude', '-p', 'work'], { screenSessionName: '100.screen-one' })]);
   const screen = { sessionName: 'screen-one', tool: 'claude', url, isolationBackend: 'screen' };
   assert.equal(mergeToolWork({ jobs, sessionItems: [screen, { ...screen }] }).total, 1);
   const docker = { ...screen, isolationBackend: 'docker', processIds: { childPid: 20 } };
@@ -202,7 +202,7 @@ test('STY joins detached work; Docker PIDs do not collide with host PIDs', { tim
 test('distinct local and Docker jobs are added across tools for resource throttling', { timeout: 10000 }, async () => {
   await cacheUsage(50);
   const queue = queueFor({
-    records: [...services, record(20, 1, ['codex', 'exec']), record(30, 1, ['claude', '-p', 'work'])],
+    records: [...services, record(20, 2, ['codex', 'exec']), record(30, 2, ['claude', '-p', 'work'])],
     sessions: [
       { sessionName: 'docker-one', tool: 'codex', url, status: 'executing', isolationBackend: 'docker' },
       { sessionName: 'screen-one', tool: 'agent', url: `${url}0`, status: 'executing', isolationBackend: 'screen' },
@@ -306,4 +306,17 @@ test('detailed status preserves separate execution identities even when URLs mat
   assert.equal((await queue.getExternalProcessingSnapshot()).total, 3);
   assert.match(await queue.formatStatus(), /codex \(pending: 0, processing: 3\)/);
   assert.match(await queue.formatDetailedStatus(), /Processing: 3/);
+});
+
+test('orphaned agy, probes and expired dispatch slots do not inflate /limits or /queue', async () => {
+  const { formatTelegramLimitsMessage } = await import('../src/telegram-limits-command.lib.mjs');
+  const records = [record(5832, 1, ['agy', '--print', 'private']), record(45, 2, ['agy']), ...['login', 'usage', 'models', 'version', 'update'].map((mode, i) => record(50 + i, 2, ['agy', mode]))];
+  const queue = queueFor({ records });
+  for (const map of [queue.processing, queue.startReservations]) map.set('stale', { tool: 'antigravity', startTime: new Date(0) });
+  const expected = 'antigravity (pending: 0, processing: 0)';
+  assert.ok((await queue.formatStatus()).includes(expected));
+  assert.ok((await formatTelegramLimitsMessage({ antigravity: { failureKind: 'auth' } }, queue)).includes(expected));
+  records.push(record(88, 2, ['agy', '--print', 'private'], { startTicks: 123 }));
+  const { diagnostics } = await queue.getExternalProcessingSnapshot();
+  assert.deepEqual(diagnostics, [{ tool: 'antigravity', pid: 88, ppid: 2, state: 'S', startTime: null, startTicks: 123, source: 'process', classification: 'foreground' }]);
 });

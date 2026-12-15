@@ -6,7 +6,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-const TOOLS = ['claude', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'];
+const TOOLS = ['claude', 'codex', 'agent', 'qwen', 'gemini', 'opencode', 'antigravity'];
 // Use actual subcommands per tool: e.g. `claude status` and `gemini login`
 // are prompts, whereas `claude auth` and `codex login` are administration.
 const SERVICES = {
@@ -15,7 +15,8 @@ const SERVICES = {
   agent: new Set(['auth', 'mcp', 'models']),
   qwen: new Set(['agents', 'attach', 'auth', 'autofix-pr', 'board', 'channel', 'extensions', 'hooks', 'mcp', 'memory', 'serve', 'daemon', 'sessions', 'update', 'managed-runtime-bootstrap', 'managed-runtime-bootstrap-worker']),
   gemini: new Set(['mcp', 'extensions', 'hooks', 'skills', 'policies']),
-  antigravity: new Set(['acp', 'install', 'mcp', 'models', 'uninstall', 'update', 'usage', 'version', 'help']),
+  opencode: new Set(['serve', 'web', 'acp', 'mcp', 'auth', 'models', 'upgrade', 'stats', 'session']),
+  antigravity: new Set(['login', 'logout', 'auth', 'acp', 'install', 'mcp', 'models', 'uninstall', 'update', 'usage', 'version', 'help']),
 };
 const HELPER_FLAGS = new Set(['--chrome-native-host', '--claude-in-chrome-mcp', '--mcp-server', '--experimental-acp', '--acp', '--version', '-v', '-V', '--help', '-h']);
 const VALUE_FLAGS = new Set(['--model', '-m', '--config', '-c', '--profile', '--enable', '--disable', '--cd', '-C', '--sandbox', '--ask-for-approval', '-a', '--session-id', '--output-format', '--input-format', '--permission-mode', '--log-level', '--log-file', '--effort', '--conversation', '--add-dir', '--settings', '--mode']);
@@ -47,11 +48,12 @@ function invocation(record) {
 }
 
 function isForeground(tool, args) {
+  if (tool === 'antigravity' && !args.length) return false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (HELPER_FLAGS.has(arg)) return false;
     // The remainder is prompt content, not command switches or subcommands.
-    if (arg === '-p' || arg === '--prompt' || arg === '--') return true;
+    if (arg === '--print' || arg === '-p' || arg === '--prompt' || arg === '--') return true;
     if (VALUE_FLAGS.has(arg)) {
       index++;
       continue;
@@ -79,20 +81,25 @@ function screenKey(name) {
 }
 
 /** Collapse each foreground wrapper/native child tree into one job. */
-export function classifyToolProcesses(records) {
+export function classifyToolProcesses(records, diagnostics = []) {
   const byPid = new Map(records.map(record => [Number(record.pid), { ...record, pid: Number(record.pid), ppid: Number(record.ppid) }]));
   const candidates = new Map();
   for (const record of byPid.values()) {
     const cli = invocation(record);
-    if (cli && !/^[ZX]/.test(record.state || '') && isForeground(cli.tool, cli.args)) candidates.set(record.pid, { ...record, tool: cli.tool });
+    if (!cli) continue;
+    const { pid, ppid, state, startTicks = null } = record;
+    const classification = /^[ZX]/.test(state || '') ? 'exited' : !isForeground(cli.tool, cli.args) ? 'service' : ppid === 1 ? 'orphan' : 'foreground';
+    diagnostics.push({ tool: cli.tool, pid, ppid, state, startTicks, classification, source: 'process' });
+    if (classification === 'foreground') candidates.set(pid, { ...record, tool: cli.tool });
   }
   const jobs = new Map();
   for (const record of candidates.values()) {
     const lineage = ancestors(record, byPid);
+    if (lineage.some(pid => byPid.get(pid)?.ppid === 1 && invocation(byPid.get(pid))?.tool === record.tool)) continue;
     const launcher = lineage.find(pid => (byPid.get(pid)?.argv || []).some((arg, index) => index < 2 && /^(?:solve|solve\.mjs)$/.test(basename(arg))));
     const root = launcher || lineage.filter(pid => candidates.get(pid)?.tool === record.tool).at(-1);
     const key = `${record.tool}:${root}`;
-    const job = jobs.get(key) || { tool: record.tool, pid: root, pids: [], ancestorPids: [], screenSessionName: null };
+    const job = jobs.get(key) || { tool: record.tool, pid: root, ppid: byPid.get(root)?.ppid, state: byPid.get(root)?.state, startTicks: byPid.get(root)?.startTicks, source: 'process', pids: [], ancestorPids: [], screenSessionName: null };
     job.pids.push(record.pid);
     job.ancestorPids = [...new Set([...job.ancestorPids, ...lineage])];
     job.screenSessionName ||= screenKey(record.screenSessionName) || null;
@@ -122,7 +129,7 @@ export async function readToolProcessSnapshot(verbose = false, { procRoot = '/pr
         const argv = (await readFile(join(dir, 'cmdline'), 'utf8')).split('\0');
         if (argv.at(-1) === '') argv.pop();
         const commandName = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
-        const record = { pid: Number(pid), ppid: Number(fields[1]), state: fields[0], commandName, argv };
+        const record = { pid: Number(pid), ppid: Number(fields[1]), state: fields[0], startTicks: Number(fields[19]) || null, commandName, argv };
         if (invocation(record)) {
           // STY joins screen-isolated work to its tracked execution. Never log
           // the environment, command line or a user's prompt.
@@ -141,8 +148,9 @@ export async function readToolProcessSnapshot(verbose = false, { procRoot = '/pr
   } catch (error) {
     if (verbose) console.error('[VERBOSE] /queue process snapshot unavailable:', error.message);
   }
-  const jobs = classifyToolProcesses(records);
-  if (verbose) console.log(`[VERBOSE] /queue classified work: ${JSON.stringify(jobs)}`);
+  const diagnostics = [];
+  const jobs = classifyToolProcesses(records, diagnostics);
+  if (verbose) console.log(`[VERBOSE] /queue classified work: ${JSON.stringify(diagnostics)}`);
   return jobs;
 }
 
@@ -181,7 +189,7 @@ export function mergeToolWork({ jobs = [], sessionItems = [], processingItems = 
   for (const session of sessionItems) {
     const tool = session.tool || 'claude';
     // The registry query has already reconciled status against backend liveness.
-    if (!items.some(item => item.tool === tool && sameExecution(item, session))) items.push({ ...session, tool });
+    if (!items.some(item => item.tool === tool && sameExecution(item, session))) items.push({ ...session, tool, source: 'tracked session' });
   }
   for (const item of processingItems) {
     const tool = item.tool || 'claude';
@@ -199,6 +207,7 @@ export function mergeToolWork({ jobs = [], sessionItems = [], processingItems = 
 /** Shared by compact/detailed display and admission. Supports legacy injected counters. */
 export async function getQueueWorkSnapshot(queue, tools) {
   const sessionItems = await queue.getRunningSessionItemsFn(queue.verbose);
+  tools = [...new Set([...tools, ...sessionItems.map(item => item.tool || 'claude')])];
   const jobs = [];
   const processByTool = {};
   const unidentifiedByTool = {};
@@ -214,7 +223,21 @@ export async function getQueueWorkSnapshot(queue, tools) {
   for (const session of sessionItems) {
     if (session.isolationBackend && session.status !== 'paused') isolatedByTool[session.tool || 'claude'] = (isolatedByTool[session.tool || 'claude'] || 0) + 1;
   }
-  const processingItems = [...queue.processing.values(), ...queue.startReservations.values()];
+  // These maps bridge dispatch only. Long-running work lives in the registry or process snapshot.
+  const processingItems = [];
+  for (const [source, entries] of [
+    ['queue map', queue.processing],
+    ['reservation', queue.startReservations],
+  ]) {
+    for (const [id, item] of entries) {
+      const start = item.startedAt ?? item.startTime;
+      if (['completed', 'failed', 'cancelled'].includes(item.status) || (start != null && Date.now() - new Date(start).getTime() > 5 * 60_000)) {
+        entries.delete(id);
+        continue;
+      }
+      processingItems.push({ ...item, source });
+    }
+  }
   const merged = mergeToolWork({ jobs, sessionItems, processingItems, tools });
   if (queue.getRunningIsolatedSessionsFn) {
     const isolated = await queue.getRunningIsolatedSessionsFn(queue.verbose);
@@ -228,6 +251,16 @@ export async function getQueueWorkSnapshot(queue, tools) {
     merged.byTool[tool] = count;
   }
   const total = Object.values(merged.byTool).reduce((sum, count) => sum + count, 0);
-  if (queue.verbose) queue.log(`Work counts: ${JSON.stringify({ byTool: merged.byTool, processByTool, isolatedByTool, total })}`);
-  return { ...merged, total, sessionItems, processByTool, isolatedByTool, processTotal: Object.values(processByTool).reduce((sum, count) => sum + count, 0), isolatedTotal: Object.values(isolatedByTool).reduce((sum, count) => sum + count, 0) };
+  const diagnostics = merged.items.map(item => ({
+    tool: item.tool,
+    source: item.source || 'process',
+    classification: 'foreground',
+    pid: item.pid ?? null,
+    ppid: item.ppid ?? null,
+    state: item.state ?? item.status ?? null,
+    startTime: item.startedAt ?? item.startTime ?? null,
+    startTicks: item.startTicks ?? null,
+  }));
+  if (queue.verbose) queue.log(`Work counts: ${JSON.stringify({ byTool: merged.byTool, processByTool, isolatedByTool, total, diagnostics })}`);
+  return { ...merged, diagnostics, total, sessionItems, processByTool, isolatedByTool, processTotal: Object.values(processByTool).reduce((sum, count) => sum + count, 0), isolatedTotal: Object.values(isolatedByTool).reduce((sum, count) => sum + count, 0) };
 }

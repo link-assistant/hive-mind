@@ -20,7 +20,7 @@ function makeQueue({ byTool = {}, paused = [] } = {}) {
   return queue;
 }
 
-test('/limits hides inaccessible providers and stale metadata, but retains pending, running and paused queues', async () => {
+test('/limits shows inaccessible providers without stale metadata, but retains pending, running and paused queues', async () => {
   const queue = makeQueue({ byTool: { agent: 1 }, paused: [{ tool: 'gemini' }] });
   queue.queues.claude.push({});
   const limits = {
@@ -35,8 +35,8 @@ test('/limits hides inaccessible providers and stale metadata, but retains pendi
   assert.match(message, /claude \(pending: 1, processing: 0\)/);
   assert.match(message, /agent \(pending: 0, processing: 1\)/);
   assert.match(message, /gemini \(pending: 0, processing: 0, ⏸ Paused: 1\)/i);
-  assert.doesNotMatch(message, /Claude limits|Current week|re-authenticate|ChatGPT|stored metadata|codex|Antigravity|Google AI Studio|qwen/i);
-  assert.doesNotMatch(await render(limits), /Queues/);
+  assert.doesNotMatch(message, /Current week|re-authenticate|ChatGPT|stored metadata|Google AI Studio/i);
+  assert.match(await render(limits), /Sign-in required. Run codex login/);
 });
 
 test('/limits shows tracked work for tools whose queues have not been opened', async () => {
@@ -48,12 +48,12 @@ test('/limits shows tracked work for tools whose queues have not been opened', a
       { tool: 'copilot', sessionName: 'copilot-task', status: 'paused' },
     ],
   });
-  assert.equal(queue.queues.opencode, undefined);
+  assert.deepEqual(queue.queues.opencode, []);
   assert.equal(queue.queues.copilot, undefined);
   const message = await render({}, queue);
   assert.match(message, /opencode \(pending: 0, processing: 1\)/);
   assert.match(message, /copilot \(pending: 0, processing: 0, ⏸ Paused: 1\)/i);
-  assert.doesNotMatch(message, /claude|codex|antigravity/i);
+  assert.match(message, /claude[\s\S]*codex[\s\S]*antigravity/i);
 });
 
 test('/limits uses provider windows to keep idle queues eligible', async () => {
@@ -67,12 +67,12 @@ test('/limits uses provider windows to keep idle queues eligible', async () => {
   assert.match(message, /[▓░]+ 80% passed\n[▓░│]+ 15% used/);
   assert.match(message, /[▓░]+ 99% passed\n[▓░│]+ 0% used/);
   assert.match(message, /Antigravity\n\n```\nGemini Models\n5 hour session\n[▓░]+ 80% passed\n[▓░│]+ 5% used\nResets in .*UTC\)/);
-  assert.doesNotMatch(message, /Limit Remaining|agent \(pending:/);
+  assert.doesNotMatch(message, /Limit Remaining/);
   for (const tool of ['claude', 'codex', 'antigravity']) assert.match(message, new RegExp(`${tool} \\(pending: 0, processing: 0\\)`));
 
   const empty = { success: true, usage: { currentSession: { percentage: null } } };
   const emptyMessage = await render({ claude: empty, codex: empty, codexSubscription: storedCodexPlan });
-  assert.doesNotMatch(emptyMessage, /Queues|Claude|Codex|ChatGPT|Current week/);
+  assert.doesNotMatch(emptyMessage, /ChatGPT|Current week/);
 });
 
 test('/limits uses the available Codex meter when the account has no primary quota windows', async t => {
@@ -86,7 +86,7 @@ test('/limits uses the available Codex meter when the account has no primary quo
   assert.match(message, /Spark\nsession\n[▓░]+ 33% passed\n[▓░│]+ 0% used\nResets in 2h 0m \(Dec 11, 5:46am UTC\)/);
   assert.match(message, /codex \(pending: 0, processing: 0\)/);
   const invalid = { success: true, usage: { currentSession: { percentage: '' }, allModels: { percentage: 'unavailable' } } };
-  assert.doesNotMatch(await render({ claude: invalid, codex: invalid }), /Claude|Codex|Queues|NaN/i);
+  assert.doesNotMatch(await render({ claude: invalid, codex: invalid }), /NaN/i);
 });
 
 test('/limits drops quota and retry notices if credentials expire between collection and rendering', async t => {
@@ -99,7 +99,7 @@ test('/limits drops quota and retry notices if credentials expire between collec
   };
   assert.match(await render(limits), /Claude 5 hour session[\s\S]*Codex limits are temporarily unavailable/);
   t.mock.timers.tick(1000);
-  assert.doesNotMatch(await render(limits), /Claude|Codex|Queues/i);
+  assert.match(await render(limits), /Sign-in required[\s\S]*Sign-in required/);
 });
 
 test('Antigravity failures require recent account evidence and sign-out discards it immediately', async () => {
@@ -113,7 +113,7 @@ test('Antigravity failures require recent account evidence and sign-out discards
   assert.match(await render({ antigravity: await query(http503) }), /Antigravity limits are temporarily unavailable \(HTTP 503\)/);
   const signedOut = await query(async () => ({ stderr: 'Please sign in to Antigravity first.' }));
   assert.equal(signedOut.success, false);
-  assert.doesNotMatch(await render({ antigravity: signedOut }), /Antigravity|Queues/);
+  assert.match(await render({ antigravity: signedOut }), /Antigravity[\s\S]*Sign-in required. Run agy login --no-browser/);
   assert.equal(describeAuthenticatedLimitsFailure(await query(http503)), null);
   for (const run of [
     async () => ({ stdout: 'Gemini Models\tWeekly Limit Remaining\t101%\t2026-12-14T12:19:51Z\nGemini Models\tFive Hour Limit Remaining\t0%\tinvalid' }),
@@ -143,7 +143,7 @@ test('live OAuth limits alone can report endpoint errors during a failure', { ti
   const expiredCodex = await codexLimits();
   assert.match(expiredClaude.error, /Claude authentication expired/);
   assert.match(expiredCodex.error, /Codex authentication expired/);
-  assert.doesNotMatch(await render({ claude: expiredClaude, codex: expiredCodex, codexSubscription: storedCodexPlan }), /expired|Claude|Codex|ChatGPT|Queues/);
+  assert.doesNotMatch(await render({ claude: expiredClaude, codex: expiredCodex, codexSubscription: storedCodexPlan }), /expired|ChatGPT/);
   assert.equal(fetch.mock.callCount(), 0);
 
   await setTokens(nowSeconds + 3600);
@@ -166,9 +166,9 @@ test('live OAuth limits alone can report endpoint errors during a failure', { ti
     assert.match(result.error, /rejected the credentials/);
     assert.doesNotMatch(result.error, /expired/);
   }
-  assert.doesNotMatch(await render({ claude: rejectedClaude, codex: rejectedCodex, codexSubscription: storedCodexPlan }), /Claude|Codex|ChatGPT|Queues/);
+  assert.doesNotMatch(await render({ claude: rejectedClaude, codex: rejectedCodex, codexSubscription: storedCodexPlan }), /ChatGPT/);
   fetch.mock.mockImplementation(async () => new globalThis.Response(null, { status: 403 }));
-  assert.doesNotMatch(await render({ claude: await claudeLimits(), codex: await codexLimits() }), /Claude|Codex|403|Queues/);
+  assert.doesNotMatch(await render({ claude: await claudeLimits(), codex: await codexLimits() }), /403/);
 });
 
 test('cached quota stops qualifying when its unchanged access token expires', { timeout: 5000 }, async t => {

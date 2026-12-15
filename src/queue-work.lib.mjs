@@ -51,7 +51,7 @@ function isForeground(tool, args) {
   if (tool === 'antigravity' && !args.length) return false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
-    if (HELPER_FLAGS.has(arg)) return false;
+    if (arg === '--daemon' || arg === '--managed-daemon' || HELPER_FLAGS.has(arg)) return false;
     // The remainder is prompt content, not command switches or subcommands.
     if (arg === '--print' || arg === '-p' || arg === '--prompt' || arg === '--') return true;
     if (VALUE_FLAGS.has(arg)) {
@@ -88,14 +88,14 @@ export function classifyToolProcesses(records, diagnostics = []) {
     const cli = invocation(record);
     if (!cli) continue;
     const { pid, ppid, state, startTicks = null } = record;
-    const classification = /^[ZX]/.test(state || '') ? 'exited' : !isForeground(cli.tool, cli.args) ? 'service' : ppid === 1 ? 'orphan' : 'foreground';
+    const orphan = ppid === 1 || ancestors(record, byPid).some(id => byPid.get(id)?.ppid === 1 && invocation(byPid.get(id))?.tool === cli.tool);
+    const classification = /^[ZX]/.test(state || '') ? 'exited' : cli.args.some(arg => ['daemon', '--daemon', '--managed-daemon'].includes(arg)) && !isForeground(cli.tool, cli.args) ? 'daemon' : !isForeground(cli.tool, cli.args) ? 'service' : orphan ? 'orphan' : 'foreground';
     diagnostics.push({ tool: cli.tool, pid, ppid, state, startTicks, classification, source: 'process' });
     if (classification === 'foreground') candidates.set(pid, { ...record, tool: cli.tool });
   }
   const jobs = new Map();
   for (const record of candidates.values()) {
     const lineage = ancestors(record, byPid);
-    if (lineage.some(pid => byPid.get(pid)?.ppid === 1 && invocation(byPid.get(pid))?.tool === record.tool)) continue;
     const launcher = lineage.find(pid => (byPid.get(pid)?.argv || []).some((arg, index) => index < 2 && /^(?:solve|solve\.mjs)$/.test(basename(arg))));
     const root = launcher || lineage.filter(pid => candidates.get(pid)?.tool === record.tool).at(-1);
     const key = `${record.tool}:${root}`;
@@ -196,7 +196,9 @@ export function mergeToolWork({ jobs = [], sessionItems = [], processingItems = 
     if (!items.some(session => session.tool === tool && (sameExecution(session, item) || (urlKey(item.url) && urlKey(session.url) === urlKey(item.url))))) items.push({ ...item, tool });
   }
   for (const job of jobs) {
-    if (!items.some(item => item.tool === job.tool && processMatchesSession(job, item))) items.push(job);
+    const matched = items.find(item => item.tool === job.tool && processMatchesSession(job, item));
+    if (!matched) items.push(job);
+    else Object.assign(matched, { pid: job.pid, ppid: job.ppid, state: job.state, startTicks: job.startTicks });
   }
   const paused = items.filter(item => item.status === 'paused');
   const running = items.filter(item => item.status !== 'paused');
@@ -230,7 +232,7 @@ export async function getQueueWorkSnapshot(queue, tools) {
     ['reservation', queue.startReservations],
   ]) {
     for (const [id, item] of entries) {
-      const start = item.startedAt ?? item.startTime;
+      const start = item.startedAt ?? item.startTime ?? item.createdAt;
       if (['completed', 'failed', 'cancelled'].includes(item.status) || (start != null && Date.now() - new Date(start).getTime() > 5 * 60_000)) {
         entries.delete(id);
         continue;
@@ -247,7 +249,7 @@ export async function getQueueWorkSnapshot(queue, tools) {
   }
   for (const tool of tools) {
     const count = Math.max(merged.byTool[tool], unidentifiedByTool[tool], isolatedByTool[tool] || 0);
-    for (let index = merged.byTool[tool]; index < count; index++) merged.items.push({ tool, sessionName: `${tool}-work-${index + 1}` });
+    for (let index = merged.byTool[tool]; index < count; index++) merged.items.push({ tool, source: index < (isolatedByTool[tool] || 0) ? 'tracked session' : 'process', sessionName: `${tool}-work-${index + 1}` });
     merged.byTool[tool] = count;
   }
   const total = Object.values(merged.byTool).reduce((sum, count) => sum + count, 0);
@@ -255,7 +257,7 @@ export async function getQueueWorkSnapshot(queue, tools) {
     tool: item.tool,
     source: item.source || 'process',
     classification: 'foreground',
-    pid: item.pid ?? null,
+    pid: item.pid ?? item.processIds?.childPid ?? item.processIds?.wrapperPid ?? null,
     ppid: item.ppid ?? null,
     state: item.state ?? item.status ?? null,
     startTime: item.startedAt ?? item.startTime ?? null,

@@ -1,0 +1,46 @@
+# Autonomous workers and usage reports
+
+[Issue #4308](https://github.com/link-assistant/hive-mind/issues/4308) and [PR #4310](https://github.com/link-assistant/hive-mind/pull/4310)
+
+## Incident record
+
+```text
+2026-12-15T01:28Z /queue classified work:
+[{"tool":"antigravity","pid":5832,"pids":[5832],"ancestorPids":[5832,1],"screenSessionName":null}]
+antigravity (pending: 0, processing: 1)
+Antigravity quota unavailable (sign-in required)
+Error: not signed in
+```
+
+The host became unreachable. PID 5832's argv and purpose remain unknown. The classifier accepted bare agy and ignored PPID. The new classifier excludes administrative commands, bare agy and orphaned vendor trees. A live tracked session still counts independently. Both Telegram commands and admission read getQueueWorkSnapshot. Dispatch maps used to count abandoned entries indefinitely. Terminal entries now expire immediately and timestamped launches expire after five minutes. This grace period only covers handoff. Registry and process evidence continue counting long tasks. With verbose logging, inspect classified processes and Work counts for source, state, PID, PPID, startTicks (Linux ticks since boot) or registry/dispatch startTime. Null means unavailable. Neither record needs the prompt, environment, URL or screen name. See queue-work-accounting-4021.test.mjs.
+
+The previous visibility filter required quota or recent authentication. This hid signed-out accounts and printed no remedy. issue-4277-telegram-limits.test.mjs covers signed-out, expired, missing, temporary and live meters without exposing stale plans. Use `agy login --no-browser` after provisioning persistent state. The separate deployment mount change is outside this repository.
+
+## Autonomous configuration matrix
+
+These are solve launch paths. A dash means no dedicated switch is supported by this integration for that feature. The cleanup guard applies to **every** column including dashes. See [auxiliary call audit](../issue-2236/README.md), agent-memory-policy, claude-quiet-config and codex-capability-preflight in src.
+
+| CLI         | Single task / TUI off                                  | Daemon or server                 | Auto-update                 | Telemetry         | Cron                     | Memory extraction                                                  | Plugin sync                                                                  | Compaction                     |
+| ----------- | ------------------------------------------------------ | -------------------------------- | --------------------------- | ----------------- | ------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------ |
+| Claude      | print / stream-json                                    | —                                | DISABLE_AUTOUPDATER         | DISABLE_TELEMETRY | CLAUDE_CODE_DISABLE_CRON | CLAUDE_CODE_DISABLE_AUTO_MEMORY and CLAUDE_CODE_DISABLE_ORG_MEMORY | CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL and cloud sync settings | window and percentage          |
+| Codex       | exec --json                                            | features.daemon_auto_start=false | —                           | —                 | —                        | features.memories=false and external_agent_memory_import=false     | features.remote_plugin=false, keep required plugins                          | model_auto_compact_token_limit |
+| Agent       | piped prompt or stream-json                            | —                                | —                           | —                 | —                        | —                                                                  | —                                                                            | vendor                         |
+| OpenCode    | run --format json                                      | native --standalone              | OPENCODE_DISABLE_AUTOUPDATE | —                 | —                        | —                                                                  | —                                                                            | vendor                         |
+| Qwen        | --prompt --yolo                                        | —                                | —                           | —                 | —                        | autoMemory, managed memory and dream disabled                      | —                                                                            | model window fraction          |
+| Gemini      | piped prompt and JSON output                           | —                                | —                           | —                 | —                        | autoMemory disabled, save_memory excluded                          | —                                                                            | model window fraction          |
+| Antigravity | stream-json or --print, fail closed on unsupported CLI | —                                | AGY_CLI_DISABLE_AUTO_UPDATE | —                 | —                        | —                                                                  | —                                                                            | vendor                         |
+
+All seven set PAGER, GH_PAGER and GIT_PAGER to cat, GH_PROMPT_DISABLED=1 and GIT_TERMINAL_PROMPT=0. Linux cleanup signals only processes carrying a fresh per-execution owner marker, even after reparenting. It runs on return or exception, sends TERM and checks again after 250 ms for KILL. See autonomous-task-4308.test.mjs. This cannot guarantee cleanup after a supervisor SIGKILL, across an unreadable procfs or if a child strips the marker. Use task container teardown for those cases. Verbose output reports unsupported platforms and cleanup activity. No planning, subagent or task duration limit was added.
+
+## Solution Draft Log
+
+The solve default is 150k. Explicit default delegates to vendor settings subject to tier safeguards. Claude uses CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_AUTOCOMPACT_PCT_OVERRIDE. Their product divided by 100 is approximate. Codex uses a token threshold. Percentages use the applicable model or tier window. The old formatter lost the applied configuration and missed compactions without debug stderr. The report now separates requested, configured and observed values. Unknown means the runner lacked evidence.
+
+Codex checks successful /responses/compact diagnostics and streams the current thread's plain JSONL rollout. It excludes earlier turns on resume, compares compacted and context_compacted counts and avoids adding overlapping sources. Input excludes cache reads. Rollout deltas must reconcile to all turn totals. Otherwise rows are estimated and totals come from turns. Missing, compressed or unreadable history without diagnostics produces a partial notice. See compaction-4308.test.mjs and test-codex-support.mjs.
+
+## Validation observations
+
+- `Expected --session resume command, got: cat /tmp/opencode_prompt_1797377508868_5544.txt | opencode --standalone run --format json --session session-open-1666 --model opencode/grok-code` was a false negative. Updated the obsolete test to require standalone mode and resume together.
+- `Estimated from codex.rollout boundaries (per-session token deltas unavailable)` appeared even for complete fixtures because the initial zero baseline was missing. Fixed and covered with one and two boundaries. The estimate test initially expected rounding in the opposite direction. Actual `1. ~6 input tokens, 3 output tokens` and `2. ~5 input tokens, 4 output tokens` preserve the 11/7 totals. Corrected the assertion.
+- `Hive Mind requires @link-assistant/agent >= 0.26.1` is the expected negative fixture for simulated version 0.25.7. The guard passed.
+- `npm warn install-scripts .npmrc allow-scripts setting is being ignored because package.json declares its own allowScripts field` reflects npm configuration precedence. Local dependency setup used --ignore-scripts. A local editing helper emitted `SyntaxWarning: "\`" is an invalid escape sequence` while generating Markdown fences. The generated JavaScript passed formatting and rendering checks.

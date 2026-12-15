@@ -4776,3 +4776,34 @@ remote:
 [2026-12-15T10:43:26.389Z] [INFO]   📁 Log file too large for inline comment (666KB), using gh-upload-log
 [2026-12-15T10:43:26.389Z] [INFO]   📎 Uploading log using gh-upload-log...
 [2026-12-15T10:43:26.703Z] [INFO]   🔍 Repository visibility: public, log upload will be public
+[2026-12-15T10:43:28.805Z] [INFO]   🧼 Streamed sanitize: 684231 bytes in 1 block(s)
+[2026-12-15T10:43:28.806Z] [INFO]   ℹ️  The GitHub token is an installation token, which cannot create gists or read the authenticated user; publishing the log on the pull request branch instead of running gh-upload-log
+[2026-12-15T10:43:29.196Z] [INFO]   🧾 Preserving the complete sanitized log on the pull request branch
+[2026-12-15T10:43:29.197Z] [INFO] 🔍 Development log finalize: issue #4308, PR #4309, branch issue-4308-6f6b04a716fa, session ses_d86b41d8fffe1GbXUe38VqTCTT, log slice from byte 0
+[2026-12-15T10:43:32.851Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4308/pulls/4309/sessions/ses_d86b41d8fffe1GbXUe38VqTCTT (log bytes 0-684231)
+[2026-12-15T10:43:32.852Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4308/pulls/4309
+[2026-12-15T10:43:32.926Z] [STDOUT] [issue-4308-6f6b04a716fa b4b26a1a4] Add development log for issue #4308 PR #4309
+ 2 files changed, 63 insertions(+), 6 deletions(-)
+[2026-12-15T10:43:32.927Z] [INFO] ✅ Development log committed
+[2026-12-15T10:43:34.960Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   4e62d334d..b4b26a1a4  issue-4308-6f6b04a716fa -> issue-4308-6f6b04a716fa
+[2026-12-15T10:43:34.964Z] [INFO] ✅ Development log pushed
+[2026-12-15T10:43:34.977Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-15T10:43:35.693Z] [INFO]   ✅ Solution draft log uploaded to Pull Request as public Repository (comment id=7732129320)
+[2026-12-15T10:43:35.694Z] [INFO]   🔗 Log URL: https://github.com/link-assistant/hive-mind/blob/b4b26a1a4798a2b0710c46b5c99f9297c34fa714/dev/log/issues/4308/pulls/4309/sessions/ses_d86b41d8fffe1GbXUe38VqTCTT/solve.log
+[2026-12-15T10:43:35.695Z] [INFO]   📊 Log size: 666KB
+[2026-12-15T10:43:35.728Z] [INFO] 📈 Resource usage (log upload end):
+[2026-12-15T10:43:35.728Z] [INFO]    CPU load: 1.44 1.93 1.03 (4 CPUs)
+[2026-12-15T10:43:35.728Z] [INFO]    Memory: 13.8 GB available / 15.3 GB total (1.6 GB used)
+[2026-12-15T10:43:35.728Z] [INFO]    Process RSS: 426 MB, V8 heap: 185 MB used of 4.1 GB limit (4.4%)
+[2026-12-15T10:43:35.728Z] [INFO]    Disk (/): 76.0 GB available / 144.3 GB total (47.3% used)
+[2026-12-15T10:43:35.728Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 1 MB
+[2026-12-15T10:43:35.728Z] [INFO]    Container memory (cgroup v2): 3.4 GB used of no limit of its own, peak 3.6 GB; processes killed by the OOM killer so far: 0
+[2026-12-15T10:43:35.728Z] [INFO] 📈 [RESOURCES] phase=log_upload_end ts=2026-12-15T10%3A43%3A35.696Z load1=1.44 load5=1.93 load15=1.03 cpuCount=4 memTotalBytes=16464277504 memAvailableBytes=14794326016 memUsedBytes=1669951488 processRssBytes=446427136 processHeapUsedBytes=193895744 processHeapTotalBytes=265400320 processExternalBytes=18140689 processHeapLimitBytes=4395630592 processHeapUsedPercent=4.411101887244304 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=81644462080 diskUsedBytes=73232949248 diskUsedPercent=47.27933948741859 mem=13.8%20GB%20available%20%2F%2015.3%20GB%20total heap=185%20MB%20used%20of%204.1%20GB%20limit%20(4.4%25) disk=76.0%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1538949 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3610943488 cgroupMemPeakBytes=3878326272 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-15T10:43:35.730Z] [INFO] 📍 URL: https://github.com/link-assistant/hive-mind/pull/4309
+[2026-12-15T10:43:35.731Z] [INFO] 📎 Solution draft log has been attached to the Pull Request
+[2026-12-15T10:43:35.732Z] [INFO]   ℹ️  PR #4309 stays a draft: this run finished without changes
+[2026-12-15T10:43:35.733Z] [INFO] 
+[2026-12-15T10:43:35.734Z] [WARNING] ⚠️  Finished without changes
+[2026-12-15T10:43:35.735Z] [INFO] 📁 Full log file: /home/box/logs/solve-2026-12-15T10-41-40-802Z.log
+[2026-12-15T10:43:35.837Z] [INFO] 🔍 Development log finalize: issue #4308, PR #4309, branch issue-4308-6f6b04a716fa, session ses_d86b41d8fffe1GbXUe38VqTCTT, log slice from byte 0

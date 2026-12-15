@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 // Codex CLI-related utility functions
@@ -624,7 +625,9 @@ export const executeCodex = async params => {
   }
 };
 
-export const executeCodexCommand = async params => {
+export const executeCodexCommand = async params => runAutonomousTask('codex', params, runTask);
+
+const runTask = async (params, taskEnv) => {
   const getCgroupMemory = params.readCgroupMemory || readCgroupMemory;
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, codexPath, $, owner, repo, prNumber, issueNumber = null, prUrl = null, createAttributionSession, capabilityPreflight, calculatePricing = calculateCodexPricing, waitForRetryDelay = waitWithCountdown, verifyCapabilityExecutionCatalog = verifyCodexCapabilityExecutionCatalog } = params;
   const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
@@ -693,7 +696,7 @@ export const executeCodexCommand = async params => {
       baseCodexHome: capabilityPreflight?.baseCodexHome,
       sqliteHome: capabilityPreflight?.sqliteHome,
     });
-    Object.assign(codexEnv, buildGeolocationEnv(argv));
+    Object.assign(codexEnv, buildGeolocationEnv(argv), taskEnv);
     const { reasoningEffort, source: reasoningEffortSource, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ ...argv, model: mappedModel, codexPath }, { log, env: codexEnv });
     let isResumeMode = !!argv.resume;
     // Issue #2130: run the native CLI against a local Formal AI server (no argv wrapper); `codexEnv` seeds the isolated CODEX_HOME.

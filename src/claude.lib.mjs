@@ -418,6 +418,7 @@ const runTask = async (params, taskEnv) => {
       const disallowedToolsArgs = disallowedToolsList.length ? ['--disallowedTools', ...disallowedToolsList] : [];
       const fallbackModelArgs = useClaudeFallbackModel ? ['--fallback-model', mappedFallbackModel] : []; // Issue #1949: Claude Code's per-request overload fallback
       if (useClaudeFallbackModel && argv.verbose) await log(`📊 Claude --fallback-model: ${mappedFallbackModel} (Issue #1949 — primary --model ${effectiveModel} stays stable across overload retries)`, { verbose: true });
+      argv._compaction = { window: claudeEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW, pct: claudeEnv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, capped: subSessionSizeCapped };
       await assertAdmittedClaudeAuth({ env: { ...process.env, ...claudeEnv } });
       routerGuardEnv = { ...process.env, ...claudeEnv };
       assertRouterTaskAuthentication({ tool: argv.tool || 'claude', cwd: tempDir, env: routerGuardEnv });

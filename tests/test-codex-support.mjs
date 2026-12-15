@@ -843,7 +843,7 @@ await asyncTest('OpenCode resume uses --session so fallback retries can stay on 
 
   assert.equal(result.success, true);
   assert.ok(
-    commands.some(command => command.includes('opencode run --format json --session session-open-1666 --model opencode/grok-code')),
+    commands.some(command => command.includes('opencode --standalone run --format json --session session-open-1666 --model opencode/grok-code')),
     `Expected --session resume command, got: ${commands.join('\n')}`
   );
 });

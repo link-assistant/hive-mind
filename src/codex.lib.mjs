@@ -75,7 +75,7 @@ const CODEX_LONG_CONTEXT_PRICE_THRESHOLD = 272000;
 const getCodexExecEnv = (verbose = false) => (verbose ? { ...process.env, RUST_LOG: 'debug' } : { ...process.env });
 // Issue #2175: diagnostic-line parsing lives in its own module to keep this file
 // under the 1350-line warning threshold.
-import { parseCodexDiagnosticLine, rebuildCodexSubSessionsFromCompactifications } from './codex.diagnostics.lib.mjs';
+import { collectCodexBoundaries, parseCodexDiagnosticLine, rebuildCodexSubSessionsFromCompactifications } from './codex.diagnostics.lib.mjs';
 import { logFinalPrompts } from './prompt-log.lib.mjs';
 export const createCodexTokenUsage = requestedModelId => ({
   inputTokens: 0,
@@ -787,6 +787,7 @@ const runTask = async (params, taskEnv) => {
       }
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
+    argv._compaction = { limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
     for (const arg of [...serviceTierArgs, ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
@@ -853,6 +854,7 @@ const runTask = async (params, taskEnv) => {
         await log('⚠️ Interactive mode: Disabled - missing PR info (owner/repo/prNumber)', { verbose: true });
       }
       const progressMonitor = await initProgressMonitoring(argv, { owner, repo, prNumber, $, log });
+      const since = Date.now();
       const routerGuardEnv = codexEnv;
       assertRouterTaskAuthentication({ tool: 'codex', cwd: tempDir, env: routerGuardEnv });
       const launch = $({
@@ -1050,6 +1052,7 @@ const runTask = async (params, taskEnv) => {
         };
       }
 
+      await collectCodexBoundaries(codexJsonState.tokenUsage, { codexHome: codexEnv.CODEX_HOME, threadId: sessionId, since });
       const firstActualModelId = mappedModel;
       const pricingInfo = firstActualModelId ? await calculatePricing(firstActualModelId, codexJsonState.tokenUsage.stepCount > 0 ? codexJsonState.tokenUsage : null) : null;
       if (pricingInfo?.totalCostUSD !== null && pricingInfo?.totalCostUSD !== undefined) {

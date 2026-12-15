@@ -7,11 +7,13 @@
  *
  * Codex emits its context window, auto-compact limit and successful
  * `/responses/compact` calls only as `codex_otel.log_only:` diagnostic lines on
- * stderr (with RUST_LOG=debug). Those lines are the only evidence that a
+ * stderr (with RUST_LOG=debug). They provide live evidence that a
  * compactification happened, which is what lets the token usage of a single
  * Codex run be split back into the sub-sessions the user actually experienced.
  */
 
+import { findCodexThreadRollout } from './codex-sessions.lib.mjs';
+import { forEachLogLine } from './log-bounded-read.lib.mjs';
 import { getCumulativeContextInputTokens } from './context-fill.lib.mjs';
 
 const CODEX_COMPACT_API_ENDPOINT = '/responses/compact';
@@ -116,7 +118,7 @@ const recordCodexCompactification = (line, tokenUsage) => {
   const timestamp = getCodexDiagnosticTimestamp(line);
   const conversationId = getCodexDiagnosticValue(line, 'conversation.id');
   const existing = tokenUsage.compactifications.find(compact => compact.timestamp === timestamp && compact.conversationId === conversationId);
-  if (existing) return;
+  if (timestamp && existing) return;
   tokenUsage.compactifications.push({
     timestamp,
     preTokens: null,
@@ -133,3 +135,64 @@ export const parseCodexDiagnosticLine = (line, tokenUsage) => {
   if (autoCompactTokenLimit !== null) tokenUsage.autoCompactTokenLimit = autoCompactTokenLimit;
   recordCodexCompactification(line, tokenUsage);
 };
+
+// Restrict evidence to this invocation, even when resuming an existing thread.
+// Codex writes a compacted record and sometimes a companion event for the
+// same boundary. Never add counts from overlapping sources.
+export async function collectCodexBoundaries(usage, { codexHome, threadId, since }) {
+  const boundaries = [];
+  const events = [];
+  const totals = [null];
+  let cumulative = null;
+  let reason = 'rollout unavailable';
+  try {
+    const file = threadId && (await findCodexThreadRollout({ codexHome, threadId }));
+    if (file && !file.endsWith('.zst')) {
+      reason = 'no current rollout events';
+      await forEachLogLine(file, line => {
+        if (!line.trim()) return;
+        let row;
+        try {
+          row = JSON.parse(line);
+        } catch {
+          reason = 'incomplete rollout';
+          return;
+        }
+        const time = Date.parse(row.timestamp);
+        if (!Number.isFinite(time)) return;
+        const payload = row.payload;
+        if (row.type === 'event_msg' && payload?.type === 'token_count' && payload.info?.total_token_usage) {
+          cumulative = payload.info.total_token_usage;
+          if (time < since) totals[0] = cumulative;
+        }
+        if (time < since) return;
+        if (reason !== 'incomplete rollout') reason = 'no recorded compactions in current rollout';
+        if (row.type === 'compacted' || (row.type === 'event_msg' && payload?.type === 'context_compacted')) {
+          const list = row.type === 'compacted' ? boundaries : events;
+          list.push({ timestamp: row.timestamp, source: 'codex.rollout', usage: cumulative });
+        }
+      });
+    }
+  } catch {
+    reason = 'rollout unreadable';
+  }
+  const rollout = boundaries.length >= events.length ? boundaries : events;
+  if (rollout.length && rollout.length >= usage.compactifications.length) {
+    usage.compactifications = rollout;
+    totals.push(...rollout.map(row => row.usage), cumulative);
+    const rows = totals.slice(1).map((end, i) => {
+      const delta = key => end?.[key] - (totals[i]?.[key] ?? 0);
+      const cacheReadTokens = delta('cached_input_tokens');
+      const inputTokens = delta('input_tokens') - cacheReadTokens;
+      const outputTokens = delta('output_tokens');
+      return { inputTokens, cacheReadTokens, outputTokens, peakContextUsage: inputTokens, source: 'codex.rollout' };
+    });
+    if (!usage.cacheWriteTokens && ['inputTokens', 'cacheReadTokens', 'outputTokens'].every(key => rows.every(row => Number.isSafeInteger(row[key]) && row[key] >= 0) && rows.reduce((sum, row) => sum + row[key], 0) === (usage[key] || 0))) {
+      usage.subSessions = rows;
+      usage.subSessionEvidence = 'Rollout boundaries and token deltas verified against turn totals';
+      return;
+    }
+  }
+  rebuildCodexSubSessionsFromCompactifications(usage);
+  usage.subSessionEvidence = usage.compactifications.length ? `Estimated from ${usage.compactifications[0].source} boundaries (per-session token deltas unavailable)` : `Partial sub-session history (${reason}, no compact diagnostics)`;
+}

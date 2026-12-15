@@ -242,11 +242,13 @@ export const parseCodexExecJsonOutput = (output, state = {}, requestedModelId = 
   for (const rawLine of output.split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
-    parseCodexDiagnosticLine(line, nextState.tokenUsage);
+
     let data;
     try {
       data = sanitizeObjectStrings(JSON.parse(line));
     } catch {
+      // Structured command output and prompts may quote diagnostic settings.
+      parseCodexDiagnosticLine(line, nextState.tokenUsage);
       // Issue #2102: `request_plugin_install` is a codex builtin, so its rejection
       // never arrives as an NDJSON item — it only exists in the interleaved OTEL
       // text stream, which is exactly the set of lines that fail to parse here.

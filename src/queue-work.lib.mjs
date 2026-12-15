@@ -16,7 +16,7 @@ const SERVICES = {
   qwen: new Set(['agents', 'attach', 'auth', 'autofix-pr', 'board', 'channel', 'extensions', 'hooks', 'mcp', 'memory', 'serve', 'daemon', 'sessions', 'update', 'managed-runtime-bootstrap', 'managed-runtime-bootstrap-worker']),
   gemini: new Set(['mcp', 'extensions', 'hooks', 'skills', 'policies']),
   opencode: new Set(['serve', 'web', 'acp', 'mcp', 'auth', 'models', 'upgrade', 'stats', 'session']),
-  antigravity: new Set(['login', 'logout', 'auth', 'acp', 'install', 'mcp', 'models', 'uninstall', 'update', 'usage', 'version', 'help']),
+  antigravity: new Set(['login', 'logout', 'auth', 'acp', 'daemon', 'install', 'mcp', 'models', 'uninstall', 'update', 'usage', 'version', 'help']),
 };
 const HELPER_FLAGS = new Set(['--chrome-native-host', '--claude-in-chrome-mcp', '--mcp-server', '--experimental-acp', '--acp', '--version', '-v', '-V', '--help', '-h']);
 const VALUE_FLAGS = new Set(['--model', '-m', '--config', '-c', '--profile', '--enable', '--disable', '--cd', '-C', '--sandbox', '--ask-for-approval', '-a', '--session-id', '--output-format', '--input-format', '--permission-mode', '--log-level', '--log-file', '--effort', '--conversation', '--add-dir', '--settings', '--mode']);
@@ -89,7 +89,9 @@ export function classifyToolProcesses(records, diagnostics = []) {
     if (!cli) continue;
     const { pid, ppid, state, startTicks = null } = record;
     const orphan = ppid === 1 || ancestors(record, byPid).some(id => byPid.get(id)?.ppid === 1 && invocation(byPid.get(id))?.tool === cli.tool);
-    const classification = /^[ZX]/.test(state || '') ? 'exited' : cli.args.some(arg => ['daemon', '--daemon', '--managed-daemon'].includes(arg)) && !isForeground(cli.tool, cli.args) ? 'daemon' : !isForeground(cli.tool, cli.args) ? 'service' : orphan ? 'orphan' : 'foreground';
+    const service = !isForeground(cli.tool, cli.args);
+    const daemon = service && cli.args.some(arg => ['daemon', '--daemon', '--managed-daemon'].includes(arg));
+    const classification = /^[ZX]/.test(state || '') ? 'exited' : daemon ? 'daemon' : service ? 'service' : orphan ? 'orphan' : 'foreground';
     diagnostics.push({ tool: cli.tool, pid, ppid, state, startTicks, classification, source: 'process' });
     if (classification === 'foreground') candidates.set(pid, { ...record, tool: cli.tool });
   }

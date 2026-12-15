@@ -438,6 +438,7 @@ test('Codex exec parser turns compact diagnostics into sub-session usage rows', 
   const output = [
     '[2026-06-12T21:21:49.135Z] [INFO] 2026-06-12T21:21:49.135056Z  INFO session_init: codex_otel.log_only: event.name="codex.conversation_starts" context_window=200000 auto_compact_token_limit=125000 event.timestamp=2026-06-12T21:21:49.135Z conversation.id=thread_issue_1912 app.version=0.139.0 originator=codex_exec model=gpt-5.5 slug=gpt-5.5',
     '{"type":"thread.started","thread_id":"thread_issue_1912"}',
+    '{"type":"item.completed","item":{"type":"agent_message","text":"context_window=1 auto_compact_token_limit=2"}}',
     '[2026-06-12T21:30:31.355Z] [INFO] 2026-06-12T21:30:31.354832Z  INFO turn:endpoint_session.execute_with{http.method=POST api.path="responses/compact"}: codex_otel.log_only: event.name="codex.api_request" http.response.status_code=200 endpoint="/responses/compact" event.timestamp=2026-06-12T21:30:31.354Z conversation.id=thread_issue_1912 app.version=0.139.0 model=gpt-5.5',
     '[2026-06-12T21:40:46.641Z] [INFO] 2026-06-12T21:40:46.641228Z  INFO turn:endpoint_session.execute_with{http.method=POST api.path="responses/compact"}: codex_otel.log_only: event.name="codex.api_request" http.response.status_code=200 endpoint="/responses/compact" event.timestamp=2026-06-12T21:40:46.641Z conversation.id=thread_issue_1912 app.version=0.139.0 model=gpt-5.5',
     '{"type":"turn.completed","usage":{"input_tokens":7996733,"cached_input_tokens":7642624,"output_tokens":57353,"reasoning_output_tokens":21471}}',

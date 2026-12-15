@@ -143,6 +143,7 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
   const boundaries = [];
   const events = [];
   const totals = [null];
+  let malformed = false;
   let cumulative = null;
   let reason = 'rollout unavailable';
   try {
@@ -155,7 +156,7 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
         try {
           row = JSON.parse(line);
         } catch {
-          reason = 'incomplete rollout';
+          malformed = true;
           return;
         }
         const time = Date.parse(row.timestamp);
@@ -166,7 +167,7 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
           if (time < since) totals[0] = cumulative;
         }
         if (time < since) return;
-        if (reason !== 'incomplete rollout') reason = 'no recorded compactions in current rollout';
+        reason = 'no recorded compactions in current rollout';
         if (row.type === 'compacted' || (row.type === 'event_msg' && payload?.type === 'context_compacted')) {
           const list = row.type === 'compacted' ? boundaries : events;
           list.push({ timestamp: row.timestamp, source: 'codex.rollout', usage: cumulative });
@@ -174,11 +175,12 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
       });
     }
   } catch {
-    reason = 'rollout unreadable';
+    malformed = true;
   }
+  if (malformed) reason = 'incomplete or unreadable rollout';
   const rollout = boundaries.length >= events.length ? boundaries : events;
   if (rollout.length && rollout.length >= usage.compactifications.length) {
-    usage.compactifications = rollout;
+    usage.compactifications = rollout.map(({ timestamp, source }) => ({ timestamp, source }));
     totals.push(...rollout.map(row => row.usage), cumulative);
     const rows = totals.slice(1).map((end, i) => {
       const delta = key => end?.[key] - (totals[i]?.[key] ?? 0);
@@ -187,7 +189,7 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
       const outputTokens = delta('output_tokens');
       return { inputTokens, cacheReadTokens, outputTokens, peakContextUsage: inputTokens, source: 'codex.rollout' };
     });
-    if (!usage.cacheWriteTokens && ['inputTokens', 'cacheReadTokens', 'outputTokens'].every(key => rows.every(row => Number.isSafeInteger(row[key]) && row[key] >= 0) && rows.reduce((sum, row) => sum + row[key], 0) === (usage[key] || 0))) {
+    if (!malformed && !usage.cacheWriteTokens && ['inputTokens', 'cacheReadTokens', 'outputTokens'].every(key => rows.every(row => Number.isSafeInteger(row[key]) && row[key] >= 0) && rows.reduce((sum, row) => sum + row[key], 0) === (usage[key] || 0))) {
       usage.subSessions = rows;
       usage.subSessionEvidence = 'Rollout boundaries and token deltas verified against turn totals';
       return;

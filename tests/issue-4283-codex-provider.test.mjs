@@ -6,6 +6,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { getConfiguredCodexProvider } from '../src/models/codex-provider.mjs';
+import { resolveRuntimeCodexReasoningEffort } from '../src/codex.reasoning.lib.mjs';
 import { validateCodexLaunchModel } from '../src/codex-launch-model.lib.mjs';
 import { resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
 import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
@@ -222,4 +224,12 @@ test('solve parses omitted and explicit models before cloning and retries only a
   assert.equal((await tryFallback(defaults)).switched, false);
   assert.equal((await tryFallback(explicit)).switched, true);
   assert.equal((await tryFallback(explicit)).switched, false);
+});
+
+test('configured endpoints can restrict the effort of a legacy model even in the native format', { timeout: 10000 }, async t => {
+  const model = 'gpt-6-sol';
+  const { env } = await fixture(t, { model, payload: nativeModels([model]) });
+  const provider = await getConfiguredCodexProvider({ env });
+  const settings = await resolveRuntimeCodexReasoningEffort({ model, think: 'off', _codexProvider: provider });
+  assert.equal(settings.reasoningEffort, 'low');
 });

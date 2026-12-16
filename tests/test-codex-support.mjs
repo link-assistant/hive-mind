@@ -50,7 +50,7 @@ const renderTaggedTemplateCommand = (strings, values) =>
   }, '');
 
 test('Codex preferred default model is gpt-6.3-astra', () => {
-  // Issue #4162: GPT-6.3 Astra is the bundled Codex default.
+  // Issue #4320: GPT-6.3 Astra is the bundled Codex default.
   assert.equal(defaultModels.codex, 'gpt-6.3-astra');
 });
 

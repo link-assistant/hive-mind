@@ -379,10 +379,10 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
     .map(id => describe(id, liveById.get(id)));
 
   const codexSource = toolName === 'codex' && (sources.find(source => source.id === 'codex-cli' && source.status === 'ok') ?? sources.find(source => source.id === 'router' && source.status === 'ok'));
-  const selected = codexSource && selectCodexDefault(codexSource.models.filter(model => model.visibility !== 'hide').map(model => model.id));
+  const selected = codexSource ? selectCodexDefault((codexSource.models ?? []).filter(model => model.visibility !== 'hide').map(model => model.id)) : defaultModels[toolName];
   return {
     tool: toolName,
-    default: selected || defaultModels[toolName] || null,
+    default: selected ?? null,
     bundledAndLive,
     liveOnly,
     bundledOnly,

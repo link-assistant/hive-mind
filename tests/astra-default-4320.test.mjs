@@ -40,6 +40,7 @@ test('selection respects visibility, version order, spelling and older catalogue
   assert.equal(await choose([{ id: astra, visibility: 'hide' }]), null);
   assert.equal(await choose(['gpt-6.2-astra', sol]), sol);
   assert.equal(await choose(['gpt-6-astra']), 'gpt-6-astra');
+  assert.equal(await choose(['openai/gpt-5.5']), 'openai/gpt-5.5');
   assert.equal((await validateRuntimeModelName(astra, 'codex', { availableModels: [sol] })).valid, false);
 });
 
@@ -95,4 +96,9 @@ test('dashed native IDs retain their spelling and live effort restrictions throu
     assert.equal(mapModelToId(mappedModel), id);
     assert.equal(resolveCodexReasoningEffort({ model: mappedModel, think: 'off' }, { catalogue }).reasoningEffort, 'high');
   }
+});
+
+test('a successful listing with no eligible defaults never labels hidden Astra as the default', () => {
+  const catalogue = { sources: [{ id: 'codex-cli', kind: 'live', status: 'ok', models: [{ id: astra, visibility: 'hide' }] }] };
+  assert.equal(mergeModelCatalogue({ tool: 'codex', catalogue }).default, null);
 });

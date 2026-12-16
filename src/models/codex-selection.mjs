@@ -26,7 +26,13 @@ export const isPreferredCodexModel = model => {
 export function selectCodexDefault(ids) {
   const astra = latestFamilyModel(ids, CODEX_ASTRA_PATTERN);
   if (isPreferredCodexModel(astra)) return astra;
-  return selectLatestCodexSolModel(ids) ?? CODEX_DEFAULT_FALLBACK_CHAIN.find(id => ids.includes(id)) ?? astra;
+  const sol = selectLatestCodexSolModel(ids);
+  if (sol) return sol;
+  for (const candidate of CODEX_DEFAULT_FALLBACK_CHAIN) {
+    const advertised = findCodexModelId(candidate, ids) ?? (candidate.startsWith('gpt-') && findCodexModelId(`openai/${candidate}`, ids));
+    if (advertised) return advertised;
+  }
+  return astra;
 }
 
 const eligibleProviderIds = models => (models ?? []).filter(({ id, visibility }) => visibility !== 'hide' && !CODEX_HIDDEN_MODELS.includes(id) && !isFormalAiModel(id)).map(({ id }) => id);

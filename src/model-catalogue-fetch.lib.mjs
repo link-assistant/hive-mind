@@ -110,7 +110,9 @@ export const normalizeCataloguePayload = ({ shape, payload } = {}) => {
       }))
       .filter(entry => entry.id);
   }
-  if (shape === 'codex-cli') {
+  if (shape === 'codex-cli' || shape === 'codex-provider') {
+    // Only the stock CLI's picker omits documented API-only effort levels.
+    const normalizeEfforts = shape === 'codex-cli' ? normalizeCodexReasoningCapabilities : normalizeReasoningCapabilities;
     const entries = Array.isArray(payload.models) ? payload.models : [];
     return entries
       .map(entry => ({
@@ -118,7 +120,7 @@ export const normalizeCataloguePayload = ({ shape, payload } = {}) => {
         label: entry?.display_name ?? null,
         visibility: entry?.visibility ?? null,
         supportedInApi: entry?.supported_in_api ?? null,
-        ...normalizeCodexReasoningCapabilities(entry),
+        ...normalizeEfforts(entry),
         ...modelFeatures(entry),
       }))
       .filter(entry => entry.id);

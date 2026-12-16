@@ -44,7 +44,6 @@ import { createInteractiveHandler } from './interactive-mode.lib.mjs';
 import { initProgressMonitoring } from './solve.progress-monitoring.lib.mjs';
 import { ensureCodexPlaywrightMcpServer, getCodexPlaywrightMcpDisableConfigArgs } from './playwright-mcp.lib.mjs';
 import { fetchModelInfo } from './model-info.lib.mjs';
-import { resolveRuntimeDefaultModel } from './models/index.mjs';
 import { buildAuthRemedyLines, buildFormalAiEnvExports, isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
 import { assertFormalAiCodexConfig, classifyFormalAiCodexFailure, pinFormalAiCodexHome } from './codex.formal-ai.lib.mjs';
 import { servedModelPricingInfo } from './formal-ai-pricing.lib.mjs'; // Issue #2119, #3279
@@ -463,14 +462,9 @@ export const validateCodexConnection = async (model = 'default', verbose = false
   const runConnection = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log });
   const checkRouter = env => assertRouterTaskAuthentication({ tool: 'codex', env: { ...env, ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
   checkRouter(process.env);
-  const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
-  const configuredModel = await readConfiguredProviderModel('codex', { useRouter });
-  if (model?.toLowerCase() === 'default') model = await resolveRuntimeDefaultModel('codex', { useRouter, configuredModel, codexProvider: codexProvider ?? undefined, log });
-  if (!model) {
-    await log('No eligible default model in the Codex catalogue. Choose an available model with --model.');
-    return false;
-  }
-  const mappedModel = codexProvider || model === configuredModel ? model : mapModelToId(model);
+  const { resolveCodexConnectionModel } = await import('./codex-launch-model.lib.mjs');
+  const mappedModel = await resolveCodexConnectionModel(model, { useRouter, codexProvider, log });
+  if (!mappedModel) return false;
   const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
   const reasoningArgs = reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : [];
   if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);

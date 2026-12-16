@@ -4,7 +4,8 @@ import { isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets } from './ag
 import { isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { getModelFromArgs } from './model-args.lib.mjs';
 import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
-import { isVersionedCodexModel, validateRuntimeModelName } from './models/index.mjs';
+import { mapModelToId } from './codex.options.lib.mjs';
+import { isVersionedCodexModel, resolveRuntimeDefaultModel, validateRuntimeModelName } from './models/index.mjs';
 import { readConfiguredProviderModel } from './tool-provider-projection.lib.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -38,6 +39,17 @@ async function readImageCatalogue(image, { run, useNative, refresh = false }) {
   const { models } = JSON.parse(stdout.slice(newline + 1));
   if (!Array.isArray(models) || !models.length || models.some(model => !model || typeof model.slug !== 'string')) throw new Error('Codex returned an invalid model catalogue.');
   return { version, models: models.map(model => model.slug) };
+}
+
+// A default has already been resolved to the backend's spelling. Preserve it.
+export async function resolveCodexConnectionModel(model, { useRouter, codexProvider, log }) {
+  const configuredModel = await readConfiguredProviderModel('codex', { useRouter });
+  if (model?.toLowerCase() === 'default') {
+    const selected = await resolveRuntimeDefaultModel('codex', { useRouter, configuredModel, codexProvider: codexProvider ?? undefined, log });
+    if (!selected) await log('No eligible default model in the Codex catalogue. Choose an available model with --model.');
+    return selected;
+  }
+  return codexProvider || model === configuredModel ? model : mapModelToId(model);
 }
 
 /** Check the selected task image before creating the tracked task container. */

@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.57.0
+
+### Minor Changes
+
+- 4aa12e7: Stop before working on an outside fork without maintainer edits, notify maintainers of manual options and risks, and add an explicit unsafe admin merge option for named pull requests.
+- 4e9b01e: Use scoped CPU time, memory and usable disk capacity for /limits and queue admission. Add a host metrics helper and enforce minimum disk space during one-at-a-time operation.
+
 ## 2.56.0
 
 ### Minor Changes

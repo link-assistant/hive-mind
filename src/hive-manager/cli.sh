@@ -34,6 +34,8 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   archive-sessions      Stage sanitized sessions associated with a public repository
   archive-publish       Publish a reviewed session archive to GitHub
   archive-overview      Render a source inventory from local archive manifests
+  import-lenv FILE DIR  Validate legacy configuration (use --apply to write)
+  proxy-matrix FILE     Review or run known-good proxy trials
   proxy-test            Verify Telegram text and media on a client network
   proxy-pcap            Summarize and compare bounded proxy packet captures
   close-linked-issues   Reconcile issues linked from merged pull requests
@@ -61,6 +63,9 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
                         refuses while the instance runs tasks (exit 75)
   rollback              Switch back to the previous container
   recover               Complete or undo an interrupted rollout
+  host-report           Sample Linux CPU, cgroups and blocked output as JSON
+  interactive-login PROVIDER  Sign in with an attached terminal
+  smoke TOOL [MODEL]    Check github, claude or codex without printing output
   auto-fix              Preview, apply or check profile-scoped operations recovery
   status | logs         Show instance status or stream Docker logs
   start | stop | restart
@@ -167,6 +172,9 @@ maintenance_spec() {
     archive-sessions) bin=hive-manager; module=hive-manager/archive/sessions.mjs ;;
     archive-publish) bin=hive-manager; module=hive-manager/archive/publish.mjs ;;
     archive-overview) bin=hive-manager; module=hive-manager/archive/overview.mjs ;;
+    import-lenv) bin=hive-manager; module=hive-manager/legacy-profile.mjs ;;
+    host-report) bin=hive-manager; module=hive-manager/host-report.mjs ;;
+    proxy-matrix) bin=hive-manager; module=hive-manager/proxy/matrix.mjs ;;
     proxy-test) bin=hive-manager; module=hive-manager/proxy/test.mjs ;;
     proxy-pcap) bin=hive-manager; module=hive-manager/proxy/pcap.mjs ;;
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
@@ -2176,6 +2184,7 @@ deploy() {
       esac
       docker exec --user box "$name" timeout -k 5 "$timeout" "${probe[@]}" >/dev/null 2>&1 || fail "Smoke probe failed or timed out"
       printf 'Smoke probe passed\n'; return ;;
+    host-report) run_maintenance host-report "$@" ;;
     diagnose) require docker; diagnose "$@"; return ;;
     auto-fix) run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
     reboot)

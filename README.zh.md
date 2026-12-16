@@ -565,9 +565,7 @@ Shows:
 
 原生运行时直接测量主机。使用 Docker 时，请在主机上的源码目录持续运行以下命令。将示例路径替换为映射到机器人容器内 `/home/box/.hive-mind` 的可信主机目录。采集程序需要写权限，机器人需要读权限。建议配置登录自启或系统服务。
 
-```sh
-node src/host-metrics.mjs /path/to/state/host-metrics.json
-```
+`node src/host-metrics.mjs /path/to/state/host-metrics.json`
 
 使用 hive-manager 时，主机默认路径为 `~/.hive-mind/hive/host-metrics.json`。如果机器人设置了 `HIVE_MIND_STATE_DIR`，请将文件挂载到该目录。可在 Docker 环境文件中设置资源选项，或使用 `hive-manager import-lenv` 导入。写入失败会重试，主机数据在采集一分钟后过期。Docker 预检在数据目录不可见时可使用主机状态卷。Linux 内存预检也遵守 cgroup 限额并计入共享内存。
 

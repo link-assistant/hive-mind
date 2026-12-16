@@ -623,9 +623,7 @@ Shows:
 
 Native runs measure the host. For Docker, run the following continuously on the host from the checkout, replacing the path with the host directory mounted at `/home/box/.hive-mind` in the bot. Use a trusted directory writable by the helper and readable by the bot. Restart the helper at login or supervise it as a service.
 
-```sh
-node src/host-metrics.mjs /path/to/state/host-metrics.json
-```
+`node src/host-metrics.mjs /path/to/state/host-metrics.json`
 
 With hive-manager, the default host path is `~/.hive-mind/hive/host-metrics.json`. If the bot sets `HIVE_MIND_STATE_DIR`, mount the file in that directory. Set the resource options in the Docker environment file or import them with `hive-manager import-lenv`. The helper retries failed writes. Cached host readings expire one minute after collection. Docker preflight can use the host state volume when the daemon path is hidden. Linux RAM preflight also respects cgroup limits and keeps shared memory charged.
 

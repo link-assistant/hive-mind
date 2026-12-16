@@ -626,7 +626,7 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
     }
     return null;
   }
-  if (sessionId && tempDir) {
+  if (argv.tool !== 'codex' && sessionId && tempDir) {
     try {
       const { calculateSessionTokens } = await import('./claude.lib.mjs');
       const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
@@ -649,6 +649,9 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
       if (argv.verbose) await log(`  ⚠️  Could not build agent budget stats: ${agentBudgetError.message}`, { verbose: true });
     }
   }
+  const { compactionReport } = await import('./compaction-report.lib.mjs');
+  budgetStatsData ??= { tokenUsage: {} };
+  budgetStatsData.tokenUsage.compactionReport = compactionReport(argv, pricingInfo?.tokenUsage);
   return budgetStatsData;
 };
 

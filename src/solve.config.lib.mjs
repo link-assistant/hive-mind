@@ -1331,5 +1331,6 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
     argv.gitkeepFile = false;
   }
 
+  argv._subSessionExplicit = hasRawOption(rawArgs, '--sub-session-size');
   return argv;
 };

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 // Codex CLI-related utility functions
@@ -74,7 +75,7 @@ const CODEX_LONG_CONTEXT_PRICE_THRESHOLD = 272000;
 const getCodexExecEnv = (verbose = false) => (verbose ? { ...process.env, RUST_LOG: 'debug' } : { ...process.env });
 // Issue #2175: diagnostic-line parsing lives in its own module to keep this file
 // under the 1350-line warning threshold.
-import { parseCodexDiagnosticLine, rebuildCodexSubSessionsFromCompactifications } from './codex.diagnostics.lib.mjs';
+import { collectCodexBoundaries, parseCodexDiagnosticLine, rebuildCodexSubSessionsFromCompactifications } from './codex.diagnostics.lib.mjs';
 import { logFinalPrompts } from './prompt-log.lib.mjs';
 export const createCodexTokenUsage = requestedModelId => ({
   inputTokens: 0,
@@ -241,11 +242,13 @@ export const parseCodexExecJsonOutput = (output, state = {}, requestedModelId = 
   for (const rawLine of output.split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
-    parseCodexDiagnosticLine(line, nextState.tokenUsage);
+
     let data;
     try {
       data = sanitizeObjectStrings(JSON.parse(line));
     } catch {
+      // Structured command output and prompts may quote diagnostic settings.
+      parseCodexDiagnosticLine(line, nextState.tokenUsage);
       // Issue #2102: `request_plugin_install` is a codex builtin, so its rejection
       // never arrives as an NDJSON item — it only exists in the interleaved OTEL
       // text stream, which is exactly the set of lines that fail to parse here.
@@ -524,7 +527,8 @@ export const handleCodexRuntimeSwitch = async () => {
 /** Check if Playwright MCP is available and connected to Codex @returns {Promise<boolean>} */
 export const checkPlaywrightMcpAvailability = ensureCodexPlaywrightMcpServer;
 // Main function to execute Codex with prompts and settings
-export const executeCodex = async params => {
+export const executeCodex = async params => runAutonomousTask('codex', params, runWithPreflight);
+const runWithPreflight = async (params, taskEnv) => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, formatAligned, getResourceSnapshot, codexPath = 'codex', $ } = params;
   if (argv.promptSubagentsViaAgentCommander) {
     try {
@@ -593,7 +597,7 @@ export const executeCodex = async params => {
   await deployHandoffSkill({ tempDir, argv, log, $ });
   // Issue #2190: optional Playwright CLI skill (default is Playwright MCP only).
   await deployPlaywrightSkill({ tempDir, argv, log, $ });
-  const codexBaseEnv = { ...getCodexExecEnv(argv.verbose), ...buildGeolocationEnv(argv) };
+  const codexBaseEnv = { ...getCodexExecEnv(argv.verbose), ...buildGeolocationEnv(argv), ...taskEnv };
   // Issue #2102: the target repository's own agent instruction files are part of
   // the requirement corpus, so the preflight needs the checkout; `--require-codex-plugin`
   // is the explicit escape hatch for requirements no document states.
@@ -624,7 +628,10 @@ export const executeCodex = async params => {
   }
 };
 
-export const executeCodexCommand = async params => {
+// The preflight owner already scoped and verified this exact environment.
+export const executeCodexCommand = async params => (params.capabilityPreflight?.codexBaseEnv ? runTask(params, {}) : runAutonomousTask('codex', params, runTask));
+
+const runTask = async (params, taskEnv) => {
   const getCgroupMemory = params.readCgroupMemory || readCgroupMemory;
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, codexPath, $, owner, repo, prNumber, issueNumber = null, prUrl = null, createAttributionSession, capabilityPreflight, calculatePricing = calculateCodexPricing, waitForRetryDelay = waitWithCountdown, verifyCapabilityExecutionCatalog = verifyCodexCapabilityExecutionCatalog } = params;
   const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
@@ -693,7 +700,7 @@ export const executeCodexCommand = async params => {
       baseCodexHome: capabilityPreflight?.baseCodexHome,
       sqliteHome: capabilityPreflight?.sqliteHome,
     });
-    Object.assign(codexEnv, buildGeolocationEnv(argv));
+    Object.assign(codexEnv, buildGeolocationEnv(argv), taskEnv);
     const { reasoningEffort, source: reasoningEffortSource, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ ...argv, model: mappedModel, codexPath }, { log, env: codexEnv });
     let isResumeMode = !!argv.resume;
     // Issue #2130: run the native CLI against a local Formal AI server (no argv wrapper); `codexEnv` seeds the isolated CODEX_HOME.
@@ -784,6 +791,7 @@ export const executeCodexCommand = async params => {
       }
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
+    argv._compaction = { limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
     for (const arg of [...serviceTierArgs, ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
@@ -850,6 +858,7 @@ export const executeCodexCommand = async params => {
         await log('⚠️ Interactive mode: Disabled - missing PR info (owner/repo/prNumber)', { verbose: true });
       }
       const progressMonitor = await initProgressMonitoring(argv, { owner, repo, prNumber, $, log });
+      const since = Date.now();
       const routerGuardEnv = codexEnv;
       assertRouterTaskAuthentication({ tool: 'codex', cwd: tempDir, env: routerGuardEnv });
       const launch = $({
@@ -1047,6 +1056,7 @@ export const executeCodexCommand = async params => {
         };
       }
 
+      await collectCodexBoundaries(codexJsonState.tokenUsage, { codexHome: codexEnv.CODEX_HOME, threadId: sessionId, since });
       const firstActualModelId = mappedModel;
       const pricingInfo = firstActualModelId ? await calculatePricing(firstActualModelId, codexJsonState.tokenUsage.stepCount > 0 ? codexJsonState.tokenUsage : null) : null;
       if (pricingInfo?.totalCostUSD !== null && pricingInfo?.totalCostUSD !== undefined) {

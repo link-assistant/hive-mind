@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.58.0
+
+### Minor Changes
+
+- 5ad5ec7: Use Codex by default for solve, fix, hive, task, organize and Telegram model listings. Select Claude explicitly with --tool claude.
+
 ## 2.57.0
 
 ### Minor Changes

@@ -261,7 +261,7 @@ const parseWith = async extraArgs => {
 };
 
 test('CLI: bare --escalate normalizes to the default range and sets model to lower bound', async () => {
-  const argv = await parseWith(['--escalate']);
+  const argv = await parseWith(['--tool', 'claude', '--escalate']);
   assert.equal(argv.escalate, 'sonnet-fable');
   const config = resolveEscalationConfig(argv);
   assert.deepEqual(config.plan, ['sonnet', 'opus', 'fable']);
@@ -270,7 +270,7 @@ test('CLI: bare --escalate normalizes to the default range and sets model to low
 });
 
 test('CLI: --escalate=sonnet-opus sets bounds and starts on sonnet', async () => {
-  const argv = await parseWith(['--escalate=sonnet-opus']);
+  const argv = await parseWith(['--tool', 'claude', '--escalate=sonnet-opus']);
   assert.equal(argv.escalate, 'sonnet-opus');
   const config = resolveEscalationConfig(argv);
   assert.deepEqual(config.plan, ['sonnet', 'opus']);
@@ -278,7 +278,7 @@ test('CLI: --escalate=sonnet-opus sets bounds and starts on sonnet', async () =>
 });
 
 test('CLI: --escalate-from=haiku escalates up to fable and starts on haiku', async () => {
-  const argv = await parseWith(['--escalate-from=haiku']);
+  const argv = await parseWith(['--tool', 'claude', '--escalate-from=haiku']);
   const config = resolveEscalationConfig(argv);
   assert.equal(config.from, 'haiku');
   assert.equal(config.to, 'fable');
@@ -286,14 +286,14 @@ test('CLI: --escalate-from=haiku escalates up to fable and starts on haiku', asy
 });
 
 test('CLI: --escalate-steps=2 is parsed as a number', async () => {
-  const argv = await parseWith(['--escalate', '--escalate-steps=2']);
+  const argv = await parseWith(['--tool', 'claude', '--escalate', '--escalate-steps=2']);
   assert.equal(argv.escalateSteps, 2);
   const config = resolveEscalationConfig(argv);
   assert.deepEqual(config.plan, ['sonnet', 'sonnet', 'opus', 'opus', 'fable', 'fable']);
 });
 
 test('CLI: explicit --model wins over the escalate lower-bound override', async () => {
-  const argv = await parseWith(['--escalate=sonnet-fable', '--model', 'opus']);
+  const argv = await parseWith(['--tool', 'claude', '--escalate=sonnet-fable', '--model', 'opus']);
   // User pinned the worker model explicitly; escalate must not override it.
   assert.equal(argv.model, 'opus');
 });
@@ -304,7 +304,7 @@ test('CLI: flag absent leaves escalate disabled', async () => {
 });
 
 test('CLI: invalid --escalate range fails fast at config time', async () => {
-  await assert.rejects(async () => parseWith(['--escalate=fable-sonnet']));
+  await assert.rejects(async () => parseWith(['--tool', 'claude', '--escalate=fable-sonnet']));
 });
 
 test('CLI: Antigravity uses the Flash-to-Neon ladder for bare and explicit escalation', async () => {

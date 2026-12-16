@@ -180,12 +180,14 @@ test('Telegram applies the redirect after the no-work check and before queueing 
   const redirect = source.indexOf('redirectRepositoryArgsToSingleIssue({', preflight);
   const normalizedUrl = source.indexOf('const normalizedUrl = validation.parsed.canonical', redirect);
   // Issue #4069: the duplicate check also skips the tasks an /after command waits for.
-  const queueCheck = source.indexOf('solveQueue.findLaunchConflict(normalizedUrl', redirect);
+  const queueCheck = source.indexOf('.findLaunchConflict(normalizedUrl, waitTargets)', redirect);
+  const delegate = source.indexOf("delegation.delegate('solve', injectLanguageIfMissing(args,", redirect);
   const launch = source.indexOf("executeAndUpdateMessage(ctx, startingMessage, 'solve'", redirect);
 
   assert.ok(preflight > 0, 'the repository preflight must be wired into /solve');
   assert.ok(redirect > preflight, 'the single-issue redirect must follow the preflight');
   assert.ok(normalizedUrl > redirect, 'the echoed URL must be computed from the redirected target');
-  assert.ok(queueCheck > redirect, 'duplicate detection must use the issue URL');
+  assert.ok(queueCheck > normalizedUrl, 'duplicate detection must use the issue URL');
+  assert.ok(delegate > queueCheck && delegate < launch, 'orchestration must receive the redirected arguments after duplicate detection and before local launch');
   assert.ok(launch > redirect, 'the session must receive the redirected arguments');
 });

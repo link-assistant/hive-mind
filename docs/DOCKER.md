@@ -18,6 +18,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+Use [solve orchestration](ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
+
 For `hive-telegram-bot --isolation docker` in the plain image, start Docker on the
 host and add `-v /var/run/docker.sock:/var/run/docker.sock` to the bot container.
 The bot user needs permission to access the socket. Run `docker version` as that

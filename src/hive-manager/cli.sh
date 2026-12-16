@@ -940,9 +940,17 @@ apply_deployment() {
     startup=(sleep infinity)
   elif (( $# == 0 )); then
     [[ $env_file || $bot_config ]] || fail "Supply --bot-config, --env-file, a startup command, or --setup"
-    startup=(hive-telegram-bot)
+    case $(env_file_value HIVE_MIND_MASTER || printf telegram) in
+      telegram) startup=(hive-telegram-bot) ;;
+      orchestrator)
+        [[ $variant == dind || $socket ]] || fail "An orchestrator with a Telegram sidecar needs --variant dind or --docker-socket"
+        startup=(orchestrator --telegram-sidecar)
+        ;;
+      *) fail "HIVE_MIND_MASTER must be telegram or orchestrator" ;;
+    esac
   fi
   deployment_args
+  if [[ $variant == dind || $socket ]]; then docker_args+=(--env HIVE_ORCHESTRATOR_INSTANCE="$name"); fi
 
   if (( dry_run )); then
     # Preview with images already present on the target; apply pulls first.
@@ -1000,7 +1008,7 @@ apply_deployment() {
     if [[ -f $verifier ]]; then exec node "$verifier"; fi
     exec hive --version
   '
-  if [[ ${startup[0]} == hive-telegram-bot ]]; then
+  if [[ ${startup[0]} == hive-telegram-bot || ${startup[1]:-} == --telegram-sidecar ]]; then
     docker run --pull never --rm --network none "${admission_flags[@]}" --entrypoint hive-telegram-bot "$image_id" --dry-run
   fi
 

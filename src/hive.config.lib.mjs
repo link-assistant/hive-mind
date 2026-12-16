@@ -1,3 +1,4 @@
+import { modeOption } from './orchestrator/lib/options.mjs';
 // CLI configuration module for hive command
 // Extracted from hive.mjs to avoid loading heavy dependencies (instrument.mjs, etc.)
 // when only the yargs configuration is needed (e.g., in telegram-bot.mjs)
@@ -101,6 +102,7 @@ export const createYargsConfig = yargsInstance => {
 
   // Register hive-only options
   config = config
+    .option('orchestrator-mode', modeOption)
     .option('monitor-tag', {
       type: 'string',
       description: 'GitHub label to monitor for issues',

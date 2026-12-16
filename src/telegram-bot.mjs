@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from './telegram-private-configuration.lib.mjs';
 moveTelegramSecretsOffArgv();
+import { normalizeRouting } from './orchestrator/lib/options.mjs';
+import { telegramRouting } from './orchestrator/lib/telegram.mjs';
 
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 import { maskToken, setupStdioLogInterceptor } from './lib.mjs';
@@ -36,9 +38,10 @@ const { mergeArgsWithOverrides } = await import('./args-overrides.lib.mjs'); // 
 const { validateCommandOverrides } = await import('./telegram-overrides-validation.lib.mjs'); // issue #2198
 // Configuration priority: token option > inline LINO > explicit file > .lenv > .env.
 const config = await loadTelegramConfiguration({
-  parse: () => createTelegramYargsConfig(yargs(hideBin(process.argv))).parse(),
+  parse: () => createTelegramYargsConfig(yargs(normalizeRouting(hideBin(process.argv)))).parse(),
   loadConfiguration: configuration => loadLenvConfig({ configuration, override: true, quiet: true }),
 });
+const delegation = telegramRouting(config);
 const BOT_TOKEN = config.token || getenv('TELEGRAM_BOT_TOKEN', '');
 const VERBOSE = config.verbose || getenv('TELEGRAM_BOT_VERBOSE', 'false') === 'true';
 const AUTO_WATCH_MESSAGE = config.autoStartScreenWatchMessage === true;
@@ -440,9 +443,7 @@ bot.command(
     });
 
     // Get all limits using shared cache (3min for API, 2min for system)
-    const limits = await getAllCachedLimits(VERBOSE);
-    const solveQueue = getSolveQueue({ verbose: VERBOSE });
-    const message = await formatTelegramLimitsMessage(limits, solveQueue, { locale: userLocale });
+    const message = delegation.remoteOnly ? await delegation.limits(userLocale) : await formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
     await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'Markdown', fallbackLocale: userLocale, verbose: VERBOSE });
   })
 );
@@ -477,9 +478,9 @@ const { registerAcceptInvitesCommand } = await import('./telegram-accept-invitat
 const sharedCommandOpts = { VERBOSE, isOldMessage, isForwarded, isForwardedOrReply, isGroupChat: _isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, isChatStopped, getStoppedChatRejectMessage, safeReply, safeEditMessageText, detachHandler: detach };
 registerAcceptInvitesCommand(bot, { ...sharedCommandOpts, detachHandler: handler => detach(handler, { lane: inviteLane }) });
 const { registerMergeCommand } = await import('./telegram-merge-command.lib.mjs');
-const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, detachHandler: handler => detach(handler, { lane: mergeLane }) });
+const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, delegation, detachHandler: handler => detach(handler, { lane: mergeLane }) });
 const { registerSolveQueueCommand } = await import('./telegram-solve-queue-command.lib.mjs');
-const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, getSolveQueue, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
 // Issue #2202 (R5): /models lists the merged model catalogue per tool.
 const { registerModelsCommand } = await import('./telegram-models-command.lib.mjs');
 const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpts, safeReply, detachHandler: handler => detach(handler, { lane: modelsLane }) });
@@ -488,7 +489,7 @@ registerSubscribeCommands(bot, sharedCommandOpts);
 const { registerTaskCommands } = await import('./telegram-task-command.lib.mjs');
 const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, taskEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx });
 const { registerFixCommand } = await import('./telegram-fix-command.lib.mjs');
-const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
+const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, delegation, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
 const { registerOrganizeCommand } = await import('./telegram-organize-command.lib.mjs');
 const { handleOrganizeCommand, ORGANIZE_COMMAND_NAMES } = registerOrganizeCommand(bot, {
   ...sharedCommandOpts,
@@ -577,7 +578,7 @@ async function handleSolveCommand(ctx) {
   // character in the URL was invisible in the log too. Reveal it here.
   VERBOSE && console.log(`[VERBOSE] ${solveCommandDisplay} raw text: ${revealHiddenCharacters(ctx.message.text)}`);
   const solveToolAlias = getSolveToolAliasFromText(ctx.message.text);
-  let userArgs = parseCommandArgs(ctx.message.text);
+  let userArgs = normalizeRouting(parseCommandArgs(ctx.message.text));
 
   // Issue #594: strip --show-limits from userArgs (hive-telegram-bot virtual option).
   const solveSL = await handleShowLimitsFlag({ ctx, safeReply, args: userArgs, enabled: SHOW_LIMITS_ENABLED, locale: solveLocale });
@@ -595,7 +596,7 @@ async function handleSolveCommand(ctx) {
   if (dependencyMode) {
     // Issue #4069: /after and /enqueue start one task after the task they name or reply to.
     const parsed = parseDependencyCommand({ userArgs, replyMessage: isReply ? message.reply_to_message : null, deps: linkDeps });
-    const launch = resolveDependencyLaunch({ parsed, mode: dependencyMode, solveQueue: getSolveQueue({ verbose: VERBOSE }), findSessionById: findTrackedSessionByIdentifier, findSessionByUrl: url => findStoppableSessionByUrl(url, VERBOSE), tr: (key, params) => t(key, params, { locale: solveLocale }), escape: escapeMarkdown });
+    const launch = resolveDependencyLaunch({ parsed, mode: dependencyMode, solveQueue: await delegation.view(getSolveQueue({ verbose: VERBOSE })), findSessionById: findTrackedSessionByIdentifier, findSessionByUrl: url => findStoppableSessionByUrl(url, VERBOSE), tr: (key, params) => t(key, params, { locale: solveLocale }), escape: escapeMarkdown });
     VERBOSE && console.log(`[VERBOSE] ${solveCommandDisplay}: ${parsed.ok ? `${parsed.target.kind} ${parsed.target.value} -> ${launch.action}` : parsed.error}`);
     if (launch.action === 'reply') return void (await safeReply(ctx, launch.text, { reply_to_message_id: ctx.message.message_id }));
     if (launch.notice) await safeReply(ctx, launch.notice, { reply_to_message_id: ctx.message.message_id });
@@ -739,13 +740,14 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     lockedOptions: solveOverrides.length > 0 ? escapeMarkdown(solveOverrides.join(' ')) : '',
   });
   const solveQueue = getSolveQueue({ verbose: VERBOSE });
+  const lookup = dependsOn || respectBlockers ? await delegation.view(solveQueue) : solveQueue;
   const tr = (key, params) => t(key, params, { locale: solveLocale });
   const findSessionByUrl = url => findStoppableSessionByUrl(url, VERBOSE);
-  const waitPlan = await planSolveLaunchWait({ dependsOn, respectBlockers, tr, escape: escapeMarkdown, planBlockers: () => planBlockerWait({ url: normalizedUrl, relations, fetchRelations: fetchIssueRelations, solveQueue, findSessionById: findTrackedSessionByIdentifier, findSessionByUrl, log: line => VERBOSE && console.log(`[VERBOSE] ${line}`) }) });
+  const waitPlan = await planSolveLaunchWait({ dependsOn, respectBlockers, tr, escape: escapeMarkdown, planBlockers: () => planBlockerWait({ url: normalizedUrl, relations, fetchRelations: fetchIssueRelations, solveQueue: lookup, findSessionById: findTrackedSessionByIdentifier, findSessionByUrl, log: line => VERBOSE && console.log(`[VERBOSE] ${line}`) }) });
   if (waitPlan.action === 'reject') return fail(t('telegram.solve_rejected', { infoBlock, reason: waitPlan.reason }, { locale: solveLocale }), SOLVE_REJECT_SCOPE.TARGET, `🚫 ${waitPlan.reason}`); // telegram-markdown-ok: planSolveLaunchWait escapes the links
   const waitTargets = waitPlan.action === 'wait' ? waitPlan.targets : [];
   // Check for duplicate URL in queue (issue #1080); the task this one waits for is not a duplicate (#4069)
-  const existingItem = solveQueue.findLaunchConflict(normalizedUrl, waitTargets);
+  const existingItem = lookup.findLaunchConflict(normalizedUrl, waitTargets);
   if (existingItem) {
     const statusText = existingItem.status === 'starting' || existingItem.status === 'started' ? 'being processed' : 'already in the queue';
     return fail(t('telegram.url_status_active', { statusText, url: escapeMarkdown(normalizedUrl), status: existingItem.status }, { locale: solveLocale })); // telegram-markdown-ok: status is a QueueItemStatus value (queued, waiting, starting, ...)
@@ -764,6 +766,9 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
       const messageKey = activeSession.status === 'paused' ? 'telegram.url_session_paused' : 'telegram.url_session_running';
       return fail(t(messageKey, { url: escapeMarkdown(normalizedUrl), session: activeSession.sessionName }, { locale: solveLocale })); // telegram-markdown-ok: telegram.url_session_running shows the session name in a code span
     }
+    if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
+    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
+    if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
     const hasPendingQueueItems = queueStats.queued > 0;
     const check = waitTargets.length > 0 ? {} : hasPendingQueueItems ? await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale }) : await solveQueue.reserveStartSlot({ tool: solveTool, locale: solveLocale, url: normalizedUrl }); // Skip Claude limits for agent (#1159)
@@ -879,7 +884,7 @@ async function handleHiveCommand(ctx) {
   }
   VERBOSE && console.log('[VERBOSE] /hive passed all checks, executing...');
 
-  let userArgs = parseCommandArgs(ctx.message.text);
+  let userArgs = normalizeRouting(parseCommandArgs(ctx.message.text));
   // Issue #594: see /solve handler.
   const hiveSL = await handleShowLimitsFlag({ ctx, safeReply, args: userArgs, enabled: SHOW_LIMITS_ENABLED, locale: hiveLocale });
   if (hiveSL.handled) return;
@@ -957,6 +962,7 @@ async function handleHiveCommand(ctx) {
   let hiveLimitsAtStart = null;
   if (hiveShowLimits) ({ infoBlock, limitsAtStart: hiveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: hiveTool, verbose: VERBOSE, limitsLib, commandLabel: '/hive', locale: hiveLocale }));
 
+  if (await delegation.delegate('hive', injectLanguageIfMissing(args, hiveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
   const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
   // Issue #378: propagate user's effective Telegram locale to the spawned hive session.
   const hiveArgsWithLocale = injectLanguageIfMissing(args, hiveLocale);
@@ -1210,7 +1216,7 @@ async function onBotLaunched() {
   const queue = getSolveQueue({ verbose: VERBOSE });
   await queue.hydrateRecentFailures().catch(() => {});
   const restore = tasks => stateLib.restoreQueuedTasks({ tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
-  await instanceState?.start({ queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore });
+  await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;
   startSessionMonitoringOnce();
   startFormalAiMaintenanceOnce();

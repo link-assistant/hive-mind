@@ -12,6 +12,7 @@ import { buildUserMention } from './buildUserMention.lib.mjs';
 import { calculateLevenshteinDistance } from './option-suggestions.lib.mjs';
 import { getLinoYargsFactory } from './cli-arguments.lib.mjs';
 import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from './solve.config.lib.mjs';
+import { normalizeRouting } from './orchestrator/lib/options.mjs';
 import { parseArgsWithYargs } from './telegram-solve-command.lib.mjs';
 import { FIX_MODES, parseFixRepository } from './fix.args.lib.mjs';
 import { getCommandTool, validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
@@ -169,7 +170,7 @@ export function registerFixCommand(bot, options) {
       return;
     }
 
-    const { backend: perCommandIsolation, filteredArgs } = extractIsolationFromArgs(built.args);
+    const { backend: perCommandIsolation, filteredArgs } = extractIsolationFromArgs(normalizeRouting(built.args));
     if (perCommandIsolation && !isValidPerCommandIsolation(perCommandIsolation)) {
       await safeReply(ctx, `❌ Invalid --isolation value '${escapeMarkdown(perCommandIsolation)}'. Must be: screen, tmux, or docker`, { reply_to_message_id: ctx.message.message_id });
       return;
@@ -213,9 +214,10 @@ export function registerFixCommand(bot, options) {
     if (solveOverrides.length > 0) infoBlock += `\n\n🔒 Solve overrides: ${escapeMarkdown(solveOverrides.join(' '))}`;
 
     const fixUrlContext = { owner: built.repository.owner, repo: built.repository.repo, normalized: built.repository.url };
-    const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock }), { reply_to_message_id: ctx.message.message_id });
     const fixLocale = resolveLocale ? resolveLocale(ctx) : null;
     const argsForExec = injectLanguageIfMissing(mergedArgs, fixLocale);
+    if (await options.delegation?.delegate('fix', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
+    const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock }), { reply_to_message_id: ctx.message.message_id });
     await executeAndUpdateMessage(ctx, startingMessage, 'fix', argsForExec, infoBlock, effectiveIsolation || null, getFixToolFromArgs(argsForExec), fixUrlContext);
   }
 

@@ -8,7 +8,15 @@ test_prefix=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/hive-task-pause.XXXXXX"
 trap 'rm -rf -- "$test_prefix"' EXIT
 
 if ! command -v bun >/dev/null || [ "$(bun --version)" != "$bun_version" ]; then
-  curl -fsSL --retry 3 https://bun.sh/install | BUN_INSTALL="$test_prefix" SHELL=/bin/false bash -s "bun-v$bun_version"
+  # The installer downloads the archive separately. Retry that transfer too.
+  curl -fsSL --retry 3 https://bun.sh/install -o "$test_prefix/install-bun.sh"
+  for attempt in 1 2 3; do
+    if BUN_INSTALL="$test_prefix" SHELL=/bin/false bash "$test_prefix/install-bun.sh" "bun-v$bun_version"; then
+      break
+    fi
+    if [ "$attempt" -eq 3 ]; then exit 1; fi
+    sleep "$attempt"
+  done
   export PATH="$test_prefix/bin:$PATH"
 fi
 test "$(bun --version)" = "$bun_version"

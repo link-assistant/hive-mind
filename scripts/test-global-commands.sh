@@ -30,6 +30,8 @@ echo "Testing npm global command installation from local folder..."
 # below resolve and run.
 npm link --ignore-scripts
 echo "npm link completed successfully"
+orchestrator --help
+orchestrator --version
 
 echo ""
 echo "Testing 'hive' global command..."

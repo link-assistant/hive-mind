@@ -30,3 +30,5 @@ node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/no
 node experiments/issue-2530-pause-resume.mjs
 node experiments/issue-4200-docker-git-config.mjs
 bash experiments/issue-4311-local-deploy.sh
+
+bash experiments/issue-1193-sidecars.sh

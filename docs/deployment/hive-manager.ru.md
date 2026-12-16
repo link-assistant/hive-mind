@@ -1,5 +1,7 @@
 # Менеджер Hive Mind (языки: [en](hive-manager.md) • [zh](hive-manager.zh.md) • [hi](hive-manager.hi.md) • ru)
 
+[Руководство по миграции Control Center](control-center/README.md)
+
 `hive-manager` работает на хосте, через SSH с машины разработчика и внутри образов Hive Mind. Поставляется в `@link-assistant/hive-mind`. Для использования без установки пакета скачайте скрипт или передайте его в Bash.
 
 ```bash

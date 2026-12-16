@@ -8,7 +8,7 @@
  * free.
  *
  * Usage in chat:
- *   /models                       -> the default tool (claude)
+ *   /models                       -> the default tool (codex)
  *   /models --tool codex          -> one specific tool
  *   /models --all                 -> every tool, one message each
  *   /models --details             -> add context window and pricing (R8)
@@ -18,6 +18,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { ensureAgenticCliFreshness, describeFreshnessResult } from './agentic-cli-freshness.lib.mjs';
 import { MODEL_CATALOGUE_TOOLS, getMergedModelCatalogue } from './model-catalogue.lib.mjs';
 import { formatModelCatalogueTelegram } from './model-catalogue-render.lib.mjs';
@@ -27,7 +28,7 @@ import { parseCommandArgs } from './telegram-solve-command.lib.mjs';
 const GROUP_ONLY_MESSAGE = '❌ The /models command only works in group chats. Please add this bot to a group and make it an admin.';
 
 /** The tool answered when the operator names none — the one Hive Mind drives by default. */
-export const DEFAULT_MODELS_COMMAND_TOOL = 'claude';
+export const DEFAULT_MODELS_COMMAND_TOOL = DEFAULT_TOOL;
 
 /**
  * Parse the argument tail of a `/models` message.

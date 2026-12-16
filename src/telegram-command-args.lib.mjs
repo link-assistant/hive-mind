@@ -4,6 +4,7 @@
  * Kept outside the entry point so the validation and locale propagation can be
  * exercised without booting Telegraf (issue #2198).
  */
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { isFormalAiModel, resolveConfiguredCodexFallbackModel, validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from './models/index.mjs';
 import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
 import { hasUseRouterFlag } from './router-isolation.lib.mjs';
@@ -17,7 +18,7 @@ import { normalizeThinkLevel } from './think-level.lib.mjs';
  * @param {string} [tool]
  * @returns {string|null} Validation error, or null when the flags are valid
  */
-export function validateModelInArgs(args, tool = 'claude') {
+export function validateModelInArgs(args, tool = DEFAULT_TOOL) {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--model' || args[i] === '-m') {
       if (i + 1 < args.length) {
@@ -39,7 +40,7 @@ export function validateModelInArgs(args, tool = 'claude') {
 }
 
 /** Runtime-aware counterpart used before Telegram queues a work session. */
-export async function validateRuntimeModelInArgs(args, tool = 'claude', { includeFallback = true, ...options } = {}) {
+export async function validateRuntimeModelInArgs(args, tool = DEFAULT_TOOL, { includeFallback = true, ...options } = {}) {
   const end = args.includes('--') ? args.indexOf('--') : args.length;
   const useRouter = hasUseRouterFlag(args.slice(0, end));
   const antigravity = tool === 'antigravity';
@@ -127,4 +128,13 @@ export function injectLanguageIfMissing(args, locale) {
     if (flag && langFlags.has(flag)) return args;
   }
   return [...args, '--language', locale];
+}
+
+export function getCommandTool(args) {
+  let tool = DEFAULT_TOOL;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--tool' && i + 1 < args.length) tool = args[i + 1];
+    else if (args[i].startsWith('--tool=')) tool = args[i].slice('--tool='.length);
+  }
+  return tool;
 }

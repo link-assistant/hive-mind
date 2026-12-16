@@ -49,7 +49,7 @@ codex` all mean the same thing, because a chat is not a shell:
 /models --all
 ```
 
-`/models` answers for `claude` unless you say otherwise; `--all` sends one
+`/models` answers for `codex` unless you say otherwise; `--all` sends one
 message per tool.
 
 ## Reading the answer

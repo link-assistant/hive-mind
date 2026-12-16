@@ -1,6 +1,6 @@
 import { buildUserMention } from './buildUserMention.lib.mjs';
 import { getLinoYargsFactory } from './cli-arguments.lib.mjs';
-import { validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
+import { getCommandTool, validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
 import { createYargsConfig as createTaskYargsConfig } from './task.config.lib.mjs';
 import { createCiCdIssue } from './fix.ci-cd-issue.lib.mjs';
 import { createUpdateDependenciesIssue } from './fix.update-dependencies-issue.lib.mjs';
@@ -85,13 +85,7 @@ export function findTaskIssueUrl(args) {
   return args.find(arg => !arg.startsWith('-') && parseTaskIssueUrl(arg).valid) || null;
 }
 
-export function getTaskToolFromArgs(args) {
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--tool' && i + 1 < args.length) return args[i + 1];
-    if (args[i].startsWith('--tool=')) return args[i].substring('--tool='.length);
-  }
-  return 'claude';
-}
+export const getTaskToolFromArgs = getCommandTool;
 
 export function buildTaskCommandArgs(text) {
   const commandName = getTaskCommandNameFromText(text) || 'task';

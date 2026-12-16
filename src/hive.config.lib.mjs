@@ -3,6 +3,7 @@
 // when only the yargs configuration is needed (e.g., in telegram-bot.mjs)
 // This module has no heavy dependencies to allow fast loading for --help
 
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SOLVE_OPTION_DEFINITIONS, normalizeAndValidateThink } from './solve.config.lib.mjs';
 import { buildModelOptionDescription, defaultModels } from './models/index.mjs';
 
@@ -22,7 +23,7 @@ const HIVE_CUSTOM_SOLVE_OPTIONS = {
     type: 'string',
     description: `${buildModelOptionDescription()}, or any model ID supported by the tool`,
     alias: ['m', 'worker-model'],
-    default: currentParsedArgs => defaultModels[currentParsedArgs?.tool] || defaultModels.claude,
+    default: currentParsedArgs => defaultModels[currentParsedArgs?.tool] || defaultModels[DEFAULT_TOOL],
   },
   'dry-run': {
     type: 'boolean',
@@ -48,7 +49,7 @@ const HIVE_CUSTOM_SOLVE_OPTIONS = {
     type: 'string',
     description: 'AI tool to use for solving issues',
     choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'],
-    default: 'claude',
+    default: DEFAULT_TOOL,
   },
   // Issue #1823: hive enables the experimental working-session guard for every /solve worker by
   // default. This is the ONLY change to how CTRL+C behaves in the hive workflow: instead of

@@ -1,3 +1,4 @@
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -48,7 +49,7 @@ const baseCounts = scanned => ({ scanned, changed: 0, unchanged: scanned, stale:
  * Collect, classify, validate, apply and verify one repository organization
  * run. The classifier receives prompts only; GitHub access stays in this layer.
  */
-export async function organizeRepository({ repositoryUrl, dryRun = false, operatorInstructions = '', tool = 'claude', model = null, think = null, requestedBy = null, client = null, classifier = runOrganizationClassifier, auditWriter = writeOrganizationAudit, progress = async () => {}, log = null, maxIssuesPerChunk = 75, maxPromptCharacters = 120_000, mutationBatchSize = 10 } = {}) {
+export async function organizeRepository({ repositoryUrl, dryRun = false, operatorInstructions = '', tool = DEFAULT_TOOL, model = null, think = null, requestedBy = null, client = null, classifier = runOrganizationClassifier, auditWriter = writeOrganizationAudit, progress = async () => {}, log = null, maxIssuesPerChunk = 75, maxPromptCharacters = 120_000, mutationBatchSize = 10 } = {}) {
   const github = client || createOrganizationGitHubClient({ repositoryUrl });
   const startedAt = new Date().toISOString();
   let repository = { url: repositoryUrl, fullName: repositoryUrl };

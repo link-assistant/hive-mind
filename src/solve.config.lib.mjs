@@ -1,3 +1,4 @@
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 // CLI configuration module for solve command
 // Extracted from solve.mjs to keep files under 1500 lines
@@ -556,7 +557,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
     type: 'string',
     description: 'AI tool to use for solving issues',
     choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'],
-    default: 'claude',
+    default: DEFAULT_TOOL,
   },
   // Issue #2229: commits authored by Formal AI have to carry the trailers and
   // the evidence bundle its self-hosting metric reads, or they cannot be
@@ -979,7 +980,7 @@ export const createYargsConfig = yargsInstance => {
       alias: ['m', 'worker-model'],
       default: currentParsedArgs => {
         // Dynamic default based on tool selection (Issue #1473: centralized in models/index.mjs)
-        return defaultModels[currentParsedArgs?.tool] || defaultModels.claude;
+        return defaultModels[currentParsedArgs?.tool] || defaultModels[DEFAULT_TOOL];
       },
     })
     .parserConfiguration({
@@ -1033,7 +1034,7 @@ export const normalizeAndValidateThink = argv => {
   // immediately when the selected tool/model does not support it. Only
   // adaptive-only Claude models expose an adaptive mode.
   if (argv.think === ADAPTIVE_THINK_LEVEL) {
-    const tool = argv.tool || 'claude';
+    const tool = argv.tool || DEFAULT_TOOL;
     const resolvedModel = resolvePromptModelForTool(tool, argv.model);
     const adaptiveSupported = tool === 'claude' && supportsAdaptiveThinking(resolvedModel);
     if (!adaptiveSupported) {
@@ -1109,7 +1110,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   const thinkExplicitlyProvided = hasRawOption(rawArgs, '--think');
   const thinkingBudgetExplicitlyProvided = hasRawOption(rawArgs, '--thinking-budget');
   const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
-  const configuredModel = await readConfiguredProviderModel(argv.tool || 'claude', { useRouter: argv.useRouter === true });
+  const configuredModel = await readConfiguredProviderModel(argv.tool || DEFAULT_TOOL, { useRouter: argv.useRouter === true });
   if (configuredModel && !modelExplicitlyProvided && !argv.plan) argv.model = configuredModel;
   argv._configuredProviderModel = configuredModel;
 

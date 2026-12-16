@@ -175,8 +175,8 @@ _“它为何存在，以及与它共度的一天究竟是什么样子？”_
 - **角色：** 高级用户 / 小团队
 - **痛点：** 单个订阅的用量上限或单个模型的风格并不适合每一个任务。
 - **步骤：**
-  1. 同时配置 Claude MAX（`--tool claude`，默认）和 ChatGPT Pro
-     （`--tool codex`）。
+  1. 同时配置 Claude MAX（`--tool claude`）和 ChatGPT Pro
+     （`--tool codex`，默认）。
   2. 把创造性任务路由给 Claude，把确定性重构路由给 Codex（`/codex` 或
      `/solve --tool codex`），或让并行的工作者混用工具。
 - **结果：** 两个独立的、几乎“无限”的预算，以及按工具/模型的并发，因此吞吐量

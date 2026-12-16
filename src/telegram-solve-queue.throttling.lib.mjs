@@ -18,6 +18,7 @@
 
 import { getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from './limits.lib.mjs';
 import { formatWaitingReason } from './telegram-solve-queue.helpers.lib.mjs';
+import { systemLimits } from './config.lib.mjs';
 import { QUEUE_CONFIG, resolveWeeklyQueueThreshold } from './queue-config.lib.mjs';
 import { formatLimitResetsAt, formatLocalizedResetTime, lt } from './limits-i18n.lib.mjs';
 
@@ -44,10 +45,6 @@ export function appendWaitingForCurrentCommand(reason, locale) {
 
 /**
  * Check system resources (RAM, CPU, disk) using cached values
- *
- * Uses 5-minute load average for CPU instead of instantaneous usage.
- * This provides a more stable metric that isn't affected by brief spikes
- * during claude process startup.
  *
  * Resource threshold modes are now configurable via HIVE_MIND_QUEUE_CONFIG:
  * - 'reject': Immediately reject the command, no queueing
@@ -77,7 +74,7 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
   if (memResult.success) {
     const usedRatio = memResult.memory.usedRatio ?? memResult.memory.usedPercentage / 100;
     if (usedRatio >= QUEUE_CONFIG.thresholds.ram.value) {
-      const reason = formatWaitingReason('ram', usedRatio * 100, QUEUE_CONFIG.thresholds.ram.value, { locale });
+      const reason = formatWaitingReason('ram', usedRatio * 100, QUEUE_CONFIG.thresholds.ram.value, { locale }) + (memResult.memory.scope ? ' (' + memResult.memory.scope + ')' : '');
       const strategy = QUEUE_CONFIG.thresholds.ram.strategy;
       queue.recordThrottle(`ram_${strategy}`);
       if (strategy === 'reject') {
@@ -94,22 +91,12 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
       }
     }
   }
-  // Check CPU using 5-minute load average (more stable than 1-minute)
   const cpuResult = await getCachedCpuInfo(queue.verbose);
   if (cpuResult.success) {
-    // Use loadAvg5 (5-minute average) instead of usagePercentage (1-minute based)
-    // This provides a more stable metric that isn't affected by transient spikes
-    const loadAvg5 = cpuResult.cpuLoad.loadAvg5;
-    const cpuCount = cpuResult.cpuLoad.cpuCount;
-    // Calculate usage ratio: loadAvg5 / cpuCount
-    // Load average of 1.0 per CPU = 100% utilization
-    const usageRatio = loadAvg5 / cpuCount;
-    const usagePercent = Math.min(100, usageRatio * 100);
-    if (queue.verbose) {
-      queue.log(`CPU 5m load avg: ${loadAvg5.toFixed(2)}, cpus: ${cpuCount}, usage: ${usagePercent.toFixed(1)}%`);
-    }
+    const { usageRatio } = cpuResult.cpuLoad;
+    const usagePercent = usageRatio * 100;
     if (usageRatio >= QUEUE_CONFIG.thresholds.cpu.value) {
-      const reason = formatWaitingReason('cpu', usagePercent, QUEUE_CONFIG.thresholds.cpu.value, { locale });
+      const reason = formatWaitingReason('cpu', usagePercent, QUEUE_CONFIG.thresholds.cpu.value, { locale }) + (cpuResult.cpuLoad.scope ? ' (' + cpuResult.cpuLoad.scope + ')' : '');
       const strategy = QUEUE_CONFIG.thresholds.cpu.strategy;
       queue.recordThrottle(`cpu_${strategy}`);
       if (strategy === 'reject') {
@@ -128,10 +115,14 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
   }
   // Check disk space (using cached value).
   const diskResult = await getCachedDiskInfo(queue.verbose);
-  if (diskResult.success) {
-    const usedRatio = diskResult.diskSpace.usedRatio ?? (100 - diskResult.diskSpace.freePercentage) / 100;
+  const disk = diskResult.diskSpace;
+  if (disk?.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) {
+    queue.recordThrottle('disk_minimum');
+    reasons.push(`Disk (${disk.freeScope || disk.scope}) · ${Math.floor(disk.availableBytes / 2 ** 20)} MiB available, minimum ${systemLimits.minDiskSpaceMb} MiB`);
+  } else if (diskResult.success) {
+    const usedRatio = disk.usedRatio;
     if (usedRatio >= QUEUE_CONFIG.thresholds.disk.value) {
-      const reason = formatWaitingReason('disk', usedRatio * 100, QUEUE_CONFIG.thresholds.disk.value, { locale });
+      const reason = formatWaitingReason('disk', usedRatio * 100, QUEUE_CONFIG.thresholds.disk.value, { locale }) + (disk.scope ? ' (' + disk.scope + ')' : '');
       const strategy = QUEUE_CONFIG.thresholds.disk.strategy;
       queue.recordThrottle(`disk_${strategy}`);
       if (strategy === 'reject') {

@@ -3,6 +3,8 @@
  * preflight and the kill-recovery snapshot guards. Split out of
  * isolation-runner.lib.mjs (issue #3469), which re-exports it.
  */
+import { readHostSnapshot } from './resource-scope.lib.mjs';
+import { inContainer } from './resource-probes.lib.mjs';
 import { getCommandStreamDollar } from './start-command-cli.lib.mjs';
 
 // Same bound as the other docker queries of isolation-runner.lib.mjs (issue #3278).
@@ -17,13 +19,23 @@ const DOCKER_CLI_TIMEOUT_MS = 120_000;
  * of discovering it mid-pull. Resolves the daemon's real data root via
  * `docker info` and falls back to `/var/lib/docker`, then reads `df -Pk`.
  *
+ * When the daemon path is hidden, use the mounted host state volume as a labelled fallback.
  * Never throws: returns `{ availableGiB, dataRoot }`, or `null` when the
  * information cannot be determined (no docker, no df, unparseable output).
  *
  * @param {boolean} [verbose] - Enable verbose logging
  * @returns {Promise<{availableGiB: number, dataRoot: string}|null>}
  */
-export async function checkDockerDiskSpace(verbose = false, { getDollar = getCommandStreamDollar } = {}) {
+export async function checkDockerDiskSpace(verbose = false, { getDollar = getCommandStreamDollar, snapshot = inContainer ? readHostSnapshot : null } = {}) {
+  async function fallback() {
+    if (!snapshot) return null;
+    try {
+      const disk = await snapshot('disk');
+      return { availableGiB: disk.availableBytes / 2 ** 30, dataRoot: 'host state volume (Docker data root unavailable)' };
+    } catch {
+      return null;
+    }
+  }
   try {
     let dataRoot = '/var/lib/docker';
     try {
@@ -33,7 +45,7 @@ export async function checkDockerDiskSpace(verbose = false, { getDollar = getCom
       if (root) dataRoot = root;
     } catch {
       // Daemon unreachable: fall back to the conventional data root. If df then
-      // fails on it (e.g. the path does not exist) we return null below.
+      // fails on it, try the host snapshot below.
     }
     const $ = await getDollar();
     const df = await $({ mirror: false })`df -Pk ${dataRoot}`;
@@ -43,14 +55,14 @@ export async function checkDockerDiskSpace(verbose = false, { getDollar = getCom
       // cannot tell a missing data root (the daemon's path is not visible in
       // this container) from an unexpected df format.
       if (verbose) console.log(`[VERBOSE] isolation-runner: could not parse df output for Docker disk space (data root '${dataRoot}', df exit ${df.code ?? 'unknown'}, stdout ${JSON.stringify((df.stdout?.toString() || '').trim().split('\n').at(-1) || '')}, stderr ${JSON.stringify((df.stderr?.toString() || '').trim())})`);
-      return null;
+      return fallback();
     }
     const availableGiB = availableKb / (1024 * 1024);
     if (verbose) console.log(`[VERBOSE] isolation-runner: Docker data root '${dataRoot}' has ${availableGiB.toFixed(1)} GiB free`);
     return { availableGiB, dataRoot };
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] isolation-runner: df unavailable; Docker disk space unknown (${String(error?.message || error).split('\n')[0]})`);
-    return null;
+    return fallback();
   }
 }
 

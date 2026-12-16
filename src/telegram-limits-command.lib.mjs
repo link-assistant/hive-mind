@@ -25,7 +25,7 @@ export async function formatTelegramLimitsMessage(limits, queue, { locale } = {}
   // The provider title and fences are static. Only the sanitized quota body goes inside the fence.
   const antigravitySection = antigravity ? `Antigravity\n\n\`\`\`\n${antigravity}\n\`\`\`` : '';
   const otherSections = [...accessibleTools].filter(tool => !login[tool] && /^[a-z0-9-]+$/i.test(tool)).map(tool => `${tool}\n\n\`\`\`\n${(limits[tool]?.success && formatGroupedLimitWindows(limits[tool].usage?.groups, { locale })) || unavailable(tool, limits[tool], locale)}\n\`\`\``);
-  const body = formatUsageMessage(claude, limits.disk?.success ? limits.disk.diskSpace : null, limits.github?.success ? limits.github.githubRateLimit : null, limits.cpu?.success ? limits.cpu.cpuLoad : null, limits.memory?.success ? limits.memory.memory : null, claudeError, [codexSection, antigravitySection, ...otherSections, queueStatus], {
+  const body = formatUsageMessage(claude, limits.disk?.diskSpace ?? null, limits.github?.success ? limits.github.githubRateLimit : null, limits.cpu?.cpuLoad ?? null, limits.memory?.memory ?? null, claudeError, [codexSection, antigravitySection, ...otherSections, queueStatus], {
     locale,
     availableWindowsOnly: true,
     subscription: claude && limits.claudeSubscription?.success ? limits.claudeSubscription.subscription : null,

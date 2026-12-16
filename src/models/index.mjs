@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
-import { fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.mjs';
+import { fetchModelsDevApi as fetchSharedModelsDevApi, lookupModelInfo } from '../model-info.lib.mjs';
 
 /**
  * Unified models module for hive-mind
@@ -616,7 +616,8 @@ const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds, options) => {
   const alias = baseModel.slice(prefix.length).toLowerCase();
   const models = toolName === 'claude' ? [...Object.values(CLAUDE_MODELS), ...liveModelIds] : liveModelIds;
   const aliases = deriveFamilyAliasesForTool(toolName, toolName === 'codex' ? models.map(codexVersionSpelling) : models, options);
-  const modelId = Object.hasOwn(aliases, alias) ? aliases[alias] : null;
+  const canonical = Object.hasOwn(aliases, alias) ? aliases[alias] : null;
+  const modelId = toolName === 'codex' && canonical ? (findCodexModelId(canonical, liveModelIds) ?? canonical) : canonical;
   return modelId ? { alias, modelId, mappedModel: `${prefix.toLowerCase()}${modelId}` } : null;
 };
 
@@ -748,6 +749,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
     const lookupId = stockModelName(baseModel);
     const exact = findCodexModelId(lookupId, liveModelIds);
     if (exact) {
+      if (codexVersionSpelling(exact) !== exact) registerRuntimeModelAlias('codex', exact, exact);
       if (exact.toLowerCase() !== lookupId.toLowerCase()) registerRuntimeModelAlias('codex', lookupId, exact);
       return { valid: true, mappedModel: exact, has1mSuffix: false, source: 'live' };
     }
@@ -772,6 +774,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
     const fallback = bundledId && bundledId !== liveAlias.modelId && !liveModelIds.includes(bundledId) && deriveFamilyAliasesForTool('codex', [bundledId, liveAlias.modelId])[liveAlias.alias] === bundledId;
     if (fallback || !staticValidation.valid || staticValidation.mappedModel !== mappedModel) {
       registerRuntimeModelAlias(toolName, liveAlias.alias, liveAlias.modelId);
+      if (toolName === 'codex' && codexVersionSpelling(mappedModel) !== mappedModel) registerRuntimeModelAlias(toolName, mappedModel, mappedModel);
       traceModelResolution('live alias', { tool: toolName, model, mappedModel: liveAlias.mappedModel, bundled: staticValidation.mappedModel ?? null });
       const warning = fallback ? `Codex model "${bundledId}" for alias "${model}" is missing from the installed CLI catalogue (codex debug models). Using "${liveAlias.mappedModel}".` : undefined;
       return { valid: true, mappedModel, has1mSuffix, source: 'live-alias', ...(warning && { warning }) };
@@ -1000,32 +1003,7 @@ export const fetchModelInfoForComment = async modelId => {
     const apiData = await fetchModelsDevApi();
     if (!apiData) return null;
 
-    const lookupId = modelId.includes('/') ? modelId.split('/').pop() : modelId;
-    if (apiData.anthropic?.models?.[lookupId]) {
-      const modelInfo = { ...apiData.anthropic.models[lookupId] };
-      modelInfo.provider = apiData.anthropic.name || 'Anthropic';
-      return modelInfo;
-    }
-
-    for (const provider of Object.values(apiData)) {
-      if (provider.models && provider.models[lookupId]) {
-        const modelInfo = { ...provider.models[lookupId] };
-        modelInfo.provider = provider.name || provider.id;
-        return modelInfo;
-      }
-    }
-
-    if (lookupId !== modelId) {
-      for (const provider of Object.values(apiData)) {
-        if (provider.models && provider.models[modelId]) {
-          const modelInfo = { ...provider.models[modelId] };
-          modelInfo.provider = provider.name || provider.id;
-          return modelInfo;
-        }
-      }
-    }
-
-    return null;
+    return lookupModelInfo(apiData, modelId);
   } catch {
     return null;
   }
@@ -1292,7 +1270,8 @@ export const resolveDefaultFallbackModel = (tool, model) => {
   if (!model) return null;
 
   const toolName = (tool || 'claude').toString().toLowerCase();
-  const resolvedModel = resolveModelId(model, toolName);
+  const resolved = resolveModelId(model, toolName);
+  const resolvedModel = toolName === 'codex' && typeof resolved === 'string' ? codexVersionSpelling(resolved) : resolved;
   if (toolName === 'codex' && typeof resolvedModel === 'string' && resolvedModel.startsWith('openai/')) {
     return defaultFallbackModels.codex[resolvedModel.replace(/^openai\//u, 'openai.')]?.replace(/^openai\./u, 'openai/') ?? null;
   }

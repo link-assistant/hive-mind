@@ -5,6 +5,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultModels, invalidateInstalledCodexModels, resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
+import { clearRuntimeModelAliases } from '../src/models/aliases.mjs';
+import { mapModelToId, resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
 import { mergeModelCatalogue } from '../src/model-catalogue.lib.mjs';
 import { parseArguments } from '../src/solve.config.lib.mjs';
 import { prepareSolveModels } from '../src/solve.models.lib.mjs';
@@ -81,4 +83,16 @@ test('solve distinguishes the default from explicit Sol and skips unavailable im
   assert.equal(sparse.fallbackModel, 'gpt-6.1-sol');
   assert.equal((await retry(sparse)).switched, true);
   assert.equal(sparse.model, 'gpt-6.1-sol');
+});
+
+test('dashed native IDs retain their spelling and live effort restrictions through launch', async t => {
+  t.after(clearRuntimeModelAliases);
+  const id = 'gpt-6-3-astra';
+  const catalogue = { sources: [{ id: 'codex-cli', status: 'ok', models: [{ id, supportedReasoningEfforts: ['high'] }] }] };
+  for (const request of ['astra', 'default', astra]) {
+    const { mappedModel } = await validateRuntimeModelName(request, 'codex', { availableModels: [id] });
+    assert.equal(mappedModel, id);
+    assert.equal(mapModelToId(mappedModel), id);
+    assert.equal(resolveCodexReasoningEffort({ model: mappedModel, think: 'off' }, { catalogue }).reasoningEffort, 'high');
+  }
 });

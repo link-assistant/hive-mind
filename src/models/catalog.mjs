@@ -436,7 +436,12 @@ export const CLAUDE_MODELS = {
   'claude-3-haiku-20240307': 'claude-3-haiku-20240307',
 };
 
+// The catalogue prints provider-qualified IDs. Accept each printed ID offline,
+// including retired aliases retained for pinned configurations.
+const identityEntries = aliases => Object.fromEntries(Object.values(aliases).map(id => [id, id]));
+
 export const OPENCODE_MODELS = {
+  ...identityEntries(opencodeModels),
   ...opencodeModels,
   'openai/gpt-4': 'openai/gpt-4',
   'openai/gpt-4o': 'openai/gpt-4o',
@@ -489,6 +494,7 @@ export const GEMINI_MODELS = {
 };
 
 export const AGENT_MODELS = {
+  ...identityEntries(agentModels),
   ...agentModels,
   'opencode/grok-code': 'opencode/grok-code',
   'opencode/big-pickle': 'opencode/big-pickle',

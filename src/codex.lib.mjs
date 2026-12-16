@@ -466,6 +466,10 @@ export const validateCodexConnection = async (model = 'default', verbose = false
   const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
   const configuredModel = await readConfiguredProviderModel('codex', { useRouter });
   if (model?.toLowerCase() === 'default') model = await resolveRuntimeDefaultModel('codex', { useRouter, configuredModel, codexProvider: codexProvider ?? undefined, log });
+  if (!model) {
+    await log('No eligible default model in the Codex catalogue. Choose an available model with --model.');
+    return false;
+  }
   const mappedModel = codexProvider || model === configuredModel ? model : mapModelToId(model);
   const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
   const reasoningArgs = reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : [];

@@ -22,6 +22,7 @@ import { promisify } from 'node:util';
 
 import { ANTIGRAVITY_HEADLESS_ENV } from './antigravity-runtime.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
+import { modelProviderId } from './model-info.lib.mjs';
 import { assertTokenFreeUrl } from './model-catalogue-sources.lib.mjs';
 import { normalizeCodexReasoningCapabilities, normalizeReasoningCapabilities } from './model-reasoning.lib.mjs';
 import { getInternalRouterBaseUrl, ROUTER_SIDECAR_CONTAINER_NAME } from './router-isolation.lib.mjs';
@@ -60,6 +61,35 @@ export const fetchAntigravityCatalogue = async ({ env = process.env, run = execF
   }
 };
 
+// Keep only typed catalogue data, never provider configuration or prompts.
+function modelFeatures(entry) {
+  const fields = {};
+  const limits = {
+    contextWindow: entry?.context_window ?? entry?.max_input_tokens ?? entry?.context_length ?? entry?.limit?.context,
+    maxContextWindow: entry?.max_context_window,
+    maxOutput: entry?.max_tokens ?? entry?.top_provider?.max_completion_tokens ?? entry?.limit?.output,
+  };
+  for (const [key, value] of Object.entries(limits)) {
+    if (Number.isSafeInteger(value) && value > 0) fields[key] = value;
+  }
+  const inputs = entry?.input_modalities ?? entry?.modalities?.input ?? entry?.architecture?.input_modalities;
+  const tiers = entry?.service_tiers;
+  const names = values => values.filter(value => typeof value === 'string' && /^[a-z0-9_-]+$/iu.test(value));
+  if (Array.isArray(inputs)) fields.inputModalities = names(inputs);
+  if (Array.isArray(tiers)) fields.serviceTiers = names(tiers.map(tier => tier?.id ?? tier));
+  const parameters = Array.isArray(entry?.supported_parameters) ? entry.supported_parameters : null;
+  const flags = {
+    tools: entry?.capabilities?.tools?.supported ?? parameters?.includes('tools'),
+    reasoning: entry?.capabilities?.reasoning?.supported ?? parameters?.includes('reasoning'),
+    parallelToolCalls: entry?.supports_parallel_tool_calls,
+    search: entry?.supports_search_tool,
+  };
+  for (const [key, value] of Object.entries(flags)) {
+    if (typeof value === 'boolean') fields[key] = value;
+  }
+  return fields;
+}
+
 /**
  * Reduce a provider's listing response to `{ id, label, … }` records.
  *
@@ -89,7 +119,7 @@ export const normalizeCataloguePayload = ({ shape, payload } = {}) => {
         visibility: entry?.visibility ?? null,
         supportedInApi: entry?.supported_in_api ?? null,
         ...normalizeCodexReasoningCapabilities(entry),
-        contextWindow: entry?.context_window ?? null,
+        ...modelFeatures(entry),
       }))
       .filter(entry => entry.id);
   }
@@ -103,6 +133,8 @@ export const normalizeCataloguePayload = ({ shape, payload } = {}) => {
       createdAt: entry?.created_at ?? (typeof entry?.created === 'number' ? new Date(entry.created * 1000).toISOString() : null),
       ownedBy: entry?.owned_by ?? null,
       ...normalizeReasoningCapabilities(entry),
+      ...modelFeatures(entry),
+      ...(entry?.visibility === 'hide' && { visibility: 'hide' }),
     }))
     .filter(entry => entry.id);
 };
@@ -343,7 +375,7 @@ export async function fetchPublicProviderCatalogue({ sourceId, fetchImpl = globa
     const models = payload.data.flatMap(entry => {
       if (typeof entry?.id !== 'string' || !entry.id) return [];
       const id = zen ? `opencode/${entry.id}` : (byId.get(entry.id) ?? `kilo/${entry.id}`);
-      return [{ id, label: entry.name ?? null, updatedAt: entry.last_updated ?? null }];
+      return [{ id, label: entry.name ?? null, updatedAt: entry.last_updated ?? null, ...modelFeatures(entry), ...normalizeReasoningCapabilities(entry) }];
     });
     return ok(models, { url });
   } catch (error) {
@@ -388,11 +420,10 @@ export const fetchModelsDevMetadata = async ({ fetchImpl = globalThis.fetch, tim
   try {
     const payload = await fetchJsonCatalogue(url, { sourceId: 'models-dev', fetchImpl, timeoutMs });
     const metadata = {};
-    for (const provider of Object.values(payload ?? {})) {
+    for (const [providerId, provider] of Object.entries(payload ?? {})) {
       for (const [modelId, model] of Object.entries(provider?.models ?? {})) {
-        // First provider wins: the same id under two providers describes the
-        // same model, and the extra copies only differ in pricing presentation.
-        if (!metadata[modelId]) metadata[modelId] = { ...model, provider: provider?.name ?? provider?.id ?? null };
+        // Reseller prices can differ from first-party rates for the same ID.
+        if (!metadata[modelId] || modelProviderId(modelId) === providerId) metadata[modelId] = { ...model, provider: provider?.name ?? providerId };
       }
     }
     return ok([], { metadata, providerCount: Object.keys(payload ?? {}).length });

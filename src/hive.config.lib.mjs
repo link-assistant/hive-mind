@@ -19,11 +19,11 @@ const SOLVE_ONLY_OPTION_NAMES = new Set(['resume', 'working-directory', 'only-pr
 // These are registered manually in hive config to preserve hive-specific behavior.
 // All other solve options are auto-registered from SOLVE_OPTION_DEFINITIONS.
 const HIVE_CUSTOM_SOLVE_OPTIONS = {
+  tool: SOLVE_OPTION_DEFINITIONS.tool,
   model: {
     type: 'string',
     description: `${buildModelOptionDescription()}, or any model ID supported by the tool`,
     alias: ['m', 'worker-model'],
-    default: currentParsedArgs => defaultModels[currentParsedArgs?.tool] || defaultModels[DEFAULT_TOOL],
   },
   'dry-run': {
     type: 'boolean',
@@ -44,12 +44,6 @@ const HIVE_CUSTOM_SOLVE_OPTIONS = {
     type: 'boolean',
     description: 'Automatically clean temporary directories (/tmp/* /var/tmp/*) when finished successfully',
     default: false,
-  },
-  tool: {
-    type: 'string',
-    description: 'AI tool to use for solving issues',
-    choices: ['claude', 'opencode', 'codex', 'agent', 'qwen', 'gemini', 'antigravity'],
-    default: DEFAULT_TOOL,
   },
   // Issue #1823: hive enables the experimental working-session guard for every /solve worker by
   // default. This is the ONLY change to how CTRL+C behaves in the hive workflow: instead of
@@ -233,6 +227,7 @@ export const createYargsConfig = yargsInstance => {
     // Issue #2038: normalize/validate --think identically to solve (off synonyms,
     // minimal, adaptive, percentages/fractions/0|1; fail fast on unsupported adaptive).
     .check(argv => {
+      argv.model ??= defaultModels[argv.tool ?? DEFAULT_TOOL];
       normalizeAndValidateThink(argv);
       return true;
     })

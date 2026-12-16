@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withForkSecurityNote, recheckForkSession } from './solve.fork-access.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
@@ -198,11 +199,12 @@ export const getUncommittedChangesDetails = async tempDir => {
  * its untimestamped console form (the watch loop timestamps its lines).
  */
 export const executeToolIteration = async params => {
+  if (!params.forkAccessChecked) await recheckForkSession({ ...params, $, log });
   const timestamps = lib.isConsoleTimestampsEnabled?.() === true;
   lib.setConsoleTimestamps?.(false);
   emitSolveProgress({ phase: 'executing', since: new Date().toISOString() });
   try {
-    return await executeToolIterationNow(params);
+    return await executeToolIterationNow({ ...params, feedbackLines: withForkSecurityNote(params.argv, params.feedbackLines) });
   } finally {
     lib.setConsoleTimestamps?.(timestamps);
   }

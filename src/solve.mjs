@@ -68,7 +68,8 @@ const { createDevelopmentLogFinalizer } = await import('./development-log.finali
 const { postTrackedComment, USAGE_LIMIT_REACHED_MARKER } = await import('./tool-comments.lib.mjs');
 const { prepareFeedbackAndTimestamps, checkUncommittedChanges, checkForkActions } = await import('./solve.preparation.lib.mjs');
 const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs');
-const { handleAutoForkOption, handleMaintainerForkAccess } = await import('./solve.fork-detection.lib.mjs');
+const { withForkSecurityNote, recheckForkSession } = await import('./solve.fork-access.lib.mjs');
+const { handleAutoForkOption } = await import('./solve.fork-detection.lib.mjs');
 const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
 const { classifySessionResult } = await import('./session-result.lib.mjs'); // Issue #2316
 const { isPrepareOnly } = await import('./formal-ai.lib.mjs');
@@ -162,7 +163,8 @@ if (!issueUrl) {
 // single combined issue that lists them as GitHub native sub-issues, and solve
 // that issue instead — so one pull request can close all of them at once.
 // Issue #3108: with exactly one open issue, that issue is solved directly.
-{
+// Never select or create an issue on the administrative merge path.
+if (argv.unsafeForcedAutoMerge !== true) {
   const { resolveRepositoryModeTarget } = await import('./solve.repository-mode.run.lib.mjs');
   const { repositoryModeSelectionFromArgv } = await import('./solve.repository-mode.lib.mjs');
   // Issue #3176: bot-maintained status pages and skip-labeled issues are not work.
@@ -187,6 +189,11 @@ if (!issueUrl) {
 }
 // Validate GitHub URL using validation module (more thorough check)
 const urlValidation = validateGitHubUrl(issueUrl);
+if (argv.unsafeForcedAutoMerge === true) {
+  const { attemptUnsafeMerge } = await import('./solve.unsafe-merge.lib.mjs');
+  const result = await attemptUnsafeMerge({ target: urlValidation, argv, githubLib, $, log });
+  await safeExit(result.code, result.message, { skipPreExit: true });
+}
 if (!urlValidation.isValid) {
   await safeExit(1, 'Invalid GitHub URL');
 }
@@ -338,7 +345,7 @@ const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess
 // Issue #2175: the mode/fork/linked-issue resolution lives in solve.mode.lib.mjs
 // so this file stays under the 1350-line early-warning threshold (issue #1593).
 const solveMode = await import('./solve.mode.lib.mjs');
-const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, handleMaintainerForkAccess, reportError, cleanErrorMessage });
+const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, $, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
@@ -510,6 +517,7 @@ try {
   }
   // Without an explicit restart/resume type, continuing an existing branch is a manual resume.
   const sessionType = argv.sessionType || (isContinueMode ? SESSION_TYPES.RESUME : SESSION_TYPES.NEW);
+  await recheckForkSession({ argv, owner, repo, prNumber, $, log, safeExit, githubLib });
   const workStartTime = await startWorkSession({
     isContinueMode,
     prNumber,
@@ -545,6 +553,7 @@ try {
   if (isContinueMode) feedbackLines = await (await import('./recovery-branch-restore.lib.mjs')).withRestoredRecoveryBranchWork(feedbackLines, { tempDir, branchName, $, log }); // Issue #4079: before the uncommitted-changes check
   const uncommittedFeedbackLines = await checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus: cloneStatus?.statusOutput });
   if (uncommittedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...uncommittedFeedbackLines);
+  feedbackLines = withForkSecurityNote(argv, feedbackLines);
   // Check for fork actions
   const forkActionsUrl = await checkForkActions({
     argv,

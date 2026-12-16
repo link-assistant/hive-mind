@@ -346,6 +346,11 @@ export const SOLVE_OPTION_DEFINITIONS = {
     default: 0,
     hidden: true,
   },
+  'unsafe-forced-auto-merge': {
+    type: 'boolean',
+    description: 'DANGEROUS: try one admin merge of an explicit PR URL without a work session, review, security or CI checks. GitHub may refuse.',
+    default: false,
+  },
   'auto-merge': {
     type: 'boolean',
     description: 'Automatically merge the pull request when the working session is finished and all CI/CD statuses pass and PR is mergeable. Implies --auto-restart-until-mergeable.',
@@ -539,7 +544,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'allow-to-push-to-contributors-pull-requests-as-maintainer': {
     type: 'boolean',
-    description: 'When continuing a fork PR as a maintainer, attempt to push directly to the contributor\'s fork if "Allow edits by maintainers" is enabled. Requires --auto-fork to be enabled.',
+    description: 'Compatibility option. Continuing an outside fork PR now always requires maintainer edits, independent of --auto-fork.',
     default: false,
   },
   'prefix-fork-name-with-owner-name': {

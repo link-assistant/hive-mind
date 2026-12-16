@@ -1,3 +1,4 @@
+import { FORK_FIELDS, guardForkSession, isForkHead } from './solve.fork-access.lib.mjs';
 import { isPrepareOnly } from './formal-ai.lib.mjs';
 
 /**
@@ -28,8 +29,9 @@ import { isPrepareOnly } from './formal-ai.lib.mjs';
  * @param {object} deps every collaborator solve.mjs already has in scope
  * @returns {Promise<{issueNumber: number|undefined, prNumber: number|undefined, prBranch: string|undefined, mergeStateStatus: string|undefined, prState: string|undefined, forkOwner: string|null, forkRepoName: string|null, isContinueMode: boolean}>}
  */
-export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, handleMaintainerForkAccess, reportError, cleanErrorMessage }) {
+export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, $, reportStop, reportError, cleanErrorMessage }) {
   const prepareOnly = isPrepareOnly(argv);
+  let head;
   let issueNumber;
   let prNumber;
   let prBranch;
@@ -57,7 +59,7 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
         // Issue #2175: routed through githubLib.ghPrView (the same helper the
         // pull-request-URL branch below uses) instead of a direct `$` call to
         // `gh`, so the request goes through the rate-limit-safe wrapper.
-        const prCheckResult = await githubLib.ghPrView({ prNumber, owner, repo, jsonFields: 'headRepositoryOwner,headRepository,mergeStateStatus,state' });
+        const prCheckResult = await githubLib.ghPrView({ prNumber, owner, repo, jsonFields: `${FORK_FIELDS},mergeStateStatus,state` });
         if (prCheckResult.code === 0 && prCheckResult.data) {
           const prCheckData = prCheckResult.data;
           // Extract merge status and PR state
@@ -67,7 +69,8 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
             await log(`   PR state: ${prState || 'UNKNOWN'}`, { verbose: true });
             await log(`   Merge status: ${mergeStateStatus || 'UNKNOWN'}`, { verbose: true });
           }
-          if (prCheckData.headRepositoryOwner && prCheckData.headRepositoryOwner.login !== owner) {
+          head = prCheckData;
+          if (prCheckData.headRepositoryOwner && isForkHead(head, owner, repo)) {
             const detectedForkOwner = prCheckData.headRepositoryOwner.login;
             const detectedForkRepoName = prCheckData.headRepository && prCheckData.headRepository.name ? prCheckData.headRepository.name : null;
             // Issue #1716: Skip fork mode for private upstream repos with write access.
@@ -83,10 +86,6 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
                 await log(`   Fork owner: ${forkOwner}`, { verbose: true });
                 await log('   Will clone fork repository for continue mode', { verbose: true });
               }
-            }
-            // Check if maintainer can push to the fork when --allow-to-push-to-contributors-pull-requests-as-maintainer is enabled
-            if (!prepareOnly && forkOwner && argv.allowToPushToContributorsPullRequestsAsMaintainer && argv.autoFork) {
-              await handleMaintainerForkAccess({ owner, repo, prNumber });
             }
           }
         }
@@ -125,7 +124,7 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
         prNumber,
         owner,
         repo,
-        jsonFields: 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner,headRepository',
+        jsonFields: `headRefName,body,number,mergeStateStatus,state,${FORK_FIELDS}`,
       });
       if (prResult.code !== 0 || !prResult.data) {
         await log('Error: Failed to get PR details', { level: 'error' });
@@ -141,7 +140,8 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
       mergeStateStatus = prData.mergeStateStatus;
       prState = prData.state;
       // Check if this is a fork PR
-      if (prData.headRepositoryOwner && prData.headRepositoryOwner.login !== owner) {
+      head = prData;
+      if (prData.headRepositoryOwner && isForkHead(head, owner, repo)) {
         const detectedForkOwner = prData.headRepositoryOwner.login;
         const detectedForkRepoName = prData.headRepository && prData.headRepository.name ? prData.headRepository.name : null;
         // Issue #1716: Skip fork mode for private upstream repos with write access.
@@ -157,10 +157,6 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
             await log(`   Fork owner: ${forkOwner}`, { verbose: true });
             await log('   Will clone fork repository for continue mode', { verbose: true });
           }
-        }
-        // Check if maintainer can push to the fork when --allow-to-push-to-contributors-pull-requests-as-maintainer is enabled
-        if (!prepareOnly && forkOwner && argv.allowToPushToContributorsPullRequestsAsMaintainer && argv.autoFork) {
-          await handleMaintainerForkAccess({ owner, repo, prNumber });
         }
       }
       await log(`📝 PR branch: ${prBranch}`);
@@ -192,5 +188,6 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
     issueNumber = urlNumber;
     await log(`📝 Issue mode: Working with issue #${issueNumber}`);
   }
+  if (!(await guardForkSession({ owner, repo, prNumber, argv, data: head, $, log, safeExit, reportStop }))) return null;
   return { issueNumber, prNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode };
 }

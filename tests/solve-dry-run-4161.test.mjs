@@ -103,3 +103,26 @@ test('a failed preparation does not initialize the repository or publish failure
   assert.equal(code, 1, output);
   assert.match(output, /Command preparation needs a repository with at least one commit/);
 });
+
+test('solve stops a denied fork before clone, draft conversion, session announcement or AI work (#4323)', { timeout: 35_000 }, async () => {
+  const { code, output, commands } = await solveFixture('denied-fork', '/pull/17', '--skip-tool-connection-check', '--no-tool-update', '--no-playwright-mcp', '--no-auto-accept-invite', '--auto-merge');
+  assert.equal(code, 1, output);
+  assert.match(output, /Cannot update fork PR #17/, output);
+  assert.equal(commands.match(/-X POST/g)?.length, 1, commands);
+  assert.match(commands, /@contributor.*@fixture.*Allow edits by maintainers/);
+  assert.doesNotMatch(commands, /gh repo clone|gh pr merge|AI Work Session Started|gh pr ready/);
+});
+
+test('unsafe merge preview makes no changes and never launches a work session (#4323)', { timeout: 35_000 }, async () => {
+  const { code, output, commands } = await solveFixture('unsafe-preview', '/pull/17', '--unsafe-forced-auto-merge', '--dry-run');
+  assert.equal(code, 0, output);
+  assert.match(output, /Preview only.*fixture\/repo#17/);
+  assert.doesNotMatch(commands, /gh repo clone|gh pr merge/);
+});
+
+test('unsafe merge rejects a repository URL before issue discovery (#4323)', { timeout: 35_000 }, async () => {
+  const { code, output, commands } = await solveFixture('unsafe-repository', '', '--unsafe-forced-auto-merge', '--dry-run');
+  assert.equal(code, 1, output);
+  assert.match(output, /requires an explicit pull request URL/);
+  assert.doesNotMatch(commands, /gh api .*\/issues\?|gh repo clone|gh pr merge/);
+});

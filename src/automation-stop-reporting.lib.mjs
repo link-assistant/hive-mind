@@ -79,6 +79,11 @@ export const STOP_REASONS = {
     detail: 'GitHub confirmed read-only access.',
     nextSteps: ['Ask a maintainer to merge the pull request.'],
   },
+  fork_edits_blocked: {
+    title: 'fork maintainer edits unavailable',
+    detail: 'The solver cannot safely update this pull request branch.',
+    nextSteps: ['Ask the fork owner to enable maintainer edits or review the pull request manually.'],
+  },
   fork_no_write_access: {
     title: 'fork without upstream write access',
     detail: 'Auto-merge is unavailable in fork mode.',
@@ -351,11 +356,12 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
  * @param {Function} [options.log]
  * @param {string} [options.body] pre-built body (skips buildAutomationStopComment)
  * @param {string} [options.signature] pre-built dedup signature
+ * @param {string} [options.noticeAuthor] restrict duplicate detection to the reporting account
  * @param {boolean|null} [options.logAttached] whether the failure log was attached (null: not attempted)
  * @param {boolean|null} [options.failureReported] whether a "Solution Draft Failed" comment for this session reached the target (issue #4087)
  * @returns {Promise<{posted: boolean, reason: string, skipped?: string, error?: string}>}
  */
-export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reason, mode = null, message = null, details = [], verbose = false, log = null, body = null, signature = null, logAttached = null, failureReported = null }) => {
+export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reason, mode = null, message = null, details = [], verbose = false, log = null, body = null, signature = null, noticeAuthor = null, logAttached = null, failureReported = null }) => {
   const description = describeStopReason(reason);
   const write = async text => {
     if (typeof log === 'function') await log(text);
@@ -385,7 +391,7 @@ export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reaso
 
   try {
     const { checkForExistingComment } = await import('./solve.auto-merge-helpers.lib.mjs');
-    const alreadyPosted = await checkForExistingComment(owner, repo, targetNumber, dedupSignature, verbose);
+    const alreadyPosted = await checkForExistingComment(owner, repo, targetNumber, dedupSignature, verbose, undefined, noticeAuthor);
     if (alreadyPosted) {
       await write(`   ℹ️  Stop reason already reported on #${targetNumber} (${description.reason})`);
       return { posted: false, reason: description.reason, skipped: 'duplicate' };

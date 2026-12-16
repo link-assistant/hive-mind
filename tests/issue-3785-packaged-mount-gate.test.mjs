@@ -22,6 +22,13 @@ for (const [selection, failed, custom] of [
     const calls = path.join(root, 'calls.jsonl');
     const state = path.join(root, 'fixture');
     await fs.writeFile(
+      path.join(root, 'bash'),
+      `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(calls)},JSON.stringify(['bash', ...process.argv.slice(2)])+'\\n');
+`,
+      { mode: 0o700 }
+    );
+    await fs.writeFile(
       path.join(root, 'docker'),
       `#!${process.execPath}
 const fs=require('node:fs');
@@ -55,6 +62,10 @@ if(args[0]==='run'){
       .map(line => JSON.parse(line));
     const copies = commands.filter(args => args[0] === 'cp');
     const expectedImages = selection === 'all' ? ['konard/hive-mind:test', 'konard/hive-mind-dind:test'] : [selection === 'standard' ? 'konard/hive-mind:test' : 'konard/hive-mind-dind:test'];
+    assert.deepEqual(
+      commands.filter(args => args[0] === 'bash'),
+      selection === 'dind' ? [] : [['bash', 'experiments/issue-4311-local-deploy.sh', 'konard/hive-mind:test']]
+    );
     const launches = commands.filter(args => args[0] === 'run');
     assert.deepEqual(
       launches.map(args => args.at(-3)),

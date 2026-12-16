@@ -46,7 +46,10 @@ test('APFS snapshot overrides overlay and isolated uses daemon components with h
 
 test('native Apple Silicon pages and load averages', () => {
   const available = macAvailable('page size of 16384 bytes\nPages free: 3457.\nPages inactive: 201505.\nPages speculative: 1781.');
-  assert.equal((100 * (1 - available / (18 * GiB))).toFixed(1), '82.5');
+  const memory = { ...storage(18 * GiB, 18 * GiB - available, available), scope: 'host' };
+  assert.match(formatUsageMessage(null, null, null, null, memory), /RAM \(host\)[\s\S]*82\.5%/);
+  const almostFull = storage(10000, 9999, 1);
+  assert.match(formatUsageMessage(null, almostFull), /99\.9%/);
   assert.equal(parseLoad(' 2:41 up 39 days, 7:32, 7 users, load averages: 5.27 5.78 5.57').loadAvg5, 5.78);
   assert.equal(parseLoad('{ 4.65 5.49 5.47 }').loadAvg5, 5.49);
 });

@@ -294,6 +294,14 @@ function formatBytesRange(usedBytes, totalBytes, options = {}) {
 function formatRoundedNumber(value, decimals = 2) {
   return parseFloat(value.toFixed(decimals));
 }
+// Match queue reasons without rounding across the admission threshold or up to full.
+function resourceProgress(percentage, threshold, locale) {
+  const rounded = Math.round(percentage * 10) / 10;
+  const crossesThreshold = rounded >= threshold !== percentage >= threshold;
+  const display = crossesThreshold || (rounded === 100 && percentage < 100) ? Math.floor(percentage * 10) / 10 : rounded;
+  return formatThresholdProgress(percentage, threshold, locale, display);
+}
+
 function resourceHeading(label, metric) {
   const scope = metric.scope ? ' (' + metric.scope + ')' : '';
   return label + scope + '\n' + (metric.warning ? '⚠️ ' + metric.warning + '\n' : '');
@@ -764,7 +772,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   else if (cpuLoad) {
     let section = resourceHeading(lt('cpu', {}, { locale }), cpuLoad);
     const percentage = cpuLoad.usageRatio === undefined ? cpuLoad.usagePercentage : Math.min(100, thresholdToPercent(cpuLoad.usageRatio));
-    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.CPU, locale);
+    section += resourceProgress(percentage, DISPLAY_THRESHOLDS.CPU, locale);
     const usedCpuCores = cpuLoad.usedCpuCores ?? (percentage * cpuLoad.cpuCount) / 100;
     let cpuCoresLine = `${formatRoundedNumber(usedCpuCores)}/${cpuLoad.cpuCount} ${lt('cpu_cores_used', {}, { locale })}`;
     if (Number.isFinite(cpuLoad.loadAvg5)) {
@@ -779,7 +787,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   else if (memory) {
     let section = resourceHeading(lt('ram', {}, { locale }), memory);
     const percentage = memory.usedRatio === undefined ? memory.usedPercentage : thresholdToPercent(memory.usedRatio);
-    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.RAM, locale);
+    section += resourceProgress(percentage, DISPLAY_THRESHOLDS.RAM, locale);
     section += `${formatBytesRange(memory.usedBytes, memory.totalBytes, { locale })}\n`;
     if (memory.scope === 'docker') section += memory.source + '\n';
     sections.push(section);
@@ -795,7 +803,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   } else if (diskSpace) {
     let section = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
     const percentage = diskSpace.usedRatio === undefined ? diskSpace.usedPercentage : thresholdToPercent(diskSpace.usedRatio);
-    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
+    section += resourceProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
     section += `${formatBytesRange(diskSpace.usedBytes, diskSpace.totalBytes, { locale })}\n`;
     if (diskSpace.mode) {
       const gib = bytes => (bytes / 2 ** 30).toFixed(1) + ' GiB';

@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const group = '/sys/fs/cgroup/';
-const state = join(homedir(), '.hive-mind');
+const state = process.env.HIVE_MIND_STATE_DIR || join(homedir(), '.hive-mind');
 export const snapshotPath = join(state, 'host-metrics.json');
 async function exists(path) {
   try {
@@ -28,7 +28,7 @@ export function probes(scope, verbose) {
       if (verbose) console.error('[resources]', scope, source, source === '/proc/stat' ? raw.split('\n')[0] : raw.trim());
       return raw.trim();
     } catch (error) {
-      if (verbose) console.error('[resources]', scope, source, error.code, error.stdout);
+      if (verbose) console.error('[resources]', scope, source, error.code, error.stdout, source.startsWith('df ') ? error.stderr : undefined);
       throw error;
     }
   }
@@ -90,8 +90,11 @@ export async function memoryProbe(io, docker = false) {
         source = 'cgroup';
         total = Number(max);
         const current = Number(await io.read(group + 'memory.current'));
-        const file = Number((await io.read(group + 'memory.stat')).match(/^file (\d+)/m)?.[1]);
-        available = Math.max(0, total - Math.max(0, current - file));
+        const stat = await io.read(group + 'memory.stat');
+        const file = Number(stat.match(/^file (\d+)/m)?.[1]);
+        const shmem = Number(stat.match(/^shmem (\d+)/m)?.[1] ?? 0);
+        if (!Number.isFinite(current) || current < 0) throw new Error('Invalid cgroup memory usage');
+        available = Math.max(0, total - Math.max(0, current - Math.max(0, file - shmem)));
       }
     }
   }
@@ -99,10 +102,11 @@ export async function memoryProbe(io, docker = false) {
 }
 
 export function cpuCapacity(max, set, count) {
+  if (!/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(set)) throw new Error('Invalid effective CPU set');
   const [quota, period] = max.split(/\s+/);
   const allowed = set.split(',').reduce((sum, range) => {
     const [first, last = first] = range.split('-').map(Number);
-    return sum + last - first + 1;
+    return sum + positive(last - first + 1);
   }, 0);
   return positive(Math.min(count, allowed, quota === 'max' ? Infinity : Number(quota) / positive(Number(period))));
 }
@@ -130,7 +134,7 @@ export function parseLoad(raw) {
     .trim()
     .split(/\s+/)
     .map(Number);
-  return Number.isFinite(loadAvg5) ? { loadAvg1, loadAvg5, loadAvg15 } : {};
+  return [loadAvg1, loadAvg5, loadAvg15].every(n => Number.isFinite(n) && n >= 0) ? { loadAvg1, loadAvg5, loadAvg15 } : {};
 }
 
 export async function cpuProbe(io, docker = false) {

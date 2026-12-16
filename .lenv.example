@@ -57,7 +57,9 @@ TELEGRAM_HIVE: true
 # Public /solve sessions only; private or unknown visibility never auto-starts.
 TELEGRAM_AUTO_START_SCREEN_WATCH_MESSAGE: false
 
-# /limits and queue resources. See README for the Docker host helper.
+# /limits and queue resources. Run node src/host-metrics.mjs ~/.hive-mind/hive/host-metrics.json
+# on the hive-manager host. The bot reads host-metrics.json under HIVE_MIND_STATE_DIR
+# or ~/.hive-mind. Without a fresh snapshot, full warns and attempts isolated.
 # auto prefers host CPU/RAM, then Docker cgroups. Other choices are host and docker.
 # HIVE_MIND_RESOURCE_SCOPE: auto
 # full measures the host state volume. isolated uses Docker storage plus available space.

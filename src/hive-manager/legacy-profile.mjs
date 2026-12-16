@@ -69,6 +69,16 @@ export function convertLegacyProfile(source) {
         check(['host', 'separate'].includes(value) || (key !== 'HIVE_MIND_AUTH_MODE' && /^\/[^,"\r\n\0]+$/.test(value)));
         profile.push(key.slice('HIVE_MIND_'.length).toLowerCase().replaceAll('_', '-') + '=' + value);
         continue;
+      case 'HIVE_MIND_RESOURCE_SCOPE':
+        check(['auto', 'host', 'docker'].includes(value));
+        break;
+      case 'HIVE_MIND_DISK_USAGE_MODE':
+        check(['full', 'isolated'].includes(value));
+        break;
+      case 'HIVE_MIND_DISK_STRATEGY':
+        check(['enqueue', 'reject', 'dequeue-one-at-a-time'].includes(value));
+        break;
+      case 'HIVE_MIND_MIN_DISK_SPACE_MB':
       case 'HIVE_MIND_MIN_START_INTERVAL_MS':
       case 'HIVE_MIND_MIN_START_INTERVAL_FLOOR_MS':
         check(/^\d{1,10}$/.test(value) && Number(value) <= 2147483647);

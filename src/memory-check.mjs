@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { macAvailable } from './resource-probes.lib.mjs';
+import { macAvailable, memoryProbe, probes, inContainer } from './resource-probes.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 // Check if use is already defined (when imported from solve.mjs)
@@ -177,16 +177,12 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
       };
 
       // Get memory values in KB
-      const memFree = getValue('MemFree:');
-      const buffers = getValue('Buffers:');
-      const cached = getValue('Cached:');
-      const sReclaimable = getValue('SReclaimable:');
       const swapTotal = getValue('SwapTotal:');
       const swapFree = getValue('SwapFree:');
 
-      // Calculate available memory (similar to 'free' command)
-      const availableKB = memFree + buffers + cached + sReclaimable;
-      const availableMB = Math.floor(availableKB / 1024);
+      const io = probes(inContainer ? 'docker' : 'host', options.verbose);
+      const memory = await memoryProbe({ read: path => (path === '/proc/meminfo' ? meminfoContent : io.read(path)) }, inContainer);
+      const availableMB = Math.floor(memory.availableBytes / 2 ** 20);
 
       // Calculate swap info
       const swapUsedKB = swapTotal - swapFree;

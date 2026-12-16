@@ -264,7 +264,7 @@ function formatCurrentTime(options = {}) {
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
   const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   const value = bytes / Math.pow(k, i);
   // Use 1 decimal place for GB and above, none for smaller units
@@ -281,7 +281,7 @@ function formatBytesRange(usedBytes, totalBytes, options = {}) {
   const usedLabel = lt('used', {}, options);
   if (totalBytes === 0) return `0/0 B ${usedLabel}`;
   const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
   // Determine unit based on total (larger value)
   const i = Math.floor(Math.log(totalBytes) / Math.log(k));
   const usedValue = usedBytes / Math.pow(k, i);
@@ -785,8 +785,14 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
     sections.push(section);
   }
 
-  if (diskSpace?.scope === 'unavailable') sections.push(resourceHeading(lt('disk_space', {}, { locale }), diskSpace));
-  else if (diskSpace) {
+  if (diskSpace?.scope === 'unavailable') {
+    let warning = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
+    if (Number.isFinite(diskSpace.availableBytes)) {
+      warning += diskSpace.freeScope + ' · ' + formatBytes(diskSpace.availableBytes) + ' available\n';
+      if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) warning += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+    }
+    sections.push(warning);
+  } else if (diskSpace) {
     let section = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
     const percentage = diskSpace.usedRatio === undefined ? diskSpace.usedPercentage : thresholdToPercent(diskSpace.usedRatio);
     section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
@@ -799,7 +805,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
           Object.entries(diskSpace.components)
             .map(([name, value]) => name + ' ' + formatBytes(value))
             .join(', ') + '\n';
-      if (diskSpace.availableMB < systemLimits.minDiskSpaceMb) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+      if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
       else if (QUEUE_CONFIG.thresholds.disk.strategy === 'dequeue-one-at-a-time') section += 'Disk pressure policy · one task at a time\n';
     }
     sections.push(section);
@@ -1040,7 +1046,7 @@ export async function getCachedGitHubLimits(verbose = false) {
 export async function getCachedMemoryInfo(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('memory', CACHE_TTL.SYSTEM);
-  if (cached) {
+  if (cached && (cached.memory?.expiresAt ?? Infinity) > Date.now()) {
     if (verbose) console.log('[VERBOSE] /limits-cache: Using cached memory info');
     return cached;
   }
@@ -1051,7 +1057,7 @@ export async function getCachedMemoryInfo(verbose = false) {
 export async function getCachedCpuInfo(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('cpu', CACHE_TTL.SYSTEM);
-  if (cached) {
+  if (cached && (cached.cpuLoad?.expiresAt ?? Infinity) > Date.now()) {
     if (verbose) console.log('[VERBOSE] /limits-cache: Using cached CPU info');
     return cached;
   }
@@ -1063,7 +1069,7 @@ export async function getCachedCpuInfo(verbose = false) {
 export async function getCachedDiskInfo(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('disk', CACHE_TTL.SYSTEM);
-  if (cached) {
+  if (cached && (cached.diskSpace?.expiresAt ?? Infinity) > Date.now()) {
     if (verbose) console.log('[VERBOSE] /limits-cache: Using cached disk info');
     return cached;
   }

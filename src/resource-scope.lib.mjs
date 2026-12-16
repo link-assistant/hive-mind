@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readBoundedFile } from './hive-manager/lib/files.mjs';
 import { cpuProbe, cpuUsage, filesystem, hostDisk, inContainer, memoryProbe, probes, snapshotPath, storage } from './resource-probes.lib.mjs';
 
 export function snapshotMetric(snapshot, key, now = Date.now()) {
@@ -9,18 +9,28 @@ export function snapshotMetric(snapshot, key, now = Date.now()) {
     const { cpuCount, usageRatio, loadAvg5, psi } = data;
     return { ...cpuUsage(usageRatio, cpuCount), loadAvg5: Number.isFinite(loadAvg5) ? loadAvg5 : null, psi: Number.isFinite(psi) ? psi : null };
   }
+  if (key === 'memory' && data.usedBytes + data.availableBytes !== data.totalBytes) throw new Error('Invalid host memory counters');
   return storage(data.totalBytes, data.usedBytes, data.availableBytes);
+}
+
+export async function readHostSnapshot(key, verbose) {
+  try {
+    const snapshot = JSON.parse((await readBoundedFile(snapshotPath, 16384, 'host metrics', { noFollow: true })).toString('utf8'));
+    if (verbose) {
+      const counters = Object.fromEntries(Object.entries(snapshot[key] || {}).filter(([name, value]) => ['totalBytes', 'usedBytes', 'availableBytes', 'cpuCount', 'usageRatio', 'loadAvg5', 'psi'].includes(name) && Number.isFinite(value)));
+      console.error('[resources] host', snapshotPath, key, Number(snapshot.timestamp), counters);
+    }
+    return { ...snapshotMetric(snapshot, key), expiresAt: Number(snapshot.timestamp) + 60000 };
+  } catch (error) {
+    if (verbose) console.error('[resources] host', snapshotPath, key, error.code || error.name);
+    throw error;
+  }
 }
 
 async function host(key, verbose) {
   const io = probes('host', verbose);
   if (!inContainer) return { cpu: cpuProbe, memory: memoryProbe, disk: hostDisk }[key](io);
-  try {
-    return snapshotMetric(JSON.parse(await readFile(snapshotPath, 'utf8')), key);
-  } catch (error) {
-    if (verbose) console.error('[resources] host', snapshotPath, key, error.code || error.name);
-    throw error;
-  }
+  return readHostSnapshot(key, verbose);
 }
 
 export async function selectedMetric(key, verbose) {
@@ -39,7 +49,13 @@ export async function selectedMetric(key, verbose) {
       if (scope !== 'auto' || !inContainer) throw new Error('Host probe unavailable');
     }
   }
-  return { ...(await docker()), scope: 'docker', warning: scope === 'auto' ? 'Host probe unavailable' : undefined };
+  const result = { ...(await docker()), scope: 'docker' };
+  if (scope === 'auto') result.warning = 'Host probe unavailable';
+  else if (key === 'memory') {
+    const remote = await host(key, verbose).catch(() => null);
+    if (remote && remote.totalBytes !== result.totalBytes) result.warning = 'Host total ' + (remote.totalBytes / 2 ** 30).toFixed(1) + ' GiB';
+  }
+  return result;
 }
 
 // Use the daemon summary, never per-image virtual sizes (which repeat shared layers).
@@ -76,7 +92,7 @@ export async function selectDisk(full, io, mode) {
     if (!free) throw new Error('Unknown available space');
     const components = dockerComponents(await io.command('docker', 'system', 'df', '--format', '{{.Type}}|{{.Size}}'));
     const used = Object.values(components).reduce((a, b) => a + b, 0);
-    return { ...storage(used + free.availableBytes, used, free.availableBytes), components, scope: 'docker', mode: 'isolated', freeScope, warning: warnings.join(', ') };
+    return { ...storage(used + free.availableBytes, used, free.availableBytes), components, expiresAt: free.expiresAt, scope: 'docker', mode: 'isolated', freeScope, warning: warnings.join(', ') };
   } catch {
     return { scope: 'unavailable', warning: [...warnings, 'Isolated disk usage unavailable'].join(', '), availableBytes: free?.availableBytes, freeScope };
   }

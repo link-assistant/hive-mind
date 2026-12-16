@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cpuProbe, hostDisk, inContainer, memoryProbe, probes, snapshotPath } from './resource-probes.lib.mjs';
@@ -18,8 +19,14 @@ do {
       console.error('Host probe unavailable:', key);
     }
   }
-  const temp = path + '.' + process.pid;
-  await writeFile(temp, JSON.stringify(snapshot), { mode: 0o644, flag: 'wx' });
-  await rename(temp, path);
+  const temp = path + '.' + randomUUID();
+  try {
+    await writeFile(temp, JSON.stringify(snapshot), { mode: 0o644, flag: 'wx' });
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    if (once) throw error;
+    console.error('Host snapshot write failed, retrying', path, error.code);
+  }
   if (!once) await delay(10000);
 } while (!once);

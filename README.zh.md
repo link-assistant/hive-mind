@@ -569,6 +569,8 @@ Shows:
 node src/host-metrics.mjs /path/to/state/host-metrics.json
 ```
 
+使用 hive-manager 时，主机默认路径为 `~/.hive-mind/hive/host-metrics.json`。如果机器人设置了 `HIVE_MIND_STATE_DIR`，请将文件挂载到该目录。可在 Docker 环境文件中设置资源选项，或使用 `hive-manager import-lenv` 导入。写入失败会重试，主机数据在采集一分钟后过期。Docker 预检在数据目录不可见时可使用主机状态卷。Linux 内存预检也遵守 cgroup 限额并计入共享内存。
+
 程序每十秒原子更新一次快照。`--once` 只采集一次，`--verbose` 输出诊断信息。队列与 `/limits` 共用系统缓存，刷新时会拒绝超过一分钟的快照。
 
 - `HIVE_MIND_RESOURCE_SCOPE=auto` 优先使用主机 CPU 和内存，回退到 Docker 时显示警告。`host` 在采集失败时显示不可用，`docker` 测量容器。CPU 使用率按半秒内的忙碌时间计算，排除 Linux 的 I/O 等待。Docker 使用 cgroup v2 CPU 时间，容量取 CPU 数量、配额和有效 CPU 集合大小的最小值。主机或虚拟机的五分钟平均负载以及最近十秒的 CPU 等待比例（PSI，若可用）仅供诊断。

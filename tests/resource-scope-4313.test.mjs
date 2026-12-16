@@ -1,3 +1,4 @@
+/** @hive-mind-test-suite default,pr-essential */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpuCapacity, cpuTime, filesystem, linuxTicks, macAvailable, memoryProbe, parseLoad, storage } from '../src/resource-probes.lib.mjs';
@@ -59,6 +60,8 @@ test('cgroup quotas, cpuset and reclaimable memory', async () => {
   assert.equal(result.totalBytes, 4 * GiB);
   assert.equal(result.usedRatio, 0.5);
   assert.equal(result.source, 'cgroup');
+  files['memory.stat'] += '\nshmem ' + GiB / 2;
+  assert.equal((await memoryProbe(io, true)).usedRatio, 0.625);
   files['memory.max'] = 'max';
   assert.equal((await memoryProbe(io, true)).source, 'VM/namespace');
 });
@@ -89,4 +92,34 @@ test('queue uses CPU time and enforces disk minimum before one-at-a-time', async
   assert.match((await check(20 * GiB, 1)).reasons[0], /host/);
   assert.match((await check(0)).reasons[0], /minimum/);
   assert.equal((await check(100 * GiB, 1)).ok, true);
+});
+
+test('manager imports scoped admission settings and validates them', async () => {
+  const { convertLegacyProfile } = await import('../src/hive-manager/legacy-profile.mjs');
+  const bot = 'HIVE_TELEGRAM_BOT_CONFIGURATION: "\nTELEGRAM_BOT_TOKEN: test\nTELEGRAM_ALLOWED_CHATS: 1\n"\n';
+  const settings = ['HIVE_MIND_RESOURCE_SCOPE: docker', 'HIVE_MIND_DISK_USAGE_MODE: isolated', 'HIVE_MIND_DISK_STRATEGY: dequeue-one-at-a-time', 'HIVE_MIND_MIN_DISK_SPACE_MB: 256'];
+  assert.equal(convertLegacyProfile(bot + settings.join('\n'))['queue.env'], settings.join('\n').replaceAll(': ', '=') + '\n');
+  for (const setting of settings) assert.throws(() => convertLegacyProfile(bot + setting.split(':')[0] + ': invalid'));
+});
+
+test('reject inconsistent snapshots and malformed CPU inputs', () => {
+  assert.throws(() => snapshotMetric({ timestamp: 1, memory: { totalBytes: 100, usedBytes: 20, availableBytes: 30 } }, 'memory', 2));
+  assert.throws(() => cpuCapacity('max 100000', '', 12));
+  assert.deepEqual(parseLoad('2:41 up 39 days'), {});
+});
+
+test('Docker socket preflight uses labelled host space if daemon path is hidden', async () => {
+  const { checkDockerDiskSpace } = await import('../src/docker-disk-space.lib.mjs');
+  const getDollar = async () => () => async () => ({ code: 1, stdout: '' });
+  const result = await checkDockerDiskSpace(false, { getDollar, snapshot: async () => ({ availableBytes: 3 * GiB }) });
+  assert.equal(result.availableGiB, 3);
+  assert.match(result.dataRoot, /host state volume/);
+});
+
+test('expired cached host data cannot extend the snapshot lifetime', async t => {
+  const { getCachedMemoryInfo } = await import('../src/limits.lib.mjs');
+  t.after(resetLimitCache);
+  const stale = { success: true, memory: { scope: 'host', expiresAt: Date.now() - 1 } };
+  getLimitCache().set('memory', stale);
+  assert.notEqual(await getCachedMemoryInfo(), stale);
 });

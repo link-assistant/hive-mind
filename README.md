@@ -627,6 +627,8 @@ Native runs measure the host. For Docker, run the following continuously on the 
 node src/host-metrics.mjs /path/to/state/host-metrics.json
 ```
 
+With hive-manager, the default host path is `~/.hive-mind/hive/host-metrics.json`. If the bot sets `HIVE_MIND_STATE_DIR`, mount the file in that directory. Set the resource options in the Docker environment file or import them with `hive-manager import-lenv`. The helper retries failed writes. Cached host readings expire one minute after collection. Docker preflight can use the host state volume when the daemon path is hidden. Linux RAM preflight also respects cgroup limits and keeps shared memory charged.
+
 The helper publishes an atomic snapshot every ten seconds. Add `--once` for one sample or `--verbose` for probe diagnostics. The bot rejects snapshots older than a minute when refreshing its system cache. Both the queue and `/limits` use that cache.
 
 - `HIVE_MIND_RESOURCE_SCOPE=auto` prefers host CPU and RAM and warns on Docker fallback. Set `host` to show unavailable when the probe fails or `docker` to measure the container. CPU usage samples busy time over half a second, excluding Linux I/O wait. Docker measures cgroup v2 CPU time against the smallest of CPU count, quota and effective CPU set. Five-minute load is demand in the host or Docker VM namespace. CPU PSI shows the percentage of time tasks waited for CPU over ten seconds where available. Neither diagnostic gates work.

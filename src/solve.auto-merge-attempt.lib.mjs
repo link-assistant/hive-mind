@@ -29,7 +29,7 @@ const lib = await import('./lib.mjs');
 const { log, formatAligned } = lib;
 
 import * as githubMergeLib from './github-merge.lib.mjs';
-const { checkPRMergeable, checkMergePermissions, mergePullRequest, waitForCI } = githubMergeLib;
+const { checkPRMergeable, mergePullRequest, waitForCI } = githubMergeLib;
 
 const terminalStateLib = await import('./github-terminal-state.lib.mjs');
 const { checkGitHubTerminalState } = terminalStateLib;
@@ -178,11 +178,9 @@ export const attemptAutoMerge = async params => {
   const issueMergeBlockers = terminalState.mergeBlockers || [];
 
   // Issue #1226: Check merge permissions before attempting
-  const { canMerge, permission } = await checkMergePermissions(owner, repo, argv.verbose);
-  if (!canMerge) {
-    await log(formatAligned('⚠️', 'Cannot merge:', `Insufficient permissions (${permission || 'unknown'})`, 2));
-    return { success: false, reason: 'insufficient_permissions', error: `User has ${permission || 'unknown'} access, needs push/maintain/admin` };
-  }
+  const { checkAutoMergeAccess } = await import('./solve.auto-merge-preflight.lib.mjs');
+  const blocked = await checkAutoMergeAccess({ owner, repo, prNumber, argv });
+  if (blocked) return blocked;
 
   // Wait for CI to complete (with timeout)
   const ciWaitResult = await waitForCI(

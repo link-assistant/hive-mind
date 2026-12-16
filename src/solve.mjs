@@ -354,6 +354,8 @@ cleanupContext.owner = owner;
 cleanupContext.repo = repo;
 if (prNumber) cleanupContext.prNumber = prNumber;
 let limitReached = false;
+let autoMergeResult = null;
+let verificationError = null;
 let sessionId = null;
 let branchName = null;
 const finalizeDevelopmentLog = createDevelopmentLogFinalizer({
@@ -1067,6 +1069,7 @@ try {
   });
   // Search for newly created pull requests and comments
   const verifyResult = await verifyResults(owner, repo, branchName, issueNumber, prNumber, prUrl, referenceTime, argv, shouldAttachLogs, shouldRestart, sessionId, tempDir, anthropicTotalCostUSD, publicPricingEstimate, pricingInfo, errorDuringExecution, sessionType, resultModelUsage, streamTokenUsage, subAgentCalls, workingSessionBudgetStatsData);
+  verificationError = verifyResult?.verificationError;
   const logsAlreadyUploaded = verifyResult?.logUploadSuccess || false;
   // Issue #1162: Auto-restart when PR title/description still has placeholder content
   if (argv.autoRestartOnNonUpdatedPullRequestDescription && (verifyResult?.prTitleHasPlaceholder || verifyResult?.prBodyHasPlaceholder)) {
@@ -1103,6 +1106,7 @@ try {
     await cleanupClaudeFile(tempDir, branchName, null, argv);
     // Re-verify results after restart (without auto-restart flag to prevent recursion)
     const reVerifyResult = await verifyResults(owner, repo, branchName, issueNumber, prNumber, prUrl, referenceTime, { ...argv, autoRestartOnNonUpdatedPullRequestDescription: false }, shouldAttachLogs, false, sessionId, tempDir, anthropicTotalCostUSD, publicPricingEstimate, pricingInfo, errorDuringExecution, sessionType, resultModelUsage, streamTokenUsage, subAgentCalls);
+    verificationError = reVerifyResult?.verificationError;
     if (reVerifyResult?.prTitleHasPlaceholder || reVerifyResult?.prBodyHasPlaceholder) {
       await log('⚠️  PR title/description still not updated after restart');
     }
@@ -1258,7 +1262,6 @@ try {
   }
 
   // Start auto-restart-until-mergeable mode if enabled This runs after the normal watch mode completes (if any) --auto-merge implies --auto-restart-until-mergeable
-  let autoMergeResult = null;
   if (argv.autoMerge || argv.autoRestartUntilMergeable) {
     autoMergeResult = await startAutoRestartUntilMergeable({
       issueUrl,
@@ -1325,5 +1328,5 @@ try {
     $,
   });
 } finally {
-  await finalizeSolveProcess({ tempDir, argv, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
+  await finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
 }

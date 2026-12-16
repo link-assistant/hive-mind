@@ -527,7 +527,8 @@ export const handleCodexRuntimeSwitch = async () => {
 /** Check if Playwright MCP is available and connected to Codex @returns {Promise<boolean>} */
 export const checkPlaywrightMcpAvailability = ensureCodexPlaywrightMcpServer;
 // Main function to execute Codex with prompts and settings
-export const executeCodex = async params => {
+export const executeCodex = async params => runAutonomousTask('codex', params, runWithPreflight);
+const runWithPreflight = async (params, taskEnv) => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, formatAligned, getResourceSnapshot, codexPath = 'codex', $ } = params;
   if (argv.promptSubagentsViaAgentCommander) {
     try {
@@ -596,7 +597,7 @@ export const executeCodex = async params => {
   await deployHandoffSkill({ tempDir, argv, log, $ });
   // Issue #2190: optional Playwright CLI skill (default is Playwright MCP only).
   await deployPlaywrightSkill({ tempDir, argv, log, $ });
-  const codexBaseEnv = { ...getCodexExecEnv(argv.verbose), ...buildGeolocationEnv(argv) };
+  const codexBaseEnv = { ...getCodexExecEnv(argv.verbose), ...buildGeolocationEnv(argv), ...taskEnv };
   // Issue #2102: the target repository's own agent instruction files are part of
   // the requirement corpus, so the preflight needs the checkout; `--require-codex-plugin`
   // is the explicit escape hatch for requirements no document states.
@@ -627,7 +628,8 @@ export const executeCodex = async params => {
   }
 };
 
-export const executeCodexCommand = async params => runAutonomousTask('codex', params, runTask);
+// The preflight owner already scoped and verified this exact environment.
+export const executeCodexCommand = async params => (params.capabilityPreflight?.codexBaseEnv ? runTask(params, {}) : runAutonomousTask('codex', params, runTask));
 
 const runTask = async (params, taskEnv) => {
   const getCgroupMemory = params.readCgroupMemory || readCgroupMemory;

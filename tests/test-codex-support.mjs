@@ -827,26 +827,39 @@ await asyncTest('OpenCode resume uses --session so fallback retries can stay on 
       };
     };
 
-  const result = await executeOpenCodeCommand({
-    tempDir: process.cwd(),
-    branchName: 'issue-1666-test',
-    prompt: 'test prompt',
-    systemPrompt: '',
-    argv: { model: 'opencode/grok-code', resume: 'session-open-1666', verbose: false },
-    log: async () => {},
-    formatAligned: (icon, label, value = '') => `${icon} ${label} ${value}`,
-    getResourceSnapshot: async () => ({ memory: 'Mem:\n  100 MB available', load: '0.00' }),
-    forkedRepo: null,
-    feedbackLines: [],
-    opencodePath: 'opencode',
-    $: fakeDollar,
-  });
+  const previous = process.env.HIVE_MIND_OPENCODE_VERSION;
+  try {
+    for (const [version, commandPrefix] of [
+      ['1.18.29', 'opencode'],
+      ['2.5.1', 'opencode --standalone'],
+    ]) {
+      process.env.HIVE_MIND_OPENCODE_VERSION = version;
+      commands.length = 0;
+      const result = await executeOpenCodeCommand({
+        tempDir: process.cwd(),
+        branchName: 'issue-1666-test',
+        prompt: 'test prompt',
+        systemPrompt: '',
+        argv: { model: 'opencode/grok-code', resume: 'session-open-1666', verbose: false },
+        log: async () => {},
+        formatAligned: (icon, label, value = '') => `${icon} ${label} ${value}`,
+        getResourceSnapshot: async () => ({ memory: 'Mem:\n  100 MB available', load: '0.00' }),
+        forkedRepo: null,
+        feedbackLines: [],
+        opencodePath: 'opencode',
+        $: fakeDollar,
+      });
 
-  assert.equal(result.success, true);
-  assert.ok(
-    commands.some(command => command.includes('opencode --standalone run --format json --session session-open-1666 --model opencode/grok-code')),
-    `Expected --session resume command, got: ${commands.join('\n')}`
-  );
+      assert.equal(result.success, true);
+      assert.ok(
+        commands.some(command => command.includes(`${commandPrefix} run --format json --session session-open-1666 --model opencode/grok-code`)),
+        `Expected --session resume command, got: ${commands.join('\n')}`
+      );
+    }
+  } finally {
+    if (previous === undefined) delete process.env.HIVE_MIND_OPENCODE_VERSION;
+    else process.env.HIVE_MIND_OPENCODE_VERSION = previous;
+  }
 });
 
 await asyncTest('Agent resume uses --resume with --no-fork to preserve the same session', async () => {

@@ -47,3 +47,11 @@ Codex checks successful /responses/compact diagnostics and streams the current t
 - [Checks and release](https://github.com/link-assistant/hive-mind/actions/runs/49675044080/job/153009079452) lines 4249–4277 reported `Dependency freshness failed: 28 stale, 0 unresolved.` The initial push run 49675002047 reported the same at line 4276 and `Pipeline failed. Failing jobs: detect-changes` at line 4990. Refreshed six image pins in each of three Dockerfiles and ten allowed lockfile updates. The exceptions for native recipes and Router remain unchanged. GitHub CLI intermittently returned `Post "https://api.github.com/graphql": EOF` and a signed log download returned `EOF`. Retrying and reading job logs directly recovered the failure details.
 - A quoted diagnostic such as `context_window=1 auto_compact_token_limit=2` inside a JSON message could overwrite real Codex diagnostics. The parser now separates protocol events from text diagnostics. test-codex-support.mjs covers the false positive. Incomplete rollouts cannot certify exact splits.
 - Gemini and Qwen now expose the applied fractional thresholds when the settings write succeeds. Their uncapped vendor defaults are 0.5 and 0.85 respectively. pricing-tier-2771.test.mjs checks the settings.
+
+### Source suite follow-up
+
+[Run 49675522457](https://github.com/link-assistant/hive-mind/actions/runs/49675522457/job/153012474385) listed three failures at job log lines 28174–28178. All three files passed together after the following fixes.
+
+- Lines 12770–12771 showed `opencode run --format json --session session-open-1666 --model opencode/grok-code`. The earlier local result depended on the installed CLI. test-codex-support.mjs now explicitly tests both classic and standalone v2 commands.
+- Line 18557 reported `executeCodexCommand receives exactly the environment verified by prompt-input`. Pager and worker ownership settings were introduced too late. The solve task now owns the preflight and execution together. The original exact equality assertion in test-issue-2094-codex-curated-loader-boundary.mjs passes unchanged.
+- Line 19749 reported `Dockerfile should pin Copilot 1.0.126`. Updated the Copilot and Qwen expectations in test-issue-2187-current-dependency-pins.mjs alongside the freshness updates.

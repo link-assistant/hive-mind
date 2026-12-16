@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.54.8
+
+### Patch Changes
+
+- e73bd1d: Clean up autonomous CLI workers, reconcile queue counts, keep unavailable providers visible and report configured compaction and Codex sub-session evidence.
+
 ## 2.54.7
 
 ### Patch Changes

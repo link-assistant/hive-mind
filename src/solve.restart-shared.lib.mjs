@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { OUTSIDE_FORK_NOTE, recheckForkSession } from './solve.fork-access.lib.mjs';
+import { withForkSecurityNote, recheckForkSession } from './solve.fork-access.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
@@ -204,7 +204,7 @@ export const executeToolIteration = async params => {
   lib.setConsoleTimestamps?.(false);
   emitSolveProgress({ phase: 'executing', since: new Date().toISOString() });
   try {
-    return await executeToolIterationNow(params);
+    return await executeToolIterationNow({ ...params, feedbackLines: withForkSecurityNote(params.argv, params.feedbackLines) });
   } finally {
     lib.setConsoleTimestamps?.(timestamps);
   }
@@ -216,7 +216,6 @@ const executeToolIterationNow = async params => {
   // must differ; and the input is recorded so "no progress" is only concluded
   // when a changed input still produced the same outcome.
   const feedbackLines = [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()]; // Issue #2316: the breaker's reason
-  if (argv.outsideFork && !feedbackLines.includes(OUTSIDE_FORK_NOTE)) feedbackLines.push(OUTSIDE_FORK_NOTE);
   noteSessionInput(feedbackLines);
 
   await recordResourceSnapshot({

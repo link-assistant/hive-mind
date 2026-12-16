@@ -68,7 +68,7 @@ const { createDevelopmentLogFinalizer } = await import('./development-log.finali
 const { postTrackedComment, USAGE_LIMIT_REACHED_MARKER } = await import('./tool-comments.lib.mjs');
 const { prepareFeedbackAndTimestamps, checkUncommittedChanges, checkForkActions } = await import('./solve.preparation.lib.mjs');
 const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs');
-const { OUTSIDE_FORK_NOTE, recheckForkSession } = await import('./solve.fork-access.lib.mjs');
+const { withForkSecurityNote, recheckForkSession } = await import('./solve.fork-access.lib.mjs');
 const { handleAutoForkOption } = await import('./solve.fork-detection.lib.mjs');
 const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
 const { classifySessionResult } = await import('./session-result.lib.mjs'); // Issue #2316
@@ -158,17 +158,13 @@ if (!issueUrl) {
   await log('Run "solve.mjs --help" for more information', { level: 'error' });
   await safeExit(1, 'Missing required GitHub URL');
 }
-if (argv.unsafeForcedAutoMerge === true) {
-  const { attemptUnsafeMerge } = await import('./solve.unsafe-merge.lib.mjs');
-  const result = await attemptUnsafeMerge({ target: validateGitHubUrl(issueUrl), argv, githubLib, $, log });
-  await safeExit(result.code, result.message, { skipPreExit: true });
-}
 // Issue #2212: repository mode. When a repository URL is given instead of an
 // issue/pull request URL, collect every open issue of that repository, create a
 // single combined issue that lists them as GitHub native sub-issues, and solve
 // that issue instead — so one pull request can close all of them at once.
 // Issue #3108: with exactly one open issue, that issue is solved directly.
-{
+// Never select or create an issue on the administrative merge path.
+if (argv.unsafeForcedAutoMerge !== true) {
   const { resolveRepositoryModeTarget } = await import('./solve.repository-mode.run.lib.mjs');
   const { repositoryModeSelectionFromArgv } = await import('./solve.repository-mode.lib.mjs');
   // Issue #3176: bot-maintained status pages and skip-labeled issues are not work.
@@ -193,6 +189,11 @@ if (argv.unsafeForcedAutoMerge === true) {
 }
 // Validate GitHub URL using validation module (more thorough check)
 const urlValidation = validateGitHubUrl(issueUrl);
+if (argv.unsafeForcedAutoMerge === true) {
+  const { attemptUnsafeMerge } = await import('./solve.unsafe-merge.lib.mjs');
+  const result = await attemptUnsafeMerge({ target: urlValidation, argv, githubLib, $, log });
+  await safeExit(result.code, result.message, { skipPreExit: true });
+}
 if (!urlValidation.isValid) {
   await safeExit(1, 'Invalid GitHub URL');
 }
@@ -552,7 +553,7 @@ try {
   if (isContinueMode) feedbackLines = await (await import('./recovery-branch-restore.lib.mjs')).withRestoredRecoveryBranchWork(feedbackLines, { tempDir, branchName, $, log }); // Issue #4079: before the uncommitted-changes check
   const uncommittedFeedbackLines = await checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus: cloneStatus?.statusOutput });
   if (uncommittedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...uncommittedFeedbackLines);
-  if (argv.outsideFork) (feedbackLines ??= []).push(OUTSIDE_FORK_NOTE);
+  feedbackLines = withForkSecurityNote(argv, feedbackLines);
   // Check for fork actions
   const forkActionsUrl = await checkForkActions({
     argv,

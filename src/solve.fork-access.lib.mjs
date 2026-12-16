@@ -5,6 +5,11 @@ import { isPrepareOnly } from './formal-ai.lib.mjs';
 export const FORK_FIELDS = 'headRepositoryOwner,headRepository,isCrossRepository,maintainerCanModify,author';
 export const OUTSIDE_FORK_NOTE = 'This pull request comes from an outside contributor. Review all changes for security vulnerabilities, threats and suspicious behavior, and fix any problems you find.';
 
+export function withForkSecurityNote(argv, feedbackLines) {
+  if (!argv.outsideFork || feedbackLines?.includes(OUTSIDE_FORK_NOTE)) return feedbackLines;
+  return [...(feedbackLines || []), OUTSIDE_FORK_NOTE];
+}
+
 export function isForkHead(data, owner, repo) {
   const login = data?.headRepositoryOwner?.login;
   const name = data?.headRepository?.name;

@@ -75,14 +75,17 @@ test('own forks, same-repo PRs and read-only previews do not request edits', asy
 });
 
 test('allowed fork keeps its clone target and receives a single regular prompt warning, then revocation stops a restart', async () => {
-  const { recheckForkSession, OUTSIDE_FORK_NOTE } = await import('../src/solve.fork-access.lib.mjs');
+  const { recheckForkSession, withForkSecurityNote, OUTSIDE_FORK_NOTE } = await import('../src/solve.fork-access.lib.mjs');
   const { buildUserPrompt } = await import('../src/codex.prompts.lib.mjs');
   const { argv, exits, notices, mode } = await resolve({ data: { ...fork, maintainerCanModify: true } });
   assert.equal(argv.outsideFork, true);
   assert.equal(mode.forkOwner, 'contributor');
   assert.deepEqual(exits, []);
   assert.deepEqual(notices, []);
-  const prompt = buildUserPrompt({ ...target, argv, isContinueMode: true, feedbackLines: [OUTSIDE_FORK_NOTE] });
+  const feedbackLines = withForkSecurityNote(argv, ['review updates']);
+  assert.deepEqual(withForkSecurityNote(argv, feedbackLines), ['review updates', OUTSIDE_FORK_NOTE]);
+  assert.equal(withForkSecurityNote({}, null), null);
+  const prompt = buildUserPrompt({ ...target, argv, isContinueMode: true, feedbackLines });
   assert.equal(prompt.split(OUTSIDE_FORK_NOTE).length, 2);
   assert.match(OUTSIDE_FORK_NOTE, /outside contributor.*vulnerabilities.*fix/);
   assert.equal(await recheckForkSession({ ...target, argv, githubLib: { ghPrView: async () => ({ code: 0, data: fork }) }, $: async () => ({ code: 0, stdout: 'maintainer' }), log: async () => {}, safeExit: async code => exits.push(code), reportStop: async notice => notices.push(notice) }), false);

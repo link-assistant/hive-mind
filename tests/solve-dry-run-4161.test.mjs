@@ -119,3 +119,10 @@ test('unsafe merge preview makes no changes and never launches a work session (#
   assert.match(output, /Preview only.*fixture\/repo#17/);
   assert.doesNotMatch(commands, /gh repo clone|gh pr merge/);
 });
+
+test('unsafe merge rejects a repository URL before issue discovery (#4323)', { timeout: 35_000 }, async () => {
+  const { code, output, commands } = await solveFixture('unsafe-repository', '', '--unsafe-forced-auto-merge', '--dry-run');
+  assert.equal(code, 1, output);
+  assert.match(output, /requires an explicit pull request URL/);
+  assert.doesNotMatch(commands, /gh api .*\/issues\?|gh repo clone|gh pr merge/);
+});

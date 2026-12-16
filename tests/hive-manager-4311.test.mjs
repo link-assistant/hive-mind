@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { convertLegacyProfile } from '../src/hive-manager/legacy-profile.mjs';
 import { processSample } from '../src/hive-manager/host-report.mjs';
 import { evaluateTrials } from '../src/hive-manager/proxy/matrix.mjs';
 import { runHiveManager } from '../src/hive-manager/index.mjs';
@@ -71,6 +72,32 @@ test('legacy import validates before private writes and never echoes credentials
   assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.equal(readFileSync(file, 'utf8'), bot);
   assert.notEqual(run('import-lenv', input, dir, '--apply').status, 0);
+});
+
+test('optional legacy auth, jump and MTProxy settings stay separated', t => {
+  const { home, run } = fixture(t);
+  const secret = 'ab'.repeat(16);
+  const source = ['HIVE_TELEGRAM_BOT_CONFIGURATION: "', 'TELEGRAM_BOT_TOKEN: private-marker', 'TELEGRAM_ALLOWED_CHATS: -1001', '"', 'JUMP_USER: user', 'JUMP_PASS: discarded', 'JUMP_HOST: bastion', 'JUMP_PORT: 2222', 'HIVE_MIND_AUTH_MODE: separate', 'HIVE_MIND_CLAUDE_JSON_AUTH: /private/file', 'HIVE_MIND_CODEX_AUTH: host', 'MTPROXY_ENGINE: mtg', 'MTPROXY_IMAGE: example/mtg:latest', 'MTPROXY_FRONTING_HOST: example.invalid', 'MTPROXY_SECRET: ' + secret].join('\n');
+  const files = convertLegacyProfile(source);
+  assert.match(files.profile, /auth-mode=separate\nclaude-json-auth=\/private\/file\ncodex-auth=host/);
+  assert.deepEqual(JSON.parse(files['proxy.json']), { engine: 'mtg', mtgImage: 'example/mtg:latest', frontingHost: 'example.invalid' });
+  assert.equal(files['proxy.secret'], secret + '\n');
+  assert.ok(!JSON.stringify(files).includes('discarded'));
+  for (const invalid of ['JUMP_PORT: 0', 'HIVE_MIND_AUTH_MODE: /unsafe', 'MTPROXY_SECRET: bad']) {
+    assert.throws(() => convertLegacyProfile(source.replace(new RegExp(invalid.split(':')[0] + ': .*'), invalid)));
+  }
+  const input = join(home, 'input');
+  const dir = join(home, 'output');
+  writeFileSync(input, source);
+  const result = run('import-lenv', input, dir, '--apply');
+  assert.ok(!(result.stdout + result.stderr).includes(secret));
+  if (process.getuid() === 0) {
+    assert.equal(result.status, 0);
+    assert.equal(statSync(join(dir, 'proxy.secret')).mode & 0o777, 0o600);
+  } else {
+    assert.notEqual(result.status, 0);
+    assert.equal(existsSync(dir), false);
+  }
 });
 
 test('matrix ranks only passing candidates and restores after failure', () => {

@@ -45,12 +45,29 @@ export function convertLegacyProfile(source) {
   if (settings.has('BOT_VERBOSE')) check(['true', 'false'].includes(settings.get('BOT_VERBOSE').join('')));
   const env = [];
   const proxy = {};
+  const profile = ['bot-config=telegram.lino', 'env-file=queue.env'];
+  const files = {};
   for (const [key, value] of data) {
     switch (key) {
+      case 'JUMP_PORT':
+        check(/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535);
+        continue;
+      case 'JUMP_HOST':
+      case 'JUMP_USER':
+      case 'JUMP_PASS':
       case 'SERVER_IP':
       case 'SERVER_USER':
       case 'SERVER_PASS':
       case 'HIVE_TELEGRAM_BOT_CONFIGURATION':
+        continue;
+      case 'HIVE_MIND_AUTH_MODE':
+      case 'HIVE_MIND_GH_AUTH':
+      case 'HIVE_MIND_CLAUDE_AUTH':
+      case 'HIVE_MIND_CLAUDE_JSON_AUTH':
+      case 'HIVE_MIND_CODEX_AUTH':
+      case 'HIVE_MIND_ANTIGRAVITY_AUTH':
+        check(['host', 'separate'].includes(value) || (key !== 'HIVE_MIND_AUTH_MODE' && /^\/[^,"\r\n\0]+$/.test(value)));
+        profile.push(key.slice('HIVE_MIND_'.length).toLowerCase().replaceAll('_', '-') + '=' + value);
         continue;
       case 'HIVE_MIND_MIN_START_INTERVAL_MS':
       case 'HIVE_MIND_MIN_START_INTERVAL_FLOOR_MS':
@@ -64,12 +81,23 @@ export function convertLegacyProfile(source) {
         proxy.enabled = value === 'true';
         continue;
       case 'MTPROXY_ENGINE':
-        check(value === 'classic');
+        check(['classic', 'mtg'].includes(value));
         proxy.engine = value;
         continue;
+      case 'MTPROXY_SECRET':
+        if (value) {
+          check(/^(?:[a-f0-9]{32}|dd[a-f0-9]{32}|ee[a-f0-9]{32}(?:[a-f0-9]{2}){1,253})$/i.test(value));
+          files['proxy.secret'] = value.toLowerCase() + '\n';
+        }
+        continue;
+      case 'MTPROXY_FRONTING_HOST':
+        check(/^[a-z0-9][a-z0-9.-]{0,252}$/i.test(value));
+        proxy.frontingHost = value;
+        continue;
+      case 'MTPROXY_IMAGE':
       case 'MTPROXY_CLASSIC_IMAGE':
         check(/^[a-z0-9][a-z0-9.:_/-]*$/i.test(value));
-        proxy.image = value;
+        proxy[key === 'MTPROXY_IMAGE' ? 'mtgImage' : 'image'] = value;
         continue;
       case 'MTPROXY_WORKERS':
       case 'MTPROXY_PORT':
@@ -84,7 +112,7 @@ export function convertLegacyProfile(source) {
     }
     env.push(key + '=' + value);
   }
-  return { 'telegram.lino': bot, 'queue.env': env.join('\n') + '\n', 'proxy.json': JSON.stringify(proxy) + '\n', profile: 'bot-config=telegram.lino\nenv-file=queue.env\n' };
+  return { ...files, 'telegram.lino': bot, 'queue.env': env.join('\n') + '\n', 'proxy.json': JSON.stringify(proxy) + '\n', profile: profile.join('\n') + '\n' };
 }
 async function main() {
   const [input, dir, ...extra] = process.argv.slice(2);
@@ -92,6 +120,7 @@ async function main() {
   check(input && dir && (!extra.length || (extra.length === 1 && extra[0] === '--apply')));
   const files = convertLegacyProfile((await readBoundedFile(input, 1024 * 1024, 'configuration', { noFollow: true })).toString('utf8'));
   if (extra.length) {
+    if (files['proxy.secret']) check(process.getuid?.() === 0);
     mkdirSync(dir, { mode: 0o700 });
     for (const [name, value] of Object.entries(files)) writeFileSync(join(dir, name), value, { flag: 'wx', mode: 0o600 });
   }

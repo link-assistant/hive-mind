@@ -3,6 +3,7 @@
 import './instrument.mjs';
 import { ensureUseM, fetchUseMCodeFromCdn } from './use-m-bootstrap.lib.mjs';
 import { wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
+import { normalizeRouting } from './orchestrator/lib/options.mjs';
 const earlyArgs = process.argv.slice(2);
 if (earlyArgs.includes('--version')) {
   const { getVersion } = await import('./version.lib.mjs');
@@ -20,7 +21,7 @@ if (earlyArgs.includes('--help') || earlyArgs.includes('-h')) {
     // Load minimal modules needed for help
     const { getLinoYargsFactory, hideBin, normalizeCliArgs } = await import('./cli-arguments.lib.mjs');
     const yargs = getLinoYargsFactory();
-    const rawArgs = normalizeCliArgs(hideBin(process.argv));
+    const rawArgs = normalizeRouting(normalizeCliArgs(hideBin(process.argv)));
     // Reuse createYargsConfig from shared module to avoid duplication
     const { createYargsConfig } = await import('./hive.config.lib.mjs');
     const helpYargs = createYargsConfig(yargs(rawArgs)).version(false);
@@ -122,7 +123,7 @@ if (isRunningDirectly) {
     const runReport = new HiveRunReport();
     const fetchIssuesFromRepositories = repositoryFallbackLib.createRepositoryIssueFetcher({ log, cleanErrorMessage, tryFetchIssuesWithGraphQL, execGhWithRetry, fetchAllIssuesWithPagination, reportError, onFetchError: error => runReport.recordError(error) });
     // Configure command line arguments - GitHub URL as positional argument
-    const rawArgs = normalizeCliArgs(hideBin(process.argv));
+    const rawArgs = normalizeRouting(normalizeCliArgs(hideBin(process.argv)));
     // Use .parse() instead of .argv to ensure .strict() mode works correctly
     // When you use .argv, strict mode doesn't trigger properly
     // See: https://github.com/yargs/yargs/issues - .strict() only works with .parse()
@@ -564,6 +565,7 @@ if (isRunningDirectly) {
       log('   In-flight workers can finish before the run ends.', { level: 'error' }).catch(() => {});
       issueQueue.stop();
     };
+    const dispatch = argv.useOrchestrator ? (await import('./orchestrator/lib/client.mjs')).hiveDispatcher(argv.useOrchestrator, argv.orchestratorMode === 'bulk') : null;
     // Worker function to process issues from queue
     async function worker(workerId) {
       await log(`🔧 Worker ${workerId} started`, { verbose: true });
@@ -598,7 +600,7 @@ if (isRunningDirectly) {
         // in their own pre-flight check — and each of those was counted as a *task* failure
         // (`❌ 4 task(s) failed (completed: 6)`). Reclaim idle workspaces, wait for in-flight ones,
         // and defer the task rather than burn it.
-        if (!argv.dryRun) {
+        if (!dispatch && !argv.dryRun) {
           const requiredDiskSpaceMB = argv.minDiskSpace || 10240;
           const otherWorkInFlight = issueQueue.getStats().processing > 1;
           const diskGuard = await ensureDiskSpaceForWorker({
@@ -664,88 +666,89 @@ if (isRunningDirectly) {
             if (argv.skipToolConnectionCheck || argv.toolConnectionCheck === false) args.push('--skip-tool-connection-check');
             if (argv.dryRun) args.push('--dry-run');
             if (argv.autoCleanup) args.push('--auto-cleanup');
-            const SKIP_AUTO_FORWARD = new Set(['model', 'worker-model', 'base-branch', 'skip-tool-connection-check', 'tool-connection-check', 'skip-tool-check', 'skip-claude-check', 'tool-check', 'dry-run', 'auto-cleanup']);
+            const SKIP_AUTO_FORWARD = new Set(['use-orchestrator', 'model', 'worker-model', 'base-branch', 'skip-tool-connection-check', 'tool-connection-check', 'skip-tool-check', 'skip-claude-check', 'tool-check', 'dry-run', 'auto-cleanup']);
             // Issue #3190: shared, definition-driven serializer (also guards issue #1718's `false` string defaults)
             const { buildArgsFromParsedArgv } = await import('./cli-option-forwarding.lib.mjs');
             args.push(...buildArgsFromParsedArgv({ argv, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: getSolvePassthroughOptionNames(), skip: SKIP_AUTO_FORWARD }));
             // Log the actual command being executed so users can investigate/reproduce
             await log(`   📋 Command: ${solveCommand} ${args.join(' ')}`);
             let exitCode = 0;
-            // Create promise to handle async spawn process
-            await new Promise(resolve => {
-              const child = spawn(solveCommand, args, {
-                stdio: ['pipe', 'pipe', 'pipe'],
-                env: process.env,
-                // Issue #1823: run solve in its own process group so a terminal SIGINT (or the
-                // \003 `$ --stop`/screen injects) hits only hive, not solve+codex. hive instead
-                // forwards a controlled SIGTERM (see gracefulShutdown). stdio stays piped and we
-                // must NOT unref() — hive keeps waiting. See docs/case-studies/issue-1823.
-                detached: true,
-              });
-              // Issue #1823: register the in-flight child for optional force-kill on a 2nd signal
-              activeSolveChildren.add(child);
-              // Issue #2160: start collecting the workspaces this worker owns so the disk guard
-              // (running in the other workers) never reclaims a directory that is still in use.
-              const ownedWorkspaces = new Set();
-              workerWorkspaces.set(workerId, ownedWorkspaces);
-              log(`   🧒 Spawned ${solveCommand} worker-${workerId} (pid ${child.pid}, detached process group)`, { verbose: true }).catch(() => {});
-              // Handle stdout data - stream output in real-time
-              child.stdout.on('data', data => {
-                const lines = data.toString().split('\n');
-                for (const line of lines) {
-                  if (line.trim()) {
-                    for (const workspacePath of extractSolverWorkspacePaths(line)) ownedWorkspaces.add(workspacePath);
-                    // Issue #2161: solve prints SUBSCRIPTION_BLOCKED_MARKER on a terminal
-                    // account block. Seen here, it stops the whole hive (see noteSubscriptionBlock).
-                    if (line.includes(SUBSCRIPTION_BLOCKED_MARKER)) noteSubscriptionBlock(workerId, line);
-                    log(`   [${solveCommand} worker-${workerId}] ${line}`).catch(logError => {
-                      reportError(logError, {
-                        context: 'worker_stdout_log',
-                        workerId,
-                        operation: 'log_output',
+            if (dispatch) exitCode = await dispatch(args);
+            else
+              await new Promise(resolve => {
+                const child = spawn(solveCommand, args, {
+                  stdio: ['pipe', 'pipe', 'pipe'],
+                  env: process.env,
+                  // Issue #1823: run solve in its own process group so a terminal SIGINT (or the
+                  // \003 `$ --stop`/screen injects) hits only hive, not solve+codex. hive instead
+                  // forwards a controlled SIGTERM (see gracefulShutdown). stdio stays piped and we
+                  // must NOT unref() — hive keeps waiting. See docs/case-studies/issue-1823.
+                  detached: true,
+                });
+                // Issue #1823: register the in-flight child for optional force-kill on a 2nd signal
+                activeSolveChildren.add(child);
+                // Issue #2160: start collecting the workspaces this worker owns so the disk guard
+                // (running in the other workers) never reclaims a directory that is still in use.
+                const ownedWorkspaces = new Set();
+                workerWorkspaces.set(workerId, ownedWorkspaces);
+                log(`   🧒 Spawned ${solveCommand} worker-${workerId} (pid ${child.pid}, detached process group)`, { verbose: true }).catch(() => {});
+                // Handle stdout data - stream output in real-time
+                child.stdout.on('data', data => {
+                  const lines = data.toString().split('\n');
+                  for (const line of lines) {
+                    if (line.trim()) {
+                      for (const workspacePath of extractSolverWorkspacePaths(line)) ownedWorkspaces.add(workspacePath);
+                      // Issue #2161: solve prints SUBSCRIPTION_BLOCKED_MARKER on a terminal
+                      // account block. Seen here, it stops the whole hive (see noteSubscriptionBlock).
+                      if (line.includes(SUBSCRIPTION_BLOCKED_MARKER)) noteSubscriptionBlock(workerId, line);
+                      log(`   [${solveCommand} worker-${workerId}] ${line}`).catch(logError => {
+                        reportError(logError, {
+                          context: 'worker_stdout_log',
+                          workerId,
+                          operation: 'log_output',
+                        });
                       });
-                    });
+                    }
                   }
-                }
-              });
-              // Handle stderr data - stream output in real-time.
-              // Issue #1823: Do NOT blanket-tag stderr as ERROR — solve relays non-error
-              // diagnostics there (codex DEBUG/INFO traces, git branch messages, etc.), which
-              // produced hundreds of false errors. The authoritative failure signal is the
-              // child's non-zero exit code (below), so log stderr at default level.
-              child.stderr.on('data', data => {
-                const lines = data.toString().split('\n');
-                for (const line of lines) {
-                  if (line.trim()) {
-                    if (line.includes(SUBSCRIPTION_BLOCKED_MARKER)) noteSubscriptionBlock(workerId, line); // Issue #2161
-                    log(`   [${solveCommand} worker-${workerId} stderr] ${line}`).catch(logError => {
-                      reportError(logError, {
-                        context: 'worker_stderr_log',
-                        workerId,
-                        operation: 'log_stderr',
+                });
+                // Handle stderr data - stream output in real-time.
+                // Issue #1823: Do NOT blanket-tag stderr as ERROR — solve relays non-error
+                // diagnostics there (codex DEBUG/INFO traces, git branch messages, etc.), which
+                // produced hundreds of false errors. The authoritative failure signal is the
+                // child's non-zero exit code (below), so log stderr at default level.
+                child.stderr.on('data', data => {
+                  const lines = data.toString().split('\n');
+                  for (const line of lines) {
+                    if (line.trim()) {
+                      if (line.includes(SUBSCRIPTION_BLOCKED_MARKER)) noteSubscriptionBlock(workerId, line); // Issue #2161
+                      log(`   [${solveCommand} worker-${workerId} stderr] ${line}`).catch(logError => {
+                        reportError(logError, {
+                          context: 'worker_stderr_log',
+                          workerId,
+                          operation: 'log_stderr',
+                        });
                       });
-                    });
+                    }
                   }
-                }
+                });
+                // Handle process completion and spawn failure. Issue #2135: a signalled
+                // child reports `code === null`, which `code || 0` read as success.
+                attachChildExitHandlers({
+                  child,
+                  command: solveCommand,
+                  label: `   [${solveCommand} worker-${workerId}]`,
+                  errorLabel: `   [${solveCommand} worker-${workerId} ERROR]`,
+                  log,
+                  onLogError: (logError, operation) => reportError(logError, { context: 'worker_child_exit_log', workerId, operation }),
+                  onExit: result => {
+                    activeSolveChildren.delete(child); // Issue #1823: no longer in-flight
+                    // Issue #2160: the worker released its workspaces — they become reclaimable.
+                    workerWorkspaces.delete(workerId);
+                    exitCode = result.exitCode;
+                    resolve();
+                  },
+                });
               });
-              // Handle process completion and spawn failure. Issue #2135: a signalled
-              // child reports `code === null`, which `code || 0` read as success.
-              attachChildExitHandlers({
-                child,
-                command: solveCommand,
-                label: `   [${solveCommand} worker-${workerId}]`,
-                errorLabel: `   [${solveCommand} worker-${workerId} ERROR]`,
-                log,
-                onLogError: (logError, operation) => reportError(logError, { context: 'worker_child_exit_log', workerId, operation }),
-                onExit: result => {
-                  activeSolveChildren.delete(child); // Issue #1823: no longer in-flight
-                  // Issue #2160: the worker released its workspaces — they become reclaimable.
-                  workerWorkspaces.delete(workerId);
-                  exitCode = result.exitCode;
-                  resolve();
-                },
-              });
-            });
             const duration = Math.round((Date.now() - startTime) / 1000);
             if (exitCode === 0) {
               await log(`   ✅ Worker ${workerId} completed ${issueUrl} (${duration}s)`);
@@ -1286,11 +1289,11 @@ if (isRunningDirectly) {
     const startupChecksLib = await import('./hive.startup-checks.lib.mjs');
     // Enforce the audited global surfaces before connection probes or workers.
     // A dry run inspects without repairing state or admitting a worker.
-    {
+    if (!dispatch) {
       const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
       await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
     }
-    await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE });
+    if (!dispatch) await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE });
     // Wrap monitor function with Sentry error tracking
     const monitorWithSentry = !argv.sentry ? monitor : withSentry(monitor, 'hive.monitor', 'command');
     // Start monitoring

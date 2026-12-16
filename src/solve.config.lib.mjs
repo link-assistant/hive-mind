@@ -1,3 +1,4 @@
+import { endpointOption, normalizeRouting } from './orchestrator/lib/options.mjs';
 import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 // CLI configuration module for solve command
@@ -33,6 +34,7 @@ export const initializeConfig = async () => ({ yargs: getLinoYargsFactory(), hid
 // and excluded from this map since functions cannot be cleanly shared as data
 // (a `coerce` normalizer such as --speed's is fine: it is only read by yargs).
 export const SOLVE_OPTION_DEFINITIONS = {
+  'use-orchestrator': endpointOption,
   'share-geolocation': SHARE_GEOLOCATION_OPTION,
   resume: {
     type: 'string',
@@ -1047,7 +1049,7 @@ export const normalizeAndValidateThink = argv => {
 
 // Parse CLI arguments through the shared Lino adapter; retain the factory parameter for callers.
 export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn = hideBin) => {
-  const rawArgs = normalizeCliArgs(hideBinFn(process.argv));
+  const rawArgs = normalizeRouting(normalizeCliArgs(hideBinFn(process.argv)));
 
   // Issue #1092: Detect malformed flag patterns BEFORE yargs parsing
   // This catches cases like "-- model" which yargs silently treats as positional arguments

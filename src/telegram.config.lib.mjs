@@ -5,11 +5,14 @@
 // Defaults read the environment through getenv() when createYargsConfig() runs,
 // so callers must load .env/.lenv configuration before calling it.
 
+import { endpointOption, modeOption } from './orchestrator/lib/options.mjs';
 import { getenv } from './cli-arguments.lib.mjs';
 
 export const createYargsConfig = yargsInstance =>
   yargsInstance
     .usage('Usage: hive-telegram-bot [options]')
+    .option('useOrchestrator', { ...endpointOption, alias: 'use-orchestrator', default: getenv('TELEGRAM_USE_ORCHESTRATOR', '') })
+    .option('orchestratorMode', { ...modeOption, alias: 'orchestrator-mode', default: getenv('TELEGRAM_ORCHESTRATOR_MODE', 'paced') })
     .option('configuration', {
       type: 'string',
       description: 'LINO configuration string for environment variables',

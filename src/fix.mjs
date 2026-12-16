@@ -225,6 +225,12 @@ async function main() {
   }
   console.log(fixProgressLogLine({ phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
 
+  const { routing } = await import('./orchestrator/lib/options.mjs');
+  const { endpoint, args } = routing(solveArgs);
+  if (endpoint) {
+    await (await import('./orchestrator/lib/client.mjs')).submit(endpoint, 'solve', args);
+    return;
+  }
   const solveCommand = resolveSolveCommand();
   console.log(`\n🚀 Starting /solve: solve ${solveArgs.join(' ')}`);
 

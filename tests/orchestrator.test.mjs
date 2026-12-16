@@ -1,0 +1,185 @@
+/** @hive-mind-test-suite default */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter, once } from 'node:events';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { setImmediate as tick } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
+import { serve } from '../src/orchestrator/lib/server.mjs';
+import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
+import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
+import { telegramRouting, queueView } from '../src/orchestrator/lib/telegram.mjs';
+import { sidecarPlan } from '../src/orchestrator/lib/sidecar.mjs';
+import { applySolveToolAlias } from '../src/telegram-solve-command.lib.mjs';
+import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
+import { createYargsConfig } from '../src/telegram.config.lib.mjs';
+import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+
+const repo = 'https://github.com/example/project';
+const issue = n => `${repo}/issues/${n}`;
+async function fixture(t, options = {}) {
+  const service = await serve({ port: 0, queueOptions: { autoStart: false }, ...options });
+  t.after(service.close);
+  return { ...service, client: clientFor(service.address, options.token) };
+}
+
+test('solve CLI submits one LINO task, keeping options and stripping routing before execution', { timeout: 15000 }, async t => {
+  const token = randomUUID();
+  const { address, queue, client } = await fixture(t, { token });
+  const argv = ['--tool', 'codex', issue(1), '--log-dir', 'keep the spaces'];
+  const { stdout } = await promisify(execFile)(process.execPath, ['src/solve.mjs', '--use-orchestrator', address, ...argv], { env: { ...process.env, HIVE_ORCHESTRATOR_TOKEN: token } });
+  assert.match(stdout, /Accepted solve/);
+  assert.deepEqual(queue.queues.codex[0].args, argv);
+  const { pending } = await clientFor(`${address}/api/v0`, token).snapshot();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].url, issue(1));
+  assert.equal((await client.task(pending[0].id)).status, 'queued');
+  assert.equal(pending[0].args, undefined);
+  await assert.rejects(clientFor(address, 'wrong').snapshot(), { status: 401 });
+  await assert.rejects(client.enqueue('solve', { args: argv }), { status: 409 });
+  await assert.rejects(client.enqueue('solve', { args: ['bad'] }), { status: 400 });
+  await assert.rejects(client.enqueue('solve', { issueUrl: issue(3), tool: 'unknown' }), { status: 400 });
+  await assert.rejects(client.task('unknown'), { status: 404 });
+  await assert.rejects(serve({ hostname: '0.0.0.0' }), /TOKEN/);
+});
+
+test('one tool can be throttled while another starts and its exit remains observable', { timeout: 8000 }, async t => {
+  const started = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  const { client, queue } = await fixture(t, {
+    execute: async item => {
+      started.resolve(item);
+      await done.promise;
+      item.exitCode = 1;
+      return { success: false, error: 'test exit' };
+    },
+  });
+  queue.canStartCommand = async ({ tool }) => ({ canStart: tool !== 'claude', reason: 'limited' });
+  await client.enqueue('solve', { issueUrl: issue(2), tool: 'claude' });
+  const second = await client.enqueue('solve', { args: [issue(3), '--tool=agent', '--use-orchestrator', 'other:80'] });
+  queue.ensureConsumerRunning();
+  const item = await started.promise;
+  assert.equal(item.id, second.id);
+  assert.deepEqual(item.args, [issue(3), '--tool=agent']);
+  const state = await client.snapshot();
+  assert.equal(state.processingCount, 1);
+  assert.equal(state.pending[0].tool, 'claude');
+  done.resolve();
+  await tick();
+  assert.equal((await client.task(item.id)).exitCode, 1);
+});
+
+test('concurrent POSTs choose the shortest healthy queue and balancers expose the combined load', { timeout: 10000 }, async t => {
+  const a = await fixture(t);
+  const b = await fixture(t);
+  const { client } = await fixture(t, { upstreams: [a.address, b.address] });
+  const results = await Promise.all([4, 5, 6, 7].map(n => client.enqueue('solve', { issueUrl: issue(n) })));
+  assert.equal(a.queue.queue.length, 2);
+  assert.equal(b.queue.queue.length, 2);
+  assert.equal((await client.snapshot()).queued, 4);
+  assert.equal((await client.task(results[2].id)).url, issue(6));
+  a.close();
+  await client.enqueue('solve', { issueUrl: issue(8) });
+  assert.equal(b.queue.queue.length, 3);
+  b.close();
+  await assert.rejects(client.enqueue('solve', { issueUrl: issue(9) }), { status: 503 });
+});
+
+test('operational Hive and fix jobs are tracked separately and prevent idle shutdown', { timeout: 8000 }, async t => {
+  const workers = [];
+  const { client, server } = await fixture(t, {
+    idleSeconds: 1,
+    launch: job => {
+      const worker = new EventEmitter();
+      workers.push({ job, worker });
+      return worker;
+    },
+  });
+  const hive = await client.enqueue('hive', { args: [repo, '--max-issues', '4', '--once'] });
+  await client.enqueue('hive', { args: [repo], mode: 'bulk' });
+  await client.enqueue('hive', { args: [repo], mode: 'cli' });
+  await client.enqueue('fix', { args: [repo, '--ci-cd'] });
+  assert.deepEqual(
+    workers.map(({ job }) => job.mode),
+    ['paced', 'bulk', 'cli', 'paced']
+  );
+  assert.deepEqual(workers[0].job.args, [repo, '--max-issues', '4', '--once']);
+  assert.equal((await client.snapshot()).operational.length, 4);
+  for (const { worker } of workers) worker.emit('exit', 0);
+  assert.equal((await client.task(hive.id)).status, 'completed');
+  assert.equal((await client.snapshot()).operational.length, 0);
+  await once(server, 'close');
+});
+
+test('paced Hive permits one pending task, honors exit codes, bulk submits without waiting', async () => {
+  const calls = [];
+  const next = Promise.withResolvers();
+  const enqueue = async (endpoint, command, args) => {
+    calls.push({ endpoint, command, args });
+    return { task: { status: 'queued' }, client: { task: () => next.promise } };
+  };
+  const dispatch = hiveDispatcher('local', false, enqueue, tick);
+  const results = [dispatch([issue(1)]), dispatch([issue(2)])];
+  await tick();
+  assert.equal(calls.length, 1);
+  next.resolve({ status: 'failed', exitCode: 75 });
+  assert.deepEqual(await Promise.all(results), [75, 75]);
+  assert.equal(calls.length, 2);
+  const bulk = hiveDispatcher('local', true, enqueue);
+  assert.equal(await bulk([issue(3)]), 0);
+  assert.equal(calls.length, 3);
+});
+
+test('Telegram routing keeps local execution opt-in, locks configured hosts and covers aliases, fix and Hive', async () => {
+  const calls = [];
+  const send = async (...args) => {
+    calls.push(args);
+    return { task: { id: 'test' } };
+  };
+  const reply = () => {};
+  const defaults = telegramRouting({}, send);
+  assert.equal(await defaults.delegate('solve', [issue(1)], reply), null);
+  const args = normalizeRouting(['--use-orchestrator', issue(1)]);
+  await defaults.delegate('solve', applySolveToolAlias(args, 'codex'), reply);
+  assert.deepEqual(calls[0].slice(0, 3), ['local', 'solve', [issue(1), '--tool', 'codex']]);
+  assert.equal((await defaults.delegate('solve', [issue(1), '--use-orchestrator=other:9000'], reply)).started, false);
+  const config = createYargsConfig(getLinoYargsFactory()(['--use-orchestrator', 'worker:9000'])).parseSync();
+  const secondary = telegramRouting(config, send);
+  assert.ok(secondary.remoteOnly);
+  await secondary.delegate('fix', [repo, '--ci-cd'], reply);
+  await secondary.delegate('hive', [repo, '--orchestrator-mode', 'bulk', '--use-orchestrator=other:80'], reply);
+  assert.deepEqual(calls[1].slice(0, 3), ['worker:9000', 'fix', [repo, '--ci-cd']]);
+  assert.deepEqual(calls[2].slice(0, 4), ['worker:9000', 'hive', [repo], 'bulk']);
+  assert.equal(routing([issue(1), '--use-orchestrator']).endpoint, 'local');
+});
+
+test('queue and limits combine live queues without copying them into bot state', async t => {
+  const { client } = await fixture(t);
+  const local = new SolveQueue({ autoStart: false });
+  local.getExternalProcessingSnapshot = async () => ({ byTool: {}, items: [], paused: [] });
+  local.enqueue({ url: issue(1), tool: 'codex' });
+  await client.enqueue('solve', { issueUrl: issue(2), tool: 'codex' });
+  const snapshot = await client.snapshot();
+  const merged = queueView(local, snapshot);
+  assert.match(await merged.formatStatus(), /codex .*pending: 2/);
+  assert.match(await merged.formatDetailedStatus(), /issues\/2/);
+  const secondary = queueView(local, snapshot, true);
+  assert.doesNotMatch(await secondary.formatDetailedStatus(), /issues\/1/);
+  assert.equal(local.queue.length, 1);
+  assert.equal(secondary.queue.length, 1);
+});
+
+test('sidecars share only the root network, scope credentials and separate the Telegram mount', async () => {
+  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
+  const bot = await sidecarPlan({ ...options, telegram: true, address: '127.0.0.1:8080' });
+  assert.ok(bot.args.includes('host'));
+  assert.ok(bot.args.includes('--use-orchestrator'));
+  assert.match(bot.args.join(' '), /telegram-sidecar,target=\/home\/box\/.hive-mind/);
+  assert.ok(!bot.args.includes(options.token));
+  const service = await sidecarPlan({ ...options, env: { ...options.env, HIVE_MIND_IMAGE_VARIANT: 'plain' } });
+  assert.ok(service.args.some(arg => arg.startsWith('container:')));
+  assert.ok(service.args.includes('--idle-seconds'));
+  assert.ok(!service.args.includes('TELEGRAM_BOT_TOKEN'));
+  assert.ok(!service.args.includes('HIVE_MIND_CONFIGURATION_FILE'));
+});

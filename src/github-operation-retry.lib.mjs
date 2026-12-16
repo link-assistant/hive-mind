@@ -29,7 +29,7 @@
 
 import { execSync } from 'node:child_process';
 
-import { describeTransientError, formatTransientDiagnostics } from './transient-errors.lib.mjs';
+import { describeTransientError, hasNetworkEof, formatTransientDiagnostics } from './transient-errors.lib.mjs';
 
 /**
  * Git subcommands that talk to the remote and are safe to re-run verbatim
@@ -360,6 +360,11 @@ const createRetryPolicy = options => {
     // retrying", so the next unknown failure is diagnosable from the log.
     const description = describeTransientError(failure, { truncatedReplyIsTransient: retryTruncatedReply });
     const diagnostics = formatTransientDiagnostics(description);
+    // A write may have succeeded before the reply was lost. As for truncated
+    // JSON, only a known read is safe to replay. Git has its own transport policy.
+    if (noun !== 'git' && !retryTruncatedReply && hasNetworkEof(description.text)) {
+      return { action: 'settle', message: `⚠️ ${label}: uncertain response, not repeating a possible write [${diagnostics}]`, meta: { level: 'warning', kind: 'uncertain-write', threw, diagnostics } };
+    }
     const position = sharedBudget ? attempt : transientAttempts + 1;
     if (description.transient) transientAttempts++;
     if (!description.transient || !budgetLeft(transientAttempts)) {

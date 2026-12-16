@@ -1,3 +1,4 @@
+import { inspect, localDocker, executionId } from './storage/lib/docker.mjs';
 import { performance } from 'node:perf_hooks';
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,7 +41,8 @@ export function privateReport(dir, kind, data) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { seconds: { type: 'string', default: '3' }, top: { type: 'string', default: '10' }, 'hog-percent': { type: 'string', default: '90' }, 'hog-minutes': { type: 'string', default: '30' }, 'average-percent': { type: 'string', default: '80' }, 'report-dir': { type: 'string' }, help: { type: 'boolean' } } });
+  const [socket, ...args] = process.argv.slice(2);
+  const { values } = parseArgs({ args, options: { seconds: { type: 'string', default: '3' }, top: { type: 'string', default: '10' }, 'hog-percent': { type: 'string', default: '90' }, 'hog-minutes': { type: 'string', default: '30' }, 'average-percent': { type: 'string', default: '80' }, 'report-dir': { type: 'string' }, help: { type: 'boolean' } } });
   if (values.help) return console.log('deploy host-report [--seconds 1..30] [--top 1..100] [--hog-percent N] [--average-percent N] [--hog-minutes N] [--report-dir DIR]');
   if (process.platform !== 'linux') throw new Error('Linux required');
   for (const [key, max] of Object.entries({ seconds: 30, top: 100, 'hog-percent': 10000, 'hog-minutes': 525600, 'average-percent': 10000 })) {
@@ -67,7 +69,20 @@ async function main() {
     rows.push({ pid, container, cpu, average, hog, blockedOutput, uninterruptible });
   }
   rows.sort((a, b) => b.cpu - a.cpu);
-  const report = { seconds, processes: rows.length, top: rows.slice(0, Number(values.top)), alerts: rows.filter(r => r.hog || r.blockedOutput || r.uninterruptible).slice(0, 100), cpuByContainer: Object.fromEntries(totals) };
+  const ids = [...totals.keys()].filter(Boolean).slice(0, 100);
+  const tasks = [];
+  if (ids.length) {
+    try {
+      const containers = await inspect(localDocker(socket), ids, { ms: 5000 });
+      for (const { id, execution } of containers) {
+        if (executionId.test(execution)) tasks.push({ execution, container: id, cpu: totals.get(id) });
+      }
+    } catch {
+      // Docker may be down or a sampled task may already have exited.
+      tasks.push({ unavailable: true });
+    }
+  }
+  const report = { tasks, seconds, processes: rows.length, top: rows.slice(0, Number(values.top)), alerts: rows.filter(r => r.hog || r.blockedOutput || r.uninterruptible).slice(0, 100), cpuByContainer: Object.fromEntries(totals) };
   if (values['report-dir']) privateReport(values['report-dir'], 'host', report);
   console.log(JSON.stringify(report));
 }

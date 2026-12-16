@@ -2196,7 +2196,7 @@ deploy() {
       esac
       docker exec --user box "$name" timeout -k 5 "$timeout" "${probe[@]}" >/dev/null 2>&1 || fail "Smoke probe failed or timed out"
       printf 'Smoke probe passed\n'; return ;;
-    host-report) run_maintenance host-report "$@" ;;
+    host-report) run_maintenance host-report "$socket" "$@" ;;
     diagnose) require docker; diagnose "$@"; return ;;
     auto-fix)
       if [[ $# == 1 && $1 == --disk-report ]]; then run_maintenance deploy-storage disk "$socket" "$name" "$state_dir"; fi

@@ -1,6 +1,6 @@
 # Solve 任务调度
 
-默认情况下，Telegram 机器人使用自己的队列，CLI 在本机执行。在单条 `/solve`、`/codex` 等工具别名、`/fix` 或 `/hive` 命令中加上 `--use-orchestrator` 即可按需启动本地服务。只有管理员可配置远程地址。
+默认情况下，Telegram 机器人使用自己的队列，CLI 在本机执行。在单条 `/solve`、`/codex` 等工具别名、`/merge --auto-resolve`、`/fix` 或 `/hive` 命令中加上 `--use-orchestrator` 即可按需启动本地服务。只有管理员可配置远程地址。
 
 ## 启动服务
 

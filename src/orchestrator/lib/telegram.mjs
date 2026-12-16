@@ -42,7 +42,17 @@ export function queueView(local, remote, remoteOnly = false) {
 
 export function telegramRouting(config, send = submit, open = connect) {
   const configured = config.useOrchestrator;
+  async function enqueue(command, raw, dependency) {
+    const { args, endpoint, mode } = routing(raw, configured, config.orchestratorMode);
+    if (!endpoint) return null;
+    // Only the operator can select a remote host. Never transmit a service
+    // credential or locked arguments to an address from a chat message.
+    if (!configured && endpoint !== 'local') throw new Error('Configure the remote address on hive-telegram-bot');
+    const { task } = await send(endpoint, command, args, mode, dependency);
+    return task;
+  }
   return {
+    enqueue,
     remoteOnly: Boolean(configured),
     async limits(locale) {
       try {
@@ -67,12 +77,8 @@ export function telegramRouting(config, send = submit, open = connect) {
     },
     async delegate(command, raw, reply, dependency) {
       try {
-        const { args, endpoint, mode } = routing(raw, configured, config.orchestratorMode);
-        if (!endpoint) return null;
-        // Only the operator can select a remote host. Never transmit a service
-        // credential or locked arguments to an address from a chat message.
-        if (!configured && endpoint !== 'local') throw new Error('Configure the remote address on hive-telegram-bot');
-        const { task } = await send(endpoint, command, args, mode, dependency);
+        const task = await enqueue(command, raw, dependency);
+        if (!task) return null;
         await reply(`📋 Orchestrator · /${command} · \`${task.id}\``);
         return { started: true };
       } catch (error) {

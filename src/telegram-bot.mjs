@@ -478,7 +478,7 @@ const { registerAcceptInvitesCommand } = await import('./telegram-accept-invitat
 const sharedCommandOpts = { VERBOSE, isOldMessage, isForwarded, isForwardedOrReply, isGroupChat: _isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, isChatStopped, getStoppedChatRejectMessage, safeReply, safeEditMessageText, detachHandler: detach };
 registerAcceptInvitesCommand(bot, { ...sharedCommandOpts, detachHandler: handler => detach(handler, { lane: inviteLane }) });
 const { registerMergeCommand } = await import('./telegram-merge-command.lib.mjs');
-const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, detachHandler: handler => detach(handler, { lane: mergeLane }) });
+const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, delegation, detachHandler: handler => detach(handler, { lane: mergeLane }) });
 const { registerSolveQueueCommand } = await import('./telegram-solve-queue-command.lib.mjs');
 const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
 // Issue #2202 (R5): /models lists the merged model catalogue per tool.

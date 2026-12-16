@@ -1,6 +1,6 @@
 # Solve orchestration
 
-Choose where to admit work. With no flags the Telegram bot owns its existing queue and the CLI runs locally. For a single command, add `--use-orchestrator` to `/solve`, a tool alias such as `/codex`, `/fix` or `/hive`. Only a configured operator can set the destination host. Chat users can select the automatic local service.
+Choose where to admit work. With no flags the Telegram bot owns its existing queue and the CLI runs locally. For a single command, add `--use-orchestrator` to `/solve`, a tool alias such as `/codex`, `/merge --auto-resolve`, `/fix` or `/hive`. Only a configured operator can set the destination host. Chat users can select the automatic local service.
 
 ## Run a server
 

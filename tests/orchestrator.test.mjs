@@ -15,6 +15,7 @@ import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
 import { telegramRouting, queueView } from '../src/orchestrator/lib/telegram.mjs';
 import { sidecarPlan } from '../src/orchestrator/lib/sidecar.mjs';
 import { applySolveToolAlias } from '../src/telegram-solve-command.lib.mjs';
+import { spawnAutoResolveSolve } from '../src/telegram-merge-command.lib.mjs';
 import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
 import { createYargsConfig } from '../src/telegram.config.lib.mjs';
 import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
@@ -156,6 +157,19 @@ test('Telegram routing keeps local execution opt-in, locks configured hosts and 
   assert.deepEqual(calls[1].slice(0, 3), ['worker:9000', 'fix', [repo, '--ci-cd']]);
   assert.deepEqual(calls[2].slice(0, 4), ['worker:9000', 'hive', [repo], 'bulk']);
   assert.equal(routing([issue(1), '--use-orchestrator']).endpoint, 'local');
+});
+
+test('merge auto-resolution queues solve --auto-merge and never falls back to Screen after rejection', async t => {
+  const { address, queue } = await fixture(t);
+  const target = { url: `${repo}/pull/42` };
+  const bot = telegramRouting({ useOrchestrator: address });
+  const result = await spawnAutoResolveSolve(target, false, bot);
+  assert.equal(result.success, true);
+  assert.deepEqual(queue.queue[0].args, [target.url, '--auto-merge']);
+  assert.equal(result.sessionName, queue.queue[0].id);
+  assert.equal((await spawnAutoResolveSolve(target, false, bot)).success, false);
+  const local = telegramRouting({}, async endpoint => ({ task: { id: endpoint } }));
+  assert.equal((await spawnAutoResolveSolve(target, false, local, true)).sessionName, 'local');
 });
 
 test('queue and limits combine live queues without copying them into bot state', async t => {

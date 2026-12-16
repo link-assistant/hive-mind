@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.55.0
+
+### Minor Changes
+
+- 6e79dac: Add local deployments, isolated shared auth, host diagnostics and reviewed proxy experiments to hive-manager.
+
 ## 2.54.9
 
 ### Patch Changes

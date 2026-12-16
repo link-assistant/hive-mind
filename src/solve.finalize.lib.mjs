@@ -11,9 +11,10 @@ import { getNoProgressFailure, hasNoProgressFailure, REPEATED_CI_FAILURE_STOP_RE
 import { getLoopToolFailure, hasLoopToolFailure } from './automation-failure.lib.mjs';
 // Issue #3211: a run that changed nothing finishes with ⚠️ and exit 5, not ✅ and 0.
 import { reevaluateRunWithoutChanges } from './session-changes.lib.mjs';
+import { emitSolveProgress } from './solve-progress.lib.mjs';
 import { getSolveNoChangesExitCode } from './solve.exit-codes.lib.mjs';
 
-export async function finalizeSolveProcess({ tempDir, argv, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null }) {
+export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null }) {
   const runFinalizationStep = async (label, step) => {
     try {
       await step();
@@ -56,6 +57,17 @@ export async function finalizeSolveProcess({ tempDir, argv, limitReached, path, 
   // drainHandles() inside safeExit() will unref/close these before process.exit().
   await runFinalizationStep('active handle diagnostics', () => logActiveHandles(msg => log(msg)));
 
+  const mergeStop = argv?.autoMerge && !autoMergeResult?.success ? autoMergeResult?.reason || 'not_started' : null;
+  const noticeFailed = Boolean(autoMergeResult?.notice?.error);
+  const incomplete = [];
+  if (mergeStop) incomplete.push(`Auto-merge stopped (${mergeStop.replaceAll('_', ' ')})`);
+  if (noticeFailed) incomplete.push('the blocked notice could not be confirmed on GitHub');
+  if (verificationError) incomplete.push('Result verification was inconclusive');
+  if (incomplete.length) {
+    emitSolveProgress({ phase: 'finished', decision: 'incomplete', mergeStop, noticeFailed, verificationInconclusive: Boolean(verificationError) });
+    await log(`⚠️  ${incomplete.join('. ')}`, { level: 'warning' });
+  }
+
   // Issue #2119: an exhausted auto-restart budget is a failure, not a completed run.
   if (hasAutoRestartLimitFailure()) {
     const failure = getAutoRestartLimitFailure();
@@ -81,6 +93,11 @@ export async function finalizeSolveProcess({ tempDir, argv, limitReached, path, 
     await log(`\n❌ The AI session failed and ${failure.mode ? `\`--${failure.mode}\`` : 'the automation'} stopped (${failure.reason}).`, { level: 'error' });
     if (failure.message) await log(`   ${failure.message}`, { level: 'error' });
     await safeExit(1, `AI session failed (${failure.reason})`);
+    return;
+  }
+
+  if (incomplete.length) {
+    await safeExit(1, incomplete.join('. '), { skipPreExit: true, warning: true });
     return;
   }
 

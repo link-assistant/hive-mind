@@ -173,19 +173,23 @@ const MONITORING_ENDED_MARKER = 'Monitoring Ended';
 SESSION_ENDING_MARKERS.push(AI_SESSION_ENDED_MONITORING_CONTINUES_MARKER, LEGACY_MONITORING_CONTINUES_MARKER, MONITORING_ENDED_MARKER);
 TOOL_GENERATED_COMMENT_MARKERS.push(AI_SESSION_ENDED_MONITORING_CONTINUES_MARKER, LEGACY_MONITORING_CONTINUES_MARKER, MONITORING_ENDED_MARKER);
 
-let monitoringEnded = false;
+let monitoringActive = false;
+
+export const markMonitoringStarted = () => {
+  monitoringActive = true;
+};
 
 /** Whether monitoring of the pull request follows the AI session that is reporting now. */
-export const monitoringFollowsSession = argv => !monitoringEnded && Boolean(argv?.autoMerge || argv?.autoRestartUntilMergeable);
+export const monitoringFollowsSession = () => monitoringActive;
 
 /** The watch loop (or its preflight) finished: later log comments end the working session. */
 export const markMonitoringEnded = () => {
-  monitoringEnded = true;
+  monitoringActive = false;
 };
 
 /** Tests only. */
 export const resetSessionFooterStateForTests = () => {
-  monitoringEnded = false;
+  monitoringActive = false;
 };
 
 /** The italic closing line of a log comment. */

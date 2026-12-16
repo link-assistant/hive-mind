@@ -26,8 +26,8 @@ const lib = await import('./lib.mjs');
 const { log, formatAligned } = lib;
 
 import { checkMergePermissions } from './github-merge.lib.mjs';
-import { checkForExistingComment } from './solve.auto-merge-helpers.lib.mjs';
-const { AUTO_MERGE_BLOCKED_MARKER, postTrackedComment } = await import('./tool-comments.lib.mjs');
+import { reportAutomationStop } from './automation-stop-reporting.lib.mjs';
+const { AUTO_MERGE_BLOCKED_MARKER, markMonitoringEnded } = await import('./tool-comments.lib.mjs');
 import { ensurePullRequestBaseBranch } from './solve.pr-base-guard.lib.mjs';
 
 /**
@@ -35,25 +35,24 @@ import { ensurePullRequestBaseBranch } from './solve.pr-base-guard.lib.mjs';
  * checked, so it must not claim the PR is "ready to be merged". It also used the
  * "Ready to merge" signature, which hid the real readiness comment later on.
  */
-export const buildManualMergeNotice = reason => `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}\n\nAuto-merge (\`--auto-merge\`) cannot merge this pull request because ${reason} A maintainer has to merge it.`;
+export const buildManualMergeNotice = reason => `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}\n\nAuto-merge (\`--auto-merge\`) cannot merge this pull request because ${reason}`;
 
 /**
  * Issue #1323: notify the maintainer on the pull request that auto-merge was
  * requested but cannot be performed, without posting the same comment twice.
  */
-const postManualMergeNotice = async ({ owner, repo, prNumber, reason, verbose }) => {
-  try {
-    const signature = `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}\n\nAuto-merge (\`--auto-merge\`) cannot merge`;
-    if (await checkForExistingComment(owner, repo, prNumber, signature, verbose)) {
-      await log(formatAligned('', `Skipping duplicate "${AUTO_MERGE_BLOCKED_MARKER}" comment`, '', 2));
-      return;
-    }
-    // Issue #1625: Track so this doesn't falsely count as AI-authored.
-    await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: buildManualMergeNotice(reason) });
-    await log(formatAligned('', '💬 Posted auto-merge blocked notification to PR', '', 2));
-  } catch {
-    // Don't fail if comment posting fails
-  }
+const stopAutoMerge = async ({ owner, repo, prNumber, argv }, reason, message) => {
+  const body = buildManualMergeNotice(message);
+  const notice = await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason, mode: 'auto-merge', message, body, signature: body, verbose: argv.verbose, log });
+  return { success: false, reason, error: message, mergeBlockers: [{ reason, message }], notice };
+};
+
+export const checkAutoMergeAccess = async params => {
+  const { owner, repo, argv } = params;
+  const { canMerge, permission, error } = await checkMergePermissions(owner, repo, argv.verbose);
+  if (canMerge) return null;
+  if (error) return stopAutoMerge(params, 'permission_check_unavailable', `the permission check is temporarily unavailable. Retry once GitHub responds. ${error}`);
+  return stopAutoMerge(params, 'insufficient_permissions', `the authenticated user lacks write access to \`${owner}/${repo}\` (current permission: \`${permission}\`). A maintainer has to merge it.`);
 };
 
 /**
@@ -65,6 +64,8 @@ const postManualMergeNotice = async ({ owner, repo, prNumber, reason, verbose })
  */
 export const runAutoMergePreflight = async params => {
   const { argv, owner, repo, prNumber } = params;
+  markMonitoringEnded();
+  if (argv.verbose) await log('Auto-merge preflight monitoring active=false', { verbose: true });
   const isAutoMerge = argv.autoMerge || false;
   const isAutoRestartUntilMergeable = argv.autoRestartUntilMergeable || false;
 
@@ -76,45 +77,20 @@ export const runAutoMergePreflight = async params => {
     await log('');
     await log(formatAligned('⚠️', 'Auto-restart-until-mergeable:', 'Requires a pull request'));
     await log(formatAligned('', 'Note:', 'This mode only works with existing PRs', 2));
-    return { stop: true, result: null };
+    return { stop: true, result: isAutoMerge ? { success: false, reason: 'missing_pull_request' } : null };
   }
 
-  await ensurePullRequestBaseBranch({
-    owner,
-    repo,
-    prNumber,
-    argv,
-    log,
-    formatAligned,
-    $,
-    onMismatch: isAutoMerge ? 'throw' : 'restore',
-    operation: isAutoMerge ? 'auto-merge' : 'auto-restart-until-mergeable',
-  });
-
-  // Issue #1226: Check if running in fork mode — auto-merge cannot work without write access
-  if (argv.fork && isAutoMerge) {
-    await log('');
-    await log(formatAligned('⚠️', 'Auto-merge:', 'Cannot auto-merge fork PRs'));
-    await log(formatAligned('', 'Reason:', 'Fork contributors do not have write access to merge PRs to upstream repositories', 2));
-    await log(formatAligned('', 'Action:', 'A repository maintainer has to merge it', 2));
-    await log('');
-    await postManualMergeNotice({ owner, repo, prNumber, verbose: argv.verbose, reason: 'this PR was created from a fork (no write access to the target repository).' });
-    return { stop: true, result: { success: false, reason: 'fork_no_write_access' } };
+  try {
+    await ensurePullRequestBaseBranch({ owner, repo, prNumber, argv, log, formatAligned, $, onMismatch: isAutoMerge ? 'throw' : 'restore', operation: isAutoMerge ? 'auto-merge' : 'auto-restart-until-mergeable' });
+  } catch (error) {
+    if (!isAutoMerge) throw error;
+    return { stop: true, result: await stopAutoMerge(params, 'base_branch_guard_failed', `the base branch check failed. ${error.message}`) };
   }
 
-  // Issue #1226: Verify merge permissions before entering the auto-merge/restart loop
-  if (isAutoMerge && owner && repo) {
-    const { canMerge, permission } = await checkMergePermissions(owner, repo, argv.verbose);
-    if (!canMerge) {
-      await log('');
-      await log(formatAligned('⚠️', 'Auto-merge:', 'Insufficient permissions to merge'));
-      await log(formatAligned('', 'Permission level:', permission || 'unknown', 2));
-      await log(formatAligned('', 'Required:', 'push, maintain, or admin access', 2));
-      await log(formatAligned('', 'Action:', 'A repository maintainer has to merge it', 2));
-      await log('');
-      await postManualMergeNotice({ owner, repo, prNumber, verbose: argv.verbose, reason: `the authenticated user lacks write access to \`${owner}/${repo}\` (current permission: \`${permission || 'unknown'}\`).` });
-      return { stop: true, result: { success: false, reason: 'insufficient_permissions' } };
-    }
+  if (isAutoMerge) {
+    if (argv.fork) return { stop: true, result: await stopAutoMerge(params, 'fork_no_write_access', 'this PR was created from a fork without write access to the target repository. A maintainer has to merge it.') };
+    const blocked = await checkAutoMergeAccess(params);
+    if (blocked) return { stop: true, result: blocked };
   }
 
   // --auto-merge implies --auto-restart-until-mergeable

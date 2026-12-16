@@ -42,6 +42,7 @@ import { isInstallationToken, repositoryWriteAccess } from './github-write-acces
 import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl } from './github-url-parser.lib.mjs';
 export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
 // Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See tool-comments.lib.mjs for design.
+import { hasNetworkEof } from './transient-errors.lib.mjs';
 import { SOLUTION_DRAFT_LOG_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, postTrackedComment, postTrackedCommentFromFile, buildSessionEndFooter, monitoringFollowsSession } from './tool-comments.lib.mjs';
 export const maskGitHubToken = maskToken; // Alias for backward compatibility
 export const escapeCodeBlocksInLog = logContent => logContent.replace(/```/g, '\\`\\`\\`'); // Escape ``` in logs
@@ -491,6 +492,9 @@ let lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
 export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
 
 /** Attaches a log file to a GitHub PR or issue as a comment. Returns true if upload succeeded. */
+let uncertainLogComment = null;
+const logCommentKey = options => [options.owner, options.repo, options.targetType, options.targetNumber, options.logFile, global.aiSessionsFinished || 0].join(':');
+
 /**
  * Attach the session log to a pull request or issue.
  *
@@ -501,6 +505,13 @@ export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
  * @returns {Promise<boolean>} Whether the log was attached.
  */
 export async function attachLogToGitHub(options) {
+  // The safety net can run immediately after a lost POST reply. Do not send
+  // the same session log again when the first comment may already exist.
+  const key = logCommentKey(options);
+  if (key === uncertainLogComment) {
+    await options.log('⚠️  Previous log comment delivery is unconfirmed after EOF. Skipping a possible duplicate.');
+    return false;
+  }
   // Issue #2563: every upload renders cost estimation, context and tokens usage and models used, also when its caller has no usage data.
   rememberLogUsage(options);
   lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
@@ -557,7 +568,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     uploadRetryDelaysMs = null, // Issue #2301: override the upload retry backoff (tests)
   } = options;
   // Issue #4091: a pull request that is still monitored afterwards is not told the working session ended.
-  const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && (options.monitoringContinues ?? monitoringFollowsSession(argv));
+  const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && monitoringFollowsSession() && options.monitoringContinues !== false;
   const sessionEndFooter = buildSessionEndFooter({ monitoringContinues });
   // Issue #2318: a free model's comment carries one cost figure, the $0.00 of the cost estimation section.
   const budgetStats = budgetStatsData ? buildBudgetStatsString(budgetStatsData.tokenUsage, budgetStatsData.subAgentCalls, { freeModel: isFreeModelPricing(pricingInfo) }) : '';
@@ -844,6 +855,7 @@ ${sessionEndFooter}`;
             global.logAttachedToGitHub = true;
             return true;
           } else {
+            if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
             await log(`  ❌ Failed to post comment with log link: ${posted.stderr?.toString() || 'unknown error'}`);
             return false;
           }
@@ -918,6 +930,7 @@ async function attachRegularComment(options, logComment) {
     await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);
     return true;
   } else {
+    if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
     await log(`  ❌ Failed to upload log to ${targetName}: ${posted.stderr?.toString() || 'unknown error'}`);
     return false;
   }

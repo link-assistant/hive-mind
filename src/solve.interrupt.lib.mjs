@@ -5,6 +5,7 @@
  * uploads session logs if --attach-logs is enabled.
  */
 
+import { markMonitoringEnded } from './tool-comments.lib.mjs';
 import { describeSolveProgressForDiagnostics, getLastSolveProgress } from './solve-progress.lib.mjs';
 import { prepareInterruptedLogUpload } from './log-upload-snapshot.lib.mjs';
 
@@ -23,6 +24,7 @@ import { prepareInterruptedLogUpload } from './log-upload-snapshot.lib.mjs';
  */
 export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChanges, shouldAttachLogs, attachLogToGitHub, getLogFile, sanitizeLogContent, $, log, getLastProgress = getLastSolveProgress, prepareUpload = prepareInterruptedLogUpload }) => {
   return async () => {
+    markMonitoringEnded();
     const ctx = cleanupContext;
     if (!ctx.tempDir || !ctx.argv) return;
 

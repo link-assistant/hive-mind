@@ -16,6 +16,7 @@ import { exec as execCallback } from 'child_process';
 
 const execRaw = promisify(execCallback);
 
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { parseGitHubUrl } from './github.lib.mjs';
 import { selectSessionPullRequest } from './session-own-pr.lib.mjs';
 import { githubLimits } from './config.lib.mjs';
@@ -521,14 +522,17 @@ export async function checkPRMergeable(owner, repo, prNumber, verbose = false, o
  * @param {string} owner - Repository owner
  * @param {string} repo - Repository name
  * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{canMerge: boolean, permission: string|null}>}
+ * @returns {Promise<{canMerge: boolean, permission: string|null, error?: string}>}
  */
 export async function checkMergePermissions(owner, repo, verbose = false) {
   try {
     const { stdout } = await exec(`gh api repos/${owner}/${repo} --jq '.permissions'`);
     const permissions = JSON.parse(stdout.trim());
 
-    const canMerge = permissions.admin === true || permissions.maintain === true || permissions.push === true;
+    const writeLevels = ['admin', 'maintain', 'push'];
+    const granted = writeLevels.find(level => permissions?.[level] === true);
+    if (!granted && !writeLevels.every(level => permissions?.[level] === false)) throw new Error('Missing or invalid repository permissions');
+    const canMerge = Boolean(granted);
 
     if (verbose) {
       console.log(`[VERBOSE] /merge: Merge permissions for ${owner}/${repo}: push=${permissions.push}, admin=${permissions.admin}, maintain=${permissions.maintain}`);
@@ -537,13 +541,13 @@ export async function checkMergePermissions(owner, repo, verbose = false) {
 
     return {
       canMerge,
-      permission: permissions.admin ? 'admin' : permissions.maintain ? 'maintain' : permissions.push ? 'push' : 'read',
+      permission: granted || 'read',
     };
   } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking merge permissions: ${error.message}`);
-    }
-    return { canMerge: false, permission: null };
+    const detail = error instanceof SyntaxError ? 'Empty or malformed permissions JSON' : sanitizeCredentialText(error.stderr?.toString().trim() || error.message);
+    const message = `gh api repos/${owner}/${repo} --jq '.permissions': ${detail}`;
+    if (verbose) console.log(`[VERBOSE] /merge: Error checking merge permissions: ${message}`);
+    return { canMerge: false, permission: null, error: message };
   }
 }
 

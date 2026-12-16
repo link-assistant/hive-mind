@@ -166,7 +166,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Open the displayed links on your own machine. Paste Claude's authorization code back into the running command. Enter the Codex code in its browser flow and the GitHub code on the [GitHub device page](https://github.com/login/device). Sign in to the services you use. See [remote deployment](./docs/deployment/hive-manager.md#profiles-and-remote-use) and [manual Docker and login commands](./docs/deployment/hive-manager-manual.md).
+Open the displayed links on your own machine. Paste Claude's authorization code back into the running command. Enter the Codex code in its browser flow and the GitHub code on the [GitHub device page](https://github.com/login/device). Sign in to the services you use. See [remote deployment](./docs/deployment/hive-manager.md#profiles-and-remote-use) and [manual Docker and login commands](./docs/deployment/hive-manager-manual.md). Use [solve orchestration](docs/ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
 
 ```bash
 # Run a command in the instance
@@ -176,8 +176,6 @@ hive-manager deploy exec -- solve https://github.com/owner/repo/issues/123
 hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
-
-Use [solve orchestration](docs/ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
 
 **Benefits of Docker:**
 

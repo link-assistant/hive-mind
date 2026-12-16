@@ -63,6 +63,7 @@ The [LINO REST API](https://github.com/link-foundation/lino-rest-api) package ha
 | `POST /hive/enqueue`  | Start an operational Hive run with `args` and optional `mode`                       |
 | `POST /fix/enqueue`   | Run a fix workflow with `args`                                                      |
 | `GET /solve/queue`    | Pending, running, completed and failed tasks, queue counts and operational commands |
+| `GET /solve/limits`   | Formatted resource limits and queue counts for a secondary bot                      |
 | `GET /solve/task/:id` | Task status and exit code while retained                                            |
 
 ```sh

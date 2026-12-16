@@ -69,7 +69,7 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
-По умолчанию очередью управляет Telegram. Флаг `--use-orchestrator` запускает локальный вспомогательный контейнер, а `HIVE_MIND_MASTER=orchestrator` делает API основным процессом. См. [управление очередью](../ORCHESTRATOR.md).
+По умолчанию очередью управляет Telegram. Флаг `--use-orchestrator` запускает локальный вспомогательный контейнер, а `HIVE_MIND_MASTER=orchestrator` делает API основным процессом. См. [управление очередью](../ORCHESTRATOR.ru.md).
 
 Выберите `--variant dind` для отдельного демона Docker. Используются привилегированный контейнер и том `<name>-dind-data` для вложенного Docker. Обычная установка использует изоляцию Screen. Для демона хоста выберите `--docker-socket /var/run/docker.sock`. Сокет хоста даёт экземпляру управление демоном. DinD может передавать через него образ хоста, сохраняя вложенный демон. [Варианты Docker](../DOCKER.ru.md)
 

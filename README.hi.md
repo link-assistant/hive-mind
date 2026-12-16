@@ -168,7 +168,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-दिखाए गए लिंक अपनी मशीन के ब्राउज़र में खोलें। Claude का प्राधिकरण कोड चल रही कमांड में पेस्ट करें। Codex का कोड उसके ब्राउज़र पेज पर और GitHub का कोड [GitHub डिवाइस पेज](https://github.com/login/device) पर दर्ज करें। जिन सेवाओं का उपयोग करेंगे उनमें साइन इन करें। [रिमोट डिप्लॉयमेंट](./docs/deployment/hive-manager.hi.md#profiles-and-remote-use) और [मैन्युअल Docker और लॉगिन कमांड](./docs/deployment/hive-manager-manual.hi.md) देखें।
+दिखाए गए लिंक अपनी मशीन के ब्राउज़र में खोलें। Claude का प्राधिकरण कोड चल रही कमांड में पेस्ट करें। Codex का कोड उसके ब्राउज़र पेज पर और GitHub का कोड [GitHub डिवाइस पेज](https://github.com/login/device) पर दर्ज करें। जिन सेवाओं का उपयोग करेंगे उनमें साइन इन करें। [रिमोट डिप्लॉयमेंट](./docs/deployment/hive-manager.hi.md#profiles-and-remote-use) और [मैन्युअल Docker और लॉगिन कमांड](./docs/deployment/hive-manager-manual.hi.md) देखें। डिफ़ॉल्ट रूप से Telegram कतार संभालता है। स्थानीय सहायक कंटेनर के लिए `--use-orchestrator` या API को मुख्य प्रक्रिया बनाने के लिए `HIVE_MIND_MASTER=orchestrator` चुनें। [कार्य प्रबंधन](docs/ORCHESTRATOR.hi.md) देखें।
 
 ```bash
 # इंस्टेंस में कमांड चलाएँ
@@ -178,8 +178,6 @@ hive-manager deploy exec -- solve https://github.com/owner/repo/issues/123
 hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
-
-डिफ़ॉल्ट रूप से Telegram कतार संभालता है। स्थानीय सहायक कंटेनर के लिए `--use-orchestrator` या API को मुख्य प्रक्रिया बनाने के लिए `HIVE_MIND_MASTER=orchestrator` चुनें। [कार्य प्रबंधन](docs/ORCHESTRATOR.md) देखें।
 
 `codex exec` शुरू होने से पहले Hive Mind issue और उसकी comments में स्पष्ट plugin तथा Agent Skill requirements खोजता है। आवश्यक provider `/home/box/.codex/hive-mind/repositories/<owner>/<repo>` में install होता है, इसलिए configuration restart के बाद भी रहती है और दूसरे repositories को प्रभावित नहीं करती। [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) से Docker-isolated tasks को केवल credential file और session directories मिलती हैं, पूरा `.codex`/`.claude` folder या `/home/box/.agents` नहीं; हर start पर global configuration audit होकर default रूप से minimal profile तक साफ़ की जाती है (`--no-agent-config-auto-repair` केवल सुधार बंद करता है; शेष ऑडिट निष्कर्ष कार्य को रोकते हैं); capability न मिलने पर preflight AI session से पहले exact identifier और remediation command बताता है।
 

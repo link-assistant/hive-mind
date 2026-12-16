@@ -20,7 +20,7 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
-डिफ़ॉल्ट रूप से Telegram कतार संभालता है। स्थानीय सहायक कंटेनर के लिए `--use-orchestrator` या API को मुख्य प्रक्रिया बनाने के लिए `HIVE_MIND_MASTER=orchestrator` चुनें। [कार्य प्रबंधन](ORCHESTRATOR.md) देखें।
+डिफ़ॉल्ट रूप से Telegram कतार संभालता है। स्थानीय सहायक कंटेनर के लिए `--use-orchestrator` या API को मुख्य प्रक्रिया बनाने के लिए `HIVE_MIND_MASTER=orchestrator` चुनें। [कार्य प्रबंधन](ORCHESTRATOR.hi.md) देखें।
 
 साधारण image में `hive-telegram-bot --isolation docker` चलाने के लिए होस्ट पर Docker शुरू करें और bot container में `-v /var/run/docker.sock:/var/run/docker.sock` जोड़ें। Bot चलाने वाले उपयोगकर्ता को socket तक पहुँच चाहिए। Container के अंदर उसी उपयोगकर्ता के रूप में `docker version` चलाएँ और पुष्टि करें कि आउटपुट में Server अनुभाग है। Nested daemon के लिए `konard/hive-mind-dind` image का डिफ़ॉल्ट entrypoint रखें और container command के रूप में `hive-telegram-bot --isolation docker` दें।
 

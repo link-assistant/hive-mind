@@ -168,7 +168,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Откройте показанные ссылки в браузере на своей машине. Вставьте код авторизации Claude в запущенную команду. Введите код Codex в браузере, а код GitHub — на [странице активации GitHub](https://github.com/login/device). Войдите в нужные сервисы. См. [удалённое развёртывание](./docs/deployment/hive-manager.ru.md#profiles-and-remote-use) и [ручные команды Docker и входа](./docs/deployment/hive-manager-manual.ru.md).
+Откройте показанные ссылки в браузере на своей машине. Вставьте код авторизации Claude в запущенную команду. Введите код Codex в браузере, а код GitHub — на [странице активации GitHub](https://github.com/login/device). Войдите в нужные сервисы. См. [удалённое развёртывание](./docs/deployment/hive-manager.ru.md#profiles-and-remote-use) и [ручные команды Docker и входа](./docs/deployment/hive-manager-manual.ru.md). По умолчанию очередью управляет Telegram. Флаг `--use-orchestrator` запускает локальный вспомогательный контейнер, а `HIVE_MIND_MASTER=orchestrator` делает API основным процессом. См. [управление очередью](docs/ORCHESTRATOR.ru.md).
 
 ```bash
 # Выполните команду в экземпляре
@@ -178,8 +178,6 @@ hive-manager deploy exec -- solve https://github.com/owner/repo/issues/123
 hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
-
-По умолчанию очередью управляет Telegram. Флаг `--use-orchestrator` запускает локальный вспомогательный контейнер, а `HIVE_MIND_MASTER=orchestrator` делает API основным процессом. См. [управление очередью](docs/ORCHESTRATOR.md).
 
 Перед запуском `codex exec` Hive Mind ищет явные требования к плагинам и Agent Skills в issue и его комментариях. Нужный провайдер устанавливается в `/home/box/.codex/hive-mind/repositories/<owner>/<repo>`, поэтому конфигурация переживает перезапуски, но не влияет на другие репозитории. С [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) Docker-изолированные задачи получают только файл учётных данных и каталоги сессий, а не весь каталог `.codex`/`.claude` или `/home/box/.agents`; глобальная конфигурация при каждом запуске проверяется и по умолчанию очищается до минимального профиля (`--no-agent-config-auto-repair` отключает исправление; оставшиеся замечания аудита блокируют запуск); если capability недоступна, preflight до запуска ИИ-сессии сообщает точный идентификатор и команду исправления.
 

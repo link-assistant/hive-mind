@@ -1,5 +1,7 @@
 # Hive Mind मैनेजर (भाषाएँ: [en](hive-manager.md) • [zh](hive-manager.zh.md) • hi • [ru](hive-manager.ru.md))
 
+[Control Center माइग्रेशन गाइड](control-center/README.md)
+
 `hive-manager` स्थानीय डिप्लॉयमेंट होस्ट पर, डेवलपर मशीन से SSH के ज़रिए और Hive Mind इमेज के भीतर चलता है। यह `@link-assistant/hive-mind` के साथ आता है। पैकेज इंस्टॉल किए बिना एक कॉपी चाहिए तो स्क्रिप्ट डाउनलोड करें या Bash में स्ट्रीम करें।
 
 ```bash
@@ -122,7 +124,7 @@ HIVE_MANAGER_PACKAGE_VERSION="$release" HIVE_MANAGER_PACKAGE_DIAGNOSTICS=1 \
 
 रनटाइम सत्यापक मान्य Claude
 Code संस्करण लेबल स्वीकार करता है। मानक इमेज अपस्ट्रीम Codex चलाती हैं और
-सक्रिय कैटलॉग से नवीनतम Sol चुनती हैं। स्पष्ट नेटिव स्टोरेज पथ
+उपलब्ध होने पर GPT-6.3 Astra या उससे नया Astra चुनती हैं। स्पष्ट नेटिव स्टोरेज पथ
 समीक्षित नेटिव एडेप्टर चुनते हैं। मैन्युअल इंस्टॉल में
 वर्तमान स्थिर `@openai/codex` पैकेज लें और `HIVE_MIND_ALLOW_STOCK_CODEX=1`
 सत्यापक और संबंधित Hive Mind प्रोसेस के परिवेश में सेट करें।

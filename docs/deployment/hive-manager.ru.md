@@ -1,5 +1,7 @@
 # Менеджер Hive Mind (языки: [en](hive-manager.md) • [zh](hive-manager.zh.md) • [hi](hive-manager.hi.md) • ru)
 
+[Руководство по миграции Control Center](control-center/README.md)
+
 `hive-manager` работает на хосте, через SSH с машины разработчика и внутри образов Hive Mind. Поставляется в `@link-assistant/hive-mind`. Для использования без установки пакета скачайте скрипт или передайте его в Bash.
 
 ```bash
@@ -122,7 +124,7 @@ HIVE_MANAGER_PACKAGE_VERSION="$release" HIVE_MANAGER_PACKAGE_DIAGNOSTICS=1 \
 
 Проверка среды принимает выпуски Claude
 Code с корректной версией. Стандартные образы используют актуальный Codex
-и последний Sol из действующего каталога. Явные пути нативного хранилища
+и выбирают GPT-6.3 Astra или более новую доступную версию Astra. Явные пути нативного хранилища
 выбирают проверенный нативный адаптер. При ручной установке установите
 актуальный стабильный `@openai/codex` и задайте `HIVE_MIND_ALLOW_STOCK_CODEX=1`
 в окружении проверки и использующих её процессов Hive Mind.

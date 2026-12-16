@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
-import { fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.mjs';
+import { fetchModelsDevApi as fetchSharedModelsDevApi, lookupModelInfo } from '../model-info.lib.mjs';
 
 /**
  * Unified models module for hive-mind
@@ -28,7 +28,7 @@ import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityE
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../formal-ai-model.lib.mjs';
 import { isRouterEnabled } from '../router-isolation.lib.mjs';
 import { getConfiguredCodexProvider } from './codex-provider.mjs';
-import { CODEX_DEFAULT_FALLBACK_CHAIN, selectConfiguredCodexDefault, selectConfiguredCodexFallback, selectLatestCodexSolModel, validateConfiguredCodexModel } from './codex-selection.mjs';
+import { isPreferredCodexModel, resolveProviderAlias, selectCodexDefault, selectConfiguredCodexDefault, selectConfiguredCodexFallback, validateConfiguredCodexModel } from './codex-selection.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -128,6 +128,8 @@ export const getInstalledCodexModels = async () => {
   return installedCodexCatalogue.models;
 };
 
+const eligibleCodexIds = (models, options) => normalizeRuntimeModelIds(models.filter(model => model?.visibility !== 'hide')).filter(id => options.useRouter || options.availableCodexModels !== undefined || !installedCodexHiddenModels.has(id));
+
 export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   const toolName = (tool || 'claude').toString().toLowerCase();
   const preferredDefault = defaultModels[toolName] || defaultModels.claude;
@@ -148,14 +150,14 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
     return preferredDefault;
   }
 
-  const eligible = normalizeRuntimeModelIds(availableCodexModels.filter(model => model?.visibility !== 'hide')).filter(model => options.useRouter || options.availableCodexModels !== undefined || !installedCodexHiddenModels.has(model));
-  const selected = selectLatestCodexSolModel(eligible) ?? CODEX_DEFAULT_FALLBACK_CHAIN.find(model => eligible.includes(model));
-  const bareSelected = selected?.replace(/^openai[/.]/i, '');
-  if (bareSelected !== preferredDefault && (!bareSelected || selectLatestCodexSolModel([preferredDefault, bareSelected]) === preferredDefault)) {
-    const message = selected ? `Codex default model "${preferredDefault}" is missing from the installed CLI catalogue (codex debug models). Using "${selected}".` : `Codex default model "${preferredDefault}" is missing from the installed CLI catalogue (codex debug models). The catalogue has no configured fallback.`;
-    await (options.log ?? log)(message, { level: 'warn' });
+  const selected = selectCodexDefault(eligibleCodexIds(availableCodexModels, options));
+  traceModelResolution('Codex default', { selected, preferredDefault, routed: options.useRouter });
+  if (!isPreferredCodexModel(selected)) {
+    const source = options.useRouter ? 'router catalogue' : 'installed CLI catalogue (codex debug models)';
+    const fallback = selected ? `Using "${selected}".` : 'The catalogue has no configured fallback.';
+    await (options.log ?? log)(`Codex default model "${preferredDefault}" is missing from the ${source}. ${fallback}`, { level: 'warn' });
   }
-  return selected ?? preferredDefault;
+  return selected;
 };
 
 /**
@@ -613,8 +615,9 @@ const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds, options) => {
   const prefix = toolName === 'codex' ? (baseModel.match(/^openai[/.]/i)?.[0] ?? '') : '';
   const alias = baseModel.slice(prefix.length).toLowerCase();
   const models = toolName === 'claude' ? [...Object.values(CLAUDE_MODELS), ...liveModelIds] : liveModelIds;
-  const aliases = deriveFamilyAliasesForTool(toolName, models, options);
-  const modelId = Object.hasOwn(aliases, alias) ? aliases[alias] : null;
+  const aliases = deriveFamilyAliasesForTool(toolName, toolName === 'codex' ? models.map(codexVersionSpelling) : models, options);
+  const canonical = Object.hasOwn(aliases, alias) ? aliases[alias] : null;
+  const modelId = toolName === 'codex' && canonical ? (findCodexModelId(canonical, liveModelIds) ?? canonical) : canonical;
   return modelId ? { alias, modelId, mappedModel: `${prefix.toLowerCase()}${modelId}` } : null;
 };
 
@@ -676,7 +679,7 @@ const discoverRuntimeModels = async (toolName, options) => {
       if (options.useRouter && merged?.catalogue) {
         const router = merged.catalogue.sources?.find(source => source.id === 'router');
         if (router?.stale) await (options.log ?? log)('Using a cached router model catalogue because live discovery is unavailable.', { level: 'warn' });
-        return router?.status === 'ok' ? normalizeRuntimeModelIds(router.models) : null;
+        return router?.status === 'ok' ? router.models : null;
       }
       if (toolName === 'antigravity' && merged?.catalogue) {
         const source = merged.catalogue.sources?.find(entry => entry.id === 'antigravity-cli');
@@ -724,6 +727,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
   }
   if (toolName === 'codex' && typeof model === 'string' && model.toLowerCase() === 'default') {
     model = await resolveRuntimeDefaultModel(toolName, { ...options, configuredModel, codexProvider: null, availableCodexModels: options.availableModels });
+    if (!model) return { valid: false, message: 'No eligible default model in the Codex catalogue. Choose an available model with --model.' };
     staticValidation = validateModelName(stockModelName(model), toolName);
   }
   if (typeof model === 'string' && toolName !== 'antigravity' && model === configuredModel && !options.useRouter) {
@@ -737,6 +741,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
   const loadCatalogue = options.loadCatalogue || toolName === 'antigravity' || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
   const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, { ...options, loadCatalogue }) : options.availableModels;
   const liveModelIds = normalizeRuntimeModelIds(availableModels);
+  if (toolName === 'codex' && Array.isArray(availableModels)) options.onCodexModels?.(eligibleCodexIds(availableModels, options));
   if (toolName === 'antigravity') return validateAntigravityRuntimeModel(model, staticValidation, liveModelIds, options);
   const suffix = has1mSuffix ? '[1m]' : '';
 
@@ -744,8 +749,13 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
     const lookupId = stockModelName(baseModel);
     const exact = findCodexModelId(lookupId, liveModelIds);
     if (exact) {
+      if (codexVersionSpelling(exact) !== exact) registerRuntimeModelAlias('codex', exact, exact);
       if (exact.toLowerCase() !== lookupId.toLowerCase()) registerRuntimeModelAlias('codex', lookupId, exact);
       return { valid: true, mappedModel: exact, has1mSuffix: false, source: 'live' };
+    }
+    if (options.useRouter) {
+      const routedAlias = resolveProviderAlias(baseModel, liveModelIds);
+      if (routedAlias) return { valid: true, mappedModel: routedAlias, has1mSuffix: false, source: 'live-alias' };
     }
     const equivalent = codexVersionMatches(lookupId, liveModelIds);
     if (equivalent.length > 1) return { valid: false, message: `Ambiguous Codex model "${model}". Use an exact model ID: ${equivalent.join(', ')}.` };
@@ -764,6 +774,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
     const fallback = bundledId && bundledId !== liveAlias.modelId && !liveModelIds.includes(bundledId) && deriveFamilyAliasesForTool('codex', [bundledId, liveAlias.modelId])[liveAlias.alias] === bundledId;
     if (fallback || !staticValidation.valid || staticValidation.mappedModel !== mappedModel) {
       registerRuntimeModelAlias(toolName, liveAlias.alias, liveAlias.modelId);
+      if (toolName === 'codex' && codexVersionSpelling(mappedModel) !== mappedModel) registerRuntimeModelAlias(toolName, mappedModel, mappedModel);
       traceModelResolution('live alias', { tool: toolName, model, mappedModel: liveAlias.mappedModel, bundled: staticValidation.mappedModel ?? null });
       const warning = fallback ? `Codex model "${bundledId}" for alias "${model}" is missing from the installed CLI catalogue (codex debug models). Using "${liveAlias.mappedModel}".` : undefined;
       return { valid: true, mappedModel, has1mSuffix, source: 'live-alias', ...(warning && { warning }) };
@@ -992,32 +1003,7 @@ export const fetchModelInfoForComment = async modelId => {
     const apiData = await fetchModelsDevApi();
     if (!apiData) return null;
 
-    const lookupId = modelId.includes('/') ? modelId.split('/').pop() : modelId;
-    if (apiData.anthropic?.models?.[lookupId]) {
-      const modelInfo = { ...apiData.anthropic.models[lookupId] };
-      modelInfo.provider = apiData.anthropic.name || 'Anthropic';
-      return modelInfo;
-    }
-
-    for (const provider of Object.values(apiData)) {
-      if (provider.models && provider.models[lookupId]) {
-        const modelInfo = { ...provider.models[lookupId] };
-        modelInfo.provider = provider.name || provider.id;
-        return modelInfo;
-      }
-    }
-
-    if (lookupId !== modelId) {
-      for (const provider of Object.values(apiData)) {
-        if (provider.models && provider.models[modelId]) {
-          const modelInfo = { ...provider.models[modelId] };
-          modelInfo.provider = provider.name || provider.id;
-          return modelInfo;
-        }
-      }
-    }
-
-    return null;
+    return lookupModelInfo(apiData, modelId);
   } catch {
     return null;
   }
@@ -1284,12 +1270,24 @@ export const resolveDefaultFallbackModel = (tool, model) => {
   if (!model) return null;
 
   const toolName = (tool || 'claude').toString().toLowerCase();
-  const resolvedModel = resolveModelId(model, toolName);
+  const resolved = resolveModelId(model, toolName);
+  const resolvedModel = toolName === 'codex' && typeof resolved === 'string' ? codexVersionSpelling(resolved) : resolved;
   if (toolName === 'codex' && typeof resolvedModel === 'string' && resolvedModel.startsWith('openai/')) {
     return defaultFallbackModels.codex[resolvedModel.replace(/^openai\//u, 'openai.')]?.replace(/^openai\./u, 'openai/') ?? null;
   }
   return defaultFallbackModels[toolName]?.[resolvedModel] || null;
 };
+
+// Skip missing hops on sparse installations without weakening explicit pins.
+export function resolveAvailableCodexFallback(model, ids) {
+  let candidate = resolveDefaultFallbackModel('codex', model);
+  while (candidate && ids) {
+    const advertised = findCodexModelId(candidate, ids) ?? findCodexModelId(candidate.replace(/^openai[/.]/, ''), ids);
+    if (advertised) return advertised;
+    candidate = resolveDefaultFallbackModel('codex', candidate);
+  }
+  return candidate;
+}
 
 export const resolveConfiguredCodexFallbackModel = (provider, model, previousModels = []) => selectConfiguredCodexFallback(provider, model, previousModels, defaultFallbackModels.codex);
 

@@ -69,6 +69,26 @@ const describeLogStep = (nextSteps, logAttached) => {
 };
 
 export const STOP_REASONS = {
+  permission_check_unavailable: {
+    title: 'merge permission check temporarily unavailable',
+    detail: 'GitHub did not provide a usable permission result.',
+    nextSteps: ['Retry once GitHub responds.'],
+  },
+  insufficient_permissions: {
+    title: 'insufficient merge permissions',
+    detail: 'GitHub confirmed read-only access.',
+    nextSteps: ['Ask a maintainer to merge the pull request.'],
+  },
+  fork_no_write_access: {
+    title: 'fork without upstream write access',
+    detail: 'Auto-merge is unavailable in fork mode.',
+    nextSteps: ['Ask a maintainer to merge the pull request.'],
+  },
+  base_branch_guard_failed: {
+    title: 'base branch check failed',
+    detail: 'The requested target branch could not be verified.',
+    nextSteps: ['Check the pull request base branch and retry.'],
+  },
   pull_request_closed: {
     title: 'the pull request was closed without merging',
     detail: 'A closed pull request can never become mergeable, so continuing to work on it would be pointless.',
@@ -373,14 +393,14 @@ export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reaso
 
     const result = await postTrackedComment({ $, owner, repo, targetNumber, body: commentBody });
     if (!result.ok) {
-      await write(`   ⚠️  Could not post stop reason comment: ${result.stderr?.toString() || 'unknown error'}`);
+      await write(`   ⚠️  Could not post stop reason comment on #${targetNumber}: ${result.stderr?.toString() || 'unknown error'}`);
       return { posted: false, reason: description.reason, error: result.stderr?.toString() || 'post_failed' };
     }
 
     await write(`   💬 Posted stop reason to #${targetNumber}: ${description.title}`);
     return { posted: true, reason: description.reason };
   } catch (error) {
-    await write(`   ⚠️  Could not post stop reason comment: ${error.message}`);
+    await write(`   ⚠️  Could not post stop reason comment on #${targetNumber}: ${error.message}`);
     return { posted: false, reason: description.reason, error: error.message };
   }
 };

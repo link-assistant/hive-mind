@@ -16,7 +16,7 @@
 
 import { emitSolveProgress } from './solve-progress.lib.mjs';
 import { withWatchdog } from './wait-watchdog.lib.mjs';
-import { markMonitoringEnded } from './tool-comments.lib.mjs';
+import { markMonitoringStarted, markMonitoringEnded } from './tool-comments.lib.mjs';
 
 /** One GitHub probe of a check may take this long before the check is skipped. */
 export const WATCH_CHECK_DEADLINE_MS = 10 * 60 * 1000;
@@ -141,8 +141,11 @@ export const runWatchWithProgress = async ({ params, run, lib, finish = finishWa
   lib.setConsoleTimestamps(true);
   let result = null;
   try {
+    markMonitoringStarted();
+    if (params?.argv?.verbose) await lib.log('Auto-merge monitoring active=true', { verbose: true });
     result = await run(params, watch);
   } finally {
+    markMonitoringEnded();
     lib.setConsoleTimestamps(timestamps);
     await finish({ result: result || { success: false, reason: 'watch_error' }, watchStartedAt: watch.startedAt, checks: watch.checks });
   }

@@ -1,5 +1,7 @@
 # Hive Mind Manager (语言: [en](hive-manager.md) • zh • [hi](hive-manager.hi.md) • [ru](hive-manager.ru.md))
 
+[Control Center 迁移操作指南](control-center/README.md)
+
 `hive-manager` 可在本地部署主机、通过开发机的 SSH 或在 Hive Mind 镜像中运行，随 `@link-assistant/hive-mind` 一同发布。如需单独使用而不安装软件包，可下载脚本或将其传给 Bash。
 
 ```bash
@@ -122,7 +124,7 @@ HIVE_MANAGER_PACKAGE_VERSION="$release" HIVE_MANAGER_PACKAGE_DIAGNOSTICS=1 \
 
 运行时校验器接受能够报告有效 Claude
 Code 版本标签的版本。标准任务镜像运行当前上游 Codex，选择
-活动目录中最新的 Sol。明确指定原生存储路径时
+目录中可用的 GPT-6.3 Astra 或更新的 Astra 版本。明确指定原生存储路径时
 使用已审查的原生适配器。手动安装时，安装
 当前稳定的 `@openai/codex` 软件包并设置 `HIVE_MIND_ALLOW_STOCK_CODEX=1`，在
 校验器和使用它的 Hive Mind 进程环境中启用该变量。

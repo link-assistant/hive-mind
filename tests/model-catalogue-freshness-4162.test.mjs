@@ -37,6 +37,15 @@ test('public catalogues agree with the bundled lists', async () => {
   assert.deepEqual(await checkBundledModelCatalogues({ ...versions, fetchImpl: mockUpstreams() }), { stale: [], errors: [], checked: 6 });
 });
 
+test('freshness checks flag newly advertised reasoning levels even when IDs stay the same', async () => {
+  const codexCatalogue = codex.map(entry => (entry.slug === 'gpt-6.3-astra' ? { ...entry, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'future' }] } : entry));
+  const result = await checkBundledModelCatalogues({ ...versions, fetchImpl: mockUpstreams({ codexCatalogue }) });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.stale.length, 1);
+  assert.match(result.stale[0].name, /gpt-6\.3-astra/);
+  assert.match(result.stale[0].latest, /future/);
+});
+
 test('runtime discovery reads the installed CLI release and public tool catalogues', async () => {
   const found = await fetchPublishedCliCatalogue({
     tool: 'qwen',

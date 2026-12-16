@@ -262,3 +262,5 @@ export interface IncidentBatchResult {
 
 export function planIncidentBatch(tasks: readonly TaskRecord[], options: { selection: IncidentBatchSelection; policy?: IncidentPublicationPolicy; legacyLedger?: IncidentLegacyLedger }): Promise<IncidentBatchPlan>;
 export function applyIncidentBatch(plan: IncidentBatchPlan, options: { approve: string; legacyLedger?: IncidentLegacyLedger }): Promise<IncidentBatchResult>;
+
+export function runHiveManager(args: readonly string[], options?: Pick<import('node:child_process').SpawnOptions, 'env' | 'stdio' | 'signal'>): import('node:child_process').ChildProcess;

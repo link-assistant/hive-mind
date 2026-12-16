@@ -156,6 +156,10 @@ export const collectErrorText = (error, depth = 0) => {
   return parts.join('\n');
 };
 
+// Go's HTTP client reports a dropped response as a standalone EOF or a
+// method and URL followed by ": EOF". Avoid matching ordinary words or git's early EOF.
+export const hasNetworkEof = text => /(?:^|:[ \t]*|unexpected )EOF[ \t]*$/im.test(text);
+
 const matchPattern = (error, patterns) => {
   const text = collectErrorText(error).toLowerCase();
   if (!text) return null;
@@ -169,7 +173,7 @@ const matchPattern = (error, patterns) => {
  * @param {unknown} error
  * @returns {boolean}
  */
-export const isTransientNetworkError = error => matchPattern(error, ALL_TRANSIENT_PATTERNS) !== null;
+export const isTransientNetworkError = error => matchTransientPattern(error) !== null;
 
 /**
  * True when `error` is GitHub refusing an *unauthenticated* git download.
@@ -197,7 +201,7 @@ export const isGitHubServerError = error => matchPattern(error, GITHUB_SERVER_TR
  * @param {unknown} error
  * @returns {string|null}
  */
-export const matchTransientPattern = error => matchPattern(error, ALL_TRANSIENT_PATTERNS);
+export const matchTransientPattern = error => matchPattern(error, ALL_TRANSIENT_PATTERNS) || (hasNetworkEof(collectErrorText(error)) ? 'EOF' : null);
 
 /**
  * Extract GitHub's support reference id from an error.
@@ -239,7 +243,7 @@ export const describeTransientError = (error, { truncatedReplyIsTransient = fals
   const lowered = text.toLowerCase();
   const find = patterns => patterns.find(pattern => lowered.includes(pattern)) || null;
 
-  const networkPattern = find(NETWORK_TRANSIENT_PATTERNS);
+  const networkPattern = find(NETWORK_TRANSIENT_PATTERNS) || (hasNetworkEof(text) ? 'EOF' : null);
   const serverPattern = find(GITHUB_SERVER_TRANSIENT_PATTERNS);
   const gitPattern = find(GIT_TRANSIENT_PATTERNS);
   const anonymousPattern = find(ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS);

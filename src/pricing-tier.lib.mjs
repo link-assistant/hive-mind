@@ -373,8 +373,10 @@ export const applyGeminiFamilyPricingTier = async ({ tool, argv = {}, modelId, l
   }
   const settings = buildGeminiFamilyCompactionSettings({ tool, modelId, parsedSubSessionSize, longContext: tier.longContext });
   if (log) await log(`💰 Pricing tier: ${describePricingTier(tier)}`, { verbose: true });
+  argv._compaction = {};
   if (!settings) return { tier, settings: null, result: null };
   const result = await ensureGeminiFamilySettings({ tool, settings, settingsPath, homeDir, log, describe: '💰 Compaction threshold', fsImpl });
+  if (result.applied) argv._compaction = { fraction: settings.model?.compressionThreshold ?? settings.context?.autoCompactThreshold, window: getGeminiFamilyContextWindow(tool, modelId) };
   return { tier, settings, result };
 };
 

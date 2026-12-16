@@ -3,7 +3,7 @@
  *
  * A model advertised by the installed CLI or router must not be rejected just
  * because it post-dates Hive Mind's bundled catalogue. Defaults must also
- * follow the newest Sol model exposed by Codex and Claude Code's rolling Opus
+ * follow the newest Astra model exposed by Codex and Claude Code's rolling Opus
  * alias, so another Hive Mind release is not required for the next rollout.
  *
  * @hive-mind-test-suite default
@@ -24,7 +24,7 @@ const currentOpus = validateModelName('claude-opus-5-5', 'claude');
 assert.equal(currentOpus.valid, true, currentOpus.message);
 assert.equal(currentOpus.mappedModel, 'claude-opus-5-5');
 
-assert.equal(defaultModels.codex, 'gpt-6.2-sol', 'GPT-6.2 Sol is the bundled Codex default');
+assert.equal(defaultModels.codex, 'gpt-6.3-astra', 'GPT-6.3 Astra is the bundled Codex default');
 assert.equal(defaultModels.claude, 'opus', 'Claude stays on the vendor-managed rolling Opus alias');
 assert.equal(mapModelToId('opus', { preserveRollingAlias: true }), 'opus', 'direct Claude execution must not pin the rolling alias to an old release');
 assert.equal(await resolveClaudeModelForExecution('opus', { useRouter: false }), 'opus', 'Claude Code resolves its rolling alias when used directly');
@@ -60,7 +60,7 @@ const log = (message, { level }) => warnings.push({ message, level });
 const previousCatalogue = ['gpt-6-sol', 'gpt-6.1-sol', 'gpt-5.6-sol'];
 assert.equal(await resolveRuntimeDefaultModel('codex', { availableCodexModels: previousCatalogue, log }), 'gpt-6.1-sol');
 assert.equal(warnings[0]?.level, 'warn');
-assert.match(warnings[0]?.message, /gpt-6\.2-sol.*missing.*Using "gpt-6\.1-sol"/u);
+assert.match(warnings[0]?.message, /gpt-6\.3-astra.*missing.*Using "gpt-6\.1-sol"/u);
 
 const unavailableSol = await validateRuntimeModelName('gpt-6.2-sol', 'codex', { availableModels: previousCatalogue });
 assert.equal(unavailableSol.valid, false);
@@ -77,7 +77,7 @@ for (let attempt = 0; attempt < 2; attempt++) {
   assert.match(alias.warning, /gpt-6\.2-sol.*Using "gpt-6\.1-sol"/u);
 }
 
-for (const supported of ['gpt-6.2-sol', 'gpt-6.3-sol']) {
+for (const supported of ['gpt-6.3-astra', 'gpt-6.4-astra']) {
   warnings.length = 0;
   const activeCatalogue = [...previousCatalogue, supported];
   assert.equal(await resolveRuntimeDefaultModel('codex', { availableCodexModels: activeCatalogue, log }), supported);

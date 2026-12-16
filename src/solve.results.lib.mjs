@@ -626,7 +626,7 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
     }
     return null;
   }
-  if (sessionId && tempDir) {
+  if (argv.tool !== 'codex' && sessionId && tempDir) {
     try {
       const { calculateSessionTokens } = await import('./claude.lib.mjs');
       const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
@@ -649,6 +649,9 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
       if (argv.verbose) await log(`  ⚠️  Could not build agent budget stats: ${agentBudgetError.message}`, { verbose: true });
     }
   }
+  const { compactionReport } = await import('./compaction-report.lib.mjs');
+  budgetStatsData ??= { tokenUsage: {} };
+  budgetStatsData.tokenUsage.compactionReport = compactionReport(argv, pricingInfo?.tokenUsage);
   return budgetStatsData;
 };
 
@@ -678,7 +681,7 @@ export const verifyResults = async (owner, repo, branchName, issueNumber, prNumb
       // Issue #2625: installation tokens (GITHUB_TOKEN) cannot read GET /user;
       // the PR search does not need a login and comments are matched by app.
       if (!isIntegrationForbidden(userError)) {
-        throw new Error(`Failed to get current user: ${userError || 'Unknown error'}`);
+        throw new Error(`Failed to get current user (gh api user --jq .login): ${userError || 'Unknown error'}`);
       }
       await log('  ℹ️  Integration token cannot read the authenticated user; matching comments written by the app', { verbose: true });
     } else {
@@ -696,8 +699,7 @@ export const verifyResults = async (owner, repo, branchName, issueNumber, prNumb
     // Issue #2135: `mirror: false` - the pull requests found are named below.
     const allBranchPrsResult = await $(QUIET_PROBE)`gh pr list --repo ${owner}/${repo} --head ${branchName} --state all --json number,url,createdAt,headRefName,title,state,updatedAt,isDraft`;
     if (allBranchPrsResult.code !== 0) {
-      await log('  ⚠️  Failed to check pull requests');
-      // Continue with empty list
+      throw new Error(`Failed to check pull requests: ${allBranchPrsResult.stderr?.toString() || 'unknown error'}`);
     }
 
     const allBranchPrs = allBranchPrsResult.stdout.toString().trim() ? JSON.parse(allBranchPrsResult.stdout.toString().trim()) : [];
@@ -912,8 +914,7 @@ Fixes ${issueRef}
     // answer is every comment body on the issue.
     const allCommentsResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
     if (allCommentsResult.code !== 0) {
-      await log('  ⚠️  Failed to check comments');
-      // Continue with empty list
+      throw new Error(`Failed to check comments: ${allCommentsResult.stderr?.toString() || 'unknown error'}`);
     }
 
     const allComments = JSON.parse(allCommentsResult.stdout.toString().trim() || '[]');
@@ -1002,16 +1003,8 @@ Fixes ${issueRef}
     await log(`\n⚠️  Could not verify results: ${searchError.message}`);
     await log('\n💡 Check the log file for details:');
     // Always use absolute path for log file display
-    const checkLogPath = path.resolve(getLogFile());
-    await log(`   ${checkLogPath}`);
-    // Don't exit if watch mode is enabled - it needs to continue monitoring
-    // Issue #1219: Also don't exit if auto-merge or auto-restart-until-mergeable is enabled
-    const shouldWaitForAutoMergeError = argv.autoMerge || argv.autoRestartUntilMergeable;
-    if (!argv.watch && !shouldWaitForAutoMergeError) {
-      await safeExit(0, 'Process completed successfully');
-    }
-    // Issue #1154: Return logUploadSuccess to prevent duplicate log uploads
-    return { logUploadSuccess: false }; // Return for watch mode
+    if (getLogFile()) await log(`   ${path.resolve(getLogFile())}`);
+    return { logUploadSuccess: false, verificationInconclusive: true, verificationError: searchError.message };
   }
 };
 // Handle execution errors with log attachment

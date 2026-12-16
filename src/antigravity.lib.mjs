@@ -1,3 +1,4 @@
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { execFile } from 'node:child_process';
 import { constants, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -390,7 +391,9 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env = pr
   };
 };
 
-export const executeAntigravity = async params => {
+export const executeAntigravity = async params => runAutonomousTask('antigravity', params, runTask);
+
+const runTask = async (params, taskEnv) => {
   const { argv, log, owner, repo, prNumber, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
   let toolWorkspace;
   let settingsDirectory;
@@ -435,7 +438,7 @@ export const executeAntigravity = async params => {
     }
     const resolveEnv = async model => {
       const formalAi = isFormalAiModel(model) && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
-      return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
+      return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...taskEnv, ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     };
     const fillQuotaReset = async (result, env) => {
       if (!result.limitReached || result.limitResetTime) return;

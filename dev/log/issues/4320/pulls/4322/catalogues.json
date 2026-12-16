@@ -1,0 +1,104 @@
+{
+  "date": "2026-12-16",
+  "tools": {
+    "claude": {
+      "default": "opus",
+      "mapEntries": 72,
+      "distinctIds": 21,
+      "oneMillionSuffix": 16,
+      "automaticFallback": 12
+    },
+    "codex": {
+      "default": "gpt-6.3-astra",
+      "mapEntries": 116,
+      "distinctIds": 94,
+      "oneMillionSuffix": 0,
+      "automaticFallback": 40
+    },
+    "agent": {
+      "default": "kilo/nemotron-3.5-lightning-free",
+      "mapEntries": 53,
+      "distinctIds": 43,
+      "oneMillionSuffix": 0,
+      "automaticFallback": 0
+    },
+    "opencode": {
+      "default": "big-pickle",
+      "mapEntries": 32,
+      "distinctIds": 28,
+      "oneMillionSuffix": 0,
+      "automaticFallback": 0
+    },
+    "qwen": {
+      "default": "qwen3-coder-plus",
+      "mapEntries": 41,
+      "distinctIds": 31,
+      "oneMillionSuffix": 0,
+      "automaticFallback": 0
+    },
+    "gemini": {
+      "default": "flash",
+      "mapEntries": 34,
+      "distinctIds": 18,
+      "oneMillionSuffix": 0,
+      "automaticFallback": 0
+    },
+    "antigravity": {
+      "default": "auto",
+      "mapEntries": 61,
+      "distinctIds": 35,
+      "oneMillionSuffix": 0,
+      "automaticFallback": 0
+    }
+  },
+  "versions": {
+    "codex": "0.178.0",
+    "gemini": "0.74.0",
+    "qwen": "0.30.3"
+  },
+  "upstreamChecks": {
+    "stale": [],
+    "errors": [],
+    "checked": 6
+  },
+  "codexColumns": ["slug", "visibility", "defaultEffort", "efforts", "context", "maxContext", "inputs", "tiers", "search"],
+  "stock": [
+    ["gpt-6.3-astra", "list", "low", "low/medium/high/xhigh/max/ultra/persistent", 272000, 872000, "text+image+audio", "priority", true],
+    ["gpt-6.2-sol", "list", "low", "low/medium/high/xhigh/max/ultra", 500000, 872000, "text+image", "priority", true],
+    ["gpt-6.2-astra", "list", "low", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6-astra", "list", "low", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6.1-sol", "list", "low", "low/medium/high/xhigh/max/ultra", 500000, 872000, "text+image", "priority", true],
+    ["gpt-6.1-terra", "list", "low", "low/medium/high/xhigh/max/ultra", 500000, 872000, "text+image", "priority", true],
+    ["gpt-6-sol", "list", "medium", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6-luna", "list", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true],
+    ["gpt-5.6-sol", "list", "low", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-5.6-terra", "list", "medium", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-5.6-luna", "list", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true],
+    ["gpt-daybreak-blue-latest", "hide", "low", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "", true],
+    ["gpt-daybreak-red-latest", "hide", "medium", "low/medium/high/xhigh/max/ultra", 372000, 372000, "text+image", "", true],
+    ["gpt-5.5", "list", "medium", "low/medium/high/xhigh", 272000, 272000, "text+image", "priority", true],
+    ["codex-auto-review", "hide", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true]
+  ],
+  "live": [
+    ["gpt-6.3-astra", "list", "medium", "low/medium/high/xhigh/max/ultra/persistent", 272000, 872000, "text+image+audio", "priority", true],
+    ["gpt-6.2-astra", "list", "low", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6.2-sol", "list", "low", "low/medium/high/xhigh/max/ultra", 500000, 872000, "text+image", "priority/ultrafast", true],
+    ["gpt-reserve", "hide", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6.1-terra", "list", "low", "low/medium/high/xhigh/max/ultra", 500000, 872000, "text+image", "priority", true],
+    ["gpt-6.1-sol", "list", "low", "low/medium/high/xhigh/max/ultra", 500000, 872000, "text+image", "priority", true],
+    ["gpt-6-astra", "list", "medium", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6-sol", "list", "medium", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-6-luna", "list", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true],
+    ["gpt-5.6-sol", "hide", "low", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-5.6-terra", "hide", "medium", "low/medium/high/xhigh/max/ultra", 272000, 872000, "text+image", "priority", true],
+    ["gpt-5.6-luna", "list", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true],
+    ["codex-auto-review", "hide", "medium", "low/medium/high/xhigh/max", 272000, 872000, "text+image", "priority", true]
+  ],
+  "priceColumns": ["provider", "model", "inputUsdPerMillion", "outputUsdPerMillion"],
+  "prices": [
+    ["saygm", "claude-opus-5-5", 3.502, 17.51],
+    ["saygm", "gpt-6.3-astra", 6.592, 32.96],
+    ["anthropic", "claude-opus-5-5", 4, 20],
+    ["openai", "gpt-6.3-astra", 8, 40]
+  ]
+}

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -504,7 +505,9 @@ export const executeAgent = async params => {
   });
 };
 
-export const executeAgentCommand = async params => {
+export const executeAgentCommand = async params => runAutonomousTask('agent', params, runTask);
+
+const runTask = async (params, taskEnv) => {
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, owner, repo, prNumber, issueNumber, prUrl, agentPath, $, calculatePricing = calculateAgentPricing, waitForRetryDelay = waitWithCountdown, createAttributionSession = resolveFormalAiAttributionSession } = params;
   const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
 
@@ -558,7 +561,7 @@ export const executeAgentCommand = async params => {
 
     // Issue #1521: Build environment for agent process.
     // Pass LINK_ASSISTANT_AGENT_VERBOSE env var when --verbose is enabled so verbose logging is initialized at module load time.
-    const agentEnv = { ...process.env, ...buildGeolocationEnv(argv) };
+    const agentEnv = { ...process.env, ...buildGeolocationEnv(argv), ...taskEnv };
     await assertSharedToolData({ tool: 'agent', env: agentEnv });
     if (argv.verbose) {
       agentEnv.LINK_ASSISTANT_AGENT_VERBOSE = 'true';

@@ -127,21 +127,24 @@ export const attachLogAfterPostSolveRestarts = async ({ restartIterationsRan, sh
  * @returns {Promise<boolean>} `true` if the updated log was attached
  */
 export const attachLogAfterAutoMergeBlocked = async ({ autoMergeResult, shouldAttachLogs, prNumber, globalState = global, ...params }) => {
-  const blockers = autoMergeResult?.success === false ? autoMergeResult.mergeBlockers || [] : [];
+  const preflight = ['fork_no_write_access', 'insufficient_permissions', 'permission_check_unavailable', 'base_branch_guard_failed'].includes(autoMergeResult?.reason);
+  const blockers = autoMergeResult?.success === false ? autoMergeResult.mergeBlockers || (preflight ? [autoMergeResult] : []) : [];
   if (!shouldAttachLogs || !prNumber || blockers.length === 0) return false;
   // Issue #2563: the held-back comment explains the stop; the same log is not published twice.
   if (isLatestAiWorkAttached(globalState)) {
-    await params.log('ℹ️  Not uploading the session log again: the attached log already covers every AI session, and the auto-merge held-back comment explains the stop');
+    await params.log('ℹ️  Not uploading the session log again: the attached log already covers every AI session');
     return false;
   }
-  return attachUpdatedLog({ ...params, prNumber, reason: `the auto-merge was held back (${blockers.map(blocker => blocker.reason).join(', ')})` });
+  const leadingSection = preflight ? `⚠️ Auto-merge stopped. ${autoMergeResult.error || autoMergeResult.reason.replaceAll('_', ' ')}` : null;
+  return attachUpdatedLog({ ...params, prNumber, leadingSection, reason: `the auto-merge was held back (${blockers.map(blocker => blocker.reason).join(', ')})` });
 };
 
-const attachUpdatedLog = async ({ reason, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId = null, tempDir = null, anthropicTotalCostUSD = null, resultModelUsage = null }) => {
+const attachUpdatedLog = async ({ reason, leadingSection, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId = null, tempDir = null, anthropicTotalCostUSD = null, resultModelUsage = null }) => {
   await log('');
   await log(`📎 Uploading the working session log again: ${reason}...`);
   try {
     const logUploadSuccess = await attachLogToGitHub({
+      leadingSection,
       logFile: getLogFile(),
       targetType: 'pr',
       targetNumber: prNumber,

@@ -22,7 +22,8 @@ import { exec as execCb } from 'node:child_process';
 
 import { limitReset, retryLimits } from './config.lib.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
-import { collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
+import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';
 
 const exec = promisify(execCb);
 
@@ -371,7 +372,13 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
     delayMs: transientDelay,
     backoff: transientBackoff,
     sleep: ms => sleepWithCountdown(ms, log),
-    afterAttempt: () => logGitHubRateLimitUsage({ label }),
+    afterAttempt: async ({ failed, error, outcome, attempt }) => {
+      if (failed && global.verboseMode) {
+        const detail = (error || outcome)?.stderr?.toString().trim();
+        if (detail && hasNetworkEof(detail)) await log(`[VERBOSE] ${label} attempt=${attempt} ${sanitizeCredentialText(detail)}`);
+      }
+      await logGitHubRateLimitUsage({ label });
+    },
     rateLimit: {
       maxAttempts,
       isRateLimited: isRateLimitError,

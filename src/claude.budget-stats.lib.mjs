@@ -566,7 +566,8 @@ const formatSubSessionsList = (subSessions, contextLimit, outputLimit) => {
     const sub = subSessions[i];
     if (sub.estimated) hasEstimatedRows = true;
     const subPeakContext = sub.peakContextUsage || 0;
-    const line = formatContextOutputLine(subPeakContext, contextLimit, sub.outputTokens, outputLimit, `${i + 1}. `);
+    const line = formatContextOutputLine(subPeakContext, contextLimit, sub.outputTokens, outputLimit, `${i + 1}. `, sub.source?.startsWith('codex.'));
+
     result += sub.estimated ? line.replace(`\n${i + 1}. `, `\n${i + 1}. ~`) : line;
   }
   if (hasEstimatedRows) {
@@ -587,16 +588,16 @@ const formatSubSessionsList = (subSessions, contextLimit, outputLimit) => {
  * @param {string} [prefix='- '] - Line prefix
  * @returns {string} Formatted line or empty string
  */
-const formatContextOutputLine = (peakContext, contextLimit, outputTokens, outputLimit, prefix = '- ') => {
+const formatContextOutputLine = (peakContext, contextLimit, outputTokens, outputLimit, prefix = '- ', showCounts = false) => {
   const parts = [];
   const inputPart = formatInputContextPart(peakContext, contextLimit, formatTokensCompact);
   if (inputPart) {
     parts.push(inputPart);
-  }
+  } else if (showCounts) parts.push(`${formatTokensCompact(peakContext)} input tokens`);
   if (outputLimit) {
     const outPct = ((outputTokens / outputLimit) * 100).toFixed(0);
     parts.push(`${formatTokensCompact(outputTokens)} / ${formatTokensCompact(outputLimit)} (${outPct}%) output tokens`);
-  }
+  } else if (showCounts) parts.push(`${formatTokensCompact(outputTokens)} output tokens`);
   if (parts.length === 0) return '';
   return `\n${prefix}${parts.join(', ')}`;
 };
@@ -680,6 +681,7 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
   if (!tokenUsage) return '';
 
   let stats = '\n\n### 📊 **Context and tokens usage:**';
+  stats += '\n\n' + (tokenUsage.compactionReport || 'Autocompaction requested unknown · Configured threshold unknown');
 
   // Issue #1590: Build sub-agent call counts per model for per-call breakdown
   // Guard: subAgentCalls must be an array (ignore legacy streamUsage objects passed as second arg)

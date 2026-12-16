@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -210,7 +211,9 @@ export const executeOpenCode = async params => {
   });
 };
 
-export const executeOpenCodeCommand = async params => {
+export const executeOpenCodeCommand = async params => runAutonomousTask('opencode', params, runTask);
+
+const runTask = async (params, taskEnv) => {
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, opencodePath, $, waitForRetryDelay = waitWithCountdown } = params;
   const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
 
@@ -256,7 +259,7 @@ export const executeOpenCodeCommand = async params => {
     await log(`   Memory: ${resourcesBefore.memory.split('\n')[1]}`, { verbose: true });
     await log(`   Load: ${resourcesBefore.load}`, { verbose: true });
 
-    const opencodeEnv = { ...process.env, ...buildGeolocationEnv(argv) };
+    const opencodeEnv = { ...process.env, ...buildGeolocationEnv(argv), ...taskEnv };
     if (argv.useRouter === true) opencodeEnv.HIVE_MIND_USE_ROUTER = '1';
     const routed = isRouterAuthGuardRequired(opencodeEnv);
     assertRouterTaskAuthentication({ tool: 'opencode', cwd: tempDir, env: opencodeEnv });

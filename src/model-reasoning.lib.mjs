@@ -1,4 +1,5 @@
 /** Exact effort capabilities and nearest-level selection. No model calls or I/O. */
+import { codexVersionSpelling } from './models/aliases.mjs';
 import { resolveCodexModelId } from './models/catalog.mjs';
 
 // Ultra is a separate, more expensive delegation mode above single-agent max.
@@ -54,14 +55,15 @@ export const normalizeReasoningCapabilities = (model = {}) => {
 };
 
 export const getBundledReasoningCapabilities = model => {
-  const id = String(resolveCodexModelId(model) ?? '').replace(/^openai[/.]/, '');
+  const id = codexVersionSpelling(String(resolveCodexModelId(model) ?? '')).replace(/^openai[/.]/, '');
   return bundledEfforts[id] ? { supportedReasoningEfforts: [...bundledEfforts[id]], defaultReasoningEffort: id === 'gpt-6.3-astra' ? 'medium' : null } : null;
 };
 
 /** Fresh first-party data wins; stale data is used only without a bundled answer. */
 export const getModelReasoningCapabilities = (model, catalogue = null) => {
   const id = resolveCodexModelId(model);
-  const matches = candidate => candidate?.id === id || candidate?.id === String(id).replace(/^openai[/.]/, '');
+  const bare = String(id).replace(/^openai[/.]/, '');
+  const matches = candidate => candidate?.id === model || candidate?.id === id || candidate?.id === bare;
   const sources = catalogue?.sources ?? [];
   for (const source of sources) {
     if (source.status !== 'ok' || source.stale) continue;

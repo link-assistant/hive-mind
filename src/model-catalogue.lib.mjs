@@ -30,7 +30,8 @@ import path from 'node:path';
 import { fetchAnthropicCatalogue, fetchAntigravityCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchPublicProviderCatalogue, fetchPublishedCliCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
 import { listModelCatalogueSourcesForTool, resolveModelCatalogueTtlMs } from './model-catalogue-sources.lib.mjs';
 import { agentModels, antigravityModels, claudeModels, CODEX_MODEL_VARIANTS, defaultModels, geminiModels, opencodeModels, qwenModels } from './models/catalog.mjs';
-import { deriveCodexFamilyAliases } from './models/aliases.mjs';
+import { bareModelId } from './model-info.lib.mjs';
+import { selectCodexDefault } from './models/codex-selection.mjs';
 import { resolveRouterBaseUrl, resolveRouterDialect } from './router-isolation.lib.mjs';
 import { acquireRouterSidecar, releaseRouterSidecar } from './router-sidecar.lib.mjs';
 import { resolveBotStateDir } from './session-store.lib.mjs';
@@ -333,16 +334,21 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
 
   /** id -> the live sources that reported it, in rank order. */
   const liveById = new Map();
-  for (const source of catalogue?.sources ?? []) {
+  const sources = catalogue?.sources ?? [];
+  // Prefer fresh first-party fields, filling only gaps from cached answers.
+  for (const source of [...sources].sort((a, b) => Number(Boolean(a.stale)) - Number(Boolean(b.stale)))) {
     if (source.kind !== 'live' || source.status !== 'ok') continue;
     for (const model of source.models ?? []) {
       if (!model?.id) continue;
-      const existing = liveById.get(model.id) ?? { id: model.id, label: model.label ?? null, updatedAt: model.updatedAt ?? null, sources: [], services: [] };
+      const existing = liveById.get(model.id) ?? { id: model.id, label: model.label ?? null, updatedAt: model.updatedAt ?? null, sources: [], services: [], features: {} };
       existing.label = existing.label ?? model.label ?? null;
       existing.updatedAt = existing.updatedAt ?? model.updatedAt ?? null;
       if (!existing.sources.includes(source.id)) existing.sources.push(source.id);
       if (model.service && !existing.services.includes(model.service)) existing.services.push(model.service);
       liveById.set(model.id, existing);
+      for (const field of ['contextWindow', 'maxContextWindow', 'maxOutput', 'inputModalities', 'serviceTiers', 'tools', 'parallelToolCalls', 'search', 'reasoning', 'supportedInApi', 'visibility']) {
+        if (model[field] != null) existing.features[field] ??= model[field];
+      }
     }
   }
 
@@ -353,11 +359,12 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
     aliases: bundledSet.has(id) ? listBundledAliasesFor(toolName, id) : [],
     sources: live?.sources ?? [],
     services: live?.services ?? [],
+    ...live?.features,
     ...getModelReasoningCapabilities(id, catalogue),
     // R8: the specification, from models.dev when no first-party source carried
     // it. Looked up bare and by last path segment, because `opencode/grok-code`
     // is one model with a routing prefix.
-    spec: specs?.[id] ?? specs?.[id.includes('/') ? id.split('/').pop() : id] ?? null,
+    spec: specs?.[id] ?? specs?.[bareModelId(id)] ?? null,
   });
 
   const bundledAndLive = [];
@@ -371,19 +378,11 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
     .sort()
     .map(id => describe(id, liveById.get(id)));
 
+  const codexSource = toolName === 'codex' && (sources.find(source => source.id === 'codex-cli' && source.status === 'ok') ?? sources.find(source => source.id === 'router' && source.status === 'ok'));
+  const selected = codexSource ? selectCodexDefault((codexSource.models ?? []).filter(model => model.visibility !== 'hide').map(model => model.id)) : defaultModels[toolName];
   return {
     tool: toolName,
-    default:
-      (toolName === 'codex'
-        ? deriveCodexFamilyAliases(
-            catalogue?.sources
-              ?.find(source => source.id === 'codex-cli')
-              ?.models?.filter(model => model.visibility !== 'hide')
-              .map(model => model.id) ?? []
-          ).sol
-        : null) ??
-      defaultModels[toolName] ??
-      null,
+    default: selected ?? null,
     bundledAndLive,
     liveOnly,
     bundledOnly,

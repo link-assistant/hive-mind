@@ -442,7 +442,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
       '`adaptive` requests provider-managed adaptive thinking and fails immediately for models/tools that do not support it (only adaptive-only Claude models: Opus 4.7+, Fable 5, Mythos 5, Sonnet 5). ' +
       'For Claude, levels translate to --thinking-budget for Claude Code >= 2.1.12 (off=0, minimal=~4000, low=~8000, medium=~16000, high=~24000, xhigh/ultra/max=31999) and to CLAUDE_CODE_EFFORT_LEVEL when supported (minimal→low). Adaptive-only models that cannot disable thinking use their lowest effort for off. ' +
       '`ultra` maps to the highest supported Claude effort (Claude "ultracode"-class reasoning). ' +
-      'For Codex, off maps to none and other levels map to the closest effort the model supports. Ultra uses a rollout token budget cap. Persistent lets supported models keep working on long-running tasks. Default: off.',
+      'Codex selects the closest supported effort. Off uses none when available and low on GPT-6.3 Astra. Ultra uses a rollout token budget cap. Persistent lets supported models keep working on long-running tasks. Default: off.',
     default: 'off',
   },
   'thinking-budget': {
@@ -452,7 +452,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'rollout-token-budget': {
     type: 'number',
-    description: "Codex rollout token budget (turn-level cap) paired with the multi-agent `--think ultra` effort so GPT-5.6 Sol's ultra mode stays predictable and does not run away on cost. Default: 500000. Only applied when --think ultra selects the ultra reasoning effort.",
+    description: 'Codex rollout token budget (turn-level cap) paired with the multi-agent `--think ultra` effort to limit delegation costs. Default: 500000. Only applied when --think ultra selects the ultra reasoning effort.',
     default: undefined,
   },
   'thinking-budget-claude-minimum-version': {
@@ -1265,7 +1265,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
     // User did not explicitly provide --model, so use the correct default for the tool
     // (Issue #1473: centralized in models/index.mjs)
-    argv.model = (!argv.plan && configuredModel) || (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
+    argv.model = (!argv.plan && configuredModel) || (argv.tool === 'codex' ? 'default' : defaultModels[argv.tool]);
     argv._codexUseDefault = argv.tool === 'codex' && !argv.plan;
   }
 
@@ -1331,5 +1331,6 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
     argv.gitkeepFile = false;
   }
 
+  argv._subSessionExplicit = hasRawOption(rawArgs, '--sub-session-size');
   return argv;
 };

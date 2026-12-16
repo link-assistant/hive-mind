@@ -63,6 +63,10 @@ try {
     await docker(['image', 'save', '-o', path.join(fixture, 'router-image.tar'), routerImage], 300_000);
   }
   for (const { variant, image } of imageVariants) {
+    if (variant === 'host') {
+      const { stdout } = await execute('bash', ['experiments/issue-4311-local-deploy.sh', image]);
+      process.stdout.write(stdout);
+    }
     for (const directory of historyDirectories) for (const index of [0, 1]) await fs.rm(path.join(fixture, `home/.codex/${directory}/task-${index}`), { force: true });
     const name = `hive-packaged-mount-${randomUUID()}`;
     try {

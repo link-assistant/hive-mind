@@ -1,5 +1,7 @@
 # Hive Mind Manager (languages: en • [zh](hive-manager.zh.md) • [hi](hive-manager.hi.md) • [ru](hive-manager.ru.md))
 
+[Control Center migration runbook](control-center/README.md)
+
 `hive-manager` runs on a local deployment host, over SSH from a developer machine, and inside Hive Mind images. It ships with `@link-assistant/hive-mind`. To use a single copy without installing the package, download the script or stream it into Bash.
 
 ```bash
@@ -112,7 +114,7 @@ Select the deployment image independently with `image=` in the profile or `--ima
 
 The runtime verifier accepts Claude Code releases that report a valid Claude
 Code version label. Standard task images run current upstream Codex and choose
-the latest Sol exposed by the active catalogue. Explicit native storage paths
+GPT-6.3 Astra or a newer Astra when available. Explicit native storage paths
 select the reviewed native adapter. On a manual installation, install the
 current stable `@openai/codex` package and set `HIVE_MIND_ALLOW_STOCK_CODEX=1`
 in the environment of the verifier and the Hive Mind processes that use it.

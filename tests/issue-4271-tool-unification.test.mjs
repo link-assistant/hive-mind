@@ -53,7 +53,7 @@ test('solve preserves the selected Codex provider model for the Telegram command
   assert.equal(validation.source, 'operator-config');
   assert.equal((await validateRuntimeModelName(model, 'codex', { deferCodexAvailability: true })).source, 'operator-config');
   assert.equal((await parse('--model', 'gpt-6.2-sol')).model, 'gpt-6.2-sol');
-  assert.equal((await parse('--use-router')).model, 'sol');
+  assert.equal((await parse('--use-router')).model, 'default');
   assert.equal((await validateRuntimeModelName(model, 'codex', { useRouter: true, configuredModel: model, availableModels: ['gpt-6.2-sol'], loadCatalogue: false })).valid, false);
 });
 

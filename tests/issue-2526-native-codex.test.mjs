@@ -15,6 +15,8 @@ const events = [{ type: 'thread.started', thread_id: 'effort-regression' }, { ty
 
 try {
   for (const [model, resume, expected] of [
+    ['gpt-6.3-astra', null, 'low'],
+    ['gpt-6.3-astra', 'existing-session', 'low'],
     ['gpt-6.1-sol', null, 'low'],
     ['gpt-6.1-sol', 'existing-session', 'low'],
     ['gpt-6-sol', null, 'none'],
@@ -58,6 +60,9 @@ try {
   fs.writeFileSync(path.join(binDir, 'codex'), `#!${process.execPath}\nconst fs = require('node:fs');\nconst args = process.argv.slice(2);\nif (args[0] === 'debug') console.log(JSON.stringify({ models: [{ slug: 'future-connection', supported_reasoning_levels: [{ effort: 'ultra' }] }] }));\nelse if (args[0] === '--version') console.log('codex-cli 0.160.0');\nelse { fs.writeFileSync(${JSON.stringify(capturedArgs)}, JSON.stringify(args)); console.log('ok'); }\n`, { mode: 0o755 });
   process.env.HIVE_MIND_MODELS_HOT_LOAD = '1';
   process.env.PATH = `${binDir}${path.delimiter}${previousPath}`;
+  const codexProvider = { model: null, models: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6.3-astra' }] };
+  assert.equal(await validateCodexConnection('default', false, { codexProvider }), true);
+  assert.ok(JSON.parse(fs.readFileSync(capturedArgs, 'utf8')).includes('gpt-6.3-astra'));
   assert.equal(await validateCodexConnection('future-connection'), true);
   const connectionArgs = JSON.parse(fs.readFileSync(capturedArgs, 'utf8'));
   assert.ok(connectionArgs.includes('model_reasoning_effort=ultra'));

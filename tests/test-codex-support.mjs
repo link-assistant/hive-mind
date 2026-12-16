@@ -49,9 +49,9 @@ const renderTaggedTemplateCommand = (strings, values) =>
     return result + stringPart + (index < values.length ? renderedValue : '');
   }, '');
 
-test('Codex preferred default model is gpt-6.2-sol', () => {
-  // Issue #4162: GPT-6.2 Sol is the bundled Codex default.
-  assert.equal(defaultModels.codex, 'gpt-6.2-sol');
+test('Codex preferred default model is gpt-6.3-astra', () => {
+  // Issue #4320: GPT-6.3 Astra is the bundled Codex default.
+  assert.equal(defaultModels.codex, 'gpt-6.3-astra');
 });
 
 test('Codex resolves gpt-5.5 model id', () => {
@@ -94,7 +94,7 @@ test('Codex validates hidden codex-auto-review model id from CLI catalog', () =>
 
 test('Codex primary model names list the family aliases and current visible catalog entries', () => {
   // Issue #2591: derived from the Codex CLI catalogue instead of a hand-kept list.
-  assert.deepEqual(primaryModelNames.codex, ['sol', 'astra', 'terra', 'luna', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'formal-ai']);
+  assert.deepEqual(primaryModelNames.codex, ['astra', 'sol', 'terra', 'luna', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'formal-ai']);
   assert.equal(primaryModelNames.codex.includes('codex-auto-review'), false);
 });
 
@@ -438,6 +438,7 @@ test('Codex exec parser turns compact diagnostics into sub-session usage rows', 
   const output = [
     '[2026-06-12T21:21:49.135Z] [INFO] 2026-06-12T21:21:49.135056Z  INFO session_init: codex_otel.log_only: event.name="codex.conversation_starts" context_window=200000 auto_compact_token_limit=125000 event.timestamp=2026-06-12T21:21:49.135Z conversation.id=thread_issue_1912 app.version=0.139.0 originator=codex_exec model=gpt-5.5 slug=gpt-5.5',
     '{"type":"thread.started","thread_id":"thread_issue_1912"}',
+    '{"type":"item.completed","item":{"type":"agent_message","text":"context_window=1 auto_compact_token_limit=2"}}',
     '[2026-06-12T21:30:31.355Z] [INFO] 2026-06-12T21:30:31.354832Z  INFO turn:endpoint_session.execute_with{http.method=POST api.path="responses/compact"}: codex_otel.log_only: event.name="codex.api_request" http.response.status_code=200 endpoint="/responses/compact" event.timestamp=2026-06-12T21:30:31.354Z conversation.id=thread_issue_1912 app.version=0.139.0 model=gpt-5.5',
     '[2026-06-12T21:40:46.641Z] [INFO] 2026-06-12T21:40:46.641228Z  INFO turn:endpoint_session.execute_with{http.method=POST api.path="responses/compact"}: codex_otel.log_only: event.name="codex.api_request" http.response.status_code=200 endpoint="/responses/compact" event.timestamp=2026-06-12T21:40:46.641Z conversation.id=thread_issue_1912 app.version=0.139.0 model=gpt-5.5',
     '{"type":"turn.completed","usage":{"input_tokens":7996733,"cached_input_tokens":7642624,"output_tokens":57353,"reasoning_output_tokens":21471}}',
@@ -826,26 +827,39 @@ await asyncTest('OpenCode resume uses --session so fallback retries can stay on 
       };
     };
 
-  const result = await executeOpenCodeCommand({
-    tempDir: process.cwd(),
-    branchName: 'issue-1666-test',
-    prompt: 'test prompt',
-    systemPrompt: '',
-    argv: { model: 'opencode/grok-code', resume: 'session-open-1666', verbose: false },
-    log: async () => {},
-    formatAligned: (icon, label, value = '') => `${icon} ${label} ${value}`,
-    getResourceSnapshot: async () => ({ memory: 'Mem:\n  100 MB available', load: '0.00' }),
-    forkedRepo: null,
-    feedbackLines: [],
-    opencodePath: 'opencode',
-    $: fakeDollar,
-  });
+  const previous = process.env.HIVE_MIND_OPENCODE_VERSION;
+  try {
+    for (const [version, commandPrefix] of [
+      ['1.18.29', 'opencode'],
+      ['2.5.1', 'opencode --standalone'],
+    ]) {
+      process.env.HIVE_MIND_OPENCODE_VERSION = version;
+      commands.length = 0;
+      const result = await executeOpenCodeCommand({
+        tempDir: process.cwd(),
+        branchName: 'issue-1666-test',
+        prompt: 'test prompt',
+        systemPrompt: '',
+        argv: { model: 'opencode/grok-code', resume: 'session-open-1666', verbose: false },
+        log: async () => {},
+        formatAligned: (icon, label, value = '') => `${icon} ${label} ${value}`,
+        getResourceSnapshot: async () => ({ memory: 'Mem:\n  100 MB available', load: '0.00' }),
+        forkedRepo: null,
+        feedbackLines: [],
+        opencodePath: 'opencode',
+        $: fakeDollar,
+      });
 
-  assert.equal(result.success, true);
-  assert.ok(
-    commands.some(command => command.includes('opencode run --format json --session session-open-1666 --model opencode/grok-code')),
-    `Expected --session resume command, got: ${commands.join('\n')}`
-  );
+      assert.equal(result.success, true);
+      assert.ok(
+        commands.some(command => command.includes(`${commandPrefix} run --format json --session session-open-1666 --model opencode/grok-code`)),
+        `Expected --session resume command, got: ${commands.join('\n')}`
+      );
+    }
+  } finally {
+    if (previous === undefined) delete process.env.HIVE_MIND_OPENCODE_VERSION;
+    else process.env.HIVE_MIND_OPENCODE_VERSION = previous;
+  }
 });
 
 await asyncTest('Agent resume uses --resume with --no-fork to preserve the same session', async () => {

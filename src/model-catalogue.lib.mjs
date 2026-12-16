@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fetchAnthropicCatalogue, fetchAntigravityCatalogue, fetchCodexCliCatalogue, fetchModelsDevMetadata, fetchOpenAiCatalogue, fetchPublicProviderCatalogue, fetchPublishedCliCatalogue, fetchRouterCatalogue } from './model-catalogue-fetch.lib.mjs';
 import { listModelCatalogueSourcesForTool, resolveModelCatalogueTtlMs } from './model-catalogue-sources.lib.mjs';
 import { agentModels, antigravityModels, claudeModels, CODEX_MODEL_VARIANTS, defaultModels, geminiModels, opencodeModels, qwenModels } from './models/catalog.mjs';
-import { deriveCodexFamilyAliases } from './models/aliases.mjs';
+import { selectCodexDefault } from './models/codex-selection.mjs';
 import { resolveRouterBaseUrl, resolveRouterDialect } from './router-isolation.lib.mjs';
 import { acquireRouterSidecar, releaseRouterSidecar } from './router-sidecar.lib.mjs';
 import { resolveBotStateDir } from './session-store.lib.mjs';
@@ -371,19 +371,12 @@ export const mergeModelCatalogue = ({ tool = 'claude', catalogue = null, metadat
     .sort()
     .map(id => describe(id, liveById.get(id)));
 
+  const sources = catalogue?.sources ?? [];
+  const codexSource = toolName === 'codex' && (sources.find(source => source.id === 'codex-cli' && source.status === 'ok') ?? sources.find(source => source.id === 'router' && source.status === 'ok'));
+  const selected = codexSource && selectCodexDefault(codexSource.models.filter(model => model.visibility !== 'hide').map(model => model.id));
   return {
     tool: toolName,
-    default:
-      (toolName === 'codex'
-        ? deriveCodexFamilyAliases(
-            catalogue?.sources
-              ?.find(source => source.id === 'codex-cli')
-              ?.models?.filter(model => model.visibility !== 'hide')
-              .map(model => model.id) ?? []
-          ).sol
-        : null) ??
-      defaultModels[toolName] ??
-      null,
+    default: selected || defaultModels[toolName] || null,
     bundledAndLive,
     liveOnly,
     bundledOnly,

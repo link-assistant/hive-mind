@@ -341,7 +341,7 @@ if (isRunningDirectly) {
       if (!modelExplicitlyProvided) argv.model = 'sonnet';
     }
     if (argv.tool && !argv.plan && !modelExplicitlyProvided && defaultModels[argv.tool]) {
-      argv.model = configuredModel ?? (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
+      argv.model = configuredModel ?? (argv.tool === 'codex' ? 'default' : defaultModels[argv.tool]);
     }
     // Validate models before collecting issues or spawning solve workers.
     const antigravity = tool === 'antigravity';

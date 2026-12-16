@@ -194,7 +194,7 @@ export const OPENCODE_LEGACY_MODELS = ['gpt4', 'grok', 'grok-code', 'grok-code-f
 // Codex models (OpenAI API)
 export const codexModels = {
   ...formalAiNativeModelAliases,
-  // GPT-6.2 Sol is the current default. Preserve older IDs for pinned configurations.
+  // Preserve older IDs for pinned configurations.
   'gpt-6.2-sol': 'gpt-6.2-sol',
   'gpt-6.1-sol': 'gpt-6.1-sol',
   'gpt-6.1-terra': 'gpt-6.1-terra',
@@ -240,7 +240,7 @@ export const codexModels = {
 
 // Model slugs from `codex debug models` of the bundled Codex CLI. Everything else in codexModels is
 // still accepted for pinned configurations but no longer advertised (Issue #2591).
-export const CODEX_CURRENT_MODELS = ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
+export const CODEX_CURRENT_MODELS = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 // Reported with "visibility": "hide" — gated programs and Codex's own reviewer.
 export const CODEX_HIDDEN_MODELS = ['gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review'];
 
@@ -351,7 +351,7 @@ export const defaultModels = {
   claude: 'opus', // Rolling Claude Code alias; direct execution intentionally does not pin it to this catalogue snapshot (Issue #2290)
   agent: 'kilo/nemotron-3.5-lightning-free',
   opencode: 'big-pickle', // Issue #2591: grok-code is deprecated and deleted by OpenCode; big-pickle is OpenCode's own keyless default
-  codex: 'gpt-6.2-sol', // Prefer the newest Sol in the installed CLI catalogue when available.
+  codex: CODEX_FAMILY_ALIASES.astra,
   qwen: 'qwen3-coder-plus',
   gemini: 'flash',
   antigravity: 'auto',

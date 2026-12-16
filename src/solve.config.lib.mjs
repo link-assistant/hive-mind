@@ -1265,7 +1265,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   if (argv.tool && !modelExplicitlyProvided && defaultModels[argv.tool]) {
     // User did not explicitly provide --model, so use the correct default for the tool
     // (Issue #1473: centralized in models/index.mjs)
-    argv.model = (!argv.plan && configuredModel) || (argv.tool === 'codex' ? 'sol' : defaultModels[argv.tool]);
+    argv.model = (!argv.plan && configuredModel) || (argv.tool === 'codex' ? 'default' : defaultModels[argv.tool]);
     argv._codexUseDefault = argv.tool === 'codex' && !argv.plan;
   }
 

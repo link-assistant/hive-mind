@@ -1,0 +1,42 @@
+name: Detect pull request changes
+
+on:
+  workflow_call:
+    inputs:
+      caller-workflow-ref:
+        description: Workflow whose successful runs can be inherited
+        required: true
+        type: string
+    outputs:
+      run-checks:
+        value: ${{ jobs.detect.outputs.run-checks }}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run-checks: ${{ steps.changes.outputs.run-checks }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: "Detect changes (base: ${{ github.event.pull_request.base.sha }})"
+        id: changes
+        env:
+          GITHUB_EVENT_ACTION: ${{ github.event.action }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_AFTER_SHA: ${{ github.event.after }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_CALLER_WORKFLOW_REF: ${{ inputs.caller-workflow-ref }}
+        run: node scripts/detect-code-changes.mjs

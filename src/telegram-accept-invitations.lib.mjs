@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop -- invitations are accepted one at a time so the progress message counts up and GitHub is not flooded */
 /**
  * Telegram /accept_invites command implementation
  *
@@ -18,16 +19,26 @@
 
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
+import { ghWithRateLimitRetry, isReadOnlyGhCommand } from './github-rate-limit.lib.mjs';
+import { githubLimits } from './config.lib.mjs';
+import { safeReply, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
 
-const exec = promisify(execCallback);
+const execRaw = promisify(execCallback);
+// Issue #1726: rate-limit safe gh wrapper.
+// hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
+const exec = (cmd, opts) =>
+  ghWithRateLimitRetry(() => execRaw(cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
+    label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
+    retryTruncatedReply: isReadOnlyGhCommand(cmd),
+  });
 
 /**
  * Escapes special characters in text for Telegram Markdown formatting
  * @param {string} text - The text to escape
  * @returns {string} The escaped text
  */
-function escapeMarkdown(text) {
-  return String(text).replace(/[_*[\]()~`>#+\-=|{}.!]/g, '\\$&');
+export function escapeMarkdown(text) {
+  return String(text).replace(/[\\_*[\]()~`>#+\-=|{}.!]/g, '\\$&');
 }
 
 /**
@@ -43,11 +54,11 @@ function escapeMarkdown(text) {
  * @param {boolean} state.isComplete - Whether processing is complete
  * @returns {string} Formatted message
  */
-function buildProgressMessage(state) {
+export function buildProgressMessage(state) {
   const { acceptedRepos, acceptedOrgs, errors, totalRepos, totalOrgs, processedRepos, processedOrgs, isComplete } = state;
 
   // Calculate totals
-  const totalInvitations = totalRepos + totalOrgs;
+  const totalInvitations = totalRepos + totalOrgs; // telegram-markdown-ok: numeric sum, not message text
   const processedTotal = processedRepos + processedOrgs;
   const acceptedTotal = acceptedRepos.length + acceptedOrgs.length;
 
@@ -116,16 +127,19 @@ function buildProgressMessage(state) {
  * @param {Function} options.isForwardedOrReply - Function to check if message is forwarded/reply
  * @param {Function} options.isGroupChat - Function to check if chat is a group
  * @param {Function} options.isChatAuthorized - Function to check if chat is authorized
+ * @param {Function} [options.isTopicAuthorized] - Function to check if topic is authorized (issue #1100)
+ * @param {Function} [options.buildAuthErrorMessage] - Function to build authorization error message
  * @param {Function} options.addBreadcrumb - Function to add breadcrumbs for monitoring
+ * @param {Function} [options.detachHandler] - Wraps the handler registered with the bot; telegram-bot.mjs passes one that runs it outside the update loop.
  */
 export function registerAcceptInvitesCommand(bot, options) {
-  const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, addBreadcrumb } = options;
+  const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, detachHandler = handler => handler } = options;
 
-  bot.command(/^accept[_-]?invites$/i, async ctx => {
-    VERBOSE && console.log('[VERBOSE] /accept-invites command received');
+  async function handleAcceptInvitesCommand(ctx) {
+    VERBOSE && console.log('[VERBOSE] /accept_invites command received');
     await addBreadcrumb({
       category: 'telegram.command',
-      message: '/accept-invites command received',
+      message: '/accept_invites command received',
       level: 'info',
       data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username },
     });
@@ -134,15 +148,16 @@ export function registerAcceptInvitesCommand(bot, options) {
       return await ctx.reply('❌ The /accept_invites command only works in group chats. Please add this bot to a group and make it an admin.', {
         reply_to_message_id: ctx.message.message_id,
       });
-    const chatId = ctx.chat.id;
-    if (!isChatAuthorized(chatId))
-      return await ctx.reply(`❌ This chat (ID: ${chatId}) is not authorized to use this bot. Please contact the bot administrator.`, {
-        reply_to_message_id: ctx.message.message_id,
-      });
+    const authorize = isTopicAuthorized || (ctx => isChatAuthorized(ctx.chat.id));
+    if (!authorize(ctx)) {
+      const errMsg = buildAuthErrorMessage ? buildAuthErrorMessage(ctx) : `❌ This chat (ID: ${ctx.chat.id}) is not authorized.`;
+      return await ctx.reply(errMsg, { reply_to_message_id: ctx.message.message_id });
+    }
 
-    const fetchingMessage = await ctx.reply('🔄 Fetching pending GitHub invitations\\.\\.\\.', {
+    const fetchingMessage = await safeReply(ctx, '🔄 Fetching pending GitHub invitations\\.\\.\\.', {
       reply_to_message_id: ctx.message.message_id,
       parse_mode: 'MarkdownV2',
+      verbose: VERBOSE,
     });
 
     // State for tracking progress
@@ -161,24 +176,24 @@ export function registerAcceptInvitesCommand(bot, options) {
     const updateMessage = async () => {
       try {
         const message = buildProgressMessage(state);
-        await ctx.telegram.editMessageText(fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'MarkdownV2' });
+        await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
       } catch (err) {
         // Ignore "message not modified" errors
         if (!err.message?.includes('message is not modified')) {
-          VERBOSE && console.log(`[VERBOSE] /accept-invites: Error updating message: ${err.message}`);
+          VERBOSE && console.log(`[VERBOSE] /accept_invites: Error updating message: ${err.message}`);
         }
       }
     };
 
     try {
       // Fetch repository invitations
-      const { stdout: repoInvJson } = await exec('gh api /user/repository_invitations 2>/dev/null || echo "[]"');
+      const { stdout: repoInvJson } = await exec('gh api /user/repository_invitations --paginate 2>/dev/null || echo "[]"');
       const repoInvitations = JSON.parse(repoInvJson.trim() || '[]');
       state.totalRepos = repoInvitations.length;
       VERBOSE && console.log(`[VERBOSE] Found ${repoInvitations.length} pending repo invitations`);
 
       // Fetch organization invitations
-      const { stdout: orgMemJson } = await exec('gh api /user/memberships/orgs 2>/dev/null || echo "[]"');
+      const { stdout: orgMemJson } = await exec('gh api /user/memberships/orgs --paginate 2>/dev/null || echo "[]"');
       const orgMemberships = JSON.parse(orgMemJson.trim() || '[]');
       const pendingOrgs = orgMemberships.filter(m => m.state === 'pending');
       state.totalOrgs = pendingOrgs.length;
@@ -228,9 +243,11 @@ export function registerAcceptInvitesCommand(bot, options) {
       state.isComplete = true;
       await updateMessage();
     } catch (error) {
-      console.error('Error in /accept-invites:', error);
+      console.error('Error in /accept_invites:', error);
       const escapedError = escapeMarkdown(error.message);
-      await ctx.telegram.editMessageText(fetchingMessage.chat.id, fetchingMessage.message_id, undefined, `❌ Error fetching invitations: ${escapedError}\n\nMake sure \`gh\` CLI is installed and authenticated\\.`, { parse_mode: 'MarkdownV2' });
+      await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, `❌ Error fetching invitations: ${escapedError}\n\nMake sure \`gh\` CLI is installed and authenticated\\.`, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
     }
-  });
+  }
+
+  bot.command(/^accept[_-]?invites$/i, detachHandler(handleAcceptInvitesCommand));
 }

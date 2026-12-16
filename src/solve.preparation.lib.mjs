@@ -3,11 +3,13 @@
  * Handles timestamp collection, feedback detection, and pre-execution checks
  */
 
+import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
+import { quietProbe } from './quiet-probe.lib.mjs';
 // Import feedback detection functionality
 const feedback = await import('./solve.feedback.lib.mjs');
 const { detectAndCountFeedback } = feedback;
 
-export async function prepareFeedbackAndTimestamps({ prNumber, branchName: _branchName, owner, repo, issueNumber, isContinueMode: _isContinueMode, mergeStateStatus: _mergeStateStatus, prState: _prState, argv: _argv, log, formatAligned, cleanErrorMessage: _cleanErrorMessage, $ }) {
+export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, branchName: _branchName, owner, repo, issueNumber, isContinueMode: _isContinueMode, mergeStateStatus: _mergeStateStatus, prState: _prState, argv: _argv, log, formatAligned, cleanErrorMessage: _cleanErrorMessage, $ }) {
   // Count new comments and detect feedback
   let { feedbackLines } = await detectAndCountFeedback({
     prNumber,
@@ -24,6 +26,7 @@ export async function prepareFeedbackAndTimestamps({ prNumber, branchName: _bran
     formatAligned,
     cleanErrorMessage: _cleanErrorMessage,
     $,
+    repositoryPath: tempDir,
   });
 
   // Get timestamps from GitHub servers before executing the command
@@ -32,10 +35,10 @@ export async function prepareFeedbackAndTimestamps({ prNumber, branchName: _bran
   let referenceTime;
   try {
     // Get the issue's last update time
-    const issueResult = await $`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .updated_at`;
+    const issueResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .updated_at`;
 
     if (issueResult.code !== 0) {
-      throw new Error(`Failed to get issue details: ${issueResult.stderr ? issueResult.stderr.toString() : 'Unknown error'}`);
+      throw new Error(`Failed to get issue details: ${issueResult.stderr?.toString() ? issueResult.stderr.toString() : 'Unknown error'}`);
     }
 
     const issueUpdatedAt = new Date(issueResult.stdout.toString().trim());
@@ -43,10 +46,13 @@ export async function prepareFeedbackAndTimestamps({ prNumber, branchName: _bran
 
     // Get the last comment's timestamp (if any)
     // Use --paginate to get all comments - GitHub API returns max 30 per page by default
-    const commentsResult = await $`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
+    // Issue #2135: `mirror: false`. Only the last comment's timestamp is read
+    // from this answer, but the answer itself is every comment body on the
+    // issue - tens of kilobytes echoed into the log on every run.
+    const commentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
 
     if (commentsResult.code !== 0) {
-      await log(`Warning: Failed to get comments: ${commentsResult.stderr ? commentsResult.stderr.toString() : 'Unknown error'}`, { level: 'warning' });
+      await log(`Warning: Failed to get comments: ${commentsResult.stderr?.toString() ? commentsResult.stderr.toString() : 'Unknown error'}`, { level: 'warning' });
       // Continue anyway, comments are optional
     }
 
@@ -59,10 +65,10 @@ export async function prepareFeedbackAndTimestamps({ prNumber, branchName: _bran
     }
 
     // Get the most recent pull request's timestamp
-    const prsResult = await $`gh pr list --repo ${owner}/${repo} --limit 1 --json createdAt`;
+    const prsResult = await quietProbe($)`gh pr list --repo ${owner}/${repo} --limit 1 --json createdAt`;
 
     if (prsResult.code !== 0) {
-      await log(`Warning: Failed to get PRs: ${prsResult.stderr ? prsResult.stderr.toString() : 'Unknown error'}`, {
+      await log(`Warning: Failed to get PRs: ${prsResult.stderr?.toString() ? prsResult.stderr.toString() : 'Unknown error'}`, {
         level: 'warning',
       });
       // Continue anyway, PRs are optional for timestamp calculation
@@ -104,7 +110,14 @@ export async function prepareFeedbackAndTimestamps({ prNumber, branchName: _bran
   return { feedbackLines, referenceTime };
 }
 
-export async function checkUncommittedChanges({ tempDir, argv, log, $ }) {
+/**
+ * @param {object} options
+ * @param {string} [options.afterCloneStatus] - issue #4063: the `git status --porcelain`
+ *   output that was already present right after the clone. Those changes are not
+ *   left over from a previous session and are governed by
+ *   --uncommitted-changes-after-clone, so the identical status is not re-reported.
+ */
+export async function checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus }) {
   // Check for uncommitted changes before running Claude
   // Only add to feedback if auto-commit is disabled
   if (!argv['auto-commit-uncommitted-changes']) {
@@ -113,28 +126,14 @@ export async function checkUncommittedChanges({ tempDir, argv, log, $ }) {
       const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
       if (gitStatusResult.code === 0) {
         const statusOutput = gitStatusResult.stdout.toString().trim();
-        if (statusOutput) {
+        if (statusOutput && afterCloneStatus && statusOutput === afterCloneStatus.trim()) {
+          await log('ℹ️  The uncommitted changes are the ones already present right after the clone (see --uncommitted-changes-after-clone); not reported again', { verbose: true });
+        } else if (statusOutput) {
           await log('📝 Found uncommitted changes - adding to feedback');
 
-          // Add uncommitted changes info to feedbackLines
-          let feedbackLines = [];
-
-          feedbackLines.push('');
-          feedbackLines.push('⚠️ UNCOMMITTED CHANGES DETECTED:');
-          feedbackLines.push('The following uncommitted changes were found in the repository:');
-          feedbackLines.push('');
-
-          for (const line of statusOutput.split('\n')) {
-            feedbackLines.push(`  ${line}`);
-          }
-
-          feedbackLines.push('');
-          feedbackLines.push('IMPORTANT: You MUST handle these uncommitted changes by either:');
-          feedbackLines.push('1. COMMITTING them if they are part of the solution (git add + git commit + git push)');
-          feedbackLines.push('2. REVERTING them if they are not needed (git checkout -- <file> or git clean -fd)');
-          feedbackLines.push('');
-          feedbackLines.push('DO NOT leave uncommitted changes behind. The session will auto-restart until all changes are resolved.');
-          return feedbackLines;
+          // Issue #2313: the same restart feedback every other uncommitted-changes path uses.
+          const { buildUncommittedChangesFeedback } = await import('./uncommitted-changes-feedback.lib.mjs');
+          return buildUncommittedChangesFeedback(statusOutput.split('\n'));
         } else {
           await log('✅ No uncommitted changes found');
         }
@@ -163,7 +162,7 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
       const forkRepo = forkedRepo.split('/')[1];
 
       // Check if workflows directory exists in the fork
-      const workflowsResult = await $`gh api repos/${forkOwner}/${forkRepo}/contents/.github/workflows --paginate --jq '.[].name' 2>/dev/null`;
+      const workflowsResult = await quietProbe($)`gh api repos/${forkOwner}/${forkRepo}/contents/.github/workflows --paginate --jq '.[].name' 2>/dev/null`;
 
       if (workflowsResult.code === 0) {
         const workflows = workflowsResult.stdout.toString().trim();

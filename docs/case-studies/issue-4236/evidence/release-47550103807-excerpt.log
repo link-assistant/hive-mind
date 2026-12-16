@@ -1,0 +1,9 @@
+Verified native Codex package / Exercise installed npm runtime on linux-x64	UNKNOWN STEP	2026-12-05T19:35:37.4210375Z   PLATFORM: linux-x64
+Verified native Codex package / Exercise installed npm runtime on linux-x64	UNKNOWN STEP	2026-12-05T19:35:37.4210608Z ##[endgroup]
+Verified native Codex package / Exercise installed npm runtime on linux-x64	UNKNOWN STEP	2026-12-05T19:54:45.2535751Z ##[error]The operation was canceled.
+Verified native Codex package / Exercise installed npm runtime on linux-x64	UNKNOWN STEP	2026-12-05T19:54:45.2624508Z Post job cleanup.
+Pipeline Status	UNKNOWN STEP	2026-12-05T19:55:17.2956150Z Cancelled jobs: native-codex-build
+Pipeline Status	UNKNOWN STEP	2026-12-05T19:55:17.5302053Z This run tests 3b4250fcfd9113606f80ad91b1ca827817c63e15; refs/heads/issue-4236-2000fb5de266 is at 3b4250fcfd9113606f80ad91b1ca827817c63e15.
+Pipeline Status	UNKNOWN STEP	2026-12-05T19:55:17.5319681Z ##[error]Pipeline has cancelled jobs: native-codex-build, but no newer commit superseded this run. A job that hits 'timeout-minutes' is reported as cancelled; see its log.
+Pipeline Status	UNKNOWN STEP	2026-12-05T19:55:17.5329145Z ##[error]Process completed with exit code 1.
+Pipeline Status	UNKNOWN STEP	2026-12-05T19:55:17.5427662Z Post job cleanup.

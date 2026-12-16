@@ -13,17 +13,22 @@ const { LinksNotationManager, lino, CACHE_FILES } = linoModule;
 
 let testsPassed = 0;
 let testsFailed = 0;
+const pendingTests = [];
 
-async function runTest(name, testFn) {
-  process.stdout.write(`Testing ${name}... `);
-  try {
-    await testFn();
-    console.log('✅ PASSED');
-    testsPassed++;
-  } catch (error) {
-    console.log(`❌ FAILED: ${error.message}`);
-    testsFailed++;
-  }
+function runTest(name, testFn) {
+  const testPromise = (async () => {
+    process.stdout.write(`Testing ${name}... `);
+    try {
+      await testFn();
+      console.log('✅ PASSED');
+      testsPassed++;
+    } catch (error) {
+      console.log(`❌ FAILED: ${error.message}`);
+      testsFailed++;
+    }
+  })();
+  pendingTests.push(testPromise);
+  return testPromise;
 }
 
 function assertEqual(actual, expected, message = '') {
@@ -215,23 +220,13 @@ runTest('format null', () => {
 // Test 19: format simple values
 runTest('format simple values', () => {
   const result = lino.format(['value1', 'value2', 'value3']);
-  const expected = `(
-  value1
-  value2
-  value3
-)`;
-  assertEqual(result, expected, 'Should format values with indentation');
+  assertEqual(result, '(value1 value2 value3)', 'Should format values with the package serializer');
 });
 
 // Test 20: format command-line options
 runTest('format command-line options', () => {
   const result = lino.format(['--verbose', '--all-issues', '--model=opus']);
-  const expected = `(
-  --verbose
-  --all-issues
-  --model=opus
-)`;
-  assertEqual(result, expected, 'Should format options correctly');
+  assertEqual(result, '(--verbose --all-issues --model=opus)', 'Should format options correctly');
 });
 
 console.log('\n📋 Round-Trip Tests (parse -> format)\n');
@@ -252,25 +247,29 @@ runTest('round-trip with numeric strings', () => {
   assertEqual(parsed, original, 'Should preserve numeric strings through round-trip');
 });
 
+runTest('format round-trips references requiring quoting', () => {
+  const original = ['plain', 'two words', '#tag', 'has (parentheses)', 'line\nbreak'];
+  const formatted = lino.format(original);
+  assertEqual(lino.parse(formatted), original, 'parse should recover every reference');
+  assertEqual(lino.parseStringValues(formatted), original, 'parseStringValues should recover every reference');
+});
+
+runTest('format round-trips numeric IDs', () => {
+  const original = [-1002975819706, 857];
+  assertEqual(lino.parseNumericIds(lino.format(original)), original);
+});
+
 console.log('\n📋 Edge Case Tests (Issue #1086 Related)\n');
 
 // Test 23: Same-line parsing behavior
-// Note: This tests the current behavior where same-line items create nested structures
-// The lenv-reader should reject these, but lino.parseStringValues may not extract all values
-runTest('parseStringValues with same-line items (nested structure)', () => {
-  // When items are on the same line, LINO parser creates nested tuples
-  // The original parseStringValues only extracts top-level values
+// Same-line values are valid whole-line links in LINO and should be flattened.
+runTest('parseStringValues with same-line items', () => {
   const input = `(
   --option1
   --option2  --option3
 )`;
   const result = lino.parseStringValues(input);
-  // According to user feedback, same-line options should be rejected at lenv-reader level
-  // Here we just test the current behavior
-  if (result.length === 0) {
-    throw new Error('Should return at least one value');
-  }
-  // We expect --option1 to be extracted, --option2 and --option3 may be in nested structure
+  assertEqual(result, ['--option1', '--option2', '--option3'], 'Should flatten same-line values');
 });
 
 // Test 24: Options with equals sign
@@ -304,9 +303,19 @@ runTest('parseStringValues with short options', () => {
   assertEqual(result, ['-v', '-a', '-m'], 'Should parse short options');
 });
 
+// Test 27: Parenthesized option/value tuple
+runTest('parseStringValues with parenthesized option/value tuple', () => {
+  const input = `(
+  --verbose
+  (--isolation screen)
+)`;
+  const result = lino.parseStringValues(input);
+  assertEqual(result, ['--verbose', '--isolation', 'screen'], 'Should flatten parenthesized option/value tuple');
+});
+
 console.log('\n📋 Cache Method Tests\n');
 
-// Test 27: getCachePath returns correct path
+// Test 28: getCachePath returns correct path
 runTest('getCachePath returns correct path', () => {
   const path = lino.getCachePath('test.lino');
   if (!path || !path.includes('test.lino')) {
@@ -314,7 +323,7 @@ runTest('getCachePath returns correct path', () => {
   }
 });
 
-// Test 28: cacheExists for non-existent file
+// Test 29: cacheExists for non-existent file
 runTest('cacheExists for non-existent file', async () => {
   const exists = await lino.cacheExists('definitely-does-not-exist-12345.lino');
   if (exists !== false) {
@@ -323,6 +332,8 @@ runTest('cacheExists for non-existent file', async () => {
 });
 
 // Summary
+await Promise.all(pendingTests);
+
 console.log('\n' + '='.repeat(50));
 console.log(`Test Results for lino.lib.mjs:`);
 console.log(`  ✅ Passed: ${testsPassed}`);

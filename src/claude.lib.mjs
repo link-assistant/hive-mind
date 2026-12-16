@@ -1,333 +1,73 @@
 #!/usr/bin/env node
-// Claude CLI-related utility functions
-// If not, fetch it (when running standalone)
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
+import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
+  await ensureUseM();
 }
-const { $ } = await use('command-stream');
 const fs = (await use('fs')).promises;
 const path = (await use('path')).default;
-// Import log from general lib
-import { log } from './lib.mjs';
+import { isENOSPC, buildToolErrorMessage } from './lib.mjs';
 import { reportError } from './sentry.lib.mjs';
-import { timeouts, retryLimits, claudeCode, getClaudeEnv, getThinkingLevelToTokens, getTokensToThinkingLevel, supportsThinkingBudget, DEFAULT_MAX_THINKING_BUDGET } from './config.lib.mjs';
-import { detectUsageLimit, formatUsageLimitMessage } from './usage-limit.lib.mjs';
+import { timeouts, retryLimits, claudeCode, getClaudeEnv, getMaxOutputTokensForModel } from './config.lib.mjs';
+import { detectUsageLimit, formatUsageLimitMessage, isUsageLimitError } from './usage-limit.lib.mjs';
+import { createClaudeUsageLimitEvidence, hasClaudeResumeState } from './claude.usage-limit-sources.lib.mjs'; // Issue #3570
+import { detectSubscriptionError, formatSubscriptionDetectionLine, SUBSCRIPTION_ERROR_KINDS } from './subscription-error.lib.mjs'; // Issue #2161
+import { createAuthFailureRetry, preferClaudeAccessError, resolveClaudeFailureEvidence } from './claude.access-error.lib.mjs'; // Issue #4053: auth re-check
 import { createInteractiveHandler } from './interactive-mode.lib.mjs';
-import { displayBudgetStats } from './claude.budget-stats.lib.mjs';
-// Import Claude command builder for generating resume commands
-import { buildClaudeResumeCommand } from './claude.command-builder.lib.mjs';
-// Import runtime switch module (extracted to maintain file line limits, see issue #1141)
-import { handleClaudeRuntimeSwitch } from './claude.runtime-switch.lib.mjs';
-
-// Helper to display resume command at end of session
-const showResumeCommand = async (sessionId, tempDir, claudePath, model, log) => {
-  if (!sessionId || !tempDir) return;
-  const cmd = buildClaudeResumeCommand({ tempDir, sessionId, claudePath, model });
-  await log('\n💡 To continue this session in Claude Code interactive mode:\n');
-  await log(`   ${cmd}\n`);
-};
-
-/** Format numbers with spaces as thousands separator (no commas) */
-export const formatNumber = num => {
-  if (num === null || num === undefined) return 'N/A';
-  const parts = num.toString().split('.');
-  const integerPart = parts[0];
-  const decimalPart = parts[1];
-  const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return decimalPart !== undefined ? `${formattedInteger}.${decimalPart}` : formattedInteger;
-};
-// Available model configurations
-export const availableModels = {
-  sonnet: 'claude-sonnet-4-5-20250929', // Sonnet 4.5
-  opus: 'claude-opus-4-5-20251101', // Opus 4.5
-  haiku: 'claude-haiku-4-5-20251001', // Haiku 4.5
-  'haiku-3-5': 'claude-3-5-haiku-20241022', // Haiku 3.5
-  'haiku-3': 'claude-3-haiku-20240307', // Haiku 3
-};
-// Model mapping to translate aliases to full model IDs
-export const mapModelToId = model => {
-  return availableModels[model] || model;
-};
-// Function to validate Claude CLI connection with retry logic
-export const validateClaudeConnection = async (model = 'haiku-3') => {
-  // Map model alias to full ID
-  const mappedModel = mapModelToId(model);
-  // Retry configuration for API overload errors
-  const maxRetries = 3;
-  const baseDelay = timeouts.retryBaseDelay;
-  let retryCount = 0;
-  const attemptValidation = async () => {
-    try {
-      if (retryCount === 0) {
-        await log('🔍 Validating Claude CLI connection...');
-      } else {
-        await log(`🔄 Retry attempt ${retryCount}/${maxRetries} for Claude CLI validation...`);
-      }
-      // First try a quick validation approach
-      try {
-        const versionResult = await $`timeout ${Math.floor(timeouts.claudeCli / 6000)} claude --version`;
-        if (versionResult.code === 0) {
-          const version = versionResult.stdout?.toString().trim();
-          // Store the version for thinking settings translation (issue #1146)
-          detectedClaudeVersion = version;
-          if (retryCount === 0) {
-            await log(`📦 Claude CLI version: ${version}`);
-          }
-        }
-      } catch (versionError) {
-        // Version check failed, but we'll continue with the main validation
-        if (retryCount === 0) {
-          await log(`⚠️  Claude CLI version check failed (${versionError.code}), proceeding with connection test...`);
-        }
-      }
-      let result;
-      try {
-        // Primary validation: use printf piping with specified model
-        result = await $`printf hi | claude --model ${mappedModel} -p`;
-      } catch (pipeError) {
-        // If piping fails, fallback to the timeout approach as last resort
-        await log(`⚠️  Pipe validation failed (${pipeError.code}), trying timeout approach...`);
-        try {
-          result = await $`timeout ${Math.floor(timeouts.claudeCli / 1000)} claude --model ${mappedModel} -p hi`;
-        } catch (timeoutError) {
-          if (timeoutError.code === 124) {
-            await log(`❌ Claude CLI timed out after ${Math.floor(timeouts.claudeCli / 1000)} seconds`, {
-              level: 'error',
-            });
-            await log('   💡 This may indicate Claude CLI is taking too long to respond', { level: 'error' });
-            await log(`   💡 Try running 'claude --model ${mappedModel} -p hi' manually to verify it works`, {
-              level: 'error',
-            });
-            return false;
-          }
-          // Re-throw if it's not a timeout error
-          throw timeoutError;
-        }
-      }
-
-      // Check for common error patterns
-      const stdout = result.stdout?.toString() || '';
-      const stderr = result.stderr?.toString() || '';
-      // Check for JSON errors in stdout or stderr
-      const checkForJsonError = text => {
-        try {
-          // Look for JSON error patterns
-          if (text.includes('"error"') && text.includes('"type"')) {
-            const jsonMatch = text.match(/\{.*"error".*\}/);
-            if (jsonMatch) {
-              const errorObj = JSON.parse(jsonMatch[0]);
-              return errorObj.error;
-            }
-          }
-        } catch (e) {
-          // Not valid JSON, continue with other checks
-          if (global.verboseMode) {
-            reportError(e, {
-              context: 'claude_json_error_parse',
-              level: 'debug',
-            });
-          }
-        }
-        return null;
-      };
-      const jsonError = checkForJsonError(stdout) || checkForJsonError(stderr);
-      // Check for API overload error pattern
-      const isOverloadError = (stdout.includes('API Error: 500') && stdout.includes('Overloaded')) || (stderr.includes('API Error: 500') && stderr.includes('Overloaded')) || (jsonError && jsonError.type === 'api_error' && jsonError.message === 'Overloaded');
-
-      // Handle overload errors with retry
-      if (isOverloadError) {
-        if (retryCount < maxRetries) {
-          const delay = baseDelay * Math.pow(2, retryCount);
-          await log(`⚠️ API overload error during validation. Retrying in ${delay / 1000} seconds...`, {
-            level: 'warning',
-          });
-          await new Promise(resolve => setTimeout(resolve, delay));
-          retryCount++;
-          return await attemptValidation();
-        } else {
-          await log(`❌ API overload error persisted after ${maxRetries} retries during validation`, {
-            level: 'error',
-          });
-          await log('   The API appears to be heavily loaded. Please try again later.', { level: 'error' });
-          return false;
-        }
-      }
-      // Use exitCode if code is undefined (Bun shell behavior)
-      const exitCode = result.code ?? result.exitCode ?? 0;
-      if (exitCode !== 0) {
-        // Command failed
-        if (jsonError) {
-          await log(`❌ Claude CLI authentication failed: ${jsonError.type} - ${jsonError.message}`, {
-            level: 'error',
-          });
-        } else {
-          await log(`❌ Claude CLI failed with exit code ${exitCode}`, { level: 'error' });
-          if (stderr) await log(`   Error: ${stderr.trim()}`, { level: 'error' });
-        }
-        if (stderr.includes('Please run /login') || (jsonError && jsonError.type === 'forbidden')) {
-          await log('   💡 Please run: claude login', { level: 'error' });
-        }
-        return false;
-      }
-      // Check for error patterns in successful response
-      if (jsonError) {
-        if (jsonError.type === 'api_error' && jsonError.message === 'Overloaded') {
-          if (retryCount < maxRetries) {
-            const delay = baseDelay * Math.pow(2, retryCount);
-            await log(`⚠️ API overload error in response. Retrying in ${delay / 1000} seconds...`, {
-              level: 'warning',
-            });
-            await new Promise(resolve => setTimeout(resolve, delay));
-            retryCount++;
-            return await attemptValidation();
-          } else {
-            await log(`❌ API overload error persisted after ${maxRetries} retries`, { level: 'error' });
-            return false;
-          }
-        }
-        await log(`❌ Claude CLI returned error: ${jsonError.type} - ${jsonError.message}`, { level: 'error' });
-        if (jsonError.type === 'forbidden') {
-          await log('   💡 Please run: claude login', { level: 'error' });
-        }
-        return false;
-      }
-      // Success - Claude responded (LLM responses are probabilistic, so any response is good)
-      await log('✅ Claude CLI connection validated successfully');
-      return true;
-    } catch (error) {
-      const errorStr = error.message || error.toString();
-      if ((errorStr.includes('API Error: 500') && errorStr.includes('Overloaded')) || (errorStr.includes('api_error') && errorStr.includes('Overloaded'))) {
-        if (retryCount < maxRetries) {
-          const delay = baseDelay * Math.pow(2, retryCount);
-          await log(`⚠️ API overload error during validation. Retrying in ${delay / 1000} seconds...`, {
-            level: 'warning',
-          });
-          await new Promise(resolve => setTimeout(resolve, delay));
-          retryCount++;
-          return await attemptValidation();
-        } else {
-          await log(`❌ API overload error persisted after ${maxRetries} retries`, { level: 'error' });
-          return false;
-        }
-      }
-      await log(`❌ Failed to validate Claude CLI connection: ${error.message}`, { level: 'error' });
-      await log('   💡 Make sure Claude CLI is installed and accessible', { level: 'error' });
-      return false;
-    }
-  }; // End of attemptValidation function
-  // Start the validation with retry logic
-  return await attemptValidation();
-};
-// handleClaudeRuntimeSwitch is imported from ./claude.runtime-switch.lib.mjs (see issue #1141)
-// Re-export it for backwards compatibility
+import { setupBidirectionalHandler, finalizeBidirectionalHandler, validateBidirectionalModeConfig, attachStreamingInput } from './bidirectional-interactive.lib.mjs';
+import { initProgressMonitoring } from './solve.progress-monitoring.lib.mjs';
+import { sanitizeObjectStrings } from './unicode-sanitization.lib.mjs';
+import { createSubAgentCallEntry, accumulateSubAgentUsage, displaySessionTokenUsage } from './claude.budget-stats.lib.mjs';
+import { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, startClaudeNativeCommand } from './claude.command-builder.lib.mjs';
+import { beginAnthropicCostScope, seedCumulativeAnthropicCost, addAnthropicRunCost, captureAnthropicResultCost } from './anthropic-cost-accumulator.lib.mjs'; // Issues #1886, #2056, #2119
+import { buildSolveResumeCommand } from './solve.resume-command.lib.mjs'; // Issue #942
+import { postTrackedComment } from './tool-comments.lib.mjs'; // Issue #1625
+import { buildSessionForceKilledComment } from './session-force-killed-comment.lib.mjs'; // Issue #1510/#2492
+import { handleClaudeRuntimeSwitch } from './claude.runtime-switch.lib.mjs'; // see issue #1141
+import { CLAUDE_MODELS as availableModels, mapClaudeSubAgentModelToEnvValue } from './models/index.mjs'; // Issue #1221, #1978
+import { applyServedModelPricing } from './formal-ai-pricing.lib.mjs'; // Issue #2119, #3279
+import { createToolAttribution } from './formal-ai-attribution.lib.mjs'; // Issue #3279
+import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
+import { assertAdmittedClaudeAuth } from './claude-canonical-auth.lib.mjs';
+import { ensureClaudeAuthAuthority } from './claude-auth-authority.lib.mjs'; // Issue #3785: direct runs adopt the shared credential authority (and a newer conventional login) and refresh under the same locks as Docker tasks
+import { shellQuote } from './shell-command.lib.mjs';
+import { buildMcpConfigWithoutPlaywright, ensureClaudePlaywrightMcpServer } from './playwright-mcp.lib.mjs';
+import { resolveClaudeSessionToolFlags } from './useless-tools.lib.mjs';
+import { resolveRepositoryClaudePluginArgs } from './claude-repository-config.lib.mjs';
+import { ensureClaudeQuietConfig } from './claude-quiet-config.lib.mjs';
+import { fetchModelInfo } from './model-info.lib.mjs';
+import { classifyRetryableError, createTransientRetryBudget, describeClassificationEvidence, logExecutionContext, prepareRetryAfterError, waitWithCountdown } from './tool-retry.lib.mjs';
+import { createRetryProgressObserver } from './tool-retry-progress.lib.mjs';
+import { resolveSubSessionSize } from './sub-session-size.lib.mjs'; // Issue #1706
+import { capSubSessionSizeToShortContext, describePricingTier, resolveClaudeModelForContext, resolvePricingTier } from './pricing-tier.lib.mjs'; // Issue #2771
+import { withAgentsMdAsClaudeMd } from './agents-md-claude-support.lib.mjs';
+import { deployHandoffSkill } from './handoff-skill.lib.mjs'; // Issue #1877
+import { deployPlaywrightSkill } from './playwright-skill.lib.mjs'; // Issue #2190
+import { assertRouterTaskAuthentication } from './router-auth-guard.lib.mjs'; // Issue #2190
+import { resolveRouterAuthenticationError, streamWithRouterAuthenticationGuard } from './router-command-stream.lib.mjs';
+import { createThinkingBlockRecovery } from './claude.thinking-block-recovery.lib.mjs'; // Issue #1834 (PR #1835 feedback)
+import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, describeBenignFinalToolResult, describeFinalToolResultFailure, formatFinalToolResultOutput, getClaudeApiErrorMetadata, getClaudeMessageContent, shouldFailClaudeStreamWithoutResult, updateTerminalToolResult } from './claude.stream-events.lib.mjs';
+import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker } from './claude.print-turn.lib.mjs'; // Issue #2301
+import { interpretClaudeExitCode, isProcessGroupAlive, describeExitCode } from './claude.process-exit.lib.mjs'; // Issue #3015; #4077 names the signal in the fallback
+import { createClaudeResultCloseController } from './claude.result-close.lib.mjs'; // Issue #3015
+import { createRepeatedToolCallBreaker, explainFailureWithToolHistory, publishRepeatedToolCallVerdict, resolveRepeatedToolCallLimit } from './repeated-tool-call-breaker.lib.mjs'; // Issue #2247 (H4/H10), #2316, #2395
+import { formatNumber, mapModelToId, checkModelVisionCapability, resolveClaudeModelForExecution } from './claude.model-utils.lib.mjs';
+import { renameLogToSessionId } from './session-log-rename.lib.mjs'; // Issue #2160
+import { showResumeCommand } from './claude.resume-output.lib.mjs';
+import { stringifyErrorValue, isSourceFragmentErrorText } from './error-text.lib.mjs'; // Issue #2141; #4077
+import { createPullRequestBaseBranchCommandIntervention } from './solve.pr-base-command-intervention.lib.mjs';
+import { getClaudeVersion, resolveThinkingSettings, setClaudeVersion, validateClaudeConnection } from './claude.connection.lib.mjs';
+import { extractClaudeEventModelIds, getLatestObservedModelFor, recordObservedModel, resetObservedModels } from './observed-models.lib.mjs'; // Issue #2840
+export { availableModels, fetchModelInfo }; // Re-export for backward compatibility
+export { formatNumber, mapModelToId, checkModelVisionCapability };
+export { getClaudeVersion, resolveThinkingSettings, setClaudeVersion, validateClaudeConnection };
 export { handleClaudeRuntimeSwitch };
-
-// Store Claude Code version globally (set during validation)
-let detectedClaudeVersion = null;
-
-/**
- * Get the detected Claude Code version
- * @returns {string|null} The detected version or null if not yet detected
- */
-export const getClaudeVersion = () => detectedClaudeVersion;
-
-/**
- * Set the detected Claude Code version (called during validation)
- * @param {string} version - The detected version string
- */
-export const setClaudeVersion = version => {
-  detectedClaudeVersion = version;
-};
-
-/**
- * Resolve thinking settings based on --think and --thinking-budget options
- * Handles translation between thinking levels and token budgets based on Claude Code version
- * @param {Object} argv - Command line arguments
- * @param {Function} log - Logging function
- * @returns {Object} { thinkingBudget, thinkLevel, translation, maxBudget } - Resolved settings
- */
-export const resolveThinkingSettings = async (argv, log) => {
-  const minVersion = argv.thinkingBudgetClaudeMinimumVersion || '2.1.12';
-  const version = detectedClaudeVersion || '0.0.0'; // Assume old version if not detected
-  const isNewVersion = supportsThinkingBudget(version, minVersion);
-
-  // Get max thinking budget from argv or use default (see issue #1146)
-  const maxBudget = argv.maxThinkingBudget ?? DEFAULT_MAX_THINKING_BUDGET;
-
-  // Get thinking level mappings calculated from maxBudget
-  const thinkingLevelToTokens = getThinkingLevelToTokens(maxBudget);
-  const tokensToThinkingLevel = getTokensToThinkingLevel(maxBudget);
-
-  let thinkingBudget = argv.thinkingBudget;
-  let thinkLevel = argv.think;
-  let translation = null;
-
-  if (isNewVersion) {
-    // Claude Code >= 2.1.12: translate --think to --thinking-budget
-    if (thinkLevel !== undefined && thinkingBudget === undefined) {
-      thinkingBudget = thinkingLevelToTokens[thinkLevel];
-      translation = `--think ${thinkLevel} → --thinking-budget ${thinkingBudget}`;
-      if (argv.verbose) {
-        await log(`📊 Translating for Claude Code ${version} (>= ${minVersion}):`, { verbose: true });
-        await log(`   ${translation}`, { verbose: true });
-        if (maxBudget !== DEFAULT_MAX_THINKING_BUDGET) {
-          await log(`   Using custom --max-thinking-budget: ${maxBudget}`, { verbose: true });
-        }
-      }
-    }
-  } else {
-    // Claude Code < 2.1.12: translate --thinking-budget to --think keywords
-    if (thinkingBudget !== undefined && thinkLevel === undefined) {
-      thinkLevel = tokensToThinkingLevel(thinkingBudget);
-      translation = `--thinking-budget ${thinkingBudget} → --think ${thinkLevel}`;
-      if (argv.verbose) {
-        await log(`📊 Translating for Claude Code ${version} (< ${minVersion}):`, { verbose: true });
-        await log(`   ${translation}`, { verbose: true });
-      }
-      // Clear thinkingBudget since old versions don't support it
-      thinkingBudget = undefined;
-    }
-  }
-
-  return { thinkingBudget, thinkLevel, translation, isNewVersion, maxBudget };
-};
-/**
- * Check if Playwright MCP is available and connected to Claude
- * @returns {Promise<boolean>} True if Playwright MCP is available, false otherwise
- */
-export const checkPlaywrightMcpAvailability = async () => {
-  try {
-    // Try to run a simple claude command that would list MCP servers if available
-    // Use a timeout to avoid hanging if Claude is not installed
-    const result = await $`timeout 5 claude mcp list 2>&1`.catch(() => null);
-
-    if (!result || result.code !== 0) {
-      return false;
-    }
-
-    const output = result.stdout?.toString() || '';
-
-    // Check if playwright is in the list of MCP servers
-    if (output.toLowerCase().includes('playwright')) {
-      return true;
-    }
-
-    return false;
-  } catch {
-    // If any error occurs, assume Playwright MCP is not available
-    return false;
-  }
-};
-/**
- * Execute Claude with all prompts and settings
- * This is the main entry point that handles all prompt building and execution
- * @param {Object} params - Parameters for Claude execution
- * @returns {Object} Result of the execution including success status and session info
- */
+export const checkPlaywrightMcpAvailability = ensureClaudePlaywrightMcpServer;
 export const executeClaude = async params => {
-  const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, forkActionsUrl, owner, repo, argv, log, setLogFile, getLogFile, formatAligned, getResourceSnapshot, claudePath, $ } = params;
-
-  // Check if agent-commander is installed when the option is enabled
+  const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, setLogFile, getLogFile, formatAligned, getResourceSnapshot, claudePath, $ } = params;
+  // Issue #2056: reset fresh sessions while retaining issue #1886's true-resume accumulation.
+  beginAnthropicCostScope({ resume: argv.resume, previousAnthropicCost: argv.previousAnthropicCost });
   if (argv.promptSubagentsViaAgentCommander) {
     try {
       await $`which start-agent`;
@@ -337,18 +77,10 @@ export const executeClaude = async params => {
       await log('⚠️  agent-commander not installed; prompt guidance will be skipped (npm i -g @link-assistant/agent-commander)');
     }
   }
-
-  // Import prompt building functions from claude.prompts.lib.mjs
   const { buildUserPrompt, buildSystemPrompt } = await import('./claude.prompts.lib.mjs');
-
-  // Check if the model supports vision using models.dev API
   const mappedModel = mapModelToId(argv.model);
   const modelSupportsVision = await checkModelVisionCapability(mappedModel);
-  if (argv.verbose) {
-    await log(`👁️  Model vision capability: ${modelSupportsVision ? 'supported' : 'not supported'}`, { verbose: true });
-  }
-
-  // Build the user prompt
+  if (argv.verbose) await log(`👁️  Model vision capability: ${modelSupportsVision ? 'supported' : 'not supported'}`, { verbose: true });
   const prompt = buildUserPrompt({
     issueUrl,
     issueNumber,
@@ -361,12 +93,13 @@ export const executeClaude = async params => {
     mergeStateStatus,
     forkedRepo,
     feedbackLines,
+    cloneStatusLines,
     forkActionsUrl,
     owner,
     repo,
     argv,
+    claudeVersion: getClaudeVersion(),
   });
-  // Build the system prompt
   const systemPrompt = buildSystemPrompt({
     owner,
     repo,
@@ -382,7 +115,6 @@ export const executeClaude = async params => {
     argv,
     modelSupportsVision,
   });
-  // Log prompt details in verbose mode
   if (argv.verbose) {
     await log('\n📝 Final prompt structure:', { verbose: true });
     await log(`   Characters: ${prompt.length}`, { verbose: true });
@@ -390,415 +122,59 @@ export const executeClaude = async params => {
     if (feedbackLines && feedbackLines.length > 0) {
       await log('   Feedback info: Included', { verbose: true });
     }
-    // In dry-run mode, output the actual prompts for debugging
-    if (argv.dryRun) {
-      await log('\n📋 User prompt content:', { verbose: true });
-      await log('---BEGIN USER PROMPT---', { verbose: true });
-      await log(prompt, { verbose: true });
-      await log('---END USER PROMPT---', { verbose: true });
-      await log('\n📋 System prompt content:', { verbose: true });
-      await log('---BEGIN SYSTEM PROMPT---', { verbose: true });
-      await log(systemPrompt, { verbose: true });
-      await log('---END SYSTEM PROMPT---', { verbose: true });
-    }
+    // The full prompts are logged where they are sent (logFinalPrompts in executeClaudeCommand), dry runs included.
   }
-  // Escape prompts for shell usage
-  const escapedPrompt = prompt.replace(/"/g, '\\"').replace(/\$/g, '\\$');
-  const escapedSystemPrompt = systemPrompt.replace(/"/g, '\\"').replace(/\$/g, '\\$');
-  // Execute the Claude command
-  return await executeClaudeCommand({
-    tempDir,
-    branchName,
-    prompt,
-    systemPrompt,
-    escapedPrompt,
-    escapedSystemPrompt,
-    argv,
-    log,
-    setLogFile,
-    getLogFile,
-    formatAligned,
-    getResourceSnapshot,
-    forkedRepo,
-    feedbackLines,
-    claudePath,
-    $,
-    // For interactive mode
-    owner,
-    repo,
-    prNumber,
-  });
+  // Issue #1877: deploy the experimental HANDOFF.md Agent Skill so Claude loads
+  // it natively from .claude/skills/handoff/SKILL.md (no-op unless --use-handoff).
+  await deployHandoffSkill({ tempDir, argv, log, $ });
+  // Issue #2190: optional Playwright CLI skill (default is Playwright MCP only).
+  await deployPlaywrightSkill({ tempDir, argv, log, $ });
+  return await withAgentsMdAsClaudeMd({ tempDir, branchName, argv, prompt, fs, path, $, log, formatAligned }, () =>
+    executeClaudeCommand({
+      tempDir,
+      branchName,
+      prompt,
+      systemPrompt,
+      argv,
+      log,
+      setLogFile,
+      getLogFile,
+      formatAligned,
+      getResourceSnapshot,
+      forkedRepo,
+      feedbackLines,
+      claudePath,
+      $,
+      // For interactive mode
+      owner,
+      repo,
+      prNumber,
+      prUrl, // Issue #3279: Formal-AI-Pull-Request trailer
+      // Issue #1708: forwarded so the bidirectional handler can poll
+      // issue title/body changes and uncommitted changes during the session.
+      issueNumber,
+    })
+  );
 };
-/**
- * Calculate total token usage from a session's JSONL file
- * @param {string} sessionId - The session ID
- * @param {string} tempDir - The temporary directory where the session ran
- * @returns {Object} Token usage statistics
- */
-/**
- * Fetches model information from pricing API
- * @param {string} modelId - The model ID (e.g., "claude-sonnet-4-5-20250929")
- * @returns {Promise<Object|null>} Model information or null if not found
- */
-export const fetchModelInfo = async modelId => {
-  try {
-    const https = (await use('https')).default;
-    return new Promise((resolve, reject) => {
-      https
-        .get('https://models.dev/api.json', res => {
-          let data = '';
-          res.on('data', chunk => {
-            data += chunk;
-          });
-          res.on('end', () => {
-            try {
-              const apiData = JSON.parse(data);
-              // For public pricing calculation, prefer Anthropic provider for Claude models
-              // Check Anthropic provider first
-              if (apiData.anthropic?.models?.[modelId]) {
-                const modelInfo = apiData.anthropic.models[modelId];
-                modelInfo.provider = apiData.anthropic.name || 'Anthropic';
-                resolve(modelInfo);
-                return;
-              }
-              // Search for the model across all other providers
-              for (const provider of Object.values(apiData)) {
-                if (provider.models && provider.models[modelId]) {
-                  const modelInfo = provider.models[modelId];
-                  // Add provider info
-                  modelInfo.provider = provider.name || provider.id;
-                  resolve(modelInfo);
-                  return;
-                }
-              }
-              // Model not found
-              resolve(null);
-            } catch (parseError) {
-              reject(parseError);
-            }
-          });
-        })
-        .on('error', err => {
-          reject(err);
-        });
-    });
-  } catch {
-    // If we can't fetch model info, return null and continue without it
-    return null;
-  }
-};
+// Separate cost/session accounting keeps this runner within the file-size cap (issues #1710, #2175).
+import { calculateModelCost } from './claude.cost.lib.mjs';
+export { calculateModelCost };
+import { calculateSessionTokens } from './claude.session-tokens.lib.mjs';
+export { calculateSessionTokens };
+// Extracted to claude.stderr.lib.mjs (Issue #477, #1337)
+import { isStderrError, createClaudeStderrObserver } from './claude.stderr.lib.mjs';
+import { checkForUncommittedChanges } from './claude.uncommitted-changes.lib.mjs';
+import { logFinalPrompts } from './prompt-log.lib.mjs'; // PR #4083 feedback: full final prompts in every log
+export { checkForUncommittedChanges };
+export { isStderrError };
+export const executeClaudeCommand = async params => runAutonomousTask('claude', params, runTask);
 
-/**
- * Check if a model supports vision (image input) using models.dev API
- * @param {string} modelId - The model ID (e.g., "claude-sonnet-4-5-20250929")
- * @returns {Promise<boolean>} True if the model supports vision, false otherwise
- */
-export const checkModelVisionCapability = async modelId => {
-  try {
-    const modelInfo = await fetchModelInfo(modelId);
-    if (!modelInfo) {
-      return false;
-    }
-    // Check if 'image' is in the input modalities
-    const inputModalities = modelInfo.modalities?.input || [];
-    return inputModalities.includes('image');
-  } catch {
-    // If we can't determine vision capability, default to false
-    return false;
-  }
-};
-
-/**
- * Calculate USD cost for a model's usage with detailed breakdown
- * @param {Object} usage - Token usage object
- * @param {Object} modelInfo - Model information from pricing API
- * @param {boolean} includeBreakdown - Whether to include detailed calculation breakdown
- * @returns {Object} Cost data with optional breakdown
- */
-export const calculateModelCost = (usage, modelInfo, includeBreakdown = false) => {
-  if (!modelInfo || !modelInfo.cost) {
-    return includeBreakdown ? { total: 0, breakdown: null } : 0;
-  }
-  const cost = modelInfo.cost;
-  const breakdown = {
-    input: { tokens: 0, costPerMillion: 0, cost: 0 },
-    cacheWrite: { tokens: 0, costPerMillion: 0, cost: 0 },
-    cacheRead: { tokens: 0, costPerMillion: 0, cost: 0 },
-    output: { tokens: 0, costPerMillion: 0, cost: 0 },
-  };
-  // Input tokens cost (per million tokens)
-  if (usage.inputTokens && cost.input) {
-    breakdown.input = {
-      tokens: usage.inputTokens,
-      costPerMillion: cost.input,
-      cost: (usage.inputTokens / 1000000) * cost.input,
-    };
-  }
-  // Cache creation tokens cost
-  if (usage.cacheCreationTokens && cost.cache_write) {
-    breakdown.cacheWrite = {
-      tokens: usage.cacheCreationTokens,
-      costPerMillion: cost.cache_write,
-      cost: (usage.cacheCreationTokens / 1000000) * cost.cache_write,
-    };
-  }
-  // Cache read tokens cost
-  if (usage.cacheReadTokens && cost.cache_read) {
-    breakdown.cacheRead = {
-      tokens: usage.cacheReadTokens,
-      costPerMillion: cost.cache_read,
-      cost: (usage.cacheReadTokens / 1000000) * cost.cache_read,
-    };
-  }
-  // Output tokens cost
-  if (usage.outputTokens && cost.output) {
-    breakdown.output = {
-      tokens: usage.outputTokens,
-      costPerMillion: cost.output,
-      cost: (usage.outputTokens / 1000000) * cost.output,
-    };
-  }
-  const totalCost = breakdown.input.cost + breakdown.cacheWrite.cost + breakdown.cacheRead.cost + breakdown.output.cost;
-  if (includeBreakdown) {
-    return {
-      total: totalCost,
-      breakdown,
-    };
-  }
-  return totalCost;
-};
-/**
- * Display detailed model usage information
- * @param {Object} usage - Usage data for a model
- * @param {Function} log - Logging function
- */
-const displayModelUsage = async (usage, log) => {
-  // Show all model characteristics if available
-  if (usage.modelInfo) {
-    const info = usage.modelInfo;
-    const fields = [
-      { label: 'Model ID', value: info.id },
-      { label: 'Provider', value: info.provider || 'Unknown' },
-      { label: 'Context window', value: info.limit?.context ? `${formatNumber(info.limit.context)} tokens` : null },
-      { label: 'Max output', value: info.limit?.output ? `${formatNumber(info.limit.output)} tokens` : null },
-      { label: 'Input modalities', value: info.modalities?.input?.join(', ') || 'N/A' },
-      { label: 'Output modalities', value: info.modalities?.output?.join(', ') || 'N/A' },
-      { label: 'Knowledge cutoff', value: info.knowledge },
-      { label: 'Released', value: info.release_date },
-      {
-        label: 'Capabilities',
-        value: [info.attachment && 'Attachments', info.reasoning && 'Reasoning', info.temperature && 'Temperature', info.tool_call && 'Tool calls'].filter(Boolean).join(', ') || 'N/A',
-      },
-      { label: 'Open weights', value: info.open_weights ? 'Yes' : 'No' },
-    ];
-    for (const { label, value } of fields) {
-      if (value) await log(`      ${label}: ${value}`);
-    }
-    await log('');
-  } else {
-    await log('      ⚠️  Model info not available\n');
-  }
-  // Show usage data
-  await log('      Usage:');
-  await log(`        Input tokens: ${formatNumber(usage.inputTokens)}`);
-  if (usage.cacheCreationTokens > 0) {
-    await log(`        Cache creation tokens: ${formatNumber(usage.cacheCreationTokens)}`);
-  }
-  if (usage.cacheReadTokens > 0) {
-    await log(`        Cache read tokens: ${formatNumber(usage.cacheReadTokens)}`);
-  }
-  await log(`        Output tokens: ${formatNumber(usage.outputTokens)}`);
-  if (usage.webSearchRequests > 0) {
-    await log(`        Web search requests: ${usage.webSearchRequests}`);
-  }
-  // Show detailed cost calculation
-  if (usage.costUSD !== null && usage.costUSD !== undefined && usage.costBreakdown) {
-    await log('');
-    await log('      Cost Calculation (USD):');
-    const breakdown = usage.costBreakdown;
-    const types = [
-      { key: 'input', label: 'Input' },
-      { key: 'cacheWrite', label: 'Cache write' },
-      { key: 'cacheRead', label: 'Cache read' },
-      { key: 'output', label: 'Output' },
-    ];
-    for (const { key, label } of types) {
-      if (breakdown[key].tokens > 0) {
-        await log(`        ${label}: ${formatNumber(breakdown[key].tokens)} tokens × $${breakdown[key].costPerMillion}/M = $${breakdown[key].cost.toFixed(6)}`);
-      }
-    }
-    await log('        ─────────────────────────────────');
-    await log(`        Total: $${usage.costUSD.toFixed(6)}`);
-  } else if (usage.modelInfo === null) {
-    await log('');
-    await log('      Cost: Not available (could not fetch pricing)');
-  }
-};
-/**
- * Display cost comparison between public pricing and Anthropic's official cost
- * @param {number|null} publicCost - Public pricing estimate
- * @param {number|null} anthropicCost - Anthropic's official cost
- * @param {Function} log - Logging function
- */
-const displayCostComparison = async (publicCost, anthropicCost, log) => {
-  await log('\n   💰 Cost estimation:');
-  await log(`      Public pricing estimate: ${publicCost !== null && publicCost !== undefined ? `$${publicCost.toFixed(6)} USD` : 'unknown'}`);
-  await log(`      Calculated by Anthropic: ${anthropicCost !== null && anthropicCost !== undefined ? `$${anthropicCost.toFixed(6)} USD` : 'unknown'}`);
-  if (publicCost !== null && publicCost !== undefined && anthropicCost !== null && anthropicCost !== undefined) {
-    const difference = anthropicCost - publicCost;
-    const percentDiff = publicCost > 0 ? (difference / publicCost) * 100 : 0;
-    await log(`      Difference:              $${difference.toFixed(6)} (${percentDiff > 0 ? '+' : ''}${percentDiff.toFixed(2)}%)`);
-  } else {
-    await log('      Difference:              unknown');
-  }
-};
-export const calculateSessionTokens = async (sessionId, tempDir) => {
-  const os = (await use('os')).default;
-  const homeDir = os.homedir();
-  // Construct the path to the session JSONL file
-  // Format: ~/.claude/projects/<project-dir>/<session-id>.jsonl
-  // The project directory name is the full path with slashes replaced by dashes
-  // e.g., /tmp/gh-issue-solver-123 becomes -tmp-gh-issue-solver-123
-  const projectDirName = tempDir.replace(/\//g, '-');
-  const sessionFile = path.join(homeDir, '.claude', 'projects', projectDirName, `${sessionId}.jsonl`);
-  try {
-    await fs.access(sessionFile);
-  } catch {
-    // File doesn't exist yet or can't be accessed
-    return null;
-  }
-  // Initialize per-model usage tracking
-  const modelUsage = {};
-  try {
-    // Read the entire file
-    const fileContent = await fs.readFile(sessionFile, 'utf8');
-    const lines = fileContent.trim().split('\n');
-    // Parse each line and accumulate token counts per model
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const entry = JSON.parse(line);
-        if (entry.message && entry.message.usage && entry.message.model) {
-          const model = entry.message.model;
-          const usage = entry.message.usage;
-          // Initialize model entry if it doesn't exist
-          if (!modelUsage[model]) {
-            modelUsage[model] = {
-              inputTokens: 0,
-              cacheCreationTokens: 0,
-              cacheCreation5mTokens: 0,
-              cacheCreation1hTokens: 0,
-              cacheReadTokens: 0,
-              outputTokens: 0,
-              webSearchRequests: 0,
-            };
-          }
-          // Add input tokens
-          if (usage.input_tokens) {
-            modelUsage[model].inputTokens += usage.input_tokens;
-          }
-          // Add cache creation tokens (total)
-          if (usage.cache_creation_input_tokens) {
-            modelUsage[model].cacheCreationTokens += usage.cache_creation_input_tokens;
-          }
-          // Add cache creation tokens breakdown (5m and 1h)
-          if (usage.cache_creation) {
-            if (usage.cache_creation.ephemeral_5m_input_tokens) {
-              modelUsage[model].cacheCreation5mTokens += usage.cache_creation.ephemeral_5m_input_tokens;
-            }
-            if (usage.cache_creation.ephemeral_1h_input_tokens) {
-              modelUsage[model].cacheCreation1hTokens += usage.cache_creation.ephemeral_1h_input_tokens;
-            }
-          }
-          // Add cache read tokens
-          if (usage.cache_read_input_tokens) {
-            modelUsage[model].cacheReadTokens += usage.cache_read_input_tokens;
-          }
-          // Add output tokens
-          if (usage.output_tokens) {
-            modelUsage[model].outputTokens += usage.output_tokens;
-          }
-        }
-      } catch {
-        // Skip lines that aren't valid JSON
-        continue;
-      }
-    }
-    // If no usage data was found, return null
-    if (Object.keys(modelUsage).length === 0) {
-      return null;
-    }
-    // Fetch model information for each model
-    const modelInfoPromises = Object.keys(modelUsage).map(async modelId => {
-      const modelInfo = await fetchModelInfo(modelId);
-      return { modelId, modelInfo };
-    });
-    const modelInfoResults = await Promise.all(modelInfoPromises);
-    const modelInfoMap = {};
-    for (const { modelId, modelInfo } of modelInfoResults) {
-      if (modelInfo) {
-        modelInfoMap[modelId] = modelInfo;
-      }
-    }
-    // Calculate cost for each model and store all characteristics
-    for (const [modelId, usage] of Object.entries(modelUsage)) {
-      const modelInfo = modelInfoMap[modelId];
-      // Calculate cost using pricing API
-      if (modelInfo) {
-        const costData = calculateModelCost(usage, modelInfo, true);
-        usage.costUSD = costData.total;
-        usage.costBreakdown = costData.breakdown;
-        usage.modelName = modelInfo.name || modelId;
-        usage.modelInfo = modelInfo; // Store complete model info
-      } else {
-        usage.costUSD = null;
-        usage.costBreakdown = null;
-        usage.modelName = modelId;
-        usage.modelInfo = null;
-      }
-    }
-    // Calculate grand totals across all models
-    let totalInputTokens = 0;
-    let totalCacheCreationTokens = 0;
-    let totalCacheReadTokens = 0;
-    let totalOutputTokens = 0;
-    let totalCostUSD = 0;
-    let hasCostData = false;
-    for (const usage of Object.values(modelUsage)) {
-      totalInputTokens += usage.inputTokens;
-      totalCacheCreationTokens += usage.cacheCreationTokens;
-      totalCacheReadTokens += usage.cacheReadTokens;
-      totalOutputTokens += usage.outputTokens;
-      if (usage.costUSD !== null) {
-        totalCostUSD += usage.costUSD;
-        hasCostData = true;
-      }
-    }
-    // Calculate total tokens (input + cache_creation + output, cache_read doesn't count as new tokens)
-    const totalTokens = totalInputTokens + totalCacheCreationTokens + totalOutputTokens;
-    return {
-      // Per-model breakdown
-      modelUsage,
-      // Grand totals
-      inputTokens: totalInputTokens,
-      cacheCreationTokens: totalCacheCreationTokens,
-      cacheReadTokens: totalCacheReadTokens,
-      outputTokens: totalOutputTokens,
-      totalTokens,
-      totalCostUSD: hasCostData ? totalCostUSD : null,
-    };
-  } catch (readError) {
-    throw new Error(`Failed to read session file: ${readError.message}`);
-  }
-};
-export const executeClaudeCommand = async params => {
+const runTask = async (params, taskEnv) => {
   const {
     tempDir,
     branchName,
     prompt,
-    systemPrompt,
-    escapedPrompt,
-    escapedSystemPrompt,
+    systemPrompt: originalSystemPrompt,
     argv,
     log,
     setLogFile,
@@ -808,44 +184,59 @@ export const executeClaudeCommand = async params => {
     forkedRepo,
     feedbackLines,
     claudePath,
+    waitForRetryDelay = waitWithCountdown,
     $, // Add command-stream $ to params
     // For interactive mode
     owner,
     repo,
     prNumber,
+    // Issue #1708: enables status streaming (CI/uncommitted/PR-metadata)
+    // and issue body/title polling in setupBidirectionalHandler.
+    issueNumber,
   } = params;
-  // Retry configuration for API overload errors
-  const maxRetries = 3;
-  const baseDelay = timeouts.retryBaseDelay;
+  const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
+  const claudeAttribution = await createToolAttribution({ tool: 'claude', argv, repositoryPath: tempDir, issueNumber, prNumber, prUrl: params.prUrl, log, createAttributionSession: params.createAttributionSession }); // Issue #3279: `--tool agent`'s attribution, fed from stream-json
+  let claudeBaseUrl = null; // Issue #3279: the endpoint Claude Code was pointed at, for pricing the served model
+  const expectedBaseBranch = String(argv?.baseBranch || '').trim();
+  await validateBidirectionalModeConfig(argv, log);
+  // Issue #2840: model IDs reported by this session's stream, kept even if it never reaches a result.
+  resetObservedModels();
   let retryCount = 0;
-  // Function to execute with retry logic
+  // Bound each continuous outage; provider progress starts a fresh retry window (#3831).
+  const transientRetryBudget = createTransientRetryBudget();
+  const authFailureRetry = createAuthFailureRetry({ tool: 'claude', budget: transientRetryBudget, log }); // Issue #4053: re-check unconfirmed auth failures
+  const retryProgress = createRetryProgressObserver({
+    tool: 'claude',
+    budget: transientRetryBudget,
+    argv,
+    onRecovery: () => {
+      retryCount = 0;
+    },
+    log,
+  });
+  let baseBranchInterventionPrompt = null;
+  let baseBranchInterventionResumeCount = 0;
+  let incompleteTurnRecoveryAttempts = 0;
+  let incompleteTurnPrompt = null;
+  // Issue #1834: resume before a fresh restart; preserve recovery caps across retries.
+  const tryThinkingBlockRecovery = createThinkingBlockRecovery({ argv, tempDir, branchName, $, log });
   const executeWithRetry = async () => {
-    // Execute claude command from the cloned repository directory
+    const promptForAttempt = [prompt, baseBranchInterventionPrompt, incompleteTurnPrompt].filter(Boolean).join('\n\n');
     if (retryCount === 0) {
       await log(`\n${formatAligned('🤖', 'Executing Claude:', argv.model.toUpperCase())}`);
     } else {
-      await log(`\n${formatAligned('🔄', 'Retry attempt:', `${retryCount}/${maxRetries}`)}`);
+      await log(`\n${formatAligned('🔄', 'Retry attempt:', `${retryCount} (${transientRetryBudget.describeProgress()})`)}`);
     }
     if (argv.verbose) {
-      // Output the actual model being used
-      const modelName = argv.model === 'opus' ? 'opus' : 'sonnet';
-      await log(`   Model: ${modelName}`, { verbose: true });
-      await log(`   Working directory: ${tempDir}`, { verbose: true });
-      await log(`   Branch: ${branchName}`, { verbose: true });
-      await log(`   Prompt length: ${prompt.length} chars`, { verbose: true });
-      await log(`   System prompt length: ${systemPrompt.length} chars`, { verbose: true });
-      if (feedbackLines && feedbackLines.length > 0) {
-        await log(`   Feedback info included: Yes (${feedbackLines.length} lines)`, { verbose: true });
-      } else {
-        await log('   Feedback info included: No', { verbose: true });
-      }
+      // Issue #1949: logExecutionContext shows the requested alias with its resolved
+      // full ID (e.g. "opus (claude-opus-4-8)"). The old `argv.model === 'opus' ?
+      // 'opus' : 'sonnet'` heuristic mislabelled every non-"opus" alias as "sonnet".
+      await logExecutionContext({ log, model: argv.model, tool: 'claude', tempDir, branchName, promptLength: promptForAttempt.length, systemPromptLength: systemPrompt.length, feedbackLines });
     }
-    // Take resource snapshot before execution
     const resourcesBefore = await getResourceSnapshot();
     await log('📈 System resources before execution:', { verbose: true });
     await log(`   Memory: ${resourcesBefore.memory.split('\n')[1]}`, { verbose: true });
     await log(`   Load: ${resourcesBefore.load}`, { verbose: true });
-    // Use command-stream's async iteration for real-time streaming with file logging
     let commandFailed = false;
     let sessionId = null;
     let limitReached = false;
@@ -854,13 +245,57 @@ export const executeClaudeCommand = async params => {
     let messageCount = 0;
     let toolUseCount = 0;
     let lastMessage = '';
+    const usageLimitEvidence = createClaudeUsageLimitEvidence(); // Issue #3570: transcript, rate_limit_event and debug 429 headers, cross-checked on failure
     let isOverloadError = false;
     let is503Error = false;
+    let isInternalServerError = false;
+    let isRequestTimeout = false;
+    let isRateLimitError = false; // Issue #1924: server-side 429 temporary rate limiting
+    // Issue #2161: account/subscription-level block (e.g. oauth_org_not_allowed).
+    // Terminal — never retried, never model-switched; carried out to the caller
+    // so /solve can stop with a specific diagnosis instead of a generic failure.
+    let subscriptionError = null;
+    let apiMarkedNotRetryable = false;
+    let resultNumTurns = 0;
     let stderrErrors = [];
-    let anthropicTotalCostUSD = null; // Capture Anthropic's official total_cost_usd from result
-    let errorDuringExecution = false; // Issue #1088: Track if error_during_execution subtype occurred
-
-    // Create interactive mode handler if enabled
+    let resultSuccessReceived = false;
+    let anthropicTotalCostUSD = null;
+    // Issue #1886: a usage-limit hit ends as is_error (no success result). Keep
+    // the latest cost from ANY result event as a fallback for the failure path.
+    let anthropicCostFromAnyResult = null;
+    let errorDuringExecution = false;
+    let resultSummary = null;
+    let resultModelUsage = null;
+    let lastToolResultError = null;
+    // Issue #2263: the provider can emit a top-level success envelope even
+    // when the last command (the solution's verification) failed. Track the
+    // last tool outcome separately so later successful commands clear earlier
+    // exploratory failures, while a terminal failure vetoes success.
+    let terminalToolResult = updateTerminalToolResult(null, null);
+    // Issue #2160: an in-session tool failure the AI handles itself (a blocked command, its own
+    // Bash timeout, a bare non-zero exit status). Kept apart from lastToolResultError so it is not
+    // reported as the session error, but still available as the last-resort detail for a
+    // truncated stream that has nothing better to point at (issue #2023).
+    let lastBenignToolResultError = null;
+    // Issue #2247 (H4): set when the same failing tool call has repeated often
+    // enough to be a loop. Applied after the stream ends so it is the reported
+    // reason even if the provider's own error (`Prompt is too long`) arrives
+    // later, which is exactly what hid the loop in the Kotlin run.
+    let repeatedToolCallFailure = null;
+    // Issue #2395: opt-in (--detect-repeated-tool-calls). Disabled, it still counts failures for the report below.
+    const repeatedToolCallBreaker = createRepeatedToolCallBreaker({ limit: resolveRepeatedToolCallLimit({ argv }) });
+    // Issue #1590: Track sub-agent calls (Agent tool invocations) for per-call stats
+    const subAgentCalls = [];
+    // Issue #1590: Map tool_use_id -> subAgentCalls index for accumulating per-call usage from parent_tool_use_id events
+    const subAgentCallsByToolUseId = new Map();
+    // Issue #1491: Track token usage from stream JSON events for independent calculation
+    const streamTokenUsage = {
+      inputTokens: 0,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      eventCount: 0,
+    };
     let interactiveHandler = null;
     if (argv.interactiveMode && owner && repo && prNumber) {
       await log('🔌 Interactive mode: Creating handler for real-time PR comments', { verbose: true });
@@ -871,68 +306,126 @@ export const executeClaudeCommand = async params => {
         $,
         log,
         verbose: argv.verbose,
+        // Issue #1843: upload & embed images by default; --no-interactive-image-upload opts out.
+        imageUploadEnabled: argv['interactive-image-upload'] !== false,
       });
     } else if (argv.interactiveMode) {
       await log('⚠️ Interactive mode: Disabled - missing PR info (owner/repo/prNumber)', { verbose: true });
     }
-
-    // Build claude command with optional resume flag
+    const bidirectionalHandler = await setupBidirectionalHandler({ argv, owner, repo, prNumber, issueNumber, tempDir, $, log });
+    const progressMonitor = await initProgressMonitoring(argv, { owner, repo, prNumber, $, log }); // works with or without --interactive-mode
     let execCommand;
-    // Map model alias to full ID
-    const mappedModel = mapModelToId(argv.model);
-    // Build claude command arguments
-    let claudeArgs = `--output-format stream-json --verbose --dangerously-skip-permissions --model ${mappedModel}`;
+    let routerStream;
+    let routerGuardEnv = process.env;
+    let startupTimeoutId = null;
+    let activityTimeoutId = null;
+    let resultClose;
+    const clearAttemptTimeouts = () => {
+      if (startupTimeoutId) clearTimeout(startupTimeoutId);
+      if (activityTimeoutId) clearTimeout(activityTimeoutId);
+      startupTimeoutId = activityTimeoutId = null;
+      resultClose?.stop();
+    };
+    const useRouter = argv.useRouter === true || /^(1|true|yes|on)$/i.test(String(process.env.HIVE_MIND_USE_ROUTER || ''));
+    // Issue #2771: cheapest pricing tier by default — standard speed, short context and a plain
+    // model name; `[1m]` is only passed where Claude Code needs it for a long-context run.
+    const claudePricingTier = resolvePricingTier({ tool: 'claude', model: argv.model, modelId: mapModelToId(argv.model), disable1mContext: argv.disable1mContext, subSessionSize: argv.subSessionSize, speed: argv.speed });
+    const claudeContextModel = resolveClaudeModelForContext(argv.model, { longContext: claudePricingTier.longContext, mapModelToId });
+    const mappedModel = await resolveClaudeModelForExecution(claudeContextModel.model, { useRouter, log });
+    // Issue #2130: Formal AI runs the native CLI against a local Formal AI server (no argv wrapper).
+    const toolInvocation = await resolveFormalAiToolExecution({ tool: 'claude', model: argv.model, toolPath: claudePath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) });
+    const resolvedPlanModel = argv.planModel ? await resolveClaudeModelForExecution(argv.planModel, { useRouter, log }) : undefined; // Issue #1223
+    const resolvedSubAgentModel = argv.subAgentModel ? mapClaudeSubAgentModelToEnvValue(argv.subAgentModel) : undefined; // Issue #1978
+    const effectiveModel = resolvedPlanModel ? 'opusplan' : mappedModel;
+    const resolvedExecutionModel = resolvedPlanModel ? mappedModel : undefined;
+    // Issue #1949: Let Claude Code's `--fallback-model` handle transient overloads and retry
+    // the primary each turn. Only for plain `--model` runs with a distinct fallback.
+    const mappedFallbackModel = argv.fallbackModel ? await resolveClaudeModelForExecution(argv.fallbackModel, { useRouter, log }) : undefined;
+    const useClaudeFallbackModel = !resolvedPlanModel && mappedFallbackModel && mappedFallbackModel !== effectiveModel;
+    let claudeArgs = `--output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel}`;
+    if (useClaudeFallbackModel) claudeArgs += ` --fallback-model ${mappedFallbackModel}`;
+    let queuedFeedback = [];
+    let bidirectionalHandlerFinalized = false;
+    const finalizeAttemptInput = async () => {
+      if (!bidirectionalHandlerFinalized) {
+        bidirectionalHandlerFinalized = true;
+        queuedFeedback = await finalizeBidirectionalHandler(bidirectionalHandler, log);
+      }
+      return queuedFeedback;
+    };
+    // Issue #817: When --accept-incomming-comments-as-input is set and we are
+    // not resuming a prior session, drive Claude via NDJSON stream-json input
+    // so incoming PR comments can be streamed as additional user turns.
+    const streamingInput = !!(argv.acceptIncommingCommentsAsInput && bidirectionalHandler && !argv.resume);
     if (argv.resume) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
       claudeArgs = `--resume ${argv.resume} ${claudeArgs}`;
     }
-    claudeArgs += ` -p "${escapedPrompt}" --append-system-prompt "${escapedSystemPrompt}"`;
-    // Build the full command for display (with jq for formatting as in v0.3.2)
-    const fullCommand = `(cd "${tempDir}" && ${claudePath} ${claudeArgs} | jq -c .)`;
-    // Print the actual raw command being executed
-    await log(`\n${formatAligned('📝', 'Raw command:', '')}`);
-    await log(`${fullCommand}`);
-    await log('');
-    // Output prompts in verbose mode for debugging
-    if (argv.verbose) {
-      await log('📋 User prompt:', { verbose: true });
-      await log('---BEGIN USER PROMPT---', { verbose: true });
-      await log(prompt, { verbose: true });
-      await log('---END USER PROMPT---', { verbose: true });
-      await log('', { verbose: true });
-      await log('📋 System prompt:', { verbose: true });
-      await log('---BEGIN SYSTEM PROMPT---', { verbose: true });
-      await log(systemPrompt, { verbose: true });
-      await log('---END SYSTEM PROMPT---', { verbose: true });
-      await log('', { verbose: true });
+    const claudeWorkLanguage = await import('./i18n.lib.mjs').then(i18n => i18n.getWorkLocale?.() ?? null).catch(() => null);
+    await ensureClaudeQuietConfig({ log, workLanguage: claudeWorkLanguage });
+    const { mcpConfigPath, disallowedToolsList } = await resolveClaudeSessionToolFlags({ argv, log, fallbackBuildMcpConfigWithoutPlaywright: buildMcpConfigWithoutPlaywright, projectDir: tempDir });
+    if (mcpConfigPath) claudeArgs += ` --strict-mcp-config --mcp-config "${mcpConfigPath}"`;
+    const { args: repositoryPluginArgs } = await resolveRepositoryClaudePluginArgs({ projectDir: tempDir, log }); // Issue #3785: repository plugins, this session only
+    for (let i = 1; i < repositoryPluginArgs.length; i += 2) claudeArgs += ` --plugin-dir "${repositoryPluginArgs[i]}"`;
+    if (disallowedToolsList.length) claudeArgs += ` --disallowedTools ${disallowedToolsList.join(' ')}`;
+    if (streamingInput) {
+      // Prompt is delivered as the first NDJSON frame on stdin (not as -p).
+      claudeArgs += ` -p --input-format stream-json --append-system-prompt ${shellQuote(systemPrompt)}`;
+    } else {
+      claudeArgs += ` -p ${shellQuote(promptForAttempt)} --append-system-prompt ${shellQuote(systemPrompt)}`;
     }
+    const fullCommand = `(cd "${tempDir}" && ${toolInvocation.displayCommand} ${claudeArgs} | jq -c .)`;
+    // PR #4083 feedback: the exact final prompts, always logged in full (not only with --verbose).
+    await logFinalPrompts({
+      log,
+      tool: 'claude',
+      prompts: [
+        { kind: 'user', text: promptForAttempt, delivery: streamingInput ? 'the first stream-json frame on stdin' : 'the -p argument', keepEmpty: true },
+        { kind: 'system', text: systemPrompt, delivery: 'the --append-system-prompt argument' },
+      ],
+    });
+    const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
+    if (preparedResult) return preparedResult;
     try {
-      // Resolve thinking settings (handles translation between --think and --thinking-budget based on Claude version)
-      // See issue #1146 for details on thinking budget translation
-      const { thinkingBudget: resolvedThinkingBudget, thinkLevel, isNewVersion } = await resolveThinkingSettings(argv, log);
-
-      // Set CLAUDE_CODE_MAX_OUTPUT_TOKENS (see issue #1076), MAX_THINKING_TOKENS (see issue #1146),
-      // and MCP timeout configurations (see issue #1066)
-      const claudeEnv = getClaudeEnv({ thinkingBudget: resolvedThinkingBudget });
-      if (argv.verbose) await log(`📊 CLAUDE_CODE_MAX_OUTPUT_TOKENS: ${claudeCode.maxOutputTokens}`, { verbose: true });
-      if (argv.verbose) await log(`📊 MCP_TIMEOUT: ${claudeCode.mcpTimeout}ms (server startup)`, { verbose: true });
-      if (argv.verbose) await log(`📊 MCP_TOOL_TIMEOUT: ${claudeCode.mcpToolTimeout}ms (tool execution)`, { verbose: true });
-      if (resolvedThinkingBudget !== undefined) {
-        await log(`📊 MAX_THINKING_TOKENS: ${resolvedThinkingBudget}`, { verbose: true });
+      const { thinkingBudget: resolvedThinkingBudget, thinkLevel, isNewVersion, maxBudget } = await resolveThinkingSettings(argv, log);
+      const { parsed: requestedSubSessionSize, contextWindowTokens: fetchedContextWindowTokens } = await resolveSubSessionSize({ rawValue: argv.subSessionSize, tool: 'claude', modelId: effectiveModel, fetchModelInfo, log });
+      // Issue #2771: a short-context run never compacts above its pricing tier, and percentages are of the window it really has.
+      const { parsed: parsedSubSessionSize, capped: subSessionSizeCapped } = capSubSessionSizeToShortContext(requestedSubSessionSize, { longContext: claudePricingTier.longContext, shortContextTokens: claudePricingTier.shortContextTokens });
+      const contextWindowTokens = !claudePricingTier.longContext && requestedSubSessionSize.kind === 'percent' ? claudePricingTier.shortContextTokens : fetchedContextWindowTokens;
+      await log(`💰 Pricing tier: ${describePricingTier(claudePricingTier)}${claudeContextModel.changed ? ` — model ${argv.model} runs as ${claudeContextModel.model}` : ''}${subSessionSizeCapped ? ` — --sub-session-size capped to ${parsedSubSessionSize.tokens} tokens` : ''}`, { verbose: !claudeContextModel.changed && !subSessionSizeCapped });
+      // Issue #817: streaming mode sets exitAfterStopDelayMs=60000 so the headless Claude process stays alive between NDJSON turns.
+      // Issue #2130: `toolInvocation.env` points the native CLI at the local Formal AI server (base URL + API key).
+      if (!useRouter) await ensureClaudeAuthAuthority({ env: process.env, establish: false, verbose: !!argv.verbose }).catch(error => log(`❌ ${error.message}`, { level: 'error' }).then(() => Promise.reject(error)));
+      const claudeEnv = { ...getClaudeEnv({ thinkingBudget: resolvedThinkingBudget, model: effectiveModel, thinkLevel, maxBudget, planModel: resolvedPlanModel, executionModel: resolvedExecutionModel, subAgentModel: resolvedSubAgentModel, showThinkingContent: argv.showThinkingContent, exitAfterStopDelayMs: streamingInput ? 60_000 : undefined, subSessionSize: parsedSubSessionSize, contextWindowTokens, pricingTier: claudePricingTier }), ...toolInvocation.env, ...buildGeolocationEnv(argv), ...taskEnv };
+      if (useRouter) claudeEnv.HIVE_MIND_USE_ROUTER = '1';
+      if (argv.verbose) claudeEnv.ANTHROPIC_LOG = 'debug';
+      claudeBaseUrl = (await claudeAttribution.prepareEnv(claudeEnv)).ANTHROPIC_BASE_URL || null; // Issue #3279: attribution hooks via GIT_CONFIG_*; endpoint kept for pricing
+      const modelMaxOutputTokens = getMaxOutputTokensForModel(effectiveModel);
+      if (argv.verbose) {
+        await log(`📊 CLAUDE_CODE_MAX_OUTPUT_TOKENS: ${modelMaxOutputTokens}, MCP_TIMEOUT: ${claudeCode.mcpTimeout}ms, MCP_TOOL_TIMEOUT: ${claudeCode.mcpToolTimeout}ms, ANTHROPIC_LOG: debug`, { verbose: true });
+        if (resolvedPlanModel) await log(`📊 opusplan: plan=${resolvedPlanModel}, exec=${resolvedExecutionModel}`, { verbose: true });
+        if (claudeEnv.CLAUDE_CODE_SUBAGENT_MODEL) await log(`📊 CLAUDE_CODE_SUBAGENT_MODEL: ${claudeEnv.CLAUDE_CODE_SUBAGENT_MODEL}`, { verbose: true });
+        if (resolvedThinkingBudget !== undefined) await log(`📊 MAX_THINKING_TOKENS: ${resolvedThinkingBudget}`, { verbose: true });
+        if (claudeEnv.CLAUDE_CODE_EFFORT_LEVEL) await log(`📊 CLAUDE_CODE_EFFORT_LEVEL: ${claudeEnv.CLAUDE_CODE_EFFORT_LEVEL}`, { verbose: true });
+        if (claudeEnv.CLAUDE_CODE_SHOW_THINKING) await log(`📊 CLAUDE_CODE_SHOW_THINKING: ${claudeEnv.CLAUDE_CODE_SHOW_THINKING}`, { verbose: true });
+        // Issue #1706 / #2771: log applied env vars (--disable-1m-context, --sub-session-size, --speed).
+        const sub1706 = ['CLAUDE_CODE_DISABLE_FAST_MODE', 'CLAUDE_CODE_DISABLE_1M_CONTEXT', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'].filter(k => claudeEnv[k]).map(k => `${k}=${claudeEnv[k]}`);
+        if (sub1706.length) await log(`📊 ${sub1706.join(', ')}`, { verbose: true });
+        if (!isNewVersion && thinkLevel) await log(`📊 Thinking level (via keywords): ${thinkLevel}`, { verbose: true });
       }
-      // Log thinking level for older Claude Code versions that use thinking keywords
-      if (!isNewVersion && thinkLevel) {
-        await log(`📊 Thinking level (via keywords): ${thinkLevel}`, { verbose: true });
-      }
-      if (argv.resume) {
-        // When resuming, pass prompt directly with -p flag. Escape double quotes for shell.
-        const simpleEscapedPrompt = prompt.replace(/"/g, '\\"');
-        const simpleEscapedSystem = systemPrompt.replace(/"/g, '\\"');
-        execCommand = $({ cwd: tempDir, mirror: false, env: claudeEnv })`${claudePath} --resume ${argv.resume} --output-format stream-json --verbose --dangerously-skip-permissions --model ${mappedModel} -p "${simpleEscapedPrompt}" --append-system-prompt "${simpleEscapedSystem}"`;
-      } else {
-        // When not resuming, pass prompt via stdin. Escape double quotes for shell.
-        const simpleEscapedSystem = systemPrompt.replace(/"/g, '\\"');
-        execCommand = $({ cwd: tempDir, stdin: prompt, mirror: false, env: claudeEnv })`${claudePath} --output-format stream-json --verbose --dangerously-skip-permissions --model ${mappedModel} --append-system-prompt "${simpleEscapedSystem}"`;
+      // Issue #3282: command-stream quotes each value itself. Extra "..." around one reached Claude as \" (and older command-stream let /bin/sh expand it).
+      const mcpDisableArgs = [...(mcpConfigPath ? ['--strict-mcp-config', '--mcp-config', mcpConfigPath] : []), ...repositoryPluginArgs];
+      const disallowedToolsArgs = disallowedToolsList.length ? ['--disallowedTools', ...disallowedToolsList] : [];
+      const fallbackModelArgs = useClaudeFallbackModel ? ['--fallback-model', mappedFallbackModel] : []; // Issue #1949: Claude Code's per-request overload fallback
+      if (useClaudeFallbackModel && argv.verbose) await log(`📊 Claude --fallback-model: ${mappedFallbackModel} (Issue #1949 — primary --model ${effectiveModel} stays stable across overload retries)`, { verbose: true });
+      argv._compaction = { window: claudeEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW, pct: claudeEnv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, capped: subSessionSizeCapped };
+      await assertAdmittedClaudeAuth({ env: { ...process.env, ...claudeEnv } });
+      routerGuardEnv = { ...process.env, ...claudeEnv };
+      assertRouterTaskAuthentication({ tool: argv.tool || 'claude', cwd: tempDir, env: routerGuardEnv });
+      execCommand = startClaudeNativeCommand({ $, tempDir, claudeEnv, command: toolInvocation.command, resume: argv.resume, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt });
+      routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: argv.tool || 'claude', env: routerGuardEnv, cwd: tempDir, log });
+      if (streamingInput) {
+        await attachStreamingInput(bidirectionalHandler, execCommand, promptForAttempt, log, !!argv.verbose);
       }
       await log(`${formatAligned('📋', 'Command details:', '')}`);
       await log(formatAligned('📂', 'Working directory:', tempDir, 2));
@@ -942,108 +435,349 @@ export const executeClaudeCommand = async params => {
         await log(formatAligned('🍴', 'Fork:', forkedRepo, 2));
       }
       await log(`\n${formatAligned('▶️', 'Streaming output:', '')}\n`);
-      // Use command-stream's async iteration for real-time streaming
       let exitCode = 0;
-      for await (const chunk of execCommand.stream()) {
+      let stdoutLineBuffer = '';
+      const stderrObserver = createClaudeStderrObserver({ evidence: usageLimitEvidence, errors: stderrErrors });
+      let resultEventReceived = false;
+      const printTurn = createClaudePrintTurnTracker(); // Issue #2301
+      let postResultCancelledToolResultCount = 0;
+      let subagentToolResultErrorCount = 0;
+      let forceExitTriggered = false;
+      let firstChunkReceived = false;
+      let isStartupTimeout = false;
+      let lastEventTime = null;
+      let isActivityTimeout = false;
+      // Issue #1516: Kill process group (-pid) so leaked /bin/sh children don't survive
+      // prettier-ignore
+      const killProcessTree = signal => { try { const pid = execCommand.pid || execCommand._pid; if (pid) { process.kill(-pid, signal); return; } } catch { /* not group leader */ } execCommand.kill(signal); };
+      const forceExitOnTimeout = async () => {
+        if (forceExitTriggered) return;
+        forceExitTriggered = true;
+        await log(`⚠️ Stream timeout — sending SIGTERM for graceful shutdown (Issue #1280, #1510, #1516)`, { verbose: true });
+        try {
+          if (execCommand.kill) {
+            killProcessTree('SIGTERM');
+            // Issue #1346/#1510: Follow up with SIGKILL after 5s if still alive
+            const t = setTimeout(() => {
+              try {
+                // Issue #3015: result.code is set once the shell exits, while the CLI in its group can still run.
+                const pid = execCommand.pid || execCommand._pid;
+                if (pid ? isProcessGroupAlive(pid) : !execCommand.result?.code) {
+                  log(`⚠️ Process tree did not exit after SIGTERM, sending SIGKILL (Issue #1516)`, { verbose: true });
+                  killProcessTree('SIGKILL');
+                }
+              } catch {
+                /* exited */
+              }
+            }, 5000);
+            t.unref();
+          }
+        } catch (e) {
+          await log(`   Warning: Could not kill process: ${e.message}`, { verbose: true });
+        }
+      };
+      // Issue #1472/#1475: Startup timeout — force-kill if no output within streamStartupMs
+      if (timeouts.streamStartupMs > 0) {
+        startupTimeoutId = setTimeout(async () => {
+          if (!firstChunkReceived && !forceExitTriggered) {
+            isStartupTimeout = true; // Issue #1472/#1475: Flag for retry logic
+            await log(`\n⚠️ No output from Claude CLI after ${timeouts.streamStartupMs / 1000}s — force-killing (Issue #1472/#1475)`, { level: 'warning' });
+            await forceExitOnTimeout();
+          }
+        }, timeouts.streamStartupMs);
+        startupTimeoutId.unref();
+      }
+      // Issue #1472: Helper to reset activity timeout on each stdout chunk
+      const resetActivityTimeout = () => {
+        if (timeouts.streamActivityMs > 0 && !resultClose.isAwaitingExit()) {
+          if (activityTimeoutId) clearTimeout(activityTimeoutId);
+          activityTimeoutId = setTimeout(async () => {
+            if (!forceExitTriggered && !resultClose.isAwaitingExit()) {
+              isActivityTimeout = true;
+              const idleSeconds = lastEventTime ? `${Math.round((Date.now() - lastEventTime) / 1000)}s` : 'unknown';
+              await log(`\n⚠️ No stream output for ${timeouts.streamActivityMs / 1000}s after previous activity (idle: ${idleSeconds}) — force-killing (Issue #1472)`, { level: 'warning' });
+              await forceExitOnTimeout();
+            }
+          }, timeouts.streamActivityMs);
+          activityTimeoutId.unref();
+        }
+      };
+      const baseBranchCommandIntervention = createPullRequestBaseBranchCommandIntervention({
+        expectedBaseBranch,
+        prNumber,
+        log,
+        toolLabel: 'Claude',
+        sendInput: message => (streamingInput && bidirectionalHandler?.sendFeedback ? bidirectionalHandler.sendFeedback(message, { kind: 'metadata' }) : false),
+        stopSession: async () => {
+          if (forceExitTriggered || !execCommand?.kill) return false;
+          forceExitTriggered = true;
+          killProcessTree('SIGTERM');
+          return true;
+        },
+      });
+      // Issue #1280/#3015: stop a CLI that does not exit after its result, but not while print mode
+      // is still waiting for background tasks (up to its own CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS).
+      resultClose = createClaudeResultCloseController({ streamCloseMs: timeouts.resultStreamCloseMs, printBgWaitCeilingMs: claudeCode.printBgWaitCeilingMs, fallbackWaitMs: timeouts.streamActivityMs, log, isForceExitTriggered: () => forceExitTriggered, onTimeout: forceExitOnTimeout, onTurnReopened: () => resetActivityTimeout() });
+      const observeAccessError = async (data, message) => {
+        const observed = detectSubscriptionError({ message, tool: 'claude', ...getClaudeApiErrorMetadata(data) });
+        if (!observed) return;
+        const earlier = subscriptionError;
+        subscriptionError = preferClaudeAccessError(earlier, observed);
+        if (subscriptionError.verifiable && !earlier?.verifiable) await log(formatSubscriptionDetectionLine(subscriptionError));
+        if (subscriptionError !== earlier) {
+          await log(`   code=${subscriptionError.code || 'n/a'} type=${subscriptionError.apiErrorType || 'n/a'} http=${subscriptionError.apiErrorStatus || 'n/a'} terminal_reason=${data.terminal_reason || 'n/a'} request_id=${data.request_id || 'unknown'}`, { verbose: true });
+        }
+      };
+      const observeAssistantAccessError = async data => {
+        const message = getClaudeMessageContent(data)
+          .filter(item => item.type === 'text' && item.text)
+          .map(item => item.text)
+          .join('\n');
+        await observeAccessError(data, message);
+        if (subscriptionError && message) lastMessage = message;
+      };
+      // Apply the same result semantics to NDJSON lines and the final unterminated buffer.
+      const processResultEvent = async data => {
+        resultEventReceived = true;
+        await resultClose.onResult();
+        // Issue #1708: result event = AI is idle and waiting for next
+        // user input. Flush any frames queued by --queue-comments-to-input.
+        if (bidirectionalHandler && typeof bidirectionalHandler.markAiIdle === 'function') {
+          try {
+            await bidirectionalHandler.markAiIdle();
+          } catch (idleErr) {
+            if (argv.verbose) await log(`⚠️ Bidirectional mode: markAiIdle error: ${idleErr.message}`, { verbose: true });
+          }
+        }
+        // Issue #2687: error results can also carry subtype: success.
+        const resultFailed = data.is_error === true || data.terminal_reason === 'api_error' || data.api_error_code === SUBSCRIPTION_ERROR_KINDS.ORGANIZATION_ON_HOLD;
+        resultSuccessReceived = data.subtype === 'success' && !resultFailed;
+        if (resultSuccessReceived) subscriptionError = null;
+        await log(`📌 Claude result: subtype=${data.subtype || 'unknown'} is_error=${data.is_error === true} api_error=${data.api_error || 'none'} http=${data.api_error_status || 'n/a'}`, { verbose: true });
+        const capturedCost = await captureAnthropicResultCost({ data, model: argv.model, log });
+        if (capturedCost?.total !== undefined) anthropicTotalCostUSD = capturedCost.total;
+        if (capturedCost?.fallback !== undefined) anthropicCostFromAnyResult = capturedCost.fallback;
+        // Issue #1263: Extract result summary (AI's summary of work done) for --attach-solution-summary
+        if (resultSuccessReceived && data.result && typeof data.result === 'string') {
+          resultSummary = data.result;
+          await log('📝 Captured result summary from Claude output', { verbose: true });
+        }
+        if (data.num_turns !== undefined) {
+          resultNumTurns = data.num_turns;
+          await log(`📊 Session num_turns: ${resultNumTurns}`, { verbose: true });
+        }
+        if (resultSuccessReceived && data.modelUsage) resultModelUsage = data.modelUsage; // Issue #1454
+        if (resultFailed) {
+          const providerMessage = typeof data.result === 'string' ? data.result : Array.isArray(data.errors) ? data.errors.filter(error => typeof error === 'string').join('\n') : '';
+          lastMessage = providerMessage || JSON.stringify(data);
+          await observeAccessError(data, providerMessage);
+          const subtype = data.subtype || 'unknown';
+          if (subtype === 'error_during_execution') {
+            errorDuringExecution = true;
+            if ((data.errors || []).some(e => isENOSPC(e))) {
+              commandFailed = true;
+              await log('❌ ENOSPC: No space left on device. Free disk space (check ~/.claude/debug).');
+            } else {
+              await log(`⚠️ Error during execution (subtype: ${subtype}) - work may be completed`, { verbose: true });
+            }
+          } else {
+            commandFailed = true;
+            await log(`⚠️ Detected error from Claude CLI (subtype: ${subtype})`, { verbose: true });
+          }
+          if (data.api_error === 'usage_limit_reached' || isUsageLimitError(lastMessage)) {
+            commandFailed = true;
+            limitReached = true;
+            await log('⚠️ Detected session limit in result', { verbose: true });
+          }
+          if (lastMessage.includes('Internal server error') && !lastMessage.includes('Overloaded')) {
+            isInternalServerError = true;
+          }
+          // Issue #1353: Detect "Request timed out" from Claude CLI
+          if (lastMessage.includes('Request timed out')) {
+            isRequestTimeout = true;
+            await log('⏱️ Detected request timeout from Claude CLI (will retry with --resume)', { verbose: true });
+          }
+          // Issue #1924: server-side temporary rate limiting (HTTP 429) is a transient
+          // throttle ("...not your usage limit..."), so retry with --resume. Issue #1935
+          // (regression from #1924): account usage limits ("session limit" / "weekly limit")
+          // ALSO arrive with api_error_status === 429 plus an explicit reset time, so the
+          // isUsageLimitError() guard routes those to the usage-limit handler below instead.
+          if (data.api_error_status === 429 && data.api_error !== 'usage_limit_reached' && !isUsageLimitError(lastMessage)) {
+            isRateLimitError = true;
+            await log(`⚠️ Detected server-side rate limiting (429) from Claude CLI (will retry with --resume). request_id=${data.request_id || 'unknown'}`, { verbose: true });
+          }
+          // Issue #1834: Detect corrupted extended-thinking-block 400 (un-resumable session).
+          // Capture diagnostics (request id, content path) to aid debugging and upstream reports.
+          if ((lastMessage.includes('thinking') || lastMessage.includes('redacted_thinking')) && lastMessage.includes('cannot be modified')) {
+            const contentPath = (lastMessage.match(/messages\.\d+\.content\.\d+/) || [])[0] || 'unknown';
+            await log(`🧠 Detected corrupted thinking-block error (un-resumable session). request_id=${data.request_id || 'unknown'}, at=${contentPath}. Will discard the session and restart fresh (Issue #1834, upstream anthropics/claude-code#63147).`, { verbose: true });
+          }
+        }
+      };
+      for await (const chunk of routerStream) {
+        // Issue #1510: Continue processing stream after SIGTERM to capture final output
+        // The stream will naturally end when the process exits (SIGTERM) or is force-killed (SIGKILL after 5s)
+        if (!firstChunkReceived) {
+          // Issue #1472/#1475: Clear startup timeout on first output
+          firstChunkReceived = true;
+          if (startupTimeoutId) {
+            clearTimeout(startupTimeoutId);
+            startupTimeoutId = null;
+          }
+        }
         if (chunk.type === 'stdout') {
           const output = chunk.data.toString();
-          // Split output into individual lines for NDJSON parsing
-          // Claude CLI outputs NDJSON (newline-delimited JSON) format where each line is a separate JSON object
-          // This allows us to parse each event independently and extract structured data like session IDs,
-          // message counts, and error patterns. Attempting to parse the entire chunk as single JSON would fail
-          // since multiple JSON objects aren't valid JSON together.
-          const lines = output.split('\n');
+          resetActivityTimeout(); // Issue #1472: Reset activity timeout on each stdout chunk
+          // Append to buffer and split; keep last element (may be incomplete) for next chunk
+          stdoutLineBuffer += output;
+          const lines = stdoutLineBuffer.split('\n');
+          stdoutLineBuffer = lines.pop() || '';
+          // Parse each complete NDJSON line
           for (const line of lines) {
             if (!line.trim()) continue;
             try {
-              const data = JSON.parse(line);
-              // Process event in interactive mode (posts PR comments in real-time)
+              const data = sanitizeObjectStrings(JSON.parse(line));
+              if (data === null || typeof data !== 'object') continue; // Issue #1968: skip bare null/primitive NDJSON lines
+              await claudeAttribution.observe(data); // Issue #3279
+              // Issue #1510: Track last event time for all modes (not just interactive)
+              // so activity timeout can report accurate idle duration
+              lastEventTime = Date.now();
               if (interactiveHandler) {
+                if (!interactiveHandler._firstEventLogged) {
+                  interactiveHandler._firstEventLogged = true;
+                  await log(`🔌 Interactive mode: First event received (type: ${data.type || 'unknown'}) — stream is active`, { verbose: true });
+                }
                 try {
                   await interactiveHandler.processEvent(data);
                 } catch (interactiveError) {
-                  // Don't let interactive mode errors stop the main execution
                   await log(`⚠️ Interactive mode error: ${interactiveError.message}`, { verbose: true });
                 }
               }
-              // Output formatted JSON as in v0.3.2
               await log(JSON.stringify(data, null, 2));
-              // Capture session ID from the first message
+              await baseBranchCommandIntervention.handleStreamEvent(data);
               if (!sessionId && data.session_id) {
                 sessionId = data.session_id;
                 await log(`📌 Session ID: ${sessionId}`);
-                // Try to rename log file to include session ID
-                let sessionLogFile;
-                try {
-                  const currentLogFile = getLogFile();
-                  const logDir = path.dirname(currentLogFile);
-                  sessionLogFile = path.join(logDir, `${sessionId}.log`);
-                  // Use fs.promises to rename the file
-                  await fs.rename(currentLogFile, sessionLogFile);
-                  // Update the global log file reference
-                  setLogFile(sessionLogFile);
-                  await log(`📁 Log renamed to: ${sessionLogFile}`);
-                } catch (renameError) {
-                  reportError(renameError, {
+                // Issue #2160: shared implementation, so restart/watch iterations rename their
+                // logs too and a caller that forgets the accessors gets a named reason.
+                const renameResult = await renameLogToSessionId({ sessionId, getLogFile, setLogFile, log });
+                if (!renameResult.ok && renameResult.error) {
+                  reportError(renameResult.error, {
                     context: 'rename_session_log',
                     sessionId,
-                    sessionLogFile,
+                    sessionLogFile: renameResult.sessionLogFile,
                     operation: 'rename_log_file',
                   });
-                  // If rename fails, keep original filename
-                  await log(`⚠️ Could not rename log file: ${renameError.message}`, { verbose: true });
                 }
               }
-              // Track message and tool use counts
-              if (data.type === 'message') {
-                messageCount++;
-              } else if (data.type === 'tool_use') {
-                toolUseCount++;
+              const eventFacts = collectClaudeStreamEventFacts(data);
+              usageLimitEvidence.observeEvent(data);
+              // Issue #2840: the model that actually runs, recorded as it arrives so a crash or kill keeps it.
+              for (const observed of extractClaudeEventModelIds(data)) {
+                if (recordObservedModel({ ...observed, requestedModel: argv.model })) await log(`🤖 Model reported by Claude (${observed.source}${observed.fromSubagent ? ', sub-agent' : ''}): ${observed.modelId}`);
               }
-              // Handle session result type from Claude CLI (emitted when session completes)
-              // Subtypes: "success", "error_during_execution" (work may have been done), etc.
-              if (data.type === 'result') {
-                // Issue #1104: Only extract cost from subtype 'success' results
-                // This is explicit and reliable - error_during_execution results have zero cost
-                if (data.subtype === 'success' && data.total_cost_usd !== undefined && data.total_cost_usd !== null) {
-                  anthropicTotalCostUSD = data.total_cost_usd;
-                  await log(`💰 Anthropic official cost captured from success result: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-                } else if (data.total_cost_usd !== undefined && data.total_cost_usd !== null) {
-                  await log(`💰 Anthropic cost from ${data.subtype || 'unknown'} result ignored: $${data.total_cost_usd.toFixed(6)}`, { verbose: true });
+              const afterResult = printTurn.observeEvent(data).afterResult && !streamingInput;
+              if (!afterResult) retryProgress.observe(data);
+              await retryProgress.flushLog();
+              await resultClose.observeEvent(data);
+              terminalToolResult = updateTerminalToolResult(terminalToolResult, eventFacts, { afterResult });
+              messageCount += eventFacts.messageCountDelta;
+              toolUseCount += eventFacts.toolUseCountDelta;
+              if (eventFacts.lastText && !afterResult) lastMessage = eventFacts.lastText;
+              if (!resultSummary && eventFacts.compactionSummary) {
+                resultSummary = eventFacts.compactionSummary;
+                await log('📝 Captured fallback summary from Claude compaction context', { verbose: true });
+              }
+              if (eventFacts.subagentToolResultError) {
+                subagentToolResultErrorCount++;
+                await log(`ℹ️ Subagent tool result error (handled by the subagent): ${eventFacts.subagentToolResultError.substring(0, 200)}`, { verbose: true });
+              } else if (afterResult && eventFacts.toolResultError) {
+                postResultCancelledToolResultCount++;
+              } else if (eventFacts.toolResultError) {
+                // Issue #2160: an in-session tool failure the AI handles itself is not a warning,
+                // and it must not replace the last assistant message — that message is what a
+                // truncated-stream failure is reported "after".
+                if (eventFacts.toolResultErrorIsBenign) {
+                  lastBenignToolResultError = eventFacts.toolResultError;
+                  await log(`ℹ️ In-session tool result (${eventFacts.toolResultErrorCategory}): ${eventFacts.toolResultError.substring(0, 200)}`, { verbose: true });
+                } else {
+                  lastToolResultError = eventFacts.toolResultError;
+                  await log(`⚠️ Tool result error detected: ${eventFacts.toolResultError.substring(0, 200)}`, { verbose: true });
                 }
-                if (data.is_error === true) {
-                  lastMessage = data.result || JSON.stringify(data);
-                  const subtype = data.subtype || 'unknown';
-                  // Issue #1088: "error_during_execution" = warning (work may exist), others = failure
-                  if (subtype === 'error_during_execution') {
-                    errorDuringExecution = true;
-                    await log(`⚠️ Error during execution (subtype: ${subtype}) - work may be completed`, { verbose: true });
-                  } else {
-                    commandFailed = true;
-                    await log(`⚠️ Detected error from Claude CLI (subtype: ${subtype})`, { verbose: true });
+              } else if (eventFacts.toolResultObserved && !afterResult) {
+                lastToolResultError = null;
+                lastBenignToolResultError = null;
+              }
+              // Issue #2247 (H4): a session that keeps making the same failing tool
+              // call is not working, it is looping. Stop it here instead of letting
+              // it spend the whole context budget (547 repeats in the Kotlin run).
+              if (!repeatedToolCallFailure) {
+                const toolCallLoop = repeatedToolCallBreaker.observe(data);
+                if (toolCallLoop) {
+                  repeatedToolCallFailure = publishRepeatedToolCallVerdict(toolCallLoop);
+                  await log(`\n🛑 ${toolCallLoop.reason}`, { level: 'error' });
+                  await log('   Stopping the session — repeating it cannot make progress (issue #2247).', { level: 'error' });
+                  if (!forceExitTriggered && execCommand?.kill) {
+                    forceExitTriggered = true;
+                    killProcessTree('SIGTERM');
                   }
-                  if (lastMessage.includes('Session limit reached') || lastMessage.includes('limit reached')) {
-                    limitReached = true;
-                    await log('⚠️ Detected session limit in result', { verbose: true });
+                }
+              }
+              // Issue #1708: signal busy/idle to the bidirectional handler so
+              // queue-comments-to-input mode can hold frames until the AI is
+              // idle. Any assistant/tool_use/system event means the AI is
+              // actively processing; a result event means the turn is done
+              // and queued frames can flush.
+              if (bidirectionalHandler) {
+                if (data.type === 'assistant' || data.type === 'tool_use' || data.type === 'tool_result') {
+                  if (typeof bidirectionalHandler.markAiBusy === 'function') {
+                    bidirectionalHandler.markAiBusy();
                   }
                 }
               }
-              // Store last message for error detection
-              if (data.type === 'text' && data.text) {
-                lastMessage = data.text;
-              } else if (data.type === 'error') {
-                lastMessage = data.error || JSON.stringify(data);
+              if (progressMonitor) await progressMonitor.processStreamEvent(data).catch(e => log(`⚠️ Progress: ${e.message}`, { verbose: true }));
+              if (data.type === 'result') await processResultEvent(data);
+              if (data.type === 'text' && data.text) lastMessage = data.text;
+              else if (data.type === 'error') {
+                lastMessage = stringifyErrorValue(data.error, { fallback: JSON.stringify(data) }); // Issue #2141: `data.error` is often an object; render it as text so the reason is never "[object Object]" and the substring checks below get a real string
+                if (lastMessage.includes('Internal server error')) isInternalServerError = true;
               }
-              // Check for API overload error and 503 errors
+              // Issue #1491: Track token usage from stream events for independent calculation
+              if (data.type === 'assistant' && data.message && data.message.usage) {
+                const u = data.message.usage;
+                if (u.input_tokens) streamTokenUsage.inputTokens += u.input_tokens;
+                if (u.cache_creation_input_tokens) streamTokenUsage.cacheCreationTokens += u.cache_creation_input_tokens;
+                if (u.cache_read_input_tokens) streamTokenUsage.cacheReadTokens += u.cache_read_input_tokens;
+                if (u.output_tokens) streamTokenUsage.outputTokens += u.output_tokens;
+                streamTokenUsage.eventCount++;
+                // Issue #1590: Accumulate per-sub-agent usage from parent_tool_use_id
+                if (data.parent_tool_use_id && subAgentCallsByToolUseId.has(data.parent_tool_use_id)) {
+                  accumulateSubAgentUsage(subAgentCallsByToolUseId.get(data.parent_tool_use_id), u);
+                }
+              }
+              // Issue #1590: Capture total_tokens from task_notification (completed sub-agent)
+              if (data.type === 'system' && data.subtype === 'task_notification' && data.status === 'completed' && data.tool_use_id) {
+                const callEntry = subAgentCallsByToolUseId.get(data.tool_use_id);
+                if (callEntry && data.usage && data.usage.total_tokens) {
+                  callEntry.usage.totalTokens = data.usage.total_tokens;
+                  await log(`🤖 Sub-agent "${callEntry.description || 'unknown'}" completed: ${data.usage.total_tokens} total tokens`, { verbose: true });
+                }
+              }
+              // The synthetic assistant event can carry a diagnosis before, or without, a result.
+              if (data.type === 'assistant' && data.is_api_error_message === true) await observeAssistantAccessError(data);
               if (data.type === 'assistant' && data.message && data.message.content) {
-                const content = Array.isArray(data.message.content) ? data.message.content : [data.message.content];
+                const content = getClaudeMessageContent(data);
                 for (const item of content) {
                   if (item.type === 'text' && item.text) {
-                    // Check for the specific 500 overload error pattern
-                    if (item.text.includes('API Error: 500') && item.text.includes('api_error') && item.text.includes('Overloaded')) {
+                    // Check for the specific 500/529 overload error pattern (Issue #1439: 529 is also an overload)
+                    if ((item.text.includes('API Error: 500') || item.text.includes('API Error: 529')) && (item.text.includes('api_error') || item.text.includes('overloaded_error')) && item.text.includes('Overloaded')) {
                       isOverloadError = true;
                       lastMessage = item.text;
-                      await log('⚠️ Detected API overload error', { verbose: true });
+                      await log(`⚠️ Detected API overload error${item.text.includes('529') ? ' (529)' : ' (500)'}`, { verbose: true });
+                    }
+                    if (item.text.includes('API Error: 500') && item.text.includes('Internal server error') && !item.text.includes('Overloaded')) {
+                      isInternalServerError = true;
+                      lastMessage = item.text;
                     }
                     // Check for 503 errors
                     if (item.text.includes('API Error: 503') || (item.text.includes('503') && item.text.includes('upstream connect error')) || (item.text.includes('503') && item.text.includes('remote connection failure'))) {
@@ -1051,6 +785,19 @@ export const executeClaudeCommand = async params => {
                       lastMessage = item.text;
                       await log('⚠️ Detected 503 network error', { verbose: true });
                     }
+                    // Issue #1353: Detect "Request timed out" in assistant text content
+                    if (item.text === 'Request timed out' || item.text.includes('Request timed out')) {
+                      isRequestTimeout = true;
+                      lastMessage = item.text;
+                      await log('⏱️ Detected request timeout in assistant message (will retry with --resume)', { verbose: true });
+                    }
+                  }
+                  // Issue #1590: Track sub-agent calls (Agent tool invocations) for per-call stats
+                  if (item.type === 'tool_use' && item.name === 'Agent') {
+                    const callEntry = createSubAgentCallEntry(item);
+                    subAgentCalls.push(callEntry);
+                    if (item.id) subAgentCallsByToolUseId.set(item.id, callEntry);
+                    await log(`🤖 Sub-agent call #${subAgentCalls.length}: "${callEntry.description || 'unknown'}" (model: ${callEntry.model || 'default'})`, { verbose: true });
                   }
                 }
               }
@@ -1067,18 +814,13 @@ export const executeClaudeCommand = async params => {
               }
               // Not JSON or parsing failed, output as-is if it's not empty
               if (line.trim() && !line.includes('node:internal')) {
-                await log(line, { stream: 'raw' });
-                lastMessage = line;
-
-                // Detect Claude Code terms acceptance message (Issue #1015)
-                // When Claude CLI requires terms acceptance, it outputs a non-JSON message like:
-                // "[ACTION REQUIRED] An update to our Consumer Terms and Privacy Policy has taken effect..."
-                // This should be treated as an error requiring human intervention, not success
+                await log(line, { stream: 'stdout' });
+                if (!usageLimitEvidence.observeRawLine(line).isDebugOutput && !isSourceFragmentErrorText(line)) lastMessage = line; // Issue #3570: a base64 debug dump is not a failure reason; #4077: nor is a printed-object/source fragment
+                // Issue #1015: Detect terms acceptance prompt (non-JSON "[ACTION REQUIRED]..." message)
                 const termsAcceptancePattern = /\[ACTION REQUIRED\].*terms|must run.*claude.*review.*terms/i;
                 if (termsAcceptancePattern.test(line)) {
                   commandFailed = true;
-                  await log('\n❌ Claude Code requires terms acceptance - please run `claude` interactively to accept the updated terms', { level: 'error' });
-                  await log('   This is not an error in your code, but Claude CLI needs human interaction.', { level: 'error' });
+                  await log('\n❌ Claude Code requires terms acceptance - please run `claude` interactively to accept the updated terms\n   This is not an error in your code, but Claude CLI needs human interaction.', { level: 'error' });
                 }
               }
             }
@@ -1086,197 +828,133 @@ export const executeClaudeCommand = async params => {
         }
         if (chunk.type === 'stderr') {
           const errorOutput = chunk.data.toString();
-          // Log stderr immediately
           if (errorOutput) {
             await log(errorOutput, { stream: 'stderr' });
-            // Track stderr errors for failure detection
-            const trimmed = errorOutput.trim();
-            // Exclude warnings (messages starting with ⚠️) from being treated as errors
-            // Example: "⚠️  [BashTool] Pre-flight check is taking longer than expected. Run with ANTHROPIC_LOG=debug to check for failed or slow API requests."
-            // Even though this contains the word "failed", it's a warning, not an error
-            const isWarning = trimmed.startsWith('⚠️') || trimmed.startsWith('⚠');
-            // Issue #1165: Also detect "command not found" errors (e.g., "/bin/sh: 1: claude: not found")
-            // These indicate the Claude CLI is not installed or not in PATH
-            if (trimmed && !isWarning && (trimmed.includes('Error:') || trimmed.includes('error') || trimmed.includes('failed') || trimmed.includes('not found'))) {
-              stderrErrors.push(trimmed);
+            // Issue #1437: Detect x-should-retry: false — non-transient error, fail fast
+            if (!apiMarkedNotRetryable && (errorOutput.includes('not retryable') || errorOutput.includes("'x-should-retry': 'false'") || errorOutput.includes('"x-should-retry": "false"'))) {
+              apiMarkedNotRetryable = true;
+              await log('⚠️ API signaled error is not retryable (x-should-retry: false)', { verbose: true });
             }
+            const ceilingSeconds = printTurn.observeStderr(errorOutput);
+            if (ceilingSeconds !== null) await log(`⚠️ Claude Code print mode reached its ${ceilingSeconds}s background-task wait ceiling and is stopping background tasks (issue #2301)`, { level: 'warning' });
+            stderrObserver.write(errorOutput);
           }
         } else if (chunk.type === 'exit') {
-          exitCode = chunk.code;
-          if (chunk.code !== 0) {
-            commandFailed = true;
-          }
-          // Don't break here - let the loop finish naturally to process all output
+          // command-stream v0.9.4 stream() did not yield exit chunks (Issue #1280); newer releases do.
+          // Issue #3015: our own SIGTERM after a successful result (exit 143) is not a failure.
+          const exitVerdict = interpretClaudeExitCode({ code: chunk.code, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
+          exitCode = exitVerdict.exitCode;
+          if (exitVerdict.failed) commandFailed = true;
+          if (exitVerdict.ignored) await log(`ℹ️ ${exitVerdict.reason} (Issue #3015)`, { verbose: true });
         }
       }
 
-      // Issue #1165: Check actual exit code from command result for more reliable detection
-      // The .stream() method may not emit 'exit' chunks, but the command object still tracks the exit code
-      // Exit code 127 is the standard Unix convention for "command not found"
+      // Issue #1183: Process remaining buffer content - extract cost from result type if present
+      stderrObserver.flush();
+      // Issue #1472: Also forward remaining buffer events to interactive handler
+      if (stdoutLineBuffer.trim()) {
+        try {
+          const data = sanitizeObjectStrings(JSON.parse(stdoutLineBuffer));
+          await log(JSON.stringify(data, null, 2));
+          sessionId ||= data.session_id || null;
+          await baseBranchCommandIntervention.handleStreamEvent(data);
+          const eventFacts = collectClaudeStreamEventFacts(data);
+          usageLimitEvidence.observeEvent(data);
+          const afterResult = printTurn.observeEvent(data).afterResult && !streamingInput;
+          await resultClose.observeEvent(data);
+          terminalToolResult = updateTerminalToolResult(terminalToolResult, eventFacts, { afterResult });
+          messageCount += eventFacts.messageCountDelta;
+          toolUseCount += eventFacts.toolUseCountDelta;
+          if (eventFacts.lastText && !afterResult) lastMessage = eventFacts.lastText;
+          if (!resultSummary && eventFacts.compactionSummary) resultSummary = eventFacts.compactionSummary;
+          // Issue #2160: same classification as the streaming path above.
+          if (eventFacts.subagentToolResultError) {
+            subagentToolResultErrorCount++;
+          } else if (afterResult && eventFacts.toolResultError) {
+            postResultCancelledToolResultCount++;
+          } else if (eventFacts.toolResultError && eventFacts.toolResultErrorIsBenign) {
+            lastBenignToolResultError = eventFacts.toolResultError;
+          } else if (eventFacts.toolResultError) {
+            lastToolResultError = eventFacts.toolResultError;
+          } else if (eventFacts.toolResultObserved && !afterResult) {
+            lastToolResultError = null;
+            lastBenignToolResultError = null;
+          }
+          if (data?.type === 'result') await processResultEvent(data);
+          if (data.type === 'assistant' && data.is_api_error_message === true) await observeAssistantAccessError(data);
+          // Issue #1472: Forward remaining buffer event to interactive handler (was previously missed)
+          if (interactiveHandler) {
+            try {
+              await interactiveHandler.processEvent(data);
+            } catch (interactiveError) {
+              await log(`⚠️ Interactive mode error (remaining buffer): ${interactiveError.message}`, { verbose: true });
+            }
+          }
+          if (progressMonitor) await progressMonitor.processStreamEvent(data, true).catch(e => log(`⚠️ Progress: ${e.message}`, { verbose: true }));
+        } catch {
+          if (!stdoutLineBuffer.includes('node:internal')) await log(stdoutLineBuffer, { stream: 'stdout' });
+          if (!usageLimitEvidence.observeRawLine(stdoutLineBuffer).isDebugOutput && !isSourceFragmentErrorText(stdoutLineBuffer)) lastMessage = stdoutLineBuffer; // Issue #4077
+        }
+      }
+      if (startupTimeoutId) {
+        clearTimeout(startupTimeoutId);
+        startupTimeoutId = null;
+      }
+      if (activityTimeoutId) {
+        clearTimeout(activityTimeoutId);
+        activityTimeoutId = null;
+      }
+      resultClose.stop(); // Issue #1280
+      if (resultEventReceived) {
+        await log(forceExitTriggered ? '⚠️ Stream exited via force-kill timeout' : '✅ Stream closed normally after result event', { verbose: true });
+      }
       if (execCommand.result && typeof execCommand.result.code === 'number') {
         const resultExitCode = execCommand.result.code;
-        if (exitCode === 0 && resultExitCode !== 0) {
-          exitCode = resultExitCode;
-          await log(`⚠️ Updated exit code from command result: ${resultExitCode}`, { verbose: true });
-        }
         // Specifically detect "command not found" via exit code 127
         if (resultExitCode === 127 && !commandFailed) {
           commandFailed = true;
-          await log(`\n❌ Command not found (exit code 127) - "${claudePath}" is not installed or not in PATH`, { level: 'error' });
-          await log('   Please ensure Claude CLI is installed: npm install -g @anthropic-ai/claude-code', { level: 'error' });
+          await log(`\n❌ Command not found (exit code 127) - "${claudePath}" is not installed or not in PATH\n   Please ensure Claude CLI is installed: npm install -g @anthropic-ai/claude-code`, { level: 'error' });
+        }
+        if (exitCode === 0 && resultExitCode !== 0) {
+          // A real CLI failure takes precedence over an earlier in-session tool failure.
+          // A forced close is judged by the timeout/recovery logic (Issue #3015: same helper as the exit chunk).
+          const exitVerdict = interpretClaudeExitCode({ code: resultExitCode, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
+          exitCode = exitVerdict.exitCode;
+          if (exitVerdict.failed) commandFailed = true;
+          await log(exitVerdict.ignored ? `ℹ️ ${exitVerdict.reason} (Issue #3015)` : `⚠️ Updated exit code from command result: ${resultExitCode}`, { verbose: true });
         }
       }
-
-      // Flush any remaining queued comments from interactive mode
+      // Issue #1472: Flush remaining queued comments, log diagnostic summary, warn on zero events
       if (interactiveHandler) {
+        if (!interactiveHandler._firstEventLogged) {
+          await log('⚠️ Interactive mode: No events received from Claude CLI — zero comments posted (Issue #1472)', { level: 'warning' });
+        }
         try {
           await interactiveHandler.flush();
         } catch (flushError) {
           await log(`⚠️ Interactive mode flush error: ${flushError.message}`, { verbose: true });
         }
+        const handlerState = interactiveHandler.getState();
+        const durationMin = ((Date.now() - handlerState.startTime) / 60000).toFixed(1);
+        const { eventsProcessed: ep, commentsAttempted: ca, commentsPosted: cp, commentsFailed: cf, editsAttempted: ea, editsSucceeded: es, editsFailed: ef, commentQueue: cq } = handlerState;
+        await log(`🔌 Interactive mode summary: ${ep} events processed, ${ca} comments attempted, ${cp} posted, ${cf} failed, ${ea} edits attempted, ${es} succeeded, ${ef} failed, ${cq.length} still queued, duration ${durationMin}m`);
+        if (handlerState.eventsProcessed > 0 && handlerState.commentsPosted === 0) {
+          await log(`⚠️ Interactive mode: Events were received (${handlerState.eventsProcessed}) but zero comments were posted — check GitHub API connectivity and PR access (${handlerState.commentsFailed} failures)`, { level: 'warning' });
+        }
       }
 
-      if ((commandFailed || isOverloadError) && (isOverloadError || (lastMessage.includes('API Error: 500') && lastMessage.includes('Overloaded')) || (lastMessage.includes('api_error') && lastMessage.includes('Overloaded')))) {
-        if (retryCount < maxRetries) {
-          // Calculate exponential backoff delay
-          const delay = baseDelay * Math.pow(2, retryCount);
-          await log(`\n⚠️ API overload error detected. Retrying in ${delay / 1000} seconds...`, { level: 'warning' });
-          await log(`   Error: ${lastMessage.substring(0, 200)}`, { verbose: true });
-          // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, delay));
-          // Increment retry count and retry
-          retryCount++;
+      // Issue #817: Stop bidirectional mode monitoring and collect queued feedback
+      queuedFeedback = await finalizeAttemptInput();
+      const baseBranchIntervention = baseBranchCommandIntervention.getIntervention();
+      if (baseBranchIntervention && !subscriptionError && !baseBranchCommandIntervention.wasSent()) {
+        if ((sessionId || argv.resume) && baseBranchInterventionResumeCount < 1) {
+          argv.resume = sessionId || argv.resume;
+          baseBranchInterventionPrompt = baseBranchIntervention.message;
+          baseBranchInterventionResumeCount++;
+          await log('\n🔄 Resuming Claude with requested base-branch correction prompt...');
           return await executeWithRetry();
-        } else {
-          await log(`\n\n❌ API overload error persisted after ${maxRetries} retries`, { level: 'error' });
-          await log('   The API appears to be heavily loaded. Please try again later.', { level: 'error' });
-          return {
-            success: false,
-            sessionId,
-            limitReached: false,
-            limitResetTime: null,
-            limitTimezone: null,
-            messageCount,
-            toolUseCount,
-            anthropicTotalCostUSD, // Issue #1104: Include cost even on failure
-          };
         }
-      }
-      if ((commandFailed || is503Error) && argv.autoResumeOnErrors && (is503Error || lastMessage.includes('API Error: 503') || (lastMessage.includes('503') && lastMessage.includes('upstream connect error')) || (lastMessage.includes('503') && lastMessage.includes('remote connection failure')))) {
-        if (retryCount < retryLimits.max503Retries) {
-          // Calculate exponential backoff delay starting from 5 minutes
-          const delay = retryLimits.initial503RetryDelayMs * Math.pow(retryLimits.retryBackoffMultiplier, retryCount);
-          const delayMinutes = Math.round(delay / (1000 * 60));
-          await log(`\n⚠️ 503 network error detected. Retrying in ${delayMinutes} minutes...`, { level: 'warning' });
-          await log(`   Error: ${lastMessage.substring(0, 200)}`, { verbose: true });
-          await log(`   Retry ${retryCount + 1}/${retryLimits.max503Retries}`, { verbose: true });
-          // Show countdown for long waits
-          if (delay > 60000) {
-            const countdownInterval = 60000; // Every minute
-            let remainingMs = delay;
-            const countdownTimer = setInterval(async () => {
-              remainingMs -= countdownInterval;
-              if (remainingMs > 0) {
-                const remainingMinutes = Math.round(remainingMs / (1000 * 60));
-                await log(`⏳ ${remainingMinutes} minutes remaining until retry...`);
-              }
-            }, countdownInterval);
-            // Wait before retrying
-            await new Promise(resolve => setTimeout(resolve, delay));
-            clearInterval(countdownTimer);
-          } else {
-            // Wait before retrying
-            await new Promise(resolve => setTimeout(resolve, delay));
-          }
-          await log('\n🔄 Retrying now...');
-          // Increment retry count and retry
-          retryCount++;
-          return await executeWithRetry();
-        } else {
-          await log(`\n\n❌ 503 network error persisted after ${retryLimits.max503Retries} retries`, {
-            level: 'error',
-          });
-          await log('   The Anthropic API appears to be experiencing network issues.', { level: 'error' });
-          await log('   Please try again later or check https://status.anthropic.com/', { level: 'error' });
-          return {
-            success: false,
-            sessionId,
-            limitReached: false,
-            limitResetTime: null,
-            limitTimezone: null,
-            messageCount,
-            toolUseCount,
-            is503Error: true,
-            anthropicTotalCostUSD, // Issue #1104: Include cost even on failure
-          };
-        }
-      }
-      if (commandFailed) {
-        // Check for usage limit errors first (more specific)
-        const limitInfo = detectUsageLimit(lastMessage);
-        if (limitInfo.isUsageLimit) {
-          limitReached = true;
-          limitResetTime = limitInfo.resetTime;
-          limitTimezone = limitInfo.timezone;
 
-          // Format and display user-friendly message
-          const messageLines = formatUsageLimitMessage({
-            tool: 'Claude',
-            resetTime: limitInfo.resetTime,
-            sessionId,
-            resumeCommand: argv.url ? `${process.argv[0]} ${process.argv[1]} --auto-continue ${argv.url}` : null,
-          });
-
-          for (const line of messageLines) {
-            await log(line, { level: 'warning' });
-          }
-        } else if (lastMessage.includes('context_length_exceeded')) {
-          await log('\n\n❌ Context length exceeded. Try with a smaller issue or split the work.', { level: 'error' });
-        } else {
-          await log(`\n\n❌ Claude command failed with exit code ${exitCode}`, { level: 'error' });
-          if (sessionId && !argv.resume) {
-            await log(`📌 Session ID for resuming: ${sessionId}`);
-            await log('\nTo resume this session, run:');
-            await log(`   ${process.argv[0]} ${process.argv[1]} ${argv.url} --resume ${sessionId}`);
-          }
-        }
-      }
-      // Additional failure detection: if no messages were processed and there were stderr errors,
-      // or if the command produced no output at all, treat it as a failure
-      //
-      // This is critical for detecting "silent failures" where:
-      // 1. Claude CLI encounters an internal error (e.g., "kill EPERM" from timeout)
-      // 2. The error is logged to stderr but exit code is 0 or exit event is never sent
-      // 3. Result: messageCount=0, toolUseCount=0, but stderrErrors has content
-      //
-      // Common cause: sudo commands that timeout
-      // - Timeout triggers process.kill() in Claude CLI
-      // - If child process runs with sudo (root), parent can't kill it → EPERM error
-      // - Error logged to stderr, but command doesn't properly fail
-      //
-      // Workaround (applied in system prompt):
-      // - Instruct Claude to run sudo commands (installations) in background
-      // - Background processes avoid timeout kill mechanism
-      // - Prevents EPERM errors and false success reports
-      //
-      // See: docs/dependencies-research/claude-code-issues/README.md for full details
-      if (!commandFailed && stderrErrors.length > 0 && messageCount === 0 && toolUseCount === 0) {
-        commandFailed = true;
-        await log('\n\n❌ Command failed: No messages processed and errors detected in stderr', { level: 'error' });
-        await log('Stderr errors:', { level: 'error' });
-        for (const err of stderrErrors.slice(0, 5)) {
-          await log(`   ${err.substring(0, 200)}`, { level: 'error' });
-        }
-      }
-      if (commandFailed) {
-        // Take resource snapshot after failure
-        const resourcesAfter = await getResourceSnapshot();
-        await log('\n📈 System resources after execution:', { verbose: true });
-        await log(`   Memory: ${resourcesAfter.memory.split('\n')[1]}`, { verbose: true });
-        await log(`   Load: ${resourcesAfter.load}`, { verbose: true });
-        // Log attachment will be handled by solve.mjs when it receives success=false
-        await log('', { verbose: true });
-        await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log);
         return {
           success: false,
           sessionId,
@@ -1286,68 +964,284 @@ export const executeClaudeCommand = async params => {
           messageCount,
           toolUseCount,
           errorDuringExecution,
-          anthropicTotalCostUSD, // Issue #1104: Include cost even on failure
+          anthropicTotalCostUSD,
+          resultSummary,
+          errorInfo: {
+            message: baseBranchIntervention.message,
+            violation: baseBranchIntervention.violation,
+          },
+          queuedFeedback,
         };
       }
-      // Issue #1088: If error_during_execution occurred but command didn't fail,
-      // log it as "Finished with errors" instead of pure success
-      if (errorDuringExecution) {
+      if (subscriptionError && !resultSuccessReceived) commandFailed = true;
+      if (shouldFailClaudeStreamWithoutResult({ commandFailed, streamingInput, resultEventReceived })) {
+        commandFailed = true;
+        lastMessage = buildMissingClaudeResultMessage({ lastToolResultError, lastMessage, lastBenignToolResultError });
+        await log(`\n\n❌ Command failed: ${lastMessage}`, { level: 'error' });
+      }
+      // Issue #2301: an incomplete print-mode turn is checked first. Its last tool results are the
+      // cancellation artifacts of the background-task sweep, not the verdict of finished work.
+      const printTurnState = printTurn.snapshot();
+      const turnCompletion = assessClaudeTurnCompletion({ resultEvent: streamingInput ? null : printTurnState.resultEvent, stoppedTaskCount: printTurnState.stoppedTaskCount, ceilingSeconds: printTurnState.ceilingSeconds, recoveryAttempts: incompleteTurnRecoveryAttempts, maxRecoveryAttempts: claudeCode.incompleteTurnMaxResumes, sessionId: sessionId || argv.resume, solverStopped: resultClose.state().stoppedWithBackgroundTasks });
+      if (subagentToolResultErrorCount > 0) await log(`ℹ️ ${subagentToolResultErrorCount} subagent tool result error(s) were handled inside subagents and do not decide this session's result`, { verbose: true });
+      if (turnCompletion.cancelledTasks > 0 || postResultCancelledToolResultCount > 0) {
+        await log(`⚠️ ${turnCompletion.cause}: ${turnCompletion.cancelledTasks} task(s) [${printTurnState.stoppedTaskIds.join(', ')}], ${postResultCancelledToolResultCount} synthetic tool result(s), ${printTurnState.resultCount} result event(s)`, { verbose: true });
+      }
+      if (turnCompletion.shouldResume && !commandFailed && exitCode === 0) {
+        incompleteTurnRecoveryAttempts++;
+        argv.resume = turnCompletion.sessionId;
+        incompleteTurnPrompt = buildIncompleteTurnContinuationPrompt({ cause: turnCompletion.cause, ceilingSeconds: printTurnState.ceilingSeconds, stoppedTasks: printTurnState.stoppedTasks });
+        // Silent auto-resume: logged only, no PR comment or user notification.
+        await log(`\n🔄 Resuming Claude session ${argv.resume} (${incompleteTurnRecoveryAttempts}/${claudeCode.incompleteTurnMaxResumes}): ${turnCompletion.cause} (${turnCompletion.cancelledTasks} task(s), issue #2301).`);
+        return await executeWithRetry();
+      }
+      if (turnCompletion.incomplete && !commandFailed) {
+        commandFailed = true;
+        errorDuringExecution = true;
+        lastMessage = `${turnCompletion.cause}; ${turnCompletion.cancelledTasks} task(s) were unfinished and automatic same-session continuation was exhausted`;
+        await log(`\n\n❌ Command failed: ${lastMessage}`, { level: 'error' });
+      }
+      // Issue #2263: Formal AI correctly surfaced `javac`'s non-zero result,
+      // then Claude's stream ended with a provider-level success envelope. A
+      // diagnostic-rich failed final tool result means verification did not
+      // succeed regardless of that envelope. Earlier failures remain harmless
+      // when a later success supersedes them, and issue #2160's bare self-handled
+      // exit statuses remain benign (updateTerminalToolResult).
+      if (!commandFailed && !errorDuringExecution && exitCode === 0 && !turnCompletion.incomplete && resultSuccessReceived && terminalToolResult.failed && !terminalToolResult.benign) {
+        commandFailed = true;
+        errorDuringExecution = true;
+        lastMessage = describeFinalToolResultFailure(terminalToolResult); // Issue #3922: short headline; full output below
+        await log(`\n\n❌ Command failed: ${lastMessage}\n${formatFinalToolResultOutput(terminalToolResult)}`, { level: 'error' });
+      } else if (!commandFailed && resultSuccessReceived && terminalToolResult.failed && terminalToolResult.benign) await log(describeBenignFinalToolResult(terminalToolResult)); // Issue #3922
+      // Issue #2247 (H4/H10): the loop is the reason the session ended, so it is what
+      // gets reported. Without this the Kotlin run was filed as `Prompt is too long`,
+      // which described the consequence and hid the cause.
+      if (repeatedToolCallFailure) {
+        commandFailed = true;
+        lastMessage = repeatedToolCallFailure.reason;
+        await log(`\n\n❌ Command failed: ${lastMessage}`, { level: 'error' });
+      }
+      // Issue #2247 (H10): the breaker only trips on its own limit, and it can be raised or
+      // switched off (off by default since #2395). When a session fails without tripping
+      // it, the call it kept failing is still the most useful thing to report.
+      const dominantToolCallFailure = repeatedToolCallFailure ? null : repeatedToolCallBreaker.dominantFailure();
+      if (dominantToolCallFailure) {
+        await log(`🔁 Repeated failing tool call in this session: ${dominantToolCallFailure.tool} x${dominantToolCallFailure.count}`, { verbose: true });
+      }
+      // Issues #3015/#3570/#3759: cross-check terminal evidence without publishing a work summary as an error.
+      let crossCheckedLimit, retryAuth; // Issue #4053: retryAuth = unconfirmed auth failure being re-checked
+      if (commandFailed) ({ lastMessage, limitReached, subscriptionError, crossCheckedLimit, retryAuth } = await resolveClaudeFailureEvidence({ lastMessage, limitReached, subscriptionError, exitCode, resultSuccessReceived, resultSummary, evidence: usageLimitEvidence, tempDir, sessionId, log, authFailureRetry, argv, waitForRetryDelay }));
+      if (retryAuth) return await executeWithRetry();
+      const retryableLastError = classifyRetryableError(lastMessage);
+      // Issue #1834: Corrupted extended-thinking blocks → try to resume the session first, then fall
+      // back to a fresh restart (PR #1835 feedback). When both caps are reached, tryThinkingBlockRecovery
+      // logs the failure and returns false; we fall through to the normal commandFailed return below
+      // (the 400 is not a transient pattern, so it is not retried).
+      if (commandFailed && !subscriptionError && retryableLastError.requiresFreshSession && (await tryThinkingBlockRecovery({ classified: retryableLastError, source: 'result', sessionId }))) {
+        beginAnthropicCostScope({ resume: argv.resume, previousAnthropicCost: argv.previousAnthropicCost });
+        return await executeWithRetry();
+      }
+      // Issues #1331, #1353, #1472/#1475: Unified transient error retry (exponential backoff, session preservation)
+      const isTransientError = isStartupTimeout || isActivityTimeout || isOverloadError || isInternalServerError || is503Error || isRequestTimeout || isRateLimitError || retryableLastError.isRetryable || (lastMessage.includes('API Error: 500') && (lastMessage.includes('Overloaded') || lastMessage.includes('Internal server error'))) || (lastMessage.includes('API Error: 529') && (lastMessage.includes('overloaded_error') || lastMessage.includes('Overloaded'))) || (lastMessage.includes('api_error') && lastMessage.includes('Overloaded')) || (lastMessage.includes('overloaded_error') && lastMessage.includes('Overloaded')) || lastMessage.includes('API Error: 503') || (lastMessage.includes('503') && (lastMessage.includes('upstream connect error') || lastMessage.includes('remote connection failure'))) || lastMessage === 'Request timed out' || lastMessage.includes('Request timed out');
+      // Issue #2169: a run that ended in a *successful* result event must never be retried.
+      // `lastMessage` holds the agent's own last text, so any prose that merely looks like an API
+      // error ("PR #524", "API Error: 503" quoted while working on an issue about it) used to flip
+      // `isTransientError` on and send a finished session into the retry loop. In the reported run
+      // all 11 attempts succeeded and were retried anyway, burning 3 h 54 min before the process
+      // exited 1 with the summary text presented as the error.
+      const runProducedSuccess = resultSuccessReceived && !commandFailed && !errorDuringExecution && exitCode === 0;
+      if (runProducedSuccess && isTransientError) {
+        await log(`🔍 Transient-error pattern seen in a successful run — not retrying (Issue #2169). Pattern: ${retryableLastError.label || 'flagged by stream detector'}; last message: ${JSON.stringify(lastMessage.substring(0, 200))}`, { verbose: true });
+        await log(`   Classification evidence: ${describeClassificationEvidence(lastMessage, retryableLastError.label)}`, { verbose: true });
+      }
+      // Account/subscription blocks supersede stale transient flags (#2161, #2687).
+      if (!runProducedSuccess && isTransientError && !subscriptionError && !limitReached) {
+        const isTimeoutRetry = isStartupTimeout || isActivityTimeout;
+        // Issue #2169: stream timeouts keep a short cap; API waits use the outage budget.
+        const maxRetries = isTimeoutRetry ? retryLimits.maxStreamTimeoutRetries : isRequestTimeout ? retryLimits.maxRequestTimeoutRetries : retryLimits.maxTransientErrorRetries;
+        const initialDelay = isTimeoutRetry ? 30000 : isRequestTimeout ? retryLimits.initialRequestTimeoutDelayMs : retryLimits.initialTransientErrorDelayMs;
+        const maxDelay = isTimeoutRetry ? 120000 : isRequestTimeout ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs;
+        const minDelay = isTimeoutRetry ? 0 : retryLimits.minTransientErrorDelayMs;
+        const retryDecision = transientRetryBudget.evaluate({ retryCount, maxRetries, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
+        // Issue #1437: Fail fast when API signals x-should-retry: false AND session made no progress
+        const isStuckRetry = apiMarkedNotRetryable && retryCount >= retryLimits.maxNotRetryableAttempts && resultNumTurns <= 1;
+        if (isStuckRetry) {
+          await log(`\n\n❌ API explicitly marked error as not retryable (x-should-retry: false) and session made no progress (num_turns=${resultNumTurns}) after ${retryCount} attempt(s)`, { level: 'error' });
+          await log(`   This error is not recoverable. Failing fast to avoid a stuck retry loop (Issue #1437).`, { level: 'error' });
+          await log(`   Check https://status.anthropic.com/ for API status.`, { level: 'error' });
+          // Issue #1886: fold captured cost so a cross-process resume's carried-forward cost is not dropped here.
+          seedCumulativeAnthropicCost(argv.previousAnthropicCost);
+          const cumulativeAnthropicCostUSDOnStuckRetry = addAnthropicRunCost(anthropicTotalCostUSD ?? anthropicCostFromAnyResult);
+          return {
+            success: false,
+            sessionId,
+            limitReached: false,
+            limitResetTime: null,
+            limitTimezone: null,
+            messageCount,
+            toolUseCount,
+            is503Error,
+            anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnStuckRetry, // Issue #1104/#1886
+            resultSummary,
+            // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
+            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: 'API explicitly marked error as not retryable', toolLabel: 'Claude' }), exitCode },
+            subscriptionError, // Issue #2161
+            queuedFeedback, // Issue #817: Bidirectional mode feedback
+          };
+        }
+        if (retryDecision.allowed) {
+          transientRetryBudget.grant();
+          // Activity timeout preserves session (work was started), startup timeout does not (no session created)
+          if (!isStartupTimeout && sessionId && !argv.resume) argv.resume = sessionId;
+          // Issue #2037: retry same model on capacity errors before falling back; a switch retries fast.
+          const retryPlan = await prepareRetryAfterError({ tool: 'claude', argv, log, actualModel: getLatestObservedModelFor(argv.model), errorMessage: retryableLastError.message || lastMessage, retryCount, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
+          const delay = retryPlan.delay;
+          const errorLabel = isStartupTimeout ? 'Stream startup timeout (Issue #1472/#1475)' : isActivityTimeout ? 'Stream activity timeout (Issue #1472)' : isRequestTimeout ? 'Request timeout' : retryableLastError.label || (isOverloadError || (lastMessage.includes('API Error: 500') && lastMessage.includes('Overloaded')) || (lastMessage.includes('API Error: 529') && lastMessage.includes('Overloaded')) ? `API overload (${lastMessage.includes('529') ? '529' : '500'})` : isInternalServerError || lastMessage.includes('Internal server error') ? 'Internal server error (500)' : isRateLimitError ? 'Server rate limited (429)' : '503 network error');
+          const notRetryableHint = apiMarkedNotRetryable ? ' (API says not retryable — will stop early if no progress)' : '';
+          const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
+          const retryMode = argv.resume ? ' (resume requested)' : ' (fresh start)';
+          await log(`\n⚠️ ${errorLabel} detected. Retry ${retryCount + 1} in ${delayLabel}${retryMode}${notRetryableHint} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
+          await log(`   Error: ${isStartupTimeout ? `No output from Claude CLI within ${timeouts.streamStartupMs / 1000}s` : isActivityTimeout ? `No output for ${timeouts.streamActivityMs / 1000}s after previous activity` : lastMessage.substring(0, 200)}`, { verbose: true });
+          // Issue #2169: the 200-character excerpt above hid the token that actually triggered the
+          // classifier in the reported run, so also log where every status-looking token sits.
+          await log(`   Classification evidence: ${describeClassificationEvidence(retryableLastError.message || lastMessage, errorLabel)}`, { verbose: true });
+          // Issue #1510: Post PR comment when force-killing and auto-resuming so reviewers can follow the session lifecycle
+          if ((isActivityTimeout || isStartupTimeout) && owner && repo && prNumber && $) {
+            try {
+              const timeoutType = isActivityTimeout ? 'activity' : 'startup';
+              // Issue #2492: describe the retry that will actually run (argv.resume is set above only when a session id exists).
+              const commentBody = buildSessionForceKilledComment({ timeoutType, silentSeconds: isActivityTimeout ? timeouts.streamActivityMs / 1000 : timeouts.streamStartupMs / 1000, attempt: `${retryCount + 1}/${maxRetries}`, delayLabel, resumeSessionId: isStartupTimeout ? null : argv.resume || null });
+              const posted = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
+              await log(posted.ok ? `   Posted force-kill notification to PR #${prNumber}${posted.commentId ? ` (id=${posted.commentId})` : ''}` : `   Warning: Could not post force-kill comment to PR: ${posted.stderr?.toString() || 'unknown error'}`, { verbose: true });
+            } catch (commentError) {
+              await log(`   Warning: Could not post force-kill comment to PR: ${commentError.message}`, { verbose: true });
+            }
+          }
+          await waitForRetryDelay(delay, log);
+          await log('\n🔄 Retrying now...');
+          retryCount++;
+          return await executeWithRetry();
+        } else {
+          // Issue #2169: report *why* we stopped — count backstop vs 12-hour budget — and how long
+          // the run actually spent retrying, so an exhausted window is diagnosable from one line.
+          const exhaustionReason = transientRetryBudget.describeExhaustion(retryDecision);
+          await log(`\n\n❌ Transient API error persisted: ${exhaustionReason}\n   Please try again later or check https://status.anthropic.com/\n   Raise HIVE_MIND_TRANSIENT_ERROR_RETRY_BUDGET_MS to keep retrying for longer.`, { level: 'error' });
+          // Issue #1886: fold captured cost so the carried-forward cost survives this retries-exhausted path.
+          seedCumulativeAnthropicCost(argv.previousAnthropicCost);
+          const cumulativeAnthropicCostUSDOnRetriesExhausted = addAnthropicRunCost(anthropicTotalCostUSD ?? anthropicCostFromAnyResult);
+          return {
+            success: false,
+            sessionId,
+            limitReached: false,
+            limitResetTime: null,
+            limitTimezone: null,
+            messageCount,
+            toolUseCount,
+            is503Error, // preserve for callers that check this
+            anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnRetriesExhausted, // Issue #1104/#1886: Include cumulative cost even on failure
+            resultSummary, // Issue #1263: Include result summary
+            // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
+            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Transient API error persisted: ${transientRetryBudget.describeExhaustion(retryDecision)}`, toolLabel: 'Claude' }), exitCode },
+            subscriptionError, // Issue #2161
+            queuedFeedback, // Issue #817: Bidirectional mode feedback
+          };
+        }
+      }
+      if (commandFailed) {
+        // A terminal account block supersedes stale quota evidence (issue #3759).
+        const limitInfo = subscriptionError ? { isUsageLimit: false } : crossCheckedLimit?.isUsageLimit ? crossCheckedLimit : detectUsageLimit(lastMessage);
+        if (limitInfo.isUsageLimit) {
+          limitReached = true;
+          limitResetTime = limitInfo.resetTime;
+          limitTimezone = limitInfo.timezone;
+          const hasSession = tempDir && sessionId;
+          // Issue #942: include all 3 resume options (interactive/autonomous/solve).
+          const messageLines = formatUsageLimitMessage({
+            tool: 'Anthropic Claude Code',
+            resetTime: limitInfo.resetTime,
+            sessionId,
+            interactiveResumeCommand: hasSession ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : null,
+            autonomousResumeCommand: hasSession ? buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model }) : null,
+            solveResumeCommand: hasSession && argv?.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: argv.tool || 'claude', model: argv.model, fallbackModel: argv.fallbackModel, tempDir }) : null,
+          });
+          for (const line of messageLines) await log(line, { level: 'warning' });
+        } else if (lastMessage.includes('context_length_exceeded')) {
+          await log('\n\n❌ Context length exceeded. Try with a smaller issue or split the work.', { level: 'error' });
+        } else {
+          await log(exitCode === 0 ? `\n\n❌ Claude session failed (the CLI itself exited with code 0): ${String(lastMessage).slice(0, 300)}` : `\n\n❌ Claude command failed with exit code ${describeExitCode(exitCode)}`, { level: 'error' });
+          if (!subscriptionError && sessionId && !argv.resume && tempDir) {
+            await log(`📌 Session ID: ${sessionId}`);
+            await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+          }
+        }
+      }
+      // Issue #1354: Detect silent failures (no messages + stderr errors, skip if result confirmed success)
+      if (!commandFailed && !resultSuccessReceived && stderrErrors.length > 0 && messageCount === 0 && toolUseCount === 0) {
+        commandFailed = true;
+        const errorsPreview = stderrErrors
+          .slice(0, 5)
+          .map(e => `   ${e.substring(0, 200)}`)
+          .join('\n');
+        await log(`\n\n❌ Command failed: No messages processed and errors detected in stderr\nStderr errors:\n${errorsPreview}`, { level: 'error' });
+      }
+      if (commandFailed) {
+        // Take resource snapshot after failure
+        const resourcesAfter = await getResourceSnapshot();
+        await log('\n📈 System resources after execution:', { verbose: true });
+        await log(`   Memory: ${resourcesAfter.memory.split('\n')[1]}`, { verbose: true });
+        await log(`   Load: ${resourcesAfter.load}`, { verbose: true });
+        if (!subscriptionError) await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+        const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null;
+        // Issue #1886: on failure (usually a usage-limit hit → auto-resume) fold
+        // the captured cost into the cumulative total so autoContinueWhenLimitResets
+        // carries it forward. A limit hit ends as is_error → fall back to the
+        // non-success result cost.
+        seedCumulativeAnthropicCost(argv.previousAnthropicCost);
+        const cumulativeAnthropicCostUSDOnFailure = addAnthropicRunCost(anthropicTotalCostUSD ?? anthropicCostFromAnyResult);
+        return {
+          success: false,
+          sessionId,
+          limitReached,
+          limitResetTime,
+          limitTimezone,
+          messageCount,
+          toolUseCount,
+          errorDuringExecution,
+          anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnFailure, // Issue #1104/#1886: cumulative cost even on failure
+          resultSummary, // Issue #1263: Include result summary
+          // Issue #1845: surface the core error (e.g. "API Error: Output blocked by content filtering policy").
+          // Issue #1941: a lone "}" fragment at interrupt time must not become "CLAUDE execution failed with }".
+          // Issue #2247 (H10): classify from the tool-call history before falling back to the
+          // provider's error string. When the breaker itself tripped, `lastMessage` already holds
+          // the loop; otherwise the history is consulted here so a session that died of
+          // `Prompt is too long` still names the call that filled the context. The explanation is
+          // built at the reporting boundary rather than by mutating `lastMessage`, because the
+          // transient-error classifier above compares that string exactly (`Request timed out`).
+          errorInfo: { message: explainFailureWithToolHistory({ message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Claude command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Claude' }), dominant: dominantToolCallFailure }), exitCode, repeatedToolCall: repeatedToolCallFailure || dominantToolCallFailure }, // Issue #2247 (H4/H10)
+          subscriptionError,
+          resumableSessionId,
+          queuedFeedback, // Issue #817: Bidirectional mode feedback
+        };
+      }
+      // Issue #1088/#1351: Log execution result status
+      if (exitCode === 130) {
+        await log('\n\n⚠️ Claude command interrupted (CTRL+C)');
+      } else if (errorDuringExecution) {
         await log('\n\n⚠️ Claude command finished with errors');
       } else {
         await log('\n\n✅ Claude command completed');
       }
       await log(`📊 Total messages: ${messageCount}, Tool uses: ${toolUseCount}`);
-      // Calculate and display total token usage from session JSONL file
-      if (sessionId && tempDir) {
-        try {
-          const tokenUsage = await calculateSessionTokens(sessionId, tempDir);
-          if (tokenUsage) {
-            await log('\n💰 Token Usage Summary:');
-            // Display per-model breakdown
-            if (tokenUsage.modelUsage) {
-              const modelIds = Object.keys(tokenUsage.modelUsage);
-              for (const modelId of modelIds) {
-                const usage = tokenUsage.modelUsage[modelId];
-                await log(`\n   📊 ${usage.modelName || modelId}:`);
-                await displayModelUsage(usage, log);
-                // Display budget stats if flag is enabled
-                if (argv.tokensBudgetStats && usage.modelInfo?.limit) {
-                  await displayBudgetStats(usage, log);
-                }
-              }
-              // Show totals if multiple models were used
-              if (modelIds.length > 1) {
-                await log('\n   📈 Total across all models:');
-              }
-              // Show cost comparison (for both single and multiple models)
-              await displayCostComparison(tokenUsage.totalCostUSD, anthropicTotalCostUSD, log);
-              // Show total tokens for single model only
-              if (modelIds.length === 1) {
-                await log(`      Total tokens: ${formatNumber(tokenUsage.totalTokens)}`);
-              }
-            } else {
-              // Fallback to old format if modelUsage is not available
-              await log(`   Input tokens: ${formatNumber(tokenUsage.inputTokens)}`);
-              if (tokenUsage.cacheCreationTokens > 0) {
-                await log(`   Cache creation tokens: ${formatNumber(tokenUsage.cacheCreationTokens)}`);
-              }
-              if (tokenUsage.cacheReadTokens > 0) {
-                await log(`   Cache read tokens: ${formatNumber(tokenUsage.cacheReadTokens)}`);
-              }
-              await log(`   Output tokens: ${formatNumber(tokenUsage.outputTokens)}`);
-              await log(`   Total tokens: ${formatNumber(tokenUsage.totalTokens)}`);
-            }
-          }
-        } catch (tokenError) {
-          reportError(tokenError, {
-            context: 'calculate_session_tokens',
-            sessionId,
-            operation: 'read_session_jsonl',
-          });
-          await log(`   ⚠️ Could not calculate token usage: ${tokenError.message}`, { verbose: true });
-        }
-      }
-      await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log);
+      // Calculate and display total token usage from session JSONL file.
+      // Extracted to claude.budget-stats.lib.mjs to keep this file under the line limit (Issue #1834).
+      // Issue #1886: the JSONL spans every resume iteration but each result
+      // event's total_cost_usd covers only this process; seed the carried-forward
+      // cost + add this process's so the cumulative total shares the JSONL scope.
+      seedCumulativeAnthropicCost(argv.previousAnthropicCost);
+      const cumulativeAnthropicCostUSD = addAnthropicRunCost(anthropicTotalCostUSD);
+      const previousAnthropicCostUSD = cumulativeAnthropicCostUSD - (anthropicTotalCostUSD || 0);
+      await displaySessionTokenUsage({ sessionId, tempDir, resultModelUsage, anthropicTotalCostUSD: cumulativeAnthropicCostUSD, previousAnthropicCostUSD, argv, log });
+      await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
       return {
         success: true,
         sessionId,
@@ -1356,10 +1250,19 @@ export const executeClaudeCommand = async params => {
         limitTimezone,
         messageCount,
         toolUseCount,
-        anthropicTotalCostUSD, // Pass Anthropic's official total cost
+        anthropicTotalCostUSD: cumulativeAnthropicCostUSD, // Issue #1104/#1886: cumulative Anthropic cost across resume iterations
         errorDuringExecution, // Issue #1088: Track if error_during_execution subtype occurred
+        resultSummary, // Issue #1263: Include result summary for --attach-solution-summary
+        resultModelUsage, // Issue #1454
+        streamTokenUsage: streamTokenUsage.eventCount > 0 ? streamTokenUsage : null, // Issue #1491
+        subAgentCalls: subAgentCalls.length > 0 ? subAgentCalls : null, // Issue #1590
+        queuedFeedback, // Issue #817: Bidirectional mode feedback
       };
     } catch (error) {
+      const routerError = (await routerStream?.close({ cancel: true })) || resolveRouterAuthenticationError(error, { tool: argv.tool || 'claude', env: routerGuardEnv, cwd: tempDir });
+      clearAttemptTimeouts();
+      await finalizeAttemptInput().catch(() => {});
+      if (routerError) return { success: false, sessionId, routerAuthViolation: routerError.routerAuthViolation, errorInfo: { message: routerError.message } };
       reportError(error, {
         context: 'execute_claude',
         command: params.command,
@@ -1367,128 +1270,75 @@ export const executeClaudeCommand = async params => {
         operation: 'run_claude_command',
       });
       const errorStr = error.message || error.toString();
-      if ((errorStr.includes('API Error: 500') && errorStr.includes('Overloaded')) || (errorStr.includes('api_error') && errorStr.includes('Overloaded'))) {
-        if (retryCount < maxRetries) {
-          // Calculate exponential backoff delay
-          const delay = baseDelay * Math.pow(2, retryCount);
-          await log(`\n⚠️ API overload error in exception. Retrying in ${delay / 1000} seconds...`, {
-            level: 'warning',
-          });
-          // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, delay));
-          // Increment retry count and retry
-          retryCount++;
-          return await executeWithRetry();
-        }
+      const observedAccessError = preferClaudeAccessError(subscriptionError, detectSubscriptionError({ tool: 'claude', message: errorStr }));
+      const organizationHold = observedAccessError?.kind === SUBSCRIPTION_ERROR_KINDS.ORGANIZATION_ON_HOLD ? observedAccessError : null;
+      if (organizationHold) await log(formatSubscriptionDetectionLine(organizationHold));
+      const retryableException = classifyRetryableError(errorStr);
+      // Issue #1834: Corrupted extended-thinking blocks surfaced as a thrown exception. Same recovery
+      // as the streamed-result path: resume the session first, then fall back to a fresh restart.
+      if (!organizationHold && retryableException.requiresFreshSession && (await tryThinkingBlockRecovery({ classified: retryableException, source: 'exception', sessionId }))) {
+        beginAnthropicCostScope({ resume: argv.resume, previousAnthropicCost: argv.previousAnthropicCost });
+        retryCount++;
+        return await executeWithRetry();
       }
-      if (argv.autoResumeOnErrors && (errorStr.includes('API Error: 503') || (errorStr.includes('503') && errorStr.includes('upstream connect error')) || (errorStr.includes('503') && errorStr.includes('remote connection failure')))) {
-        if (retryCount < retryLimits.max503Retries) {
-          // Calculate exponential backoff delay starting from 5 minutes
-          const delay = retryLimits.initial503RetryDelayMs * Math.pow(retryLimits.retryBackoffMultiplier, retryCount);
-          const delayMinutes = Math.round(delay / (1000 * 60));
-          await log(`\n⚠️ 503 network error in exception. Retrying in ${delayMinutes} minutes...`, {
-            level: 'warning',
-          });
-          // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, delay));
-          // Increment retry count and retry
+      // Issue #1331: Unified handler for all transient API errors in exception block
+      // Issue #1353: Also handle "Request timed out" in exception block
+      const isTimeoutException = errorStr === 'Request timed out' || errorStr.includes('Request timed out');
+      const isTransientException = isTimeoutException || retryableException.isRetryable;
+      if (!organizationHold && isTransientException) {
+        // Issue #1353: Use timeout-specific backoff for request timeouts
+        const maxRetries = isTimeoutException ? retryLimits.maxRequestTimeoutRetries : retryLimits.maxTransientErrorRetries;
+        const initialDelay = isTimeoutException ? retryLimits.initialRequestTimeoutDelayMs : retryLimits.initialTransientErrorDelayMs;
+        const maxDelay = isTimeoutException ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs;
+        // Issue #2169: the same 12-hour budget with a 3-minute floor governs the exception path.
+        const minDelay = retryLimits.minTransientErrorDelayMs;
+        const retryDecision = transientRetryBudget.evaluate({ retryCount, maxRetries, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
+        if (retryDecision.allowed) {
+          transientRetryBudget.grant();
+          if (sessionId && !argv.resume) argv.resume = sessionId;
+          // Issue #2037: retry same model on capacity errors before falling back; a switch retries fast.
+          const retryPlan = await prepareRetryAfterError({ tool: 'claude', argv, log, actualModel: getLatestObservedModelFor(argv.model), errorMessage: errorStr, retryCount, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
+          const delay = retryPlan.delay;
+          const errorLabel = isTimeoutException ? 'Request timeout' : retryableException.label || (errorStr.includes('Overloaded') ? `API overload (${errorStr.includes('529') ? '529' : '500'})` : errorStr.includes('Internal server error') ? 'Internal server error (500)' : '503 network error');
+          const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
+          await log(`\n⚠️ ${errorLabel} in exception. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
+          await waitForRetryDelay(delay, log);
+          await log('\n🔄 Retrying now...');
           retryCount++;
           return await executeWithRetry();
         }
+        await log(`\n⏹️ Stopped retrying: ${transientRetryBudget.describeExhaustion(retryDecision)}`, { level: 'warning' });
       }
       await log(`\n\n❌ Error executing Claude command: ${error.message}`, { level: 'error' });
+      // Issue #1886: fold captured cost so the carried-forward cost survives this exception path too.
+      seedCumulativeAnthropicCost(argv.previousAnthropicCost);
+      const cumulativeAnthropicCostUSDOnException = addAnthropicRunCost(anthropicTotalCostUSD ?? anthropicCostFromAnyResult);
       return {
         success: false,
         sessionId,
-        limitReached,
+        limitReached: !organizationHold && limitReached,
         limitResetTime: null,
         limitTimezone: null,
         messageCount,
         toolUseCount,
-        anthropicTotalCostUSD, // Issue #1104: Include cost even on failure
+        anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnException, // Issue #1104/#1886: Include cumulative cost even on failure
+        resultSummary, // Issue #1263: Include result summary
+        // Issue #1845: surface the actual exception message so callers can show it to users
+        errorInfo: { message: organizationHold?.message || errorStr },
+        subscriptionError: organizationHold,
+        resumableSessionId: organizationHold && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null,
+        queuedFeedback, // Issue #817: Bidirectional mode feedback
       };
+    } finally {
+      clearAttemptTimeouts();
+      await finalizeAttemptInput().catch(() => {});
     }
   }; // End of executeWithRetry function
-  // Start the execution with retry logic
-  return await executeWithRetry();
-};
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  await log('\n🔍 Checking for uncommitted changes...');
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-    if (gitStatusResult.code === 0) {
-      const statusOutput = gitStatusResult.stdout.toString().trim();
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-          const addResult = await $({ cwd: tempDir })`git add -A`;
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by Claude during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-              await log('📤 Pushing changes to remote...');
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName}`;
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim()}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        } else if (autoRestartEnabled) {
-          await log('\n⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   Claude made changes that were not committed.\n');
-          await log('🔄 AUTO-RESTART: Restarting Claude to handle uncommitted changes...');
-          await log('   Claude will review the changes and decide what to commit.\n');
-          return true;
-        } else {
-          await log('\n⚠️  Uncommitted changes detected but auto-restart is disabled.');
-          await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.\n');
-          return false;
-        }
-      } else {
-        await log('✅ No uncommitted changes found');
-        return false;
-      }
-    } else {
-      await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-        level: 'warning',
-      });
-      return false;
-    }
-  } catch (gitError) {
-    reportError(gitError, { context: 'check_uncommitted_changes', tempDir, operation: 'git_status_check' });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
+  const claudeResult = (await executeWithRetry().finally(() => claudeAttribution.finalize({ branchName }))) || {}; // Start with retry logic; attribution is finalized on every path (issue #3279)
+  // Issue #2119, #3279: price by the model that answered (Formal AI: $0); a non-Anthropic model behind a non-Anthropic ANTHROPIC_BASE_URL loses Claude's Anthropic list price.
+  const servedPricing = applyServedModelPricing({ tool: 'claude', model: argv.model, servedModels: Object.keys(claudeResult.resultModelUsage || {}), baseUrl: claudeBaseUrl, pricingInfo: claudeResult.pricingInfo ?? null, publicPricingEstimate: claudeResult.publicPricingEstimate ?? null, anthropicTotalCostUSD: claudeResult.anthropicTotalCostUSD ?? null, tokenUsage: claudeResult.streamTokenUsage ?? null, resultModelUsage: claudeResult.resultModelUsage ?? null });
+  return { ...claudeResult, ...servedPricing };
 };
 // Export all functions as default object too
-export default {
-  validateClaudeConnection,
-  handleClaudeRuntimeSwitch,
-  executeClaude,
-  executeClaudeCommand,
-  checkForUncommittedChanges,
-  calculateSessionTokens,
-  getClaudeVersion,
-  setClaudeVersion,
-  resolveThinkingSettings,
-  checkModelVisionCapability,
-};
+// prettier-ignore
+export default { validateClaudeConnection, handleClaudeRuntimeSwitch, executeClaude, executeClaudeCommand, checkForUncommittedChanges, calculateSessionTokens, getClaudeVersion, setClaudeVersion, resolveThinkingSettings, checkModelVisionCapability };

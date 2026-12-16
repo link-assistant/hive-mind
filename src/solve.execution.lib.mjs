@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 // Main execution logic module for solve command
 // Extracted from solve.mjs to keep files under 1500 lines
@@ -7,13 +8,15 @@
 // Check if use is already defined globally (when imported from solve.mjs)
 // If not, fetch it (when running standalone)
 if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
+  await ensureUseM();
 }
 const use = globalThis.use;
 
 // Use command-stream for consistent $ behavior across runtimes
-const { $ } = await use('command-stream');
-
+const { $: __rawDollar$ } = await use('command-stream');
+import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+const { QUIET_PROBE } = await import('./quiet-probe.lib.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
+const $ = wrapDollarWithGhRetry(__rawDollar$);
 const os = (await use('os')).default;
 const path = (await use('path')).default;
 const fs = (await use('fs')).promises;
@@ -27,7 +30,8 @@ const lib = await import('./lib.mjs');
 const { log, getLogFile, cleanErrorMessage, formatAligned } = lib;
 
 // Import GitHub-related functions
-const githubLib = await import('./github.lib.mjs');
+import * as githubLib from './github.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 // Import Sentry integration
 const sentryLib = await import('./sentry.lib.mjs');
 const { reportError } = sentryLib;
@@ -84,7 +88,7 @@ export const setupRepository = async (argv, owner, repo) => {
     await log(`${formatAligned('', 'Checking fork status...', '')}\n`);
 
     // Get current user
-    const userResult = await $`gh api user --jq .login`;
+    const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
     if (userResult.code !== 0) {
       await log(`${formatAligned('❌', 'Error:', 'Failed to get current user')}`);
       process.exit(1);
@@ -96,7 +100,7 @@ export const setupRepository = async (argv, owner, repo) => {
     const forkFullName = `${currentUser}/${forkRepoName}`;
 
     // Check if fork already exists
-    const forkCheckResult = await $`gh repo view ${forkFullName} --json name 2>/dev/null`;
+    const forkCheckResult = await quietProbe($)`gh repo view ${forkFullName} --json name 2>/dev/null`;
 
     if (forkCheckResult.code === 0) {
       // Fork exists
@@ -119,12 +123,12 @@ export const setupRepository = async (argv, owner, repo) => {
       // Check if fork creation failed or if fork already exists
       if (forkResult.code !== 0) {
         await log(`${formatAligned('❌', 'Error:', 'Failed to create fork')}`);
-        await log(forkResult.stderr ? forkResult.stderr.toString() : 'Unknown error');
+        await log(forkResult.stderr?.toString() ? forkResult.stderr.toString() : 'Unknown error');
         process.exit(1);
       }
 
       // Check if the output indicates the fork already exists (from parallel worker)
-      const forkOutput = forkResult.stderr ? forkResult.stderr.toString() : '';
+      const forkOutput = forkResult.stderr?.toString() ? forkResult.stderr.toString() : '';
       if (forkOutput.includes('already exists')) {
         // Fork was created by another worker - treat as if fork already existed
         await log(`${formatAligned('ℹ️', 'Fork exists:', 'Already created by another worker')}`);
@@ -141,7 +145,7 @@ export const setupRepository = async (argv, owner, repo) => {
           await log(`${formatAligned('⏳', 'Verifying fork:', `Attempt ${attempt}/${maxRetries} (waiting ${delay / 1000}s)...`)}`);
           await new Promise(resolve => setTimeout(resolve, delay));
 
-          const reCheckResult = await $`gh repo view ${forkFullName} --json name 2>/dev/null`;
+          const reCheckResult = await quietProbe($)`gh repo view ${forkFullName} --json name 2>/dev/null`;
           if (reCheckResult.code === 0) {
             forkVerified = true;
             await log(`${formatAligned('✅', 'Fork verified:', 'Successfully confirmed fork exists')}`);
@@ -194,6 +198,10 @@ export const handleExecutionError = async (error, shouldAttachLogs, owner, repo,
           sanitizeLogContent,
           verbose: argv.verbose || false,
           errorMessage: cleanErrorMessage(error),
+          // Issue #1225: Pass model and tool info for PR comments
+          argv,
+          requestedModel: argv.originalModel || argv.model,
+          tool: argv.tool || 'claude',
         });
 
         if (logUploadSuccess) {
@@ -210,11 +218,13 @@ export const handleExecutionError = async (error, shouldAttachLogs, owner, repo,
     }
   }
 
-  // If --auto-close-pull-request-on-fail is enabled, close the PR
+  // If --auto-close-pull-request-on-fail is enabled, close the PR.
+  // Issue #2492: the close comment no longer says "Logs have been attached" -
+  // that was posted even without --attach-logs or after a failed upload.
   if (argv.autoClosePullRequestOnFail && global.createdPR && global.createdPR.number) {
     await log('\n🔒 Auto-closing pull request due to failure...');
     try {
-      const result = await $`gh pr close ${global.createdPR.number} --repo ${owner}/${repo} --comment "Auto-closed due to execution failure. Logs have been attached for debugging."`;
+      const result = await $`gh pr close ${global.createdPR.number} --repo ${owner}/${repo} --comment "Auto-closed due to execution failure."`;
       if (result.exitCode === 0) {
         await log('✅ Pull request closed successfully');
       } else {

@@ -1,0 +1,9 @@
+# Re-probe while solving (2026-12-09, after PR #520 was merged manually)
+GET https://github.com/G-Ivan-A/mango_ba_prompts -> 200
+GET https://github.com/G-Ivan-A/mango_ba_prompts/actions -> 200
+GET https://github.com/G-Ivan-A/mango_ba_prompts/actions/runs/48306038629 -> 200
+repository page tabs: data-tab-item="actions" data-tab-item="code" data-tab-item="insights" data-tab-item="issues" data-tab-item="projects" data-tab-item="pull-requests" data-tab-item="security-and-quality" 
+HEAD runs (still queued, 0 jobs):
+48306038629 workflow_dispatch queued null updated=2026-12-09T12:51:50Z
+48306038640 workflow_dispatch queued null updated=2026-12-09T12:51:50Z
+48306038786 workflow_dispatch queued null updated=2026-12-09T12:51:50Z

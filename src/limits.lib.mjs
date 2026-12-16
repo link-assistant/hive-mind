@@ -4,32 +4,149 @@
  * Provides functions to fetch and parse Claude usage limits via OAuth API
  */
 
-import { exec } from 'node:child_process';
+import { resolveClaudeCredentialDirectory } from './claude-paths.lib.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from './claude-auth-authority.lib.mjs';
+import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from './claude-canonical-auth.lib.mjs';
+import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
+import { selectedDisk, selectedMetric } from './resource-scope.lib.mjs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
-
+import { classifyCodexRateLimitWindows } from './codex-rate-limit-windows.lib.mjs';
+import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. execGhWithRetry adds transient-network retry (#1756).
+import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './limits-i18n.lib.mjs';
+import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './limits-subscription.lib.mjs';
+import { getSelectedRouterLimits } from './limits-router.lib.mjs';
+import { getAntigravityLimits } from './limits-antigravity.lib.mjs';
+import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './limits-plan-size.lib.mjs';
+import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './limits-unavailable.lib.mjs';
+import { getDisplayableCodexMeters, hasPositiveCreditBalance, hasPrimaryCodexLimits } from './limits-visibility.lib.mjs';
+import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './limits-window-format.lib.mjs';
+export { getProgressBar } from './progress-bar.lib.mjs';
+import { getProgressBar } from './progress-bar.lib.mjs';
+import { formatTelegramLimitsSection } from './telegram-limits-section.lib.mjs';
+import { getTelegramRateLimits } from './telegram-rate-limit.lib.mjs';
+import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.lib.mjs';
+export { calculateTimePassedPercentage, parseRetryAfterMs };
+export { hasDisplayableCodexLimits } from './limits-visibility.lib.mjs';
+export { getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo };
 // Initialize dayjs plugins
 dayjs.extend(utc);
 
 // Import cache TTL configuration
-import { cacheTtl } from './config.lib.mjs';
-
-const execAsync = promisify(exec);
+import { cacheTtl, systemLimits } from './config.lib.mjs';
+export { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
+import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
 
 /**
  * Default path to Claude credentials file
  */
-const DEFAULT_CREDENTIALS_PATH = join(homedir(), '.claude', '.credentials.json');
+export function resolveLimitsCredentialPaths(env = process.env, homeDir = homedir()) {
+  const claudeHome = resolveClaudeCredentialDirectory(env, homeDir);
+  const selectedAuth = selectedCodexAuthHome(env);
+  const defaultCodexHome = join(homeDir, '.codex');
+  const codexHome = selectedAuth ? (env.CODEX_HOME ?? defaultCodexHome) : env.CODEX_HOME || defaultCodexHome;
+  return { claude: join(claudeHome, '.credentials.json'), codex: join(selectedAuth ?? codexHome, 'auth.json'), codexConfig: join(codexHome, 'config.toml') };
+}
+export const DEFAULT_CREDENTIALS_PATH = resolveLimitsCredentialPaths().claude;
+export const DEFAULT_CODEX_AUTH_PATH = resolveLimitsCredentialPaths().codex;
 
 /**
  * Anthropic OAuth usage API endpoint
  */
 const USAGE_API_ENDPOINT = 'https://api.anthropic.com/api/oauth/usage';
+const CODEX_USAGE_API_DEFAULT_BASE_URL = 'https://chatgpt.com/backend-api';
+export function decodeJwtPayload(token) {
+  if (!token || typeof token !== 'string') return null;
 
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    return JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+function unixSecondsToIsoDate(seconds) {
+  if (seconds === null || seconds === undefined) return null;
+  const numeric = Number(seconds);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  return new Date(numeric * 1000).toISOString();
+}
+function mapCodexWindow(window) {
+  const resetsAt = unixSecondsToIsoDate(window?.reset_at);
+  return {
+    percentage: window?.used_percent ?? null,
+    resetTime: formatResetTime(resetsAt),
+    resetsAt,
+    windowSeconds: window?.limit_window_seconds ?? null,
+    resetAfterSeconds: window?.reset_after_seconds ?? null,
+  };
+}
+
+export function mapCodexRateLimitWindows(rateLimit) {
+  const { sessionWindow, weeklyWindow } = classifyCodexRateLimitWindows(rateLimit);
+  return {
+    currentSession: mapCodexWindow(sessionWindow),
+    allModels: mapCodexWindow(weeklyWindow),
+  };
+}
+
+export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().codex, verbose = false) {
+  try {
+    const canonical = selectedCodexAuthHome();
+    if (canonical && authPath !== join(canonical, 'auth.json')) throw new Error('Canonical Codex authentication storage is unavailable or unsafe.');
+    if (!canonical && authPath === join(operatorAuthDirectory(), 'auth.json')) return await readOperatorCodexAuth();
+    const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : JSON.parse(await readFile(authPath, 'utf-8'));
+    if (verbose) {
+      console.log('[VERBOSE] /limits Codex auth loaded from:', authPath);
+    }
+
+    return auth;
+  } catch (error) {
+    if (verbose) {
+      console.error('[VERBOSE] /limits failed to read Codex auth:', error.name);
+    }
+    return null;
+  }
+}
+export function codexLimitsAuthAdmission(authPath, verbose) {
+  const canonical = selectedCodexAuthHome();
+  if (!canonical && authPath !== join(operatorAuthDirectory(), 'auth.json')) return undefined;
+  return async () => {
+    try {
+      return selectedCodexAuthHome() === canonical && Boolean(await readCodexAuth(authPath, verbose));
+    } catch {
+      return false;
+    }
+  };
+}
+async function getCodexUsageBaseUrl(configPath = resolveLimitsCredentialPaths().codexConfig, verbose = false) {
+  try {
+    const content = await readFile(configPath, 'utf-8');
+    const match = content.match(/^\s*chatgpt_base_url\s*=\s*["']([^"']+)["']/m);
+    if (!match?.[1]) return CODEX_USAGE_API_DEFAULT_BASE_URL;
+
+    const baseUrl = match[1].trim().replace(/\/+$/, '');
+    const normalized = baseUrl.endsWith('/backend-api') ? baseUrl : `${baseUrl}/backend-api`;
+    if (verbose) {
+      console.log('[VERBOSE] /limits Codex base URL loaded from config:', normalized);
+    }
+
+    return normalized;
+  } catch (error) {
+    if (verbose) {
+      console.log('[VERBOSE] /limits using default Codex base URL:', CODEX_USAGE_API_DEFAULT_BASE_URL);
+      console.log('[VERBOSE] /limits failed to read Codex config:', error.message);
+    }
+    return CODEX_USAGE_API_DEFAULT_BASE_URL;
+  }
+}
 /**
  * Read Claude credentials from the credentials file
  *
@@ -37,11 +154,11 @@ const USAGE_API_ENDPOINT = 'https://api.anthropic.com/api/oauth/usage';
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Object|null} Credentials object or null if not found
  */
-async function readCredentials(credentialsPath = DEFAULT_CREDENTIALS_PATH, verbose = false) {
+export async function readCredentials(credentialsPath = resolveLimitsCredentialPaths().claude, verbose = false) {
   try {
-    const content = await readFile(credentialsPath, 'utf-8');
-    const credentials = JSON.parse(content);
-
+    const admitted = process.env[CLAUDE_AUTH_IDENTITY] !== undefined;
+    if (admitted && credentialsPath !== join(selectedClaudeAuthHome(), '.credentials.json')) throw new Error('Canonical Claude authentication storage is unavailable or unsafe.');
+    const credentials = admitted ? await assertAdmittedClaudeAuth() : JSON.parse(await readFile(credentialsPath, 'utf-8'));
     if (verbose) {
       console.log('[VERBOSE] /limits credentials loaded from:', credentialsPath);
     }
@@ -49,10 +166,75 @@ async function readCredentials(credentialsPath = DEFAULT_CREDENTIALS_PATH, verbo
     return credentials;
   } catch (error) {
     if (verbose) {
-      console.error('[VERBOSE] /limits failed to read credentials:', error.message);
+      console.error('[VERBOSE] /limits failed to read credentials:', error.name);
     }
     return null;
   }
+}
+export function claudeLimitsAuthAdmission(credentialsPath, verbose) {
+  const identity = process.env[CLAUDE_AUTH_IDENTITY];
+  if (identity === undefined) return undefined;
+  const root = selectedClaudeAuthHome();
+  return async () => {
+    try {
+      return process.env[CLAUDE_AUTH_IDENTITY] === identity && selectedClaudeAuthHome() === root && Boolean(await readCredentials(credentialsPath, verbose));
+    } catch {
+      return false;
+    }
+  };
+}
+/**
+ * Format a retry-after value into a user-friendly message.
+ * The retry-after header can be either a number of seconds or an HTTP-date.
+ * Handles edge cases like 0, missing, or negative values gracefully.
+ *
+ * @param {string|null} retryAfter - Value of the retry-after header
+ * @returns {string} Formatted message part (e.g., " Resets in 2m 30s (Mar 19, 8:00pm UTC)" or " Try again later.")
+ * @see https://github.com/link-assistant/hive-mind/issues/1446
+ */
+export function formatRetryAfterMessage(retryAfter) {
+  if (retryAfter === null || retryAfter === undefined) {
+    return ' Try again later.';
+  }
+
+  // Try to parse as number of seconds first
+  const seconds = Number(retryAfter);
+  if (!Number.isNaN(seconds) && seconds > 0) {
+    // Calculate reset time from now + seconds
+    const resetAt = dayjs().add(seconds, 'second').utc();
+    const resetTimeStr = resetAt.format('MMM D, h:mma');
+    // Format relative time
+    const totalMinutes = Math.floor(seconds / 60);
+    const remainingSeconds = Math.round(seconds % 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    let relativeStr;
+    if (hours > 0) {
+      relativeStr = `${hours}h ${minutes}m`;
+    } else if (minutes > 0) {
+      relativeStr = remainingSeconds > 0 ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`;
+    } else {
+      relativeStr = `${remainingSeconds}s`;
+    }
+    return ` Resets in ${relativeStr} (${resetTimeStr} UTC)`;
+  }
+
+  // Try to parse as HTTP-date (e.g., "Wed, 21 Oct 2015 07:28:00 GMT")
+  const retryDate = dayjs(retryAfter);
+  if (retryDate.isValid()) {
+    const diffMs = retryDate.diff(dayjs());
+    if (diffMs > 0) {
+      const totalMinutes = Math.floor(diffMs / (1000 * 60));
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      const relativeStr = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+      const resetTimeStr = retryDate.utc().format('MMM D, h:mma');
+      return ` Resets in ${relativeStr} (${resetTimeStr} UTC)`;
+    }
+  }
+  // Fallback for 0, negative, or unparseable values - don't show misleading info
+  return ' Try again later.';
 }
 
 /**
@@ -62,65 +244,16 @@ async function readCredentials(credentialsPath = DEFAULT_CREDENTIALS_PATH, verbo
  * @param {boolean} includeTimezone - Whether to include timezone suffix (default: true)
  * @returns {string} Human-readable reset time (e.g., "Dec 3, 6:59pm UTC")
  */
-function formatResetTime(isoDate, includeTimezone = true) {
-  if (!isoDate) return null;
-
-  try {
-    const date = dayjs(isoDate).utc();
-    if (!date.isValid()) return isoDate;
-
-    // dayjs format: MMM=Jan, D=day, h=12-hour, mm=minutes, a=am/pm
-    const timeStr = date.format('MMM D, h:mma');
-    return includeTimezone ? `${timeStr} UTC` : timeStr;
-  } catch {
-    return isoDate;
-  }
+function formatResetTime(isoDate, includeTimezone = true, options = {}) {
+  return formatLocalizedResetTime(isoDate, includeTimezone, options);
 }
-
-/**
- * Format relative time from now to a future date using dayjs
- *
- * @param {string} isoDate - ISO date string
- * @returns {string|null} Relative time string (e.g., "1h 34m" or "6d 20h 13m") or null if date is in the past
- */
-function formatRelativeTime(isoDate) {
-  if (!isoDate) return null;
-
-  try {
-    const now = dayjs();
-    const target = dayjs(isoDate);
-
-    if (!target.isValid()) return null;
-
-    const diffMs = target.diff(now);
-    if (diffMs < 0) return null; // Past date
-
-    const totalMinutes = Math.floor(diffMs / (1000 * 60));
-    const totalHours = Math.floor(totalMinutes / 60);
-    const totalDays = Math.floor(totalHours / 24);
-
-    const days = totalDays;
-    const hours = totalHours % 24;
-    const minutes = totalMinutes % 60;
-
-    // If hours >= 24, show days
-    if (days > 0) {
-      return `${days}d ${hours}h ${minutes}m`;
-    }
-
-    return `${hours}h ${minutes}m`;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Format current time in UTC using dayjs
  *
  * @returns {string} Current time in UTC (e.g., "Dec 3, 6:45pm UTC")
  */
-function formatCurrentTime() {
-  return dayjs().utc().format('MMM D, h:mma [UTC]');
+function formatCurrentTime(options = {}) {
+  return formatLocalizedCurrentTime(options);
 }
 
 /**
@@ -131,33 +264,64 @@ function formatCurrentTime() {
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
   const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   const value = bytes / Math.pow(k, i);
   // Use 1 decimal place for GB and above, none for smaller units
   const decimals = i >= 3 ? 1 : 0;
   return `${value.toFixed(decimals)} ${sizes[i]}`;
 }
-
 /**
- * Format two byte values into a combined "used/total UNIT used" format
  * @param {number} usedBytes - Used size in bytes
  * @param {number} totalBytes - Total size in bytes
+ * @param {Object|string} options - Optional locale options
  * @returns {string} Formatted string (e.g., "2.8/11.7 GB used")
  */
-function formatBytesRange(usedBytes, totalBytes) {
-  if (totalBytes === 0) return '0/0 B used';
+function formatBytesRange(usedBytes, totalBytes, options = {}) {
+  const usedLabel = lt('used', {}, options);
+  if (totalBytes === 0) return `0/0 B ${usedLabel}`;
   const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
   // Determine unit based on total (larger value)
   const i = Math.floor(Math.log(totalBytes) / Math.log(k));
   const usedValue = usedBytes / Math.pow(k, i);
   const totalValue = totalBytes / Math.pow(k, i);
   // Use 1 decimal place for GB and above, none for smaller units
   const decimals = i >= 3 ? 1 : 0;
-  return `${usedValue.toFixed(decimals)}/${totalValue.toFixed(decimals)} ${sizes[i]} used`;
+  return `${usedValue.toFixed(decimals)}/${totalValue.toFixed(decimals)} ${sizes[i]} ${usedLabel}`;
 }
 
+function formatRoundedNumber(value, decimals = 2) {
+  return parseFloat(value.toFixed(decimals));
+}
+// Match queue reasons without rounding across the admission threshold or up to full.
+function resourceProgress(percentage, threshold, locale) {
+  const rounded = Math.round(percentage * 10) / 10;
+  const crossesThreshold = rounded >= threshold !== percentage >= threshold;
+  const display = crossesThreshold || (rounded === 100 && percentage < 100) ? Math.floor(percentage * 10) / 10 : rounded;
+  return formatThresholdProgress(percentage, threshold, locale, display);
+}
+
+function resourceHeading(label, metric) {
+  const scope = metric.scope ? ' (' + metric.scope + ')' : '';
+  return label + scope + '\n' + (metric.warning ? '⚠️ ' + metric.warning + '\n' : '');
+}
+
+function formatCodeBlock(content) {
+  const text = Array.isArray(content) ? content.join('\n') : String(content ?? '');
+  return '```\n' + (text.endsWith('\n') ? text : `${text}\n`) + '```';
+}
+
+function formatPlainTitledCodeSection(section) {
+  const text = String(section ?? '').trimEnd();
+  if (!text) return '';
+  if (text.includes('```')) return text;
+  const lines = text.split('\n');
+  const title = lines.shift();
+  const body = lines.join('\n');
+  if (!body) return formatCodeBlock(title);
+  return `${title}\n\n${formatCodeBlock(body)}`;
+}
 /**
  * Get GitHub API rate limits by calling gh api rate_limit
  * Returns rate limit info for core, search, graphql, and other resources
@@ -167,9 +331,9 @@ function formatBytesRange(usedBytes, totalBytes) {
  */
 export async function getGitHubRateLimits(verbose = false) {
   try {
-    const { stdout } = await execAsync('gh api rate_limit 2>/dev/null');
+    // #1756: route through execGhWithRetry for transient 5xx; skip rate-limit retry budget (this is the endpoint we'd consult to know about rate limits).
+    const { stdout } = await execGhWithRetry('gh api rate_limit 2>/dev/null', { label: 'gh api rate_limit', maxAttempts: 1 });
     const data = JSON.parse(stdout);
-
     if (verbose) {
       console.log('[VERBOSE] /limits GitHub rate limit response:', JSON.stringify(data, null, 2));
     }
@@ -182,15 +346,14 @@ export async function getGitHubRateLimits(verbose = false) {
         error: 'Could not parse GitHub rate limit response',
       };
     }
-
     // Calculate remaining percentage
-    const usedPercentage = core.limit > 0 ? Math.round((core.used / core.limit) * 100) : 0;
+    const usedRatio = core.limit > 0 ? core.used / core.limit : 0;
+    const usedPercentage = Math.round(usedRatio * 100);
     const remainingPercentage = 100 - usedPercentage;
 
     // Format reset time from Unix timestamp
     const resetDate = new Date(core.reset * 1000);
     const resetTimeFormatted = formatResetTime(resetDate.toISOString());
-
     // Calculate relative time until reset
     const now = new Date();
     const diffMs = resetDate - now;
@@ -205,7 +368,6 @@ export async function getGitHubRateLimits(verbose = false) {
         relativeReset = `${minutes}m`;
       }
     }
-
     if (verbose) {
       console.log(`[VERBOSE] /limits GitHub API: ${core.remaining}/${core.limit} remaining (${remainingPercentage}% available)`);
     }
@@ -216,6 +378,7 @@ export async function getGitHubRateLimits(verbose = false) {
         limit: core.limit,
         used: core.used,
         remaining: core.remaining,
+        usedRatio,
         usedPercentage,
         remainingPercentage,
         resetTimestamp: core.reset,
@@ -234,263 +397,34 @@ export async function getGitHubRateLimits(verbose = false) {
     };
   }
 }
-
-/**
- * Get CPU load average information
- * Returns 1-minute, 5-minute, and 15-minute load averages
- *
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Object} Object with success boolean, and either CPU load data or error message
- */
-export async function getCpuLoadInfo(verbose = false) {
-  try {
-    let loadAvg1, loadAvg5, loadAvg15, cpuCount;
-
-    if (process.platform === 'win32') {
-      // Windows: Get CPU count and approximate load
-      const { stdout: cpuStdout } = await execAsync('wmic cpu get NumberOfCores /format:value 2>nul');
-      const coresMatch = cpuStdout.match(/NumberOfCores=(\d+)/);
-      cpuCount = coresMatch ? parseInt(coresMatch[1]) : 1;
-
-      // Windows doesn't have load average, use current CPU usage as approximation
-      const { stdout: loadStdout } = await execAsync('wmic cpu get LoadPercentage /format:value 2>nul');
-      const loadMatch = loadStdout.match(/LoadPercentage=(\d+)/);
-      const currentLoad = loadMatch ? (parseFloat(loadMatch[1]) / 100) * cpuCount : 0;
-      loadAvg1 = loadAvg5 = loadAvg15 = currentLoad;
-    } else {
-      // Unix-like systems (Linux, macOS)
-      const { stdout: loadStdout } = await execAsync('cat /proc/loadavg 2>/dev/null || uptime');
-      const numbers = loadStdout.match(/[\d.]+/g);
-
-      if (numbers && numbers.length >= 3) {
-        loadAvg1 = parseFloat(numbers[0]);
-        loadAvg5 = parseFloat(numbers[1]);
-        loadAvg15 = parseFloat(numbers[2]);
-      }
-
-      // Get CPU count
-      if (process.platform === 'darwin') {
-        const { stdout: cpuStdout } = await execAsync('sysctl -n hw.ncpu 2>/dev/null');
-        cpuCount = parseInt(cpuStdout.trim()) || 1;
-      } else {
-        const { stdout: cpuStdout } = await execAsync('nproc 2>/dev/null || grep -c processor /proc/cpuinfo 2>/dev/null');
-        cpuCount = parseInt(cpuStdout.trim()) || 1;
-      }
+function withUnits(metric) {
+  for (const name of ['total', 'used', 'available', 'reserved']) {
+    const bytes = metric[name + 'Bytes'];
+    if (Number.isFinite(bytes)) {
+      metric[name + 'MB'] = bytes / 2 ** 20;
+      metric[name + 'Formatted'] = formatBytes(bytes);
     }
-
-    if (isNaN(loadAvg1) || isNaN(cpuCount)) {
-      return {
-        success: false,
-        error: 'Failed to parse CPU load information',
-      };
-    }
-
-    // Calculate usage percentage based on 5-minute load average vs CPU count
-    // Load average of 1.0 per CPU = 100% utilization
-    // Using 5m average for consistency with solve queue (see issue #1137)
-    const usagePercentage = Math.min(100, Math.round((loadAvg5 / cpuCount) * 100));
-
-    if (verbose) {
-      console.log(`[VERBOSE] /limits CPU load: ${loadAvg1.toFixed(2)} (1m), ${loadAvg5.toFixed(2)} (5m), ${loadAvg15.toFixed(2)} (15m), ${cpuCount} CPUs, ${usagePercentage}% used`);
-    }
-
-    return {
-      success: true,
-      cpuLoad: {
-        loadAvg1,
-        loadAvg5,
-        loadAvg15,
-        cpuCount,
-        usagePercentage,
-      },
-    };
-  } catch (error) {
-    if (verbose) {
-      console.error('[VERBOSE] /limits CPU load error:', error);
-    }
-    return {
-      success: false,
-      error: `Failed to get CPU load info: ${error.message}`,
-    };
   }
+  return metric;
 }
 
-/**
- * Get RAM/memory usage information
- * Returns total, used, and available memory with usage percentage
- *
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Object} Object with success boolean, and either memory data or error message
- */
-export async function getMemoryInfo(verbose = false) {
+async function resource(key, field, verbose) {
   try {
-    let totalMB, usedMB, availableMB;
-
-    if (process.platform === 'darwin') {
-      // macOS: use vm_stat and sysctl
-      const { stdout: memTotal } = await execAsync('sysctl -n hw.memsize 2>/dev/null');
-      const totalBytes = parseInt(memTotal.trim());
-      totalMB = Math.round(totalBytes / (1024 * 1024));
-
-      const { stdout: vmStat } = await execAsync('vm_stat 2>/dev/null');
-      const pageSize = 4096; // Default page size on macOS
-      const freeMatch = vmStat.match(/Pages free:\s+(\d+)/);
-      const inactiveMatch = vmStat.match(/Pages inactive:\s+(\d+)/);
-      const speculativeMatch = vmStat.match(/Pages speculative:\s+(\d+)/);
-
-      const freePages = freeMatch ? parseInt(freeMatch[1]) : 0;
-      const inactivePages = inactiveMatch ? parseInt(inactiveMatch[1]) : 0;
-      const speculativePages = speculativeMatch ? parseInt(speculativeMatch[1]) : 0;
-
-      // Available = free + inactive + speculative (approximately)
-      availableMB = Math.round(((freePages + inactivePages + speculativePages) * pageSize) / (1024 * 1024));
-      usedMB = totalMB - availableMB;
-    } else if (process.platform === 'win32') {
-      // Windows: use wmic
-      const { stdout } = await execAsync('wmic OS get FreePhysicalMemory,TotalVisibleMemorySize /format:value 2>nul');
-      const freeMatch = stdout.match(/FreePhysicalMemory=(\d+)/);
-      const totalMatch = stdout.match(/TotalVisibleMemorySize=(\d+)/);
-
-      if (freeMatch && totalMatch) {
-        const freeKB = parseInt(freeMatch[1]);
-        const totalKB = parseInt(totalMatch[1]);
-        totalMB = Math.round(totalKB / 1024);
-        availableMB = Math.round(freeKB / 1024);
-        usedMB = totalMB - availableMB;
-      }
-    } else {
-      // Linux: use /proc/meminfo
-      const { stdout } = await execAsync("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null");
-      const totalMatch = stdout.match(/MemTotal:\s+(\d+)/);
-      const availableMatch = stdout.match(/MemAvailable:\s+(\d+)/);
-
-      if (totalMatch && availableMatch) {
-        const totalKB = parseInt(totalMatch[1]);
-        const availableKB = parseInt(availableMatch[1]);
-        totalMB = Math.round(totalKB / 1024);
-        availableMB = Math.round(availableKB / 1024);
-        usedMB = totalMB - availableMB;
-      }
-    }
-
-    if (isNaN(totalMB) || isNaN(usedMB) || isNaN(availableMB)) {
-      return {
-        success: false,
-        error: 'Failed to parse memory information',
-      };
-    }
-
-    // Calculate used percentage
-    const usedPercentage = Math.round((usedMB / totalMB) * 100);
-
-    if (verbose) {
-      console.log(`[VERBOSE] /limits memory: ${usedMB}MB used of ${totalMB}MB total (${usedPercentage}% used)`);
-    }
-
-    return {
-      success: true,
-      memory: {
-        totalMB,
-        usedMB,
-        availableMB,
-        totalBytes: totalMB * 1024 * 1024,
-        usedBytes: usedMB * 1024 * 1024,
-        availableBytes: availableMB * 1024 * 1024,
-        usedPercentage,
-        freePercentage: 100 - usedPercentage,
-        totalFormatted: formatBytes(totalMB * 1024 * 1024),
-        usedFormatted: formatBytes(usedMB * 1024 * 1024),
-        availableFormatted: formatBytes(availableMB * 1024 * 1024),
-      },
-    };
+    const metric = key === 'disk' ? await selectedDisk(verbose) : await selectedMetric(key, verbose);
+    return { success: metric.scope !== 'unavailable', [field]: withUnits(metric) };
   } catch (error) {
-    if (verbose) {
-      console.error('[VERBOSE] /limits memory error:', error);
-    }
-    return {
-      success: false,
-      error: `Failed to get memory info: ${error.message}`,
-    };
+    if (verbose) console.error('[resources]', key, error.code || error.name);
+    return { success: false, error: 'Resource probe unavailable', [field]: { scope: 'unavailable', warning: 'Resource probe unavailable' } };
   }
 }
-
-/**
- * Get disk space information for the current filesystem
- * Returns total, used, available space and usage percentage
- *
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Object} Object with success boolean, and either disk space data or error message
- */
-export async function getDiskSpaceInfo(verbose = false) {
-  try {
-    let totalMB, usedMB, availableMB, usedPercentage;
-
-    if (process.platform === 'darwin') {
-      // macOS: use df with 1024-byte blocks and parse
-      const { stdout } = await execAsync("df -k . 2>/dev/null | tail -1 | awk '{print $2, $3, $4}'");
-      const [totalKB, usedKB, availableKB] = stdout.trim().split(/\s+/).map(Number);
-      totalMB = Math.round(totalKB / 1024);
-      usedMB = Math.round(usedKB / 1024);
-      availableMB = Math.round(availableKB / 1024);
-    } else if (process.platform === 'win32') {
-      // Windows: use PowerShell to get drive info
-      const { stdout } = await execAsync('powershell -Command "$drive = (Get-Location).Drive; $info = Get-PSDrive -Name $drive.Name; Write-Output \\"$($info.Used) $($info.Free)\\""');
-      const [usedBytes, freeBytes] = stdout.trim().split(/\s+/).map(Number);
-      const totalBytes = usedBytes + freeBytes;
-      totalMB = Math.round(totalBytes / (1024 * 1024));
-      usedMB = Math.round(usedBytes / (1024 * 1024));
-      availableMB = Math.round(freeBytes / (1024 * 1024));
-    } else {
-      // Linux: use df with megabyte blocks
-      const { stdout } = await execAsync("df -BM . 2>/dev/null | tail -1 | awk '{print $2, $3, $4}'");
-      const parts = stdout
-        .trim()
-        .split(/\s+/)
-        .map(s => parseInt(s.replace('M', '')));
-      [totalMB, usedMB, availableMB] = parts;
-    }
-
-    if (isNaN(totalMB) || isNaN(usedMB) || isNaN(availableMB)) {
-      return {
-        success: false,
-        error: 'Failed to parse disk space information',
-      };
-    }
-
-    // Calculate used percentage (rounded to nearest integer)
-    usedPercentage = Math.round((usedMB / totalMB) * 100);
-    // Free percentage is the inverse
-    const freePercentage = 100 - usedPercentage;
-
-    if (verbose) {
-      console.log(`[VERBOSE] /limits disk space: ${availableMB}MB free of ${totalMB}MB total (${freePercentage}% free)`);
-    }
-
-    return {
-      success: true,
-      diskSpace: {
-        totalMB,
-        usedMB,
-        availableMB,
-        totalBytes: totalMB * 1024 * 1024,
-        usedBytes: usedMB * 1024 * 1024,
-        availableBytes: availableMB * 1024 * 1024,
-        usedPercentage,
-        freePercentage,
-        totalFormatted: formatBytes(totalMB * 1024 * 1024),
-        usedFormatted: formatBytes(usedMB * 1024 * 1024),
-        availableFormatted: formatBytes(availableMB * 1024 * 1024),
-      },
-    };
-  } catch (error) {
-    if (verbose) {
-      console.error('[VERBOSE] /limits disk space error:', error);
-    }
-    return {
-      success: false,
-      error: `Failed to get disk space info: ${error.message}`,
-    };
-  }
+export function getCpuLoadInfo(verbose = false) {
+  return resource('cpu', 'cpuLoad', verbose);
+}
+export function getMemoryInfo(verbose = false) {
+  return resource('memory', 'memory', verbose);
+}
+export function getDiskSpaceInfo(verbose = false) {
+  return resource('disk', 'diskSpace', verbose);
 }
 
 /**
@@ -507,8 +441,16 @@ export async function getDiskSpaceInfo(verbose = false) {
  * @param {string} credentialsPath - Optional path to credentials file
  * @returns {Object} Object with success boolean, and either usage data or error message
  */
-export async function getClaudeUsageLimits(verbose = false, credentialsPath = DEFAULT_CREDENTIALS_PATH) {
+export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
+  const routed = await getSelectedRouterLimits('claude', { verbose });
+  if (routed) return routed;
+  // Issue #3785: the default follows the shared credential authority once established.
+  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  let checkAuthentication;
+  let authExpiresAt = null;
+  let readingResponse = false;
   try {
+    const authenticationUnchanged = await captureLimitsAuthentication(credentialsPath, claudeLimitsAuthAdmission(credentialsPath, verbose));
     // Read credentials
     const credentials = await readCredentials(credentialsPath, verbose);
 
@@ -516,51 +458,55 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath = DE
       return {
         success: false,
         error: 'Could not read Claude credentials. Make sure Claude is properly installed and authenticated.',
+        failureKind: 'auth',
       };
     }
-
     const accessToken = credentials?.claudeAiOauth?.accessToken;
 
     if (!accessToken) {
       return {
         success: false,
         error: 'No access token found in Claude credentials. Please use `/solve` or `/hive` commands to trigger re-authentication of Claude.',
+        failureKind: 'auth',
       };
     }
-
+    const expiresAt = credentials.claudeAiOauth.expiresAt;
+    authExpiresAt = Number.isFinite(expiresAt) ? expiresAt : null;
+    checkAuthentication = async () => (await authenticationUnchanged()) && (authExpiresAt === null || Date.now() < authExpiresAt);
+    const expiredAuthentication = { success: false, error: 'Claude authentication expired. Please use `/solve` or `/hive` commands to trigger re-authentication of Claude.', failureKind: 'auth' };
+    if (authExpiresAt !== null && Date.now() >= authExpiresAt) return expiredAuthentication;
+    const requestHeaders = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'claude-code/2.0.55',
+      Authorization: `Bearer ${accessToken}`,
+      'anthropic-beta': 'oauth-2025-04-20',
+    };
     if (verbose) {
       console.log('[VERBOSE] /limits fetching usage from API...');
+      console.log(`[VERBOSE] /limits API request: GET ${USAGE_API_ENDPOINT}`);
+      console.log('[VERBOSE] /limits API authentication: bearer credential present');
     }
 
     // Call the Anthropic OAuth usage API
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    readingResponse = true;
     const response = await fetch(USAGE_API_ENDPOINT, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'claude-code/2.0.55',
-        Authorization: `Bearer ${accessToken}`,
-        'anthropic-beta': 'oauth-2025-04-20',
-      },
+      headers: requestHeaders,
+      signal: AbortSignal.timeout(30000),
     });
-
-    // Log HTTP response status for debugging (always, not just on error)
+    // Keep transport diagnostics without recording credentials, cookies or bodies.
     if (verbose) {
-      console.log(`[VERBOSE] /limits API HTTP status: ${response.status} ${response.statusText}`);
+      console.log(`[VERBOSE] /limits API HTTP status: ${response.status}`);
     }
 
     if (!response.ok) {
-      const errorText = await response.text();
-      if (verbose) {
-        console.error('[VERBOSE] /limits API error:', response.status, errorText);
-      }
-
+      await response.body?.cancel();
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
       // Check for specific error conditions
       if (response.status === 401) {
-        return {
-          success: false,
-          error: 'Claude authentication expired. Please use `/solve` or `/hive` commands to trigger re-authentication of Claude.',
-        };
+        return { success: false, error: 'Claude Usage API rejected the credentials (HTTP 401). Check the credentials and re-authenticate if needed.', failureKind: 'auth', httpStatus: 401 };
       }
 
       // Check for rate limiting (429 Too Many Requests)
@@ -568,20 +514,27 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath = DE
         const retryAfter = response.headers.get('retry-after');
         return {
           success: false,
-          error: `Rate limited by Claude Usage API. ${retryAfter ? `Retry after: ${retryAfter}s` : 'Try again later.'}`,
+          error: `Claude Usage API access has reached rate limit.${formatRetryAfterMessage(retryAfter)}`,
+          failureKind: 'rate_limited',
+          authenticated: true,
+          authExpiresAt,
+          retryAfterMs: parseRetryAfterMs(retryAfter),
         };
       }
-
+      // 5xx/408/425: temporary request failure (issue #4053).
+      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('claude', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
       return {
         success: false,
         error: `Failed to fetch usage from API: ${response.status} ${response.statusText}`,
+        httpStatus: response.status,
       };
     }
 
     const data = await response.json();
-
+    readingResponse = false;
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
     if (verbose) {
-      console.log('[VERBOSE] /limits API response:', JSON.stringify(data, null, 2));
+      console.log('[VERBOSE] /limits Claude usage windows:', JSON.stringify({ session: Boolean(data.five_hour), weekly: Boolean(data.seven_day), sonnet: Boolean(data.seven_day_sonnet) }));
     }
 
     // Parse the API response
@@ -589,7 +542,6 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath = DE
     // - five_hour: { utilization: number, resets_at: string }
     // - seven_day: { utilization: number, resets_at: string }
     // - seven_day_sonnet: { utilization: number, resets_at: string } (optional)
-
     const usage = {
       currentSession: {
         percentage: data.five_hour?.utilization ?? null,
@@ -607,233 +559,409 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath = DE
         resetsAt: data.seven_day_sonnet?.resets_at ?? null,
       },
     };
-
+    const { rateLimitTier: credentialTier, subscriptionType: credentialPlanType } = credentials.claudeAiOauth;
+    const subscriptionMonthlyUsd = getClaudeMonthlyPlanUsd({ rateLimitTier: data.rate_limit_tier, planType: data.plan_type, credentialTier, credentialPlanType, hasSessionWindow: data.five_hour != null, weeklyPercentage: usage.allModels.percentage });
+    if (verbose) console.log('[VERBOSE] /limits Claude monthly plan size:', subscriptionMonthlyUsd ?? 'unknown');
     return {
       success: true,
       usage,
+      subscriptionMonthlyUsd,
+      authExpiresAt,
     };
   } catch (error) {
     if (verbose) {
-      console.error('[VERBOSE] /limits error:', error);
+      console.error('[VERBOSE] /limits request failed:', error.name);
+    }
+    // A timeout or network error is temporary; a malformed body (SyntaxError) is not.
+    if (readingResponse && error?.name !== 'SyntaxError') {
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
+      return { ...temporaryLimitsFailure('claude', { cause: limitsFetchErrorCause(error) }), authenticated: true, authExpiresAt };
     }
     return {
       success: false,
-      error: `Failed to get usage limits: ${error.message}`,
+      error: 'Failed to get usage limits. Check connectivity and the provider response format.',
     };
   }
 }
 
 /**
- * Generate a text-based progress bar for usage percentage
- * @param {number} percentage - Usage percentage (0-100)
- * @returns {string} Text-based progress bar
+ * Get Codex usage limits through the ChatGPT-authenticated usage endpoint.
+ * Mirrors the supported upstream Codex account/rate-limits path.
+ *
+ * Returns usage data for:
+ * - Current session (5-hour) usage percentage and reset time
+ * - Current week usage percentage and reset date
+ * - Additional metered Codex limits when available
+ *
+ * @param {boolean} verbose - Whether to log verbose output
+ * @param {string} authPath - Optional path to Codex auth.json
+ * @param {string|null} baseUrl - Optional backend base URL override
+ * @returns {Object} Object with success boolean, and either usage data or error message
  */
-export function getProgressBar(percentage) {
-  const totalBlocks = 30;
-  const filledBlocks = Math.round((percentage / 100) * totalBlocks);
-  const emptyBlocks = totalBlocks - filledBlocks;
-  return '\u2593'.repeat(filledBlocks) + '\u2591'.repeat(emptyBlocks);
-}
-
-/**
- * Calculate the percentage of time that has passed in a period
- * @param {string} resetsAt - ISO date string when the period resets
- * @param {number} periodHours - Total duration of the period in hours (5 for session, 168 for week)
- * @returns {number|null} Percentage of time passed (0-100) or null if unable to calculate
- */
-export function calculateTimePassedPercentage(resetsAt, periodHours) {
-  if (!resetsAt) return null;
-
+export async function getCodexUsageLimits(verbose = false, authPath = resolveLimitsCredentialPaths().codex, baseUrl = null) {
+  const routed = await getSelectedRouterLimits('codex', { verbose });
+  if (routed) return routed;
+  let checkAuthentication;
+  let authExpiresAt = null;
+  let readingResponse = false;
   try {
-    const now = new Date();
-    const resetTime = new Date(resetsAt);
-    const periodMs = periodHours * 60 * 60 * 1000; // Convert hours to milliseconds
+    authPath = await resolveCodexLimitsAuthPath(authPath);
+    const authenticationUnchanged = await captureLimitsAuthentication(authPath, codexLimitsAuthAdmission(authPath, verbose));
+    const auth = await readCodexAuth(authPath, verbose);
+    if (!auth) {
+      return {
+        success: false,
+        error: 'Could not read Codex authentication. Make sure Codex is properly installed and authenticated.',
+        failureKind: 'auth',
+      };
+    }
 
-    // Calculate when the period started
-    const startTime = new Date(resetTime.getTime() - periodMs);
+    if (auth.auth_mode && auth.auth_mode !== 'chatgpt') {
+      return {
+        success: false,
+        error: 'Codex rate limits require ChatGPT authentication. API key auth does not expose account usage windows.',
+        failureKind: 'auth',
+      };
+    }
+    const accessToken = auth?.tokens?.access_token;
+    if (!accessToken) {
+      return {
+        success: false,
+        error: 'No Codex access token found. Please authenticate Codex with your ChatGPT account.',
+        failureKind: 'auth',
+      };
+    }
+    const accessClaims = decodeJwtPayload(accessToken);
+    authExpiresAt = Number.isFinite(accessClaims?.exp) ? accessClaims.exp * 1000 : null;
+    checkAuthentication = async () => (await authenticationUnchanged()) && (authExpiresAt === null || Date.now() < authExpiresAt);
+    const expiredAuthentication = { success: false, error: 'Codex authentication expired. Please re-authenticate Codex with your ChatGPT account.', failureKind: 'auth' };
+    if (authExpiresAt !== null && Date.now() >= authExpiresAt) return expiredAuthentication;
 
-    // Calculate time passed and total duration
-    const timePassed = now.getTime() - startTime.getTime();
-    const percentage = Math.max(0, Math.min(100, (timePassed / periodMs) * 100));
+    // Private task configuration cannot redirect a canonical bearer credential.
+    const resolvedBaseUrl = (baseUrl || (selectedCodexAuthHome() ? CODEX_USAGE_API_DEFAULT_BASE_URL : await getCodexUsageBaseUrl(undefined, verbose))).replace(/\/+$/, '');
+    const usageEndpoint = `${resolvedBaseUrl}/wham/usage`;
+    const planFromToken = token => decodeJwtPayload(token)?.['https://api.openai.com/auth']?.chatgpt_plan_type;
+    const accessPlan = accessClaims?.['https://api.openai.com/auth']?.chatgpt_plan_type;
+    const idPlan = planFromToken(auth.tokens.id_token);
+    const requestHeaders = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+      'User-Agent': 'hive-mind-codex-limits/1.0',
+    };
+    if (verbose) {
+      console.log('[VERBOSE] /limits fetching Codex usage from API...');
+      console.log(`[VERBOSE] /limits Codex API request: GET ${usageEndpoint}`);
+      console.log('[VERBOSE] /limits Codex auth mode:', auth.auth_mode || 'unknown');
+      console.log('[VERBOSE] /limits Codex API authentication: bearer credential present');
+    }
 
-    return Math.round(percentage);
-  } catch {
-    return null;
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    readingResponse = true;
+    const response = await fetch(usageEndpoint, {
+      method: 'GET',
+      headers: requestHeaders,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (verbose) {
+      console.log(`[VERBOSE] /limits Codex API HTTP status: ${response.status}`);
+    }
+
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
+      if (response.status === 401) {
+        return { success: false, error: 'Codex usage API rejected the credentials (HTTP 401). Check the credentials and re-authenticate if needed.', failureKind: 'auth', httpStatus: 401 };
+      }
+      if (response.status === 429) {
+        const retryAfter = response.headers.get('retry-after');
+        return {
+          success: false,
+          error: `Codex usage API access has reached rate limit.${formatRetryAfterMessage(retryAfter)}`,
+          failureKind: 'rate_limited',
+          authenticated: true,
+          authExpiresAt,
+          retryAfterMs: parseRetryAfterMs(retryAfter),
+        };
+      }
+
+      if (isTemporaryLimitsHttpStatus(response.status)) return { ...temporaryLimitsFailure('codex', { status: response.status, statusText: response.statusText }), authenticated: true, authExpiresAt };
+      return {
+        success: false,
+        error: `Failed to fetch Codex usage from API: ${response.status} ${response.statusText}`,
+        httpStatus: response.status,
+      };
+    }
+    const data = await response.json();
+    readingResponse = false;
+    if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);
+
+    if (verbose) {
+      console.log('[VERBOSE] /limits Codex usage windows:', JSON.stringify({ primary: Boolean(data.rate_limit?.primary_window), secondary: Boolean(data.rate_limit?.secondary_window), additional: Array.isArray(data.additional_rate_limits) ? data.additional_rate_limits.length : 0 }));
+      console.log('[VERBOSE] /limits Codex monthly plan size:', subscriptionMonthlyUsd ?? 'unknown');
+    }
+    const usage = {
+      ...mapCodexRateLimitWindows(data?.rate_limit),
+      sonnetOnly: {
+        percentage: null,
+        resetTime: null,
+        resetsAt: null,
+      },
+    };
+
+    const additionalRateLimits = Array.isArray(data?.additional_rate_limits)
+      ? data.additional_rate_limits.map(limit => ({
+          limitId: limit?.metered_feature || null,
+          limitName: limit?.limit_name || limit?.metered_feature || 'additional',
+          ...mapCodexRateLimitWindows(limit?.rate_limit),
+          allowed: limit?.rate_limit?.allowed ?? null,
+          limitReached: limit?.rate_limit?.limit_reached ?? null,
+        }))
+      : [];
+    return {
+      success: true,
+      usage,
+      planType: data?.plan_type || accessPlan || idPlan || null,
+      subscriptionMonthlyUsd,
+      authExpiresAt,
+      credits: data?.credits || null,
+      additionalRateLimits,
+      raw: data,
+    };
+  } catch (error) {
+    if (verbose) {
+      console.error('[VERBOSE] /limits Codex request failed:', error.name);
+    }
+    if (readingResponse && error?.name !== 'SyntaxError') {
+      if (!(await checkAuthentication())) return changedLimitsAuthentication();
+      return { ...temporaryLimitsFailure('codex', { cause: limitsFetchErrorCause(error) }), authenticated: true, authExpiresAt };
+    }
+    return {
+      success: false,
+      error: 'Failed to get Codex usage limits. Check connectivity and the provider response format.',
+    };
   }
 }
 
 /**
  * Format Claude usage data into a Telegram-friendly message
- * @param {Object} usage - The usage object from getClaudeUsageLimits
+ * Shows threshold markers in progress bars to indicate where queue behavior changes.
+ *
+ * @param {Object|null} usage - The usage object from getClaudeUsageLimits, or null if unavailable
  * @param {Object} diskSpace - Optional disk space info from getDiskSpaceInfo
  * @param {Object} githubRateLimit - Optional GitHub rate limit info from getGitHubRateLimits
  * @param {Object} cpuLoad - Optional CPU load info from getCpuLoadInfo
  * @param {Object} memory - Optional memory info from getMemoryInfo
- * @returns {string} Formatted message
+ * @param {string|null} claudeError - Optional error message to show in Claude sections (e.g., auth expired)
+ * @param {string[]} extraSections - Optional extra sections to append inside the code block (e.g. queue status)
+ * @param {Object|string} options - Locale and optional subscription metadata, including subscriptionMonthlyUsd from the usage result
+ * @returns {string} Formatted message wrapped in a single code block
+ * @see https://github.com/link-assistant/hive-mind/issues/1242
  */
-export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = null, cpuLoad = null, memory = null) {
-  // Use code block for monospace font to align progress bars properly
-  let message = '```\n';
+export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = null, cpuLoad = null, memory = null, claudeError = null, extraSections = [], options = {}) {
+  if (!Array.isArray(extraSections) && extraSections && typeof extraSections === 'object') {
+    options = extraSections;
+    extraSections = [];
+  }
+  const locale = resolveLimitLocale(options);
+  const subscription = options?.subscription || null;
+  const sections = [];
+  sections.push(`${lt('current_time', {}, { locale })}: ${formatCurrentTime({ locale })}\n`);
 
-  // Show current time
-  message += `Current time: ${formatCurrentTime()}\n\n`;
-
-  // CPU load section (if provided)
-  if (cpuLoad) {
-    message += 'CPU\n';
-    const usedBar = getProgressBar(cpuLoad.usagePercentage);
-    message += `${usedBar} ${cpuLoad.usagePercentage}% used\n`;
-    // Show cores used based on 5m load average (e.g., "0.04/6 CPU cores used" or "3/6 CPU cores used")
-    // Use parseFloat to strip unnecessary trailing zeros (3.00 -> 3, 0.10 -> 0.1, 0.04 -> 0.04)
-    message += `${parseFloat(cpuLoad.loadAvg5.toFixed(2))}/${cpuLoad.cpuCount} CPU cores used\n\n`;
+  if (cpuLoad?.scope === 'unavailable') sections.push(resourceHeading(lt('cpu', {}, { locale }), cpuLoad));
+  else if (cpuLoad) {
+    let section = resourceHeading(lt('cpu', {}, { locale }), cpuLoad);
+    const percentage = cpuLoad.usageRatio === undefined ? cpuLoad.usagePercentage : Math.min(100, thresholdToPercent(cpuLoad.usageRatio));
+    section += resourceProgress(percentage, DISPLAY_THRESHOLDS.CPU, locale);
+    const usedCpuCores = cpuLoad.usedCpuCores ?? (percentage * cpuLoad.cpuCount) / 100;
+    let cpuCoresLine = `${formatRoundedNumber(usedCpuCores)}/${cpuLoad.cpuCount} ${lt('cpu_cores_used', {}, { locale })}`;
+    if (Number.isFinite(cpuLoad.loadAvg5)) {
+      cpuCoresLine += ` (${lt('five_min_load_avg', {}, { locale })} ${formatRoundedNumber(cpuLoad.loadAvg5)})`;
+    }
+    section += `${cpuCoresLine}\n`;
+    if (Number.isFinite(cpuLoad.psi)) section += `CPU PSI (10s) ${cpuLoad.psi}%\n`;
+    if (cpuLoad.scope === 'docker') section += 'CPU time from cgroup, load avg from VM/namespace\n';
+    sections.push(section);
+  }
+  if (memory?.scope === 'unavailable') sections.push(resourceHeading(lt('ram', {}, { locale }), memory));
+  else if (memory) {
+    let section = resourceHeading(lt('ram', {}, { locale }), memory);
+    const percentage = memory.usedRatio === undefined ? memory.usedPercentage : thresholdToPercent(memory.usedRatio);
+    section += resourceProgress(percentage, DISPLAY_THRESHOLDS.RAM, locale);
+    section += `${formatBytesRange(memory.usedBytes, memory.totalBytes, { locale })}\n`;
+    if (memory.scope === 'docker') section += memory.source + '\n';
+    sections.push(section);
   }
 
-  // Memory section (if provided)
-  if (memory) {
-    message += 'RAM\n';
-    const usedBar = getProgressBar(memory.usedPercentage);
-    message += `${usedBar} ${memory.usedPercentage}% used\n`;
-    message += `${formatBytesRange(memory.usedBytes, memory.totalBytes)}\n\n`;
+  if (diskSpace?.scope === 'unavailable') {
+    let warning = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
+    if (Number.isFinite(diskSpace.availableBytes)) {
+      warning += diskSpace.freeScope + ' · ' + formatBytes(diskSpace.availableBytes) + ' available\n';
+      if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) warning += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+    }
+    sections.push(warning);
+  } else if (diskSpace) {
+    let section = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
+    const percentage = diskSpace.usedRatio === undefined ? diskSpace.usedPercentage : thresholdToPercent(diskSpace.usedRatio);
+    section += resourceProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
+    section += `${formatBytesRange(diskSpace.usedBytes, diskSpace.totalBytes, { locale })}\n`;
+    if (diskSpace.mode) {
+      const gib = bytes => (bytes / 2 ** 30).toFixed(1) + ' GiB';
+      section += `${diskSpace.mode} · ${gib(diskSpace.availableBytes)} available (${diskSpace.freeScope || 'host'}, ${diskSpace.freePercentage.toFixed(1)}%) · ${gib(diskSpace.reservedBytes)} reserved\n`;
+      if (diskSpace.components)
+        section +=
+          Object.entries(diskSpace.components)
+            .map(([name, value]) => name + ' ' + formatBytes(value))
+            .join(', ') + '\n';
+      if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+      else if (QUEUE_CONFIG.thresholds.disk.strategy === 'dequeue-one-at-a-time') section += 'Disk pressure policy · one task at a time\n';
+    }
+    sections.push(section);
   }
-
-  // Disk space section (if provided)
-  if (diskSpace) {
-    message += 'Disk space\n';
-    // Show used percentage with progress bar
-    const usedBar = getProgressBar(diskSpace.usedPercentage);
-    message += `${usedBar} ${diskSpace.usedPercentage}% used\n`;
-    message += `${formatBytesRange(diskSpace.usedBytes, diskSpace.totalBytes)}\n\n`;
-  }
-
-  // GitHub API rate limits section (if provided)
   if (githubRateLimit) {
-    message += 'GitHub API\n';
-    // Show used percentage with progress bar
-    const usedBar = getProgressBar(githubRateLimit.usedPercentage);
-    message += `${usedBar} ${githubRateLimit.usedPercentage}% used\n`;
-    message += `${githubRateLimit.used}/${githubRateLimit.limit} requests used\n`;
-    if (githubRateLimit.relativeReset) {
-      message += `Resets in ${githubRateLimit.relativeReset} (${githubRateLimit.resetTime})\n`;
-    } else if (githubRateLimit.resetTime) {
-      message += `Resets ${githubRateLimit.resetTime}\n`;
+    let section = `${lt('github_api', {}, { locale })}\n`;
+    const percentage = githubRateLimit.usedRatio === undefined ? githubRateLimit.usedPercentage : thresholdToPercent(githubRateLimit.usedRatio);
+    section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.GITHUB_API, locale);
+    section += `${githubRateLimit.used}/${githubRateLimit.limit} ${lt('requests', {}, { locale })}\n`;
+    const githubResetTime = getLocalizedResetTime(githubRateLimit, { locale });
+    const githubRelativeReset = getLocalizedRelativeReset(githubRateLimit, { locale }, githubRateLimit.relativeReset);
+    if (githubRelativeReset && githubResetTime) {
+      section += `${formatLimitResetsIn(githubRelativeReset, githubResetTime, { locale })}\n`;
+    } else if (githubResetTime) {
+      section += `${formatLimitResetsAt(githubResetTime, { locale })}\n`;
     }
-    message += '\n';
+    sections.push(section);
   }
 
-  // Claude 5 hour session (five_hour)
-  message += 'Claude 5 hour session\n';
-  if (usage.currentSession.percentage !== null) {
-    // Add time passed progress bar first
-    const timePassed = calculateTimePassedPercentage(usage.currentSession.resetsAt, 5);
-    if (timePassed !== null) {
-      const timeBar = getProgressBar(timePassed);
-      message += `${timeBar} ${timePassed}% passed\n`;
+  const telegramSection = formatTelegramLimitsSection(options?.telegramRateLimit, { locale });
+  if (telegramSection) sections.push(telegramSection);
+  const claudeHeading = formatSubscriptionHeading('claude', subscription, { locale }) || (claudeError ? lt('claude_limits', {}, { locale }) : '');
+  const useShortClaudeLabels = Boolean(claudeHeading);
+  const claudeSections = [];
+
+  // Claude limits section. When there's an error (e.g., auth expired), show it once and skip empty subsections.
+  if (claudeError) {
+    claudeSections.push(useShortClaudeLabels ? `${claudeError}\n` : `${lt('claude_limits', {}, { locale })}\n${claudeError}\n`);
+  } else if (usage) {
+    const hasSonnetOnly = hasLimitPercentage(usage?.sonnetOnly);
+    const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('claude', options?.subscriptionMonthlyUsd).value);
+    if (hasLimitPercentage(usage?.currentSession)) claudeSections.push(formatLimitWindowSection(useShortClaudeLabels ? lt('five_hour_limit_session', {}, { locale }) : lt('claude_5_hour_session', {}, { locale }), usage.currentSession, 5, DISPLAY_THRESHOLDS.CLAUDE_5_HOUR_SESSION, { locale }));
+    if (hasLimitPercentage(usage.allModels) || !options?.availableWindowsOnly) {
+      claudeSections.push(formatLimitWindowSection(useShortClaudeLabels && !hasSonnetOnly ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage.allModels, 168, weeklyThreshold, { locale }));
     }
+    if (hasSonnetOnly || (!useShortClaudeLabels && !options?.availableWindowsOnly)) {
+      claudeSections.push(formatLimitWindowSection(lt('current_week_sonnet_only', {}, { locale }), usage?.sonnetOnly, 168, weeklyThreshold, { locale }));
+    }
+    if (!useShortClaudeLabels) {
+      const subscriptionLines = formatSubscriptionLines(subscription, { locale });
+      if (subscriptionLines) claudeSections.push(subscriptionLines);
+    }
+  }
+  const hasFencedExtraSection = extraSections.some(extra => String(extra ?? '').includes('```'));
+  const useSplitLayout = Boolean(claudeHeading) || hasFencedExtraSection;
 
-    // Add usage progress bar second
-    // Use Math.floor so 100% only appears when usage is exactly 100%
-    // See: https://github.com/link-assistant/hive-mind/issues/1133
-    const pct = Math.floor(usage.currentSession.percentage);
-    const bar = getProgressBar(pct);
-    message += `${bar} ${pct}% used\n`;
+  if (!useSplitLayout) {
+    return formatCodeBlock([...sections, ...claudeSections, ...extraSections.filter(Boolean)].join('\n'));
+  }
+  const markdownSections = [];
+  markdownSections.push(formatCodeBlock(claudeHeading ? sections.join('\n') : [...sections, ...claudeSections].join('\n')));
+  if (claudeHeading) {
+    markdownSections.push(claudeHeading);
+    markdownSections.push(formatCodeBlock(claudeSections.join('\n')));
+  }
 
-    if (usage.currentSession.resetTime) {
-      const relativeTime = formatRelativeTime(usage.currentSession.resetsAt);
-      if (relativeTime) {
-        message += `Resets in ${relativeTime} (${usage.currentSession.resetTime})\n`;
-      } else {
-        message += `Resets ${usage.currentSession.resetTime}\n`;
+  for (const extra of extraSections) {
+    const formatted = formatPlainTitledCodeSection(extra);
+    if (formatted) markdownSections.push(formatted);
+  }
+  return markdownSections.join('\n\n');
+}
+
+/**
+ * Format Codex usage data into a section suitable for appending to /limits output.
+ *
+ * @param {Object|null} codexLimits - Result object from getCodexUsageLimits, or null
+ * @param {string|null} codexError - Optional error message
+ * @param {Object|string} options - Optional locale options
+ * @returns {string} Formatted section text
+ */
+export function formatCodexLimitsSection(codexLimits, codexError = null, options = {}) {
+  const locale = resolveLimitLocale(options);
+  const subscription = options?.subscription || null;
+  const usage = codexLimits?.usage || null;
+  const meters = getDisplayableCodexMeters(codexLimits);
+  const credits = codexLimits?.credits || null;
+  const planType = subscription?.planType || codexLimits?.planType || null;
+  const heading = formatSubscriptionHeading('codex', subscription, { locale, planType }) || lt('codex_limits', {}, { locale });
+  const useTitledLayout = Boolean(heading);
+  if (codexError) {
+    const errorSection = useTitledLayout ? `${codexError}\n` : `${lt('codex_limits', {}, { locale })}\n${codexError}\n`;
+    return useTitledLayout ? `${heading}\n\n${formatCodeBlock(errorSection)}` : errorSection;
+  }
+
+  let section = useTitledLayout ? '' : `${lt('codex_limits', {}, { locale })}\n`;
+  if (planType && !useTitledLayout) {
+    section += `${lt('plan', {}, { locale })}: ${planType}\n`;
+  }
+  const sessionSection = formatLimitWindowSection(useTitledLayout ? lt('five_hour_limit_session', {}, { locale }) : lt('codex_5_hour_session', {}, { locale }), usage?.currentSession, 5, DISPLAY_THRESHOLDS.CODEX_5_HOUR_SESSION, { locale });
+  const weeklyThreshold = thresholdToPercent(resolveWeeklyQueueThreshold('codex', codexLimits?.subscriptionMonthlyUsd).value);
+  const weeklySection = formatLimitWindowSection(useTitledLayout ? lt('current_week', {}, { locale }) : lt('current_week_all_models', {}, { locale }), usage?.allModels, 168, weeklyThreshold, { locale });
+
+  section += [sessionSection, weeklySection].filter((_, index) => (index === 0 ? hasLimitPercentage(usage?.currentSession) : hasLimitPercentage(usage?.allModels))).join('\n');
+  const hasPrimaryLimits = hasPrimaryCodexLimits(codexLimits);
+  if (meters.length > 0) {
+    section += `\n${lt('additional_codex_limits', {}, { locale })}\n`;
+    for (const limit of meters) {
+      const name = String(limit.limitName || 'additional').replaceAll('`', "'");
+      if (!hasPrimaryLimits) {
+        section += `${name}\n`;
+        if (hasLimitPercentage(limit.currentSession)) section += formatLimitWindowSection(lt('session', {}, { locale }), limit.currentSession, 5, DISPLAY_THRESHOLDS.CODEX_5_HOUR_SESSION, { locale });
+        if (hasLimitPercentage(limit.allModels)) section += formatLimitWindowSection(lt('week', {}, { locale }), limit.allModels, 168, weeklyThreshold, { locale });
+        continue;
       }
+      const sessionPct = limit.currentSession?.percentage;
+      const weeklyPct = limit.allModels?.percentage;
+      const windowTexts = [];
+      if (hasLimitPercentage(limit.currentSession)) windowTexts.push(`${lt('session', {}, { locale })} ${Math.floor(sessionPct)}%`);
+      if (hasLimitPercentage(limit.allModels)) windowTexts.push(`${lt('week', {}, { locale })} ${Math.floor(weeklyPct)}%`);
+      section += `${name}: ${windowTexts.join(', ')}\n`;
     }
-  } else {
-    message += 'N/A\n';
   }
-  message += '\n';
-
-  // Current week (all models / seven_day)
-  message += 'Current week (all models)\n';
-  if (usage.allModels.percentage !== null) {
-    // Add time passed progress bar first (168 hours = 7 days)
-    const timePassed = calculateTimePassedPercentage(usage.allModels.resetsAt, 168);
-    if (timePassed !== null) {
-      const timeBar = getProgressBar(timePassed);
-      message += `${timeBar} ${timePassed}% passed\n`;
-    }
-
-    // Add usage progress bar second
-    // Use Math.floor so 100% only appears when usage is exactly 100%
-    // See: https://github.com/link-assistant/hive-mind/issues/1133
-    const pct = Math.floor(usage.allModels.percentage);
-    const bar = getProgressBar(pct);
-    message += `${bar} ${pct}% used\n`;
-
-    if (usage.allModels.resetTime) {
-      const relativeTime = formatRelativeTime(usage.allModels.resetsAt);
-      if (relativeTime) {
-        message += `Resets in ${relativeTime} (${usage.allModels.resetTime})\n`;
-      } else {
-        message += `Resets ${usage.allModels.resetTime}\n`;
-      }
-    }
-  } else {
-    message += 'N/A\n';
-  }
-  message += '\n';
-
-  // Current week (Sonnet only / seven_day_sonnet)
-  message += 'Current week (Sonnet only)\n';
-  if (usage.sonnetOnly.percentage !== null) {
-    // Add time passed progress bar first (168 hours = 7 days)
-    const timePassed = calculateTimePassedPercentage(usage.sonnetOnly.resetsAt, 168);
-    if (timePassed !== null) {
-      const timeBar = getProgressBar(timePassed);
-      message += `${timeBar} ${timePassed}% passed\n`;
-    }
-
-    // Add usage progress bar second
-    // Use Math.floor so 100% only appears when usage is exactly 100%
-    // See: https://github.com/link-assistant/hive-mind/issues/1133
-    const pct = Math.floor(usage.sonnetOnly.percentage);
-    const bar = getProgressBar(pct);
-    message += `${bar} ${pct}% used\n`;
-
-    if (usage.sonnetOnly.resetTime) {
-      const relativeTime = formatRelativeTime(usage.sonnetOnly.resetsAt);
-      if (relativeTime) {
-        message += `Resets in ${relativeTime} (${usage.sonnetOnly.resetTime})\n`;
-      } else {
-        message += `Resets ${usage.sonnetOnly.resetTime}\n`;
-      }
-    }
-  } else {
-    message += 'N/A\n';
+  if (hasPositiveCreditBalance(credits)) {
+    const creditSummary = credits.unlimited ? lt('unlimited', {}, { locale }) : `${credits.balance ?? '0'} ${lt('balance', {}, { locale })}`;
+    section += `\n${lt('codex_credits', {}, { locale })}\n${creditSummary}\n`;
   }
 
-  message += '```';
-  return message;
+  if (!useTitledLayout) {
+    const subscriptionLines = formatSubscriptionLines(subscription, { locale });
+    if (subscriptionLines) section += subscriptionLines;
+  }
+  return useTitledLayout ? `${heading}\n\n${formatCodeBlock(section)}` : section;
 }
 
 // ============================================================================
 // Caching Layer
 // ============================================================================
-
 /**
  * Cache TTL constants (in milliseconds)
  * Values are loaded from config.lib.mjs which supports environment variable overrides.
  *
  * IMPORTANT: The Claude Usage API has stricter rate limiting than regular APIs.
- * Calling it more frequently than every 20 minutes may result in null values being returned.
+ * Calling it too frequently may return null values or a 429 "Resets in Xm Xs" error.
+ * Default raised from 10 → 13 minutes in issue #1798 (the previous 10-minute TTL still
+ * occasionally tripped a ~3-minute rate-limit window).
  * See: https://github.com/link-assistant/hive-mind/issues/1074
+ * See: https://github.com/link-assistant/hive-mind/issues/1798
  *
  * Configurable via environment variables:
  * - HIVE_MIND_API_CACHE_TTL_MS: General API cache TTL (default: 180000 = 3 minutes)
- * - HIVE_MIND_USAGE_API_CACHE_TTL_MS: Claude Usage API cache TTL (default: 1200000 = 20 minutes)
- * - HIVE_MIND_SYSTEM_CACHE_TTL_MS: System metrics cache TTL (default: 120000 = 2 minutes)
+ * - HIVE_MIND_USAGE_API_CACHE_TTL_MS: Claude Usage API cache TTL (default: 780000 = 13 minutes)
+ * - HIVE_MIND_SYSTEM_CACHE_TTL_MS: System metrics cache TTL (default: 60000 = 1 minute, capped at 1 minute)
  */
 export const CACHE_TTL = {
   API: cacheTtl.api, // 3 minutes for regular API calls (GitHub)
-  USAGE_API: cacheTtl.usageApi, // 20 minutes for Claude Usage API (rate limited)
-  SYSTEM: cacheTtl.system, // 2 minutes for system metrics (RAM, CPU, disk)
+  USAGE_API: cacheTtl.usageApi, // 13 minutes for Claude Usage API (rate limited)
+  SYSTEM: cacheTtl.system, // max 1 minute for system metrics (RAM, CPU, disk)
 };
 
 /**
@@ -844,7 +972,6 @@ class LimitCache {
     this.defaultTtlMs = defaultTtlMs;
     this.cache = new Map();
   }
-
   get(key, ttlMs) {
     const entry = this.cache.get(key);
     if (!entry) return null;
@@ -859,7 +986,9 @@ class LimitCache {
   set(key, value, ttlMs) {
     this.cache.set(key, { value, timestamp: Date.now(), ttlMs: ttlMs ?? this.defaultTtlMs });
   }
-
+  delete(key) {
+    this.cache.delete(key);
+  }
   clear() {
     this.cache.clear();
   }
@@ -879,9 +1008,7 @@ class LimitCache {
     return { validEntries, expiredEntries, totalEntries: this.cache.size };
   }
 }
-
 let globalCache = null;
-
 export function getLimitCache() {
   if (!globalCache) globalCache = new LimitCache();
   return globalCache;
@@ -893,23 +1020,25 @@ export function resetLimitCache() {
     globalCache = null;
   }
 }
-
-export async function getCachedClaudeLimits(verbose = false) {
-  const cache = getLimitCache();
-  // Use USAGE_API TTL (20 minutes) for Claude limits to avoid rate limiting
-  // The Claude Usage API returns null values when called too frequently
-  // See: https://github.com/link-assistant/hive-mind/issues/1074
-  const cached = cache.get('claude', CACHE_TTL.USAGE_API);
-  if (cached) {
-    if (verbose) console.log('[VERBOSE] /limits-cache: Using cached Claude limits (TTL: ' + Math.round(CACHE_TTL.USAGE_API / 60000) + ' minutes)');
-    return cached;
-  }
-  if (verbose) console.log('[VERBOSE] /limits-cache: Cache miss for Claude limits, fetching from API...');
-  const result = await getClaudeUsageLimits(verbose);
-  if (result.success) cache.set('claude', result, CACHE_TTL.USAGE_API);
-  return result;
+// See: https://github.com/link-assistant/hive-mind/issues/1074, #1446, #1798, #2571
+export async function getCachedClaudeLimits(verbose = false, { credentialsPath, fetchLimits } = {}) {
+  const routed = await getSelectedRouterLimits('claude', { verbose });
+  if (routed) return routed;
+  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  fetchLimits ??= () => getClaudeUsageLimits(verbose, credentialsPath);
+  return getCachedUsageLimits({ key: 'claude', fetchLimits, credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose) });
 }
 
+export async function getCachedCodexLimits(verbose = false, { authPath = resolveLimitsCredentialPaths().codex, fetchLimits = () => getCodexUsageLimits(verbose, authPath) } = {}) {
+  const routed = await getSelectedRouterLimits('codex', { verbose });
+  if (routed) return routed;
+  authPath = await resolveCodexLimitsAuthPath(authPath);
+  return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
+}
+
+export async function getCachedAntigravityLimits(verbose = false, { env = process.env, run } = {}) {
+  return getAntigravityLimits({ env, run, cache: getLimitCache(), ttlMs: CACHE_TTL.API, verbose });
+}
 export async function getCachedGitHubLimits(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('github', CACHE_TTL.API);
@@ -925,7 +1054,7 @@ export async function getCachedGitHubLimits(verbose = false) {
 export async function getCachedMemoryInfo(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('memory', CACHE_TTL.SYSTEM);
-  if (cached) {
+  if (cached && (cached.memory?.expiresAt ?? Infinity) > Date.now()) {
     if (verbose) console.log('[VERBOSE] /limits-cache: Using cached memory info');
     return cached;
   }
@@ -933,11 +1062,10 @@ export async function getCachedMemoryInfo(verbose = false) {
   if (result.success) cache.set('memory', result, CACHE_TTL.SYSTEM);
   return result;
 }
-
 export async function getCachedCpuInfo(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('cpu', CACHE_TTL.SYSTEM);
-  if (cached) {
+  if (cached && (cached.cpuLoad?.expiresAt ?? Infinity) > Date.now()) {
     if (verbose) console.log('[VERBOSE] /limits-cache: Using cached CPU info');
     return cached;
   }
@@ -949,7 +1077,7 @@ export async function getCachedCpuInfo(verbose = false) {
 export async function getCachedDiskInfo(verbose = false) {
   const cache = getLimitCache();
   const cached = cache.get('disk', CACHE_TTL.SYSTEM);
-  if (cached) {
+  if (cached && (cached.diskSpace?.expiresAt ?? Infinity) > Date.now()) {
     if (verbose) console.log('[VERBOSE] /limits-cache: Using cached disk info');
     return cached;
   }
@@ -957,15 +1085,16 @@ export async function getCachedDiskInfo(verbose = false) {
   if (result.success) cache.set('disk', result, CACHE_TTL.SYSTEM);
   return result;
 }
-
 export async function getAllCachedLimits(verbose = false) {
-  const [claude, github, memory, cpu, disk] = await Promise.all([getCachedClaudeLimits(verbose), getCachedGitHubLimits(verbose), getCachedMemoryInfo(verbose), getCachedCpuInfo(verbose), getCachedDiskInfo(verbose)]);
-  return { claude, github, memory, cpu, disk };
+  const [claude, codex, antigravity, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram] = await Promise.all([getCachedClaudeLimits(verbose), getCachedCodexLimits(verbose), getCachedAntigravityLimits(verbose), getCachedGitHubLimits(verbose), getCachedMemoryInfo(verbose), getCachedCpuInfo(verbose), getCachedDiskInfo(verbose), getCachedClaudeSubscription(verbose), getCachedCodexSubscription(verbose), getTelegramRateLimits(verbose)]);
+  return { claude, codex, antigravity, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram };
 }
-
 export default {
   // Raw functions (no caching)
   getClaudeUsageLimits,
+  getCodexUsageLimits,
+  getClaudeSubscriptionInfo,
+  getCodexSubscriptionInfo,
   getCpuLoadInfo,
   getMemoryInfo,
   getDiskSpaceInfo,
@@ -973,12 +1102,20 @@ export default {
   getProgressBar,
   calculateTimePassedPercentage,
   formatUsageMessage,
+  formatCodexLimitsSection,
+  formatRetryAfterMessage,
+  // Threshold constants for progress bar visualization
+  DISPLAY_THRESHOLDS,
   // Cache management
   CACHE_TTL,
   getLimitCache,
   resetLimitCache,
   // Cached functions
   getCachedClaudeLimits,
+  getCachedCodexLimits,
+  getCachedAntigravityLimits,
+  getCachedClaudeSubscription,
+  getCachedCodexSubscription,
   getCachedGitHubLimits,
   getCachedMemoryInfo,
   getCachedCpuInfo,

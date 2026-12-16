@@ -1,0 +1,1 @@
+{"conditions":{"ref_name":{"exclude":[],"include":["~ALL"]}},"current_user_can_bypass":"never","enforcement":"active","id":21204104,"name":"no-destruction-possible","rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}

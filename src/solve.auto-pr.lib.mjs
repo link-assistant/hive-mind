@@ -3,7 +3,24 @@
  * Handles automatic creation of draft pull requests with initial commits
  */
 
+import { closingIssueNumbersContain, parseClosingIssueNumbers } from './pr-issue-linking.lib.mjs';
+import { classifyIssueLinkStatus, buildNonDefaultBranchExplanation } from './github-issue-auto-close.lib.mjs'; // Issue #1895: explain non-default-base-branch linking failures instead of the misleading "add Fixes #N" advice.
+import { handleRejectedPushForAutoPr, synchronizeExistingIssueBranchBeforeAutoPrCreation } from './solve.branch-divergence.lib.mjs';
+import { emitForkAwareDiagnostic } from './solve.auto-pr-fork-diagnostic.lib.mjs';
+import { handleCompareApiNotReady } from './solve.auto-pr-compare-readiness.lib.mjs'; // Issue #1829: decides whether a failed compare-API readiness poll is fatal (fork mismatch / 0 commits) or a transient diff-render failure to degrade past.
+import { waitForCompareApiReady, verifyBranchOnGitHub } from './solve.auto-pr-push-sync.lib.mjs'; // Issue #2175: extracted to keep this file under the 1350-line warning threshold.
+
+import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry, isTransientCompareApiError } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. Issue #1756: execGhWithRetry retries on transient 5xx (504) too. Issue #1829: isTransientCompareApiError lets the compare-API readiness gate degrade gracefully on transient diff-render failures.
+import { isIntegrationForbidden } from './github-identity.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
+import { stagePlaceholderFileOrExplain, explainNothingStagedAndThrow } from './solve.auto-pr-placeholder.lib.mjs'; // Issue #1825: handles the seed placeholder when the target repo gitignores it.
+import { sanitizeForPublication, writeSanitizedPublicationFile } from './token-sanitization.lib.mjs';
+import { markPullRequestCreatedByThisRun } from './pr-draft-state.lib.mjs'; // Issue #2312: a draft this run created is never left behind.
+import { isPullRequestAlreadyExistsError, findExistingPullRequestUrl } from './github-pr-idempotency.lib.mjs'; // Issue #2168: a retried `gh pr create` must not fail because the first (5xx'd) attempt already created the PR.
+import { isPrepareOnly } from './formal-ai.lib.mjs';
+
 export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNumber, owner, repo, defaultBranch, forkedRepo, isContinueMode, prNumber, log, formatAligned, $, reportError, path, fs }) {
+  if (isPrepareOnly(argv)) return null;
   // Skip auto-PR creation if:
   // 1. Auto-PR creation is disabled AND we're not in continue mode with no PR
   // 2. Continue mode is active AND we already have a PR
@@ -30,13 +47,23 @@ export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNum
   const issueUrl = argv['issue-url'] || argv._[0];
 
   try {
+    await synchronizeExistingIssueBranchBeforeAutoPrCreation({
+      tempDir,
+      branchName,
+      isContinueMode,
+      prNumber,
+      log,
+      formatAligned,
+      $,
+    });
+
     // Determine which file to create based on CLI flags
     let useClaudeFile = argv.claudeFile !== false;
     const useAutoGitkeepFile = argv.autoGitkeepFile !== false;
 
     // Pre-check: If CLAUDE.md would be ignored by .gitignore, automatically switch to .gitkeep mode
     if (useClaudeFile && useAutoGitkeepFile) {
-      const checkResult = await $({ cwd: tempDir, silent: true })`git check-ignore CLAUDE.md 2>/dev/null`;
+      const checkResult = await $({ cwd: tempDir, mirror: false })`git check-ignore CLAUDE.md 2>/dev/null`;
       if (checkResult.code === 0) {
         await log(formatAligned('ℹ️', 'Pre-check:', 'CLAUDE.md is in .gitignore, switching to .gitkeep mode\n'));
         useClaudeFile = false;
@@ -70,8 +97,8 @@ export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNum
         }
       }
     } else {
-      // .gitkeep mode (via explicit --gitkeep-file or auto-gitkeep-file fallback)
-      const modeDesc = argv.gitkeepFile === true ? '.gitkeep (explicit --gitkeep-file)' : '.gitkeep (CLAUDE.md is ignored)';
+      // .gitkeep mode (default for all tools, or auto-gitkeep-file fallback)
+      const modeDesc = argv.claudeFile === false ? '.gitkeep (default)' : '.gitkeep (CLAUDE.md is ignored)';
       await log(formatAligned('📝', 'Creating:', modeDesc));
 
       filePath = path.join(tempDir, '.gitkeep');
@@ -132,14 +159,8 @@ Proceed.
         finalContent = taskInfo;
       }
     } else {
-      // .gitkeep: Use minimal metadata format (explicit --gitkeep-file or auto-gitkeep-file fallback)
-      const creationReason = argv.gitkeepFile === true ? '# This file was created with --gitkeep-file flag' : '# This file was created because CLAUDE.md is in .gitignore (--auto-gitkeep-file=true)';
-      const gitkeepContent = `# Auto-generated file for PR creation
-# Issue: ${issueUrl}
-# Branch: ${branchName}
-# Timestamp: ${timestamp}
-${creationReason}
-# It will be removed when the task is complete`;
+      // .gitkeep: Use minimal single-line metadata format (explicit --gitkeep-file or auto-gitkeep-file fallback)
+      const gitkeepContent = `# .gitkeep file auto-generated at ${timestamp} for PR creation at branch ${branchName} for issue ${issueUrl}`;
 
       if (fileExisted && existingContent) {
         await log(`   ${fileName} already exists, appending timestamp...`, { verbose: true });
@@ -156,18 +177,32 @@ ${creationReason}
     // Add and commit the file
     await log(formatAligned('📦', 'Adding file:', 'To git staging'));
 
-    // Use explicit cwd option for better reliability
-    const addResult = await $({ cwd: tempDir })`git add ${fileName}`;
+    // Issue #1825: by default we no longer force the placeholder through when
+    // the target repo gitignores it. stagePlaceholderFileOrExplain stops with a
+    // clear root-cause message unless --force-git-keep-commit /
+    // --remove-git-keep-from-git-ignore is set. Shared opts are reused by the
+    // .gitkeep fallback below.
+    const placeholderStageOpts = {
+      $,
+      tempDir,
+      log,
+      formatAligned,
+      verbose: argv.verbose,
+      issueUrl,
+      forceGitKeepCommit: argv.forceGitKeepCommit,
+      removeGitKeepFromGitIgnore: argv.removeGitKeepFromGitIgnore,
+    };
+    const addResult = await stagePlaceholderFileOrExplain({ ...placeholderStageOpts, fileName });
 
     if (addResult.code !== 0) {
       await log(`❌ Failed to add ${fileName}`, { level: 'error' });
-      await log(`   Error: ${addResult.stderr ? addResult.stderr.toString() : 'Unknown error'}`, { level: 'error' });
+      await log(`   Error: ${addResult.stderr?.toString() || 'Unknown error'}`, { level: 'error' });
       throw new Error(`Failed to add ${fileName}`);
     }
 
     // Verify the file was actually staged
     let statusResult = await $({ cwd: tempDir })`git status --short`;
-    let gitStatus = statusResult.stdout ? statusResult.stdout.toString().trim() : '';
+    let gitStatus = statusResult.stdout?.toString() ? statusResult.stdout.toString().trim() : '';
 
     if (argv.verbose) {
       await log(`   Git status after add: ${gitStatus || 'empty'}`);
@@ -197,35 +232,28 @@ ${creationReason}
 
           // Create a .gitkeep file as fallback
           const gitkeepPath = path.join(tempDir, '.gitkeep');
-          const gitkeepContent = `# Auto-generated file for PR creation
-# Issue: ${issueUrl}
-# Branch: ${branchName}
-# This file was created because CLAUDE.md is in .gitignore
-# It will be removed when the task is complete`;
+          const gitkeepContent = `# .gitkeep file auto-generated at ${timestamp} for PR creation at branch ${branchName} for issue ${issueUrl}`;
 
           await fs.writeFile(gitkeepPath, gitkeepContent);
           await log(formatAligned('✅', 'Created:', '.gitkeep file'));
 
-          // Try to add .gitkeep
-          const gitkeepAddResult = await $({ cwd: tempDir })`git add .gitkeep`;
+          // Try to add .gitkeep. If it too is gitignored, honor the opt-in
+          // flags or explain the root cause (issue #1825).
+          const gitkeepAddResult = await stagePlaceholderFileOrExplain({ ...placeholderStageOpts, fileName: '.gitkeep' });
 
           if (gitkeepAddResult.code !== 0) {
             await log('❌ Failed to add .gitkeep', { level: 'error' });
-            await log(`   Error: ${gitkeepAddResult.stderr ? gitkeepAddResult.stderr.toString() : 'Unknown error'}`, {
-              level: 'error',
-            });
+            await log(`   Error: ${gitkeepAddResult.stderr?.toString() || 'Unknown error'}`, { level: 'error' });
             throw new Error('Failed to add .gitkeep');
           }
 
           // Verify .gitkeep was staged
           statusResult = await $({ cwd: tempDir })`git status --short`;
-          gitStatus = statusResult.stdout ? statusResult.stdout.toString().trim() : '';
+          gitStatus = statusResult.stdout?.toString() ? statusResult.stdout.toString().trim() : '';
 
           if (!gitStatus || gitStatus.length === 0) {
             await log('');
-            await log(formatAligned('❌', 'GIT ADD FAILED:', 'Neither CLAUDE.md nor .gitkeep could be staged'), {
-              level: 'error',
-            });
+            await log(formatAligned('❌', 'GIT ADD FAILED:', 'Neither CLAUDE.md nor .gitkeep could be staged'), { level: 'error' });
             await log('');
             await log('  🔍 What happened:');
             await log('     Both CLAUDE.md and .gitkeep failed to stage.');
@@ -241,72 +269,25 @@ ${creationReason}
           commitFileName = '.gitkeep';
           await log(formatAligned('✅', 'File staged:', '.gitkeep'));
         } else {
-          await log('');
-          await log(formatAligned('❌', 'GIT ADD FAILED:', 'Nothing was staged'), { level: 'error' });
-          await log('');
-          await log('  🔍 What happened:');
-          await log('     CLAUDE.md was created but git did not stage any changes.');
-          await log('');
-          await log('  💡 Possible causes:');
-          await log('     • CLAUDE.md already exists with identical content');
-          await log('     • File system sync issue');
-          await log('');
-          await log('  🔧 Troubleshooting steps:');
-          await log(`     1. Check file exists: ls -la "${tempDir}/CLAUDE.md"`);
-          await log(`     2. Check git status: cd "${tempDir}" && git status`);
-          await log(`     3. Force add: cd "${tempDir}" && git add -f CLAUDE.md`);
-          await log('');
-          await log('  📂 Debug information:');
-          await log(`     Working directory: ${tempDir}`);
-          await log(`     Branch: ${branchName}`);
-          if (existingContent) {
-            await log('     Note: CLAUDE.md already existed (attempted to update with timestamp)');
-          }
-          await log('');
-          throw new Error('Git add staged nothing - CLAUDE.md may be unchanged');
+          await explainNothingStagedAndThrow({ fileName: 'CLAUDE.md', useClaudeFile: true, tempDir, branchName, existingContent, log, formatAligned });
         }
       } else {
         // In --gitkeep-file mode, if .gitkeep couldn't be staged, this is an error
-        await log('');
-        await log(formatAligned('❌', 'GIT ADD FAILED:', 'Nothing was staged'), { level: 'error' });
-        await log('');
-        await log('  🔍 What happened:');
-        await log(`     ${fileName} was created but git did not stage any changes.`);
-        await log('');
-        await log('  💡 Possible causes:');
-        await log(`     • ${fileName} already exists with identical content`);
-        await log('     • File system sync issue');
-        await log(`     • ${fileName} is in .gitignore`);
-        await log('');
-        await log('  🔧 Troubleshooting steps:');
-        await log(`     1. Check file exists: ls -la "${tempDir}/${fileName}"`);
-        await log(`     2. Check git status: cd "${tempDir}" && git status`);
-        await log(`     3. Check if ignored: cd "${tempDir}" && git check-ignore ${fileName}`);
-        await log(`     4. Force add: cd "${tempDir}" && git add -f ${fileName}`);
-        await log('');
-        await log('  📂 Debug information:');
-        await log(`     Working directory: ${tempDir}`);
-        await log(`     Branch: ${branchName}`);
-        await log(`     Mode: ${useClaudeFile ? 'CLAUDE.md' : '.gitkeep'}`);
-        if (existingContent) {
-          await log(`     Note: ${fileName} already existed (attempted to update with timestamp)`);
-        }
-        await log('');
-        throw new Error(`Git add staged nothing - ${fileName} may be unchanged or ignored`);
+        await explainNothingStagedAndThrow({ fileName, useClaudeFile: false, tempDir, branchName, existingContent, log, formatAligned });
       }
     }
 
     await log(formatAligned('📝', 'Creating commit:', `With ${commitFileName} file`));
-    // Commit message distinguishes between explicit --gitkeep-file and auto-gitkeep-file fallback
-    const fileDesc = commitFileName === 'CLAUDE.md' ? 'CLAUDE.md with task information for AI processing' : `.gitkeep for PR creation (${argv.gitkeepFile === true ? 'created with --gitkeep-file flag' : 'CLAUDE.md is in .gitignore'})`;
+    // Commit message distinguishes between CLAUDE.md and .gitkeep modes
+    const fileDesc = commitFileName === 'CLAUDE.md' ? 'CLAUDE.md with task information for AI processing' : `.gitkeep for PR creation (${argv.claudeFile === false ? 'default mode' : 'CLAUDE.md is in .gitignore'})`;
     const commitMessage = `Initial commit with task details\n\nAdding ${fileDesc}.\nThis file will be removed when the task is complete.\n\nIssue: ${issueUrl}`;
 
     // Use explicit cwd option for better reliability
     const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
 
     if (commitResult.code !== 0) {
-      const commitStderr = commitResult.stderr ? commitResult.stderr.toString() : '';
-      const commitStdout = commitResult.stdout ? commitResult.stdout.toString() : '';
+      const commitStderr = commitResult.stderr?.toString() ? commitResult.stderr.toString() : '';
+      const commitStdout = commitResult.stdout?.toString() ? commitResult.stdout.toString() : '';
 
       await log('');
       await log(formatAligned('❌', 'COMMIT FAILED:', 'Could not create initial commit'), { level: 'error' });
@@ -363,22 +344,22 @@ ${creationReason}
       // Verify commit was created before pushing
       const verifyCommitResult = await $({ cwd: tempDir })`git log --format="%h %s" -1 2>&1`;
       if (verifyCommitResult.code === 0) {
-        const latestCommit = verifyCommitResult.stdout ? verifyCommitResult.stdout.toString().trim() : '';
+        const latestCommit = verifyCommitResult.stdout?.toString() ? verifyCommitResult.stdout.toString().trim() : '';
         if (argv.verbose) {
           await log(`   Latest commit: ${latestCommit || '(empty - this is a problem!)'}`);
 
           // Show git status
           const statusResult = await $({ cwd: tempDir })`git status --short 2>&1`;
-          await log(`   Git status: ${statusResult.stdout ? statusResult.stdout.toString().trim() || 'clean' : 'clean'}`);
+          await log(`   Git status: ${statusResult.stdout?.toString() ? statusResult.stdout.toString().trim() || 'clean' : 'clean'}`);
 
           // Show remote info
           const remoteResult = await $({ cwd: tempDir })`git remote -v 2>&1`;
-          const remoteOutput = remoteResult.stdout ? remoteResult.stdout.toString().trim() : 'none';
+          const remoteOutput = remoteResult.stdout?.toString() ? remoteResult.stdout.toString().trim() : 'none';
           await log(`   Remotes: ${remoteOutput ? remoteOutput.split('\n')[0] : 'none configured'}`);
 
           // Show branch info
           const branchResult = await $({ cwd: tempDir })`git branch -vv 2>&1`;
-          await log(`   Branch info: ${branchResult.stdout ? branchResult.stdout.toString().trim() : 'none'}`);
+          await log(`   Branch info: ${branchResult.stdout?.toString() ? branchResult.stdout.toString().trim() : 'none'}`);
         }
       }
 
@@ -395,22 +376,23 @@ ${creationReason}
 
       if (argv.verbose) {
         await log(`   Push exit code: ${pushResult.code}`);
-        if (pushResult.stdout) {
+        if (pushResult.stdout?.toString()) {
           await log(`   Push output: ${pushResult.stdout.toString().trim()}`);
         }
-        if (pushResult.stderr) {
+        if (pushResult.stderr?.toString()) {
           await log(`   Push stderr: ${pushResult.stderr.toString().trim()}`);
         }
       }
 
+      let branchReadyForPrCreation = pushResult.code === 0;
+      let recoveredFromPushRejection = false;
+
       if (pushResult.code !== 0) {
-        const errorOutput = pushResult.stderr ? pushResult.stderr.toString() : pushResult.stdout ? pushResult.stdout.toString() : 'Unknown error';
+        const errorOutput = pushResult.stderr?.toString() ? pushResult.stderr.toString() : pushResult.stdout?.toString() ? pushResult.stdout.toString() : 'Unknown error';
 
         // Check for archived repository error
         if (errorOutput.includes('archived') && errorOutput.includes('read-only')) {
-          await log(`\n${formatAligned('❌', 'REPOSITORY ARCHIVED:', 'Cannot push to archived repository')}`, {
-            level: 'error',
-          });
+          await log(`\n${formatAligned('❌', 'REPOSITORY ARCHIVED:', 'Cannot push to archived repository')}`, { level: 'error' });
           await log('');
           await log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
           await log('');
@@ -457,11 +439,11 @@ ${creationReason}
           // Determine fork name based on --prefix-fork-name-with-owner-name option
           const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
           try {
-            const userResult = await $`gh api user --jq .login`;
+            const userResult = await quietProbe($)`gh api user --jq .login`;
             if (userResult.code === 0) {
               currentUser = userResult.stdout.toString().trim();
               const userForkName = `${currentUser}/${forkRepoName}`;
-              const forkCheckResult = await $`gh repo view ${userForkName} --json parent 2>/dev/null`;
+              const forkCheckResult = await quietProbe($)`gh repo view ${userForkName} --json parent 2>/dev/null`;
               if (forkCheckResult.code === 0) {
                 const forkData = JSON.parse(forkCheckResult.stdout.toString());
                 if (forkData.parent && forkData.parent.owner && forkData.parent.owner.login === owner) {
@@ -533,348 +515,53 @@ ${creationReason}
           }
           await log('');
           throw new Error('Permission denied - need fork or collaborator access');
-        } else if (errorOutput.includes('non-fast-forward') || errorOutput.includes('rejected') || errorOutput.includes('! [rejected]')) {
-          // Push rejected due to conflicts or diverged history
-          await log('');
-          await log(formatAligned('❌', 'PUSH REJECTED:', 'Branch has diverged from remote'), { level: 'error' });
-          await log('');
-          await log('  🔍 What happened:');
-          await log('     The remote branch has changes that conflict with your local changes.');
-          await log('     This typically means someone else has pushed to this branch.');
-          await log('');
-          await log('  💡 Why we cannot fix this automatically:');
-          await log('     • We never use force push to preserve history');
-          await log('     • We never use rebase or reset to avoid altering git history');
-          await log('     • Manual conflict resolution is required');
-          await log('');
-          await log('  🔧 How to fix:');
-          await log('     1. Clone the repository and checkout the branch:');
-          await log(`        git clone https://github.com/${owner}/${repo}.git`);
-          await log(`        cd ${repo}`);
-          await log(`        git checkout ${branchName}`);
-          await log('');
-          await log('     2. Pull and merge the remote changes:');
-          await log(`        git pull origin ${branchName}`);
-          await log('');
-          await log('     3. Resolve any conflicts manually, then:');
-          await log(`        git push origin ${branchName}`);
-          await log('');
-          await log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-          await log('');
-          throw new Error('Push rejected - branch has diverged, manual resolution required');
         } else {
-          // Other push errors
-          await log(`${formatAligned('❌', 'Failed to push:', 'See error below')}`, { level: 'error' });
-          await log(`   Error: ${errorOutput}`, { level: 'error' });
-          throw new Error('Failed to push branch');
+          const rejectedPush = await handleRejectedPushForAutoPr({
+            errorOutput,
+            $,
+            tempDir,
+            log,
+            formatAligned,
+            branchName,
+            isContinueMode,
+            prNumber,
+            owner,
+            repo,
+            defaultBranch,
+            forkedRepo,
+          });
+
+          if (rejectedPush.handled) {
+            branchReadyForPrCreation = rejectedPush.branchReadyForPrCreation;
+            recoveredFromPushRejection = rejectedPush.recoveredFromPushRejection;
+          } else {
+            // Other push errors
+            await log(`${formatAligned('❌', 'Failed to push:', 'See error below')}`, { level: 'error' });
+            await log(`   Error: ${errorOutput}`, { level: 'error' });
+            throw new Error('Failed to push branch');
+          }
         }
-      } else {
-        await log(`${formatAligned('✅', 'Branch pushed:', 'Successfully to remote')}`);
-        if (argv.verbose) {
+      }
+
+      if (branchReadyForPrCreation) {
+        if (recoveredFromPushRejection) {
+          await log(`${formatAligned('✅', 'Branch available:', 'Remote branch matches local HEAD')}`);
+        } else {
+          await log(`${formatAligned('✅', 'Branch pushed:', 'Successfully to remote')}`);
+        }
+        if (argv.verbose && pushResult.code === 0) {
           await log(`   Push output: ${pushResult.stdout.toString().trim()}`, { verbose: true });
         }
 
-        // CRITICAL: Wait for GitHub to process the push before creating PR
-        // This prevents "No commits between branches" error
-        await log('   Waiting for GitHub to sync...');
-
-        // Use exponential backoff to wait for GitHub's compare API to see the commits
-        // This is essential because GitHub has multiple backend systems:
-        // - Git receive: Accepts push immediately
-        // - Branch API: Returns quickly from cache
-        // - Compare/PR API: May take longer to index commits
-        let compareReady = false;
-        let compareAttempts = 0;
-        const maxCompareAttempts = 5;
-        const targetBranchForCompare = argv.baseBranch || defaultBranch;
-        let compareResult; // Declare outside loop so it's accessible for error checking
-
-        while (!compareReady && compareAttempts < maxCompareAttempts) {
-          compareAttempts++;
-          const waitTime = Math.min(2000 * compareAttempts, 10000); // 2s, 4s, 6s, 8s, 10s
-
-          if (compareAttempts > 1) {
-            await log(`   Retry ${compareAttempts}/${maxCompareAttempts}: Waiting ${waitTime}ms for GitHub to index commits...`);
-          }
-
-          await new Promise(resolve => setTimeout(resolve, waitTime));
-
-          // Check if GitHub's compare API can see commits between base and head
-          // This is the SAME API that gh pr create uses internally, so if this works,
-          // PR creation should work too
-          // For fork mode, we need to use forkUser:branchName format for the head
-          let headRef;
-          if (argv.fork && forkedRepo) {
-            const forkUser = forkedRepo.split('/')[0];
-            headRef = `${forkUser}:${branchName}`;
-          } else {
-            headRef = branchName;
-          }
-          compareResult = await $({
-            silent: true,
-          })`gh api repos/${owner}/${repo}/compare/${targetBranchForCompare}...${headRef} --jq '.ahead_by' 2>&1`;
-
-          if (compareResult.code === 0) {
-            const aheadBy = parseInt(compareResult.stdout.toString().trim(), 10);
-            if (argv.verbose) {
-              await log(`   Compare API check: ${aheadBy} commit(s) ahead of ${targetBranchForCompare}`);
-            }
-
-            if (aheadBy > 0) {
-              compareReady = true;
-              await log(`   GitHub compare API ready: ${aheadBy} commit(s) found`);
-            } else {
-              await log(`   ⚠️ GitHub compare API shows 0 commits ahead (attempt ${compareAttempts}/${maxCompareAttempts})`, { level: 'warning' });
-            }
-          } else {
-            if (argv.verbose) {
-              await log(`   Compare API error (attempt ${compareAttempts}/${maxCompareAttempts}): ${compareResult.stdout || compareResult.stderr || 'unknown'}`, { verbose: true });
-            }
-          }
-        }
-
-        if (!compareReady) {
-          // Check if this is a repository mismatch error (HTTP 404 from compare API)
-          let isRepositoryMismatch = false;
-          if (argv.fork && forkedRepo) {
-            // For fork mode, check the last compare API call result for 404
-            const lastCompareOutput = compareResult.stdout || compareResult.stderr || '';
-            if (lastCompareOutput.includes('HTTP 404') || lastCompareOutput.includes('Not Found')) {
-              isRepositoryMismatch = true;
-            }
-          }
-
-          if (isRepositoryMismatch) {
-            // BEFORE showing any error, verify if the repository is actually a GitHub fork
-            await log('');
-            await log(formatAligned('🔍', 'Investigating:', 'Checking fork relationship...'));
-
-            const forkInfoResult = await $({
-              silent: true,
-            })`gh api repos/${forkedRepo} --jq '{fork: .fork, parent: .parent.full_name, source: .source.full_name}' 2>&1`;
-
-            let isFork = false;
-            let parentRepo = null;
-            let sourceRepo = null;
-
-            if (forkInfoResult.code === 0) {
-              try {
-                const forkInfo = JSON.parse(forkInfoResult.stdout.toString().trim());
-                isFork = forkInfo.fork === true;
-                parentRepo = forkInfo.parent || null;
-                sourceRepo = forkInfo.source || null;
-              } catch {
-                // Failed to parse fork info
-              }
-            }
-
-            if (!isFork) {
-              // Repository is NOT a fork at all
-              await log('');
-              await log(formatAligned('❌', 'NOT A GITHUB FORK:', 'Repository is not a fork'), { level: 'error' });
-              await log('');
-              await log('  🔍 What happened:');
-              await log(`     The repository ${forkedRepo} is NOT a GitHub fork.`);
-              await log('     GitHub API reports: fork=false, parent=null');
-              await log('');
-              await log('  💡 Why this happens:');
-              await log('     This repository was likely created by cloning and pushing (git clone + git push)');
-              await log("     instead of using GitHub's Fork button or API.");
-              await log('');
-              await log('     When a repository is created this way:');
-              await log('     • GitHub does not track it as a fork');
-              await log('     • It has no parent relationship with the original repository');
-              await log('     • Pull requests cannot be created to the original repository');
-              await log('     • Compare API returns 404 when comparing with unrelated repositories');
-              await log('');
-              await log('  📦 Repository details:');
-              await log('     • Target repository: ' + `${owner}/${repo}`);
-              await log('     • Your repository: ' + forkedRepo);
-              await log('     • Fork status: false (NOT A FORK)');
-              await log('');
-              await log('  🔧 How to fix:');
-              await log('     Option 1: Delete the non-fork repository and create a proper fork');
-              await log(`        gh repo delete ${forkedRepo}`);
-              await log(`        Then run this command again to create a proper GitHub fork of ${owner}/${repo}`);
-              await log('');
-              await log('     Option 2: Use --prefix-fork-name-with-owner-name to avoid name conflicts');
-              await log(`        ./solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --prefix-fork-name-with-owner-name`);
-              await log('        This creates forks with names like "owner-repo" instead of just "repo"');
-              await log('');
-              await log('     Option 3: Work directly on the repository (if you have write access)');
-              await log(`        ./solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --no-fork`);
-              await log('');
-
-              throw new Error('Repository is not a GitHub fork - cannot create PR to unrelated repository');
-            } else if (parentRepo !== `${owner}/${repo}` && sourceRepo !== `${owner}/${repo}`) {
-              // Repository IS a fork, but of a different repository
-              await log('');
-              await log(formatAligned('❌', 'WRONG FORK PARENT:', 'Fork is from different repository'), {
-                level: 'error',
-              });
-              await log('');
-              await log('  🔍 What happened:');
-              await log(`     The repository ${forkedRepo} IS a GitHub fork,`);
-              await log(`     but it's a fork of a DIFFERENT repository than ${owner}/${repo}.`);
-              await log('');
-              await log('  📦 Fork relationship:');
-              await log('     • Your fork: ' + forkedRepo);
-              await log('     • Fork parent: ' + (parentRepo || 'unknown'));
-              await log('     • Fork source: ' + (sourceRepo || 'unknown'));
-              await log('     • Target repository: ' + `${owner}/${repo}`);
-              await log('');
-              await log('  💡 Why this happens:');
-              await log('     You have an existing fork from a different repository');
-              await log('     that shares the same name but is from a different source.');
-              await log('     GitHub treats forks hierarchically - each fork tracks its root repository.');
-              await log('');
-              await log('  🔧 How to fix:');
-              await log('     Option 1: Delete the conflicting fork and create a new one');
-              await log(`        gh repo delete ${forkedRepo}`);
-              await log(`        Then run this command again to create a proper fork of ${owner}/${repo}`);
-              await log('');
-              await log('     Option 2: Use --prefix-fork-name-with-owner-name to avoid conflicts');
-              await log(`        ./solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --prefix-fork-name-with-owner-name`);
-              await log('        This creates forks with names like "owner-repo" instead of just "repo"');
-              await log('');
-              await log('     Option 3: Work directly on the repository (if you have write access)');
-              await log(`        ./solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --no-fork`);
-              await log('');
-
-              throw new Error('Fork parent mismatch - fork is from different repository tree');
-            } else {
-              // Repository is a fork of the correct parent, but compare API still failed
-              // This is unexpected - show detailed error
-              await log('');
-              await log(formatAligned('❌', 'COMPARE API ERROR:', 'Unexpected failure'), { level: 'error' });
-              await log('');
-              await log('  🔍 What happened:');
-              await log(`     The repository ${forkedRepo} is a valid fork of ${owner}/${repo},`);
-              await log("     but GitHub's compare API still returned an error.");
-              await log('');
-              await log('  📦 Fork verification:');
-              await log('     • Your fork: ' + forkedRepo);
-              await log('     • Fork status: true (VALID FORK)');
-              await log('     • Fork parent: ' + (parentRepo || 'unknown'));
-              await log('     • Target repository: ' + `${owner}/${repo}`);
-              await log('');
-              await log('  💡 This is unexpected:');
-              await log('     The fork relationship is correct, but the compare API failed.');
-              await log('     This might be a temporary GitHub API issue.');
-              await log('');
-              await log('  🔧 How to fix:');
-              await log('     1. Wait a minute and try creating the PR manually:');
-              if (argv.fork && forkedRepo) {
-                const forkUser = forkedRepo.split('/')[0];
-                await log(`        gh pr create --draft --repo ${owner}/${repo} --base ${targetBranchForCompare} --head ${forkUser}:${branchName}`);
-              }
-              await log('     2. Check if the issue persists - it might be a GitHub API outage');
-              await log('');
-
-              throw new Error('Compare API failed unexpectedly despite valid fork relationship');
-            }
-          } else {
-            // Original timeout error for other cases
-            await log('');
-            await log(formatAligned('❌', 'GITHUB SYNC TIMEOUT:', 'Compare API not ready after retries'), {
-              level: 'error',
-            });
-            await log('');
-            await log('  🔍 What happened:');
-            await log(`     After ${maxCompareAttempts} attempts, GitHub's compare API still shows no commits`);
-            await log(`     between ${targetBranchForCompare} and ${branchName}.`);
-            await log('');
-            await log('  💡 This usually means:');
-            await log("     • GitHub's backend systems haven't finished indexing the push");
-            await log("     • There's a temporary issue with GitHub's API");
-            await log('     • The commits may not have been pushed correctly');
-            await log('');
-            await log('  🔧 How to fix:');
-            await log('     1. Wait a minute and try creating the PR manually:');
-            // For fork mode, use the correct head reference format
-            if (argv.fork && forkedRepo) {
-              const forkUser = forkedRepo.split('/')[0];
-              await log(`        gh pr create --draft --repo ${owner}/${repo} --base ${targetBranchForCompare} --head ${forkUser}:${branchName}`);
-            } else {
-              await log(`        gh pr create --draft --repo ${owner}/${repo} --base ${targetBranchForCompare} --head ${branchName}`);
-            }
-            await log('     2. Check if the branch exists on GitHub:');
-            // Show the correct repository where the branch was pushed
-            const branchRepo = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
-            await log(`        https://github.com/${branchRepo}/tree/${branchName}`);
-            await log('     3. Check the commit is on GitHub:');
-            // Use the correct head reference for the compare API check
-            if (argv.fork && forkedRepo) {
-              const forkUser = forkedRepo.split('/')[0];
-              await log(`        gh api repos/${owner}/${repo}/compare/${targetBranchForCompare}...${forkUser}:${branchName}`);
-            } else {
-              await log(`        gh api repos/${owner}/${repo}/compare/${targetBranchForCompare}...${branchName}`);
-            }
-            await log('');
-
-            throw new Error('GitHub compare API not ready - cannot create PR safely');
-          }
-        }
-
-        // Verify the push actually worked by checking GitHub API
-        // When using fork mode, check the fork repository; otherwise check the original repository
-        const repoToCheck = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
-        const branchCheckResult = await $({
-          silent: true,
-        })`gh api repos/${repoToCheck}/branches/${branchName} --jq .name 2>&1`;
-        if (branchCheckResult.code === 0 && branchCheckResult.stdout.toString().trim() === branchName) {
-          await log(`   Branch verified on GitHub: ${branchName}`);
-
-          // Get the commit SHA from GitHub
-          const shaCheckResult = await $({
-            silent: true,
-          })`gh api repos/${repoToCheck}/branches/${branchName} --jq .commit.sha 2>&1`;
-          if (shaCheckResult.code === 0) {
-            const remoteSha = shaCheckResult.stdout.toString().trim();
-            await log(`   Remote commit SHA: ${remoteSha.substring(0, 7)}...`);
-          }
-        } else {
-          await log('   Warning: Branch not found on GitHub!');
-          await log('   This will cause PR creation to fail.');
-
-          if (argv.verbose) {
-            await log(`   Branch check result: ${branchCheckResult.stdout || branchCheckResult.stderr || 'empty'}`);
-
-            // Show all branches on GitHub
-            const allBranchesResult = await $({
-              silent: true,
-            })`gh api repos/${repoToCheck}/branches --paginate --jq '.[].name' 2>&1`;
-            if (allBranchesResult.code === 0) {
-              await log(`   All GitHub branches: ${allBranchesResult.stdout.toString().split('\n').slice(0, 5).join(', ')}...`);
-            }
-          }
-
-          // Try one more push with explicit ref (without force)
-          await log('   Attempting explicit push...');
-          const explicitPushCmd = `git push origin HEAD:refs/heads/${branchName}`;
-          if (argv.verbose) {
-            await log(`   Command: ${explicitPushCmd}`);
-          }
-          const explicitPushResult = await $`cd ${tempDir} && ${explicitPushCmd} 2>&1`;
-          if (explicitPushResult.code === 0) {
-            await log('   Explicit push completed');
-            if (argv.verbose && explicitPushResult.stdout) {
-              await log(`   Output: ${explicitPushResult.stdout.toString().trim()}`);
-            }
-            // Wait a bit more for GitHub to process
-            await new Promise(resolve => setTimeout(resolve, 3000));
-          } else {
-            await log('   ERROR: Cannot push to GitHub!');
-            await log(`   Error: ${explicitPushResult.stderr || explicitPushResult.stdout || 'Unknown'}`);
-            await log('   Force push is not allowed to preserve history');
-          }
-        }
+        // Issue #2175: the post-push GitHub synchronization (compare-API readiness
+        // poll + branch visibility check) lives in solve.auto-pr-push-sync.lib.mjs
+        // to keep this file under the 1350-line warning threshold.
+        await waitForCompareApiReady({ argv, defaultBranch, branchName, forkedRepo, owner, repo, issueNumber, log, formatAligned, $, isTransientCompareApiError, handleCompareApiNotReady });
+        await verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRepo, owner, repo, log, $ });
 
         // Get issue title for PR title
         await log(formatAligned('📋', 'Getting issue:', 'Title from GitHub...'), { verbose: true });
-        const issueTitleResult = await $({
-          silent: true,
-        })`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .title 2>&1`;
+        const issueTitleResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .title 2>&1`;
         let issueTitle = `Fix issue #${issueNumber}`;
         if (issueTitleResult.code === 0) {
           issueTitle = issueTitleResult.stdout.toString().trim();
@@ -885,7 +572,7 @@ ${creationReason}
 
         // Get current GitHub user to set as assignee (but validate it's a collaborator)
         await log(formatAligned('👤', 'Getting user:', 'Current GitHub account...'), { verbose: true });
-        const currentUserResult = await $({ silent: true })`gh api user --jq .login 2>&1`;
+        const currentUserResult = await quietProbe($)`gh api user --jq .login 2>&1`;
         let currentUser = null;
         let canAssign = false;
 
@@ -894,16 +581,16 @@ ${creationReason}
           await log(`   Current user: ${currentUser}`, { verbose: true });
 
           // Check if user has push access (is a collaborator or owner)
-          // IMPORTANT: We need to completely suppress the JSON error output
-          // Using async exec to have full control over stderr
+          // IMPORTANT: We need to completely suppress the JSON error output.
+          // Issue #1756: route through execGhWithRetry so transient 5xx
+          // (504) and rate-limit responses are retried instead of being
+          // mistaken for "user is not a collaborator".
           try {
-            const { exec } = await import('child_process');
-            const { promisify } = await import('util');
-            const execAsync = promisify(exec);
             // This will throw if user doesn't have access, but won't print anything
-            await execAsync(`gh api repos/${owner}/${repo}/collaborators/${currentUser} 2>/dev/null`, {
-              encoding: 'utf8',
-              env: process.env,
+            await execGhWithRetry(`gh api repos/${owner}/${repo}/collaborators/${currentUser} 2>/dev/null`, {
+              execOptions: { encoding: 'utf8', env: process.env },
+              label: `gh api collaborators (${owner}/${repo}/${currentUser})`,
+              log: msg => log(msg, { level: 'warn' }),
             });
             canAssign = true;
             await log('   User has collaborator access', { verbose: true });
@@ -929,6 +616,9 @@ ${creationReason}
             // User doesn't have permission, but that's okay - we just won't assign
             await log('   User is not a collaborator (will skip assignment)', { verbose: true });
           }
+        } else if (isIntegrationForbidden(`${currentUserResult.stdout?.toString() ?? ''}${currentUserResult.stderr?.toString() ?? ''}`)) {
+          // Issue #3469: an installation token (e.g. GITHUB_TOKEN) cannot read GET /user by design.
+          await log('   Current user: unknown (a GitHub App installation token cannot read GET /user); skipping assignment', { verbose: true });
         } else {
           await log('   Warning: Could not get current user', { verbose: true });
         }
@@ -938,13 +628,13 @@ ${creationReason}
         await log(formatAligned('🔄', 'Fetching:', `Latest ${targetBranch} branch...`));
         const fetchBaseResult = await $({
           cwd: tempDir,
-          silent: true,
+          mirror: false,
         })`git fetch origin ${targetBranch}:refs/remotes/origin/${targetBranch} 2>&1`;
 
         if (fetchBaseResult.code !== 0) {
           await log(`⚠️ Warning: Could not fetch latest ${targetBranch}`, { level: 'warning' });
           if (argv.verbose) {
-            await log(`   Fetch output: ${fetchBaseResult.stdout || fetchBaseResult.stderr || 'none'}`, {
+            await log(`   Fetch output: ${fetchBaseResult.stdout?.toString() || fetchBaseResult.stderr?.toString() || 'none'}`, {
               verbose: true,
             });
           }
@@ -956,7 +646,7 @@ ${creationReason}
         await log(formatAligned('🔍', 'Checking:', 'Commits between branches...'));
         const commitCheckResult = await $({
           cwd: tempDir,
-          silent: true,
+          mirror: false,
         })`git rev-list --count origin/${targetBranch}..HEAD 2>&1`;
 
         if (commitCheckResult.code === 0) {
@@ -969,7 +659,7 @@ ${creationReason}
             // Check if the branch was already merged
             const mergedCheckResult = await $({
               cwd: tempDir,
-              silent: true,
+              mirror: false,
             })`git branch -r --merged origin/${targetBranch} | grep -q "origin/${branchName}" 2>&1`;
             const wasAlreadyMerged = mergedCheckResult.code === 0;
 
@@ -1037,7 +727,7 @@ ${creationReason}
         } else {
           await log('⚠️ Warning: Could not verify commit count', { level: 'warning' });
           if (argv.verbose) {
-            await log(`   Check output: ${commitCheckResult.stdout || commitCheckResult.stderr || 'none'}`, {
+            await log(`   Check output: ${commitCheckResult.stdout?.toString() || commitCheckResult.stderr?.toString() || 'none'}`, {
               verbose: true,
             });
           }
@@ -1072,7 +762,7 @@ _Details will be added as the solution draft is developed..._
 
         if (argv.verbose) {
           await log(`   PR Title: [WIP] ${issueTitle}`, { verbose: true });
-          await log(`   Base branch: ${defaultBranch}`, { verbose: true });
+          await log(`   Base branch: ${targetBranch}`, { verbose: true });
           await log(`   Head branch: ${branchName}`, { verbose: true });
           if (currentUser) {
             await log(`   Assignee: ${currentUser}`, { verbose: true });
@@ -1084,34 +774,36 @@ ${prBody}`,
           );
         }
 
-        // Use async exec for gh pr create to avoid command-stream output issues
-        // Similar to how create-test-repo.mjs handles it
+        // Issue #1756: route `gh pr create` through execGhWithRetry so a
+        // single transient 5xx (e.g. `HTTP 504: 504 Gateway Timeout
+        // (https://api.github.com/graphql)`) or rate-limit response retries
+        // instead of aborting the whole solve session.
+        let prBodyFile = null;
+        let prTitleFile = null;
         try {
-          const { exec } = await import('child_process');
-          const { promisify } = await import('util');
-          const execAsync = promisify(exec);
-
           // Write PR body to temp file to avoid shell escaping issues
-          const prBodyFile = `/tmp/pr-body-${Date.now()}.md`;
-          await fs.writeFile(prBodyFile, prBody);
+          prBodyFile = `/tmp/pr-body-${Date.now()}.md`;
+          await writeSanitizedPublicationFile(prBodyFile, prBody);
 
           // Write PR title to temp file to avoid shell escaping issues with quotes/apostrophes
           // This solves the issue where titles containing apostrophes (e.g., "don't") would cause
           // "Unterminated quoted string" errors
-          const prTitle = `[WIP] ${issueTitle}`;
-          const prTitleFile = `/tmp/pr-title-${Date.now()}.txt`;
-          await fs.writeFile(prTitleFile, prTitle);
+          const prTitle = await sanitizeForPublication(`[WIP] ${issueTitle}`);
+          prTitleFile = `/tmp/pr-title-${Date.now()}.txt`;
+          await writeSanitizedPublicationFile(prTitleFile, prTitle);
 
           // Build command with optional assignee and handle forks
           // Note: targetBranch is already defined above
           // IMPORTANT: Use --title-file instead of --title to avoid shell parsing issues with special characters
+          // --repo is always passed (Issue #1774) so a fork-of-fork target
+          // does not silently switch to the upstream parent via `gh repo clone`'s
+          // auto-added `upstream` remote.
           let command;
           if (argv.fork && forkedRepo) {
-            // For forks, specify the full head reference
             const forkUser = forkedRepo.split('/')[0];
             command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
           } else {
-            command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName}`;
+            command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
           }
           // Only add assignee if user has permissions
           if (currentUser && canAssign) {
@@ -1123,12 +815,46 @@ ${prBody}`,
           }
 
           let output;
+          let prCreateStderr = '';
           let assigneeFailed = false;
+
+          const prCreateExecOptions = { encoding: 'utf8', cwd: tempDir, env: process.env };
+          const prCreateRetryLogger = msg => log(msg, { level: 'warn' });
+          const prHeadRef = argv.fork && forkedRepo ? `${forkedRepo.split('/')[0]}:${branchName}` : branchName;
+
+          // Issue #2168: `execGhWithRetry` now retries GitHub 5xx / GraphQL
+          // internal errors. A mutation that GitHub committed but failed to
+          // acknowledge would make the retry report "a pull request already
+          // exists" — which is success, not failure. Resolve the existing PR
+          // instead of aborting the session.
+          const runPrCreate = async (cmd, label) => {
+            try {
+              const result = await execGhWithRetry(cmd, {
+                execOptions: prCreateExecOptions,
+                label,
+                log: prCreateRetryLogger,
+              });
+              return { stdout: result.stdout, stderr: result.stderr?.toString() || '' };
+            } catch (error) {
+              if (!isPullRequestAlreadyExistsError(error)) throw error;
+              await log(`   ${label}: GitHub reports a pull request already exists for ${prHeadRef} — treating the retried creation as already applied.`, { level: 'warn' });
+              const existingUrl = await findExistingPullRequestUrl({
+                owner,
+                repo,
+                headRef: prHeadRef,
+                execGh: (lookupCommand, lookupOptions) => execGhWithRetry(lookupCommand, { execOptions: prCreateExecOptions, log: prCreateRetryLogger, ...lookupOptions }),
+                log: msg => log(msg),
+              });
+              if (!existingUrl) throw error;
+              return { stdout: existingUrl, stderr: '' };
+            }
+          };
 
           // Try to create PR with assignee first (if specified)
           try {
-            const result = await execAsync(command, { encoding: 'utf8', cwd: tempDir, env: process.env });
+            const result = await runPrCreate(command, 'gh pr create');
             output = result.stdout;
+            prCreateStderr = result.stderr;
           } catch (firstError) {
             // Check if the error is specifically about assignee validation
             const errorMsg = firstError.message || '';
@@ -1141,12 +867,12 @@ ${prBody}`,
               });
               await log('     Retrying PR creation without assignee...');
 
-              // Rebuild command without --assignee flag
+              // Rebuild command without --assignee flag (Issue #1774: --repo always pinned)
               if (argv.fork && forkedRepo) {
                 const forkUser = forkedRepo.split('/')[0];
                 command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
               } else {
-                command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName}`;
+                command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
               }
 
               if (argv.verbose) {
@@ -1154,29 +880,22 @@ ${prBody}`,
               }
 
               // Retry without assignee - if this fails, let the error propagate to outer catch
-              const retryResult = await execAsync(command, { encoding: 'utf8', cwd: tempDir, env: process.env });
+              const retryResult = await runPrCreate(command, 'gh pr create (no assignee)');
               output = retryResult.stdout;
+              prCreateStderr = retryResult.stderr;
             } else {
               // Not an assignee error, re-throw the original error
               throw firstError;
             }
           }
 
-          // Clean up temp files
-          await fs.unlink(prBodyFile).catch(unlinkError => {
-            reportError(unlinkError, {
-              context: 'pr_body_file_cleanup',
-              prBodyFile,
-              operation: 'delete_temp_file',
-            });
-          });
-          await fs.unlink(prTitleFile).catch(unlinkError => {
-            reportError(unlinkError, {
-              context: 'pr_title_file_cleanup',
-              prTitleFile,
-              operation: 'delete_temp_file',
-            });
-          });
+          // Log gh pr create output for debugging (Issue #1462)
+          if (argv.verbose) {
+            await log(`   gh pr create stdout: ${(output || '').trim() || '(empty)'}`, { verbose: true });
+            if (prCreateStderr) {
+              await log(`   gh pr create stderr: ${prCreateStderr.trim()}`, { verbose: true });
+            }
+          }
 
           // Extract PR URL from output - gh pr create outputs the URL to stdout
           prUrl = output.trim();
@@ -1202,47 +921,63 @@ ${prBody}`,
 
               // CRITICAL: Verify the PR was actually created by querying GitHub API
               // This is essential because gh pr create can return a URL but PR creation might have failed
+              // Issue #1468: Use retry with exponential backoff because GitHub's API is eventually
+              // consistent — a newly created PR may not be visible via gh pr view for several seconds.
+              // This matches the existing retry pattern used for the compare API (lines 571-624).
               await log(formatAligned('🔍', 'Verifying:', 'PR creation...'), { verbose: true });
-              const verifyResult = await $({
-                silent: true,
-              })`gh pr view ${localPrNumber} --repo ${owner}/${repo} --json number,url,state 2>&1`;
 
-              if (verifyResult.code === 0) {
-                try {
-                  const prData = JSON.parse(verifyResult.stdout.toString().trim());
-                  if (prData.number && prData.url) {
-                    await log(formatAligned('✅', 'Verification:', 'PR exists on GitHub'), { verbose: true });
-                    // Update prUrl and localPrNumber from verified data
-                    prUrl = prData.url;
-                    localPrNumber = String(prData.number);
-                  } else {
-                    throw new Error('PR data incomplete');
-                  }
-                } catch {
-                  await log('❌ PR verification failed: Could not parse PR data', { level: 'error' });
-                  throw new Error('PR creation verification failed - invalid response');
+              let prVerified = false;
+              let verifyAttempts = 0;
+              const maxVerifyAttempts = 5;
+              let lastVerifyResult = null;
+
+              while (!prVerified && verifyAttempts < maxVerifyAttempts) {
+                verifyAttempts++;
+                const waitTime = Math.min(2000 * verifyAttempts, 10000); // 2s, 4s, 6s, 8s, 10s
+
+                if (verifyAttempts > 1) {
+                  await log(`   Retry ${verifyAttempts}/${maxVerifyAttempts}: Waiting ${waitTime}ms for GitHub to propagate PR...`);
                 }
-              } else {
-                // PR does not exist - gh pr create must have failed silently
-                await log('');
-                await log(formatAligned('❌', 'FATAL ERROR:', 'PR creation failed'), { level: 'error' });
-                await log('');
-                await log('  🔍 What happened:');
-                await log('     The gh pr create command returned a URL, but the PR does not exist on GitHub.');
-                await log('');
-                await log('  🔧 How to fix:');
-                await log('     1. Check if PR exists manually:');
-                await log(`        gh pr list --repo ${owner}/${repo} --head ${branchName}`);
-                await log('     2. Try creating PR manually:');
-                await log(`        cd ${tempDir}`);
-                await log(`        gh pr create --draft --title "Fix issue #${issueNumber}" --body "Fixes #${issueNumber}"`);
-                await log('     3. Check GitHub authentication:');
-                await log('        gh auth status');
-                await log('');
-                throw new Error('PR creation failed - PR does not exist on GitHub');
+
+                await new Promise(resolve => setTimeout(resolve, waitTime));
+
+                lastVerifyResult = await $({
+                  mirror: false,
+                })`gh pr view ${localPrNumber} --repo ${owner}/${repo} --json number,url,state 2>&1`;
+
+                if (lastVerifyResult.code === 0) {
+                  try {
+                    const prData = JSON.parse(lastVerifyResult.stdout.toString().trim());
+                    if (prData.number && prData.url) {
+                      await log(formatAligned('✅', 'Verification:', `PR exists on GitHub (attempt ${verifyAttempts}/${maxVerifyAttempts})`), { verbose: true });
+                      // Update prUrl and localPrNumber from verified data
+                      prUrl = prData.url;
+                      localPrNumber = String(prData.number);
+                      prVerified = true;
+                    }
+                  } catch {
+                    // Parse failed, will retry
+                    if (argv.verbose) {
+                      await log(`   Verify attempt ${verifyAttempts}: Could not parse PR data, retrying...`, { verbose: true });
+                    }
+                  }
+                } else if (argv.verbose) {
+                  const attemptStderr = lastVerifyResult.stderr?.toString() ? lastVerifyResult.stderr.toString().trim() : '';
+                  await log(`   Verify attempt ${verifyAttempts}: PR not found yet${attemptStderr ? ` (${attemptStderr})` : ''}`, { verbose: true });
+                }
+              }
+
+              if (!prVerified) {
+                // PR does not exist after all retries - gh pr create must have failed silently
+                // Issue #1462: Include gh pr create stderr for root cause diagnosis
+                const verifyStderr = lastVerifyResult && lastVerifyResult.stderr?.toString() ? lastVerifyResult.stderr.toString().trim() : '';
+                const stderrInfo = prCreateStderr ? ` (gh pr create stderr: ${prCreateStderr.trim()})` : '';
+                const verifyInfo = verifyStderr ? ` (gh pr view stderr: ${verifyStderr})` : '';
+                throw new Error(`PR verification failed - gh pr create returned URL "${prUrl}" but PR #${localPrNumber} does not exist on GitHub after ${maxVerifyAttempts} verification attempts${stderrInfo}${verifyInfo}`);
               }
               // Store PR info globally for error handlers
               global.createdPR = { number: localPrNumber, url: prUrl };
+              markPullRequestCreatedByThisRun({ owner, repo, prNumber: localPrNumber });
               await log(formatAligned('✅', 'PR created:', `#${localPrNumber}`));
               await log(formatAligned('📍', 'PR URL:', prUrl));
               if (assigneeFailed) {
@@ -1284,8 +1019,19 @@ ${prBody}`,
               // Link the issue to the PR in GitHub's Development section using GraphQL API
               await log(formatAligned('🔗', 'Linking:', `Issue #${issueNumber} to PR #${localPrNumber}...`));
               try {
-                // First, get the node IDs for both the issue and the PR
-                const issueNodeResult = await $`gh api graphql -f query='query { repository(owner: "${owner}", name: "${repo}") { issue(number: ${issueNumber}) { id } } }' --jq .data.repository.issue.id`;
+                // Issue #2119: the double quotes below are GraphQL string syntax,
+                // not shell quoting. command-stream escapes interpolated values, so
+                // the queries are assembled in JS and passed as one argument.
+                const repositorySelector = `repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)})`;
+
+                // First, get the node IDs for both the issue and the PR.
+                // Issue #2130: these three reads are quiet. Their bare answers
+                // ("I_kwDO...", "PR_kwDO...", "1") were mirrored into the
+                // attached log with nothing around them; the node IDs are
+                // re-logged below under --verbose and the link result is
+                // reported in words either way.
+                const issueNodeQuery = `query { ${repositorySelector} { issue(number: ${issueNumber}) { id } } }`;
+                const issueNodeResult = await quietProbe($)`gh api graphql -f query=${issueNodeQuery} --jq .data.repository.issue.id`;
 
                 if (issueNodeResult.code !== 0) {
                   throw new Error(`Failed to get issue node ID: ${issueNodeResult.stderr}`);
@@ -1294,7 +1040,8 @@ ${prBody}`,
                 const issueNodeId = issueNodeResult.stdout.toString().trim();
                 await log(`   Issue node ID: ${issueNodeId}`, { verbose: true });
 
-                const prNodeResult = await $`gh api graphql -f query='query { repository(owner: "${owner}", name: "${repo}") { pullRequest(number: ${localPrNumber}) { id } } }' --jq .data.repository.pullRequest.id`;
+                const prNodeQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { id } } }`;
+                const prNodeResult = await quietProbe($)`gh api graphql -f query=${prNodeQuery} --jq .data.repository.pullRequest.id`;
 
                 if (prNodeResult.code !== 0) {
                   throw new Error(`Failed to get PR node ID: ${prNodeResult.stderr}`);
@@ -1310,42 +1057,66 @@ ${prBody}`,
                 // 2. For cross-repo (fork) PRs, we need "Fixes owner/repo#N"
 
                 // Let's verify the link was created
-                const linkCheckResult = await $`gh api graphql -f query='query { repository(owner: "${owner}", name: "${repo}") { pullRequest(number: ${localPrNumber}) { closingIssuesReferences(first: 10) { nodes { number } } } } }' --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number'`;
+                const linkCheckQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { closingIssuesReferences(first: 10) { nodes { number } } } } }`;
+                const linkCheckResult = await quietProbe($)`gh api graphql -f query=${linkCheckQuery} --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number'`;
 
                 if (linkCheckResult.code === 0) {
-                  const linkedIssues = linkCheckResult.stdout
-                    .toString()
-                    .trim()
-                    .split('\n')
-                    .filter(n => n);
-                  if (linkedIssues.includes(issueNumber)) {
+                  const linkedIssues = parseClosingIssueNumbers(linkCheckResult.stdout);
+                  if (closingIssueNumbersContain(linkedIssues, issueNumber)) {
                     await log(formatAligned('✅', 'Link verified:', `Issue #${issueNumber} → PR #${localPrNumber}`));
                   } else {
-                    // This is a problem - the link wasn't created
-                    await log('');
-                    await log(formatAligned('⚠️', 'ISSUE LINK MISSING:', 'PR not linked to issue'), {
-                      level: 'warning',
+                    // The link wasn't registered by GitHub. Issue #1895: this is
+                    // expected (not a body problem) when the PR targets a
+                    // non-default branch, because GitHub only registers closing
+                    // references for PRs into the default branch. Diagnose the
+                    // real root cause instead of telling the user to add a
+                    // "Fixes #N" line that is already present.
+                    const targetBranch = argv.baseBranch || defaultBranch;
+                    const linkStatus = classifyIssueLinkStatus({
+                      prBody,
+                      issueNumber,
+                      owner,
+                      repo,
+                      baseBranch: targetBranch,
+                      defaultBranch,
+                      githubLinked: false,
                     });
-                    await log('');
 
-                    if (argv.fork) {
-                      await log("   The PR was created from a fork but wasn't linked to the issue.", {
-                        level: 'warning',
-                      });
-                      await log(`   Expected: "Fixes ${owner}/${repo}#${issueNumber}" in PR body`, {
-                        level: 'warning',
-                      });
+                    await log('');
+                    if (linkStatus.reason === 'non-default-base-branch') {
+                      // Keyword present + non-default base: GitHub will not
+                      // auto-close. This is handled later by the explicit
+                      // post-merge close fallback, so surface it as info.
+                      await log(formatAligned('ℹ️', 'ISSUE LINK DEFERRED:', `PR targets non-default branch '${targetBranch}'`));
                       await log('');
-                      await log('   To fix manually:', { level: 'warning' });
-                      await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
-                      await log(`   2. Add this line: Fixes ${owner}/${repo}#${issueNumber}`, { level: 'warning' });
+                      for (const line of buildNonDefaultBranchExplanation({ issueNumber, baseBranch: targetBranch, defaultBranch, issueRef })) {
+                        await log(`   ${line}`);
+                      }
                     } else {
-                      await log(`   The PR wasn't linked to issue #${issueNumber}`, { level: 'warning' });
-                      await log(`   Expected: "Fixes #${issueNumber}" in PR body`, { level: 'warning' });
+                      await log(formatAligned('⚠️', 'ISSUE LINK MISSING:', 'PR not linked to issue'), {
+                        level: 'warning',
+                      });
                       await log('');
-                      await log('   To fix manually:', { level: 'warning' });
-                      await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
-                      await log(`   2. Ensure it contains: Fixes #${issueNumber}`, { level: 'warning' });
+
+                      if (argv.fork) {
+                        await log("   The PR was created from a fork but wasn't linked to the issue.", {
+                          level: 'warning',
+                        });
+                        await log(`   Expected: "Fixes ${owner}/${repo}#${issueNumber}" in PR body`, {
+                          level: 'warning',
+                        });
+                        await log('');
+                        await log('   To fix manually:', { level: 'warning' });
+                        await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
+                        await log(`   2. Add this line: Fixes ${owner}/${repo}#${issueNumber}`, { level: 'warning' });
+                      } else {
+                        await log(`   The PR wasn't linked to issue #${issueNumber}`, { level: 'warning' });
+                        await log(`   Expected: "Fixes #${issueNumber}" in PR body`, { level: 'warning' });
+                        await log('');
+                        await log('   To fix manually:', { level: 'warning' });
+                        await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
+                        await log(`   2. Ensure it contains: Fixes #${issueNumber}`, { level: 'warning' });
+                      }
                     }
                     await log('');
                   }
@@ -1384,74 +1155,26 @@ ${prBody}`,
             branchName,
             operation: 'create_pull_request',
           });
+          // Issue #1462: Don't log verbose error block here - let the outer catch
+          // handler produce a single consolidated error message to avoid triple error output.
+          // Extract clean error message and re-throw with context.
           const errorMsg = prCreateError.message || '';
-
-          // Clean up the error message - extract the meaningful part
           let cleanError = errorMsg;
           if (errorMsg.includes('pull request create failed:')) {
             cleanError = errorMsg.split('pull request create failed:')[1].trim();
           } else if (errorMsg.includes('Command failed:')) {
-            // Extract just the error part, not the full command
             const lines = errorMsg.split('\n');
             cleanError = lines[lines.length - 1] || errorMsg;
           }
 
-          // Check for specific error types
-          // Note: Assignee errors are now handled by automatic retry in the try block above
-          // This catch block only handles other types of PR creation failures
           if (errorMsg.includes('No commits between') || errorMsg.includes("Head sha can't be blank")) {
-            // Empty PR error
-            await log('');
-            await log(formatAligned('❌', 'PR CREATION FAILED', ''), { level: 'error' });
-            await log('');
-            await log('  🔍 What happened:');
-            await log('     Cannot create PR - no commits between branches.');
-            await log('');
-            await log('  📦 Error details:');
-            for (const line of cleanError.split('\n')) {
-              if (line.trim()) await log(`     ${line.trim()}`);
-            }
-            await log('');
-            await log('  💡 Possible causes:');
-            await log("     • The branch wasn't pushed properly");
-            await log("     • The commit wasn't created");
-            await log('     • GitHub sync issue');
-            await log('');
-            await log('  🔧 How to fix:');
-            await log('     1. Verify commit exists:');
-            await log(`        cd ${tempDir} && git log --format="%h %s" -5`);
-            await log('     2. Push again with tracking:');
-            await log(`        cd ${tempDir} && git push -u origin ${branchName}`);
-            await log('     3. Create PR manually:');
-            await log(`        cd ${tempDir} && gh pr create --draft`);
-            await log('');
-            await log(`  📂 Working directory: ${tempDir}`);
-            await log(`  🌿 Current branch: ${branchName}`);
-            await log('');
-            throw new Error('PR creation failed - no commits between branches');
+            throw new Error(`PR creation failed - no commits between branches: ${cleanError}`, { cause: prCreateError });
           } else {
-            // Generic PR creation error
-            await log('');
-            await log(formatAligned('❌', 'PR CREATION FAILED', ''), { level: 'error' });
-            await log('');
-            await log('  🔍 What happened:');
-            await log('     Failed to create pull request.');
-            await log('');
-            await log('  📦 Error details:');
-            for (const line of cleanError.split('\n')) {
-              if (line.trim()) await log(`     ${line.trim()}`);
-            }
-            await log('');
-            await log('  🔧 How to fix:');
-            await log('     1. Try creating PR manually:');
-            await log(`        cd ${tempDir} && gh pr create --draft`);
-            await log('     2. Check branch status:');
-            await log(`        cd ${tempDir} && git status`);
-            await log('     3. Verify GitHub authentication:');
-            await log('        gh auth status');
-            await log('');
-            throw new Error('PR creation failed');
+            throw new Error(`PR creation failed: ${cleanError}`, { cause: prCreateError });
           }
+        } finally {
+          if (prBodyFile) await fs.unlink(prBodyFile).catch(() => {});
+          if (prTitleFile) await fs.unlink(prTitleFile).catch(() => {});
         }
       }
     }
@@ -1462,38 +1185,46 @@ ${prBody}`,
       operation: 'handle_auto_pr',
     });
 
-    // CRITICAL: PR creation failure should stop the entire process
-    // We cannot continue without a PR when auto-PR creation is enabled
+    if (prError?.hiveMindUserFacingLogged) {
+      throw prError;
+    }
+
+    // Issue #1462: Single consolidated error message for PR creation failure.
+    // Previously this was the third of three error blocks, causing confusing output.
+    // Now this is the ONLY error block shown for PR creation failures.
     await log('');
     await log(formatAligned('❌', 'FATAL ERROR:', 'PR creation failed'), { level: 'error' });
     await log('');
-    await log('  🔍 What this means:');
-    await log('     The solve command cannot continue without a pull request.');
-    await log('     Auto-PR creation is enabled but failed to create the PR.');
-    await log('');
-    await log('  📦 Error details:');
+    await log('  🔍 What happened:');
     await log(`     ${prError.message}`);
+    await log('');
+
+    // Issue #1774: fork-base resolution failure diagnostic.
+    await emitForkAwareDiagnostic({ errorMessage: prError.message, tempDir, owner, repo, defaultBranch, branchName, issueNumber, log, $, reportError });
+
+    await log('  💡 The solve command cannot continue without a pull request.');
     await log('');
     await log('  🔧 How to fix:');
     await log('');
     await log('  Option 1: Retry without auto-PR creation');
     await log(`     ./solve.mjs "${issueUrl}" --no-auto-pull-request-creation`);
-    await log('     (Claude will create the PR during the session)');
+    await log('     (The AI agent will create the PR during the session)');
     await log('');
     await log('  Option 2: Create PR manually first');
     await log(`     cd ${tempDir}`);
-    await log(`     gh pr create --draft --title "Fix issue #${issueNumber}" --body "Fixes #${issueNumber}"`);
+    await log(`     gh pr create --draft --title "Fix issue #${issueNumber}" --body "Fixes #${issueNumber}" --repo ${owner}/${repo}`);
     await log(`     Then use: ./solve.mjs "${issueUrl}" --continue`);
     await log('');
     await log('  Option 3: Debug the issue');
     await log(`     cd ${tempDir}`);
     await log('     git status');
     await log('     git log --oneline -5');
-    await log('     gh pr create --draft  # Try manually to see detailed error');
+    await log(`     gh pr create --draft --repo ${owner}/${repo}  # Try manually to see detailed error`);
     await log('');
 
-    // Re-throw the error to stop execution
-    throw new Error(`PR creation failed: ${prError.message}`);
+    // Re-throw the error to stop execution - use prError.message directly
+    // to avoid "PR creation failed: PR creation failed" redundancy (Issue #1462)
+    throw prError;
   }
 
   return { prUrl, prNumber: localPrNumber, claudeCommitHash };

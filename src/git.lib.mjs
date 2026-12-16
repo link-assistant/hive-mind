@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { exec } from 'child_process';
+
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
@@ -86,7 +88,14 @@ export const getGitVersion = async (execFunc = execAsync, currentVersion) => {
 };
 
 // Helper function for async git operations with zx
-export const getGitVersionAsync = async ($, currentVersion) => {
+//
+// Issue #2130: every probe below is quiet. They answer questions the caller
+// asks about its own checkout ("is this a git repo?", "what is HEAD?"), and
+// their bare answers - a `.git` path, a tag, a short SHA - were mirrored into
+// the log attached to the pull request with nothing to explain them. The
+// version this function computes is logged in words by the caller.
+export const getGitVersionAsync = async (dollar, currentVersion) => {
+  const $ = quietProbe(dollar);
   // First check if we're in a git repository to avoid "fatal: not a git repository" errors
   // Redirect stderr to /dev/null at shell level to prevent error messages from appearing
   try {
@@ -233,7 +242,7 @@ export const validateGitIdentity = async ($, options = {}) => {
   const { log = console.log } = options;
 
   // Check user.name
-  let userName = null;
+  let userName;
   try {
     const nameResult = await $`git config user.name 2>/dev/null || true`;
     userName = nameResult.stdout.toString().trim() || null;
@@ -242,7 +251,7 @@ export const validateGitIdentity = async ($, options = {}) => {
   }
 
   // Check user.email
-  let userEmail = null;
+  let userEmail;
   try {
     const emailResult = await $`git config user.email 2>/dev/null || true`;
     userEmail = emailResult.stdout.toString().trim() || null;
@@ -309,18 +318,28 @@ export const repairGitIdentity = async (execFunc = execAsync) => {
       return result;
     }
 
-    // Run gh-setup-git-identity --repair
-    await execFunc('gh-setup-git-identity --repair', {
-      encoding: 'utf8',
-      env: process.env,
-    });
+    const options = { encoding: 'utf8', env: process.env };
+    const isBusyConfig = ({ stdout, stderr, message }) => /\b(?:device or )?resource busy\b/iu.test([stdout, stderr, message].join('\n'));
+    const mountError = 'Git could not replace its global config because the file is busy. If it is a single-file bind mount, mount the containing directory and set GIT_CONFIG_GLOBAL to the file inside it.';
+    let repair;
+    try {
+      repair = await execFunc('gh-setup-git-identity --repair', options);
+    } catch (error) {
+      result.error = isBusyConfig(error) ? mountError : `Failed to repair git identity: ${error.message}`;
+      return result;
+    }
 
     // Check if the repair was successful by validating git identity
     const identityCheck = await checkGitIdentity(execFunc);
-    if (identityCheck.isValid) {
+    if (!identityCheck.isValid) {
+      result.error = isBusyConfig(repair) ? mountError : `Repair command completed but identity is still invalid: ${identityCheck.error}`;
+      return result;
+    }
+    try {
+      await execFunc('gh-setup-git-identity --verify', options);
       result.success = true;
-    } else {
-      result.error = `Repair command completed but identity is still invalid: ${identityCheck.error}`;
+    } catch (error) {
+      result.error = isBusyConfig(error) ? mountError : `Git identity verification failed after repair: ${error.message}`;
     }
   } catch (error) {
     result.error = `Failed to repair git identity: ${error.message}`;

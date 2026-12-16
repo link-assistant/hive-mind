@@ -1,0 +1,22 @@
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (1378.81037ms)
+ci-workflow-cancellation-2082.test.mjs: all assertions passed
+✔ tests/ci-workflow-cancellation-2082.test.mjs (82.579756ms)
+cicd-best-practices-serialised-writers-2220.test.mjs: all assertions passed
+✔ tests/cicd-best-practices-serialised-writers-2220.test.mjs (94.546499ms)
+▶ issue #2198: the dependency tree is audited on every run
+  ✔ runs npm audit against the committed lockfile (1.568545ms)
+  ✔ fails the build on high-severity advisories (0.371908ms)
+  ✔ has a timeout and inherits the workflow cancellation policy (0.21953ms)
+  ✔ runs outside pull requests too (0.24686ms)
+✔ issue #2198: the dependency tree is audited on every run (3.988362ms)
+Issue #2187 current dependency pin checks passed
+✔ tests/test-issue-2187-current-dependency-pins.mjs (68.470774ms)
+ℹ tests 8
+ℹ suites 1
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1394.802691

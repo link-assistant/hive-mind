@@ -1,11 +1,14 @@
 #!/usr/bin/env node
+import { macAvailable, memoryProbe, probes, inContainer } from './resource-probes.lib.mjs';
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 // Check if use is already defined (when imported from solve.mjs)
 // If not, fetch it (when running standalone)
 if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
+  await ensureUseM();
 }
 const use = globalThis.use;
+const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('./cli-arguments.lib.mjs');
 
 // Temporarily unset CI to avoid command-stream trace logs
 const originalCI = process.env.CI;
@@ -17,9 +20,6 @@ const { $ } = await use('command-stream');
 // These are filtered out by consuming code when parsing JSON
 const $silent = $({ mirror: false, capture: true });
 
-const yargsModule = await use('yargs@17.7.2');
-const yargs = yargsModule.default || yargsModule;
-const { hideBin } = await use('yargs@17.7.2/helpers');
 const fs = (await use('fs')).promises;
 
 // Import log function from lib.mjs
@@ -27,7 +27,7 @@ const lib = await import('./lib.mjs');
 const { log: libLog, setLogFile } = lib;
 
 // Function to check available disk space
-export const checkDiskSpace = async (minSpaceMB = 2048, options = {}) => {
+export const checkDiskSpace = async (minSpaceMB = 10240, options = {}) => {
   const log = options.log || libLog;
 
   try {
@@ -77,25 +77,7 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
     try {
       const { stdout: vmStatOutput } = await $silent`vm_stat 2>/dev/null`;
 
-      // Parse page size
-      const pageSizeMatch = vmStatOutput.toString().match(/page size of (\d+) bytes/);
-      const pageSize = pageSizeMatch ? parseInt(pageSizeMatch[1]) : 16384; // Default to 16KB
-
-      // Parse free pages (handle dots in numbers like "6009.")
-      const freeMatch = vmStatOutput.toString().match(/Pages free:\s+([\d.]+)/);
-      const freePages = freeMatch ? parseInt(freeMatch[1].replace(/\./g, '')) : 0;
-
-      // Parse inactive pages (can be reclaimed)
-      const inactiveMatch = vmStatOutput.toString().match(/Pages inactive:\s+([\d.]+)/);
-      const inactivePages = inactiveMatch ? parseInt(inactiveMatch[1].replace(/\./g, '')) : 0;
-
-      // Parse purgeable pages (can be freed)
-      const purgeableMatch = vmStatOutput.toString().match(/Pages purgeable:\s+([\d.]+)/);
-      const purgeablePages = purgeableMatch ? parseInt(purgeableMatch[1].replace(/\./g, '')) : 0;
-
-      // Calculate available memory (free + inactive + purgeable)
-      const availablePages = freePages + inactivePages + purgeablePages;
-      const availableBytes = availablePages * pageSize;
+      const availableBytes = macAvailable(vmStatOutput.toString());
       const availableMB = Math.floor(availableBytes / (1024 * 1024));
 
       // Check swap status
@@ -195,16 +177,12 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
       };
 
       // Get memory values in KB
-      const memFree = getValue('MemFree:');
-      const buffers = getValue('Buffers:');
-      const cached = getValue('Cached:');
-      const sReclaimable = getValue('SReclaimable:');
       const swapTotal = getValue('SwapTotal:');
       const swapFree = getValue('SwapFree:');
 
-      // Calculate available memory (similar to 'free' command)
-      const availableKB = memFree + buffers + cached + sReclaimable;
-      const availableMB = Math.floor(availableKB / 1024);
+      const io = probes(inContainer ? 'docker' : 'host', options.verbose);
+      const memory = await memoryProbe({ read: path => (path === '/proc/meminfo' ? meminfoContent : io.read(path)) }, inContainer);
+      const availableMB = Math.floor(memory.availableBytes / 2 ** 20);
 
       // Calculate swap info
       const swapUsedKB = swapTotal - swapFree;
@@ -290,7 +268,7 @@ export const getResourceSnapshot = async () => {
 
 // Combined system check function
 export const checkSystem = async (requirements = {}, options = {}) => {
-  const { minMemoryMB = 256, minDiskSpaceMB = 2048, exitOnFailure = false } = requirements;
+  const { minMemoryMB = 256, minDiskSpaceMB = 10240, exitOnFailure = false } = requirements;
 
   // Note: log is passed through options to checkDiskSpace and checkRAM
   const results = {
@@ -321,9 +299,8 @@ export const checkSystem = async (requirements = {}, options = {}) => {
 };
 
 // CLI interface when run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-  // Create yargs instance with all options
-  const yargsInstance = yargs(hideBin(process.argv))
+const createMemoryCheckYargsConfig = yargsInstance =>
+  yargsInstance
     .scriptName('memory-check.mjs')
     .usage('Usage: $0 [options]')
     .option('min-memory', {
@@ -336,7 +313,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       alias: 'd',
       type: 'number',
       description: 'Minimum required disk space in MB',
-      default: 2048,
+      default: 10240,
     })
     .option('exit-on-failure', {
       alias: 'e',
@@ -364,13 +341,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     .help('h')
     .alias('h', 'help');
 
+if (import.meta.url === `file://${process.argv[1]}`) {
   // Check for help before parsing
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    const yargsInstance = createMemoryCheckYargsConfig(getLinoYargsFactory()(hideBin(process.argv)));
     yargsInstance.showHelp();
     process.exit(0);
   }
 
-  const argv = await yargsInstance.parseAsync();
+  const argv = parseCliArgumentsWithLino({
+    argv: process.argv,
+    commandName: 'memory-check.mjs',
+    createYargsConfig: createMemoryCheckYargsConfig,
+  });
 
   // If we get here, help wasn't requested or yargs didn't handle it
   // Set up logging based on options

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
 
 /**
  * Create GitHub Release from CHANGELOG.md
@@ -13,12 +14,17 @@
  */
 
 import { readFileSync } from 'fs';
+import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { extractChangelogSection } from './format-release-notes.lib.mjs';
 
+import { wrapDollarWithGhRetry } from '../src/github-rate-limit.lib.mjs';
 // Load use-m dynamically
-const { use } = eval(await (await fetch('https://unpkg.com/use-m/use.js')).text());
+const use = await ensureUseM();
 
 // Import link-foundation libraries
-const { $ } = await use('command-stream');
+// Issue #3552: every gh call below is retried on transient GitHub faults.
+const { $: rawDollar$ } = await use('command-stream');
+const $ = wrapDollarWithGhRetry(rawDollar$);
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -54,16 +60,10 @@ try {
   // Read CHANGELOG.md
   const changelog = readFileSync('./CHANGELOG.md', 'utf8');
 
-  // Extract changelog entry for this version
-  // Read from CHANGELOG.md between this version header and the next version header
-  const versionHeaderRegex = new RegExp(`## ${version}[\\s\\S]*?(?=## \\d|$)`);
-  const match = changelog.match(versionHeaderRegex);
-
-  let releaseNotes = '';
-  if (match) {
-    // Remove the version header itself and trim
-    releaseNotes = match[0].replace(`## ${version}`, '').trim();
-  }
+  // Extract changelog entry for this version: the lines between its `## x.y.z`
+  // heading and the next `## ` heading. The heading must match the whole line,
+  // so 2.3.1 never reads the section of 2.3.10 (issue #3445).
+  let releaseNotes = extractChangelogSection(changelog, version);
 
   if (!releaseNotes) {
     releaseNotes = `Release ${version}`;
@@ -73,14 +73,12 @@ try {
   // This avoids shell escaping issues that occur when passing text via command-line arguments
   // (Previously caused apostrophes like "didn't" to appear as "didn'''" in releases)
   const payload = JSON.stringify({
-    tag_name: tag,
-    name: version,
-    body: releaseNotes,
+    tag_name: await sanitizeForPublication(tag),
+    name: await sanitizeForPublication(version),
+    body: await sanitizeForPublication(releaseNotes),
   });
 
-  await $`gh api repos/${repository}/releases -X POST --input -`.run({
-    stdin: payload,
-  });
+  await $({ stdin: payload })`gh api repos/${repository}/releases -X POST --input -`;
 
   console.log(`Created GitHub release: ${tag}`);
 } catch (error) {

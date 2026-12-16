@@ -9,6 +9,8 @@
 // Import Sentry integration
 import { reportError } from './sentry.lib.mjs';
 
+import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 export async function handleBranchCheckoutError({ branchName, prNumber, errorOutput, issueUrl, owner, repo, tempDir, argv, formatAligned, log, $ }) {
   // Check if this is a PR from a fork
   let isForkPR = false;
@@ -20,7 +22,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
 
   if (prNumber) {
     try {
-      const prCheckResult = await $`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRepositoryOwner,headRefName,headRepository 2>/dev/null`;
+      const prCheckResult = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRepositoryOwner,headRefName,headRepository 2>/dev/null`;
       if (prCheckResult.code === 0) {
         const prData = JSON.parse(prCheckResult.stdout.toString());
         if (prData.headRepositoryOwner && prData.headRepositoryOwner.login !== owner) {
@@ -37,7 +39,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
 
           // Check if the branch exists in the fork
           try {
-            const branchCheckResult = await $`gh api repos/${forkRepoFullName}/git/ref/heads/${branchName} 2>/dev/null`;
+            const branchCheckResult = await quietProbe($)`gh api repos/${forkRepoFullName}/git/ref/heads/${branchName} 2>/dev/null`;
             if (branchCheckResult.code === 0) {
               branchExistsInFork = true;
             }
@@ -66,13 +68,13 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
 
     // Check if the current user has a fork of this repository
     try {
-      const userResult = await $`gh api user --jq .login`;
+      const userResult = await quietProbe($)`gh api user --jq .login`;
       if (userResult.code === 0) {
         const currentUser = userResult.stdout.toString().trim();
         // Determine fork name based on --prefix-fork-name-with-owner-name option
         const userForkRepoName = argv && argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
         const userForkRepo = `${currentUser}/${userForkRepoName}`;
-        const forkCheckResult = await $`gh repo view ${userForkRepo} --json parent 2>/dev/null`;
+        const forkCheckResult = await quietProbe($)`gh repo view ${userForkRepo} --json parent 2>/dev/null`;
         if (forkCheckResult.code === 0) {
           const forkData = JSON.parse(forkCheckResult.stdout.toString());
           if (forkData.parent && forkData.parent.owner && forkData.parent.owner.login === owner) {
@@ -84,7 +86,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
             // Check if the branch exists in user's fork
             if (!branchExistsInFork) {
               try {
-                const branchCheckResult = await $`gh api repos/${userForkRepo}/git/ref/heads/${branchName} 2>/dev/null`;
+                const branchCheckResult = await quietProbe($)`gh api repos/${userForkRepo}/git/ref/heads/${branchName} 2>/dev/null`;
                 if (branchCheckResult.code === 0) {
                   branchExistsInFork = true;
                   forkOwner = currentUser;
@@ -218,7 +220,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
   }
 }
 
-export async function handleBranchCreationError({ branchName, errorOutput, tempDir, owner, repo, formatAligned, log }) {
+export async function handleBranchCreationError({ branchName, errorOutput, tempDir, owner, repo, baseBranch, branchSource, formatAligned, log }) {
   await log(`${formatAligned('❌', 'BRANCH CREATION FAILED', '')}`, { level: 'error' });
   await log('');
   await log('  🔍 What happened:');
@@ -232,15 +234,60 @@ export async function handleBranchCreationError({ branchName, errorOutput, tempD
     await log(`     ${line}`);
   }
   await log('');
-  await log('  💡 Possible causes:');
-  await log('     • Branch name already exists');
-  await log('     • Uncommitted changes in repository');
-  await log('     • Git configuration issues');
-  await log('');
-  await log('  🔧 How to fix:');
-  await log('     1. Try running the command again (uses random names)');
-  await log(`     2. Check git status: cd ${tempDir} && git status`);
-  await log(`     3. View existing branches: cd ${tempDir} && git branch -a`);
+
+  // Issue #1959: A failure to create the branch from origin/<baseBranch> looks
+  // identical at the git level to an empty repository ("is not a commit"). Only
+  // treat it as "empty repo" when the failing ref is NOT a custom base branch.
+  // When a custom base branch is involved and the error references it, report the
+  // real root cause: the requested base branch does not exist on the remote.
+  const errorMentionsBaseRef = baseBranch && (errorOutput.includes(`origin/${baseBranch}`) || errorOutput.includes(`'${baseBranch}'`));
+  const looksLikeMissingRef = errorOutput.includes('is not a commit') || errorOutput.includes('not a valid object name') || errorOutput.includes('unknown revision') || errorOutput.includes('did not match any');
+  const isMissingBaseBranchError = branchSource === 'custom' && errorMentionsBaseRef && looksLikeMissingRef;
+
+  if (isMissingBaseBranchError) {
+    await log('  💡 Root cause:');
+    await log(`     The requested base branch '${baseBranch}' does not exist on the remote.`);
+    await log('     A branch cannot be created from a base branch that is not there.');
+    await log('');
+    await log('  🔧 How to fix:');
+    await log('     • Check the branch name for typos (a single extra/missing character is enough)');
+    await log('     • Omit --base-branch to use the repository default branch');
+    if (owner && repo) {
+      await log(`     • List existing branches: gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`);
+    } else {
+      await log('     • List existing branches: git branch -r');
+    }
+    return;
+  }
+
+  // Check if this is an empty repository error (no commits to branch from)
+  const isEmptyRepoError = errorOutput.includes('is not a commit') || errorOutput.includes('not a valid object name') || errorOutput.includes('unknown revision');
+  if (isEmptyRepoError) {
+    await log('  💡 Root cause:');
+    await log('     The repository appears to be empty (no commits).');
+    await log('     Cannot create a branch from a non-existent commit.');
+    await log('');
+    await log('  🔧 How to fix:');
+    await log('     Use the --auto-init-repository flag to automatically initialize the repository:');
+    if (owner && repo) {
+      await log(`       solve https://github.com/${owner}/${repo}/issues/<number> --auto-init-repository`);
+    } else {
+      await log('       solve <issue-url> --auto-init-repository');
+    }
+    await log('');
+    await log('     This will create a simple README.md file to make the repository non-empty,');
+    await log('     allowing branch creation and pull request workflows to proceed.');
+  } else {
+    await log('  💡 Possible causes:');
+    await log('     • Branch name already exists');
+    await log('     • Uncommitted changes in repository');
+    await log('     • Git configuration issues');
+    await log('');
+    await log('  🔧 How to fix:');
+    await log('     1. Try running the command again (uses random names)');
+    await log(`     2. Check git status: cd ${tempDir} && git status`);
+    await log(`     3. View existing branches: cd ${tempDir} && git branch -a`);
+  }
 }
 
 export async function handleBranchVerificationError({ isContinueMode, branchName, actualBranch, prNumber, owner, repo, tempDir, formatAligned, log, $ }) {

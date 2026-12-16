@@ -20,7 +20,7 @@ const { parseGitHubUrl } = await import('../src/github.lib.mjs');
  */
 function validateGitHubUrl(args, options = {}) {
   // Default options for /solve command (backward compatibility)
-  const { allowedTypes = ['issue', 'pull'], commandName = 'solve', exampleUrl = 'https://github.com/owner/repo/issues/123' } = options;
+  const { allowedTypes = ['issue', 'pull'], commandName = 'solve', exampleUrl: _exampleUrl = 'https://github.com/owner/repo/issues/123' } = options;
 
   if (args.length === 0) {
     return {
@@ -30,7 +30,7 @@ function validateGitHubUrl(args, options = {}) {
   }
 
   const url = args[0];
-  if (!url.includes('github.com')) {
+  if (!/github\.com/.test(url)) {
     return {
       valid: false,
       error: 'First argument must be a GitHub URL',

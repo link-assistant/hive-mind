@@ -16,6 +16,8 @@
 
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
+import { safeReply, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
+import { isTelegramRateLimitError, TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from './telegram-rate-limit.lib.mjs';
 
 const exec = promisify(execCallback);
 
@@ -51,9 +53,11 @@ async function captureTopOutput(chatId) {
  * @param {Function} options.isForwardedOrReply - Function to check if message is forwarded/reply
  * @param {Function} options.isGroupChat - Function to check if chat is a group
  * @param {Function} options.isChatAuthorized - Function to check if chat is authorized
+ * @param {Function} [options.isTopicAuthorized] - Function to check if topic is authorized (issue #1100)
+ * @param {Function} [options.buildAuthErrorMessage] - Function to build authorization error message
  */
 export function registerTopCommand(bot, options) {
-  const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized } = options;
+  const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage } = options;
 
   // /top command - show system top output in an auto-updating message (EXPERIMENTAL)
   // Only accessible by chat owner
@@ -89,16 +93,19 @@ export function registerTopCommand(bot, options) {
       return;
     }
 
-    const chatId = ctx.chat.id;
-    if (!isChatAuthorized(chatId)) {
+    const authorize = isTopicAuthorized || (ctx => isChatAuthorized(ctx.chat.id));
+    if (!authorize(ctx)) {
       if (VERBOSE) {
-        console.log('[VERBOSE] /top ignored: chat not authorized');
+        console.log('[VERBOSE] /top ignored: not authorized');
       }
-      await ctx.reply(`❌ This chat (ID: ${chatId}) is not authorized to use this bot.`, {
+      const errMsg = buildAuthErrorMessage ? buildAuthErrorMessage(ctx) : `❌ This chat (ID: ${ctx.chat.id}) is not authorized.`;
+      await ctx.reply(errMsg, {
         reply_to_message_id: ctx.message.message_id,
       });
       return;
     }
+
+    const chatId = ctx.chat.id;
 
     // Check if user is chat owner
     try {
@@ -123,9 +130,9 @@ export function registerTopCommand(bot, options) {
     }
 
     // Show experimental feature warning
-    await ctx.reply('🧪 *EXPERIMENTAL FEATURE*\n\nThis command is experimental and may have issues. Use with caution.', {
-      parse_mode: 'Markdown',
+    await safeReply(ctx, '🧪 *EXPERIMENTAL FEATURE*\n\nThis command is experimental and may have issues. Use with caution.', {
       reply_to_message_id: ctx.message.message_id,
+      verbose: VERBOSE,
     });
 
     // Check if there's already an active top session for this chat
@@ -140,7 +147,7 @@ export function registerTopCommand(bot, options) {
     const screenName = `top-chat-${chatId}`;
 
     // Check if screen session already exists
-    let sessionExists = false;
+    let sessionExists;
     try {
       const { stdout } = await exec('screen -ls');
       sessionExists = stdout.includes(screenName);
@@ -183,11 +190,11 @@ export function registerTopCommand(bot, options) {
     const firstOutput = await captureTopOutput(chatId);
     if (firstOutput) {
       try {
-        await ctx.telegram.editMessageText(chatId, initialMessage.message_id, undefined, `\`\`\`\n${firstOutput}\n\`\`\``, {
-          parse_mode: 'Markdown',
+        await safeEditMessageText(ctx.telegram, chatId, initialMessage.message_id, undefined, `\`\`\`\n${firstOutput}\n\`\`\``, {
           reply_markup: {
             inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
           },
+          verbose: VERBOSE,
         });
       } catch (error) {
         console.error('[ERROR] Failed to update message:', error);
@@ -195,19 +202,28 @@ export function registerTopCommand(bot, options) {
     }
 
     // Set up periodic update (every 2 seconds)
+    // Issue #2571: 30 edits a minute exceed a group's 20 messages per minute, so the
+    // refresh runs at low priority: the governor drops the edits that would not fit
+    // instead of letting them take the room replies need.
+    let lastOutput = firstOutput;
     const intervalId = setInterval(async () => {
       const output = await captureTopOutput(chatId);
-      if (output) {
+      if (output && output !== lastOutput) {
         try {
-          await ctx.telegram.editMessageText(chatId, initialMessage.message_id, undefined, `\`\`\`\n${output}\n\`\`\``, {
-            parse_mode: 'Markdown',
-            reply_markup: {
-              inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
-            },
-          });
+          await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
+            safeEditMessageText(ctx.telegram, chatId, initialMessage.message_id, undefined, `\`\`\`\n${output}\n\`\`\``, {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
+              },
+              verbose: VERBOSE,
+            })
+          );
+          lastOutput = output;
         } catch (error) {
-          // Ignore "message is not modified" errors
-          if (!error.message?.includes('message is not modified')) {
+          if (isTelegramRateLimitError(error)) {
+            if (VERBOSE) console.log(`[VERBOSE] /top refresh for chat ${chatId} skipped: ${error.message}`);
+          } else if (!error.message?.includes('message is not modified')) {
+            // Ignore "message is not modified" errors
             console.error('[ERROR] Failed to update message:', error);
           }
         }
@@ -285,9 +301,7 @@ export function registerTopCommand(bot, options) {
 
     // Update the message to show it's stopped
     try {
-      await ctx.editMessageText('🛑 Top session stopped.', {
-        parse_mode: 'Markdown',
-      });
+      await safeEditMessageText(ctx.telegram, chatId, ctx.callbackQuery?.message?.message_id, undefined, '🛑 Top session stopped.', { verbose: VERBOSE });
     } catch (error) {
       console.error('[ERROR] Failed to edit message:', error);
     }

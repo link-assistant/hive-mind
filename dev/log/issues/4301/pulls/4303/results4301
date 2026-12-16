@@ -1,0 +1,34 @@
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (4328.499911ms)
+✔ image and bot-state builds repair the published yanked Serde locks (203.793904ms)
+✔ nested audit fails on inventory errors and a missing checkout after a clean report (1216.731418ms)
+▶ issue #2198: the dependency tree is audited on every run
+  ✔ runs npm audit against the committed lockfile (1.811359ms)
+  ✔ fails the build on high-severity advisories (0.830579ms)
+  ✔ has a timeout and inherits the workflow cancellation policy (0.469496ms)
+  ✔ runs outside pull requests too (0.382774ms)
+✔ issue #2198: the dependency tree is audited on every run (5.788227ms)
+▶ issue #4079: npm audit exceptions
+  ✔ accepts a recorded advisory while its range is unchanged (5.156588ms)
+  ✔ fails on any other high or critical advisory (0.475687ms)
+  ✔ ignores advisories below high (0.650284ms)
+  ✔ fails when the accepted advisory changes its range (a fix shipped) (1.578023ms)
+  ✔ fails on a stale exception (0.264694ms)
+  ✔ fails closed when npm audit itself failed (0.779064ms)
+  ✔ every committed exception names a reason, a package and an exact range (0.751362ms)
+  ✔ the npm-audit job is decided by the checker (0.426907ms)
+✔ issue #4079: npm audit exceptions (17.541981ms)
+▶ issue #4301: incomplete reports cannot pass an audit
+  ✔ rejects malformed entries, dangling references and cycles disconnected from evidence (0.996138ms)
+  ✔ counts shared advisories once even through cyclic references (0.425504ms)
+✔ issue #4301: incomplete reports cannot pass an audit (1.789338ms)
+shell-script-assertions-2082.test.mjs: all assertions passed
+✔ tests/shell-script-assertions-2082.test.mjs (109.336048ms)
+ℹ tests 18
+ℹ suites 3
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6374.553911

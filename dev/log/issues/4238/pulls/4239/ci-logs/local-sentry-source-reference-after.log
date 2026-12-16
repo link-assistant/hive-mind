@@ -1,0 +1,15 @@
+✔ a version on npm without a GitHub release is released again without a bump (1.073881ms)
+✔ a version on npm with a GitHub release has nothing to do (0.199629ms)
+✔ an unknown GitHub release state fails the check without triggering a release (0.432639ms)
+✔ githubReleaseExists maps 200, 404 and other failures to true, false and null (0.960891ms)
+✔ npm and a GitHub release without the terminal Helm asset still require repair (0.286719ms)
+✔ Sentry uploads the released checkout with the pinned v3 commands (321.99602ms)
+✔ both release modes report Sentry failures without making Docker publication depend on Sentry (2.725325ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 416.337422

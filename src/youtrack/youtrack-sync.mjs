@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
+import { sanitizeForPublication } from '../token-sanitization.lib.mjs';
+import { quietProbe } from '../quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 /**
  * YouTrack to GitHub Issue Synchronization Module
@@ -26,7 +29,7 @@ export async function findGitHubIssueForYouTrack(youTrackId, owner, repo, $) {
     // Search for both open and closed issues with the YouTrack ID in the title
     // This prevents creating duplicates even if an issue was closed
     // Use --paginate to get all search results (GitHub API returns max 30 per page by default)
-    const searchResult = await $`gh api search/issues --paginate --jq '.items' -X GET -f q="repo:${owner}/${repo} \"${youTrackId}\" in:title is:issue"`;
+    const searchResult = await quietProbe($)`gh api search/issues --paginate --jq '.items' -X GET -f q="repo:${owner}/${repo} \"${youTrackId}\" in:title is:issue"`;
 
     if (searchResult.code !== 0) {
       return null;
@@ -65,10 +68,10 @@ export async function syncYouTrackIssueToGitHub(youTrackIssue, owner, repo, youT
 
   // Format title with YouTrack ID for automatic linking
   // Format: "[PROJECT-123] Original Title" or "PROJECT-123: Original Title"
-  const ghTitle = `[${youTrackId}] ${youTrackIssue.summary}`;
+  const ghTitle = await sanitizeForPublication(`[${youTrackId}] ${youTrackIssue.summary}`);
 
   // Build issue body with YouTrack details
-  const ghBody = `## YouTrack Issue
+  const ghBody = await sanitizeForPublication(`## YouTrack Issue
 
 **ID:** ${youTrackId}
 **Link:** ${youTrackUrl}
@@ -81,7 +84,7 @@ ${youTrackIssue.description || 'No description provided.'}
 ---
 *This issue is automatically synchronized from YouTrack. Any commits or PRs that reference \`${youTrackId}\` will be automatically linked in YouTrack.*
 
-**Note:** To process this issue, ensure the 'help wanted' label exists in your repository.`;
+**Note:** To process this issue, ensure the 'help wanted' label exists in your repository.`);
 
   // Check if issue already exists
   const existingIssue = await findGitHubIssueForYouTrack(youTrackId, owner, repo, $);
@@ -99,7 +102,7 @@ ${youTrackIssue.description || 'No description provided.'}
     if (needsUpdate) {
       await log(`   📝 Updating issue #${existingIssue.number} for ${youTrackId}...`);
 
-      const updateResult = await $`gh issue edit ${existingIssue.number} --repo ${owner}/${repo} --title "${ghTitle}" --body "${ghBody}"`;
+      const updateResult = await $`gh issue edit ${existingIssue.number} --repo ${owner}/${repo} --title ${ghTitle} --body ${ghBody}`;
 
       if (updateResult.code === 0) {
         await log(`   ✅ Updated issue #${existingIssue.number}`);
@@ -128,7 +131,7 @@ ${youTrackIssue.description || 'No description provided.'}
     await log(`   ➕ Creating GitHub issue for ${youTrackId}...`);
 
     try {
-      const createResult = await $`gh issue create --repo ${owner}/${repo} --title "${ghTitle}" --body "${ghBody}" --label "help wanted"`;
+      const createResult = await $`gh issue create --repo ${owner}/${repo} --title ${ghTitle} --body ${ghBody} --label "help wanted"`;
 
       if (createResult.code === 0) {
         const issueUrl = createResult.stdout.toString().trim();

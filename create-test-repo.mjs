@@ -1,6 +1,18 @@
 #!/usr/bin/env node
-// Use use-m to dynamically import modules for cross-runtime compatibility
-const { use } = eval(await (await fetch('https://unpkg.com/use-m/use.js')).text());
+import { helloWorldIssue, helloWorldReadme } from './scripts/hello-world-task.lib.mjs';
+// Use use-m to dynamically import modules for cross-runtime compatibility.
+// Issue #2113: bootstrap through the shared helper so this utility inherits the
+// same corrupt/incomplete-alias recovery as the rest of the codebase instead of
+// crashing on a partially installed global package.
+import { ensureUseM } from './src/use-m-bootstrap.lib.mjs';
+// Issue #2192: send the token preemptively so clones/pushes are never counted
+// against GitHub's anonymous-download budget.
+import { ensureAuthenticatedGitTransport } from './src/git-auth-transport.lib.mjs';
+// Issue #2247 (H9): the single source of truth for which languages a task
+// container can build and run.
+import { listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE } from './src/task-image-languages.lib.mjs';
+
+const use = await ensureUseM();
 
 // Use command-stream for consistent $ behavior across runtimes
 const { $ } = await use('command-stream');
@@ -22,11 +34,11 @@ function generateUUIDv7() {
   return uuid;
 }
 
-// List of programming languages for random selection
-const languages = ['Python', 'JavaScript', 'TypeScript', 'Go', 'Rust', 'Ruby', 'Java', 'C++', 'C#', 'Swift', 'Kotlin', 'Scala', 'Haskell', 'Elixir', 'Clojure', 'F#', 'OCaml', 'Erlang', 'Julia', 'R', 'PHP', 'Perl', 'Lua', 'Dart', 'Zig', 'Nim', 'Crystal', 'V', 'D', 'Pascal', 'COBOL', 'Fortran', 'Ada', 'Prolog', 'Scheme', 'Racket', 'Common Lisp', 'Elm', 'PureScript', 'ReasonML'];
-
-// Select random language
-const randomLanguage = languages[Math.floor(Math.random() * languages.length)];
+// Issue #2247 (H9): pick only from toolchains the task image actually ships.
+// The old pool held 40 languages; the image has 16 of them. A Scala task was
+// created on 2026-09-13 and the container answered `/bin/sh: 1: scalac: not
+// found` - no tool or model could have finished it.
+const randomLanguage = pickTaskImageLanguage();
 
 // Generate repository name with UUIDv7
 const uuid = generateUUIDv7();
@@ -34,13 +46,15 @@ const repoName = `test-hello-world-${uuid}`;
 
 console.log('🚀 Creating test repository for solve.mjs testing');
 console.log(`📦 Repository: ${repoName}`);
-console.log(`💻 Language: ${randomLanguage}`);
+console.log(`💻 Language: ${randomLanguage} (one of ${listTaskImageLanguages().length} shipped by ${TASK_IMAGE_BASE})`);
 console.log('');
 
 try {
   // Get current GitHub user
-  const userResult = await $`gh api user --jq .login`;
-  const githubUser = userResult.stdout.toString().trim();
+  const userResult = process.env.AUTOMATION_LAYER === 'app' ? null : await $`gh api user --jq .login`;
+  const githubUser = userResult ? userResult.stdout.toString().trim() : process.env.GITHUB_REPOSITORY_OWNER;
+  if (!githubUser) throw new Error('App repository creation requires GITHUB_REPOSITORY_OWNER');
+  const fullName = `${githubUser}/${repoName}`;
   console.log(`👤 User: ${githubUser}`);
 
   // Define repoUrl at the beginning
@@ -55,7 +69,7 @@ try {
 
   try {
     // Create the repository (will fail if it already exists, that's OK)
-    const createResult = await $`gh repo create ${repoName} --public --description "Test repository for automated issue solving" --clone=false 2>&1`;
+    const createResult = await $`gh repo create ${fullName} --public --description "Test repository for automated issue solving" --clone=false 2>&1`;
     if (createResult.code === 0) {
       console.log('created new repository... ');
     } else if (createResult.stderr && createResult.stderr.toString().includes('already exists')) {
@@ -71,6 +85,7 @@ try {
     }
 
     // Try to clone, if it fails (empty repo), initialize git
+    await ensureAuthenticatedGitTransport({ $, log: async message => console.log(message), reason: 'test repository setup' });
     const cloneResult = await $`git clone ${repoUrl} ${tempDir} 2>&1`;
     if (cloneResult.code !== 0) {
       // Clone failed (probably empty repo), initialize git locally
@@ -87,21 +102,7 @@ try {
     }
 
     // Always create README to ensure non-empty repo
-    const readmeContent = `# ${repoName}
-
-This is a test repository for automated issue solving.
-
-## Purpose
-This repository is used to test the \`solve.mjs\` script that automatically solves GitHub issues.
-
-## Test Issue
-An issue will be created asking to implement a "Hello World" program in ${randomLanguage}.
-
-## Repository Status
-- **Created**: ${new Date().toISOString()}
-- **Language**: ${randomLanguage}
-- **Type**: Test repository
-`;
+    const readmeContent = helloWorldReadme({ repoName, randomLanguage });
 
     const readmePath = `${tempDir}/README.md`;
     await fs.writeFile(readmePath, readmeContent);
@@ -280,53 +281,7 @@ An issue will be created asking to implement a "Hello World" program in ${random
   // Create the issue
   process.stdout.write('🎯 Creating issue... ');
 
-  const issueTitle = `Implement Hello World in ${randomLanguage}`;
-  const issueBody = `## Task
-Please implement a "Hello World" program in ${randomLanguage}.
-
-## Requirements
-1. Create a file with the appropriate extension for ${randomLanguage}
-2. The program should print exactly: \`Hello, World!\`
-3. Add clear comments explaining the code
-4. Ensure the code follows ${randomLanguage} best practices and idioms
-5. If applicable, include build/run instructions in a comment at the top of the file
-6. **Create a GitHub Actions workflow that automatically runs and tests the program on every push and pull request**
-
-## Expected Output
-When the program runs, it should output:
-\`\`\`
-Hello, World!
-\`\`\`
-
-## GitHub Actions Requirements
-The CI/CD workflow should:
-- Trigger on push to main branch and on pull requests
-- Set up the appropriate ${randomLanguage} runtime/compiler
-- Run the Hello World program
-- Verify the output is exactly "Hello, World!"
-- Show a green check mark when tests pass
-
-Example workflow structure:
-- Checkout code
-- Setup ${randomLanguage} environment
-- Run the program
-- Assert output matches expected string
-
-## Additional Notes
-- The implementation should be simple and straightforward
-- Focus on clarity and correctness
-- Use the standard library only (no external dependencies unless absolutely necessary for ${randomLanguage})
-- The GitHub Actions workflow should be in \`.github/workflows/\` directory
-- The workflow should have a meaningful name like \`test-hello-world.yml\`
-
-## Definition of Done
-- [ ] Program file created with correct extension
-- [ ] Code prints "Hello, World!" exactly
-- [ ] Code is properly commented
-- [ ] Code follows ${randomLanguage} conventions
-- [ ] Instructions for running the program are included (if needed)
-- [ ] GitHub Actions workflow created and passing
-- [ ] CI badge showing build status (optional but recommended)`;
+  const { title: issueTitle, body: issueBody } = helloWorldIssue(randomLanguage);
 
   let createIssueResult;
   let issueUrl;
@@ -370,7 +325,7 @@ Example workflow structure:
     process.exit(1);
   }
 
-  if (!issueUrl || !issueUrl.includes('github.com')) {
+  if (!issueUrl || !/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueUrl)) {
     console.log('❌ Failed to extract issue URL');
     process.exit(1);
   }

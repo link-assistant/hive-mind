@@ -1,0 +1,118 @@
+142899374543	report-checks	in_progress		2026-12-01T18:49:02Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46717115654/job/142899374543
+142892142761	health	completed	skipped	2026-12-01T18:38:32Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46717115654/job/142892142761
+142892140068	Formal AI draft	completed	failure	2026-12-01T18:38:33Z	5	https://github.com/link-assistant/hive-mind/actions/runs/46717115654/job/142892140068
+142872712284	report-checks	in_progress		2026-12-01T18:10:55Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46709335426/job/142872712284
+142864196922	health	completed	skipped	2026-12-01T17:58:30Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46709335426/job/142864196922
+142864193128	Formal AI draft	completed	success	2026-12-01T17:58:32Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46709335426/job/142864193128
+142741034398	Dependabot	completed	success	2026-12-01T15:07:25Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675202495/job/142741034398
+142741033708	Dependabot	completed	success	2026-12-01T15:07:28Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675201322/job/142741033708
+142741033056	Dependabot	completed	success	2026-12-01T15:07:08Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675201418/job/142741033056
+142741031519	Dependabot	completed	success	2026-12-01T15:07:06Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675201790/job/142741031519
+142741016364	Dependabot	completed	success	2026-12-01T15:06:57Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675197071/job/142741016364
+142741015845	Dependabot	completed	success	2026-12-01T15:07:01Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675196459/job/142741015845
+142741015303	Dependabot	completed	success	2026-12-01T15:06:57Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675196961/job/142741015303
+142741014479	Dependabot	completed	success	2026-12-01T15:06:57Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46675196208/job/142741014479
+142583246813	report-checks	completed	success	2026-12-01T10:50:54Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46628632509/job/142583246813
+142576954770	health	completed	skipped	2026-12-01T10:38:41Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46628632509/job/142576954770
+142576951988	Formal AI draft	completed	success	2026-12-01T10:38:46Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46628632509/job/142576951988
+142427165461	stuck-pull-requests	completed	failure	2026-12-01T05:39:48Z	2	https://github.com/link-assistant/hive-mind/actions/runs/46584560342/job/142427165461
+142353131731	report-checks	completed	success	2026-12-01T02:37:44Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46560779386/job/142353131731
+142347396856	health	completed	skipped	2026-12-01T02:24:07Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46560779386/job/142347396856
+142347394750	Formal AI draft	completed	success	2026-12-01T02:25:12Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46560779386/job/142347394750
+142196109113	report-checks	completed	skipped	2026-11-30T21:29:22Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46517254960/job/142196109113
+142196108995	Formal AI draft	completed	skipped	2026-11-30T21:29:22Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46517254960/job/142196108995
+142196105980	health	completed	success	2026-11-30T21:30:56Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46517254960/job/142196105980
+142100484932	Security Status	completed	success	2026-11-30T18:59:05Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46489682104/job/142100484932
+142098577556	Dependency Review	completed	skipped	2026-11-30T18:56:02Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46489682104/job/142098577556
+142098575642	CodeQL (actions)	completed	success	2026-11-30T18:56:03Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46489682104/job/142098575642
+142098575638	CodeQL (javascript-typescript)	completed	success	2026-11-30T18:56:04Z	1	https://github.com/link-assistant/hive-mind/actions/runs/46489682104/job/142098575638
+142098575098	Audit npm lock	completed	success	2026-11-30T18:56:04Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46489682104/job/142098575098
+142027272929	${{ matrix.tool }} / ${{ matrix.model }}	completed	skipped	2026-11-30T17:06:27Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46469515723/job/142027272929
+142027271610	prepare	completed	skipped	2026-11-30T17:06:27Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46469515723/job/142027271610
+141924538061	Dependabot	completed	success	2026-11-30T14:35:50Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440676553/job/141924538061
+141924537156	Dependabot	completed	success	2026-11-30T14:35:40Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440676314/job/141924537156
+141924536689	Dependabot	completed	success	2026-11-30T14:35:39Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440676085/job/141924536689
+141924535961	Dependabot	completed	success	2026-11-30T14:35:39Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440676443/job/141924535961
+141924513335	Dependabot	completed	success	2026-11-30T14:35:38Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440670071/job/141924513335
+141924510655	Dependabot	completed	success	2026-11-30T14:35:37Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440669003/job/141924510655
+141924508512	Dependabot	completed	success	2026-11-30T14:35:37Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440668551/job/141924508512
+141924506953	Dependabot	completed	success	2026-11-30T14:35:37Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46440668360/job/141924506953
+141922993264	report-checks	completed	success	2026-11-30T14:33:39Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46438327259/job/141922993264
+141922381556	cleanup	completed	success	2026-11-30T14:32:22Z	1	https://github.com/link-assistant/hive-mind/actions/runs/46440068684/job/141922381556
+141916251764	health	completed	skipped	2026-11-30T14:23:01Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46438327259/job/141916251764
+141916251706	Formal AI draft	completed	success	2026-11-30T14:24:25Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46438327259/job/141916251706
+141821498948	report-checks	completed	success	2026-11-30T11:37:11Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46407137538/job/141821498948
+141808299719	health	completed	skipped	2026-11-30T11:12:28Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46407137538/job/141808299719
+141808297685	Formal AI draft	completed	success	2026-11-30T11:12:30Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46407137538/job/141808297685
+141702075951	report-checks	completed	success	2026-11-30T07:42:38Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46373766529/job/141702075951
+141696404203	health	completed	skipped	2026-11-30T07:26:46Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46373766529/job/141696404203
+141696402568	Formal AI draft	completed	success	2026-11-30T07:26:48Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46373766529/job/141696402568
+141677600935	report-checks	completed	success	2026-11-30T06:39:08Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46366281694/job/141677600935
+141672630300	health	completed	skipped	2026-11-30T06:26:02Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46366281694/job/141672630300
+141672628440	Formal AI draft	completed	failure	2026-11-30T06:26:03Z	5	https://github.com/link-assistant/hive-mind/actions/runs/46366281694/job/141672628440
+141635753655	report-checks	completed	skipped	2026-11-30T04:39:25Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46354007019/job/141635753655
+141633750786	health	completed	skipped	2026-11-30T04:33:29Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46354007019/job/141633750786
+141633749066	Formal AI draft	completed	success	2026-11-30T04:33:30Z	1	https://github.com/link-assistant/hive-mind/actions/runs/46354007019/job/141633749066
+141512503209	stuck-pull-requests	completed	failure	2026-11-29T22:07:26Z	2	https://github.com/link-assistant/hive-mind/actions/runs/46315875412/job/141512503209
+141472692126	report-checks	completed	success	2026-11-29T20:03:05Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46302373314/job/141472692126
+141471902208	report-checks	completed	success	2026-11-29T19:55:15Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46301762870/job/141471902208
+141469957881	health	completed	skipped	2026-11-29T19:42:17Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46302373314/job/141469957881
+141469956380	Formal AI draft	completed	success	2026-11-29T19:43:45Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46302373314/job/141469956380
+141468025361	health	completed	skipped	2026-11-29T19:35:35Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46301762870/job/141468025361
+141468024359	Formal AI draft	completed	failure	2026-11-29T19:40:32Z	5	https://github.com/link-assistant/hive-mind/actions/runs/46301762870/job/141468024359
+141467662764	report-checks	completed	success	2026-11-29T19:40:11Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46300475472/job/141467662764
+141463973042	health	completed	skipped	2026-11-29T19:21:53Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46300475472/job/141463973042
+141463971830	Formal AI draft	completed	success	2026-11-29T19:22:06Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46300475472/job/141463971830
+141425344852	report-checks	completed	success	2026-11-29T17:16:02Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46286987331/job/141425344852
+141421766718	health	completed	skipped	2026-11-29T16:58:51Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46286987331/job/141421766718
+141421765780	Formal AI draft	completed	success	2026-11-29T16:59:09Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46286987331/job/141421765780
+141421705040	report-checks	completed	skipped	2026-11-29T16:58:37Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46286968191/job/141421705040
+141421704883	Formal AI draft	completed	skipped	2026-11-29T16:58:37Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46286968191/job/141421704883
+141421703614	health	completed	success	2026-11-29T16:58:51Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46286968191/job/141421703614
+141398488991	report-checks	completed	success	2026-11-29T15:42:16Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46278539459/job/141398488991
+141395240165	health	completed	skipped	2026-11-29T15:27:45Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46278539459/job/141395240165
+141395238871	Formal AI draft	completed	success	2026-11-29T15:28:36Z	4	https://github.com/link-assistant/hive-mind/actions/runs/46278539459/job/141395238871
+141376412225	${{ matrix.tool }} / ${{ matrix.model }}	completed	skipped	2026-11-29T14:23:07Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46272532469/job/141376412225
+141376411248	prepare	completed	skipped	2026-11-29T14:23:07Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46272532469/job/141376411248
+141374591801	${{ matrix.tool }} / ${{ matrix.model }}	completed	skipped	2026-11-29T14:16:47Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46271934671/job/141374591801
+141374567498	prepare	completed	skipped	2026-11-29T14:16:42Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46271934671/job/141374567498
+141373845657	Docker Publish DinD Instant (Merge)	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845657
+141373845590	Helm Release	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845590
+141373845548	Docker Publish DinD (${{ matrix.platform }})	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845548
+141373845525	Docker Publish DinD (Merge)	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845525
+141373845467	Helm Release (Instant)	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845467
+141373845335	Docker Publish Instant (Merge)	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845335
+141373845304	Docker Publish (Merge)	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845304
+141373845288	Release	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845288
+141373845172	Docker Publish DinD Instant (${{ matrix.platform }})	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845172
+141373845050	Docker Publish (${{ matrix.platform }})	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373845050
+141373844994	Docker Publish Instant (${{ matrix.platform }})	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373844994
+141373844707	Instant Release	completed	skipped	2026-11-29T14:14:13Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373844707
+141373844593	docker-pr-check	completed	skipped	2026-11-29T14:14:12Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373844593
+141373844544	Pipeline Status	completed	failure	2026-11-29T14:16:09Z	2	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141373844544
+141372137178	Verified native Codex package / Exercise installed npm runtime on linux-x64	completed	success	2026-11-29T14:11:08Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141372137178
+141372137054	Verified native Codex package / Exercise installed npm runtime on linux-arm64	completed	success	2026-11-29T14:10:05Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141372137054
+141370994932	Verified native Codex package / Verify both native platforms in the actual npm artifacts	completed	success	2026-11-29T14:06:32Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141370994932
+141348583220	Security Status	completed	success	2026-11-29T12:46:06Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380504/job/141348583220
+141348195789	cleanup	completed	success	2026-11-29T12:43:12Z	1	https://github.com/link-assistant/hive-mind/actions/runs/46263499668/job/141348195789
+141347726989	memory-check-linux	completed	skipped	2026-11-29T12:38:39Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141347726989
+141347726897	test-suites	completed	skipped	2026-11-29T12:38:39Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141347726897
+141347726648	test-execution	completed	skipped	2026-11-29T12:38:39Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141347726648
+141340698917	helm-pr-check	completed	skipped	2026-11-29T12:12:55Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340698917
+141340698605	Check for Changesets	completed	skipped	2026-11-29T12:12:55Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340698605
+141340698303	Check for Manual Version Changes	completed	skipped	2026-11-29T12:12:55Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340698303
+141340697629	Verified native Codex package / Build and exercise linux-arm64	completed	success	2026-11-29T12:16:22Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340697629
+141340697604	Verified native Codex package / Build and exercise linux-x64	completed	success	2026-11-29T12:18:01Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340697604
+141340697437	test-compilation	completed	success	2026-11-29T12:26:22Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340697437
+141340697434	validate-docs	completed	success	2026-11-29T12:37:55Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340697434
+141340697426	check-file-line-limits	completed	success	2026-11-29T12:38:04Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340697426
+141340697209	lint	completed	failure	2026-11-29T12:24:32Z	1	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141340697209
+141340279252	Links Status	completed	success	2026-11-29T12:16:01Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380470/job/141340279252
+141338449326	Create Changeset PR	completed	skipped	2026-11-29T12:04:40Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141338449326
+141338449233	Dependency Review	completed	skipped	2026-11-29T12:04:40Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380504/job/141338449233
+141338448737	CodeQL (javascript-typescript)	completed	success	2026-11-29T12:38:50Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380504/job/141338448737
+141338448606	CodeQL (actions)	completed	success	2026-11-29T12:28:17Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380504/job/141338448606
+141338448538	Release Preflight / Probe publishing credentials	completed	success	2026-11-29T12:16:26Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141338448538
+141338448409	Audit npm lock	completed	success	2026-11-29T12:25:47Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380504/job/141338448409
+141338448353	detect-changes	completed	success	2026-11-29T12:12:02Z	8	https://github.com/link-assistant/hive-mind/actions/runs/46260380569/job/141338448353
+141338447912	Check Links	completed	success	2026-11-29T12:10:50Z	0	https://github.com/link-assistant/hive-mind/actions/runs/46260380470/job/141338447912

@@ -2,15 +2,21 @@
 /**
  * Interactive Mode Library
  *
- * [EXPERIMENTAL] This module provides real-time PR comment updates during Claude execution.
- * It parses Claude CLI's NDJSON output and posts relevant events as GitHub PR comments.
+ * [EXPERIMENTAL] This module provides real-time PR comment updates during tool execution.
+ * It parses Claude or Codex JSON output and posts relevant events as GitHub PR comments.
  *
- * Supported JSON event types:
+ * Supported Claude JSON event types:
  * - system.init: Session initialization
+ * - system.task_started: Agent subtask started (Issue #1450)
+ * - system.task_progress: Agent subtask progress update (Issue #1450)
+ * - system.task_notification: Agent subtask completed/failed (Issue #1450)
+ * - system.thinking_tokens: Accumulated thinking progress (Issue #1900)
+ * - system.status / system.compact_boundary / system.task_updated: Status lifecycle events (Issue #1900)
  * - assistant (text): AI text responses
  * - assistant (tool_use): Tool invocations
  * - user (tool_result): Tool execution results
  * - result: Session completion
+ * - rate_limit_event: Rate limit info (silently logged, Issue #1450)
  * - unrecognized: Any unknown event types
  *
  * Features:
@@ -27,182 +33,28 @@
  * @module interactive-mode.lib.mjs
  * @experimental
  */
-
-// Configuration constants
-const CONFIG = {
-  // Minimum time between comments to avoid rate limiting (in ms)
-  MIN_COMMENT_INTERVAL: 5000,
-  // Maximum lines to show before truncation kicks in
-  MAX_LINES_BEFORE_TRUNCATION: 50,
-  // Lines to keep at start when truncating
-  LINES_TO_KEEP_START: 20,
-  // Lines to keep at end when truncating
-  LINES_TO_KEEP_END: 20,
-  // Maximum JSON depth for raw JSON display
-  MAX_JSON_DEPTH: 10,
-};
-
-/**
- * Truncate content in the middle, keeping start and end
- * This helps show context while reducing size for large outputs
- *
- * @param {string} content - Content to potentially truncate
- * @param {Object} options - Truncation options
- * @param {number} [options.maxLines=50] - Maximum lines before truncation
- * @param {number} [options.keepStart=20] - Lines to keep at start
- * @param {number} [options.keepEnd=20] - Lines to keep at end
- * @returns {string} Truncated content with ellipsis indicator
- */
-const truncateMiddle = (content, options = {}) => {
-  const { maxLines = CONFIG.MAX_LINES_BEFORE_TRUNCATION, keepStart = CONFIG.LINES_TO_KEEP_START, keepEnd = CONFIG.LINES_TO_KEEP_END } = options;
-
-  if (!content || typeof content !== 'string') {
-    return content || '';
-  }
-
-  const lines = content.split('\n');
-  if (lines.length <= maxLines) {
-    return content;
-  }
-
-  const startLines = lines.slice(0, keepStart);
-  const endLines = lines.slice(-keepEnd);
-  const removedCount = lines.length - keepStart - keepEnd;
-
-  return [...startLines, '', `... [${removedCount} lines truncated] ...`, '', ...endLines].join('\n');
-};
+import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, isInteractiveModeSupported, safeJsonStringify, sanitizeUnicode, truncateMiddle, validateInteractiveModeConfig } from './interactive-mode.shared.lib.mjs';
+import { createAntigravityEventHandler } from './interactive-antigravity-events.lib.mjs';
+import { createCodexEventHandlers } from './interactive-codex-events.lib.mjs';
+import { createSystemLifecycleHandlers } from './interactive-system-events.lib.mjs';
+// Issue #1843: turn base64 image tool-results into inline PR-comment images.
+import { createImageRenderer, extractImagePayload, isImageNode } from './interactive-image-render.lib.mjs';
+import { formatInteractiveMcpServersList, getInteractiveMcpDiagnostics } from './interactive-mcp-status.lib.mjs';
+// Issue #1625: track interactive-mode comment IDs so they're excluded from
+// the "did the AI post anything?" check in checkForAiCreatedComments().
+// The session-started marker is the single source of truth for the header string (posting and filtering in lock-step).
+import { INTERACTIVE_SESSION_STARTED_MARKER, trackToolCommentId, withInteractiveModeMarker } from './tool-comments.lib.mjs';
+// Issue #1745/#2111: every comment body posted by the AI bridge MUST flow
+// through the strict publication sanitizer before leaving the process. The leak in
+// xlab2016/space_db_private#20 happened because raw bash-tool stdout
+// (including TELEGRAM_BOT_TOKEN=...) was published verbatim. See
+// docs/case-studies/issue-1745/analysis.md for the full timeline.
+import { containsKnownToken, getAllKnownLocalTokens, sanitizeForPublication } from './token-sanitization.lib.mjs';
+import { reportInteractiveLeak } from './telegram-leak-notifier.lib.mjs';
+import { wrapRunnerWithGitHubRetry } from './github-rate-limit.lib.mjs';
 
 /**
- * Safely stringify JSON with depth limit and circular reference handling
- *
- * @param {any} obj - Object to stringify
- * @param {number} [indent=2] - Indentation spaces
- * @returns {string} Formatted JSON string
- */
-const safeJsonStringify = (obj, indent = 2) => {
-  const seen = new WeakSet();
-  return JSON.stringify(
-    obj,
-    (key, value) => {
-      if (typeof value === 'object' && value !== null) {
-        if (seen.has(value)) {
-          return '[Circular]';
-        }
-        seen.add(value);
-      }
-      return value;
-    },
-    indent
-  );
-};
-
-/**
- * Create a collapsible section in GitHub markdown
- *
- * @param {string} summary - Summary text shown when collapsed
- * @param {string} content - Content shown when expanded
- * @param {boolean} [startOpen=false] - Whether to start expanded
- * @returns {string} GitHub markdown details block
- */
-const createCollapsible = (summary, content, startOpen = false) => {
-  const openAttr = startOpen ? ' open' : '';
-  return `<details${openAttr}>
-<summary>${summary}</summary>
-
-${content}
-
-</details>`;
-};
-
-/**
- * Create a collapsible raw JSON section
- * Always wraps data in an array for consistent merging
- *
- * @param {Object|Array} data - JSON data to display (will be wrapped in array if not already)
- * @returns {string} Collapsible JSON block
- */
-const createRawJsonSection = data => {
-  // Ensure data is always an array at root level for easier merging
-  const dataArray = Array.isArray(data) ? data : [data];
-  const jsonContent = truncateMiddle(safeJsonStringify(dataArray, 2), {
-    maxLines: 100,
-    keepStart: 40,
-    keepEnd: 40,
-  });
-  return createCollapsible('📄 Raw JSON', '```json\n' + jsonContent + '\n```');
-};
-
-/**
- * Format duration from milliseconds to human-readable string
- *
- * @param {number} ms - Duration in milliseconds
- * @returns {string} Formatted duration (e.g., "12m 7s")
- */
-const formatDuration = ms => {
-  if (!ms || ms < 0) return 'unknown';
-
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-
-  if (hours > 0) {
-    return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
-  } else if (minutes > 0) {
-    return `${minutes}m ${seconds % 60}s`;
-  } else {
-    return `${seconds}s`;
-  }
-};
-
-/**
- * Format cost to USD string
- *
- * @param {number} cost - Cost in USD
- * @returns {string} Formatted cost (e.g., "$1.60")
- */
-const formatCost = cost => {
-  if (typeof cost !== 'number' || isNaN(cost)) return 'unknown';
-  return `$${cost.toFixed(2)}`;
-};
-
-/**
- * Escape special markdown characters in text
- *
- * @param {string} text - Text to escape
- * @returns {string} Escaped text
- */
-const escapeMarkdown = text => {
-  if (!text || typeof text !== 'string') return '';
-  // Escape backticks that would break code blocks
-  return text.replace(/```/g, '\\`\\`\\`');
-};
-
-/**
- * Get tool icon based on tool name
- *
- * @param {string} toolName - Name of the tool
- * @returns {string} Emoji icon
- */
-const getToolIcon = toolName => {
-  const icons = {
-    Bash: '💻',
-    Read: '📖',
-    Write: '✏️',
-    Edit: '📝',
-    Glob: '🔍',
-    Grep: '🔎',
-    WebFetch: '🌐',
-    WebSearch: '🔍',
-    TodoWrite: '📋',
-    Task: '🎯',
-    NotebookEdit: '📓',
-    default: '🔧',
-  };
-  return icons[toolName] || icons.default;
-};
-
-/**
- * Creates an interactive mode handler for processing Claude CLI events
+ * Creates an interactive mode handler for processing Claude/Codex CLI events
  *
  * @param {Object} options - Handler configuration
  * @param {string} options.owner - Repository owner
@@ -214,7 +66,21 @@ const getToolIcon = toolName => {
  * @returns {Object} Handler object with event processing methods
  */
 export const createInteractiveHandler = options => {
-  const { owner, repo, prNumber, $, log, verbose = false } = options;
+  const {
+    owner,
+    repo,
+    prNumber,
+    log,
+    verbose = false,
+    execFile: execFileFn,
+    // Issue #1843: when true (default), base64 tool-result images are embedded
+    // inline; when false they degrade to a metadata note. See createImageRenderer.
+    imageUploadEnabled = true,
+    mediaRef,
+    imageUploader: injectedImageUploader,
+  } = options;
+  // Injected execFile for testability, else the real one; retried on transient GitHub faults (#3552).
+  const runGhApi = wrapRunnerWithGitHubRetry(execFileFn || execFileAsync);
 
   // State tracking for the handler
   const state = {
@@ -235,16 +101,90 @@ export const createInteractiveHandler = options => {
     // Simple map of tool_use_id -> { toolName, toolIcon } for standalone tool results
     // This is preserved even after pendingToolCalls entry is deleted
     toolUseRegistry: new Map(),
+    // Track active agent tasks for progress update deduplication
+    // Map of task_id -> { commentId, toolUseId, description, commentIdPromise, resolveCommentId }
+    pendingTasks: new Map(),
+    // Track consecutive thinking-token events so high-frequency model progress
+    // edits one live comment instead of posting hundreds of PR comments.
+    activeThinking: null,
+    // Issue #1472: Diagnostic counters for tracking comment posting success/failure
+    eventsProcessed: 0,
+    commentsAttempted: 0,
+    commentsPosted: 0,
+    commentsFailed: 0,
+    editsAttempted: 0,
+    editsSucceeded: 0,
+    editsFailed: 0,
   };
+  const imageRenderer = createImageRenderer({ owner, repo, prNumber, mediaRef, log, verbose, execFile: execFileFn, enabled: imageUploadEnabled, uploader: injectedImageUploader, state }); // Issue #1843
 
+  /**
+   * Sanitize a comment body and warn the chat owner when a known-local token
+   * was about to be published. Issue #1745. The returned string is what we
+   * actually send to GitHub.
+   *
+   * @param {string} body
+   * @returns {Promise<string>} sanitized body
+   * @private
+   */
+  const sanitizeAndWarn = async body => {
+    if (typeof body !== 'string' || body.length === 0) return body;
+
+    let knownTokens;
+    try {
+      knownTokens = await getAllKnownLocalTokens();
+    } catch (err) {
+      // Best-effort: if token lookup fails, fall back to regex/secretlint only.
+      knownTokens = [];
+      if (verbose) {
+        await log(`⚠️ Interactive mode: getAllKnownLocalTokens failed: ${err.message}`, { verbose: true });
+      }
+    }
+    let hits;
+    try {
+      hits = await containsKnownToken(body, knownTokens);
+    } catch {
+      hits = [];
+    }
+
+    try {
+      const sanitized = await sanitizeForPublication(body);
+
+      if (hits.length > 0) {
+        await log(`🚨 Interactive mode: known-local token(s) detected in outbound comment — sanitizer masked them. Sources: ${hits.map(h => h.source).join(', ')}`);
+        try {
+          await reportInteractiveLeak({
+            owner,
+            repo,
+            prNumber,
+            tokenHits: hits,
+            log,
+          });
+        } catch (err) {
+          if (verbose) {
+            await log(`⚠️ Interactive mode: leak notifier failed: ${err.message}`, { verbose: true });
+          }
+        }
+      }
+
+      return sanitized;
+    } catch (error) {
+      // Publication is an external trust boundary. Legacy skip/exclusion
+      // options accepted by createInteractiveHandler must never weaken it.
+      await log('⚠️ Interactive mode: credential sanitization failed; GitHub mutation blocked.');
+      throw error;
+    }
+  };
   /**
    * Post a comment to the PR (with rate limiting)
    * @param {string} body - Comment body
    * @param {string} [toolId] - Optional tool ID for tracking pending tool calls
+   * @param {string} [taskId] - Optional task ID for tracking pending agent tasks
+   * @param {Function} [onPosted] - Optional callback invoked with the posted comment ID
    * @returns {Promise<string|null>} Comment ID if successful, null if queued or failed
    * @private
    */
-  const postComment = async (body, toolId = null) => {
+  const postComment = async (body, toolId = null, taskId = null, onPosted = null) => {
     if (!prNumber || !owner || !repo) {
       if (verbose) {
         await log('⚠️ Interactive mode: Cannot post comment - missing PR info', { verbose: true });
@@ -252,38 +192,68 @@ export const createInteractiveHandler = options => {
       return null;
     }
 
+    // Issue #1745: sanitize BEFORE rate-limit queuing so queued bodies are
+    // also safe (the queue persists across reconnects).
+    const safeBody = withInteractiveModeMarker(await sanitizeAndWarn(body));
+
     const now = Date.now();
     const timeSinceLastComment = now - state.lastCommentTime;
-
     if (timeSinceLastComment < CONFIG.MIN_COMMENT_INTERVAL) {
-      // Queue the comment for later with toolId for tracking
-      state.commentQueue.push({ body, toolId });
+      // Queue the comment for later with toolId/taskId for tracking
+      state.commentQueue.push({ body: safeBody, toolId, taskId, onPosted });
       if (verbose) {
-        await log(`📝 Interactive mode: Comment queued (${state.commentQueue.length} in queue)${toolId ? ` [tool: ${toolId}]` : ''}`, { verbose: true });
+        await log(`📝 Interactive mode: Comment queued (${state.commentQueue.length} in queue)${toolId ? ` [tool: ${toolId}]` : ''}${taskId ? ` [task: ${taskId}]` : ''}`, { verbose: true });
       }
       return null;
     }
 
+    state.commentsAttempted++;
     try {
-      // Post comment and capture the output to get the comment URL/ID
-      const result = await $`gh pr comment ${prNumber} --repo ${owner}/${repo} --body ${body}`;
+      // Post comment via gh api with stdin to avoid shell quoting issues
+      // with complex markdown bodies containing backticks, quotes, etc.
+      // See: https://github.com/link-assistant/hive-mind/issues/1458
+      const apiUrl = `repos/${owner}/${repo}/issues/${prNumber}/comments`;
+      const jsonPayload = JSON.stringify({ body: safeBody });
+      const { stdout } = await runGhApi('gh', ['api', apiUrl, '-X', 'POST', '--input', '-'], {
+        input: jsonPayload,
+        maxBuffer: 10 * 1024 * 1024, // 10MB
+      });
       state.lastCommentTime = Date.now();
+      state.commentsPosted++;
 
-      // Extract comment ID from the result (gh outputs the comment URL)
-      // Format: https://github.com/owner/repo/pull/123#issuecomment-1234567890
-      // Note: command-stream returns stdout as a Buffer, so we need to call .toString()
-      const output = result.stdout?.toString() || result.toString() || '';
-      const match = output.match(/issuecomment-(\d+)/);
-      const commentId = match ? match[1] : null;
+      // Extract comment ID from the API response JSON
+      let commentId = null;
+      try {
+        const response = JSON.parse(stdout);
+        commentId = response.id ? String(response.id) : null;
+      } catch {
+        // Fallback: try to extract from URL pattern
+        const match = stdout.match(/issuecomment-(\d+)|"id":\s*(\d+)/);
+        commentId = match ? match[1] || match[2] : null;
+      }
+
+      // Issue #1625: register this comment ID in the shared in-memory tracking
+      // set so --auto-attach-solution-summary correctly excludes it from the
+      // AI-authored-comment check. Tracking is a no-op when commentId is null.
+      trackToolCommentId(commentId);
+      if (commentId && typeof onPosted === 'function') {
+        try {
+          await onPosted(commentId);
+        } catch (error) {
+          if (verbose) {
+            await log(`⚠️ Interactive mode: post-comment callback failed for ${commentId}: ${error.message}`, { verbose: true });
+          }
+        }
+      }
 
       if (verbose) {
-        await log(`✅ Interactive mode: Comment posted${commentId ? ` (ID: ${commentId})` : ''}`, { verbose: true });
+        await log(`✅ Interactive mode: Comment posted${commentId ? ` (ID: ${commentId})` : ''} (body: ${safeBody.length} chars)`, { verbose: true });
       }
       return commentId;
     } catch (error) {
-      if (verbose) {
-        await log(`⚠️ Interactive mode: Failed to post comment: ${error.message}`, { verbose: true });
-      }
+      state.commentsFailed++;
+      // Issue #1472: Always log comment failures (not just verbose) — silent failures cause zero-comment bugs
+      await log(`⚠️ Interactive mode: Failed to post comment: ${error.message} (body: ${safeBody.length} chars)`);
       return null;
     }
   };
@@ -302,17 +272,29 @@ export const createInteractiveHandler = options => {
       }
       return false;
     }
+    // Issue #1745: sanitize before sending. editComment is the path that
+    // leaked TELEGRAM_BOT_TOKEN in xlab2016/space_db_private#20.
+    const safeBody = withInteractiveModeMarker(await sanitizeAndWarn(body));
 
+    state.editsAttempted++;
     try {
-      await $`gh api repos/${owner}/${repo}/issues/comments/${commentId} -X PATCH -f body=${body}`;
+      // Edit comment via gh api with stdin to avoid shell quoting issues
+      // with complex markdown bodies containing backticks, quotes, etc.
+      // See: https://github.com/link-assistant/hive-mind/issues/1458
+      const apiUrl = `repos/${owner}/${repo}/issues/comments/${commentId}`;
+      const jsonPayload = JSON.stringify({ body: safeBody });
+      await runGhApi('gh', ['api', apiUrl, '-X', 'PATCH', '--input', '-'], {
+        input: jsonPayload,
+        maxBuffer: 10 * 1024 * 1024, // 10MB
+      });
+      state.editsSucceeded++;
       if (verbose) {
-        await log(`✅ Interactive mode: Comment ${commentId} updated`, { verbose: true });
+        await log(`✅ Interactive mode: Comment ${commentId} updated (body: ${safeBody.length} chars, payload: ${jsonPayload.length} chars)`, { verbose: true });
       }
       return true;
     } catch (error) {
-      if (verbose) {
-        await log(`⚠️ Interactive mode: Failed to edit comment: ${error.message}`, { verbose: true });
-      }
+      state.editsFailed++;
+      await log(`⚠️ Interactive mode: Failed to edit comment ${commentId}: ${error.message} (body: ${safeBody.length} chars)`);
       return false;
     }
   };
@@ -329,7 +311,6 @@ export const createInteractiveHandler = options => {
     }
 
     state.isProcessing = true;
-
     while (state.commentQueue.length > 0) {
       const now = Date.now();
       const timeSinceLastComment = now - state.lastCommentTime;
@@ -341,10 +322,9 @@ export const createInteractiveHandler = options => {
 
       const queueItem = state.commentQueue.shift();
       if (queueItem) {
-        const { body, toolId } = queueItem;
-        // Post the comment (don't pass toolId to avoid re-queueing)
-        const commentId = await postComment(body);
-
+        const { body, toolId, taskId, onPosted } = queueItem;
+        // Post the comment (don't pass toolId/taskId to avoid re-queueing)
+        const commentId = await postComment(body, null, null, onPosted);
         // If this was a tool use comment, update the pending call with the comment ID
         if (toolId && commentId) {
           const pendingCall = state.pendingToolCalls.get(toolId);
@@ -361,6 +341,25 @@ export const createInteractiveHandler = options => {
             }
           }
         }
+
+        // If this was a task comment, update the pending task with the comment ID
+        // Fix: task comments previously lost their commentId when queued, causing
+        // task_notification edits to fail and leaving tasks stuck at "⏳ Running..."
+        // See: https://github.com/link-assistant/hive-mind/issues/1576
+        if (taskId && commentId) {
+          const pendingTask = state.pendingTasks.get(taskId);
+          if (pendingTask) {
+            pendingTask.commentId = commentId;
+            if (pendingTask.resolveCommentId) {
+              pendingTask.resolveCommentId(commentId);
+            }
+            if (verbose) {
+              await log(`📋 Interactive mode: Updated pending task ${taskId} with comment ID ${commentId}`, {
+                verbose: true,
+              });
+            }
+          }
+        }
       }
     }
 
@@ -372,6 +371,15 @@ export const createInteractiveHandler = options => {
    * @param {Object} data - Event data
    */
   const handleSystemInit = async data => {
+    // Guard against duplicate init events (e.g., when a late task_notification
+    // arrives after the result event and triggers a new conversation turn)
+    // See: https://github.com/link-assistant/hive-mind/issues/1458
+    if (state.sessionId) {
+      if (verbose) {
+        await log(`⚠️ Interactive mode: Ignoring duplicate system.init event (session already initialized: ${state.sessionId})`, { verbose: true });
+      }
+      return;
+    }
     state.sessionId = data.session_id;
     state.startTime = Date.now();
 
@@ -380,8 +388,9 @@ export const createInteractiveHandler = options => {
 
     // Format MCP servers
     const mcpServers = data.mcp_servers || [];
-    const mcpServersList = mcpServers.length > 0 ? mcpServers.map(s => `\`${s.name}\` (${s.status || 'unknown'})`).join(', ') : '_None_';
-
+    const mcpServersList = formatInteractiveMcpServersList(mcpServers);
+    const mcpDiagnostics = getInteractiveMcpDiagnostics(mcpServers, tools);
+    const mcpDiagnosticsBlock = mcpDiagnostics.length > 0 ? `\n${mcpDiagnostics.map(message => `> ${message}`).join('\n')}\n` : '';
     // Format slash commands
     const slashCommands = data.slash_commands || [];
     const slashCommandsList = slashCommands.length > 0 ? slashCommands.map(c => `\`/${c}\``).join(', ') : '_None_';
@@ -390,7 +399,7 @@ export const createInteractiveHandler = options => {
     const agents = data.agents || [];
     const agentsList = agents.length > 0 ? agents.map(a => `\`${a}\``).join(', ') : '_None_';
 
-    const comment = `## 🚀 Interactive session started
+    const comment = `## 🚀 ${INTERACTIVE_SESSION_STARTED_MARKER}
 
 | Property | Value |
 |----------|-------|
@@ -403,13 +412,13 @@ export const createInteractiveHandler = options => {
 | **MCP Servers** | ${mcpServersList} |
 | **Slash Commands** | ${slashCommandsList} |
 | **Agents** | ${agentsList} |
+${mcpDiagnosticsBlock}
 
 ---
 
 ${createRawJsonSection(data)}`;
 
     await postComment(comment);
-
     if (verbose) {
       await log(`🔌 Interactive mode: Session initialized (${state.sessionId})`, { verbose: true });
     }
@@ -438,7 +447,6 @@ ${createRawJsonSection(data)}`;
 ${createRawJsonSection(data)}`;
 
     await postComment(comment);
-
     if (verbose) {
       await log(`💬 Interactive mode: Assistant text (${text.length} chars)`, { verbose: true });
     }
@@ -458,9 +466,8 @@ ${createRawJsonSection(data)}`;
 
     // Register this tool use for potential standalone result rendering
     state.toolUseRegistry.set(toolId, { toolName, toolIcon });
-
     // Format tool input based on tool type
-    let inputDisplay = '';
+    let inputDisplay;
     const input = toolUse.input || {};
 
     if (toolName === 'Bash' && input.command) {
@@ -483,26 +490,26 @@ ${createRawJsonSection(data)}`;
           keepStart: 12,
           keepEnd: 12,
         });
-        // Format content as diff with + prefix for added lines
+        // Format content as diff with + prefix and line numbers for added lines
         const diffContent = truncatedContent
           .split('\n')
-          .map(line => `+ ${line}`)
+          .map((line, i) => `+${String(i + 1).padStart(4)} | ${line}`)
           .join('\n');
-        inputDisplay += '\n\n' + createCollapsible('📄 Content', '```diff\n' + escapeMarkdown(diffContent) + '\n```');
+        inputDisplay += '\n\n' + createCollapsible('📄 Change', '```diff\n' + escapeMarkdown(diffContent) + '\n```', true);
       }
     } else if (toolName === 'Edit' && input.file_path) {
       inputDisplay = `**File:** \`${input.file_path}\``;
       if (input.old_string && input.new_string) {
         const truncatedOld = truncateMiddle(input.old_string, { maxLines: 15, keepStart: 6, keepEnd: 6 });
         const truncatedNew = truncateMiddle(input.new_string, { maxLines: 15, keepStart: 6, keepEnd: 6 });
-        // Format as unified diff with - for removed lines and + for added lines
+        // Format as unified diff with - for removed lines and + for added lines, with line numbers
         const diffOld = truncatedOld
           .split('\n')
-          .map(line => `- ${line}`)
+          .map((line, i) => `-${String(i + 1).padStart(4)} | ${line}`)
           .join('\n');
         const diffNew = truncatedNew
           .split('\n')
-          .map(line => `+ ${line}`)
+          .map((line, i) => `+${String(i + 1).padStart(4)} | ${line}`)
           .join('\n');
         inputDisplay += '\n\n' + createCollapsible('🔄 Change', '```diff\n' + escapeMarkdown(diffOld + '\n' + diffNew) + '\n```', true);
       }
@@ -528,20 +535,23 @@ ${createRawJsonSection(data)}`;
         const KEEP_START = 15;
         const KEEP_END = 15;
         const skipped = todos.length - KEEP_START - KEEP_END;
-
         const startTodos = todos.slice(0, KEEP_START).map(t => `- [${t.status === 'completed' ? 'x' : ' '}] ${t.content}`);
         const endTodos = todos.slice(-KEEP_END).map(t => `- [${t.status === 'completed' ? 'x' : ' '}] ${t.content}`);
 
         todosPreview = [...startTodos, `- _...and ${skipped} more_`, ...endTodos].join('\n');
       }
 
-      inputDisplay = createCollapsible(`📋 Todos (${todos.length} items)`, todosPreview, true);
+      const completedCount = todos.filter(t => t.status === 'completed').length;
+      inputDisplay = createCollapsible(`📋 Todos (${completedCount}/${todos.length} items)`, todosPreview, true);
     } else if (toolName === 'Task') {
       inputDisplay = `**Description:** ${input.description || 'N/A'}`;
       if (input.prompt) {
         const truncatedPrompt = truncateMiddle(input.prompt, { maxLines: 20, keepStart: 8, keepEnd: 8 });
-        inputDisplay += '\n\n' + createCollapsible('📝 Prompt', truncatedPrompt);
+        inputDisplay += '\n\n' + createCollapsible('📝 Prompt', truncatedPrompt, true);
       }
+    } else if (toolName === 'ToolSearch') {
+      inputDisplay = `**Query:** \`${input.query || 'N/A'}\``;
+      if (input.max_results) inputDisplay += `\n**Max Results:** ${input.max_results}`;
     } else {
       // Generic input display
       const inputJson = truncateMiddle(safeJsonStringify(input, 2), {
@@ -581,7 +591,6 @@ ${createRawJsonSection(data)}`;
       toolName,
       toolIcon,
     });
-
     // Post the comment, passing toolId for queue tracking
     const commentId = await postComment(comment, toolId);
 
@@ -609,7 +618,6 @@ ${createRawJsonSection(data)}`;
    */
   const handleToolResult = async (data, toolResult) => {
     state.toolResultCount++;
-
     const toolUseId = toolResult.tool_use_id || 'unknown';
     const isError = toolResult.is_error || false;
     const statusIcon = isError ? '❌' : '✅';
@@ -624,6 +632,8 @@ ${createRawJsonSection(data)}`;
         .map(c => {
           if (typeof c === 'string') return c;
           if (c.type === 'text') return c.text || '';
+          // Issue #1843: image bytes render in the section below, not the fence.
+          if (isImageNode(c)) return `_[image: ${extractImagePayload(c).mediaType}]_`;
           return safeJsonStringify(c);
         })
         .join('\n');
@@ -635,6 +645,9 @@ ${createRawJsonSection(data)}`;
       keepStart: 25,
       keepEnd: 25,
     });
+    // Issue #1843: render images this result read/produced (used by both paths).
+    const imagesSection = await imageRenderer.section([toolResult.content, data.tool_use_result], imageRenderer.toolLabel(toolUseId));
+    const imagesBlock = imagesSection ? `${imagesSection}\n\n` : '';
 
     // Check if we have a pending tool call to merge with
     const pendingCall = state.pendingToolCalls.get(toolUseId);
@@ -646,24 +659,45 @@ ${createRawJsonSection(data)}`;
       // If comment ID is not yet available (comment was queued), wait for it
       // But use a timeout to avoid blocking forever
       if (!commentId && commentIdPromise) {
-        if (verbose) {
-          await log(`⏳ Interactive mode: Waiting for tool use comment to be posted (tool: ${toolUseId})`, {
-            verbose: true,
-          });
-        }
-        // Wait for the comment to be posted (with 30 second timeout)
-        const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 30000));
-        commentId = await Promise.race([commentIdPromise, timeoutPromise]);
-
-        if (!commentId) {
+        // First, try to flush the queue — the tool_use comment may still be
+        // waiting for rate-limit clearance. Processing it here avoids the 30s
+        // timeout that previously caused many comments to stay stuck on
+        // "Waiting for result...".
+        // See: https://github.com/link-assistant/hive-mind/issues/1458
+        if (state.commentQueue.length > 0) {
           if (verbose) {
-            await log('⚠️ Interactive mode: Timeout waiting for tool use comment, posting result separately', {
+            await log(`🔄 Interactive mode: Flushing comment queue (${state.commentQueue.length} items) before waiting for tool use comment`, {
               verbose: true,
             });
           }
+          // Temporarily reset isProcessing to allow processQueue to run
+          const wasProcessing = state.isProcessing;
+          state.isProcessing = false;
+          await processQueue();
+          state.isProcessing = wasProcessing;
+        }
+        // Check again after queue flush
+        commentId = pendingCall.commentId;
+
+        if (!commentId) {
+          if (verbose) {
+            await log(`⏳ Interactive mode: Waiting for tool use comment to be posted (tool: ${toolUseId})`, {
+              verbose: true,
+            });
+          }
+          // Wait for the comment to be posted (with 30 second timeout)
+          const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 30000));
+          commentId = await Promise.race([commentIdPromise, timeoutPromise]);
+
+          if (!commentId) {
+            if (verbose) {
+              await log('⚠️ Interactive mode: Timeout waiting for tool use comment, posting result separately', {
+                verbose: true,
+              });
+            }
+          }
         }
       }
-
       if (commentId) {
         // Create merged comment with both call and result
         const mergedComment = `## ${toolIcon} ${toolName} tool use
@@ -672,9 +706,9 @@ ${inputDisplay}
 
 ${createCollapsible(`📤 Output (${statusIcon} ${statusText.toLowerCase()})`, '```\n' + escapeMarkdown(truncatedContent) + '\n```', true)}
 
----
+${imagesBlock}---
 
-${createRawJsonSection([toolData, data])}`;
+${createRedactedRawJsonSection([toolData, data])}`;
 
         // Edit the existing comment
         const editSuccess = await editComment(commentId, mergedComment);
@@ -695,7 +729,6 @@ ${createRawJsonSection([toolData, data])}`;
           });
         }
       }
-
       // Clean up the pending call since we're posting separately
       state.pendingToolCalls.delete(toolUseId);
     }
@@ -711,12 +744,11 @@ ${createRawJsonSection([toolData, data])}`;
 
 ${createCollapsible(`📤 Output (${statusIcon} ${statusText.toLowerCase()})`, '```\n' + escapeMarkdown(truncatedContent) + '\n```', true)}
 
----
+${imagesBlock}---
 
-${createRawJsonSection(data)}`;
+${createRedactedRawJsonSection(data)}`;
 
     await postComment(comment);
-
     if (verbose) {
       const contentLength = content.length;
       await log(`📋 Interactive mode: Tool result posted as separate comment (${contentLength} chars)`, {
@@ -732,7 +764,7 @@ ${createRawJsonSection(data)}`;
   const handleResult = async data => {
     const isError = data.is_error || false;
     const statusIcon = isError ? '❌' : '✅';
-    const statusText = isError ? 'Session Failed' : 'Session Complete';
+    const statusText = isError ? 'Interactive session failed' : 'Interactive session completed';
 
     // Format result text
     const resultText = data.result || '_No result message_';
@@ -746,7 +778,6 @@ ${createRawJsonSection(data)}`;
     let statsTable = '| Metric | Value |\n|--------|-------|\n';
     statsTable += `| **Status** | ${statusText} |\n`;
     statsTable += `| **Session ID** | \`${data.session_id || 'unknown'}\` |\n`;
-
     if (data.duration_ms) {
       statsTable += `| **Duration** | ${formatDuration(data.duration_ms)} |\n`;
     }
@@ -760,9 +791,22 @@ ${createRawJsonSection(data)}`;
       statsTable += `| **Cost** | ${formatCost(data.total_cost_usd)} |\n`;
     }
 
-    // Usage breakdown if available
+    // Usage breakdown — prefer modelUsage (cumulative per-model totals including sub-agents)
+    // over usage (which only contains last-iteration tokens and is misleading).
+    // See: https://github.com/link-assistant/hive-mind/issues/1576
     let usageSection = '';
-    if (data.usage) {
+    if (data.modelUsage && Object.keys(data.modelUsage).length > 0) {
+      usageSection = '\n### 📊 Token Usage (by model)\n\n';
+      for (const [model, mu] of Object.entries(data.modelUsage)) {
+        usageSection += `**${model}:**\n\n| Type | Count |\n|------|-------|\n`;
+        if (mu.inputTokens) usageSection += `| Input | ${mu.inputTokens.toLocaleString()} |\n`;
+        if (mu.outputTokens) usageSection += `| Output | ${mu.outputTokens.toLocaleString()} |\n`;
+        if (mu.cacheCreationInputTokens) usageSection += `| Cache Creation | ${mu.cacheCreationInputTokens.toLocaleString()} |\n`;
+        if (mu.cacheReadInputTokens) usageSection += `| Cache Read | ${mu.cacheReadInputTokens.toLocaleString()} |\n`;
+        if (typeof mu.costUSD === 'number') usageSection += `| Cost | ${formatCost(mu.costUSD)} |\n`;
+        usageSection += '\n';
+      }
+    } else if (data.usage) {
       const u = data.usage;
       usageSection = '\n### 📊 Token Usage\n\n| Type | Count |\n|------|-------|\n';
       if (u.input_tokens) usageSection += `| Input | ${u.input_tokens.toLocaleString()} |\n`;
@@ -790,6 +834,273 @@ ${createRawJsonSection(data)}`;
       await log(`🏁 Interactive mode: Session ${statusText.toLowerCase()}`, { verbose: true });
     }
   };
+  /**
+   * Handle system.task_started event (Agent subtask started)
+   * Creates a progress comment that will be updated by task_progress events
+   * @param {Object} data - Event data
+   */
+  const handleTaskStarted = async data => {
+    const taskId = data.task_id;
+    const toolUseId = data.tool_use_id || '';
+    const description = data.description || 'Agent task';
+    const taskType = data.task_type || 'unknown';
+    const agentId = data.agent_id || taskId;
+
+    // Create a promise for the comment ID (handles queued comments)
+    let resolveCommentId;
+    const commentIdPromise = new Promise(resolve => {
+      resolveCommentId = resolve;
+    });
+
+    // Build prompt preview if available
+    let promptSection = '';
+    if (data.prompt) {
+      const truncatedPrompt = truncateMiddle(data.prompt, { maxLines: 15, keepStart: 6, keepEnd: 6 });
+      promptSection = '\n\n' + createCollapsible('📝 Task prompt', truncatedPrompt, true);
+    }
+
+    const comment = `## 🤖🔀 Agent task: ${escapeMarkdown(description)}
+
+| Property | Value |
+|----------|-------|
+| **Agent ID** | \`${agentId}\` |
+| **Task ID** | \`${taskId || 'unknown'}\` |
+| **Type** | \`${taskType}\` |
+| **Status** | ⏳ Running... |
+${promptSection}
+
+---
+
+${createRawJsonSection(data)}`;
+    // Track this task BEFORE posting
+    state.pendingTasks.set(taskId, {
+      commentId: null,
+      commentIdPromise,
+      resolveCommentId,
+      toolUseId,
+      description,
+      agentId,
+      lastProgressDescription: description,
+      progressCount: 0,
+      allEvents: [data],
+    });
+
+    const commentId = await postComment(comment, null, taskId);
+
+    if (commentId) {
+      const pendingTask = state.pendingTasks.get(taskId);
+      if (pendingTask) {
+        pendingTask.commentId = commentId;
+        resolveCommentId(commentId);
+      }
+    }
+
+    if (verbose) {
+      await log(`🤖 Interactive mode: Agent task started - ${description} (task: ${taskId})`, { verbose: true });
+    }
+  };
+  /**
+   * Handle system.task_progress event (Agent subtask progress update)
+   * Updates the existing task comment instead of creating a new one
+   * @param {Object} data - Event data
+   */
+  const handleTaskProgress = async data => {
+    const taskId = data.task_id;
+    const description = data.description || 'Working...';
+    const lastToolName = data.last_tool_name || '';
+    const usage = data.usage || {};
+
+    const pendingTask = state.pendingTasks.get(taskId);
+
+    if (pendingTask) {
+      pendingTask.progressCount++;
+      pendingTask.lastProgressDescription = description;
+      pendingTask.allEvents.push(data);
+      let commentId = pendingTask.commentId;
+
+      // Wait for comment ID if not yet available — flush queue first to avoid timeout
+      if (!commentId && pendingTask.commentIdPromise) {
+        if (state.commentQueue.length > 0) {
+          const wasProcessing = state.isProcessing;
+          state.isProcessing = false;
+          await processQueue();
+          state.isProcessing = wasProcessing;
+        }
+        commentId = pendingTask.commentId;
+        if (!commentId) {
+          const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 15000));
+          commentId = await Promise.race([pendingTask.commentIdPromise, timeoutPromise]);
+        }
+      }
+
+      if (commentId) {
+        // Build progress steps list from accumulated events, marking with agent ID
+        const agentTag = pendingTask.agentId ? `\`[${pendingTask.agentId}]\`` : '';
+        const progressSteps = pendingTask.allEvents
+          .filter(e => e.subtype === 'task_progress')
+          .map(e => {
+            const toolIcon = e.last_tool_name ? getToolIcon(e.last_tool_name) : '🔄';
+            return `- 🔀 ${agentTag} ${toolIcon} ${e.description || 'Working...'}`;
+          })
+          .join('\n');
+        const durationText = usage.duration_ms ? formatDuration(usage.duration_ms) : '';
+        const toolUsesText = usage.tool_uses ? `${usage.tool_uses} tool calls` : '';
+        const statsText = [durationText, toolUsesText].filter(Boolean).join(' | ');
+
+        const updatedComment = `## 🤖🔀 Agent task: ${escapeMarkdown(pendingTask.description)}
+
+| Property | Value |
+|----------|-------|
+| **Agent ID** | \`${pendingTask.agentId || taskId}\` |
+| **Task ID** | \`${taskId}\` |
+| **Status** | ⏳ Running... |
+| **Progress** | ${pendingTask.progressCount} updates |
+${statsText ? `| **Stats** | ${statsText} |\n` : ''}
+${createCollapsible(`📋 Progress steps (${pendingTask.progressCount})`, progressSteps, true)}
+
+---
+
+${createRawJsonSection(pendingTask.allEvents.slice(-3))}`;
+
+        await editComment(commentId, updatedComment);
+      }
+    } else {
+      // No pending task found - this can happen if task_started was missed
+      // Just log it silently rather than creating an unrecognized comment
+      if (verbose) {
+        await log(`🤖 Interactive mode: Task progress for unknown task ${taskId}: ${description}`, { verbose: true });
+      }
+    }
+
+    if (verbose) {
+      await log(`🤖 Interactive mode: Task progress - ${description} (task: ${taskId}, tool: ${lastToolName})`, { verbose: true });
+    }
+  };
+  /**
+   * Handle system.task_notification event (Agent subtask completed/failed)
+   * Updates the existing task comment with final status
+   * @param {Object} data - Event data
+   */
+  const handleTaskNotification = async data => {
+    const taskId = data.task_id;
+    const status = data.status || 'unknown';
+    const summary = data.summary || data.description || 'Task finished';
+    const usage = data.usage || {};
+    const isCompleted = status === 'completed';
+    const statusIcon = isCompleted ? '✅' : '❌';
+    const statusText = isCompleted ? 'Completed' : status.charAt(0).toUpperCase() + status.slice(1);
+
+    const pendingTask = state.pendingTasks.get(taskId);
+
+    if (pendingTask) {
+      pendingTask.allEvents.push(data);
+
+      let commentId = pendingTask.commentId;
+      // Wait for comment ID if not yet available — flush queue first to avoid timeout
+      if (!commentId && pendingTask.commentIdPromise) {
+        if (state.commentQueue.length > 0) {
+          const wasProcessing = state.isProcessing;
+          state.isProcessing = false;
+          await processQueue();
+          state.isProcessing = wasProcessing;
+        }
+        commentId = pendingTask.commentId;
+        if (!commentId) {
+          const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 15000));
+          commentId = await Promise.race([pendingTask.commentIdPromise, timeoutPromise]);
+        }
+      }
+
+      if (commentId) {
+        // Build final progress steps list, marking with agent ID
+        const agentTag = pendingTask.agentId ? `\`[${pendingTask.agentId}]\`` : '';
+        const progressSteps = pendingTask.allEvents
+          .filter(e => e.subtype === 'task_progress')
+          .map(e => {
+            const toolIcon = e.last_tool_name ? getToolIcon(e.last_tool_name) : '🔄';
+            return `- 🔀 ${agentTag} ${toolIcon} ${e.description || 'Working...'}`;
+          })
+          .join('\n');
+
+        const durationText = usage.duration_ms ? formatDuration(usage.duration_ms) : '';
+        const toolUsesText = usage.tool_uses ? `${usage.tool_uses} tool calls` : '';
+        const tokensText = usage.total_tokens ? `${usage.total_tokens.toLocaleString()} tokens` : '';
+        const statsText = [durationText, toolUsesText, tokensText].filter(Boolean).join(' | ');
+        const updatedComment = `## 🤖🔀 Agent task: ${escapeMarkdown(pendingTask.description)}
+
+| Property | Value |
+|----------|-------|
+| **Agent ID** | \`${pendingTask.agentId || taskId}\` |
+| **Task ID** | \`${taskId}\` |
+| **Status** | ${statusIcon} ${statusText} |
+| **Summary** | ${escapeMarkdown(summary)} |
+${statsText ? `| **Stats** | ${statsText} |\n` : ''}
+${progressSteps ? createCollapsible(`📋 Progress steps (${pendingTask.progressCount})`, progressSteps) : ''}
+
+---
+
+${createRawJsonSection([pendingTask.allEvents[0], data])}`;
+        await editComment(commentId, updatedComment);
+      }
+
+      // Clean up
+      state.pendingTasks.delete(taskId);
+    } else {
+      // Post as standalone if no pending task
+      const agentId = data.agent_id || taskId;
+      const comment = `## 🤖🔀 Agent task ${statusIcon} ${statusText}
+
+| **Agent ID** | \`${agentId}\` |
+|---|---|
+**Summary:** ${escapeMarkdown(summary)}
+
+---
+
+${createRawJsonSection(data)}`;
+
+      await postComment(comment);
+    }
+
+    if (verbose) {
+      await log(`🤖 Interactive mode: Task ${statusText.toLowerCase()} - ${summary} (task: ${taskId})`, {
+        verbose: true,
+      });
+    }
+  };
+  const { handleThinkingTokens, finalizeThinkingGroup, handleSystemStatus, handleCompactBoundary, handleTaskUpdated } = createSystemLifecycleHandlers({
+    state,
+    owner,
+    repo,
+    prNumber,
+    log,
+    verbose,
+    postComment,
+    editComment,
+    processQueue,
+    handleTaskProgress,
+    handleTaskNotification,
+  });
+
+  /**
+   * Handle rate_limit_event (silently logged, no comment created)
+   * @param {Object} data - Event data
+   */
+  const handleRateLimitEvent = async data => {
+    // Rate limit events are internal/informational - log but don't create a PR comment
+    if (verbose) {
+      const info = data.rate_limit_info || {};
+      await log(`⏱️ Interactive mode: Rate limit event - status: ${info.status || 'unknown'}, type: ${info.rateLimitType || 'unknown'}`, { verbose: true });
+    }
+  };
+
+  const { handleCodexThreadStarted, handleCodexAgentMessage, handleCodexTodoList, handleCodexCommandExecution, handleCodexMcpToolCall, handleCodexWebSearch, handleCodexFileChange, handleCodexCollabToolCall, handleCodexTurnCompleted, handleCodexError } = createCodexEventHandlers({
+    state,
+    postComment,
+    handleAssistantText,
+    imageRenderer,
+  });
+
+  const processAntigravityEvent = createAntigravityEventHandler({ state, postComment, handleAssistantText, imageRenderer, processQueue });
 
   /**
    * Handle unrecognized event types
@@ -804,7 +1115,6 @@ ${createRawJsonSection(data)}`;
 This event type is not yet supported by interactive mode.
 
 ${createRawJsonSection(data)}`;
-
     await postComment(comment);
 
     if (verbose) {
@@ -813,7 +1123,7 @@ ${createRawJsonSection(data)}`;
   };
 
   /**
-   * Process a single JSON event from Claude CLI
+   * Process a single JSON event from Claude or Codex CLI
    *
    * @param {Object} data - Parsed JSON object from Claude CLI output
    * @returns {Promise<void>}
@@ -821,6 +1131,11 @@ ${createRawJsonSection(data)}`;
   const processEvent = async data => {
     if (!data || typeof data !== 'object') {
       return;
+    }
+    state.eventsProcessed++;
+    const isThinkingTokenEvent = data.type === 'system' && data.subtype === 'thinking_tokens';
+    if (!isThinkingTokenEvent) {
+      await finalizeThinkingGroup();
     }
 
     // Handle events without type as unrecognized
@@ -833,12 +1148,29 @@ ${createRawJsonSection(data)}`;
       case 'system':
         if (data.subtype === 'init') {
           await handleSystemInit(data);
+        } else if (data.subtype === 'task_started') {
+          await handleTaskStarted(data);
+        } else if (data.subtype === 'task_progress') {
+          await handleTaskProgress(data);
+        } else if (data.subtype === 'task_notification') {
+          await handleTaskNotification(data);
+        } else if (data.subtype === 'thinking_tokens') {
+          await handleThinkingTokens(data);
+        } else if (data.subtype === 'status') {
+          await handleSystemStatus(data);
+        } else if (data.subtype === 'compact_boundary') {
+          await handleCompactBoundary(data);
+        } else if (data.subtype === 'task_updated') {
+          await handleTaskUpdated(data);
         } else {
           // Unknown system subtype
           await handleUnrecognized(data);
         }
         break;
 
+      case 'rate_limit_event':
+        await handleRateLimitEvent(data);
+        break;
       case 'assistant':
         if (data.message && data.message.content) {
           const content = Array.isArray(data.message.content) ? data.message.content : [data.message.content];
@@ -856,7 +1188,6 @@ ${createRawJsonSection(data)}`;
       case 'user':
         if (data.message && data.message.content) {
           const content = Array.isArray(data.message.content) ? data.message.content : [data.message.content];
-
           for (const item of content) {
             if (item.type === 'tool_result') {
               await handleToolResult(data, item);
@@ -869,10 +1200,44 @@ ${createRawJsonSection(data)}`;
         await handleResult(data);
         break;
 
+      case 'thread.started':
+        await handleCodexThreadStarted(data);
+        break;
+
+      case 'turn.completed':
+        await handleCodexTurnCompleted(data);
+        break;
+      case 'error':
+        await handleCodexError(data);
+        break;
+
+      case 'item.started':
+      case 'item.updated':
+      case 'item.completed': {
+        const itemType = data.item?.type;
+        if (itemType === 'agent_message') {
+          await handleCodexAgentMessage(data);
+        } else if (itemType === 'todo_list') {
+          await handleCodexTodoList(data);
+        } else if (itemType === 'command_execution') {
+          await handleCodexCommandExecution(data);
+        } else if (itemType === 'mcp_tool_call') {
+          await handleCodexMcpToolCall(data);
+        } else if (itemType === 'web_search') {
+          await handleCodexWebSearch(data);
+        } else if (itemType === 'file_change') {
+          await handleCodexFileChange(data);
+        } else if (itemType === 'collab_tool_call') {
+          await handleCodexCollabToolCall(data);
+        } else if (itemType === 'error') {
+          await handleCodexError(data.item);
+        }
+        break;
+      }
+
       default:
         await handleUnrecognized(data);
     }
-
     // Process any queued comments
     await processQueue();
   };
@@ -884,6 +1249,7 @@ ${createRawJsonSection(data)}`;
    * @returns {Promise<void>}
    */
   const flush = async () => {
+    await finalizeThinkingGroup();
     await processQueue();
   };
 
@@ -896,8 +1262,10 @@ ${createRawJsonSection(data)}`;
 
   return {
     processEvent,
+    processAntigravityEvent,
     flush,
     getState,
+    imageUploader: imageRenderer.uploader, // Issue #1843: exposed for callers/tests.
     // Expose individual handlers for testing
     _handlers: {
       handleSystemInit,
@@ -905,55 +1273,35 @@ ${createRawJsonSection(data)}`;
       handleToolUse,
       handleToolResult,
       handleResult,
+      handleTaskStarted,
+      handleTaskProgress,
+      handleTaskNotification,
+      handleThinkingTokens,
+      finalizeThinkingGroup,
+      handleSystemStatus,
+      handleCompactBoundary,
+      handleTaskUpdated,
+      handleRateLimitEvent,
       handleUnrecognized,
+      handleCodexThreadStarted,
+      handleCodexAgentMessage,
+      handleCodexTodoList,
+      handleCodexCommandExecution,
+      handleCodexMcpToolCall,
+      handleCodexWebSearch,
+      handleCodexFileChange,
+      handleCodexCollabToolCall,
+      handleCodexTurnCompleted,
+      handleCodexError,
     },
   };
 };
 
-/**
- * Check if interactive mode is supported for the given tool
- *
- * @param {string} tool - Tool name (claude, opencode, codex)
- * @returns {boolean} Whether interactive mode is supported
- */
-export const isInteractiveModeSupported = tool => {
-  // Currently only supported for Claude
-  return tool === 'claude';
-};
-
-/**
- * Validate interactive mode configuration
- *
- * @param {Object} argv - Parsed command line arguments
- * @param {Function} log - Logging function
- * @returns {Promise<boolean>} Whether configuration is valid
- */
-export const validateInteractiveModeConfig = async (argv, log) => {
-  if (!argv.interactiveMode) {
-    return true; // Not enabled, nothing to validate
-  }
-
-  // Check tool support
-  if (!isInteractiveModeSupported(argv.tool)) {
-    await log(`⚠️ --interactive-mode is only supported for --tool claude (current: ${argv.tool})`, {
-      level: 'warning',
-    });
-    await log('   Interactive mode will be disabled for this session.', { level: 'warning' });
-    return false;
-  }
-
-  // Check PR requirement
-  // Note: This should be called after PR is created/determined
-  // The actual PR number check happens during execution
-
-  await log('🔌 Interactive mode: ENABLED (experimental)', { level: 'info' });
-  await log('   Claude output will be posted as PR comments in real-time.', { level: 'info' });
-
-  return true;
-};
+export { isInteractiveModeSupported, validateInteractiveModeConfig };
 
 // Export utilities for testing
 export const utils = {
+  sanitizeUnicode,
   truncateMiddle,
   safeJsonStringify,
   createCollapsible,
@@ -962,9 +1310,9 @@ export const utils = {
   formatCost,
   escapeMarkdown,
   getToolIcon,
+  execFileAsync,
   CONFIG,
 };
-
 // Export all functions
 export default {
   createInteractiveHandler,

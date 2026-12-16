@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 // Validation module for solve command
 // Extracted from solve.mjs to keep files under 1500 lines
@@ -7,7 +8,7 @@
 // Check if use is already defined globally (when imported from solve.mjs)
 // If not, fetch it (when running standalone)
 if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
+  await ensureUseM();
 }
 const use = globalThis.use;
 
@@ -26,7 +27,7 @@ const {
 } = lib;
 
 // Import GitHub-related functions
-const githubLib = await import('./github.lib.mjs');
+import * as githubLib from './github.lib.mjs';
 const {
   checkGitHubPermissions,
   parseGitHubUrl,
@@ -34,6 +35,9 @@ const {
 } = githubLib;
 
 // Import git-related functions for identity validation and repair
+// Issue #2194: recovery diagnostics for URLs that had to be repaired before parsing.
+const { formatUrlRepairs, hasNotableRepair, revealHiddenCharacters } = await import('./github-url-recovery.lib.mjs');
+
 const gitLib = await import('./git.lib.mjs');
 const { checkGitIdentity, repairGitIdentity } = gitLib;
 
@@ -43,13 +47,14 @@ const claudeLib = await import('./claude.lib.mjs');
 const sentryLib = await import('./sentry.lib.mjs');
 const { reportError } = sentryLib;
 
-const { validateClaudeConnection } = claudeLib;
+// Import the robust usage-limit reset-time parser.
+// This returns a full dayjs date (honoring an explicit year and timezone) so the
+// auto-resume wait calculation can respect weekly limits that are days out, rather
+// than collapsing every reset to "today/tomorrow at HH:MM" (Issue #1869).
+const usageLimitLib = await import('./usage-limit.lib.mjs');
+const { parseResetTime: parseResetTimeToDate } = usageLimitLib;
 
-// Wrapper function for disk space check using imported module
-const checkDiskSpace = async (minSpaceMB = 2048) => {
-  const result = await memoryCheck.checkDiskSpace(minSpaceMB, { log });
-  return result.success;
-};
+const { validateClaudeConnection } = claudeLib;
 
 // Wrapper function for memory check using imported module
 const checkMemory = async (minMemoryMB = 256) => {
@@ -69,7 +74,8 @@ export const validateGitHubUrl = issueUrl => {
   if (!parsedUrl.valid) {
     console.error('Error: Invalid GitHub URL format');
     if (parsedUrl.error) console.error(`  ${parsedUrl.error}`);
-    if (parsedUrl.suggestion) console.error(`\n💡 Did you mean: ${parsedUrl.suggestion}`);
+    if (parsedUrl.inputHint) console.error(`\n${parsedUrl.inputHint}`);
+    if (parsedUrl.suggestion) console.error(`\n💡 Did you mean ${parsedUrl.suggestion}?`);
     console.error('\n  Please provide a valid GitHub issue or pull request URL');
     console.error('  Examples:');
     console.error('    https://github.com/owner/repo/issues/123 (issue)');
@@ -81,6 +87,16 @@ export const validateGitHubUrl = issueUrl => {
     return { isValid: false, isIssueUrl: null, isPrUrl: null };
   }
 
+  // Issue #2194: the URL needed repair before it could be understood. Say so up
+  // front, so a wrong guess is visible before a whole session runs against the
+  // wrong entity.
+  if (hasNotableRepair(parsedUrl.repairs)) {
+    console.error('ℹ️  Repaired the GitHub URL before solving:');
+    console.error(`     You typed: ${revealHiddenCharacters(issueUrl)}`);
+    console.error(`     Using:     ${parsedUrl.canonical || parsedUrl.normalized}`);
+    console.error(`     Repaired:  ${formatUrlRepairs(parsedUrl.repairs, { notableOnly: true })}`);
+  }
+
   // Check if it's an issue or pull request
   const isIssueUrl = parsedUrl.type === 'issue';
   const isPrUrl = parsedUrl.type === 'pull';
@@ -88,6 +104,8 @@ export const validateGitHubUrl = issueUrl => {
   if (!isIssueUrl && !isPrUrl) {
     console.error('Error: Invalid GitHub URL for solve command');
     console.error(`  URL type '${parsedUrl.type}' is not supported`);
+    if (parsedUrl.inputHint) console.error(`\n${parsedUrl.inputHint}`);
+    if (parsedUrl.suggestion) console.error(`\n💡 Did you mean ${parsedUrl.suggestion}?`);
     console.error('  Please provide a valid GitHub issue or pull request URL');
     console.error('  Examples:');
     console.error('    https://github.com/owner/repo/issues/123 (issue)');
@@ -100,14 +118,17 @@ export const validateGitHubUrl = issueUrl => {
     isIssueUrl,
     isPrUrl,
     normalizedUrl: parsedUrl.normalized,
+    canonicalUrl: parsedUrl.canonical || parsedUrl.normalized,
     owner: parsedUrl.owner,
     repo: parsedUrl.repo,
     number: parsedUrl.number,
+    repairs: parsedUrl.repairs || [],
+    recovered: Boolean(parsedUrl.recovered),
   };
 };
 
 // Show security warning for attach-logs option
-export const showAttachLogsWarning = async shouldAttachLogs => {
+export const showAttachLogsWarning = async (shouldAttachLogs, { interactive = process.stdin.isTTY && process.stdout.isTTY } = {}) => {
   if (!shouldAttachLogs) return;
 
   await log('');
@@ -123,6 +144,7 @@ export const showAttachLogsWarning = async shouldAttachLogs => {
   await log('   ⚠️  DO NOT use this option with public repositories or if the log');
   await log('       might contain sensitive data that should not be shared publicly.');
   await log('');
+  if (!interactive) return;
   await log('   Continuing in 5 seconds... (Press Ctrl+C to abort)');
   await log('');
 
@@ -208,10 +230,14 @@ export const validateContinueOnlyOnFeedback = async (argv, isPrUrl, isIssueUrl) 
 // Perform all system checks (disk space, memory, tool connection, GitHub permissions)
 // Note: skipToolConnection only skips the connection check, not model validation
 // Model validation should be done separately before calling this function
-export const performSystemChecks = async (minDiskSpace = 2048, skipToolConnection = false, model = 'sonnet', argv = {}) => {
-  // Check disk space before proceeding
-  const hasEnoughSpace = await checkDiskSpace(minDiskSpace);
-  if (!hasEnoughSpace) {
+export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnection = false, model = 'sonnet', argv = {}) => {
+  // Check disk space before proceeding.
+  // Issue #2160: record *which* check failed on argv. A full disk says nothing about the issue
+  // being solved, so the caller exits with a retry-later code and skips the "Solution Draft
+  // Failed" comment instead of blaming the task (hive counted 4 such exits as task failures).
+  const diskSpace = await memoryCheck.checkDiskSpace(minDiskSpace, { log });
+  if (!diskSpace.success) {
+    argv.systemCheckFailure = { check: 'disk-space', availableMB: diskSpace.availableMB, requiredMB: minDiskSpace };
     return false;
   }
 
@@ -253,7 +279,7 @@ export const performSystemChecks = async (minDiskSpace = 2048, skipToolConnectio
         await log('   🔧 How to fix manually:');
         await log('');
         await log('   Option 1: Install gh-setup-git-identity and use --auto-gh-configuration-repair');
-        await log('     npm install -g @link-foundation/gh-setup-git-identity');
+        await log('     npm install -g gh-setup-git-identity');
         await log('');
         await log('   Option 2: Set identity manually');
         await log('     git config --global user.name "Your Name"');
@@ -294,19 +320,46 @@ export const performSystemChecks = async (minDiskSpace = 2048, skipToolConnectio
 
   // Skip tool connection validation if in dry-run mode or explicitly requested
   if (!skipToolConnection) {
-    let isToolConnected = false;
-    if (argv.tool === 'opencode') {
+    let isToolConnected;
+    const { isFormalAiModel } = await import('./models/index.mjs');
+    if (isFormalAiModel(model)) {
+      const { validateFormalAiDispatch } = await import('./tool-connection-validation.lib.mjs');
+      isToolConnected = await validateFormalAiDispatch({ tool: argv.tool || 'claude', log });
+      if (!isToolConnected) return false;
+    } else if (argv.tool === 'antigravity') {
+      const { validateAntigravityConnection } = await import('./antigravity.lib.mjs');
+      if (!(await validateAntigravityConnection(model, { log }))) return false;
+    } else if (argv.useAgentCommander) {
+      const agentCommanderLib = await import('./agent-commander.lib.mjs');
+      isToolConnected = await agentCommanderLib.validateAgentCommanderConnection({
+        tool: argv.tool || 'claude',
+        model,
+        log,
+      });
+      if (!isToolConnected) {
+        await log('❌ Cannot proceed without agent-commander tool connection', { level: 'error' });
+        return false;
+      }
+    } else if (argv.tool === 'opencode') {
       // Validate OpenCode connection
       const opencodeLib = await import('./opencode.lib.mjs');
-      isToolConnected = await opencodeLib.validateOpenCodeConnection(model);
+      isToolConnected = await opencodeLib.validateOpenCodeConnection(model, { useRouter: argv.useRouter === true });
       if (!isToolConnected) {
         await log('❌ Cannot proceed without OpenCode connection', { level: 'error' });
+        return false;
+      }
+    } else if (argv.tool === 'gemini') {
+      // Validate Gemini connection
+      const geminiLib = await import('./gemini.lib.mjs');
+      isToolConnected = await geminiLib.validateGeminiConnection(model, { useRouter: argv.useRouter === true });
+      if (!isToolConnected) {
+        await log('❌ Cannot proceed without Gemini CLI connection', { level: 'error' });
         return false;
       }
     } else if (argv.tool === 'codex') {
       // Validate Codex connection
       const codexLib = await import('./codex.lib.mjs');
-      isToolConnected = await codexLib.validateCodexConnection(model);
+      isToolConnected = await codexLib.validateCodexConnection(model, argv.verbose, { useRouter: argv.useRouter === true, codexProvider: argv._codexProvider });
       if (!isToolConnected) {
         await log('❌ Cannot proceed without Codex connection', { level: 'error' });
         return false;
@@ -314,19 +367,34 @@ export const performSystemChecks = async (minDiskSpace = 2048, skipToolConnectio
     } else if (argv.tool === 'agent') {
       // Validate Agent connection
       const agentLib = await import('./agent.lib.mjs');
-      isToolConnected = await agentLib.validateAgentConnection(model);
+      isToolConnected = await agentLib.validateAgentConnection(model, {
+        useRouter: argv.useRouter === true,
+        requireLiveInput: !!(argv.autoInputUntilMergeable || argv.acceptIncommingCommentsAsInput),
+      });
       if (!isToolConnected) {
         await log('❌ Cannot proceed without Agent connection', { level: 'error' });
         return false;
       }
-    } else {
-      // Validate Claude CLI connection (default)
-      const isClaudeConnected = await validateClaudeConnection(model);
-      if (!isClaudeConnected) {
-        await log('❌ Cannot proceed without Claude CLI connection', { level: 'error' });
+    } else if (argv.tool === 'qwen') {
+      // Validate Qwen Code connection
+      const qwenLib = await import('./qwen.lib.mjs');
+      isToolConnected = await qwenLib.validateQwenConnection(model, undefined, { useRouter: argv.useRouter === true });
+      if (!isToolConnected) {
+        await log('❌ Cannot proceed without Qwen Code connection', { level: 'error' });
         return false;
       }
-      isToolConnected = true;
+    } else {
+      // Validate Claude CLI connection (default)
+      const isClaudeConnected = await validateClaudeConnection(model, {
+        useRouter: argv.useRouter === true,
+        onOrganizationHold: info => {
+          argv.systemCheckFailure = { check: 'claude-organization-hold', info };
+        },
+      });
+      if (!isClaudeConnected) {
+        if (argv.systemCheckFailure?.check !== 'claude-organization-hold') await log('❌ Cannot proceed without Claude CLI connection', { level: 'error' });
+        return false;
+      }
     }
 
     // Check GitHub permissions (only when tool check is not skipped)
@@ -367,14 +435,26 @@ export const parseUrlComponents = issueUrl => {
   };
 };
 
-// Helper function to parse time string and calculate wait time
+// Helper function to parse a reset time string into hour/minute components.
+//
+// Accepts:
+//   - Time-only forms: "5:30am", "11:45pm", "12:16 PM", "07:05 Am", "5am", "5 AM"
+//   - Date+time forms: "Apr 17, 4:00 AM"  (date portion ignored)
+//   - Date+year+time forms: "Jun 11, 2026, 12:27 AM"  (date+year ignored — Issue #1869)
+//
+// NOTE: This helper only extracts the time-of-day. For computing the actual wait
+// duration use calculateWaitTime(), which preserves the full date so weekly limits
+// (which can be days away) are honored instead of being collapsed to today/tomorrow.
 export const parseResetTime = timeStr => {
-  // Normalize and parse time formats like:
-  // "5:30am", "11:45pm", "12:16 PM", "07:05 Am", "5am", "5 AM"
   const normalized = (timeStr || '').toString().trim();
+  // Strip an optional leading "Month Day," and an optional "Year," so the
+  // remaining string is just the time-of-day. The year group (Issue #1869) makes
+  // Codex weekly-limit strings like "Jun 11, 2026, 12:27 AM" parse instead of
+  // throwing "Invalid time format".
+  const timePortion = normalized.replace(/^(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?,\s+(?:\d{4},\s+)?/i, '');
 
   // Accept both HH:MM am/pm and HH am/pm
-  let match = normalized.match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m)$/i);
+  let match = timePortion.match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m)$/i);
   if (!match) {
     throw new Error(`Invalid time format: ${timeStr}`);
   }
@@ -394,8 +474,33 @@ export const parseResetTime = timeStr => {
   return { hour, minute };
 };
 
-// Calculate milliseconds until the next occurrence of the specified time
-export const calculateWaitTime = resetTime => {
+// Calculate milliseconds until the limit reset.
+//
+// Issue #1869: This MUST respect the full reset date (including an explicit year),
+// not just the time-of-day. A weekly Codex limit reports "Jun 11th, 2026 12:27 AM"
+// which can be days in the future; the previous implementation only looked at the
+// hour/minute and scheduled for today/tomorrow, so auto-resume woke up far too early
+// and burned an auto-resume iteration without the limit actually having reset.
+//
+// We delegate to the robust usage-limit parser, which returns a full dayjs date that
+// already handles: explicit year, weekly date+time, time-only (rolls forward to the
+// next occurrence), and an optional IANA timezone. We then return the real diff.
+//
+// @param {string} resetTime - Reset time string (including countdowns and absolute timestamps)
+// @param {string|null} timezone - Optional IANA timezone (e.g. "Europe/Berlin")
+// @param {number} detectedAt - Timestamp in milliseconds used to anchor a countdown
+// @returns {number} - Milliseconds until reset (never negative)
+export const calculateWaitTime = (resetTime, timezone = null, detectedAt = Date.now()) => {
+  const resetDate = parseResetTimeToDate(resetTime, timezone, detectedAt);
+
+  if (resetDate && resetDate.isValid()) {
+    const diffMs = resetDate.valueOf() - Date.now();
+    return diffMs > 0 ? diffMs : 0;
+  }
+
+  // Fallback: the robust parser could not interpret the string. Fall back to the
+  // legacy time-of-day behavior (today/tomorrow) so we still wait a sensible amount
+  // rather than throwing — parseResetTime throws for genuinely unparseable input.
   const { hour, minute } = parseResetTime(resetTime);
 
   const now = new Date();

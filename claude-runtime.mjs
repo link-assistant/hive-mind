@@ -11,17 +11,22 @@
  *   ./claude-runtime.mjs --status    # Check current runtime
  */
 
-// Use use-m to dynamically import modules for cross-runtime compatibility
-if (typeof use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
-}
+// Use use-m to dynamically import modules for cross-runtime compatibility.
+// Issue #2113: bootstrap through the shared helper so this utility inherits the
+// same corrupt/incomplete-alias recovery as the rest of the codebase instead of
+// crashing on a partially installed global package.
+import { ensureUseM } from './src/use-m-bootstrap.lib.mjs';
+import { USE_M_PACKAGE_VERSIONS } from './src/use-with-retry.lib.mjs';
 
-const yargsModule = await use('yargs@17.7.2');
+const use = await ensureUseM();
+
+// The yargs pin is shared with src/ so the dependency freshness gate keeps it current.
+const yargsModule = await use(`yargs@${USE_M_PACKAGE_VERSIONS.yargs}`);
 const yargs = yargsModule.default || yargsModule;
-const { hideBin } = await use('yargs@17.7.2/helpers');
+const { hideBin } = await use(`yargs@${USE_M_PACKAGE_VERSIONS.yargs}/helpers`);
 
 // Import Claude library functions
-const claudeLib = await import('./claude.lib.mjs');
+const claudeLib = await import('./src/claude.lib.mjs');
 const { handleClaudeRuntimeSwitch } = claudeLib;
 
 // Configure command line arguments
@@ -61,12 +66,7 @@ async function main() {
     try {
       // Find Claude CLI location
       const whichResult = await $`which claude`;
-      let claudePath = '';
-      for await (const chunk of whichResult.stream()) {
-        if (chunk.type === 'stdout') {
-          claudePath = chunk.data.toString().trim();
-        }
-      }
+      const claudePath = whichResult.stdout.toString().trim();
 
       if (!claudePath) {
         console.log('❌ Claude CLI not found in PATH');

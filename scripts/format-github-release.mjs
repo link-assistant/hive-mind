@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { wrapDollarWithGhRetry } from '../src/github-rate-limit.lib.mjs';
 
 /**
  * Format GitHub release notes using the format-release-notes.mjs script
@@ -14,10 +16,12 @@
  */
 
 // Load use-m dynamically
-const { use } = eval(await (await fetch('https://unpkg.com/use-m/use.js')).text());
+const use = await ensureUseM();
 
 // Import link-foundation libraries
-const { $ } = await use('command-stream');
+// Issue #3552: every gh call below is retried on transient GitHub faults.
+const { $: rawDollar$ } = await use('command-stream');
+const $ = wrapDollarWithGhRetry(rawDollar$);
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -56,7 +60,7 @@ try {
   // Get the release ID for this version
   let releaseId = '';
   try {
-    const result = await $`gh api "repos/${repository}/releases/tags/${tag}" --jq '.id'`.run({ capture: true });
+    const result = await $({ capture: true })`gh api "repos/${repository}/releases/tags/${tag}" --jq '.id'`;
     releaseId = result.stdout.trim();
   } catch {
     console.log(`Could not find release for ${tag}`);
@@ -67,7 +71,7 @@ try {
     console.log(`Formatting release notes for ${tag}...`);
     // Pass the trigger commit SHA for PR detection
     // This allows proper PR lookup even if the changelog doesn't have a commit hash
-    await $`node scripts/format-release-notes.mjs --release-id "${releaseId}" --release-version "${tag}" --repository "${repository}" --commit-sha "${commitSha}"`;
+    await $`node scripts/format-release-notes.mjs --release-id ${releaseId} --release-version ${tag} --repository ${repository} --commit-sha ${commitSha}`;
     console.log(`Formatted release notes for ${tag}`);
   }
 } catch (error) {

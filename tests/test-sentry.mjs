@@ -16,7 +16,6 @@ const projectRoot = join(__dirname, '..');
 // Colors for output
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
-const YELLOW = '\x1b[33m';
 const RESET = '\x1b[0m';
 
 let testsRun = 0;
@@ -67,39 +66,41 @@ runTest('Sentry packages in package.json', () => {
   return packageJson.dependencies && packageJson.dependencies['@sentry/node'] && packageJson.dependencies['@sentry/profiling-node'];
 });
 
-// Test 4: Test --no-sentry flag in hive.mjs
-runTest('hive.mjs supports --no-sentry flag', () => {
+// Test 4: Test --sentry flag in hive.mjs (disabled by default, use --sentry to opt in)
+runTest('hive.mjs supports --sentry flag', () => {
   try {
     // Capture both stdout and stderr since yargs might output to stderr
-    const output = execSync(`node ${join(projectRoot, 'src', 'hive.mjs')} --help 2>&1`, {
+    const output = execSync('node "$SCRIPT_PATH" --help 2>&1', {
+      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'hive.mjs') },
       encoding: 'utf8',
       cwd: projectRoot,
       stdio: 'pipe',
     });
-    return output.includes('--no-sentry');
+    return output.includes('--sentry');
   } catch (error) {
     // Help command might exit with non-zero, but we got output
     if (error.stdout) {
-      return error.stdout.includes('--no-sentry');
+      return error.stdout.includes('--sentry');
     }
     return false;
   }
 });
 
-// Test 5: Test --no-sentry flag in solve.mjs
-runTest('solve.mjs supports --no-sentry flag', () => {
+// Test 5: Test --sentry flag in solve.mjs (disabled by default, use --sentry to opt in)
+runTest('solve.mjs supports --sentry flag', () => {
   try {
     // Capture both stdout and stderr since yargs might output to stderr
-    const output = execSync(`node ${join(projectRoot, 'src', 'solve.mjs')} --help 2>&1`, {
+    const output = execSync('node "$SCRIPT_PATH" --help 2>&1', {
+      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'solve.mjs') },
       encoding: 'utf8',
       cwd: projectRoot,
       stdio: 'pipe',
     });
-    return output.includes('--no-sentry');
+    return output.includes('--sentry');
   } catch (error) {
     // Help command might exit with non-zero, but we got output
     if (error.stdout) {
-      return error.stdout.includes('--no-sentry');
+      return error.stdout.includes('--sentry');
     }
     return false;
   }

@@ -1,0 +1,45 @@
+Default upload
+> Found 3 files
+> Analyzing 3 sources
+> Rewriting sources
+> Adding source map references
+> Bundled 3 files for upload
+> Bundle ID: cbb85eea-a192-5ff4-b7b2-4a60f71fdfa6
+> Uploaded files to Sentry
+> File upload complete (processing pending on server)
+> Organization: example
+> Projects: untransformed
+> Release: 1.0.0
+> Dist: None
+> Upload type: artifact bundle
+
+Source Map Upload Report
+  Scripts
+    ~/src/mapped.mjs (sourcemap at mapped.mjs.map)
+    ~/src/plain.mjs (no sourcemap found)
+      - warning: could not determine a source map reference (Could not auto-detect referenced sourcemap for ~/src/plain.mjs)
+  Source Maps
+    ~/src/mapped.mjs.map
+
+Upload with --no-sourcemap-reference
+> Found 3 files
+> Analyzing 3 sources
+> Rewriting sources
+> Bundled 3 files for upload
+> Bundle ID: 47d0c564-e178-5c93-ae54-fad5638207f2
+> Uploaded files to Sentry
+> File upload complete (processing pending on server)
+> Organization: example
+> Projects: untransformed
+> Release: 1.0.0
+> Dist: None
+> Upload type: artifact bundle
+
+Source Map Upload Report
+  Scripts
+    ~/src/mapped.mjs (sourcemap at mapped.mjs.map)
+    ~/src/plain.mjs (no sourcemap found)
+  Source Maps
+    ~/src/mapped.mjs.map
+
+Both uploads preserved the source and explicit map. Only the default emitted the warning.

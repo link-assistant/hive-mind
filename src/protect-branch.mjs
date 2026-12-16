@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 /**
  * Branch Protection Script
  *
@@ -15,11 +16,13 @@
  */
 
 // Use use-m to dynamically import modules for cross-runtime compatibility
-const { use } = eval(await (await fetch('https://unpkg.com/use-m/use.js')).text());
+const use = await ensureUseM();
 
 // Use command-stream for consistent $ behavior across runtimes
-const { $ } = await use('command-stream');
-
+const { $: __rawDollar$ } = await use('command-stream');
+import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+const $ = wrapDollarWithGhRetry(__rawDollar$);
 // Parse command line arguments
 const args = process.argv.slice(2);
 
@@ -50,11 +53,11 @@ try {
   // If branch name not provided, get the default branch
   if (!branchName) {
     console.log('🔍 Detecting default branch...');
-    const defaultBranchResult = await $`gh api repos/${owner}/${repo} --jq .default_branch`;
+    const defaultBranchResult = await quietProbe($)`gh api repos/${owner}/${repo} --jq .default_branch`;
 
     if (defaultBranchResult.code !== 0) {
       console.error('Error: Failed to get repository information');
-      console.error(defaultBranchResult.stderr ? defaultBranchResult.stderr.toString() : 'Unknown error');
+      console.error(defaultBranchResult.stderr?.toString() ? defaultBranchResult.stderr.toString() : 'Unknown error');
       process.exit(1);
     }
 
@@ -106,11 +109,11 @@ EOF`;
 
   if (protectResult.code !== 0) {
     // Check if it's already protected
-    if (protectResult.stderr && protectResult.stderr.toString().includes('Branch protection is disabled')) {
+    if (protectResult.stderr?.toString() && protectResult.stderr.toString().includes('Branch protection is disabled')) {
       console.warn('⚠️  Branch protection might require admin permissions or a paid plan');
     } else {
       console.error('Error: Failed to enable branch protection');
-      console.error(protectResult.stderr ? protectResult.stderr.toString() : 'Unknown error');
+      console.error(protectResult.stderr?.toString() ? protectResult.stderr.toString() : 'Unknown error');
     }
 
     // Try a simpler approach for public repos

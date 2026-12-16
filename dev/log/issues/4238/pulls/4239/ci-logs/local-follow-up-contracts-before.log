@@ -1,0 +1,66 @@
+▶ issue #2198: the dependency tree is audited on every run
+  ✔ runs npm audit against the committed lockfile (1.567584ms)
+  ✔ fails the build on high-severity advisories (0.37974ms)
+  ✖ is bounded and cancellable like every other job here (0.744549ms)
+  ✔ runs outside pull requests too (0.524487ms)
+✖ issue #2198: the dependency tree is audited on every run (5.334613ms)
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ '17.7.0'
+- '^17.6.3'
+
+    at file:///tmp/gh-issue-solver-1796572939972/tests/test-issue-2187-current-dependency-pins.mjs:76:8
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)
+    at node:internal/modules/esm/loader:383:11
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '17.7.0',
+  expected: '^17.6.3',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.14.0
+✖ tests/test-issue-2187-current-dependency-pins.mjs (69.905158ms)
+ℹ tests 5
+ℹ suites 1
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 104.475223
+
+✖ failing tests:
+
+test at tests/dependency-audit-2198.test.mjs:63:3
+✖ is bounded and cancellable like every other job here (0.744549ms)
+  AssertionError [ERR_ASSERTION]: the job joins a concurrency group
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1796572939972/tests/dependency-audit-2198.test.mjs:66:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: `  npm-audit:\n    name: Audit npm lock\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false\n\n      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n\n      # --package-lock-only audits the lockfile as committed, without installing:\n      # the job reports on what a consumer would get, and cannot be turned green\n      # by a resolution that only happens on this runner.\n      # The checker decides the result: it fails on every high or critical\n      # advisory except those accepted in scripts/npm-audit-exceptions.json,\n      # and on an accepted one whose vulnerable range changed (a fix shipped).\n      - name: Audit current lock\n        run: |\n          npm audit --package-lock-only --audit-level=high --json > npm-audit.json || true\n          node scripts/check-npm-audit.mjs npm-audit.json\n\n      # The exceptions file belongs to the root lockfile: an advisory accepted\n      # there would read as stale here, so these lockfiles accept none.\n      - name: Audit every other committed npm lockfile\n        run: |\n          echo '[]' > "$RUNNER_TEMP/no-npm-audit-exceptions.json"\n          status=0\n          while IFS= read -r lockfile; do\n            dir=$(dirname "$lockfile")\n            echo "::group::npm audit $dir"\n            (cd "$dir" && npm audit --package-lock-only --audit-level=high --json > "$RUNNER_TEMP/npm-audit.json") || true\n            node scripts/check-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/no-npm-audit-exceptions.json" || status=1\n            echo "::endgroup::"\n          done < <(git ls-files -- '*/package-lock.json' ':!:docs/**')\n          exit "$status"\n\n  # GitHub reports a job killed by timeout-minutes as cancelled, which leaves\n  # the run grey instead of red. Fail on any failure, and on any cancellation\n  # that a newer commit did not supersede (issue #4025).`,
+    expected: /concurrency:\n\s+group: /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/test-issue-2187-current-dependency-pins.mjs:1:1
+✖ tests/test-issue-2187-current-dependency-pins.mjs (69.905158ms)
+  'test failed'

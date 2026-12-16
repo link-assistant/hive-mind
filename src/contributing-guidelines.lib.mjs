@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 /**
  * Contributing Guidelines Detection and Fetching
@@ -6,11 +7,15 @@
  */
 
 if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
+  await ensureUseM();
 }
 
-const { $ } = await use('command-stream');
-
+const { $: __rawDollar$ } = await use('command-stream');
+import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+const $ = wrapDollarWithGhRetry(__rawDollar$);
+import { isApprovalRequired, splitRunsByRelevance } from './ci-state/lib/states.mjs';
+import { githubLimits } from './config.lib.mjs';
+const { QUIET_PROBE } = await import('./quiet-probe.lib.mjs'); // issue #2135: keep large read-only probe payloads out of the attached log
 /**
  * Common paths where contributing guidelines might be found
  */
@@ -39,15 +44,25 @@ export async function detectContributingGuidelines(owner, repo) {
   // Try to find CONTRIBUTING file in the repo
   for (const path of CONTRIBUTING_PATHS) {
     try {
-      const checkResult = await $`gh api repos/${owner}/${repo}/contents/${path} 2>/dev/null`.raw().trim();
-      if (checkResult.exitCode === 0 && checkResult.text) {
+      // Issue #2135: `mirror: false` - the answer is the file's whole content,
+      // base64-encoded, and it is decoded into `result.content` below rather
+      // than read from the log.
+      //
+      // `.raw()` used to be called on this result: `$` is wrapped by
+      // `wrapDollarWithGhRetry`, which returns a plain promise for `gh`
+      // commands, so `.raw()` threw a TypeError that the `catch` below
+      // swallowed - every repository looked as if it had no contributing
+      // guidelines. The command-stream result fields are read directly instead.
+      const checkResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/contents/${path} 2>/dev/null`;
+      const checkText = checkResult.stdout?.toString() ? checkResult.stdout.toString().trim() : '';
+      if (checkResult.code === 0 && checkText) {
         result.found = true;
         result.path = path;
         result.url = `https://github.com/${owner}/${repo}/blob/main/${path}`;
 
         // Try to get the content from the response
         try {
-          const data = JSON.parse(checkResult.text);
+          const data = JSON.parse(checkText);
           if (data.content) {
             // Decode base64 content
             result.content = Buffer.from(data.content, 'base64').toString('utf-8');
@@ -66,9 +81,11 @@ export async function detectContributingGuidelines(owner, repo) {
   // Try to find docs URL in README
   if (!result.found) {
     try {
-      const readme = await $`gh api repos/${owner}/${repo}/readme 2>/dev/null`.raw().trim();
-      if (readme.exitCode === 0 && readme.text) {
-        const readmeData = JSON.parse(readme.text);
+      // Issue #2135: `mirror: false`, and the same `.raw()` fix as above.
+      const readme = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/readme 2>/dev/null`;
+      const readmeText = readme.stdout?.toString() ? readme.stdout.toString().trim() : '';
+      if (readme.code === 0 && readmeText) {
+        const readmeData = JSON.parse(readmeText);
         const readmeContent = Buffer.from(readmeData.content, 'base64').toString('utf-8');
 
         // Look for contributing documentation URL
@@ -227,29 +244,52 @@ export async function buildContributingSection(owner, repo) {
 }
 
 /**
- * Check for workflow approval requirements in GitHub Actions
+ * Check whether the CI of a pull request's HEAD commit waits for a maintainer's approval.
+ *
+ * Issue #4258: this used to read the 5 newest runs of the whole repository
+ * (`gh run list --limit 5`), so it answered for unrelated branches, missed the
+ * PR's runs once 5 newer ones existed, and only knew `action_required` as a
+ * conclusion. It now reads every run of the HEAD commit and classifies it with
+ * the shared CI-state module (`action_required` as status or conclusion,
+ * out-of-band dispatch/schedule runs ignored).
+ *
  * @param {string} owner - Repository owner
  * @param {string} repo - Repository name
- * @returns {Promise<Object>} Workflow status info
+ * @param {Object} [options]
+ * @param {string} [options.sha] - HEAD commit SHA
+ * @param {number} [options.prNumber] - pull request number, used to resolve the HEAD SHA when `sha` is missing
+ * @param {Function} [options.listRuns] - `(owner, repo, sha) => runs` (tests)
+ * @param {Function} [options.resolveHeadSha] - `(owner, repo, prNumber) => sha` (tests)
+ * @returns {Promise<{hasApprovalRequired: boolean, runs: Array, totalRuns?: number, sha?: string|null, error?: string}>}
  */
-export async function checkWorkflowApprovalStatus(owner, repo) {
+export async function checkWorkflowApprovalStatus(owner, repo, { sha = null, prNumber = null, listRuns = listCommitRuns, resolveHeadSha = resolvePullRequestHeadSha } = {}) {
   try {
-    // Get workflow runs for the PR
-    const runsResult = await $`gh run list --repo ${owner}/${repo} --json databaseId,status,conclusion,event --limit 5`.trim();
-
-    if (runsResult.exitCode !== 0) {
-      return { hasApprovalRequired: false, runs: [] };
-    }
-
-    const runs = JSON.parse(runsResult.text);
-    const approvalRequiredRuns = runs.filter(run => run.conclusion === 'action_required');
-
+    const headSha = sha || (prNumber != null ? await resolveHeadSha(owner, repo, prNumber) : null);
+    if (!headSha) return { hasApprovalRequired: false, runs: [], totalRuns: 0, sha: null, error: 'the HEAD commit SHA (or a pull request number) is required' };
+    const runs = await listRuns(owner, repo, headSha);
+    const { relevant } = splitRunsByRelevance(runs);
+    const approvalRequiredRuns = relevant.filter(isApprovalRequired);
     return {
       hasApprovalRequired: approvalRequiredRuns.length > 0,
       runs: approvalRequiredRuns,
-      totalRuns: runs.length,
+      totalRuns: relevant.length,
+      sha: headSha,
     };
   } catch (err) {
     return { hasApprovalRequired: false, runs: [], error: err.message };
   }
+}
+
+async function resolvePullRequestHeadSha(owner, repo, prNumber) {
+  const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq .head.sha`;
+  if (result.code !== 0) throw new Error(`could not read pull request #${prNumber}: ${result.stderr?.toString().trim() ?? ''}`);
+  return result.stdout?.toString().trim() || null;
+}
+
+async function listCommitRuns(owner, repo, sha) {
+  const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100 --paginate --slurp`;
+  if (result.code !== 0) throw new Error(`could not list workflow runs of ${sha}: ${result.stderr?.toString().trim() ?? ''}`);
+  return JSON.parse(result.stdout?.toString().trim() || '[]')
+    .flatMap(page => page.workflow_runs || [])
+    .map(run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, event: run.event, html_url: run.html_url, checkSuiteId: run.check_suite_id ?? null }));
 }

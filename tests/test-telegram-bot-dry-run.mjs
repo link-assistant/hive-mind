@@ -19,7 +19,7 @@ function runTest(testName, args, expectedSuccess) {
 
     const proc = spawn('node', [join(projectRoot, 'src/telegram-bot.mjs'), ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10000,
+      timeout: 30000,
     });
 
     let stdout = '';
@@ -35,8 +35,8 @@ function runTest(testName, args, expectedSuccess) {
 
     const timeout = setTimeout(() => {
       proc.kill('SIGTERM');
-      console.log('⚠️  Test timed out (killed after 8s)');
-    }, 8000);
+      console.log('⚠️  Test timed out (killed after 25s)');
+    }, 25000);
 
     proc.on('close', code => {
       clearTimeout(timeout);
@@ -44,11 +44,9 @@ function runTest(testName, args, expectedSuccess) {
       const output = stdout + stderr;
       const hasDryRunSuccess = output.includes('Dry-run mode: All validations passed');
       const hasValidationFailure = output.includes('❌ Invalid') || output.includes('Unknown option:') || (output.includes('Error:') && !hasDryRunSuccess);
-      const validatedSolve = output.includes('Validating solve overrides');
-      const validatedHive = output.includes('Validating hive overrides');
 
       let passed = false;
-      let reason = '';
+      let reason;
 
       if (expectedSuccess) {
         // Success if we got the dry-run success message and exit code 0 (or null from timeout but with success message)

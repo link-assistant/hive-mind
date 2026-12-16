@@ -1,4 +1,4 @@
-# Hive Mind: Features & Benefits
+# Hive Mind: Features # Hive Mind: Features & Benefits Benefits (languages: en • [zh](FEATURES.zh.md) • [hi](FEATURES.hi.md) • [ru](FEATURES.ru.md))
 
 This document describes key features and unique benefits of Hive Mind, explaining why it stands out as an AI-powered autonomous issue solver.
 
@@ -121,7 +121,7 @@ All these are preinstalled, but Hive Mind can decide to install more if needed t
 **The Solution**: Hive Mind supports multiple AI backends:
 
 - **Claude** (Sonnet, Opus, Haiku) - Default and recommended
-- **OpenCode** (Grok) - Free Grok Code Fast model included
+- **OpenCode** (OpenCode Zen) - Free Big Pickle model included
 - **Codex** (OpenAI) - For OpenAI API users
 - **Agent** - Custom AI agent framework
 
@@ -136,6 +136,7 @@ All these are preinstalled, but Hive Mind can decide to install more if needed t
 - Filter by labels or process all issues
 - Auto-fork for repos without write access
 - Continuous monitoring with configurable intervals
+- Repository mode: pass a repository URL to `solve` to combine every open issue into one issue with GitHub native sub-issues and close them all with a single pull request (`--auto-merge` waits until the description closes every listed issue); a repository with exactly one open issue solves that issue directly without a combined issue; an empty repository is reported as a successful no-op without starting Telegram work
 
 ### 9. Human Oversight Where It Matters
 
@@ -158,6 +159,7 @@ All these are preinstalled, but Hive Mind can decide to install more if needed t
 **Commands available**:
 
 - `/solve` - Solve specific issues from your phone
+- `/merge` - Merge ready PRs, issue-linked PRs, or a replied issue/PR link
 - `/hive` - Start orchestration runs
 - `/limits` - Check usage and resources
 - Group chat support for team collaboration
@@ -184,6 +186,7 @@ All these are preinstalled, but Hive Mind can decide to install more if needed t
 - Session resumption after rate limits
 - Auto-continue when limits reset
 - Detailed logging with `--attach-logs`
+- Solution summary attachment with `--attach-solution-summary` or `--auto-attach-solution-summary`
 - Sentry integration for error tracking
 - Memory and resource monitoring
 
@@ -191,8 +194,8 @@ All these are preinstalled, but Hive Mind can decide to install more if needed t
 
 The most significant advantage of Hive Mind is **freeing your time**. When AI solver works, it typically takes:
 
-- **10-15 minutes** on Sonnet 4.5
-- **15-25 minutes** on Opus 4.5
+- **10-15 minutes** on Sonnet 5 (default `sonnet` alias)
+- **15-25 minutes** on Opus 5 (default `opus` alias)
 
 And usually not more than 4-5 working iterations per one issue in Pull Request continue mode.
 

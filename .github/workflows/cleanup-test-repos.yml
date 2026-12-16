@@ -1,57 +1,72 @@
 name: Cleanup Test Repositories
-
 on:
+  schedule:
+    - cron: '47 3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run mode - shows what would be deleted without actually deleting'
-        required: false
+        description: Preview cleanup operations
         type: boolean
         default: false
-
+permissions:
+  contents: read
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ secrets.TEST_GITHUB_USER_REPO_DELETION_TOKEN }}
-
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+    runs-on: ubuntu-24.04
+    # The fixture cleanup stops itself after CLEANUP_TIME_BUDGET_MINUTES and
+    # leaves the rest for the next run, so the timeout is a backstop, not the
+    # normal way the job ends (issue #4025: cancelled every day at 15 minutes).
+    timeout-minutes: 15
+    # Two cleanups at once would close and delete the same fixtures; a manual
+    # run waits for the scheduled one instead of killing it halfway.
+    concurrency:
+      group: cleanup-${{ github.repository }}
+      cancel-in-progress: false
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 20.x
-
-    - name: Configure GitHub CLI authentication
-      run: |
-        echo "Checking GitHub authentication status..."
-        gh auth status
-        echo ""
-        echo "Refreshing GitHub token with delete_repo scope..."
-        gh auth refresh -h github.com -s delete_repo
-
-    - name: Run cleanup script
-      run: |
-        echo "Starting test repository cleanup..."
-        echo ""
-
-        if [ "${{ inputs.dry_run }}" = "true" ]; then
-          echo "Running in DRY RUN mode..."
-          ./cleanup-test-repos.mjs --skip-archived --dry-run
-        else
-          echo "Running in FORCE mode (will delete repositories)..."
-          ./cleanup-test-repos.mjs --skip-archived --force
-        fi
-
-    - name: Summary
-      if: always()
-      run: |
-        echo ""
-        echo "Cleanup workflow completed!"
-        if [ "${{ inputs.dry_run }}" = "true" ]; then
-          echo "Mode: DRY RUN (no repositories were deleted)"
-        else
-          echo "Mode: FORCE (repositories were deleted)"
-        fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Install automation dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Resolve GitHub credentials
+        id: gh
+        uses: ./.github/actions/resolve-github-token # https://github.com/link-foundation/.github/issues/1
+        with:
+          app-id: ${{ vars.AUTOMATION_APP_ID }}
+          app-private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          token: ${{ secrets.AUTOMATION_TOKEN }}
+          default-token: ${{ github.token }}
+          repository-operations: 'true'
+      - name: Clean stale branches, issues and pull requests
+        env:
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+          CLEANUP_DRY_RUN: ${{ inputs.dry_run }}
+          CLEANUP_REQUIRE_BRANCH_DELETION: ${{ github.ref_name == github.event.repository.default_branch }}
+          CLEANUP_TIME_BUDGET_MINUTES: '10'
+          # 'true' logs every API call with its duration.
+          CLEANUP_VERBOSE: ${{ vars.CLEANUP_VERBOSE || 'false' }}
+        run: node scripts/cleanup-task-fixtures.mjs
+      - name: Delete disposable test repositories when authorized
+        if: ${{ !cancelled() && steps.gh.outputs.can-delete-repositories == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+          CLEANUP_DRY_RUN: ${{ inputs.dry_run }}
+          AUTOMATION_LAYER: ${{ steps.gh.outputs.layer }}
+        run: |
+          if [ "$CLEANUP_DRY_RUN" = 'true' ]; then
+            node cleanup-test-repos.mjs --skip-archived --dry-run
+          else
+            node cleanup-test-repos.mjs --skip-archived --force
+          fi

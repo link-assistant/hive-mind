@@ -1,0 +1,56 @@
+name: Docker image verification
+on:
+  workflow_call:
+    inputs:
+      custom_codex:
+        type: boolean
+        default: false
+      coolify:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    # Give each image's build and lifecycle checks their own runner budget.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.coolify && '["coolify"]' || '["standard","dind"]') }}
+    env:
+      REGISTRY: docker.io
+      IMAGE_NAME: konard/hive-mind
+      DIND_IMAGE_NAME: konard/hive-mind-dind
+      HIVE_MIND_BUILD_CUSTOM_CODEX: ${{ inputs.custom_codex }}
+      IMAGE_VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - uses: ./.github/actions/assemble-native-codex # zizmor: ignore[self-repository] Checkout supplies this action; actionlint 1.7.12 cannot parse `$/`.
+        if: inputs.custom_codex
+      - name: Verify Docker release-order contract
+        if: ${{ !inputs.coolify }}
+        run: node tests/test-docker-release-order.mjs && node tests/test-docker-pr-memory.mjs
+      - name: Free up disk space
+        run: node scripts/free-disk-space.mjs
+      - name: Build image and check build log
+        run: bash scripts/docker-pr-build.sh "$IMAGE_VARIANT"
+      - name: Verify system & development tools in the running container
+        if: ${{ !inputs.coolify }}
+        env:
+          HIVE_MIND_CI_VERBOSE: ${{ vars.HIVE_MIND_CI_VERBOSE || 'false' }}
+        run: bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"
+      - name: Preserve synthetic tool-data gate diagnostics
+        if: ${{ failure() && !inputs.coolify }}
+        uses: actions/upload-artifact@v7
+        with: { name: 'synthetic-tool-data-gate-${{ matrix.variant }}', path: '${{ runner.temp }}/hive-tool-data-*.log', if-no-files-found: ignore, retention-days: 7 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
 
 /**
  * Create a changeset file for manual releases
@@ -16,7 +17,7 @@ import { randomBytes } from 'crypto';
 const PACKAGE_NAME = '@link-assistant/hive-mind';
 
 // Load use-m dynamically
-const { use } = eval(await (await fetch('https://unpkg.com/use-m/use.js')).text());
+const use = await ensureUseM();
 
 // Import link-foundation libraries
 const { $ } = await use('command-stream');
@@ -70,7 +71,7 @@ ${description}
 
   // Format with Prettier
   console.log('\nFormatting with Prettier...');
-  await $`npx prettier --write "${changesetFile}"`;
+  await $`npx prettier --write ${changesetFile}`;
 
   console.log('\nChangeset created and formatted successfully');
 } catch (error) {

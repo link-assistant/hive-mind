@@ -1,14 +1,15 @@
 // Lazy-load config only when needed to avoid loading use-m at module initialization
 // This prevents network fetches that can hang during --help or --version
+import { sanitizeSentryLog, sanitizeSentryValue } from './instrument.sanitize.lib.mjs';
 
 // Check if Sentry should be disabled
 const shouldDisableSentry = () => {
-  // Check for --no-sentry flag
+  // Check for --no-sentry flag (explicit opt-out)
   if (process.argv.includes('--no-sentry')) {
     return true;
   }
 
-  // Check for environment variable
+  // Check for environment variable disable flags
   if (process.env.HIVE_MIND_NO_SENTRY === 'true' || process.env.DISABLE_SENTRY === 'true') {
     return true;
   }
@@ -30,13 +31,19 @@ const shouldDisableSentry = () => {
     return true;
   }
 
+  // Sentry is disabled by default for user privacy.
+  // It must be explicitly enabled with the --sentry flag or HIVE_MIND_SENTRY=true env var.
+  if (!process.argv.includes('--sentry') && process.env.HIVE_MIND_SENTRY !== 'true') {
+    return true;
+  }
+
   return false;
 };
 
 // Lazily import Sentry only if needed
 // This prevents the Sentry packages from keeping the event loop alive when not needed
 let Sentry = null;
-let nodeProfilingIntegration = null;
+let nodeProfilingIntegration;
 
 // Initialize Sentry if not disabled
 if (!shouldDisableSentry()) {
@@ -60,7 +67,9 @@ if (!shouldDisableSentry()) {
       environment: process.env.NODE_ENV || 'production',
       release: `hive-mind@${process.env.npm_package_version || version.default}`,
 
-      // Send structured logs to Sentry
+      // Send structured logs to Sentry. Stated explicitly even though Sentry
+      // 10.71 made it the default, so the setting stays a decision rather than
+      // whatever the SDK happens to default to next.
       enableLogs: true,
 
       // Tracing
@@ -80,6 +89,8 @@ if (!shouldDisableSentry()) {
 
       // Before send hook to filter out sensitive data
       beforeSend(event) {
+        sanitizeSentryValue(event);
+
         // Filter out sensitive environment variables
         if (event.contexts && event.contexts.runtime && event.contexts.runtime.env) {
           const sensitiveKeys = ['API_KEY', 'TOKEN', 'SECRET', 'PASSWORD', 'ANTHROPIC'];
@@ -101,6 +112,13 @@ if (!shouldDisableSentry()) {
         }
 
         return event;
+      },
+
+      // Structured logs never pass through beforeSend, so they get the same
+      // masking here — otherwise a token printed by `Sentry.logger.*` would
+      // leave the process verbatim.
+      beforeSendLog(log) {
+        return sanitizeSentryLog(log);
       },
 
       // Integration specific options

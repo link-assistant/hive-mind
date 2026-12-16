@@ -1,0 +1,47 @@
+agent-commander 0.18.0 freshness and compatibility, 2026-12-06/07 UTC.
+npm published 0.18.0 at 2026-12-06T23:54:47.105Z.
+The previous hosted freshness check had completed at 23:48:36 UTC.
+Both package tarballs matched the SHA-512 digests in npm registry metadata.
+
+Before the targeted update, the authenticated PR freshness check exited 1.
+STALE package-lock.json#agent-commander: agent-commander 0.17.0 -> 0.18.0 (exact)
+STALE package.json#dependencies: agent-commander ^0.17.0 -> 0.18.0 (exact)
+Dependency freshness failed: 2 stale, 0 unresolved.
+
+Update the existing caret range and adjacent lock entries with npm install --package-lock-only --ignore-scripts --no-fund --no-audit --save-prefix=^ agent-commander@0.18.0.
+ package-lock.json | 29 ++++++++++++++++++++++++-----
+ package.json      |  2 +-
+ 2 files changed, 25 insertions(+), 6 deletions(-)
+The package introduces unpdf 2.2.3. Its canvas and PDF.js peers are optional.
+Both versions expose start-agent, stop-agent and src/index.mjs and require Node >=22.
+The six existing tool adapters accept Hive Mind’s options. The new web policy only validates explicit webAccess requests.
+
+After the update, the authenticated PR freshness check exited 0.
+Dependency freshness: 247/260 declarations current, 0 lockfile entries behind their allowed range
+NODE COMPATIBILITY package.json#dependencies: @link-foundation/sensitive-data-sanitizer 1.0.0 supports Node 24.0.0
+All tracked dependency declarations are current.
+
+Full npm lock audit.
+found 0 vulnerabilities
+
+Focused tests with agent-commander 0.18.0, its locked command-stream 2.6.1 and Hive Mind’s locked command-stream 3.0.1.
+✔ solve prepares the existing target without writing to GitHub (4169.915783ms)
+✔ solve prepares the pull target without writing to GitHub (4081.270995ms)
+✔ solve prepares the new target without writing to GitHub (2444.971402ms)
+✔ solve prepares the orphan target without writing to GitHub (2788.715533ms)
+✔ solve prepares the fork target without writing to GitHub (2809.284179ms)
+✔ solve prepares the fork-pull target without writing to GitHub (2838.394888ms)
+✔ the agent-commander adapter exits after printing its prepared command (2813.961275ms)
+✔ solve previews the repository plan without creating or updating a combined issue (1308.006577ms)
+✔ a failed preparation does not initialize the repository or publish failure reports (1360.455205ms)
+✔ tests/test-agent-commander-option.mjs (1064.583299ms)
+✔ location sharing requires an explicit boolean opt-in (3.461077ms)
+✔ all six system prompt builders apply the selected policy (25.457963ms)
+✔ every work locale supplies both policies (0.4325ms)
+✔ hive forwarding and solve relaunches preserve both choices (158.843148ms)
+✔ agent-commander and task planning preserve privacy and opt-in (2.886063ms)
+Total: 9, Passed: 9, Failed: 0
+✔ tests/test-task-split.mjs (1045.100968ms)
+ℹ tests 16
+ℹ pass 16
+ℹ fail 0

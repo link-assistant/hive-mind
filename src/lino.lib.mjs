@@ -1,13 +1,32 @@
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 if (typeof use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
+  await ensureUseM();
 }
 
-const linoModule = await use('links-notation');
+// Issue #1710: hosted CI npm-install flake — retry once on a corrupt install.
+const { useWithRetry } = await import('./use-with-retry.lib.mjs');
+const linoModule = await useWithRetry(globalThis.use, 'links-notation');
 const LinoParser = linoModule.Parser || linoModule.default?.Parser;
+const LinoLink = linoModule.Link || linoModule.default?.Link;
+const linoFormatLinks = linoModule.formatLinks || linoModule.default?.formatLinks;
 
 const fs = await import('fs');
 const path = await import('path');
 const os = await import('os');
+
+function collectStringValues(value, result = []) {
+  if (value && typeof value === 'object' && Array.isArray(value.values)) {
+    if (value.id !== null && value.id !== undefined) {
+      result.push(String(value.id));
+    }
+    for (const child of value.values) {
+      collectStringValues(child, result);
+    }
+  } else if (value !== null && value !== undefined) {
+    result.push(String(value));
+  }
+  return result;
+}
 
 export class LinksNotationManager {
   constructor() {
@@ -26,8 +45,7 @@ export class LinksNotationManager {
 
       if (link.values && link.values.length > 0) {
         for (const value of link.values) {
-          const val = value.id || value;
-          values.push(val);
+          values.push(...collectStringValues(value));
         }
       } else if (link.id) {
         values.push(link.id);
@@ -50,9 +68,11 @@ export class LinksNotationManager {
 
       if (link.values && link.values.length > 0) {
         for (const value of link.values) {
-          const num = parseInt(value.id || value);
-          if (!isNaN(num)) {
-            ids.push(num);
+          for (const linkValue of collectStringValues(value)) {
+            const num = parseInt(linkValue);
+            if (!isNaN(num)) {
+              ids.push(num);
+            }
           }
         }
       } else if (link.id) {
@@ -79,8 +99,7 @@ export class LinksNotationManager {
 
       if (link.values && link.values.length > 0) {
         for (const value of link.values) {
-          const linkStr = value.id || value;
-          if (typeof linkStr === 'string') {
+          for (const linkStr of collectStringValues(value)) {
             links.push(linkStr);
           }
         }
@@ -96,11 +115,50 @@ export class LinksNotationManager {
     return [];
   }
 
-  format(values) {
-    if (!values || values.length === 0) return '()';
+  parseLinks(input) {
+    if (!input) return [];
 
-    const formattedValues = values.map(value => `  ${value}`).join('\n');
-    return `(\n${formattedValues}\n)`;
+    const parsed = this.parser.parse(input);
+    if (!parsed || parsed.length === 0) return [];
+
+    const link = parsed[0];
+    const pairs = [];
+
+    if (link.values && link.values.length > 0) {
+      const flatNumbers = [];
+
+      for (const value of link.values) {
+        if (value.id === null && value.values && value.values.length >= 2) {
+          const source = parseInt(value.values[0]?.id || value.values[0], 10);
+          const target = parseInt(value.values[1]?.id || value.values[1], 10);
+          if (!isNaN(source) && !isNaN(target)) {
+            pairs.push({ source, target });
+          }
+        } else if (value.id) {
+          const num = parseInt(value.id, 10);
+          if (!isNaN(num)) {
+            flatNumbers.push(num);
+          }
+        }
+      }
+
+      for (let i = 0; i < flatNumbers.length - 1; i += 2) {
+        pairs.push({ source: flatNumbers[i], target: flatNumbers[i + 1] });
+      }
+    }
+
+    return pairs;
+  }
+
+  formatLinks(pairs) {
+    // The parse methods read one top-level link, so keep the pairs in one group.
+    const links = (pairs || []).map(pair => new LinoLink(null, [new LinoLink(String(pair.source)), new LinoLink(String(pair.target))]));
+    return linoFormatLinks([new LinoLink(null, links)]);
+  }
+
+  format(values) {
+    const links = (values || []).map(value => new LinoLink(String(value)));
+    return linoFormatLinks([new LinoLink(null, links)]);
   }
 
   async ensureCacheDir() {

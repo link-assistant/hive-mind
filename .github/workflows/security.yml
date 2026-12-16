@@ -1,0 +1,205 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches-ignore: ['e2e/**']
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Checks-only dispatch
+        type: choice
+        default: checks
+        options: [checks]
+
+# A new commit only displaces an older commit check on the same PR.
+concurrency:
+  group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+
+# Least-privilege default; jobs escalate individually when needed.
+permissions:
+  contents: read
+
+# Provide Git config to actions/checkout itself; checkout runs git init before
+# any workflow step can configure Git.
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  detect-pr:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/check-pr-update.yml # zizmor: ignore[self-repository] GitHub resolves this workflow from the same commit, and actionlint 1.7.12 requires this syntax.
+    permissions:
+      contents: read
+      actions: read
+    with:
+      caller-workflow-ref: ${{ github.workflow_ref }}
+
+  codeql:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Diff-informed analysis reports only results on lines a pull request
+    # changes; the gate below needs every result (issue #4025).
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          config-file: ./.github/codeql/codeql-config.yml
+          # Only the first push run of a main commit saves the TRAP cache, under
+          # a key made of the CodeQL version and commit SHA. Caches are
+          # immutable, so a scheduled, dispatched or re-run analysis of the same
+          # commit warned "Failed to save cache" (issue #4221). Pull requests
+          # keep restoring the cache; they never save it.
+          trap-caching: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.run_attempt == '1') }}
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v4
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          output: codeql-results
+
+      # The analyze step uploads its results and passes even when it finds
+      # problems, so 44 alerts piled up on main behind a green check (issue
+      # #4025). Fail on any result, extractor warning or failed invocation.
+      - name: Require clean CodeQL results
+        if: ${{ !cancelled() }}
+        run: node scripts/check-codeql-results.mjs codeql-results
+
+      - name: Upload CodeQL reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-results-${{ matrix.language }}
+          path: codeql-results
+          if-no-files-found: error
+          retention-days: 14
+
+  dependency-review:
+    name: Dependency Review
+    needs: [detect-pr]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect-pr.outputs.run-checks != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  # Issue #2198: neither of the jobs above audits the dependency tree we ship.
+  # CodeQL analyses our source; dependency-review only runs on pull requests and
+  # only inspects the dependencies a PR *changes*, so an advisory published for a
+  # long-pinned package is invisible to it forever. Ported from the pipeline
+  # template's security.yml. The templates audit every lockfile; this job
+  # audited only the root one while the experiment workflows `npm ci` three
+  # more (issue #4221), so the second step audits every other committed npm
+  # lockfile, case-study snapshots aside.
+  npm-audit:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
+    name: Audit npm lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        id: setup
+        with:
+          node-version: 24.x
+
+      # --package-lock-only audits the lockfile as committed, without installing:
+      # the job reports on what a consumer would get, and cannot be turned green
+      # by a resolution that only happens on this runner.
+      # The checker decides the result: it fails on every high or critical
+      # advisory except those accepted in scripts/npm-audit-exceptions.json,
+      # and on an accepted one whose vulnerable range changed (a fix shipped).
+      - name: Audit current lock
+        run: |
+          npm audit --package-lock-only --audit-level=high --json > npm-audit.json || true
+          node scripts/check-npm-audit.mjs npm-audit.json
+
+      # The exceptions file belongs to the root lockfile: an advisory accepted
+      # there would read as stale here, so these lockfiles accept none.
+      - name: Audit every other committed npm lockfile
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          echo '[]' > "$RUNNER_TEMP/no-npm-audit-exceptions.json"
+          # A failed process substitution would look like an empty inventory.
+          git ls-files -z -- '*/package-lock.json' ':!:docs/**' > "$RUNNER_TEMP/locks"
+          status=0
+          while IFS= read -r -d '' lockfile; do
+            if [[ ! -f "$lockfile" || -L "$lockfile" ]]; then
+              printf '::error::Missing regular lockfile %q\n' "$lockfile"
+              status=1
+              continue
+            fi
+            dir=${lockfile%/*}
+            printf '::group::npm audit %q\n' "$dir"
+            (cd -- "$dir" && npm audit --package-lock-only --audit-level=high --json) > "$RUNNER_TEMP/npm-audit.json" || true
+            node scripts/check-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/no-npm-audit-exceptions.json" || status=1
+            echo "::endgroup::"
+          done < "$RUNNER_TEMP/locks"
+          exit "$status"
+
+  # GitHub reports a job killed by timeout-minutes as cancelled, which leaves
+  # the run grey instead of red. Fail on any failure, and on any cancellation
+  # that a newer commit did not supersede (issue #4025).
+  pipeline-status:
+    name: Security Status
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - detect-pr
+      - codeql
+      - dependency-review
+      - npm-audit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fail the run when a job failed or timed out
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+          RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
+        run: bash scripts/check-pipeline-status.sh

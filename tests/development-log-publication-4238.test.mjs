@@ -1,0 +1,101 @@
+/**
+ * @hive-mind-test-suite default
+ */
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { collectAndCommitDevelopmentLogArtifacts } from '../src/development-log.lib.mjs';
+
+test('publication only commits its own session files and preserves evidence after a hook rejects a retry', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'hive-development-publication-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repositoryPath = join(root, 'repo');
+  const logFile = join(root, 'solve.log');
+  const relativeDirectory = 'dev/log/issues/4238/pulls/4239';
+  const evidenceDirectory = join(repositoryPath, relativeDirectory);
+  const sessionDirectory = join(evidenceDirectory, 'sessions', 'test-session');
+  const trackedGzip = join(evidenceDirectory, 'job.log.gz');
+  const trackedText = join(evidenceDirectory, 'local-ci.log');
+  const ignoredFile = join(evidenceDirectory, 'ignored.txt');
+  const stagedFile = join(evidenceDirectory, 'staged.txt');
+  const userFile = join(sessionDirectory, 'local-evidence.txt');
+  const source = 'CI job completed\n';
+  const publicId = 'c142405f87321d3677f407d50928a03b712e40be';
+  const compressed = gzipSync(source);
+  compressed[3] |= 0x10;
+  const archive = Buffer.concat([compressed.subarray(0, 10), Buffer.from(` ${publicId}\n\0`), compressed.subarray(10)]);
+  assert.equal(gunzipSync(archive).toString(), source);
+
+  await mkdir(sessionDirectory, { recursive: true });
+  const git = (...args) => execFileSync('git', args, { cwd: repositoryPath, encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.name', 'Publication Test');
+  git('config', 'user.email', 'publication@example.test');
+  git('config', 'commit.gpgsign', 'false');
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n');
+  await writeFile(trackedGzip, archive);
+  await writeFile(trackedText, `Revision ${publicId} passed.\n`);
+  git('add', '.');
+  git('commit', '-qm', 'Commit evidence');
+  await writeFile(ignoredFile, 'local diagnostics\n');
+  await writeFile(stagedFile, 'work awaiting its own commit\n');
+  await writeFile(userFile, 'evidence written separately\n');
+  git('add', '--', stagedFile);
+  const beforeStatus = git('status', '--porcelain', '--untracked-files=all');
+  const beforeIndex = git('diff', '--cached');
+  const publish = (sessionId = 'test-session') =>
+    collectAndCommitDevelopmentLogArtifacts({
+      enabled: true,
+      repositoryPath,
+      logFile,
+      issueNumber: 4238,
+      prNumber: 4239,
+      tool: 'test',
+      sessionId,
+      $:
+        ({ cwd }) =>
+        async (strings, ...values) => {
+          const [, ...args] = strings.flatMap((part, index) => [...part.trim().split(/\s+/).filter(Boolean), ...[values[index]].flat().filter(value => value !== undefined)]);
+          const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+          return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+        },
+    });
+
+  await writeFile(logFile, source);
+  assert.equal((await publish()).committed, true);
+  const changedPaths = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').trim().split('\n');
+  assert.deepEqual(changedPaths, [`${relativeDirectory}/sessions/test-session/metadata.json`, `${relativeDirectory}/sessions/test-session/solve.log`]);
+  const metadataPath = join(sessionDirectory, 'metadata.json');
+  const metadata = await readFile(metadataPath);
+
+  const hooks = join(root, 'hooks');
+  await mkdir(hooks);
+  await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  git('config', 'core.hooksPath', hooks);
+  await writeFile(logFile, 'additional session output\n');
+  const rejected = await publish();
+  assert.equal(rejected.committed, false);
+  assert.equal(rejected.discarded, true);
+
+  assert.deepEqual(await readFile(metadataPath), metadata);
+  assert.equal(await readFile(join(sessionDirectory, 'solve.log'), 'utf8'), source);
+  assert.deepEqual(await readFile(trackedGzip), archive);
+  assert.equal(await readFile(trackedText, 'utf8'), `Revision ${publicId} passed.\n`);
+  assert.equal(await readFile(userFile, 'utf8'), 'evidence written separately\n');
+  assert.equal(await readFile(ignoredFile, 'utf8'), 'local diagnostics\n');
+  assert.equal(git('diff', '--cached'), beforeIndex);
+  assert.equal(git('status', '--porcelain', '--untracked-files=all'), beforeStatus);
+
+  const outsideDirectory = join(root, 'outside');
+  await mkdir(outsideDirectory);
+  await symlink(outsideDirectory, join(evidenceDirectory, 'sessions', 'redirected'), 'dir');
+  const redirected = await publish('redirected');
+  assert.equal(redirected.skipped, 'error');
+  assert.match(redirected.error.message, /Expected a regular directory/);
+  assert.deepEqual(await readdir(outsideDirectory), []);
+});

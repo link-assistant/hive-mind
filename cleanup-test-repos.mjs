@@ -14,12 +14,21 @@
  *   ./cleanup-test-repos.mjs                    # Interactive mode - asks for confirmation
  *   ./cleanup-test-repos.mjs --force            # Force mode - deletes without confirmation
  *   ./cleanup-test-repos.mjs --dry-run          # Dry run - shows what would be deleted
- *   ./cleanup-test-repos.mjs --skip-archived    # Skip archived repositories (preserve them)
- *   ./cleanup-test-repos.mjs --force --skip-archived  # Combine flags
+ *   ./cleanup-test-repos.mjs --include-archived # Include archived repositories (delete them too)
+ *   ./cleanup-test-repos.mjs --force --include-archived  # Combine flags
+ *
+ * Note: Archived repositories are preserved by default. Use --include-archived to delete them.
  */
 
-// Use use-m to dynamically import modules for cross-runtime compatibility
-const { use } = eval(await (await fetch('https://unpkg.com/use-m/use.js')).text());
+import { ghList } from './scripts/github-actions.lib.mjs';
+import { isConfirmationYes, readConfirmationLine } from './src/confirmation.lib.mjs';
+import { ensureUseM } from './src/use-m-bootstrap.lib.mjs';
+
+// Use use-m to dynamically import modules for cross-runtime compatibility.
+// Issue #2113: bootstrap through the shared helper so this utility inherits the
+// same corrupt/incomplete-alias recovery as the rest of the codebase instead of
+// crashing on a partially installed global package.
+const use = await ensureUseM();
 
 // Use command-stream for consistent $ behavior across runtimes
 const { $ } = await use('command-stream');
@@ -28,7 +37,9 @@ const { $ } = await use('command-stream');
 const args = process.argv.slice(2);
 const forceMode = args.includes('--force') || args.includes('-f');
 const dryRun = args.includes('--dry-run') || args.includes('-n');
-const skipArchived = args.includes('--skip-archived') || args.includes('-s');
+const includeArchived = args.includes('--include-archived');
+const skipArchived = !includeArchived;
+const hasEnvironmentToken = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN);
 
 console.log('🧹 Test Repository Cleanup Tool');
 console.log('================================\n');
@@ -39,72 +50,76 @@ if (dryRun) {
   console.log('⚠️  FORCE MODE - Repositories will be deleted without confirmation\n');
 }
 
-if (skipArchived) {
-  console.log('🔒 SKIP ARCHIVED MODE - Archived repositories will be preserved\n');
+if (includeArchived) {
+  console.log('⚠️  INCLUDE ARCHIVED MODE - Archived repositories will also be deleted\n');
+} else {
+  console.log('🔒 Archived repositories will be preserved (use --include-archived to delete them)\n');
 }
 
 try {
   // Import child_process once
-  const { execSync } = await import('child_process');
+  const { execSync, spawnSync } = await import('child_process');
 
-  // Check GitHub authentication and permissions
-  console.log('🔐 Checking GitHub permissions...');
+  // Verify authentication. Do not infer permissions from `gh auth status`:
+  // environment and fine-grained PATs do not expose classic OAuth scope text.
+  console.log('🔐 Checking GitHub authentication...');
   try {
-    const authStatus = execSync('gh auth status', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
-
-    // Check if we have delete_repo scope
-    if (!authStatus.includes('delete_repo')) {
-      console.log('⚠️  Warning: Missing "delete_repo" permission');
-      console.log('');
-      console.log('To delete repositories, you need to grant the delete_repo scope:');
-      console.log('  gh auth refresh -h github.com -s delete_repo');
-      console.log('');
-      if (!forceMode && !dryRun) {
-        console.log('Continue anyway? Type "yes" to continue, or Ctrl+C to cancel:');
-        process.stdout.write('> ');
-
-        try {
-          const answer = execSync('read answer && echo $answer', {
-            encoding: 'utf8',
-            stdio: ['inherit', 'pipe', 'pipe'],
-            shell: '/bin/bash',
-          }).trim();
-
-          if (answer.toLowerCase() !== 'yes') {
-            console.log('\n❌ Cancelled');
-            process.exit(0);
-          }
-        } catch (e) {
-          console.log('\n\n❌ Cancelled');
-          process.exit(0);
-        }
-      }
-    }
+    if (process.env.AUTOMATION_LAYER !== 'app') execSync('gh auth status', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (authError) {
     // gh auth status returns non-zero if not authenticated
     console.log('❌ Not authenticated with GitHub');
     console.log('');
-    console.log('Please authenticate first:');
-    console.log('  gh auth login');
+    if (hasEnvironmentToken) {
+      console.log('Replace GH_TOKEN/GITHUB_TOKEN with a valid token, then try again.');
+    } else {
+      console.log('Please authenticate first:');
+      console.log('  gh auth login');
+    }
     process.exit(1);
   }
 
   // Get current GitHub user
-  const githubUser = execSync('gh api user --jq .login', { encoding: 'utf8' }).trim();
+  const githubUser = process.env.AUTOMATION_LAYER === 'app' ? process.env.GITHUB_REPOSITORY_OWNER : execSync('gh api user --jq .login', { encoding: 'utf8' }).trim();
   console.log(`👤 User: ${githubUser}`);
 
-  // List all repositories for the user
+  // List all repositories for the user — paginate via GraphQL to fetch everything
   process.stdout.write('🔍 Searching for test repositories... ');
 
-  // Get all repos (up to 100, adjust if needed) - include isArchived field
-  const reposJson = execSync(`gh repo list ${githubUser} --limit 100 --json name,url,createdAt,isPrivate,isArchived`, {
-    encoding: 'utf8',
-  });
-  const repos = JSON.parse(reposJson);
+  const repos = [];
+  let endCursor = null;
+  let hasNextPage = true;
+  const query = `query($login: String!, $after: String) { repositoryOwner(login: $login) { repositories(first: 100, after: $after, ownerAffiliations: OWNER) { pageInfo { hasNextPage endCursor } nodes { name url createdAt isPrivate isArchived } } } }`;
+
+  if (process.env.AUTOMATION_LAYER === 'app') {
+    const pages = await ghList('installation/repositories?per_page=100');
+    repos.push(
+      ...pages
+        .flatMap(page => page.repositories)
+        .filter(repo => repo.owner.login === githubUser)
+        .map(repo => ({ name: repo.name, url: repo.html_url, createdAt: repo.created_at, isPrivate: repo.private, isArchived: repo.archived }))
+    );
+    hasNextPage = false;
+  }
+  while (hasNextPage) {
+    const afterArgs = endCursor ? ['-f', `after=${endCursor}`] : [];
+    const ghArgs = ['api', 'graphql', '-f', `login=${githubUser}`, ...afterArgs, '-f', `query=${query}`];
+    const result = spawnSync('gh', ghArgs, {
+      encoding: 'utf8',
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    if (result.status !== 0) {
+      throw new Error(`gh api graphql failed: ${result.stderr?.toString() || result.stdout?.toString()}`);
+    }
+    const data = JSON.parse(result.stdout);
+    const page = data.data.repositoryOwner.repositories;
+    repos.push(...page.nodes);
+    hasNextPage = page.pageInfo.hasNextPage;
+    endCursor = page.pageInfo.endCursor;
+  }
 
   // Filter for test repositories matching the pattern with valid UUIDv7
   const allTestRepos = repos.filter(repo => {
-    const matchFeedbackLines = repo.name.match(/^test-feedback-lines-([0-9a-z]+)$/);
+    const matchFeedbackLines = repo.name.match(/^test-feedback-lines-(?:[0-9a-z]+|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/);
 
     if (matchFeedbackLines) {
       return true;
@@ -174,9 +189,9 @@ try {
     }
     console.log('');
     console.log('To actually delete:');
-    console.log('  ./cleanup-test-repos.mjs                   # With confirmation');
-    console.log('  ./cleanup-test-repos.mjs --force            # Without confirmation');
-    console.log('  ./cleanup-test-repos.mjs --skip-archived    # Preserve archived repos');
+    console.log('  ./cleanup-test-repos.mjs                      # With confirmation (preserves archived)');
+    console.log('  ./cleanup-test-repos.mjs --force              # Without confirmation');
+    console.log('  ./cleanup-test-repos.mjs --include-archived   # Also delete archived repos');
     process.exit(0);
   }
 
@@ -185,23 +200,15 @@ try {
     console.log(`⚠️  This will permanently delete ${testRepos.length} repositories!`);
     console.log('');
     console.log('Type "yes" to confirm, or Ctrl+C to cancel:');
-    process.stdout.write('> ');
 
-    // Use execSync to read input, which handles Ctrl+C properly
     try {
-      // Read from stdin using shell command
-      const answer = execSync('read answer && echo $answer', {
-        encoding: 'utf8',
-        stdio: ['inherit', 'pipe', 'pipe'],
-        shell: '/bin/bash',
-      }).trim();
+      const answer = await readConfirmationLine({ prompt: '> ' });
 
-      if (answer.toLowerCase() !== 'yes') {
+      if (!isConfirmationYes(answer)) {
         console.log('\n❌ Cancelled');
         process.exit(0);
       }
     } catch (e) {
-      // Ctrl+C was pressed (execSync throws on SIGINT)
       console.log('\n\n❌ Cancelled');
       process.exit(0);
     }
@@ -246,8 +253,13 @@ try {
         console.log('');
         console.log('❌ Cannot delete repositories without proper permissions.');
         console.log('');
-        console.log('To fix this, run:');
-        console.log('  gh auth refresh -h github.com -s delete_repo');
+        if (hasEnvironmentToken) {
+          console.log('Replace GH_TOKEN/GITHUB_TOKEN with a classic PAT that has delete_repo');
+          console.log('or a fine-grained PAT that has repository Administration: write.');
+        } else {
+          console.log('To fix this, run:');
+          console.log('  gh auth refresh -h github.com -s delete_repo');
+        }
         console.log('');
         console.log('Then run this script again.');
         break; // Stop trying to delete more repos
@@ -277,11 +289,11 @@ try {
     }
 
     // Show tip about archiving
-    if (!skipArchived && deletedCount > 0) {
+    if (deletedCount > 0) {
       console.log('');
-      console.log('💡 Tip: To preserve specific test repositories in the future:');
-      console.log('   1. Archive them on GitHub (Settings → Archive this repository)');
-      console.log('   2. Use --skip-archived flag when running cleanup');
+      console.log('💡 Tip: Archived repositories are preserved by default.');
+      console.log('   Archive a repo on GitHub (Settings → Archive this repository) to keep it safe.');
+      console.log('   Use --include-archived to delete archived repos too.');
     }
   }
 } catch (error) {

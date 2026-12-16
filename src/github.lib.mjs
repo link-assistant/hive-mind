@@ -1,75 +1,76 @@
 #!/usr/bin/env node
-// GitHub-related utility functions
-// Check if use is already defined (when imported from solve.mjs)
-// If not, fetch it (when running standalone)
-if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
-}
-// Use command-stream for consistent $ behavior
-const { $ } = await use('command-stream');
-// Import log and maskToken from general lib
-import { log, maskToken, cleanErrorMessage } from './lib.mjs';
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+// GitHub-related utility functions. Check if use is already defined (when imported from solve.mjs), if not, fetch it (when running standalone)
+if (typeof globalThis.use === 'undefined') await ensureUseM();
+// Use command-stream for consistent $ behavior. Issue #3552: every `gh`/network
+// git call made with `$` goes through the shared GitHub retry loop.
+const { $: rawDollar$ } = await use('command-stream');
+import { log, maskToken, cleanErrorMessage, isENOSPC, ghCmdRetry } from './lib.mjs';
 import { reportError } from './sentry.lib.mjs';
-import { githubLimits, timeouts } from './config.lib.mjs';
-// Import batch operations from separate module
+import { describeRequestedThinking, githubLimits, timeouts } from './config.lib.mjs';
 import { batchCheckPullRequestsForIssues as batchCheckPRs, batchCheckArchivedRepositories as batchCheckArchived } from './github.batch.lib.mjs';
-// Import token sanitization from dedicated module (Issue #1037 fix)
-import { isSafeToken, isHexInSafeContext, getGitHubTokensFromFiles, getGitHubTokensFromCommand, sanitizeLogContent } from './token-sanitization.lib.mjs';
-// Re-export token sanitization functions for backward compatibility
-export { isSafeToken, isHexInSafeContext, getGitHubTokensFromFiles, getGitHubTokensFromCommand, sanitizeLogContent };
-// Import log upload function from separate module
+import { isSafeToken, isHexInSafeContext, getGitHubTokensFromFiles, getGitHubTokensFromCommand, sanitizeOutput, sanitizeLogContent, sanitizeForPublication, writeSanitizedPublicationFile, describeCredentialSanitizationFailure } from './token-sanitization.lib.mjs';
+export { isSafeToken, isHexInSafeContext, getGitHubTokensFromFiles, getGitHubTokensFromCommand, sanitizeOutput, sanitizeLogContent, sanitizeForPublication, writeSanitizedPublicationFile }; // Re-export for backward compatibility
 import { uploadLogWithGhUploadLog } from './log-upload.lib.mjs';
-
-/**
- * Build cost estimation string for log comments
- * @param {number|null} totalCostUSD - Public pricing estimate
- * @param {number|null} anthropicTotalCostUSD - Cost calculated by Anthropic (Claude-specific)
- * @param {Object|null} pricingInfo - Pricing info from agent tool
- * @returns {string} Formatted cost info string for markdown (empty if no data available)
- */
-const buildCostInfoString = (totalCostUSD, anthropicTotalCostUSD, pricingInfo) => {
-  // Issue #1015: Don't show cost section when all values are unknown (clutters output)
-  const hasPublic = totalCostUSD !== null && totalCostUSD !== undefined;
-  const hasAnthropic = anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined;
-  const hasPricing = pricingInfo && (pricingInfo.modelName || pricingInfo.tokenUsage || pricingInfo.isFreeModel);
-  if (!hasPublic && !hasAnthropic && !hasPricing) return '';
-  let costInfo = '\n\n💰 **Cost estimation:**';
-  if (pricingInfo?.modelName) {
-    costInfo += `\n- Model: ${pricingInfo.modelName}`;
-    if (pricingInfo.provider) costInfo += `\n- Provider: ${pricingInfo.provider}`;
-  }
-  if (hasPublic) {
-    costInfo += pricingInfo?.isFreeModel ? '\n- Public pricing estimate: $0.00 (Free model)' : `\n- Public pricing estimate: $${totalCostUSD.toFixed(6)} USD`;
-  } else if (hasPricing) costInfo += '\n- Public pricing estimate: unknown';
-  if (pricingInfo?.tokenUsage) {
-    const u = pricingInfo.tokenUsage;
-    let tokenInfo = `\n- Token usage: ${u.inputTokens?.toLocaleString() || 0} input, ${u.outputTokens?.toLocaleString() || 0} output`;
-    if (u.reasoningTokens > 0) tokenInfo += `, ${u.reasoningTokens.toLocaleString()} reasoning`;
-    if (u.cacheReadTokens > 0 || u.cacheWriteTokens > 0) tokenInfo += `, ${u.cacheReadTokens?.toLocaleString() || 0} cache read, ${u.cacheWriteTokens?.toLocaleString() || 0} cache write`;
-    costInfo += tokenInfo;
-  }
-  if (hasAnthropic) {
-    costInfo += `\n- Calculated by Anthropic: $${anthropicTotalCostUSD.toFixed(6)} USD`;
-    if (hasPublic) {
-      const diff = anthropicTotalCostUSD - totalCostUSD;
-      const pct = totalCostUSD > 0 ? (diff / totalCostUSD) * 100 : 0;
-      costInfo += `\n- Difference: $${diff.toFixed(6)} (${pct > 0 ? '+' : ''}${pct.toFixed(2)}%)`;
-    }
-  }
-  return costInfo;
+import { publishLogToPullRequestBranch } from './log-upload-branch.lib.mjs';
+import { getActiveDevelopmentLogRepositoryPath } from './development-log.finalize.lib.mjs';
+import { forgetLogUploadFailureReports, formatLogLinkLines, formatLogLocationConsoleLines, postLogUploadFailureComment } from './log-upload-failure.lib.mjs'; // Issue #2301, #2400
+import { recordLogAttached, rememberLogUsage, withLatestLogUsage } from './log-attach-state.lib.mjs'; // Issue #2563
+import { noteUploadedLogSize, statLogSize } from './log-upload-snapshot.lib.mjs'; // Issue #4091
+import { emitSolveProgress, getLastSolveProgress } from './solve-progress.lib.mjs'; // Issue #4091
+// Issue #2189: bracket the log-upload phase with resource samples. The incident
+// log's last sample was `after_agent`, ten minutes before the heap OOM, so the
+// phase that actually died left no telemetry at all.
+import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from './solve.resource-diagnostics.lib.mjs';
+import { formatResetTimeWithRelative } from './usage-limit.lib.mjs'; // See: https://github.com/link-assistant/hive-mind/issues/1236
+// Import model info helpers (Issue #1225)
+import { getToolDisplayName, getModelInfoForComment } from './models/index.mjs';
+import { getObservedModelIds } from './observed-models.lib.mjs'; // Issue #2840
+export { getToolDisplayName }; // Re-export for use by other modules
+import { buildBudgetStatsString } from './claude.budget-stats.lib.mjs';
+import { buildCostInfoString, isFreeModelPricing } from './github-cost-info.lib.mjs';
+export { buildCostInfoString };
+// #1756: route gh exec calls through transient + rate-limit retry wrapper
+import { execGhWithRetry, wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';
+const $ = wrapDollarWithGhRetry(rawDollar$);
+import { QUIET_PROBE } from './quiet-probe.lib.mjs'; // issues #2130, #2135: keep read-only probe payloads out of the attached log
+// Issue #4221: ghPrView, ghIssueView and detectRepositoryVisibility also run in the
+// Telegram bot (/solve pre-checks, /log, /terminal_watch), so a stalled request
+// must fail instead of hanging the command (require-exec-timeout, issue #3206).
+const BOT_GH_QUERY_TIMEOUT_MS = 60_000;
+import { isInstallationToken, repositoryWriteAccess } from './github-write-access.lib.mjs';
+import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl } from './github-url-parser.lib.mjs';
+export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
+// Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See tool-comments.lib.mjs for design.
+import { hasNetworkEof } from './transient-errors.lib.mjs';
+import { SOLUTION_DRAFT_LOG_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, postTrackedComment, postTrackedCommentFromFile, buildSessionEndFooter, monitoringFollowsSession } from './tool-comments.lib.mjs';
+export const maskGitHubToken = maskToken; // Alias for backward compatibility
+export const escapeCodeBlocksInLog = logContent => logContent.replace(/```/g, '\\`\\`\\`'); // Escape ``` in logs
+// Issue #2189: the old "too large" message always rendered megabytes, so a 200 KB
+// log that still could not be inlined was reported as "0MB". Report the unit that
+// actually carries information.
+export const formatLogSizeForHumans = bytes => {
+  const size = Number(bytes) || 0;
+  return size >= 1024 * 1024 ? `${Math.round(size / 1024 / 1024)}MB` : `${Math.round(size / 1024)}KB`;
 };
+const buildIssueFailureActionSection = targetType => {
+  if (targetType !== 'issue') return '';
+  return `
 
-// Helper function to mask GitHub tokens (alias for backward compatibility)
-export const maskGitHubToken = maskToken;
-// Escape ``` in logs for safe markdown embedding (replaces with \`\`\` to prevent code block closure)
-export const escapeCodeBlocksInLog = logContent => logContent.replace(/```/g, '\\`\\`\\`');
-// Helper function to check if a file exists in a GitHub branch
+### What you can do
+- Resolve the repository, account, permissions, or environment problem described above, then rerun the solver.
+- Repository owner or Hive Mind administrator path: handle manual recreation or fix of the repository when the required action is outside the requester access.
+- Repository deletion can require a separate GitHub account or token with repository deletion permission; Hive Mind does not rely on that permission by default.`;
+};
+const normalizeFailureActionSection = section => {
+  const text = section || '';
+  if (!text) return '';
+  return text.startsWith('\n') ? text : `\n\n${text}`;
+};
 export const checkFileInBranch = async (owner, repo, fileName, branchName) => {
-  const { $ } = await use('command-stream');
-
   try {
-    // Use GitHub CLI to check if file exists in the branch
-    const result = await $`gh api repos/${owner}/${repo}/contents/${fileName}?ref=${branchName}`;
+    // Issue #2130: this is an existence probe, and "absent" is the answer the caller is usually looking for. Mirroring the command would print the whole contents payload on a hit and `gh: Not Found (HTTP 404)` on a miss, which reads as a failure in the log even though nothing went wrong.
+    const result = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/contents/${fileName}?ref=${branchName}`;
     return result.code === 0;
   } catch (error) {
     // File doesn't exist or access error - this is expected behavior
@@ -88,11 +89,10 @@ export const checkFileInBranch = async (owner, repo, fileName, branchName) => {
 };
 // Helper function to check GitHub permissions and warn about missing scopes
 export const checkGitHubPermissions = async () => {
-  const { $ } = await use('command-stream');
   try {
     await log('\n🔐 Checking GitHub authentication and permissions...');
-    // Get auth status including token scopes
-    const authStatusResult = await $`gh auth status 2>&1`;
+    // Get auth status including token scopes. Issue #2130: capture without mirroring - the parsed summary below is what belongs in the log, not gh's raw account/token/scope block.
+    const authStatusResult = await $(QUIET_PROBE)`gh auth status 2>&1`;
     const authOutput = authStatusResult.stdout.toString() + authStatusResult.stderr.toString();
     if (authStatusResult.code !== 0 || authOutput.includes('not logged into any GitHub hosts')) {
       await log('❌ GitHub authentication error: Not logged in', { level: 'error' });
@@ -103,6 +103,13 @@ export const checkGitHubPermissions = async () => {
     // Parse the auth status output to extract token scopes
     const scopeMatch = authOutput.match(/Token scopes:\s*(.+)/);
     if (!scopeMatch) {
+      // Issue #4221: installation tokens (ghs_, the Actions GITHUB_TOKEN) and
+      // fine-grained PATs carry permissions, not OAuth scopes, so gh prints no
+      // "Token scopes" line. That is expected, not a warning.
+      if (isInstallationToken() || /Token:\s*(ghs_|github_pat_)/.test(authOutput)) {
+        await log('ℹ️  Token scopes: not applicable (installation token or fine-grained token; access comes from its granted permissions)');
+        return true;
+      }
       await log('⚠️  Warning: Could not determine token scopes from auth status', { level: 'warning' });
       return true; // Continue despite not being able to check scopes
     }
@@ -154,18 +161,9 @@ export const checkGitHubPermissions = async () => {
     return true; // Continue despite permission check failure
   }
 };
-/**
- * Check if the current user has write (push) permissions to a specific repository
- * This helps fail early before wasting AI tokens when --fork option is not used
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {Object} options - Configuration options
- * @param {boolean} options.useFork - Whether --fork flag is enabled
- * @param {string} options.issueUrl - Original issue URL for error messages
- * @returns {Promise<boolean>} True if has write access OR fork mode is enabled, false otherwise
- */
+/** Check if user has write permissions to repo. Fails early if --fork not used. */
 export const checkRepositoryWritePermission = async (owner, repo, options = {}) => {
-  const { useFork = false, issueUrl = '' } = options;
+  const { useFork = false, issueUrl = '', initializingEmptyRepository = false } = options;
   // Skip check if fork mode is enabled - user will work in their own fork
   if (useFork) {
     await log('✅ Repository access check: Skipped (fork mode enabled)', { verbose: true });
@@ -173,11 +171,11 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
   }
   try {
     await log('🔍 Checking repository write permissions...');
-    // Use GitHub API to check repository permissions
-    const permResult = await $`gh api repos/${owner}/${repo} --jq .permissions`;
+    // Use GitHub API to check repository permissions (issue #1536: retry on network errors)
+    const permResult = await ghCmdRetry(() => rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
     if (permResult.code !== 0) {
       // API call failed - might be a private repo or network issue
-      const errorOutput = (permResult.stderr ? permResult.stderr.toString() : '') + (permResult.stdout ? permResult.stdout.toString() : '');
+      const errorOutput = (permResult.stderr?.toString() ? permResult.stderr.toString() : '') + (permResult.stdout?.toString() ? permResult.stdout.toString() : '');
       // If it's a 404, the repo doesn't exist or we don't have read access
       if (errorOutput.includes('404') || errorOutput.includes('Not Found')) {
         await log('❌ Repository not found or no access', { level: 'error' });
@@ -193,10 +191,16 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
     // Parse permissions
     const permissions = JSON.parse(permResult.stdout.toString().trim());
     // Check if user has push (write) access
-    if (permissions.push === true || permissions.admin === true || permissions.maintain === true) {
+    const hasWriteAccess = repositoryWriteAccess(permissions);
+    if (hasWriteAccess === null) {
+      await log('ℹ️ User roles do not establish token write access; GitHub will enforce token permissions on write');
+      return true;
+    }
+    if (hasWriteAccess) {
       await log('✅ Repository write access: Confirmed');
       return true;
     }
+    if (initializingEmptyRepository) return false;
     // No write access - provide helpful error message
     await log('');
     await log('❌ NO WRITE ACCESS TO REPOSITORY', { level: 'error' });
@@ -217,7 +221,7 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
     await log('');
     // Get current user to suggest their fork
     try {
-      const userResult = await $`gh api user --jq .login`;
+      const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
       if (userResult.code === 0) {
         const currentUser = userResult.stdout.toString().trim();
         await log('      Run this command:', { level: 'error' });
@@ -260,9 +264,9 @@ export const checkMaintainerCanModifyPR = async (owner, repo, prNumber) => {
   try {
     await log('🔍 Checking if maintainer can modify PR...', { verbose: true });
     // Use GitHub API to check PR details including maintainer_can_modify
-    const prResult = await $`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{maintainer_can_modify: .maintainer_can_modify, head: .head}'`;
+    const prResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{maintainer_can_modify: .maintainer_can_modify, head: .head}'`;
     if (prResult.code !== 0) {
-      const errorOutput = (prResult.stderr ? prResult.stderr.toString() : '') + (prResult.stdout ? prResult.stdout.toString() : '');
+      const errorOutput = (prResult.stderr?.toString() ? prResult.stderr.toString() : '') + (prResult.stdout?.toString() ? prResult.stdout.toString() : '');
       await log(`⚠️  Warning: Could not check maintainer_can_modify: ${cleanErrorMessage(errorOutput)}`, {
         level: 'warning',
       });
@@ -315,13 +319,13 @@ Could you please enable the **"Allow edits by maintainers"** checkbox? This will
 3. Check the box ✅
 Alternatively, you can enable it when creating/editing the PR. See: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/allowing-changes-to-a-pull-request-branch-created-from-a-fork
 Thank you! 🙏`;
-    const commentResult = await $`gh pr comment ${prNumber} --repo ${owner}/${repo} --body ${commentBody}`;
-    if (commentResult.code === 0) {
-      await log('✅ Comment posted successfully', { verbose: true });
+    // Issue #1625: track this comment so it's not counted as AI-authored by --auto-attach-solution-summary. The "Allow edits by maintainers" phrase embedded above matches MAINTAINER_ACCESS_REQUEST_MARKER as a fallback if the ID capture fails.
+    const posted = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
+    if (posted.ok) {
+      await log(`✅ Comment posted successfully${posted.commentId ? ` (id=${posted.commentId})` : ''}`, { verbose: true });
       return true;
     } else {
-      const errorOutput = (commentResult.stderr ? commentResult.stderr.toString() : '') + (commentResult.stdout ? commentResult.stdout.toString() : '');
-      await log(`⚠️  Warning: Failed to post comment: ${cleanErrorMessage(errorOutput)}`, { level: 'warning' });
+      await log(`⚠️  Warning: Failed to post comment: ${cleanErrorMessage(posted.stderr?.toString() || 'unknown error')}`, { level: 'warning' });
       return false;
     }
   } catch (error) {
@@ -336,27 +340,197 @@ Thank you! 🙏`;
     return false;
   }
 };
+export const selectLogUploadUrl = ({ uploadResult, isPublicRepo }) => {
+  if (!uploadResult?.success) return null;
+  const chunks = Number.isFinite(uploadResult.chunks) ? uploadResult.chunks : 1;
+  const rawUrl = uploadResult.rawUrl || null;
+  const pageUrl = uploadResult.url || null;
+  const canUseRawUrl = chunks === 1 && rawUrl && (isPublicRepo || uploadResult.type !== 'repository');
+  return canUseRawUrl ? rawUrl : pageUrl;
+};
+const isUsableLogUrl = value => typeof value === 'string' && /^https:\/\/[^\s)]+$/u.test(value);
+const getLogUploadTerminalStatus = ({ errorMessage, errorDuringExecution, isUsageLimit }) => {
+  if (errorMessage) return { emoji: '📎', label: 'Failure log' };
+  if (errorDuringExecution) return { emoji: '📎', label: 'Finished-with-errors log' };
+  if (isUsageLimit) return { emoji: '📎', label: 'Usage-limit execution log' };
+  return { emoji: '✅', label: 'Solution draft log' };
+};
 /**
- * Attaches a log file to a GitHub PR or issue as a comment
- * @param {Object} options - Configuration options
- * @param {string} options.logFile - Path to the log file
- * @param {string} options.targetType - 'pr' or 'issue'
- * @param {number} options.targetNumber - PR or issue number
- * @param {string} options.owner - Repository owner
- * @param {string} options.repo - Repository name
- * @param {Function} options.$ - Command execution function
- * @param {Function} options.log - Logging function
- * @param {Function} options.sanitizeLogContent - Function to sanitize log content
- * @param {boolean} [options.verbose=false] - Enable verbose logging
- * @param {string} [options.errorMessage] - Error message to include in comment (for failure logs)
- * @param {string} [options.customTitle] - Custom title for the comment (defaults to "🤖 Solution Draft Log")
- * @param {boolean} [options.isUsageLimit] - Whether this is a usage limit error
- * @param {string} [options.limitResetTime] - Time when usage limit resets
- * @param {string} [options.toolName] - Name of the tool (claude, codex, opencode)
- * @param {string} [options.resumeCommand] - Command to resume the session
- * @returns {Promise<boolean>} - True if upload succeeded
+ * The usage-limit part shared by the inline and uploaded log comments.
+ *
+ * Issue #2492: says once how the session continues. The italic footer repeated
+ * the "How to Continue" line and "Limit Type: Usage limit exceeded" repeated the
+ * heading.
+ */
+export const buildUsageLimitSummary = ({ toolName, limitResetTime, sessionId, resumeCommand, isAutoResumeEnabled, autoResumeMode }) => {
+  let summary = `## ⏳ ${USAGE_LIMIT_REACHED_MARKER}\n\nThe ${toolName} usage limit was reached, so this session stopped.`;
+  const details = [];
+  // Shows "in 14m (Feb 6, 3:00 PM UTC)" instead of just "4:00 PM" (issue #1236)
+  if (limitResetTime) details.push(`- **Reset Time**: ${formatResetTimeWithRelative(limitResetTime, global.limitTimezone || null) || limitResetTime}`);
+  if (sessionId) details.push(`- **Session ID**: ${sessionId}`);
+  if (details.length) summary += `\n\n${details.join('\n')}`;
+  summary += '\n\n### 🔄 How to Continue\n';
+  // Auto-resume/auto-restart shows the automatic continuation instead of CLI commands (issue #1152)
+  if (isAutoResumeEnabled) {
+    return summary + (autoResumeMode === 'restart' ? '**Auto-restart is enabled.** The session will restart (fresh context) when the limit resets.' : '**Auto-resume is enabled.** The session will resume (previous context kept) when the limit resets.');
+  }
+  summary += limitResetTime ? `Once the limit resets at **${limitResetTime}**, ` : 'Once the limit resets, ';
+  if (resumeCommand) return summary + `you can resume this session by running:\n\`\`\`bash\n${resumeCommand}\n\`\`\``;
+  if (sessionId) return summary + `you can resume this session using session ID: \`${sessionId}\``;
+  return summary + 'you can retry the operation.';
+};
+/**
+ * Build the inline `--attach-logs` comment body — the variant that embeds the
+ * whole transcript inside a `<details>` block.
+ *
+ * Issue #2189: extracted from attachLogToGitHub so that it is only ever called
+ * for a log small enough to inline. Previously the body was assembled
+ * unconditionally — including reading, sanitizing and escaping the log — and
+ * then discarded when the size check downstream routed the log to gh-upload-log
+ * anyway. On a 134 MB transcript that discarded pre-work alone exhausted V8's
+ * old space and killed the run.
+ *
+ * @param {object} params - Everything the four comment shapes interpolate
+ * @param {string} params.logContent - Already sanitized and markdown-escaped log
+ * @param {number} params.logSizeBytes - Size of the log on disk, for the summary line
+ * @returns {string} Markdown comment body
+ */
+function buildInlineLogComment({ logContent, logSizeBytes, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, totalCostUSD, anthropicTotalCostUSD, pricingInfo, failureAction, sessionEndFooter = buildSessionEndFooter() }) {
+  let logComment;
+  // Usage limit comments should be shown whenever isUsageLimit is true, regardless of whether a generic errorMessage is provided.
+  if (isUsageLimit) {
+    // Usage limit error format - separate from general failures
+    logComment = buildUsageLimitSummary({ toolName, limitResetTime, sessionId, resumeCommand, isAutoResumeEnabled, autoResumeMode });
+    logComment += `${modelInfoString}
+
+<details>
+<summary>Click to expand execution log (${Math.round(logSizeBytes / 1024)}KB)</summary>
+
+\`\`\`
+${logContent}
+\`\`\`
+
+</details>`;
+  } else if (errorMessage) {
+    // Failure log format (non-usage-limit errors)
+    logComment = `## 🚨 ${SOLUTION_DRAFT_FAILED_MARKER}
+The automated solution draft encountered an error:
+\`\`\`
+${errorMessage}
+\`\`\`${failureAction}${modelInfoString}
+
+<details>
+<summary>Click to expand failure log (${Math.round(logSizeBytes / 1024)}KB)</summary>
+
+\`\`\`
+${logContent}
+\`\`\`
+
+</details>
+
+---
+*${NOW_WORKING_SESSION_IS_ENDED_MARKER}, feel free to review and add any feedback on the solution draft.*`;
+  } else if (errorDuringExecution) {
+    // Issue #1088: "Finished with errors" format - work may have been completed but errors occurred
+    const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
+    logComment = `## ⚠️ ${SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER}
+This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}${budgetStats}${modelInfoString}
+
+> **Note**: The session encountered errors during execution, but some work may have been completed. Please review the changes carefully.
+
+<details>
+<summary>Click to expand solution draft log (${Math.round(logSizeBytes / 1024)}KB)</summary>
+
+\`\`\`
+${logContent}
+\`\`\`
+
+</details>
+
+---
+${sessionEndFooter}`;
+  } else {
+    const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
+    // Determine title based on session type (Issue #1152) Issue #1625: Every title variant embeds SOLUTION_DRAFT_LOG_MARKER so the filter in checkForAiCreatedComments matches every variant with a single substring check against the centralized marker constant.
+    let title = customTitle;
+    let sessionNote = '';
+    if (sessionType === 'auto-resume') {
+      title = `🔄 ${SOLUTION_DRAFT_LOG_MARKER} (auto resume on limit reset)`;
+      sessionNote = '\n\n**Note**: This session was automatically resumed after a usage limit reset, with the previous context preserved.';
+    } else if (sessionType === 'auto-restart') {
+      title = `🔄 ${SOLUTION_DRAFT_LOG_MARKER} (auto restart on limit reset)`;
+      sessionNote = '\n\n**Note**: This session was automatically restarted after a usage limit reset (fresh start).';
+    } else if (sessionType === 'resume') {
+      title = `🔄 ${SOLUTION_DRAFT_LOG_MARKER} (Resumed)`;
+      sessionNote = '\n\n**Note**: This session was manually resumed using the --resume flag.';
+    }
+    logComment = `## ${title}
+This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}${budgetStats}${modelInfoString}${sessionNote}
+
+<details>
+<summary>Click to expand solution draft log (${Math.round(logSizeBytes / 1024)}KB)</summary>
+
+\`\`\`
+${logContent}
+\`\`\`
+
+</details>
+
+---
+${sessionEndFooter}`;
+  }
+  return logComment;
+}
+/**
+ * Issue #4087: what the most recent {@link attachLogToGitHub} call left on its
+ * target. `failureCommentPosted` is true when a "Solution Draft Failed" comment
+ * for the session error reached it: either the log comment itself, or the
+ * "Log Upload Failed" comment, which carries the same heading and error. The
+ * auto-restart loop then does not repeat that error in a stop comment.
+ */
+let lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
+export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
+
+// Remember a lost log comment response across the final upload safety net.
+let uncertainLogComment = null;
+const logCommentKey = options => [options.owner, options.repo, options.targetType, options.targetNumber, options.logFile, global.aiSessionsFinished || 0].join(':');
+
+/**
+ * Attach the session log to a pull request or issue.
+ *
+ * Issue #2301: also records whether the most recent attempt failed. In
+ * link-foundation/meta-language#196 an early iteration's log was attached and
+ * the failing iteration's log was not, yet the session ended with "logs already
+ * attached", because only "some log was attached at some point" was tracked.
+ * @returns {Promise<boolean>} Whether the log was attached.
  */
 export async function attachLogToGitHub(options) {
+  // The safety net can run immediately after a lost POST reply. Do not send
+  // the same session log again when the first comment may already exist.
+  const key = logCommentKey(options);
+  if (key === uncertainLogComment) {
+    await options.log('⚠️  Previous log comment delivery is unconfirmed after EOF. Skipping a possible duplicate.');
+    return false;
+  }
+  // Issue #2563: every upload renders cost estimation, context and tokens usage and models used, also when its caller has no usage data.
+  rememberLogUsage(options);
+  lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
+  const outcome = { uploadFailureCommentPosted: false };
+  // Issue #4091: the size this upload covers (an interrupt uploads only what came after it), and a phase marker for the Telegram status.
+  const coveredBytes = options?.logFile ? await statLogSize(options.logFile) : null;
+  const progress = getLastSolveProgress();
+  if (progress && progress.phase !== 'finished') emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
+  const attached = await attachLogToGitHubOnce(withLatestLogUsage(options), outcome);
+  if (attached === true && coveredBytes != null) noteUploadedLogSize(options.logFile, coveredBytes);
+  lastLogAttachOutcome = { attached: attached === true, failureCommentPosted: Boolean(options?.errorMessage) && !options?.isUsageLimit && (attached === true || outcome.uploadFailureCommentPosted) };
+  global.latestLogAttachFailed = attached !== true;
+  // Issue #2400: once the log is attached, a later failure is news again.
+  if (attached === true) forgetLogUploadFailureReports(options);
+  if (attached === true) recordLogAttached();
+  return attached;
+}
+
+async function attachLogToGitHubOnce(options, outcome = {}) {
   const fs = (await use('fs')).promises;
   const {
     logFile,
@@ -366,10 +540,9 @@ export async function attachLogToGitHub(options) {
     repo,
     $,
     log,
-    sanitizeLogContent,
     verbose = false,
     errorMessage,
-    customTitle = '🤖 Solution Draft Log',
+    customTitle = `🤖 ${SOLUTION_DRAFT_LOG_MARKER}`,
     sessionId = null,
     tempDir = null,
     anthropicTotalCostUSD = null,
@@ -377,188 +550,179 @@ export async function attachLogToGitHub(options) {
     limitResetTime = null,
     toolName = 'AI tool',
     resumeCommand = null,
-    // New parameters for agent tool pricing support
-    publicPricingEstimate = null,
+    isAutoResumeEnabled = false, // Issue #1152: Whether auto-resume/auto-restart is enabled
+    autoResumeMode = 'resume', // 'resume' or 'restart'
+    sessionType = 'new', // Issue #1152: 'new', 'resume', 'auto-resume', 'auto-restart'
+    publicPricingEstimate = null, // Agent tool pricing support
     pricingInfo = null,
-    // Issue #1088: Track error_during_execution for "Finished with errors" state
-    errorDuringExecution = false,
+    errorDuringExecution = false, // Issue #1088
+    requestedModel = null, // Issue #1225: The --model flag value
+    argv = null, // Issue #1949: parsed CLI args, used to derive the requested thinking level for the comment
+    thinkingInfo = null, // Issue #1949: explicit thinking level description (overrides the value derived from argv)
+    tool = null, // The tool used (claude, agent, opencode, codex)
+    resultModelUsage = null, // Issue #1454
+    budgetStatsData = null, // Issue #1491: budget stats for comment
+    failureActionSection = null,
+    leadingSection = null, // Issue #2563: e.g. the auto-merge held-back notice, published in the same comment as the log
+    recordResources = recordResourceSnapshot, // Issue #2189: injectable for tests
+    uploadRetryDelaysMs = null, // Issue #2301: override the upload retry backoff (tests)
   } = options;
+  // Issue #4091: a pull request that is still monitored afterwards is not told the working session ended.
+  const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && monitoringFollowsSession() && options.monitoringContinues !== false;
+  const sessionEndFooter = buildSessionEndFooter({ monitoringContinues });
+  // Issue #2318: a free model's comment carries one cost figure, the $0.00 of the cost estimation section.
+  const budgetStats = budgetStatsData ? buildBudgetStatsString(budgetStatsData.tokenUsage, budgetStatsData.subAgentCalls, { freeModel: isFreeModelPricing(pricingInfo) }) : '';
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
-  const ghCommand = targetType === 'pr' ? 'pr' : 'issue';
+  let uploadPhaseEntered = false;
+  // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.
+  const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
+  const failureReport = { logSizeBytes: 0, isPublic: false, attempts: null, failureAction: errorMessage ? failureAction : '' };
+  const reportUploadFailure = async failureReason => {
+    const posted = await postLogUploadFailureComment({ $, owner, repo, targetNumber, targetType, log, errorMessage, failureReason, logFile, sessionEndFooter, ...failureReport });
+    if (posted === true) outcome.uploadFailureCommentPosted = true; // Issue #4087
+    return posted;
+  };
   try {
+    // Issue #1212: Check disk space before attempting log upload (100MB minimum)
+    try {
+      const { checkDiskSpace } = await import('./memory-check.mjs');
+      const diskCheck = await checkDiskSpace(100, { log: async () => {} });
+      if (!diskCheck.success) {
+        await log(`  ❌ Insufficient disk space for log upload (${diskCheck.availableMB}MB available, 100MB required). Free disk space and retry.`);
+        failureReport.logSizeBytes = (await fs.stat(logFile).catch(() => null))?.size || 0;
+        if (failureReport.logSizeBytes > 0) await reportUploadFailure(`Insufficient disk space for the log upload: ${diskCheck.availableMB}MB available, 100MB required.`);
+        return false;
+      }
+    } catch {
+      /* disk check failure is non-fatal — continue to actual operation */
+    }
     // Check if log file exists and is not empty
     const logStats = await fs.stat(logFile);
     if (logStats.size === 0) {
       await log('  ⚠️  Log file is empty, skipping upload');
       return false;
     }
-    // Issue #1173: Remove premature size check that blocked large files.
-    // gh-upload-log can handle files of any size by using repositories for large files.
-    // For files larger than fileMaxSize, we'll skip inline comment attempt and go directly to gh-upload-log.
+    failureReport.logSizeBytes = logStats.size;
+    // Issue #2189: sample resources on the way in and on the way out of the
+    // upload, tagged with the log size, so a future post-mortem can see the V8
+    // heap climbing against its own limit instead of guessing from a machine
+    // that still had 10 GB of RAM free.
+    uploadPhaseEntered = true;
+    await recordResources({ phase: RESOURCE_PHASE_LOG_UPLOAD_START, log, label: `log upload start, ${formatLogSizeForHumans(logStats.size)} log` });
+    // Issue #1173: gh-upload-log handles large files; skip inline comment for files > fileMaxSize
     const useLargeFileMode = logStats.size > githubLimits.fileMaxSize;
     if (useLargeFileMode && verbose) {
       await log(`  📁 Large log file (${Math.round(logStats.size / 1024 / 1024)}MB), will use gh-upload-log`, { verbose: true });
     }
-    // Calculate token usage if sessionId and tempDir are provided
-    // For agent tool, publicPricingEstimate is already provided, so we skip Claude-specific calculation
-    let totalCostUSD = publicPricingEstimate;
+    let totalCostUSD = publicPricingEstimate; // Issue #1225: token usage + actual model IDs
+    let actualModelIds = null;
+    // Issue #2037 (review): per-model output-token map, used to report the share of output tokens produced by the fallback model in the "Models used:" section.
+    let modelUsageForComment = null;
     if (totalCostUSD === null && sessionId && tempDir && !errorMessage) {
       try {
         const { calculateSessionTokens } = await import('./claude.lib.mjs');
-        const tokenUsage = await calculateSessionTokens(sessionId, tempDir);
+        const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
         if (tokenUsage) {
           if (tokenUsage.totalCostUSD !== null && tokenUsage.totalCostUSD !== undefined) {
             totalCostUSD = tokenUsage.totalCostUSD;
-            if (verbose) {
-              await log(`  💰 Calculated cost: $${totalCostUSD.toFixed(6)}`, { verbose: true });
-            }
+            if (verbose) await log(`  💰 Calculated cost: $${totalCostUSD.toFixed(6)}`, { verbose: true });
+          }
+          if (tokenUsage.modelUsage && Object.keys(tokenUsage.modelUsage).length > 0) {
+            actualModelIds = Object.keys(tokenUsage.modelUsage);
+            modelUsageForComment = tokenUsage.modelUsage;
+            if (verbose) await log(`  🤖 Actual models used: ${actualModelIds.join(', ')}`, { verbose: true });
           }
         }
       } catch (tokenError) {
-        // Don't fail the entire upload if token calculation fails
+        if (verbose) await log(`  ⚠️  Could not calculate token cost: ${tokenError.message}`, { verbose: true });
+      }
+    }
+    // Issue #1454: Use resultModelUsage from result JSON when it has more models (includes subagent models)
+    if (resultModelUsage && typeof resultModelUsage === 'object') {
+      const ids = Object.keys(resultModelUsage);
+      if (ids.length > 0 && (!actualModelIds || ids.length > actualModelIds.length)) {
+        ids.sort((a, b) => (resultModelUsage[b]?.costUSD ?? 0) - (resultModelUsage[a]?.costUSD ?? 0));
+        actualModelIds = ids;
+        if (!modelUsageForComment) modelUsageForComment = resultModelUsage;
+        if (verbose) await log(`  🤖 Using result JSON modelUsage (${ids.length} models): ${ids.join(', ')}`, { verbose: true });
+      }
+    }
+    // Issue #2840: a session that ended before its result (crash, OOM kill, error) still named its model in the stream.
+    if (!actualModelIds) {
+      const observedModelIds = getObservedModelIds();
+      if (observedModelIds.length > 0) {
+        actualModelIds = observedModelIds;
+        if (verbose) await log(`  🤖 Using models reported in the session stream: ${observedModelIds.join(', ')}`, { verbose: true });
+      }
+    }
+    // For agent tool, extract actual model ID from pricingInfo (Issue #1225)
+    if (!actualModelIds && pricingInfo?.modelId) {
+      actualModelIds = [pricingInfo.modelId];
+    }
+    // Issue #1486: Filter out internal/synthetic model entries (e.g., "<synthetic>" from Claude CLI's inference router)
+    if (actualModelIds) {
+      actualModelIds = actualModelIds.filter(id => !(id.startsWith('<') && id.endsWith('>')));
+      if (actualModelIds.length === 0) actualModelIds = null;
+    }
+    // Issue #1225: Fetch model information for comment using actual models from CLI output
+    let modelInfoString = '';
+    if (requestedModel || tool || actualModelIds) {
+      try {
+        // Issue #1949: prefer an explicit thinkingInfo, otherwise derive it from argv (e.g. "high (~24000 tokens)"). null when the run used the tool's default.
+        const resolvedThinkingInfo = thinkingInfo ?? describeRequestedThinking(argv);
+        modelInfoString = await getModelInfoForComment({ requestedModel, tool, pricingInfo, actualModelIds, thinkingInfo: resolvedThinkingInfo, fallbackModel: argv?.fallbackModel ?? null, modelUsage: modelUsageForComment, actualModelUnknownReason: errorMessage || isUsageLimit ? 'session ended before result' : 'not reported by the tool' });
+        if (verbose && modelInfoString) {
+          await log('  🤖 Model info fetched for comment', { verbose: true });
+        }
+      } catch (modelInfoError) {
+        // Non-critical: continue without model info
         if (verbose) {
-          await log(`  ⚠️  Could not calculate token cost: ${tokenError.message}`, { verbose: true });
+          await log(`  ⚠️  Could not fetch model info: ${modelInfoError.message}`, { verbose: true });
         }
       }
     }
-    // Read and sanitize log content
-    const rawLogContent = await fs.readFile(logFile, 'utf8');
-    if (verbose) {
-      await log('  🔍 Sanitizing log content to mask GitHub tokens...', { verbose: true });
+    // Issue #2189: choose the publication route from the file size BEFORE touching
+    // the bytes. The old order read the log, sanitized it and escaped it — three
+    // full-size strings — and only then discovered the comment was far over
+    // GitHub's limit and had to be uploaded instead. On a 134 MB transcript that
+    // wasted pre-work alone exhausted V8's ~2 GB old space and killed the run
+    // ("FATAL ERROR: Reached heap limit"). A log that cannot possibly fit in a
+    // comment is now never read into memory at all: it streams straight to
+    // gh-upload-log, which sanitizes it block by block.
+    const canBuildInlineComment = !useLargeFileMode && logStats.size <= githubLimits.commentMaxSize;
+    let logComment = '';
+    if (canBuildInlineComment) {
+      // Read and sanitize log content
+      const rawLogContent = await fs.readFile(logFile, 'utf8');
+      if (verbose) {
+        await log('  🔍 Sanitizing log content to mask GitHub tokens...', { verbose: true });
+      }
+      let logContent = await sanitizeForPublication(rawLogContent);
+      // Escape code blocks in the log content to prevent them from breaking markdown formatting
+      if (verbose) {
+        await log('  🔧 Escaping code blocks in log content for safe embedding...', { verbose: true });
+      }
+      logContent = escapeCodeBlocksInLog(logContent);
+      logComment = buildInlineLogComment({ logContent, logSizeBytes: logStats.size, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, totalCostUSD, anthropicTotalCostUSD, pricingInfo, failureAction, sessionEndFooter });
+      if (leadingSection) logComment = `${leadingSection}\n\n${logComment}`;
+    } else if (verbose) {
+      await log(`  ⏭️  Log is ${formatLogSizeForHumans(logStats.size)} — skipping inline comment construction, the log goes straight to gh-upload-log`, { verbose: true });
     }
-    let logContent = await sanitizeLogContent(rawLogContent);
-
-    // Escape code blocks in the log content to prevent them from breaking markdown formatting
-    if (verbose) {
-      await log('  🔧 Escaping code blocks in log content for safe embedding...', { verbose: true });
-    }
-    logContent = escapeCodeBlocksInLog(logContent);
-    // Create formatted comment
-    let logComment;
-    // Usage limit comments should be shown whenever isUsageLimit is true,
-    // regardless of whether a generic errorMessage is provided.
-    if (isUsageLimit) {
-      // Usage limit error format - separate from general failures
-      logComment = `## ⏳ Usage Limit Reached
-
-The automated solution draft was interrupted because the ${toolName} usage limit was reached.
-
-### 📊 Limit Information
-- **Tool**: ${toolName}
-- **Limit Type**: Usage limit exceeded`;
-
-      if (limitResetTime) {
-        logComment += `\n- **Reset Time**: ${limitResetTime}`;
-      }
-
-      if (sessionId) {
-        logComment += `\n- **Session ID**: ${sessionId}`;
-      }
-
-      logComment += '\n\n### 🔄 How to Continue\n';
-
-      if (limitResetTime) {
-        logComment += `Once the limit resets at **${limitResetTime}**, `;
+    // Check GitHub comment size limit or large file mode Issue #1173: Also use gh-upload-log for large files, not just long comments
+    if (!canBuildInlineComment || logComment.length > githubLimits.commentMaxSize) {
+      if (!canBuildInlineComment) {
+        await log(`  📁 Log file too large for inline comment (${formatLogSizeForHumans(logStats.size)}), using gh-upload-log`);
       } else {
-        logComment += 'Once the limit resets, ';
-      }
-
-      if (resumeCommand) {
-        logComment += `you can resume this session by running:
-\`\`\`bash
-${resumeCommand}
-\`\`\``;
-      } else if (sessionId) {
-        logComment += `you can resume this session using session ID: \`${sessionId}\``;
-      } else {
-        logComment += 'you can retry the operation.';
-      }
-
-      logComment += `
-
-<details>
-<summary>Click to expand execution log (${Math.round(logStats.size / 1024)}KB)</summary>
-
-\`\`\`
-${logContent}
-\`\`\`
-
-</details>
-
----
-*This session was interrupted due to usage limits. You can resume once the limit resets.*`;
-    } else if (errorMessage) {
-      // Failure log format (non-usage-limit errors)
-      logComment = `## 🚨 Solution Draft Failed
-The automated solution draft encountered an error:
-\`\`\`
-${errorMessage}
-\`\`\`
-
-<details>
-<summary>Click to expand failure log (${Math.round(logStats.size / 1024)}KB)</summary>
-
-\`\`\`
-${logContent}
-\`\`\`
-
-</details>
-
----
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
-    } else if (errorDuringExecution) {
-      // Issue #1088: "Finished with errors" format - work may have been completed but errors occurred
-      const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo);
-      logComment = `## ⚠️ Solution Draft Finished with Errors
-This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}
-
-**Note**: The session encountered errors during execution, but some work may have been completed. Please review the changes carefully.
-
-<details>
-<summary>Click to expand solution draft log (${Math.round(logStats.size / 1024)}KB)</summary>
-
-\`\`\`
-${logContent}
-\`\`\`
-
-</details>
-
----
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
-    } else {
-      // Success log format - use helper function for cost info
-      const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo);
-      logComment = `## ${customTitle}
-This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}
-
-<details>
-<summary>Click to expand solution draft log (${Math.round(logStats.size / 1024)}KB)</summary>
-
-\`\`\`
-${logContent}
-\`\`\`
-
-</details>
-
----
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
-    }
-    // Check GitHub comment size limit or large file mode
-    // Issue #1173: Also use gh-upload-log for large files, not just long comments
-    let commentResult;
-    if (useLargeFileMode || logComment.length > githubLimits.commentMaxSize) {
-      if (useLargeFileMode) {
-        await log(`  📁 Log file too large for inline comment (${Math.round(logStats.size / 1024 / 1024)}MB), using gh-upload-log`);
-      } else {
-        await log(`  ⚠️  Log comment too long (${logComment.length} chars), GitHub limit is ${githubLimits.commentMaxSize} chars`);
+        // Issue #2160: this is the expected route for a long log, not a problem — the upload
+        // below handles it. Reporting it as a warning made every normal run look degraded.
+        await log(`  ℹ️  Log comment too long (${logComment.length} chars, GitHub limit is ${githubLimits.commentMaxSize} chars), using gh-upload-log`);
       }
       await log('  📎 Uploading log using gh-upload-log...');
       try {
-        // Check if repository is public or private
-        // Issue #1173: Use public upload for public repos, private for private repos
+        // Check if repository is public or private Issue #1173: Use public upload for public repos, private for private repos
         let isPublicRepo = true;
         try {
-          const repoVisibilityResult = await $`gh api repos/${owner}/${repo} --jq .visibility`;
+          const repoVisibilityResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .visibility`;
           if (repoVisibilityResult.code === 0) {
             const visibility = repoVisibilityResult.stdout.toString().trim();
             isPublicRepo = visibility === 'public';
@@ -577,195 +741,168 @@ ${logContent}
           isPublicRepo = false;
           await log('  ⚠️  Could not determine repository visibility, defaulting to private for safety');
         }
-        // Create temp log file with sanitized content (no compression, just gh-upload-log)
-        const tempLogFile = `/tmp/solution-draft-log-${targetType}-${Date.now()}.txt`;
-        // Use the original sanitized content for upload since it's a plain text file
-        await fs.writeFile(tempLogFile, await sanitizeLogContent(rawLogContent));
-
-        // Use gh-upload-log to upload the log file
+        // Issue #2189: hand the raw log path to the uploader and let it stream the
+        // sanitize into its own private temp file. This used to read the whole log
+        // a second time and write a sanitized copy here, after which
+        // uploadLogWithGhUploadLog read and sanitized that copy a *third* time —
+        // which is why the incident log shows "🔒 Sanitized 591 secrets" twice.
+        // There is now exactly one sanitize pass, and it never buffers the file.
+        // Use gh-upload-log default auto mode and shared repository fallback.
         const uploadDescription = `Solution draft log for https://github.com/${owner}/${repo}/${targetType === 'pr' ? 'pull' : 'issues'}/${targetNumber}`;
+        failureReport.isPublic = isPublicRepo;
+        // Failure paths often pass no tempDir; the active session's clone still lets the log reach the PR branch.
+        const branchRepositoryPath = tempDir || getActiveDevelopmentLogRepositoryPath();
         const uploadResult = await uploadLogWithGhUploadLog({
-          logFile: tempLogFile,
+          logFile,
           isPublic: isPublicRepo,
           description: uploadDescription,
           verbose,
+          ...(targetType === 'pr' && branchRepositoryPath ? { publishToBranch: sanitizedFile => publishLogToPullRequestBranch({ logFile: sanitizedFile, repositoryPath: branchRepositoryPath, owner, repo, prNumber: targetNumber, sessionId, $, log }), installationToken: isInstallationToken() } : {}),
+          ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
-        await fs.unlink(tempLogFile).catch(() => {});
-
+        failureReport.attempts = uploadResult.attempts;
         if (uploadResult.success) {
-          // Use rawUrl for direct file access (single chunk) or url for repository (multiple chunks)
-          // Requirements: 1 chunk = direct raw link, >1 chunks = repo link
-          const logUrl = uploadResult.chunks === 1 ? uploadResult.rawUrl : uploadResult.url;
+          // Use rawUrl for direct file access (single chunk) or url for repository (multiple chunks) Requirements: 1 chunk = direct raw link, >1 chunks = repo link Private repository raw URLs can contain short-lived tokens, so keep private uploads on the stable repository/tree page URL.
+          const logUrl = selectLogUploadUrl({ uploadResult, isPublicRepo });
+          if (!isUsableLogUrl(logUrl)) {
+            await log('  ❌ gh-upload-log completed but no usable log URL was resolved');
+            await log('  ⚠️  Full log upload failed; not posting a broken log link');
+            for (const line of formatLogLocationConsoleLines(logFile)) await log(line); // Issue #2400
+            await reportUploadFailure('gh-upload-log completed but printed no usable log URL');
+            return false;
+          }
           const uploadTypeLabel = uploadResult.type === 'gist' ? 'Gist' : 'Repository';
-          const chunkInfo = uploadResult.chunks > 1 ? ` (${uploadResult.chunks} chunks)` : '';
-
+          const chunkInfo = uploadResult.chunks > 1 ? ` (${uploadResult.chunks} ${uploadResult.parts?.length > 1 ? 'parts' : 'chunks'})` : '';
+          // Issue #2301: a log published as several parts links every part.
+          const logLinks = label => formatLogLinkLines({ uploadResult, logUrl, label, selectUrl: part => selectLogUploadUrl({ uploadResult: { ...part, success: true }, isPublicRepo }) });
           // Create comment with log link
           let logUploadComment;
           // For usage limit cases, always use the dedicated format regardless of errorMessage
           if (isUsageLimit) {
             // Usage limit error format
-            logUploadComment = `## ⏳ Usage Limit Reached
+            logUploadComment = buildUsageLimitSummary({ toolName, limitResetTime, sessionId, resumeCommand, isAutoResumeEnabled, autoResumeMode });
+            logUploadComment += `${modelInfoString}
 
-The automated solution draft was interrupted because the ${toolName} usage limit was reached.
-
-### 📊 Limit Information
-- **Tool**: ${toolName}
-- **Limit Type**: Usage limit exceeded`;
-
-            if (limitResetTime) {
-              logUploadComment += `\n- **Reset Time**: ${limitResetTime}`;
-            }
-
-            if (sessionId) {
-              logUploadComment += `\n- **Session ID**: ${sessionId}`;
-            }
-
-            logUploadComment += '\n\n### 🔄 How to Continue\n';
-
-            if (limitResetTime) {
-              logUploadComment += `Once the limit resets at **${limitResetTime}**, `;
-            } else {
-              logUploadComment += 'Once the limit resets, ';
-            }
-
-            if (resumeCommand) {
-              logUploadComment += `you can resume this session by running:
-\`\`\`bash
-${resumeCommand}
-\`\`\``;
-            } else if (sessionId) {
-              logUploadComment += `you can resume this session using session ID: \`${sessionId}\``;
-            } else {
-              logUploadComment += 'you can retry the operation.';
-            }
-
-            logUploadComment += `
-
-📎 **Execution log uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
-🔗 [View complete execution log](${logUrl})
-
----
-*This session was interrupted due to usage limits. You can resume once the limit resets.*`;
+### 📎 **Execution log uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
+${logLinks('View complete execution log')}`;
           } else if (errorMessage) {
             // Failure log format (non-usage-limit errors)
-            logUploadComment = `## 🚨 Solution Draft Failed
+            logUploadComment = `## 🚨 ${SOLUTION_DRAFT_FAILED_MARKER}
 The automated solution draft encountered an error:
 \`\`\`
 ${errorMessage}
-\`\`\`
-📎 **Failure log uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
-🔗 [View complete failure log](${logUrl})
+\`\`\`${failureAction}${modelInfoString}
+
+### 📎 **Failure log uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
+${logLinks('View complete failure log')}
+
 ---
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
+*${NOW_WORKING_SESSION_IS_ENDED_MARKER}, feel free to review and add any feedback on the solution draft.*`;
           } else if (errorDuringExecution) {
             // Issue #1088: "Finished with errors" format - work may have been completed but errors occurred
-            const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo);
-            logUploadComment = `## ⚠️ Solution Draft Finished with Errors
-This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}
+            const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
+            logUploadComment = `## ⚠️ ${SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER}
+This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}${budgetStats}${modelInfoString}
 
-**Note**: The session encountered errors during execution, but some work may have been completed. Please review the changes carefully.
+> **Note**: The session encountered errors during execution, but some work may have been completed. Please review the changes carefully.
 
-📎 **Log file uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
-🔗 [View complete solution draft log](${logUrl})
+### 📎 **Log file uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
+${logLinks('View complete solution draft log')}
+
 ---
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
+${sessionEndFooter}`;
           } else {
             // Success log format - use helper function for cost info
-            const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo);
-            logUploadComment = `## ${customTitle}
-This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}
-📎 **Log file uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
-🔗 [View complete solution draft log](${logUrl})
+            const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
+            // Determine title based on session type See: https://github.com/link-assistant/hive-mind/issues/1152 Issue #1625: titles embed SOLUTION_DRAFT_LOG_MARKER (single source).
+            let title = customTitle;
+            let sessionNote = '';
+            if (sessionType === 'auto-resume') {
+              title = `🔄 ${SOLUTION_DRAFT_LOG_MARKER} (auto resume on limit reset)`;
+              sessionNote = '\n**Note**: This session was automatically resumed after a usage limit reset, with the previous context preserved.\n';
+            } else if (sessionType === 'auto-restart') {
+              title = `🔄 ${SOLUTION_DRAFT_LOG_MARKER} (auto restart on limit reset)`;
+              sessionNote = '\n**Note**: This session was automatically restarted after a usage limit reset (fresh start).\n';
+            } else if (sessionType === 'resume') {
+              title = `🔄 ${SOLUTION_DRAFT_LOG_MARKER} (Resumed)`;
+              sessionNote = '\n**Note**: This session was manually resumed using the --resume flag.\n';
+            }
+            logUploadComment = `## ${title}
+This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}${budgetStats}${modelInfoString}
+${sessionNote}
+### 📎 **Log file uploaded as ${uploadTypeLabel}${chunkInfo}** (${Math.round(logStats.size / 1024)}KB)
+${logLinks('View complete solution draft log')}
+
 ---
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
+${sessionEndFooter}`;
           }
+          if (leadingSection) logUploadComment = `${leadingSection}\n\n${logUploadComment}`;
           const tempCommentFile = `/tmp/log-upload-comment-${targetType}-${Date.now()}.md`;
-          await fs.writeFile(tempCommentFile, logUploadComment);
-          commentResult = await $`gh ${ghCommand} comment ${targetNumber} --repo ${owner}/${repo} --body-file "${tempCommentFile}"`;
-          await fs.unlink(tempCommentFile).catch(() => {});
-          if (commentResult.code === 0) {
-            await log(`  ✅ Solution draft log uploaded to ${targetName} as ${isPublicRepo ? 'public' : 'private'} ${uploadTypeLabel}${chunkInfo}`);
+          await writeSanitizedPublicationFile(tempCommentFile, logUploadComment);
+          // Issue #1625: post via postTrackedCommentFromFile so the returned comment ID is registered in-memory and excluded from the "did the AI post anything?" check.
+          let posted;
+          try {
+            posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, bodyFile: tempCommentFile });
+          } finally {
+            await fs.unlink(tempCommentFile).catch(() => {});
+          }
+          if (posted.ok) {
+            const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
+            await log(`  ${status.emoji} ${status.label} uploaded to ${targetName} as ${isPublicRepo ? 'public' : 'private'} ${uploadTypeLabel}${chunkInfo}${posted.commentId ? ` (comment id=${posted.commentId})` : ''}`);
             await log(`  🔗 Log URL: ${logUrl}`);
             await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);
+            // Issue #1952: Record that a session log was attached anywhere in this process so the top-level --attach-logs safety net can guarantee no session finishes with no logs.
+            global.logAttachedToGitHub = true;
             return true;
           } else {
-            await log(`  ❌ Failed to post comment with log link: ${commentResult.stderr ? commentResult.stderr.toString().trim() : 'unknown error'}`);
+            if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
+            await log(`  ❌ Failed to post comment with log link: ${posted.stderr?.toString() || 'unknown error'}`);
             return false;
           }
         } else {
           await log('  ❌ gh-upload-log failed');
-
-          // Fallback to truncated comment
-          await log('  🔄 Falling back to truncated comment...');
-          return await attachTruncatedLog(options);
+          await log('  ⚠️  Full log upload failed; not posting a truncated log because --attach-logs must preserve complete logs');
+          for (const line of formatLogLocationConsoleLines(logFile)) await log(line); // Issue #2400
+          await reportUploadFailure(uploadResult.failureReason);
+          return false;
         }
       } catch (uploadError) {
         reportError(uploadError, {
           context: 'upload_log_gh_upload_log',
           level: 'error',
         });
-        await log(`  ❌ Error uploading log: ${uploadError.message}`);
-        // Try regular comment as last resort
-        return await attachRegularComment(options, logComment);
+        await log(`  ❌ Error uploading log: ${describeCredentialSanitizationFailure(uploadError)}`);
+        await log('  ⚠️  Full log upload failed; not posting a truncated log because --attach-logs must preserve complete logs');
+        for (const line of formatLogLocationConsoleLines(logFile)) await log(line); // Issue #2400
+        await reportUploadFailure(describeCredentialSanitizationFailure(uploadError));
+        return false;
       }
     } else {
       // Comment fits within limit
-      return await attachRegularComment(options, logComment);
+      const regularOk = await attachRegularComment(options, logComment);
+      // Issue #1952: see note above — mark a successful attach for the --attach-logs safety net.
+      if (regularOk) {
+        global.logAttachedToGitHub = true;
+      }
+      return regularOk;
     }
   } catch (uploadError) {
-    await log(`  ❌ Error uploading log file: ${uploadError.message}`);
+    // Issue #1212: ENOSPC-specific actionable guidance
+    const msg = isENOSPC(uploadError) ? 'ENOSPC: No space left on device during log upload. Free disk space and retry.' : `Error uploading log file: ${describeCredentialSanitizationFailure(uploadError)}`;
+    await log(`  ❌ ${msg}`);
+    if (failureReport.logSizeBytes > 0) await reportUploadFailure(msg);
     return false;
-  }
-}
-/**
- * Helper to attach a truncated log when full log is too large
- */
-async function attachTruncatedLog(options) {
-  const fs = (await use('fs')).promises;
-  const { logFile, targetType, targetNumber, owner, repo, $, log, sanitizeLogContent } = options;
-
-  const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
-  const ghCommand = targetType === 'pr' ? 'pr' : 'issue';
-
-  const rawLogContent = await fs.readFile(logFile, 'utf8');
-  let logContent = await sanitizeLogContent(rawLogContent);
-  // Escape code blocks to prevent markdown breaking
-  logContent = escapeCodeBlocksInLog(logContent);
-  const logStats = await fs.stat(logFile);
-
-  const GITHUB_COMMENT_LIMIT = 65536;
-  const maxContentLength = GITHUB_COMMENT_LIMIT - 500;
-  const truncatedContent = logContent.substring(0, maxContentLength) + '\n\n[... Log truncated due to length ...]';
-
-  const truncatedComment = `## 🤖 Solution Draft Log (Truncated)
-This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.
-⚠️ **Log was truncated** due to GitHub comment size limits.
-
-<details>
-<summary>Click to expand solution draft log (${Math.round(logStats.size / 1024)}KB, truncated)</summary>
-
-\`\`\`
-${truncatedContent}
-\`\`\`
-
-</details>
-
----
-*Now working session is ended, feel free to review and add any feedback on the solution draft.*`;
-  const tempFile = `/tmp/log-truncated-comment-${targetType}-${Date.now()}.md`;
-  await fs.writeFile(tempFile, truncatedComment);
-
-  const result = await $`gh ${ghCommand} comment ${targetNumber} --repo ${owner}/${repo} --body-file "${tempFile}"`;
-
-  await fs.unlink(tempFile).catch(() => {});
-
-  if (result.code === 0) {
-    await log(`  ✅ Truncated solution draft log uploaded to ${targetName}`);
-    await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB (truncated)`);
-    return true;
-  } else {
-    await log(`  ❌ Failed to upload truncated log: ${result.stderr ? result.stderr.toString().trim() : 'unknown error'}`);
-    return false;
+  } finally {
+    // Issue #2189: the closing sample must run on every exit path, including the
+    // failure ones — an upload that died half way through is exactly the case
+    // whose memory profile we need.
+    if (uploadPhaseEntered) {
+      try {
+        await recordResources({ phase: RESOURCE_PHASE_LOG_UPLOAD_END, log, label: 'log upload end' });
+      } catch {
+        /* telemetry must never change the outcome of the upload */
+      }
+    }
   }
 }
 /**
@@ -773,25 +910,28 @@ ${truncatedContent}
  */
 async function attachRegularComment(options, logComment) {
   const fs = (await use('fs')).promises;
-  const { targetType, targetNumber, owner, repo, $, log, logFile } = options;
-
+  const { targetType, targetNumber, owner, repo, $, log, logFile, errorMessage, errorDuringExecution, isUsageLimit } = options;
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   const ghCommand = targetType === 'pr' ? 'pr' : 'issue';
+  void ghCommand;
   const logStats = await fs.stat(logFile);
-
   const tempFile = `/tmp/log-comment-${targetType}-${Date.now()}.md`;
-  await fs.writeFile(tempFile, logComment);
-
-  const result = await $`gh ${ghCommand} comment ${targetNumber} --repo ${owner}/${repo} --body-file "${tempFile}"`;
-
-  await fs.unlink(tempFile).catch(() => {});
-
-  if (result.code === 0) {
-    await log(`  ✅ Solution draft log uploaded to ${targetName} as comment`);
+  await writeSanitizedPublicationFile(tempFile, logComment);
+  // Issue #1625: track the posted comment ID so it's excluded from the AI-authored-comment check in --auto-attach-solution-summary.
+  let posted;
+  try {
+    posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, bodyFile: tempFile });
+  } finally {
+    await fs.unlink(tempFile).catch(() => {});
+  }
+  if (posted.ok) {
+    const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
+    await log(`  ${status.emoji} ${status.label} uploaded to ${targetName} as comment${posted.commentId ? ` (id=${posted.commentId})` : ''}`);
     await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);
     return true;
   } else {
-    await log(`  ❌ Failed to upload log to ${targetName}: ${result.stderr ? result.stderr.toString().trim() : 'unknown error'}`);
+    if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
+    await log(`  ❌ Failed to upload log to ${targetName}: ${posted.stderr?.toString() || 'unknown error'}`);
     return false;
   }
 }
@@ -816,9 +956,6 @@ export function isRateLimitError(error) {
  * @returns {Promise<Array>} Array of issues
  */
 export async function fetchAllIssuesWithPagination(baseCommand) {
-  const { exec } = await import('child_process');
-  const { promisify } = await import('util');
-  const execAsync = promisify(exec);
   // Import log and cleanErrorMessage from lib.mjs
   const { log, cleanErrorMessage } = await import('./lib.mjs');
   try {
@@ -834,7 +971,11 @@ export async function fetchAllIssuesWithPagination(baseCommand) {
     const maxPageSize = isSearchCommand ? 100 : 1000;
     const improvedCommand = `${commandWithoutLimit} --limit ${maxPageSize}`;
     await log(`   🔎 Executing: ${improvedCommand}`, { verbose: true });
-    const { stdout } = await execAsync(improvedCommand, { encoding: 'utf8', env: process.env });
+    // #1756: use execGhWithRetry so transient 5xx (e.g., 504) auto-retry
+    const { stdout } = await execGhWithRetry(improvedCommand, {
+      execOptions: { encoding: 'utf8', env: process.env },
+      label: 'gh search/list issues (paginated)',
+    });
     const endTime = Date.now();
     const issues = JSON.parse(stdout || '[]');
     await log(`   ✅ Fetched ${issues.length} issues in ${Math.round((endTime - startTime) / 1000)}s`);
@@ -871,7 +1012,11 @@ export async function fetchAllIssuesWithPagination(baseCommand) {
       await log('   🔄 Falling back to default behavior...', { verbose: true });
       const fallbackCommand = baseCommand.includes('--limit') ? baseCommand : `${baseCommand} --limit 100`;
       await new Promise(resolve => setTimeout(resolve, timeouts.githubRepoDelay)); // Shorter delay for fallback
-      const { stdout } = await execAsync(fallbackCommand, { encoding: 'utf8', env: process.env });
+      // #1756: use execGhWithRetry on fallback too
+      const { stdout } = await execGhWithRetry(fallbackCommand, {
+        execOptions: { encoding: 'utf8', env: process.env },
+        label: 'gh search/list issues (fallback)',
+      });
       const issues = JSON.parse(stdout || '[]');
       await log(`   ⚠️  Fallback: fetched ${issues.length} issues (limited to 100)`, { level: 'warning' });
       return issues;
@@ -888,7 +1033,8 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
     await log(`🔍 Fetching issues from GitHub Project #${projectNumber} (owner: ${owner}, status: ${statusFilter})`);
     // Check for project scope in GitHub CLI authentication
     try {
-      const authStatus = await $`gh auth status --show-token`;
+      // Issue #2130: --show-token prints the token in clear text; mirroring it would put a live credential on stdout and in the log file.
+      const authStatus = await $(QUIET_PROBE)`gh auth status --show-token`;
       if (!authStatus.stdout.includes('project')) {
         throw new Error('Missing project scope. Run: gh auth refresh -s project');
       }
@@ -897,7 +1043,7 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
         context: 'github.lib.mjs - GitHub CLI auth status check',
         level: 'error',
       });
-      throw new Error('GitHub CLI authentication failed. Please run: gh auth login');
+      throw new Error('GitHub CLI authentication failed. Please run: gh auth login', { cause: error });
     }
     // Add delay to respect rate limits
     await log('   ⏰ Waiting 2 seconds before API call to respect rate limits...', { verbose: true });
@@ -909,7 +1055,7 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
     });
     const result = await $`gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`;
     const endTime = Date.now();
-    const projectData = JSON.parse(result.stdout || '{"items": []}');
+    const projectData = JSON.parse(result.stdout?.toString() || '{"items": []}');
     const allItems = projectData.items || [];
     await log(`   📊 Found ${allItems.length} total project items in ${Math.round((endTime - startTime) / 1000)}s`);
     // Filter by status and item type (only Issues)
@@ -964,264 +1110,6 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
 // Re-export batch operations from separate module
 export const batchCheckPullRequestsForIssues = batchCheckPRs;
 /**
- * Universal GitHub URL parser that handles various formats
- * @param {string} url - The GitHub URL to parse
- * @returns {Object} Parsed URL information including:
- *   - valid: boolean indicating if the URL is valid
- *   - normalized: the normalized URL (https://github.com/...)
- *   - type: 'user', 'repo', 'issue', 'pull', 'gist', 'actions', etc.
- *   - owner: repository owner/organization
- *   - repo: repository name (if applicable)
- *   - number: issue/PR number (if applicable)
- *   - path: additional path components
- *   - error: error message if invalid
- */
-export function parseGitHubUrl(url) {
-  if (!url || typeof url !== 'string') {
-    return {
-      valid: false,
-      error: 'Invalid input: URL must be a non-empty string',
-    };
-  }
-  // Trim whitespace and remove trailing slashes
-  let normalizedUrl = url.trim().replace(/\/+$/, '');
-  // Check if this looks like a valid GitHub-related input
-  // Reject clearly invalid inputs (spaces in the URL, special chars at the start, etc.)
-  if (/\s/.test(normalizedUrl) || /^[!@#$%^&*()[\]{}|\\:;"'<>,?`~]/.test(normalizedUrl)) {
-    return {
-      valid: false,
-      error: 'Invalid GitHub URL format',
-    };
-  }
-  // Handle protocol normalization
-  if (!normalizedUrl.startsWith('http://') && !normalizedUrl.startsWith('https://')) {
-    // Check if it starts with github.com
-    if (normalizedUrl.startsWith('github.com/')) {
-      normalizedUrl = 'https://' + normalizedUrl;
-    } else if (!normalizedUrl.includes('github.com')) {
-      // Assume it's a shorthand format (owner, owner/repo, owner/repo/issues/123, etc.)
-      normalizedUrl = 'https://github.com/' + normalizedUrl;
-    } else {
-      // Has github.com somewhere but not at the start - likely malformed
-      return {
-        valid: false,
-        error: 'Invalid GitHub URL format',
-      };
-    }
-  }
-  // Convert http to https
-  if (normalizedUrl.startsWith('http://')) {
-    normalizedUrl = normalizedUrl.replace(/^http:\/\//, 'https://');
-  }
-
-  // Check for backslashes in the URL path (excluding query params and hash)
-  // According to RFC 3986, backslash is not a valid character in URL paths
-  const urlBeforeQueryAndHash = normalizedUrl.split('?')[0].split('#')[0];
-  if (urlBeforeQueryAndHash.includes('\\')) {
-    // Generate suggested URL by replacing backslashes with forward slashes
-    const suggestedUrl = urlBeforeQueryAndHash.replace(/\\/g, '/');
-    const urlAfterPath = normalizedUrl.substring(urlBeforeQueryAndHash.length);
-
-    return {
-      valid: false,
-      error: 'Invalid character in URL: backslash (\\) is not allowed in URL paths',
-      suggestion: suggestedUrl + urlAfterPath,
-    };
-  }
-
-  // Parse the URL
-  let urlObj;
-  try {
-    urlObj = new globalThis.URL(normalizedUrl);
-  } catch (e) {
-    if (global.verboseMode) {
-      reportError(e, {
-        context: 'github.lib.mjs - URL parsing',
-        level: 'debug',
-        url: normalizedUrl,
-      });
-    }
-    return {
-      valid: false,
-      error: 'Invalid URL format',
-    };
-  }
-  // Ensure it's a GitHub URL
-  if (urlObj.hostname !== 'github.com' && urlObj.hostname !== 'www.github.com') {
-    return {
-      valid: false,
-      error: 'Not a GitHub URL',
-    };
-  }
-  // Normalize hostname
-  if (urlObj.hostname === 'www.github.com') {
-    normalizedUrl = normalizedUrl.replace('www.github.com', 'github.com');
-    urlObj = new globalThis.URL(normalizedUrl);
-  }
-  // Parse the pathname
-  const pathParts = urlObj.pathname.split('/').filter(p => p);
-  // Handle different GitHub URL patterns
-  const result = {
-    valid: true,
-    normalized: normalizedUrl,
-    hostname: 'github.com',
-    protocol: 'https',
-    path: urlObj.pathname,
-  };
-  // No path - just github.com
-  if (pathParts.length === 0) {
-    result.type = 'home';
-    return result;
-  }
-  // User/Organization page: /owner
-  if (pathParts.length === 1) {
-    result.type = 'user';
-    result.owner = pathParts[0];
-    return result;
-  }
-  // Set owner for all other cases
-  result.owner = pathParts[0];
-  // Repository page: /owner/repo
-  if (pathParts.length === 2) {
-    result.type = 'repo';
-    result.repo = pathParts[1];
-    return result;
-  }
-  // Set repo for paths with 3+ parts
-  result.repo = pathParts[1];
-  // Handle specific GitHub paths
-  const thirdPart = pathParts[2];
-  switch (thirdPart) {
-    case 'issues':
-      if (pathParts.length === 3) {
-        // /owner/repo/issues - issues list
-        result.type = 'issues_list';
-      } else if (pathParts.length === 4 && /^\d+$/.test(pathParts[3])) {
-        // /owner/repo/issues/123 - specific issue
-        result.type = 'issue';
-        result.number = parseInt(pathParts[3]);
-      } else {
-        result.type = 'issues_page';
-        result.subpath = pathParts.slice(3).join('/');
-      }
-      break;
-    case 'pull':
-      if (pathParts.length === 4 && /^\d+$/.test(pathParts[3])) {
-        // /owner/repo/pull/456 - specific PR
-        result.type = 'pull';
-        result.number = parseInt(pathParts[3]);
-      } else {
-        result.type = 'pull_page';
-        result.subpath = pathParts.slice(3).join('/');
-      }
-      break;
-    case 'pulls':
-      // /owner/repo/pulls - PR list
-      result.type = 'pulls_list';
-      if (pathParts.length > 3) {
-        result.subpath = pathParts.slice(3).join('/');
-      }
-      break;
-    case 'actions':
-      // /owner/repo/actions - GitHub Actions
-      result.type = 'actions';
-      if (pathParts.length > 3) {
-        result.subpath = pathParts.slice(3).join('/');
-        if (pathParts[3] === 'runs' && pathParts[4] && /^\d+$/.test(pathParts[4])) {
-          result.type = 'action_run';
-          result.runId = parseInt(pathParts[4]);
-        }
-      }
-      break;
-    case 'releases':
-      // /owner/repo/releases
-      result.type = 'releases';
-      if (pathParts.length > 3) {
-        result.subpath = pathParts.slice(3).join('/');
-        if (pathParts[3] === 'tag' && pathParts[4]) {
-          result.type = 'release';
-          result.tag = pathParts[4];
-        }
-      }
-      break;
-    case 'tree':
-    case 'blob':
-      // /owner/repo/tree/branch or /owner/repo/blob/branch/file
-      result.type = thirdPart === 'tree' ? 'tree' : 'file';
-      if (pathParts.length > 3) {
-        result.branch = pathParts[3];
-        if (pathParts.length > 4) {
-          result.filepath = pathParts.slice(4).join('/');
-        }
-      }
-      break;
-    case 'commit':
-    case 'commits':
-      // /owner/repo/commit/sha or /owner/repo/commits/branch
-      result.type = thirdPart === 'commit' ? 'commit' : 'commits';
-      if (pathParts.length > 3) {
-        result.ref = pathParts[3]; // Could be SHA or branch
-      }
-      break;
-    case 'compare':
-      // /owner/repo/compare/base...head
-      result.type = 'compare';
-      if (pathParts.length > 3) {
-        result.comparison = pathParts[3];
-      }
-      break;
-    case 'wiki':
-      // /owner/repo/wiki
-      result.type = 'wiki';
-      if (pathParts.length > 3) {
-        result.subpath = pathParts.slice(3).join('/');
-      }
-      break;
-    case 'settings':
-      // /owner/repo/settings
-      result.type = 'settings';
-      if (pathParts.length > 3) {
-        result.subpath = pathParts.slice(3).join('/');
-      }
-      break;
-    case 'projects':
-      // /owner/repo/projects or /owner/repo/projects/1
-      result.type = 'projects';
-      if (pathParts.length > 3 && /^\d+$/.test(pathParts[3])) {
-        result.type = 'project';
-        result.projectNumber = parseInt(pathParts[3]);
-      }
-      break;
-    default:
-      // Unknown path structure but still valid GitHub URL
-      result.type = 'other';
-      result.subpath = pathParts.slice(2).join('/');
-  }
-  return result;
-}
-/**
- * Normalize a GitHub URL to standard https://github.com format
- * This is a convenience function that uses parseGitHubUrl
- * @param {string} url - The URL to normalize
- * @returns {string|null} The normalized URL or null if invalid
- */
-export function normalizeGitHubUrl(url) {
-  const parsed = parseGitHubUrl(url);
-  return parsed.valid ? parsed.normalized : null;
-}
-/**
- * Check if a URL is a valid GitHub URL of a specific type
- * @param {string} url - The URL to check
- * @param {string|Array} types - The type(s) to check for ('issue', 'pull', 'repo', etc.)
- * @returns {boolean} True if the URL matches the specified type(s)
- */
-export function isGitHubUrlType(url, types) {
-  const parsed = parseGitHubUrl(url);
-  if (!parsed.valid) return false;
-  const typeArray = Array.isArray(types) ? types : [types];
-  return typeArray.includes(parsed.type);
-}
-/**
  * Universal function to view a pull request using gh pr view
  * @param {Object} options - Configuration options
  * @param {number|string} options.prNumber - PR number to view
@@ -1232,12 +1120,12 @@ export function isGitHubUrlType(url, types) {
  */
 export async function ghPrView({ prNumber, owner, repo, jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await $`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const prResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = prResult.stdout.toString();
-    const stderr = prResult.stderr ? prResult.stderr.toString() : '';
+    const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
     const code = prResult.code || 0;
     let data = null;
-    if (code === 0 && stdout && !stdout.includes('Could not resolve')) {
+    if (code === 0 && stdout && !(stderr && stderr.includes('Could not resolve'))) {
       try {
         data = JSON.parse(stdout);
       } catch {
@@ -1272,12 +1160,12 @@ export async function ghPrView({ prNumber, owner, repo, jsonFields = 'headRefNam
  */
 export async function ghIssueView({ issueNumber, owner, repo, jsonFields = 'number,title' }) {
   try {
-    const issueResult = await $`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const issueResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = issueResult.stdout.toString();
-    const stderr = issueResult.stderr ? issueResult.stderr.toString() : '';
+    const stderr = issueResult.stderr?.toString() ? issueResult.stderr.toString() : '';
     const code = issueResult.code || 0;
     let data = null;
-    if (code === 0 && stdout && !stdout.includes('Could not resolve')) {
+    if (code === 0 && stdout && !(stderr && stderr.includes('Could not resolve'))) {
       try {
         data = JSON.parse(stdout);
       } catch {
@@ -1325,12 +1213,10 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
       await log('   Try this corrected command:', { level: 'error' });
       await log('', { level: 'error' });
       const commandParts = [`solve https://github.com/${owner}/${repo}/issues/${prNumber}`];
-      if (argv.autoContinue) commandParts.push('--auto-continue');
+      // Issue #3190: suggest the SAME options the user ran with, not a hand-picked subset
+      const { getPreservedSolveCliArgs, SOLVE_RELAUNCH_STATE_OPTIONS } = await import('./solve.forwarded-args.lib.mjs');
+      commandParts.push(...getPreservedSolveCliArgs({ exclude: [...SOLVE_RELAUNCH_STATE_OPTIONS, 'attach-logs'] }));
       if (shouldAttachLogs || argv.attachLogs || argv['attach-logs']) commandParts.push('--attach-logs');
-      if (argv.verbose) commandParts.push('--verbose');
-      if (argv.model && argv.model !== 'sonnet') commandParts.push('--model', argv.model);
-      if (argv.think) commandParts.push('--think', argv.think);
-      if (argv.thinkingBudget !== undefined) commandParts.push('--thinking-budget', argv.thinkingBudget);
       await log(`   ${commandParts.join(' ')}`, { level: 'error' });
       await log('', { level: 'error' });
     }
@@ -1346,7 +1232,8 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
  */
 export async function detectRepositoryVisibility(owner, repo) {
   try {
-    const visibilityResult = await $`gh api repos/${owner}/${repo} --jq .visibility`;
+    // Issue #1536: retry on transient network errors
+    const visibilityResult = await ghCmdRetry(() => rawDollar$({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
     if (visibilityResult.code === 0) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';
@@ -1374,10 +1261,9 @@ export async function detectRepositoryVisibility(owner, repo) {
     return { isPublic: true, visibility: null };
   }
 }
-// Re-export batch archived check from separate module
-export const batchCheckArchivedRepositories = batchCheckArchived;
-// Re-export log upload function from separate module
-export { uploadLogWithGhUploadLog } from './log-upload.lib.mjs';
+export { validateGitHubEntityExistence } from './github-entity-validation.lib.mjs'; // Issue #1552
+export const batchCheckArchivedRepositories = batchCheckArchived; // Re-export batch archived check
+export { uploadLogWithGhUploadLog } from './log-upload.lib.mjs'; // Re-export log upload function
 // Export all functions as default object too
 export default {
   maskGitHubToken,
@@ -1391,11 +1277,14 @@ export default {
   checkGitHubPermissions,
   checkRepositoryWritePermission,
   attachLogToGitHub,
+  getToolDisplayName,
   uploadLogWithGhUploadLog,
   fetchAllIssuesWithPagination,
   fetchProjectIssues,
   isRateLimitError,
   batchCheckPullRequestsForIssues,
+  buildGitHubPullRequestUrl,
+  buildGitHubPullRequestUrlOrNull,
   parseGitHubUrl,
   normalizeGitHubUrl,
   isGitHubUrlType,

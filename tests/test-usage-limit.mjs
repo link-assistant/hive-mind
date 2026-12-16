@@ -168,6 +168,35 @@ runTest('extractResetTime: prioritizes date+time over time-only patterns', () =>
   assertEqual(time, 'Jan 15, 8:00 AM', 'Should prioritize date+time pattern');
 });
 
+// === extractResetTime tests for Codex weekly limit with ordinal day + year (Issue #1869) ===
+
+runTest('extractResetTime: parses Codex weekly format "try again at Jun 11th, 2026 12:27 AM"', () => {
+  // Issue #1869: Codex reports the weekly limit reset as a full calendar date.
+  // Previously only "12:27 AM" was extracted, making a 2-days-out weekly reset
+  // look like a same-day 5-hour reset (false info + premature auto-resume).
+  const time = extractResetTime("You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Jun 11th, 2026 12:27 AM.");
+  assertEqual(time, 'Jun 11, 2026, 12:27 AM', 'Should keep month, day and year, not just the time');
+});
+
+runTest('extractResetTime: parses date+year with PM and various ordinals (Issue #1869)', () => {
+  assertEqual(extractResetTime('try again at Dec 3rd, 2026 9:05 PM'), 'Dec 3, 2026, 9:05 PM', 'Should handle 3rd ordinal + year');
+  assertEqual(extractResetTime('try again at Jan 1st, 2027 6am'), 'Jan 1, 2027, 6:00 AM', 'Should handle 1st ordinal + year, no minutes');
+  assertEqual(extractResetTime('try again at August 22nd, 2026 2:30pm'), 'August 22, 2026, 2:30 PM', 'Should handle full month + 22nd ordinal + year');
+});
+
+runTest('extractResetTime: ignores year so day-only weekly format still works (Issue #1869)', () => {
+  // Backward-compatibility: the no-year Claude weekly format must be unchanged.
+  assertEqual(extractResetTime('resets Jan 15, 8am'), 'Jan 15, 8:00 AM', 'No-year format must be unaffected');
+});
+
+runTest('extractResetTime to parseResetTime: Codex weekly date is anchored to its real day (Issue #1869)', () => {
+  // The parsed reset must land on Jun 11 (the weekly window), not roll to a
+  // nearby same-day time. We assert the formatted UTC output contains the date.
+  const time = extractResetTime('try again at Jun 11th, 2026 12:27 AM');
+  const formatted = formatResetTimeWithRelative(time);
+  assertTrue(formatted.includes('Jun 11'), `Formatted reset "${formatted}" should reference Jun 11`);
+});
+
 // === detectUsageLimit tests ===
 
 runTest('detectUsageLimit: returns combined info', () => {
@@ -186,7 +215,7 @@ runTest('detectUsageLimit: no reset time for non-limit message', () => {
 
 runTest('formatUsageLimitMessage: includes session ID and resume command', () => {
   const lines = formatUsageLimitMessage({
-    tool: 'Claude',
+    tool: 'Anthropic Claude Code',
     resetTime: '8:00 PM',
     sessionId: '4c549ec6-3204-4312-b8e2-5f04113b2f86',
     resumeCommand: './solve.mjs "https://example.com" --resume 4c549ec6-3204-4312-b8e2-5f04113b2f86',
@@ -194,7 +223,7 @@ runTest('formatUsageLimitMessage: includes session ID and resume command', () =>
 
   const message = lines.join('\n');
   assertTrue(message.includes('Usage Limit Reached'), 'Should include header');
-  assertTrue(message.includes('Claude'), 'Should include tool name');
+  assertTrue(message.includes('Anthropic Claude Code'), 'Should include tool name');
   assertTrue(message.includes('8:00 PM'), 'Should include reset time');
   assertTrue(message.includes('4c549ec6-3204-4312-b8e2-5f04113b2f86'), 'Should include session ID');
   assertTrue(message.includes('--resume'), 'Should include resume command');
@@ -202,7 +231,7 @@ runTest('formatUsageLimitMessage: includes session ID and resume command', () =>
 
 runTest('formatUsageLimitMessage: handles missing reset time', () => {
   const lines = formatUsageLimitMessage({
-    tool: 'Claude',
+    tool: 'Anthropic Claude Code',
     resetTime: null,
     sessionId: 'test-session',
     resumeCommand: './solve.mjs --resume test-session',
@@ -214,7 +243,7 @@ runTest('formatUsageLimitMessage: handles missing reset time', () => {
 
 runTest('formatUsageLimitMessage: handles missing session ID', () => {
   const lines = formatUsageLimitMessage({
-    tool: 'Claude',
+    tool: 'Anthropic Claude Code',
     resetTime: '5:00 AM',
     sessionId: null,
     resumeCommand: null,
@@ -222,6 +251,111 @@ runTest('formatUsageLimitMessage: handles missing session ID', () => {
 
   const message = lines.join('\n');
   assertFalse(message.includes('--resume'), 'Should not include resume command without session');
+});
+
+// === formatUsageLimitMessage tests for dual command format ===
+
+runTest('formatUsageLimitMessage: includes both interactive and autonomous commands', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'Claude',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+    interactiveResumeCommand: '(cd "/tmp/work" && claude --resume abc123)',
+    autonomousResumeCommand: '(cd "/tmp/work" && claude --resume abc123 --output-format stream-json --dangerously-skip-permissions -p "Continue.")',
+  });
+
+  const message = lines.join('\n');
+  assertTrue(message.includes('Interactive mode'), 'Should include Interactive mode label');
+  assertTrue(message.includes('Autonomous mode'), 'Should include Autonomous mode label');
+  assertTrue(message.includes('--dangerously-skip-permissions'), 'Should include autonomous command flags');
+});
+
+runTest('formatUsageLimitMessage: backwards compatible with legacy resumeCommand', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'Claude',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+    resumeCommand: '(cd "/tmp/work" && claude --resume abc123)',
+  });
+
+  const message = lines.join('\n');
+  assertTrue(message.includes('Interactive mode'), 'Should include Interactive mode label');
+  assertTrue(message.includes('claude --resume'), 'Should include legacy resume command');
+});
+
+runTest('formatUsageLimitMessage: handles only interactive command', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'Claude',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+    interactiveResumeCommand: '(cd "/tmp/work" && claude --resume abc123)',
+    autonomousResumeCommand: null,
+  });
+
+  const message = lines.join('\n');
+  assertTrue(message.includes('Interactive mode'), 'Should include Interactive mode label');
+  assertFalse(message.includes('Autonomous mode'), 'Should NOT include Autonomous mode without command');
+});
+
+runTest('formatUsageLimitMessage: handles only autonomous command', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'Claude',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+    interactiveResumeCommand: null,
+    autonomousResumeCommand: '(cd "/tmp/work" && claude --resume abc123 --output-format stream-json --dangerously-skip-permissions -p "Continue.")',
+  });
+
+  const message = lines.join('\n');
+  assertFalse(message.includes('Interactive mode'), 'Should NOT include Interactive mode without command');
+  assertTrue(message.includes('Autonomous mode'), 'Should include Autonomous mode label');
+});
+
+// === formatUsageLimitMessage tests for solve resume (Issue #942 - 3rd option) ===
+
+runTest('formatUsageLimitMessage: includes all three resume options', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'Claude',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+    interactiveResumeCommand: '(cd "/tmp/work" && claude --resume abc123)',
+    autonomousResumeCommand: '(cd "/tmp/work" && claude --resume abc123 --output-format stream-json --dangerously-skip-permissions -p "Continue.")',
+    solveResumeCommand: '"/usr/bin/node" "./solve.mjs" "https://example.com/issue/1" --resume "abc123"',
+  });
+
+  const message = lines.join('\n');
+  assertTrue(message.includes('Interactive mode'), 'Should include Interactive mode label');
+  assertTrue(message.includes('Autonomous mode'), 'Should include Autonomous mode label');
+  assertTrue(message.includes('Solve resume mode'), 'Should include Solve resume mode label');
+  assertTrue(message.includes('"./solve.mjs"'), 'Should include the solve.mjs invocation');
+});
+
+runTest('formatUsageLimitMessage: shows only solve resume when tool has no native interactive resume (codex/gemini)', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'OpenAI Codex',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+    solveResumeCommand: '"/usr/bin/node" "./solve.mjs" "https://example.com/issue/1" --resume "abc123" --tool "codex"',
+  });
+
+  const message = lines.join('\n');
+  assertFalse(message.includes('Interactive mode'), 'Should NOT include Interactive mode for codex');
+  assertFalse(message.includes('Autonomous mode'), 'Should NOT include Autonomous mode for codex');
+  assertTrue(message.includes('Solve resume mode'), 'Should include Solve resume mode label');
+  assertTrue(message.includes('--tool "codex"'), 'Should preserve --tool codex');
+});
+
+runTest('formatUsageLimitMessage: omits resume section when nothing is provided', () => {
+  const lines = formatUsageLimitMessage({
+    tool: 'Claude',
+    resetTime: '8:00 PM',
+    sessionId: 'abc123',
+  });
+
+  const message = lines.join('\n');
+  assertFalse(message.includes('Interactive mode'), 'Should NOT include Interactive mode label');
+  assertFalse(message.includes('Autonomous mode'), 'Should NOT include Autonomous mode label');
+  assertFalse(message.includes('Solve resume mode'), 'Should NOT include Solve resume mode label');
 });
 
 // === parseUsageLimitJson tests ===
@@ -428,6 +562,27 @@ runTest('isUsageLimitError: does not match unrelated messages', () => {
   assertFalse(isUsageLimitError('The limit is 100'), 'Should not match partial "limit"');
 });
 
+// === Issue #1290: False positive tests for "resets" in code output ===
+
+runTest('isUsageLimitError: does not match "resets" in code comments (Issue #1290)', () => {
+  // These are real examples from a Godot game codebase that caused false positives
+  assertFalse(isUsageLimitError('loads a shell and resets'), 'Should not match "resets" in code comment');
+  assertFalse(isUsageLimitError('Also resets drag start when firing while RMB is held'), 'Should not match "resets" in code description');
+  assertFalse(isUsageLimitError('it resets _wasMiddleMouseHeldDuringDrag = anyMMBD'), 'Should not match "resets" in variable description');
+  assertFalse(isUsageLimitError('Function resets the state'), 'Should not match "resets" followed by article');
+  assertFalse(isUsageLimitError('The counter resets to zero'), 'Should not match "resets" followed by preposition');
+  assertFalse(isUsageLimitError('Timer resets every cycle'), 'Should not match "resets" followed by "every"');
+});
+
+runTest('isUsageLimitError: still matches valid "resets" usage limit messages (Issue #1290)', () => {
+  assertTrue(isUsageLimitError('resets 5am'), 'Should match "resets 5am"');
+  assertTrue(isUsageLimitError('∙ resets 8pm (Europe/Berlin)'), 'Should match "resets 8pm"');
+  assertTrue(isUsageLimitError('resets Jan 15, 8am'), 'Should match "resets Jan 15, 8am"');
+  assertTrue(isUsageLimitError('resets 10:00 PM'), 'Should match "resets 10:00 PM"');
+  assertTrue(isUsageLimitError('Limit reached ∙ resets 8pm'), 'Should match within limit message');
+  assertTrue(isUsageLimitError('resets at 5pm'), 'Should match "resets at 5pm"');
+});
+
 // === extractTimezone tests (Issue #1122) ===
 
 runTest('extractTimezone: extracts Europe/Berlin timezone', () => {
@@ -525,6 +680,26 @@ runTest('Integration: detectUsageLimit includes timezone (Issue #1122)', () => {
   assertTrue(result.isUsageLimit, 'Should detect usage limit');
   assertEqual(result.resetTime, 'Jan 15, 8:00 AM', 'Should extract reset time');
   assertEqual(result.timezone, 'Europe/Berlin', 'Should extract timezone');
+});
+
+// === Agent/OpenCode Zen FreeUsageLimitError tests (Issue #1287) ===
+
+runTest('isUsageLimitError: detects FreeUsageLimitError from Agent/OpenCode Zen', () => {
+  // JSON error message from agent
+  const errorJson = '{"type":"error","error":{"type":"FreeUsageLimitError","message":"Rate limit exceeded. Please try again later."}}';
+  assertTrue(isUsageLimitError(errorJson), 'Should detect FreeUsageLimitError in JSON');
+
+  // Direct error type
+  assertTrue(isUsageLimitError('FreeUsageLimitError'), 'Should detect FreeUsageLimitError directly');
+
+  // Case insensitive
+  assertTrue(isUsageLimitError('freeusagelimiterror'), 'Should detect lowercase freeusagelimiterror');
+});
+
+runTest('detectUsageLimit: detects agent rate limit error message (Issue #1287)', () => {
+  const errorMessage = 'Failed after 3 attempts. Last error: Rate limit exceeded. Please try again later.';
+  const result = detectUsageLimit(errorMessage);
+  assertTrue(result.isUsageLimit, 'Should detect rate limit in error message');
 });
 
 // === Summary ===

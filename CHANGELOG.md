@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.56.0
+
+### Minor Changes
+
+- 09284f2: Use GPT-6.3 Astra by default for Codex. Keep explicit choices and configured provider models, use Sol on older installations, and skip unavailable automatic fallbacks.
+
 ## 2.55.0
 
 ### Minor Changes

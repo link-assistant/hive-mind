@@ -1,5 +1,7 @@
 # Hive Mind Manager (语言: [en](hive-manager.md) • zh • [hi](hive-manager.hi.md) • [ru](hive-manager.ru.md))
 
+[Control Center 迁移操作指南](control-center/README.md)
+
 `hive-manager` 可在本地部署主机、通过开发机的 SSH 或在 Hive Mind 镜像中运行，随 `@link-assistant/hive-mind` 一同发布。如需单独使用而不安装软件包，可下载脚本或将其传给 Bash。
 
 ```bash

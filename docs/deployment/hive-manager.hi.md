@@ -1,5 +1,7 @@
 # Hive Mind मैनेजर (भाषाएँ: [en](hive-manager.md) • [zh](hive-manager.zh.md) • hi • [ru](hive-manager.ru.md))
 
+[Control Center माइग्रेशन गाइड](control-center/README.md)
+
 `hive-manager` स्थानीय डिप्लॉयमेंट होस्ट पर, डेवलपर मशीन से SSH के ज़रिए और Hive Mind इमेज के भीतर चलता है। यह `@link-assistant/hive-mind` के साथ आता है। पैकेज इंस्टॉल किए बिना एक कॉपी चाहिए तो स्क्रिप्ट डाउनलोड करें या Bash में स्ट्रीम करें।
 
 ```bash

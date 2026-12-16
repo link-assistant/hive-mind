@@ -34,6 +34,8 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   archive-sessions      Stage sanitized sessions associated with a public repository
   archive-publish       Publish a reviewed session archive to GitHub
   archive-overview      Render a source inventory from local archive manifests
+  import-lenv FILE DIR  Validate legacy configuration (use --apply to write)
+  proxy-matrix FILE     Review or run known-good proxy trials
   proxy-test            Verify Telegram text and media on a client network
   proxy-pcap            Summarize and compare bounded proxy packet captures
   close-linked-issues   Reconcile issues linked from merged pull requests
@@ -61,6 +63,9 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
                         refuses while the instance runs tasks (exit 75)
   rollback              Switch back to the previous container
   recover               Complete or undo an interrupted rollout
+  host-report           Sample Linux CPU, cgroups and blocked output as JSON
+  interactive-login PROVIDER  Sign in with an attached terminal
+  smoke TOOL [MODEL]    Check github, claude or codex without printing output
   auto-fix              Preview, apply or check profile-scoped operations recovery
   status | logs         Show instance status or stream Docker logs
   start | stop | restart
@@ -96,6 +101,14 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
                         Run a maintenance command inside the instance
 
 Options (before ACTION):
+  --local               Linux/macOS defaults, socket for plain, shell helper
+  --shell-helper-path PATH|none
+  --isolation-mode dood|dind   Select socket or privileged inner daemon
+  --auth-overlay TOOL/DIR Add an audited directory to a shared root (repeatable)
+  --auth-mode host|separate    Default agent credentials (GitHub stays separate)
+  --gh-auth, --claude-auth, --claude-json-auth, --codex-auth, --antigravity-auth
+                        Each accepts host, separate or an absolute path
+  --timeout SECONDS     Deadline for interactive-login PROVIDER or smoke TOOL [MODEL]
   --profile FILE        Read target deployment options as key=value lines
   --name NAME           Container name (default: hive-mind)
   --state-dir PATH      Persistent state (default: ~/.hive-mind on the target)
@@ -142,7 +155,7 @@ over_ssh() {
       remote+=" $(shell_quote "HIVE_MANAGER_PACKAGE_DIAGNOSTICS=$HIVE_MANAGER_PACKAGE_DIAGNOSTICS")"
     fi
   fi
-  remote+=' bash -c'
+  remote+=' env HIVE_MANAGER_REMOTE=1 bash -c'
   for word in "$BASH_EXECUTION_STRING" hive-manager "$@"; do
     remote+=" $(shell_quote "$word")"
   done
@@ -160,6 +173,9 @@ maintenance_spec() {
     archive-sessions) bin=hive-manager; module=hive-manager/archive/sessions.mjs ;;
     archive-publish) bin=hive-manager; module=hive-manager/archive/publish.mjs ;;
     archive-overview) bin=hive-manager; module=hive-manager/archive/overview.mjs ;;
+    import-lenv) bin=hive-manager; module=hive-manager/legacy-profile.mjs ;;
+    host-report) bin=hive-manager; module=hive-manager/host-report.mjs ;;
+    proxy-matrix) bin=hive-manager; module=hive-manager/proxy/matrix.mjs ;;
     proxy-test) bin=hive-manager; module=hive-manager/proxy/test.mjs ;;
     proxy-pcap) bin=hive-manager; module=hive-manager/proxy/pcap.mjs ;;
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
@@ -519,7 +535,7 @@ init_state() {
   (
     local item stage
     local missing=()
-    for item in claude codex gemini antigravity antigravity-config qwen agent agent-config opencode opencode-config agents gh git hive start-command start-logs; do
+    for item in claude codex gemini antigravity antigravity-config qwen agent agent-config opencode opencode-config agents gh git hive start-command start-logs "${overlays[@]}"; do
       if [[ ! -e $state_dir/$item && ! -L $state_dir/$item ]]; then
         missing+=("$item")
       else
@@ -559,9 +575,63 @@ init_state() {
         chown -R box:box /mnt/*
       '
     for item in "${missing[@]}"; do
-      mv -nT -- "$stage/$item" "$state_dir/$item"
+      if [[ $OSTYPE == darwin* ]]; then
+        mv -n "$stage/$item" "$state_dir/"
+      else
+        mv -nT -- "$stage/$item" "$state_dir/$item"
+      fi
       [[ ! -e $stage/$item ]] || fail "State appeared during initialization: $state_dir/$item"
     done
+  )
+}
+
+auth_mount() {
+  local key=$1 setting=$2 target=$3 directory overlay source
+  shift 3
+  case "$setting" in
+    separate) source=$state_dir/$key ;;
+    host) source=$HOME/$target ;;
+    /*) source=$setting ;;
+    *) fail "Use host, separate or an absolute path for $key" ;;
+  esac
+  [[ $source != *[,$'\n''"']* && $source != / ]] || fail "Invalid auth path"
+  if [[ $setting != separate ]]; then
+    if [[ $key == claude.json ]]; then
+      [[ -f $source ]] || fail "Missing shared Claude file"
+    else
+      [[ -d $source ]] || fail "Missing shared $key directory"
+    fi
+  fi
+  admission_flags+=(--mount "type=bind,source=$source,target=/home/box/$target")
+  if [[ $setting == separate ]]; then return; fi
+  local extra
+  for extra in "${extra_overlays[@]}"; do
+    if [[ $extra == "$key/"* && " $* " != *" ${extra#*/} "* ]]; then set -- "$@" "${extra#*/}"; fi
+  done
+  for directory in "$@"; do
+    overlay=overlay-$key-$directory
+    [[ ! -L $source/$directory && ! -L $state_dir/$overlay ]] || fail "Unsafe auth overlay"
+    overlays+=("$overlay")
+    admission_flags+=(--mount "type=bind,source=$state_dir/$overlay,target=/home/box/$target/$directory")
+  done
+}
+
+local_helper() {
+  [[ $helper != none ]] || return 0
+  local marker='# Generated by hive-manager' temp
+  [[ $helper == /* && ! -L $helper ]] || fail "Unsafe shell helper path"
+  if [[ -e $helper ]]; then
+    [[ -f $helper ]] && grep -Fxq "$marker" "$helper" || fail "Refusing to overwrite an unmanaged helper"
+  fi
+  if [[ ${1-} == check ]]; then return; fi
+  if (( dry_run )); then printf 'Shell helper %s\n' "$helper"; return; fi
+  (umask 077
+    mkdir -p -- "${helper%/*}"
+    temp=$(mktemp "$helper.XXXXXX")
+    trap 'rm -f -- "$temp"' EXIT
+    printf '#!/usr/bin/env bash\n%s\nexec docker --host %q exec -it --user box %q bash "$@"\n' "$marker" "$DOCKER_HOST" "$name" > "$temp"
+    chmod 700 "$temp"
+    mv -f -- "$temp" "$helper"
   )
 }
 
@@ -570,11 +640,7 @@ deployment_args() {
   [[ $state_dir != *','* && $state_dir != *'"'* && $state_dir != *$'\n'* ]] || fail "Unsupported characters in state directory"
   admission_flags=(
     --user box
-    --mount "type=bind,source=$state_dir/claude,target=/home/box/.claude"
-    --mount "type=bind,source=$state_dir/claude.json,target=/home/box/.claude.json"
-    --mount "type=bind,source=$state_dir/codex,target=/home/box/.codex"
     --mount "type=bind,source=$state_dir/gemini,target=/home/box/.gemini"
-    --mount "type=bind,source=$state_dir/antigravity,target=/home/box/.gemini/antigravity-cli"
     --mount "type=bind,source=$state_dir/antigravity-config,target=/home/box/.config/antigravity"
     --mount "type=bind,source=$state_dir/qwen,target=/home/box/.qwen"
     --mount "type=bind,source=$state_dir/agent,target=/home/box/.local/share/link-assistant-agent"
@@ -582,13 +648,18 @@ deployment_args() {
     --mount "type=bind,source=$state_dir/opencode,target=/home/box/.local/share/opencode"
     --mount "type=bind,source=$state_dir/opencode-config,target=/home/box/.config/opencode"
     --mount "type=bind,source=$state_dir/agents,target=/home/box/.agents"
-    --mount "type=bind,source=$state_dir/gh,target=/home/box/.config/gh"
     --mount "type=bind,source=$state_dir/git,target=/home/box/.config/git"
     --mount "type=bind,source=$state_dir/hive,target=/home/box/.hive-mind"
     --mount "type=bind,source=$state_dir/start-command,target=/home/box/.start-command"
     --mount "type=bind,source=$state_dir/start-logs,target=/tmp/start-command/logs"
     --env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
   )
+  auth_mount claude "${claude_auth:-$agent_default}" .claude agents plugins skills commands rules output-styles
+  auth_mount claude.json "${claude_json_auth:-$agent_default}" .claude.json
+  auth_mount codex "${codex_auth:-$agent_default}" .codex plugins .tmp skills prompts
+  # github-retry-ok: gh is a directory key here
+  auth_mount gh "${gh_auth:-separate}" .config/gh
+  auth_mount antigravity "${antigravity_auth:-${auth_mode:-separate}}" .gemini/antigravity-cli plugins extensions skills agents commands
   if [[ $variant == plain && ! $socket ]]; then
     admission_flags+=(--env TELEGRAM_ISOLATION=screen)
   fi
@@ -609,9 +680,10 @@ deployment_args() {
     docker_args+=(--privileged --mount "type=volume,source=$name-dind-data,target=/var/lib/docker")
   fi
   if [[ $socket ]]; then
-    [[ -S $socket && $socket != *','* && $socket != *'"'* ]] || fail "Invalid Docker socket: $socket"
+    [[ ( -S $socket || ( $local_mode == 1 && $dry_run == 1 ) ) && $socket != *','* && $socket != *'"'* ]] || fail "Invalid Docker socket: $socket"
     local group
-    group=$(stat -c '%g' -- "$socket" 2>/dev/null || stat -f '%g' "$socket")
+    group=0
+    if [[ -S $socket ]]; then group=$(stat -c '%g' -- "$socket" 2>/dev/null || stat -f '%g' "$socket"); fi
     docker_args+=(--group-add "$group")
     if [[ $variant == dind ]]; then
       docker_args+=(--mount "type=bind,source=$socket,target=/var/run/host-docker.sock,readonly")
@@ -1953,6 +2025,18 @@ load_deploy_profile() {
     line=${line%$'\r'}
     case "$line" in
       ''|'#'*) ;;
+      local=true) local_mode=1 ;;
+      local=false) local_mode=0 ;;
+      auth-overlay=*) extra_overlays+=("${line#*=}") ;;
+      auth-mode=*) auth_mode=${line#*=} ;;
+      gh-auth=*) gh_auth=${line#*=} ;;
+      claude-auth=*) claude_auth=${line#*=} ;;
+      claude-json-auth=*) claude_json_auth=${line#*=} ;;
+      codex-auth=*) codex_auth=${line#*=} ;;
+      antigravity-auth=*) antigravity_auth=${line#*=} ;;
+      isolation-mode=*) isolation_mode=${line#*=} ;;
+      shell-helper-path=*) helper=${line#*=} ;;
+      timeout=*) timeout=${line#*=} ;;
       name=*) name=${line#*=} ;;
       state-dir=*) state_dir=$(profile_path "$base" "${line#*=}") ;;
       variant=*) variant=${line#*=} ;;
@@ -1980,15 +2064,28 @@ profile_path() {
 
 deploy() {
   local name=hive-mind state_dir='' variant=plain image='' env_file='' bot_config='' socket='' tool_policy=''
+  local local_mode=0 overlays=() extra_overlays=() agent_default extra
+  local auth_mode='' gh_auth='' claude_auth='' claude_json_auth='' codex_auth='' antigravity_auth='' isolation_mode='' helper='' timeout=''
   local requested_task_image=''
   local setup=0 pull_image=1 dry_run=0 tty=0 adopt=0 force=0 wait_seconds=0 keep_rollback=1 apply_option=''
   while (( $# )); do
     case "$1" in
       -h|--help) deploy_usage; return ;;
-      --profile|--name|--state-dir|--variant|--image|--task-image|--env-file|--bot-config|--docker-socket|--tool-policy)
+      --local) local_mode=1; shift ;;
+      --auth-overlay|--auth-mode|--gh-auth|--claude-auth|--claude-json-auth|--codex-auth|--antigravity-auth|--isolation-mode|--shell-helper-path|--timeout|--profile|--name|--state-dir|--variant|--image|--task-image|--env-file|--bot-config|--docker-socket|--tool-policy)
         need_value "$@"
         case "$1" in
           --profile) load_deploy_profile "$2" ;;
+          --auth-overlay) extra_overlays+=("$2") ;;
+          --auth-mode) auth_mode=$2 ;;
+          --gh-auth) gh_auth=$2 ;;
+          --claude-auth) claude_auth=$2 ;;
+          --claude-json-auth) claude_json_auth=$2 ;;
+          --codex-auth) codex_auth=$2 ;;
+          --antigravity-auth) antigravity_auth=$2 ;;
+          --isolation-mode) isolation_mode=$2 ;;
+          --shell-helper-path) helper=$2 ;;
+          --timeout) timeout=$2 ;;
           --name) name=$2 ;;
           --state-dir) state_dir=$2 ;;
           --variant) variant=$2 ;;
@@ -2019,17 +2116,59 @@ deploy() {
   local action=$1
   shift
   [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || fail "Invalid container name: $name"
+  if (( local_mode )); then
+    [[ $action != reboot ]] || fail "Reboot unavailable in local mode"
+    state_dir=${state_dir:-${HIVE_MIND_STATE_DIR:-}}
+  fi
   state_dir=$(absolute_path "${state_dir:-$HOME/.hive-mind}")
   state_dir=${state_dir%/}
   [[ $state_dir ]] || fail "State directory cannot be the filesystem root"
+  [[ ! $auth_mode || $auth_mode == host || $auth_mode == separate ]] || fail "Invalid auth mode"
+  for extra in "${extra_overlays[@]}"; do
+    [[ $extra =~ ^(claude|codex|antigravity)/[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid extra auth overlay"
+  done
+  agent_default=${auth_mode:-separate}
+  if (( local_mode )); then
+    [[ ! ${HIVE_MANAGER_REMOTE:-} ]] || fail "Local mode cannot use SSH"
+    case "$OSTYPE" in
+      darwin*)
+        [[ $action != proxy ]] || fail "Local MTProxy requires Linux"
+        agent_default=${auth_mode:-host} ;;
+      linux*) ;;
+      *) fail "Local mode requires Linux or macOS" ;;
+    esac
+    helper=${helper:-${HIVE_MIND_SHELL_HELPER_PATH:-$HOME/.local/bin/hive-mind-shell}}
+    if [[ ! $isolation_mode ]]; then
+      if [[ $variant == dind ]]; then isolation_mode=dind; else isolation_mode=dood; fi
+    fi
+  fi
+  case "$isolation_mode" in
+    dood) [[ $variant == plain ]] || fail "dood requires plain"; socket=${socket:-/var/run/docker.sock} ;;
+    dind) [[ $variant == dind && ! $socket ]] || fail "dind requires dind variant without a socket" ;;
+    '') ;;
+    *) fail "Invalid isolation mode" ;;
+  esac
   [[ $socket != -* ]] || fail "Invalid Docker socket: $socket"
   if [[ $socket ]]; then socket=$(absolute_path "$socket"); fi
+  if (( local_mode )); then
+    [[ ! ${DOCKER_HOST:-} || $DOCKER_HOST == unix:///* ]] || fail "Local mode requires a Unix Docker endpoint"
+    # Both the deployment and its generated helper must ignore remote contexts.
+    unset DOCKER_CONTEXT
+    if [[ $socket ]]; then DOCKER_HOST=unix://$socket; fi
+    export DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
+  fi
   case "$variant" in
     plain) image=${image:-konard/hive-mind:latest} ;;
     dind) image=${image:-konard/hive-mind-dind:latest} ;;
     *) fail "Unknown image variant: $variant" ;;
   esac
   [[ $image != -* ]] || fail "Invalid image: $image"
+  if (( dry_run )) && [[ $action == proxy ]]; then
+    case "${!#}" in
+      apply|update|remove|stop|accept|rollback) proxy_deploy "$@"; return ;;
+      *) fail "Use trial-plan or cleanup-plan for reviewed proxy operations" ;;
+    esac
+  fi
   if (( dry_run )) && [[ $action != apply && $action != update ]]; then
     fail "--dry-run is available for deploy apply and update"
   fi
@@ -2052,8 +2191,34 @@ deploy() {
         *) restore_state "$@" ;;
       esac
       return ;;
+    interactive-login|smoke)
+      timeout=${timeout:-120}
+      [[ $timeout =~ ^[1-9][0-9]{0,2}$ ]] || fail "Expected timeout 1..999"
+      if [[ $action == interactive-login ]]; then
+        [[ -t 0 && -t 1 && $# == 1 ]] || fail "Interactive login requires a TTY and provider"
+        local auth_command=()
+        auth_args "$1" login
+        (( ${#auth_command[@]} )) || fail "Expected provider"
+        tty=1
+        inside timeout -k 5 "$timeout" "${auth_command[@]}"
+      fi
+      [[ $# -ge 1 && $# -le 2 && ${2-default} =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]] || fail "Expected smoke TOOL [MODEL]"
+      local probe=() model=()
+      if [[ $2 ]]; then model=(--model "$2"); fi
+      case "$1" in
+        # github-retry-ok: a smoke probe measures one live API request
+        github) probe=(gh api rate_limit) ;;
+        claude) probe=(claude -p "${model[@]}" 'Reply OK') ;;
+        codex) probe=(codex exec --skip-git-repo-check --sandbox read-only "${model[@]}" 'Reply OK') ;;
+        *) fail "Expected github, claude or codex" ;;
+      esac
+      docker exec --user box "$name" timeout -k 5 "$timeout" "${probe[@]}" >/dev/null 2>&1 || fail "Smoke probe failed or timed out"
+      printf 'Smoke probe passed\n'; return ;;
+    host-report) run_maintenance host-report "$socket" "$@" ;;
     diagnose) require docker; diagnose "$@"; return ;;
-    auto-fix) run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
+    auto-fix)
+      if [[ $# == 1 && $1 == --disk-report ]]; then run_maintenance deploy-storage disk "$socket" "$name" "$state_dir"; fi
+      run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
     reboot)
       [[ $# == 1 && $1 == --confirm ]] || fail "Usage: deploy reboot --confirm"
       require systemctl
@@ -2101,7 +2266,9 @@ deploy() {
       if (( ! dry_run )); then require docker; fi
       if [[ ${1-} == -- ]]; then shift
       elif (( $# )); then fail "Pass the startup command after --"; fi
-      apply_deployment "$@" ;;
+      if (( local_mode )); then local_helper check; fi
+      apply_deployment "$@"
+      if (( local_mode )); then local_helper; fi ;;
     prepare|rollback|recover|status|doctor|start|stop|restart|remove)
       (( $# == 0 )) || fail "Unexpected arguments for deploy $action"
       require docker
@@ -2163,6 +2330,7 @@ main() {
     esac
   done
   if (( $# == 0 )) || [[ $1 == -h || $1 == --help ]]; then usage; return; fi
+  if [[ $host && $1 == deploy && ${2-} == --local ]]; then fail "Local mode cannot use SSH"; fi
   if [[ $host ]]; then over_ssh "$@"; fi
   [[ ${#ssh_options[@]} == 0 && $ssh_terminal == -T ]] || fail "SSH options require --host"
   case "$1" in

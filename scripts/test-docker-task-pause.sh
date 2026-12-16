@@ -29,3 +29,4 @@ export PATH="$test_prefix/node_modules/.bin:$PATH"
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
 node experiments/issue-2530-pause-resume.mjs
 node experiments/issue-4200-docker-git-config.mjs
+bash experiments/issue-4311-local-deploy.sh

@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { readAttemptEvidence } from './lib/evidence.mjs';
 
 const chrome = /^(?:chrome|chromium|chromium-browse|headless_shell|chrome-headless|chrome-headless-shell)$/;
-const usage = `Usage: hive-manager tasks check-browser PID [--transcript CLAUDE_JSONL | --detached] [--terminate sha256:HEX]
+const usage = `Usage: hive-manager tasks check-browser PID [--transcript CLAUDE_JSONL | --detached] [--idle-minutes N] [--sample-seconds N] [--terminate sha256:HEX]
 Sample a same-user headless browser in its process namespace. Review the result before signaling an eligible browser.
 `;
 
@@ -150,8 +150,11 @@ async function browserTranscript(file, started, cwd) {
 }
 
 async function checkBrowser() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, transcript: { type: 'string' }, detached: { type: 'boolean' }, terminate: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, 'idle-minutes': { type: 'string', default: '5' }, 'sample-seconds': { type: 'string', default: '3' }, transcript: { type: 'string' }, detached: { type: 'boolean' }, terminate: { type: 'string' } } });
   if (values.help) return process.stdout.write(usage);
+  const idleMinutes = Number(values['idle-minutes']);
+  const sampleSeconds = Number(values['sample-seconds']);
+  if (!Number.isInteger(idleMinutes) || idleMinutes < 5 || idleMinutes > 1440 || !Number.isInteger(sampleSeconds) || sampleSeconds < 3 || sampleSeconds > 30) throw new Error('Expected idle minutes 5..1440 and sample seconds 3..30.');
   const reviewedDigest = values.terminate?.replace(/^sha256:/, '');
   if (process.platform !== 'linux' || positionals.length !== 1 || !/^[1-9]\d{0,6}$/.test(positionals[0]) || Number(positionals[0]) <= 1 || (values.transcript && values.detached) || (reviewedDigest !== undefined && !/^[a-f\d]{64}$/.test(reviewedDigest))) throw new Error('Use a Linux browser PID and one optional evidence source. See tasks check-browser --help.');
   const pid = Number(positionals[0]);
@@ -160,7 +163,7 @@ async function checkBrowser() {
   if (!Number.isSafeInteger(hz) || hz <= 0 || !Number.isSafeInteger(boot) || boot <= 0) throw new Error('Could not read the Linux process clock.');
   const before = browserSample(pid);
   const begin = performance.now();
-  await setTimeout(3000);
+  await setTimeout(sampleSeconds * 1000);
   const after = browserSample(pid);
   const elapsed = (performance.now() - begin) / 1000;
   const root = after.get(pid);
@@ -177,10 +180,10 @@ async function checkBrowser() {
   const evidence = await activity();
   const reparented = adoptedByInit(root);
   const detached = values.detached === true && reparented;
-  const eligible = detached || (evidence?.idle === true && cpuCores >= 0.5);
+  const eligible = detached || (evidence?.idle === true && evidence.idleMinutes >= idleMinutes && cpuCores >= 0.5);
   const digest = eligible
     ? createHash('sha256')
-        .update(JSON.stringify({ pid, started, parent: root.parent, detached, file, last: evidence?.last, callCount: evidence?.callCount, mcp: parent?.mcp.pid, claude: parent?.claude.pid }))
+        .update(JSON.stringify({ idleMinutes, sampleSeconds, pid, started, parent: root.parent, detached, file, last: evidence?.last, callCount: evidence?.callCount, mcp: parent?.mcp.pid, claude: parent?.claude.pid }))
         .digest('hex')
     : null;
   if (reviewedDigest !== undefined) {

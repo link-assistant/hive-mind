@@ -190,6 +190,7 @@ export class SolveQueue {
       qwen: [],
       gemini: [],
       antigravity: [],
+      opencode: [],
     };
     this.processing = new Map();
     this.startReservations = new Map();
@@ -1156,6 +1157,7 @@ export class SolveQueue {
       const paused = pausedByTool.get(tool) ?? 0;
       if (accessibleTools && !accessibleTools.has(tool) && !pending && !processing && !paused) continue;
       const pausedLabel = paused ? `, ⏸ ${lt('queue_paused', {}, { locale })}: ${paused}` : '';
+      options?.onVisibleTool?.(tool);
       rows.push(`${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${pausedLabel})\n`);
     }
     return rows.length ? `${lt('queues', {}, { locale })}\n${rows.join('')}` : '';

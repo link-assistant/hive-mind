@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -415,7 +416,9 @@ export const executeGemini = async params => {
   });
 };
 
-export const executeGeminiCommand = async params => {
+export const executeGeminiCommand = async params => runAutonomousTask('gemini', params, runTask);
+
+const runTask = async (params, taskEnv) => {
   const { tempDir, workspaceTmpDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, geminiPath, $, waitForRetryDelay = waitWithCountdown } = params;
   const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
   const initialStorage = await admitNativeGeminiStorage({ command: geminiPath, useRouter: argv?.useRouter, expected: params[nativeStorageAdmission] });
@@ -471,7 +474,7 @@ export const executeGeminiCommand = async params => {
     await applyGeminiFamilyPricingTier({ tool: 'gemini', argv, modelId: mappedModel, log });
     // Issue #2130: Formal AI runs the native CLI against a local Formal AI server (no argv wrapper).
     const toolInvocation = await resolveFormalAiToolExecution({ tool: 'gemini', model: argv.model || defaultModels.gemini, toolPath: initialStorage?.command || geminiPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) });
-    const geminiEnv = { ...process.env, ...toolInvocation.env, ...buildGeolocationEnv(argv) };
+    const geminiEnv = { ...process.env, ...toolInvocation.env, ...buildGeolocationEnv(argv), ...taskEnv };
     if (argv.useRouter === true) geminiEnv.HIVE_MIND_USE_ROUTER = '1';
     const finalStorage = await admitNativeGeminiStorage({ env: geminiEnv, command: toolInvocation.command, useRouter: argv.useRouter, expected: initialStorage });
     Object.assign(geminiEnv, finalStorage?.env);

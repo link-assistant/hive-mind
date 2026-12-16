@@ -91,11 +91,11 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
     const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status);
     // The CLI has no separate auth status command. A recent successful quota
     // lookup is evidence of sign-in, and every new command checks for logout.
-    const authFailure = /\b(?:sign[ -]?in|log[ -]?in|unauthenticated|unauthorized|invalid_grant)\b/i.test(detail) || status === 401 || status === 403;
+    const authFailure = /\b(?:signed[ -]?in|sign[ -]?in|log[ -]?in|unauthenticated|unauthorized|invalid_grant)\b/i.test(detail) || status === 401 || status === 403;
     if (verbose) console.log(`[VERBOSE] /limits Antigravity quota unavailable (${status || (timedOut ? 'timeout' : authFailure ? 'sign-in required' : 'no usable windows')})`);
-    if (!authFailure && temporary && cache.get(key)) return { ...temporaryLimitsFailure('antigravity', { status: status || null, cause: timedOut ? 'timeout' : null }), authenticated: true };
+    if (!authFailure && temporary) return { ...temporaryLimitsFailure('antigravity', { status: status || null, cause: timedOut ? 'timeout' : null }), authenticated: Boolean(cache.get(key)) };
     if (authFailure || !temporary) cache.delete(key);
-    return { success: false, error: sanitizeCredentialText(detail).replaceAll('`', "'").slice(0, 900) || 'No Antigravity account quota was returned.' };
+    return { success: false, failureKind: authFailure ? 'auth' : 'unavailable', error: sanitizeCredentialText(detail).replaceAll('`', "'").slice(0, 900) || 'No Antigravity account quota was returned.' };
   })();
   pending.set(key, check);
   try {

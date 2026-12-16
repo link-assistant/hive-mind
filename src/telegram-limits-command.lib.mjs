@@ -20,7 +20,7 @@ export async function formatTelegramLimitsMessage(limits, queue, { locale } = {}
   const codexSection = codex || codexError ? formatCodexLimitsSection(codex, codexError, { locale, subscription: codex && limits.codexSubscription?.success ? limits.codexSubscription.subscription : null }) : '';
   // The provider title and fences are static. Only the sanitized quota body goes inside the fence.
   const antigravitySection = antigravity ? `Antigravity\n\n\`\`\`\n${antigravity}\n\`\`\`` : '';
-  const body = formatUsageMessage(claude, limits.disk?.success ? limits.disk.diskSpace : null, limits.github?.success ? limits.github.githubRateLimit : null, limits.cpu?.success ? limits.cpu.cpuLoad : null, limits.memory?.success ? limits.memory.memory : null, claudeError, [codexSection, antigravitySection, queueStatus], {
+  const body = formatUsageMessage(claude, limits.disk?.diskSpace ?? null, limits.github?.success ? limits.github.githubRateLimit : null, limits.cpu?.cpuLoad ?? null, limits.memory?.memory ?? null, claudeError, [codexSection, antigravitySection, queueStatus], {
     locale,
     availableWindowsOnly: true,
     subscription: claude && limits.claudeSubscription?.success ? limits.claudeSubscription.subscription : null,

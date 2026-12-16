@@ -56,3 +56,13 @@ TELEGRAM_HIVE: true
 # Optional: Experimental live terminal watch auto-start
 # Public /solve sessions only; private or unknown visibility never auto-starts.
 TELEGRAM_AUTO_START_SCREEN_WATCH_MESSAGE: false
+
+# /limits and queue resources. See README for the Docker host helper.
+# auto prefers host CPU/RAM, then Docker cgroups. Other choices are host and docker.
+# HIVE_MIND_RESOURCE_SCOPE: auto
+# full measures the host state volume. isolated uses Docker storage plus available space.
+# HIVE_MIND_DISK_USAGE_MODE: full
+# enqueue blocks starts at the threshold. Opt into dequeue-one-at-a-time for one task
+# across tools when disk pressure is high and the hard minimum is still available.
+# HIVE_MIND_DISK_STRATEGY: enqueue
+# HIVE_MIND_MIN_DISK_SPACE_MB: 10240

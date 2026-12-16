@@ -8,11 +8,11 @@ import { resolveClaudeCredentialDirectory } from './claude-paths.lib.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from './claude-auth-authority.lib.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from './claude-canonical-auth.lib.mjs';
 import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
-import { exec } from 'node:child_process';
+import { selectedDisk, selectedMetric } from './resource-scope.lib.mjs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import { classifyCodexRateLimitWindows } from './codex-rate-limit-windows.lib.mjs';
@@ -37,11 +37,10 @@ export { getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubsc
 dayjs.extend(utc);
 
 // Import cache TTL configuration
-import { cacheTtl } from './config.lib.mjs';
+import { cacheTtl, systemLimits } from './config.lib.mjs';
 export { DISPLAY_THRESHOLDS } from './queue-config.lib.mjs';
-import { DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
+import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold, thresholdToPercent } from './queue-config.lib.mjs';
 
-const execAsync = promisify(exec);
 /**
  * Default path to Claude credentials file
  */
@@ -295,9 +294,9 @@ function formatBytesRange(usedBytes, totalBytes, options = {}) {
 function formatRoundedNumber(value, decimals = 2) {
   return parseFloat(value.toFixed(decimals));
 }
-function getDisplayCpuCoresUsed(loadAvg5, cpuCount) {
-  const boundedLoad = Math.min(Math.max(loadAvg5, 0), cpuCount);
-  return formatRoundedNumber(boundedLoad);
+function resourceHeading(label, metric) {
+  const scope = metric.scope ? ' (' + metric.scope + ')' : '';
+  return label + scope + '\n' + (metric.warning ? '⚠️ ' + metric.warning + '\n' : '');
 }
 
 function formatCodeBlock(content) {
@@ -390,258 +389,36 @@ export async function getGitHubRateLimits(verbose = false) {
     };
   }
 }
-/**
- * Get CPU load average information
- * Returns 1-minute, 5-minute, and 15-minute load averages
- *
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Object} Object with success boolean, and either CPU load data or error message
- */
-export async function getCpuLoadInfo(verbose = false) {
+function withUnits(metric) {
+  for (const name of ['total', 'used', 'available', 'reserved']) {
+    const bytes = metric[name + 'Bytes'];
+    if (Number.isFinite(bytes)) {
+      metric[name + 'MB'] = bytes / 2 ** 20;
+      metric[name + 'Formatted'] = formatBytes(bytes);
+    }
+  }
+  return metric;
+}
+
+async function resource(key, field, verbose) {
   try {
-    let loadAvg1, loadAvg5, loadAvg15, cpuCount;
-
-    if (process.platform === 'win32') {
-      // Windows: Get CPU count and approximate load
-      const { stdout: cpuStdout } = await execAsync('wmic cpu get NumberOfCores /format:value 2>nul');
-      const coresMatch = cpuStdout.match(/NumberOfCores=(\d+)/);
-      cpuCount = coresMatch ? parseInt(coresMatch[1]) : 1;
-      // Windows doesn't have load average, use current CPU usage as approximation
-      const { stdout: loadStdout } = await execAsync('wmic cpu get LoadPercentage /format:value 2>nul');
-      const loadMatch = loadStdout.match(/LoadPercentage=(\d+)/);
-      const currentLoad = loadMatch ? (parseFloat(loadMatch[1]) / 100) * cpuCount : 0;
-      loadAvg1 = loadAvg5 = loadAvg15 = currentLoad;
-    } else {
-      // Unix-like systems (Linux, macOS)
-      const { stdout: loadStdout } = await execAsync('cat /proc/loadavg 2>/dev/null || uptime');
-      const numbers = loadStdout.match(/[\d.]+/g);
-
-      if (numbers && numbers.length >= 3) {
-        loadAvg1 = parseFloat(numbers[0]);
-        loadAvg5 = parseFloat(numbers[1]);
-        loadAvg15 = parseFloat(numbers[2]);
-      }
-      // Get CPU count
-      if (process.platform === 'darwin') {
-        const { stdout: cpuStdout } = await execAsync('sysctl -n hw.ncpu 2>/dev/null');
-        cpuCount = parseInt(cpuStdout.trim()) || 1;
-      } else {
-        const { stdout: cpuStdout } = await execAsync('nproc 2>/dev/null || grep -c processor /proc/cpuinfo 2>/dev/null');
-        cpuCount = parseInt(cpuStdout.trim()) || 1;
-      }
-    }
-
-    if (isNaN(loadAvg1) || isNaN(cpuCount)) {
-      return {
-        success: false,
-        error: 'Failed to parse CPU load information',
-      };
-    }
-    // Calculate usage percentage based on 5-minute load average vs CPU count
-    // Load average of 1.0 per CPU = 100% utilization
-    // Using 5m average for consistency with solve queue (see issue #1137)
-    const usageRatio = loadAvg5 / cpuCount;
-    const usagePercentage = Math.min(100, Math.round(usageRatio * 100));
-    const usedCpuCores = getDisplayCpuCoresUsed(loadAvg5, cpuCount);
-
-    if (verbose) {
-      console.log(`[VERBOSE] /limits CPU load: ${loadAvg1.toFixed(2)} (1m), ${loadAvg5.toFixed(2)} (5m), ${loadAvg15.toFixed(2)} (15m), ${cpuCount} CPUs, ${usagePercentage}% used`);
-    }
-    return {
-      success: true,
-      cpuLoad: {
-        loadAvg1,
-        loadAvg5,
-        loadAvg15,
-        cpuCount,
-        usageRatio,
-        usagePercentage,
-        usedCpuCores,
-      },
-    };
+    const metric = key === 'disk' ? await selectedDisk(verbose) : await selectedMetric(key, verbose);
+    return { success: metric.scope !== 'unavailable', [field]: withUnits(metric) };
   } catch (error) {
-    if (verbose) {
-      console.error('[VERBOSE] /limits CPU load error:', error);
-    }
-    return {
-      success: false,
-      error: `Failed to get CPU load info: ${error.message}`,
-    };
+    if (verbose) console.error('[resources]', key, error.code || error.name);
+    return { success: false, error: 'Resource probe unavailable', [field]: { scope: 'unavailable', warning: 'Resource probe unavailable' } };
   }
 }
-/**
- * Get RAM/memory usage information
- * Returns total, used, and available memory with usage percentage
- *
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Object} Object with success boolean, and either memory data or error message
- */
-export async function getMemoryInfo(verbose = false) {
-  try {
-    let totalMB, usedMB, availableMB;
-
-    if (process.platform === 'darwin') {
-      // macOS: use vm_stat and sysctl
-      const { stdout: memTotal } = await execAsync('sysctl -n hw.memsize 2>/dev/null');
-      const totalBytes = parseInt(memTotal.trim());
-      totalMB = Math.round(totalBytes / (1024 * 1024));
-      const { stdout: vmStat } = await execAsync('vm_stat 2>/dev/null');
-      const pageSize = 4096; // Default page size on macOS
-      const freeMatch = vmStat.match(/Pages free:\s+(\d+)/);
-      const inactiveMatch = vmStat.match(/Pages inactive:\s+(\d+)/);
-      const speculativeMatch = vmStat.match(/Pages speculative:\s+(\d+)/);
-
-      const freePages = freeMatch ? parseInt(freeMatch[1]) : 0;
-      const inactivePages = inactiveMatch ? parseInt(inactiveMatch[1]) : 0;
-      const speculativePages = speculativeMatch ? parseInt(speculativeMatch[1]) : 0;
-      // Available = free + inactive + speculative (approximately)
-      availableMB = Math.round(((freePages + inactivePages + speculativePages) * pageSize) / (1024 * 1024));
-      usedMB = totalMB - availableMB;
-    } else if (process.platform === 'win32') {
-      // Windows: use wmic
-      const { stdout } = await execAsync('wmic OS get FreePhysicalMemory,TotalVisibleMemorySize /format:value 2>nul');
-      const freeMatch = stdout.match(/FreePhysicalMemory=(\d+)/);
-      const totalMatch = stdout.match(/TotalVisibleMemorySize=(\d+)/);
-
-      if (freeMatch && totalMatch) {
-        const freeKB = parseInt(freeMatch[1]);
-        const totalKB = parseInt(totalMatch[1]);
-        totalMB = Math.round(totalKB / 1024);
-        availableMB = Math.round(freeKB / 1024);
-        usedMB = totalMB - availableMB;
-      }
-    } else {
-      // Linux: use /proc/meminfo
-      const { stdout } = await execAsync("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null");
-      const totalMatch = stdout.match(/MemTotal:\s+(\d+)/);
-      const availableMatch = stdout.match(/MemAvailable:\s+(\d+)/);
-      if (totalMatch && availableMatch) {
-        const totalKB = parseInt(totalMatch[1]);
-        const availableKB = parseInt(availableMatch[1]);
-        totalMB = Math.round(totalKB / 1024);
-        availableMB = Math.round(availableKB / 1024);
-        usedMB = totalMB - availableMB;
-      }
-    }
-
-    if (isNaN(totalMB) || isNaN(usedMB) || isNaN(availableMB)) {
-      return {
-        success: false,
-        error: 'Failed to parse memory information',
-      };
-    }
-    // Calculate used percentage
-    const usedRatio = usedMB / totalMB;
-    const usedPercentage = Math.round(usedRatio * 100);
-
-    if (verbose) {
-      console.log(`[VERBOSE] /limits memory: ${usedMB}MB used of ${totalMB}MB total (${usedPercentage}% used)`);
-    }
-    return {
-      success: true,
-      memory: {
-        totalMB,
-        usedMB,
-        availableMB,
-        totalBytes: totalMB * 1024 * 1024,
-        usedBytes: usedMB * 1024 * 1024,
-        availableBytes: availableMB * 1024 * 1024,
-        usedRatio,
-        usedPercentage,
-        freePercentage: 100 - usedPercentage,
-        totalFormatted: formatBytes(totalMB * 1024 * 1024),
-        usedFormatted: formatBytes(usedMB * 1024 * 1024),
-        availableFormatted: formatBytes(availableMB * 1024 * 1024),
-      },
-    };
-  } catch (error) {
-    if (verbose) {
-      console.error('[VERBOSE] /limits memory error:', error);
-    }
-    return {
-      success: false,
-      error: `Failed to get memory info: ${error.message}`,
-    };
-  }
+export function getCpuLoadInfo(verbose = false) {
+  return resource('cpu', 'cpuLoad', verbose);
 }
-/**
- * Get disk space information for the current filesystem
- * Returns total, used, available space and usage percentage
- *
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Object} Object with success boolean, and either disk space data or error message
- */
-export async function getDiskSpaceInfo(verbose = false) {
-  try {
-    let totalMB, usedMB, availableMB;
-
-    if (process.platform === 'darwin') {
-      // macOS: use df with 1024-byte blocks and parse
-      const { stdout } = await execAsync("df -k . 2>/dev/null | tail -1 | awk '{print $2, $3, $4}'");
-      const [totalKB, usedKB, availableKB] = stdout.trim().split(/\s+/).map(Number);
-      totalMB = Math.round(totalKB / 1024);
-      usedMB = Math.round(usedKB / 1024);
-      availableMB = Math.round(availableKB / 1024);
-    } else if (process.platform === 'win32') {
-      // Windows: use PowerShell to get drive info
-      const { stdout } = await execAsync('powershell -Command "$drive = (Get-Location).Drive; $info = Get-PSDrive -Name $drive.Name; Write-Output \\"$($info.Used) $($info.Free)\\""');
-      const [usedBytes, freeBytes] = stdout.trim().split(/\s+/).map(Number);
-      const totalBytes = usedBytes + freeBytes;
-      totalMB = Math.round(totalBytes / (1024 * 1024));
-      usedMB = Math.round(usedBytes / (1024 * 1024));
-      availableMB = Math.round(freeBytes / (1024 * 1024));
-    } else {
-      // Linux: use df with megabyte blocks
-      const { stdout } = await execAsync("df -BM . 2>/dev/null | tail -1 | awk '{print $2, $3, $4}'");
-      const parts = stdout
-        .trim()
-        .split(/\s+/)
-        .map(s => parseInt(s.replace('M', '')));
-      [totalMB, usedMB, availableMB] = parts;
-    }
-    if (isNaN(totalMB) || isNaN(usedMB) || isNaN(availableMB)) {
-      return {
-        success: false,
-        error: 'Failed to parse disk space information',
-      };
-    }
-
-    // Calculate used percentage (rounded to nearest integer)
-    const usedRatio = usedMB / totalMB;
-    const usedPercentage = Math.round(usedRatio * 100);
-    // Free percentage is the inverse
-    const freePercentage = 100 - usedPercentage;
-    if (verbose) {
-      console.log(`[VERBOSE] /limits disk space: ${availableMB}MB free of ${totalMB}MB total (${freePercentage}% free)`);
-    }
-
-    return {
-      success: true,
-      diskSpace: {
-        totalMB,
-        usedMB,
-        availableMB,
-        totalBytes: totalMB * 1024 * 1024,
-        usedBytes: usedMB * 1024 * 1024,
-        availableBytes: availableMB * 1024 * 1024,
-        usedRatio,
-        usedPercentage,
-        freePercentage,
-        totalFormatted: formatBytes(totalMB * 1024 * 1024),
-        usedFormatted: formatBytes(usedMB * 1024 * 1024),
-        availableFormatted: formatBytes(availableMB * 1024 * 1024),
-      },
-    };
-  } catch (error) {
-    if (verbose) {
-      console.error('[VERBOSE] /limits disk space error:', error);
-    }
-    return {
-      success: false,
-      error: `Failed to get disk space info: ${error.message}`,
-    };
-  }
+export function getMemoryInfo(verbose = false) {
+  return resource('memory', 'memory', verbose);
 }
+export function getDiskSpaceInfo(verbose = false) {
+  return resource('disk', 'diskSpace', verbose);
+}
+
 /**
  * Get Claude usage limits by calling the Anthropic OAuth usage API
  * This approach is more reliable than trying to parse CLI output
@@ -983,33 +760,48 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   const sections = [];
   sections.push(`${lt('current_time', {}, { locale })}: ${formatCurrentTime({ locale })}\n`);
 
-  if (cpuLoad) {
-    let section = `${lt('cpu', {}, { locale })}\n`;
+  if (cpuLoad?.scope === 'unavailable') sections.push(resourceHeading(lt('cpu', {}, { locale }), cpuLoad));
+  else if (cpuLoad) {
+    let section = resourceHeading(lt('cpu', {}, { locale }), cpuLoad);
     const percentage = cpuLoad.usageRatio === undefined ? cpuLoad.usagePercentage : Math.min(100, thresholdToPercent(cpuLoad.usageRatio));
     section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.CPU, locale);
-    // Linux load average is demand, not bounded CPU time. Keep the cores-used
-    // display within CPU capacity and show raw load average only when saturated.
-    const usedCpuCores = cpuLoad.usedCpuCores ?? getDisplayCpuCoresUsed(cpuLoad.loadAvg5, cpuLoad.cpuCount);
+    const usedCpuCores = cpuLoad.usedCpuCores ?? (percentage * cpuLoad.cpuCount) / 100;
     let cpuCoresLine = `${formatRoundedNumber(usedCpuCores)}/${cpuLoad.cpuCount} ${lt('cpu_cores_used', {}, { locale })}`;
-    if (cpuLoad.loadAvg5 > cpuLoad.cpuCount) {
+    if (Number.isFinite(cpuLoad.loadAvg5)) {
       cpuCoresLine += ` (${lt('five_min_load_avg', {}, { locale })} ${formatRoundedNumber(cpuLoad.loadAvg5)})`;
     }
     section += `${cpuCoresLine}\n`;
+    if (Number.isFinite(cpuLoad.psi)) section += `CPU PSI (10s) ${cpuLoad.psi}%\n`;
+    if (cpuLoad.scope === 'docker') section += 'CPU time from cgroup, load avg from VM/namespace\n';
     sections.push(section);
   }
-  if (memory) {
-    let section = `${lt('ram', {}, { locale })}\n`;
+  if (memory?.scope === 'unavailable') sections.push(resourceHeading(lt('ram', {}, { locale }), memory));
+  else if (memory) {
+    let section = resourceHeading(lt('ram', {}, { locale }), memory);
     const percentage = memory.usedRatio === undefined ? memory.usedPercentage : thresholdToPercent(memory.usedRatio);
     section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.RAM, locale);
     section += `${formatBytesRange(memory.usedBytes, memory.totalBytes, { locale })}\n`;
+    if (memory.scope === 'docker') section += memory.source + '\n';
     sections.push(section);
   }
 
-  if (diskSpace) {
-    let section = `${lt('disk_space', {}, { locale })}\n`;
+  if (diskSpace?.scope === 'unavailable') sections.push(resourceHeading(lt('disk_space', {}, { locale }), diskSpace));
+  else if (diskSpace) {
+    let section = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
     const percentage = diskSpace.usedRatio === undefined ? diskSpace.usedPercentage : thresholdToPercent(diskSpace.usedRatio);
     section += formatThresholdProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
     section += `${formatBytesRange(diskSpace.usedBytes, diskSpace.totalBytes, { locale })}\n`;
+    if (diskSpace.mode) {
+      const gib = bytes => (bytes / 2 ** 30).toFixed(1) + ' GiB';
+      section += `${diskSpace.mode} · ${gib(diskSpace.availableBytes)} available (${diskSpace.freeScope || 'host'}, ${diskSpace.freePercentage.toFixed(1)}%) · ${gib(diskSpace.reservedBytes)} reserved\n`;
+      if (diskSpace.components)
+        section +=
+          Object.entries(diskSpace.components)
+            .map(([name, value]) => name + ' ' + formatBytes(value))
+            .join(', ') + '\n';
+      if (diskSpace.availableMB < systemLimits.minDiskSpaceMb) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+      else if (QUEUE_CONFIG.thresholds.disk.strategy === 'dequeue-one-at-a-time') section += 'Disk pressure policy · one task at a time\n';
+    }
     sections.push(section);
   }
   if (githubRateLimit) {

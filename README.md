@@ -619,6 +619,22 @@ Shows:
 - Solve queue status
 ```
 
+**Resource scope and queue admission**
+
+Native runs measure the host. For Docker, run the following continuously on the host from the checkout, replacing the path with the host directory mounted at `/home/box/.hive-mind` in the bot. Use a trusted directory writable by the helper and readable by the bot. Restart the helper at login or supervise it as a service.
+
+```sh
+node src/host-metrics.mjs /path/to/state/host-metrics.json
+```
+
+The helper publishes an atomic snapshot every ten seconds. Add `--once` for one sample or `--verbose` for probe diagnostics. The bot rejects snapshots older than a minute when refreshing its system cache. Both the queue and `/limits` use that cache.
+
+- `HIVE_MIND_RESOURCE_SCOPE=auto` prefers host CPU and RAM and warns on Docker fallback. Set `host` to show unavailable when the probe fails or `docker` to measure the container. CPU usage samples busy time over half a second, excluding Linux I/O wait. Docker measures cgroup v2 CPU time against the smallest of CPU count, quota and effective CPU set. Five-minute load is demand in the host or Docker VM namespace. CPU PSI shows the percentage of time tasks waited for CPU over ten seconds where available. Neither diagnostic gates work.
+- RAM used is total minus available. Linux uses MemAvailable. macOS multiplies free, inactive and speculative pages by the page size from vm_stat. Docker uses memory.max and memory.current less file cache. An unlimited cgroup uses the VM/namespace totals.
+- `HIVE_MIND_DISK_USAGE_MODE=full` (default) measures the host state volume, using APFS Data on macOS. Pressure is used / (used + available), like df before rounding. Free percent is available / total. Reserved includes metadata or space shared with other APFS volumes.
+- `isolated` adds the Docker daemon's image, writable container, local volume and build cache summary sizes from `docker system df`. Image layers are counted once across images. Writable layers are additional. Total equals that footprint plus host available space or space available at the visible Docker data root. A missing host disk probe triggers this mode with a warning. A hidden data root and missing host probe leave capacity unavailable. Mount the host state directory and run the helper to restore it.
+- `HIVE_MIND_DISK_STRATEGY=enqueue` waits at or above `HIVE_MIND_DISK_THRESHOLD`. Opt into `dequeue-one-at-a-time` to allow one task across all tools while pressure persists. Even then, below `HIVE_MIND_MIN_DISK_SPACE_MB` (default 10240 MiB), including zero space, tasks wait. Solve also applies its own `--min-disk-space` preflight.
+
 #### Docker task controls
 
 ```text

@@ -561,6 +561,22 @@ Shows:
 - Solve queue status
 ```
 
+**资源范围与队列准入**
+
+原生运行时直接测量主机。使用 Docker 时，请在主机上的源码目录持续运行以下命令。将示例路径替换为映射到机器人容器内 `/home/box/.hive-mind` 的可信主机目录。采集程序需要写权限，机器人需要读权限。建议配置登录自启或系统服务。
+
+```sh
+node src/host-metrics.mjs /path/to/state/host-metrics.json
+```
+
+程序每十秒原子更新一次快照。`--once` 只采集一次，`--verbose` 输出诊断信息。队列与 `/limits` 共用系统缓存，刷新时会拒绝超过一分钟的快照。
+
+- `HIVE_MIND_RESOURCE_SCOPE=auto` 优先使用主机 CPU 和内存，回退到 Docker 时显示警告。`host` 在采集失败时显示不可用，`docker` 测量容器。CPU 使用率按半秒内的忙碌时间计算，排除 Linux 的 I/O 等待。Docker 使用 cgroup v2 CPU 时间，容量取 CPU 数量、配额和有效 CPU 集合大小的最小值。主机或虚拟机的五分钟平均负载以及最近十秒的 CPU 等待比例（PSI，若可用）仅供诊断。
+- 内存用量等于总量减去可用量。Linux 读取 MemAvailable，macOS 将空闲、非活跃和推测页数之和乘以 vm_stat 报告的页大小。Docker 使用 memory.max 和扣除文件缓存后的 memory.current。无限额时显示虚拟机或命名空间的内存。
+- `HIVE_MIND_DISK_USAGE_MODE=full`（默认）测量主机状态目录所在卷，macOS 使用 APFS Data。磁盘压力按 df 的公式计算，即已用量 /（已用量 + 可用量）。可用比例为可用量 / 总量。保留空间可能包含元数据或其他 APFS 卷共享的空间。
+- `isolated` 将 `docker system df` 汇总的镜像、容器可写层、本地卷和构建缓存相加，镜像共享层只计一次。总量为这些用量加主机或可见 Docker 数据根目录的可用空间。主机探针缺失时会警告并回退到此模式。若数据根目录也不可见，容量显示为不可用。
+- `HIVE_MIND_DISK_STRATEGY=enqueue` 在达到 `HIVE_MIND_DISK_THRESHOLD` 时暂停启动任务。可选的 `dequeue-one-at-a-time` 允许所有工具合计同时运行一个任务。低于 `HIVE_MIND_MIN_DISK_SPACE_MB`（默认 10240 MiB）时，即使选择此策略也要等待。solve 还会检查 `--min-disk-space`。
+
 #### Docker 任务控制
 
 ```text

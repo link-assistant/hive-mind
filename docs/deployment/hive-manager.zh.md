@@ -124,7 +124,7 @@ HIVE_MANAGER_PACKAGE_VERSION="$release" HIVE_MANAGER_PACKAGE_DIAGNOSTICS=1 \
 
 运行时校验器接受能够报告有效 Claude
 Code 版本标签的版本。标准任务镜像运行当前上游 Codex，选择
-活动目录中最新的 Sol。明确指定原生存储路径时
+目录中可用的 GPT-6.3 Astra 或更新的 Astra 版本。明确指定原生存储路径时
 使用已审查的原生适配器。手动安装时，安装
 当前稳定的 `@openai/codex` 软件包并设置 `HIVE_MIND_ALLOW_STOCK_CODEX=1`，在
 校验器和使用它的 Hive Mind 进程环境中启用该变量。

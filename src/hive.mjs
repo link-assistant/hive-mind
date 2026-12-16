@@ -565,7 +565,8 @@ if (isRunningDirectly) {
       log('   In-flight workers can finish before the run ends.', { level: 'error' }).catch(() => {});
       issueQueue.stop();
     };
-    const dispatch = argv.useOrchestrator ? (await import('./orchestrator/lib/client.mjs')).hiveDispatcher(argv.useOrchestrator, argv.orchestratorMode === 'bulk') : null;
+    const bulk = Boolean(argv.useOrchestrator && argv.orchestratorMode === 'bulk');
+    const dispatch = argv.useOrchestrator ? (await import('./orchestrator/lib/client.mjs')).hiveDispatcher(argv.useOrchestrator, bulk) : null;
     // Worker function to process issues from queue
     async function worker(workerId) {
       await log(`🔧 Worker ${workerId} started`, { verbose: true });
@@ -583,7 +584,7 @@ if (isRunningDirectly) {
           await log(`   ⏭️  Skipping issue: ${recheckResult.reason}`);
           issueQueue.markSkipped(issueUrl, recheckResult.reason, recheckResult.pullRequests);
           const stats = issueQueue.getStats();
-          await log(`   📊 Queue: ${stats.queued} waiting, ${stats.processing} processing, ${stats.completed} completed, ${stats.failed} failed`);
+          await log(`   📊 Queue: ${stats.queued} waiting, ${stats.processing} processing, ${stats.completed} ${bulk ? 'submitted' : 'completed'}, ${stats.failed} failed`);
           continue;
         }
         // Issue #2615: a blocker or sub-issue may have been added (or reopened) since queueing.
@@ -592,7 +593,7 @@ if (isRunningDirectly) {
           await log(`   ⏳ Not ready yet (${relationsCheck.reason}), deferring it until a later iteration`);
           issueQueue.defer(issueUrl);
           const stats = issueQueue.getStats();
-          await log(`   📊 Queue: ${stats.queued} waiting, ${stats.processing} processing, ${stats.completed} completed, ${stats.failed} failed`);
+          await log(`   📊 Queue: ${stats.queued} waiting, ${stats.processing} processing, ${stats.completed} ${bulk ? 'submitted' : 'completed'}, ${stats.failed} failed`);
           continue;
         }
         // Issue #2160: re-check free disk space before every task. hive used to check it once at
@@ -638,7 +639,9 @@ if (isRunningDirectly) {
           }
           try {
             // Execute solve command using spawn to enable real-time streaming while avoiding command-stream quoting issues
-            if (argv.dryRun) {
+            if (dispatch) {
+              await log(`   📤 Submitting ${issueUrl} to the orchestrator`);
+            } else if (argv.dryRun) {
               await log(`   🧪 [DRY RUN] Executing ${solveCommand} in dry-run mode for ${issueUrl}...`);
             } else {
               await log(`   🚀 Executing ${solveCommand} for ${issueUrl}...`);
@@ -751,7 +754,7 @@ if (isRunningDirectly) {
               });
             const duration = Math.round((Date.now() - startTime) / 1000);
             if (exitCode === 0) {
-              await log(`   ✅ Worker ${workerId} completed ${issueUrl} (${duration}s)`);
+              await log(`   ✅ Worker ${workerId} ${bulk && prNum === argv.pullRequestsPerIssue ? 'submitted' : 'completed'} ${issueUrl} (${duration}s)`);
             } else if (!issueQueue.isRunning && (exitCode === 130 || exitCode === 143)) {
               // Issue #1823: during shutdown, solve auto-commits and exits 130/143 — a graceful
               // stop, NOT a failure. Don't throw/post an error; leave the issue in "processing"
@@ -817,7 +820,7 @@ if (isRunningDirectly) {
         }
         // Show queue stats
         const stats = issueQueue.getStats();
-        await log(`   📊 Queue: ${stats.queued} waiting, ${stats.processing} processing, ${stats.completed} completed, ${stats.failed} failed`);
+        await log(`   📊 Queue: ${stats.queued} waiting, ${stats.processing} processing, ${stats.completed} ${bulk ? 'submitted' : 'completed'}, ${stats.failed} failed`);
         await log(`   📁 Hive log file: ${absoluteLogPath}`);
         // Show which issues are currently being processed
         if (stats.processingIssues && stats.processingIssues.length > 0) {
@@ -1199,7 +1202,7 @@ if (isRunningDirectly) {
         await log('\n📊 Current Status:');
         await log(`   📋 Queued: ${stats.queued}`);
         await log(`   ⚙️  Processing: ${stats.processing}`);
-        await log(`   ✅ Completed: ${stats.completed}`);
+        await log(`   ✅ ${bulk ? 'Submitted' : 'Completed'}: ${stats.completed}`);
         await log(`   ❌ Failed: ${stats.failed}`);
         await log(`   📁 Hive log file: ${absoluteLogPath}`);
         // Show which issues are currently being processed
@@ -1239,12 +1242,12 @@ if (isRunningDirectly) {
       formalAiIdleMaintenance.stop();
       await runFormalAiIdleDuties({ log, verbose: argv.verbose }).catch(() => null);
       if (argv.once) {
-        if (issueQueue.completed.size > 0) await listSolutionDrafts(issueQueue, log, batchCheckPullRequestsForIssues);
-        await runReport.logSummary(issueQueue, { waitingIssues: relationsGate.getWaitingIssues(), dryRun: argv.dryRun }, log);
+        if (!bulk && issueQueue.completed.size > 0) await listSolutionDrafts(issueQueue, log, batchCheckPullRequestsForIssues);
+        await runReport.logSummary(issueQueue, { bulk, waitingIssues: relationsGate.getWaitingIssues(), dryRun: argv.dryRun }, log);
       }
       // Perform cleanup if enabled and there were successful completions
       const finalStats = issueQueue.getStats();
-      if (finalStats.completed > 0) {
+      if (!dispatch && finalStats.completed > 0) {
         // Issue #2160: argv must be forwarded — cleanupTempDirectories returns immediately
         // without it, so this branch used to be a silent no-op even with --auto-cleanup.
         await cleanupTempDirectories(argv);

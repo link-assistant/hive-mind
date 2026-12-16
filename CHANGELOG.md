@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.54.9
+
+### Patch Changes
+
+- 7bcd715: Retry GitHub reads after EOF, distinguish unavailable merge permissions from denied access, and report stopped auto-merge and inconclusive verification in session logs and Telegram.
+
 ## 2.54.8
 
 ### Patch Changes

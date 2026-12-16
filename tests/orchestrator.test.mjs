@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default */
+/** @hive-mind-test-suite default,pr-essential */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
@@ -6,6 +6,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { serve } from '../src/orchestrator/lib/server.mjs';
 import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
 import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
@@ -224,4 +227,16 @@ test('loopback rejects browser submissions and malformed payloads', async t => {
   await assert.rejects(client.enqueue('solve', { issueUrl: issue(3), tool: ['agent'] }), { status: 400 });
   assert.equal(queue.queue.length, 0);
   assert.equal(routing(['--use-orchestrator', 'https://worker', issue(1)]).endpoint, 'https://worker');
+});
+
+test('manager can switch root roles and a custom startup command still takes precedence', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'hive-root-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'bot.env');
+  const preview = async (...extra) => (await promisify(execFile)('bash', ['src/hive-manager/cli.sh', 'deploy', '--local', '--variant', 'dind', '--env-file', path, '--dry-run', 'apply', ...extra], { env: { ...process.env, HOME: dir } })).stdout;
+  await writeFile(path, '');
+  assert.match(await preview(), /Startup executable: hive-telegram-bot/);
+  await writeFile(path, 'HIVE_MIND_MASTER=orchestrator\n');
+  assert.match(await preview(), /Startup executable: orchestrator/);
+  assert.match(await preview('--', 'sleep', 'infinity'), /Startup executable: sleep/);
 });

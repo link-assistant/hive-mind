@@ -7,6 +7,7 @@
  */
 
 import assert from 'assert/strict';
+import { telegramRouting } from '../src/orchestrator/lib/telegram.mjs';
 import { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg, FIX_COMMAND_NAMES, getFixCommandNameFromText, getFixToolFromArgs, registerFixCommand } from '../src/telegram-fix-command.lib.mjs';
 
 let passed = 0;
@@ -113,6 +114,19 @@ function buildFixCtx(message) {
     telegram: { editMessageText: async () => {} },
   };
 }
+
+await test('/fix delegates through the local sidecar after applying operator overrides', async () => {
+  const submitted = [];
+  const delegation = telegramRouting({}, async (...args) => {
+    submitted.push(args);
+    return { task: { id: 'test-id' } };
+  });
+  const { handleFixCommand, calls } = buildFixHarness({ delegation, solveOverrides: ['--attach-logs'] });
+  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --use-orchestrator` }));
+  assert.equal(calls.executed.length, 0);
+  assert.deepEqual(submitted[0].slice(0, 3), ['local', 'fix', [repoUrl, '--ci-cd', '--attach-logs']]);
+  assert.match(calls.replies[0], /test-id/);
+});
 
 await test('/fix forwards a versioned Codex model to the fix CLI for launch-time validation', async () => {
   const { handleFixCommand, calls } = buildFixHarness();

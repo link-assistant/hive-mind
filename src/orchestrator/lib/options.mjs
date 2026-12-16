@@ -13,7 +13,7 @@ export function routing(raw, configured, defaultMode = 'paced') {
     const arg = values[i];
     if (/^--(?:use-orchestrator|useOrchestrator)(?:=|$)/.test(arg)) {
       if (arg.includes('=')) endpoint = arg.slice(arg.indexOf('=') + 1);
-      else if (/^(?:local|(?:https?:\/\/)?(?:\[[^\]]+\]|[\w.-]+):\d+(?:\/api\/(?:latest|v0))?\/?)$/.test(values[i + 1])) endpoint = values[++i];
+      else if (/^(?:local|(?:https?:\/\/)?(?:\[[^\]]+\]|[\w.-]+):\d+(?:\/api\/(?:latest|v0))?\/?|https?:\/\/[\w.-]+(?:\/api\/(?:latest|v0))?\/?)$/.test(values[i + 1])) endpoint = values[++i];
       else endpoint = 'local';
       if (!endpoint) throw new Error('Empty orchestrator address');
     } else if (/^--(?:orchestrator-mode|orchestratorMode)(?:=|$)/.test(arg)) {

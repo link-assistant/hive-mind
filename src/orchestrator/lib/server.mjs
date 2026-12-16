@@ -3,7 +3,10 @@ import { once } from 'node:events';
 import { createLinoApp, accepted, LinoHttpError } from 'lino-rest-api';
 import { createItemTarget } from '../../telegram-solve-dependencies.lib.mjs';
 import { SolveQueue } from '../../telegram-solve-queue.lib.mjs';
-import { parseGitHubUrl } from '../../github-url-parser.lib.mjs';
+import { canonicalizeGitHubUrl, parseGitHubUrl } from '../../github-url-parser.lib.mjs';
+import { getAllCachedLimits } from '../../limits.lib.mjs';
+import { formatTelegramLimitsMessage } from '../../telegram-limits-command.lib.mjs';
+import { queueView } from './telegram.mjs';
 import { getLinoYargsFactory } from '../../cli-arguments.lib.mjs';
 import { createYargsConfig as solveConfig } from '../../solve.config.lib.mjs';
 import { createYargsConfig as hiveConfig } from '../../hive.config.lib.mjs';
@@ -17,10 +20,13 @@ function parseJob(command, body) {
     const raw = body?.args ?? [];
     if (!Array.isArray(raw) || !raw.every(arg => typeof arg === 'string' && !arg.includes('\0'))) throw new Error('Expected an array of arguments');
     const { args, mode } = routing(raw, null, body?.mode);
-    if (args.some(arg => ['--help', '-h', '--version'].includes(arg))) throw new Error('Expected a task');
+    if (args.some(arg => ['--', '--help', '-h', '--version'].includes(arg))) throw new Error('Expected a task');
+    for (const value of [body?.tool, body?.issueUrl]) {
+      if (value !== undefined && (typeof value !== 'string' || !value || value.startsWith('-') || value.includes('\0'))) throw new Error('Invalid tool or issue URL');
+    }
     if (command === 'fix') {
       const parsed = partitionFixArgs(args);
-      if (!parsed.repository || !parsed.mode) throw new Error('Expected a repository and fix mode');
+      if (parsed.errors.length || !parsed.repository || !parsed.mode) throw new Error('Expected a repository and fix mode');
       return { args, url: parsed.repository.url, mode };
     }
     if (body?.issueUrl && !args.includes(body.issueUrl)) args.unshift(body.issueUrl);
@@ -58,10 +64,12 @@ function mergeSnapshots(sources) {
   return { ...merged, queued: merged.pending.length, processingCount: merged.processing.length };
 }
 
-export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstreams = [], verbose = false, idleSeconds = 0, execute = runSolve, launch = launchOperation, queueOptions = {} } = {}) {
+export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstreams = [], verbose = false, idleSeconds = 0, execute = runSolve, launch = launchOperation, queueOptions = {}, readLimits = getAllCachedLimits } = {}) {
   if (!token && !['127.0.0.1', 'localhost', '::1'].includes(hostname)) throw new Error('Set HIVE_ORCHESTRATOR_TOKEN for a non-loopback listener');
   const app = createLinoApp({ title: 'Hive orchestrator', maxBodyBytes: 256 * 1024 });
-  const queue = new SolveQueue({ verbose, wakeOnEnqueue: true, executeCallback: execute, ...queueOptions });
+  const shutdown = new AbortController();
+  const queue = new SolveQueue({ verbose, wakeOnEnqueue: true, executeCallback: item => execute(item, shutdown.signal), ...queueOptions });
+  const workers = new Set();
   const operations = new Map();
   const history = new Map();
   const peers = upstreams.map(address => clientFor(address, process.env.HIVE_ORCHESTRATOR_UPSTREAM_TOKEN || token));
@@ -74,6 +82,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
 
   app.get('/health', () => ({ service: 'orchestrator', status: 'ok' }));
   app.router.use((req, res, next) => {
+    if (!token && (req.get('origin') || !['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname))) return next(new LinoHttpError(403, 'Local clients only'));
     if (token && req.get('authorization') !== `Bearer ${token}`) return next(new LinoHttpError(401, 'Unauthorized'));
     const chain = req.get('x-hive-chain')?.split(',') ?? [];
     if (chain.includes(self) || chain.length >= 8) return next(new LinoHttpError(508, 'Orchestrator delegation loop'));
@@ -97,9 +106,11 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
     const id = randomUUID();
     const entry = { id, command, mode: job.mode, url: job.url, status: 'running' };
     const worker = launch({ ...job, command, address, token });
+    workers.add(worker);
     operations.set(id, entry);
     worker.once('error', error => console.error(`[orchestrator] ${command} ${id}: ${error.message}`));
     worker.once('exit', code => {
+      workers.delete(worker);
       operations.delete(id);
       entry.status = code === 0 ? 'completed' : 'failed';
       entry.exitCode = code;
@@ -111,9 +122,15 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
   }
 
   for (const prefix of ['/api/latest', '/api/v0']) {
-    app.get(`${prefix}/solve/queue`, async req => {
+    const readQueue = async req => {
       const remote = await loads(req.forwardHeaders);
       return mergeSnapshots([snapshot(queue, operations), ...remote.map(({ state }) => state)]);
+    };
+    app.get(`${prefix}/solve/queue`, readQueue);
+    app.get(`${prefix}/solve/limits`, async req => {
+      // Only export the same formatted information available to the chat.
+      const view = queueView(queue, await readQueue(req), true);
+      return { message: await formatTelegramLimitsMessage(await readLimits(verbose), view, { locale: req.query.locale }) };
     });
     app.get(`${prefix}/solve/task/:id`, async req => {
       const { id } = req.params;
@@ -142,6 +159,11 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
           const targets = [];
           if (dependency) {
             if (!Array.isArray(dependency.ids) || !dependency.ids.length || !['finish', 'success'].includes(dependency.mode)) throw new LinoHttpError(400, 'Invalid dependencies');
+            if (online.length) {
+              const owner = online.find(({ state }) => dependency.ids.every(id => [...state.pending, ...state.processing, ...state.completed, ...state.failed].some(item => item.id === id)));
+              if (!owner) throw new LinoHttpError(409, 'Dependencies must belong to one available execution queue');
+              return owner.peer.enqueue('solve', { args: job.args, dependency }, req.forwardHeaders);
+            }
             for (const id of dependency.ids) {
               const target = all.find(entry => entry.id === id);
               if (!target) throw new LinoHttpError(409, 'Dependency unavailable on this orchestrator');
@@ -149,7 +171,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
             }
           }
           const local = queue.findLaunchConflict(job.url, targets);
-          const duplicate = online.some(({ state }) => [...state.pending, ...state.processing].some(item => item.url === job.url));
+          const duplicate = online.some(({ state }) => [...state.pending, ...state.processing].some(item => canonicalizeGitHubUrl(item.url) === canonicalizeGitHubUrl(job.url)));
           if (local || duplicate) throw new LinoHttpError(409, 'Task already queued or running');
           if (online.length) {
             const load = ({ state }) => state.queued + state.processingCount;
@@ -159,6 +181,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
           }
           const options = { ...job, id: randomUUID(), infoBlock: job.url };
           const item = dependency ? queue.enqueueAfter(options, { targets, mode: dependency.mode }) : queue.enqueue(options);
+          if (dependency) await queue.reconcileDependencies();
           console.log(`[orchestrator] Queued ${item.id} (${item.tool})`);
           return describe(item);
         });
@@ -173,8 +196,14 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
   const host = hostname === '0.0.0.0' ? '127.0.0.1' : hostname === '::' ? '::1' : hostname;
   address = `${host.includes(':') ? `[${host}]` : host}:${server.address().port}`;
   function close() {
+    if (shutdown.signal.aborted) return;
     clearInterval(timer);
     queue.stop();
+    shutdown.abort();
+    for (const worker of workers) {
+      if (worker.terminate) worker.terminate();
+      else worker.kill?.();
+    }
     server.close();
   }
   const timer =

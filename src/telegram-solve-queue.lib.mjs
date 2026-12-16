@@ -1095,7 +1095,7 @@ export class SolveQueue {
       while (this.completed.length > 100) this.completed.shift();
       while (this.failed.length > 100) this.failed.shift();
       // Issue #4069: a failed launch fails the tasks that wait for it.
-      if (item.status === QueueItemStatus.FAILED) this.reconcileDependencies();
+      if (item.status === QueueItemStatus.FAILED || item.sessionOutcome) this.reconcileDependencies();
     }
   }
   /**

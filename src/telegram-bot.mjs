@@ -443,9 +443,7 @@ bot.command(
     });
 
     // Get all limits using shared cache (3min for API, 2min for system)
-    const limits = await getAllCachedLimits(VERBOSE);
-    const solveQueue = await delegation.view(getSolveQueue({ verbose: VERBOSE }));
-    const message = await formatTelegramLimitsMessage(limits, solveQueue, { locale: userLocale });
+    const message = delegation.remoteOnly ? await delegation.limits(userLocale) : await formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
     await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'Markdown', fallbackLocale: userLocale, verbose: VERBOSE });
   })
 );

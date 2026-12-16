@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { setImmediate as tick } from 'node:timers/promises';
+import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { serve } from '../src/orchestrator/lib/server.mjs';
 import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
@@ -105,6 +105,7 @@ test('operational Hive and fix jobs are tracked separately and prevent idle shut
     ['paced', 'bulk', 'cli', 'paced']
   );
   assert.deepEqual(workers[0].job.args, [repo, '--max-issues', '4', '--once']);
+  await sleep(1200);
   assert.equal((await client.snapshot()).operational.length, 4);
   for (const { worker } of workers) worker.emit('exit', 0);
   assert.equal((await client.task(hive.id)).status, 'completed');
@@ -182,4 +183,45 @@ test('sidecars share only the root network, scope credentials and separate the T
   assert.ok(service.args.includes('--idle-seconds'));
   assert.ok(!service.args.includes('TELEGRAM_BOT_TOKEN'));
   assert.ok(!service.args.includes('HIVE_MIND_CONFIGURATION_FILE'));
+});
+
+test('a remote dependency releases on foreground completion, including a no-change outcome', { timeout: 5000 }, async t => {
+  const started = Promise.withResolvers();
+  const { client, queue } = await fixture(t, {
+    execute: async item => {
+      item.exitCode = 2;
+      item.sessionOutcome = { exitCode: 2, noChanges: true };
+      started.resolve();
+      return { success: true, sessionId: item.id };
+    },
+  });
+  const first = await client.enqueue('solve', { issueUrl: issue(10) });
+  const dependent = await client.enqueue('solve', { issueUrl: issue(11), tool: 'agent', dependency: { ids: [first.id], mode: 'success' } });
+  assert.equal(dependent.status, 'waiting');
+  const view = queueView(new SolveQueue({ autoStart: false }), await client.snapshot(), true);
+  assert.equal(view.findItemBySession(first.id)?.url, issue(10));
+  queue.canStartCommand = async ({ tool }) => ({ canStart: tool !== 'agent', reason: 'limited' });
+  queue.ensureConsumerRunning();
+  await started.promise;
+  await tick();
+  assert.equal(queue.dependencies.size, 0);
+  assert.equal(queue.queues.agent[0].id, dependent.id);
+  assert.equal((await client.task(first.id)).exitCode, 2);
+});
+
+test('a secondary bot reads rendered limits from its API and does not expose raw provider fields', async t => {
+  const { client, address } = await fixture(t, { readLimits: async () => ({ privateMarker: 'do-not-export' }) });
+  await client.enqueue('solve', { issueUrl: issue(12), tool: 'codex' });
+  const message = await telegramRouting({ useOrchestrator: address }).limits('en');
+  assert.match(message, /codex .*pending: 1/);
+  assert.doesNotMatch(message, /do-not-export/);
+});
+
+test('loopback rejects browser submissions and malformed payloads', async t => {
+  const { address, client, queue } = await fixture(t);
+  const response = await fetch('http://' + address + '/api/latest/solve/enqueue', { method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: JSON.stringify({ issueUrl: issue(1) }) });
+  assert.equal(response.status, 403);
+  await assert.rejects(client.enqueue('solve', { issueUrl: issue(3), tool: ['agent'] }), { status: 400 });
+  assert.equal(queue.queue.length, 0);
+  assert.equal(routing(['--use-orchestrator', 'https://worker', issue(1)]).endpoint, 'https://worker');
 });

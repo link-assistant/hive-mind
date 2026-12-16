@@ -11,6 +11,7 @@ export function clientFor(address, token = process.env.HIVE_ORCHESTRATOR_TOKEN) 
   });
   return {
     snapshot: async headers => (await client.get('/solve/queue', { headers })).data,
+    limits: async locale => (await client.get('/solve/limits', { query: { locale } })).data.message,
     enqueue: async (command, payload, headers) => (await client.post(`/${command}/enqueue`, payload, { headers })).data,
     task: async (id, headers) => (await client.get(`/solve/task/${encodeURIComponent(id)}`, { headers })).data,
   };
@@ -33,7 +34,7 @@ export async function submit(endpoint, command, args, mode, dependency) {
 // admission until this Hive's pending solve leaves the queue, even with -c N.
 export function hiveDispatcher(endpoint, bulk, enqueue = submit, delay = sleep) {
   let admission = Promise.resolve();
-  return async args => {
+  return async (args, { waitForNextAttempt = false } = {}) => {
     let release;
     const previous = admission;
     admission = new Promise(resolve => {
@@ -42,7 +43,7 @@ export function hiveDispatcher(endpoint, bulk, enqueue = submit, delay = sleep) 
     await previous;
     try {
       const { client, task } = await enqueue(endpoint, 'solve', args);
-      if (bulk) return 0;
+      if (bulk && !waitForNextAttempt) return 0;
       let current = task;
       while (!['completed', 'failed', 'cancelled'].includes(current.status)) {
         if (current.status === 'running') release();

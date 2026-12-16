@@ -8,9 +8,9 @@ function environment() {
 
 // Keep the item in SolveQueue.processing for the lifetime of the solve, so
 // admission, balancing and idle shutdown all see the same work in flight.
-export async function runSolve(item) {
+export async function runSolve(item, signal) {
   const script = fileURLToPath(new URL('../../solve.mjs', import.meta.url));
-  const child = spawn(process.execPath, [script, ...item.args], { env: environment(), stdio: ['ignore', 'inherit', 'inherit'] });
+  const child = spawn(process.execPath, [script, ...item.args], { signal, env: environment(), stdio: ['ignore', 'inherit', 'inherit'] });
   item.exitCode = await new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('exit', code => resolve(code ?? 1));

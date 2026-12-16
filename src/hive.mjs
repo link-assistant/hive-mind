@@ -673,7 +673,7 @@ if (isRunningDirectly) {
             // Log the actual command being executed so users can investigate/reproduce
             await log(`   📋 Command: ${solveCommand} ${args.join(' ')}`);
             let exitCode = 0;
-            if (dispatch) exitCode = await dispatch(args);
+            if (dispatch) exitCode = await dispatch(args, { waitForNextAttempt: prNum < argv.pullRequestsPerIssue });
             else
               await new Promise(resolve => {
                 const child = spawn(solveCommand, args, {

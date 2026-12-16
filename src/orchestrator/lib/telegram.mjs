@@ -16,6 +16,16 @@ export function queueView(local, remote, remoteOnly = false) {
   view.processing = new Map(remoteOnly ? [] : local.processing);
   for (const item of remote.pending) (view.queues[item.tool] ??= []).push(remoteItem(item));
   for (const item of remote.processing) view.processing.set(item.id, remoteItem(item));
+  view.findItemBySession = name => view.queue.find(item => item.id === name) || local.findItemBySession.call(view, name);
+  view.findLaunchConflict = (url, targets = []) => {
+    // Two snapshots of a remote item have the same ID but different identities.
+    const active = [...view.queue, ...view.processing.values()];
+    return local.findLaunchConflict.call(
+      view,
+      url,
+      targets.map(target => ({ item: active.find(item => item.id === target.item?.id) || target.item }))
+    );
+  };
   for (const key of ['completed', 'failed']) view[key] = [...(remoteOnly ? [] : local[key]), ...remote[key].map(remoteItem)];
   view.getExternalProcessingSnapshot = async () => {
     const work = remoteOnly ? { byTool: {}, items: [], paused: [] } : await local.getExternalProcessingSnapshot();
@@ -34,6 +44,15 @@ export function telegramRouting(config, send = submit, open = connect) {
   const configured = config.useOrchestrator;
   return {
     remoteOnly: Boolean(configured),
+    async limits(locale) {
+      try {
+        const client = await open(configured, false);
+        return client ? await client.limits(locale) : 'Orchestrator offline';
+      } catch (error) {
+        console.error(`[orchestrator] Limits unavailable: ${error.message}`);
+        return '⚠️ Orchestrator unavailable';
+      }
+    },
     async view(local, endpoint = configured, strict = false) {
       try {
         const client = await open(endpoint || 'local', false);

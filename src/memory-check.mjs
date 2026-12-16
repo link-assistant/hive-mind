@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { macAvailable } from './resource-probes.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 // Check if use is already defined (when imported from solve.mjs)
@@ -76,25 +77,7 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
     try {
       const { stdout: vmStatOutput } = await $silent`vm_stat 2>/dev/null`;
 
-      // Parse page size
-      const pageSizeMatch = vmStatOutput.toString().match(/page size of (\d+) bytes/);
-      const pageSize = pageSizeMatch ? parseInt(pageSizeMatch[1]) : 16384; // Default to 16KB
-
-      // Parse free pages (handle dots in numbers like "6009.")
-      const freeMatch = vmStatOutput.toString().match(/Pages free:\s+([\d.]+)/);
-      const freePages = freeMatch ? parseInt(freeMatch[1].replace(/\./g, '')) : 0;
-
-      // Parse inactive pages (can be reclaimed)
-      const inactiveMatch = vmStatOutput.toString().match(/Pages inactive:\s+([\d.]+)/);
-      const inactivePages = inactiveMatch ? parseInt(inactiveMatch[1].replace(/\./g, '')) : 0;
-
-      // Parse purgeable pages (can be freed)
-      const purgeableMatch = vmStatOutput.toString().match(/Pages purgeable:\s+([\d.]+)/);
-      const purgeablePages = purgeableMatch ? parseInt(purgeableMatch[1].replace(/\./g, '')) : 0;
-
-      // Calculate available memory (free + inactive + purgeable)
-      const availablePages = freePages + inactivePages + purgeablePages;
-      const availableBytes = availablePages * pageSize;
+      const availableBytes = macAvailable(vmStatOutput.toString());
       const availableMB = Math.floor(availableBytes / (1024 * 1024));
 
       // Check swap status

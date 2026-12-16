@@ -7,6 +7,7 @@
 // replayed into the Telegram completion message, next to the pull request
 // comment that reportAutomationStop posts.
 
+import { parseSolveProgressEvent } from './solve-progress.lib.mjs';
 import { readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { AUTOMATION_STOP_LOG_PREFIX, AUTOMATION_STOP_LOG_MESSAGE_PREFIX, describeStopReason } from './automation-stop-reporting.lib.mjs';
 
@@ -83,7 +84,15 @@ export async function buildCiStopExtraSection(logPath, { readFile = null, verbos
   if (!logPath) return '';
   try {
     const logText = await readLogTextBounded(logPath, { readFile, verbose });
-    return buildCiStopSectionFromLog(logText);
+    const sections = [buildCiStopSectionFromLog(logText)];
+    const event = parseSolveProgressEvent(logText);
+    if (event?.phase === 'finished' && event.decision === 'incomplete') {
+      // Only replay machine reason codes. Raw GitHub stderr stays in the solve log.
+      if (typeof event.mergeStop === 'string' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop)) sections.push(`⚠️ Auto-merge stopped (${event.mergeStop.replaceAll('_', ' ')})`);
+      if (event.noticeFailed) sections.push('⚠️ The blocker comment could not be confirmed on GitHub.');
+      if (event.verificationInconclusive) sections.push('⚠️ Result verification was inconclusive.');
+    }
+    return sections.filter(Boolean).join('\n');
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] Could not build CI stop section for ${logPath}: ${error?.message || error}`);
     return '';

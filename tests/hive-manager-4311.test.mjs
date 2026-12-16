@@ -17,6 +17,7 @@ const cli = fileURLToPath(new URL('../src/hive-manager/cli.sh', import.meta.url)
 function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), 'manager-'));
   t.after(() => rmSync(home, { force: true, recursive: true }));
+  writeFileSync(join(home, 'docker'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
   const run = (...args) => spawnSync('bash', [cli, ...args], { encoding: 'utf8', env: { HOME: home, PATH: home + ':' + process.env.PATH } });
   return { home, run };
 }
@@ -145,4 +146,21 @@ test('the agent audit sees only the nested mounts from the deploy plan', async t
   symlinkSync(source, join(view, '.claude', 'skills'));
   assert.equal(inspect(view), false);
   assert.equal(readFileSync(join(root, 'host-entry'), 'utf8'), 'private');
+});
+
+test('macOS defaults share only supported roots and refuse remote endpoints', t => {
+  const { home } = fixture(t);
+  for (const tool of ['.claude', '.codex']) mkdirSync(join(home, tool));
+  writeFileSync(join(home, '.claude.json'), '{}');
+  const env = { HOME: home, PATH: home + ':' + process.env.PATH, OSTYPE: 'darwin22' };
+  const run = (...args) => spawnSync('bash', [cli, 'deploy', '--local', ...args], { encoding: 'utf8', env });
+  const preview = run('--dry-run', '--setup', '--auth-overlay', 'claude/custom', 'apply');
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /overlay-claude-custom/);
+  assert.match(preview.stdout, /overlay-codex-plugins/);
+  assert.ok(preview.stdout.includes(home + '/.hive-mind/antigravity'));
+  assert.notEqual(run('proxy', 'status').status, 0);
+  assert.notEqual(run('--auth-overlay', 'claude/../bad', '--setup', '--dry-run', 'apply').status, 0);
+  env.DOCKER_HOST = 'ssh://example';
+  assert.notEqual(run('--dry-run', '--setup', 'apply').status, 0);
 });

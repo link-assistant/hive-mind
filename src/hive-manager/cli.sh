@@ -104,6 +104,7 @@ Options (before ACTION):
   --local               Linux/macOS defaults, socket for plain, shell helper
   --shell-helper-path PATH|none
   --isolation-mode dood|dind   Select socket or privileged inner daemon
+  --auth-overlay TOOL/DIR Add an audited directory to a shared root (repeatable)
   --auth-mode host|separate    Default agent credentials (GitHub stays separate)
   --gh-auth, --claude-auth, --claude-json-auth, --codex-auth, --antigravity-auth
                         Each accepts host, separate or an absolute path
@@ -603,6 +604,10 @@ auth_mount() {
   fi
   admission_flags+=(--mount "type=bind,source=$source,target=/home/box/$target")
   if [[ $setting == separate ]]; then return; fi
+  local extra
+  for extra in "${extra_overlays[@]}"; do
+    if [[ $extra == "$key/"* && " $* " != *" ${extra#*/} "* ]]; then set -- "$@" "${extra#*/}"; fi
+  done
   for directory in "$@"; do
     overlay=overlay-$key-$directory
     [[ ! -L $source/$directory && ! -L $state_dir/$overlay ]] || fail "Unsafe auth overlay"
@@ -618,12 +623,13 @@ local_helper() {
   if [[ -e $helper ]]; then
     [[ -f $helper ]] && grep -Fxq "$marker" "$helper" || fail "Refusing to overwrite an unmanaged helper"
   fi
+  if [[ ${1-} == check ]]; then return; fi
   if (( dry_run )); then printf 'Shell helper %s\n' "$helper"; return; fi
   (umask 077
     mkdir -p -- "${helper%/*}"
     temp=$(mktemp "$helper.XXXXXX")
     trap 'rm -f -- "$temp"' EXIT
-    printf '#!/usr/bin/env bash\n%s\nexec docker exec -it --user box %q bash "$@"\n' "$marker" "$name" > "$temp"
+    printf '#!/usr/bin/env bash\n%s\nexec docker --host %q exec -it --user box %q bash "$@"\n' "$marker" "$DOCKER_HOST" "$name" > "$temp"
     chmod 700 "$temp"
     mv -f -- "$temp" "$helper"
   )
@@ -2021,6 +2027,7 @@ load_deploy_profile() {
       ''|'#'*) ;;
       local=true) local_mode=1 ;;
       local=false) local_mode=0 ;;
+      auth-overlay=*) extra_overlays+=("${line#*=}") ;;
       auth-mode=*) auth_mode=${line#*=} ;;
       gh-auth=*) gh_auth=${line#*=} ;;
       claude-auth=*) claude_auth=${line#*=} ;;
@@ -2057,7 +2064,7 @@ profile_path() {
 
 deploy() {
   local name=hive-mind state_dir='' variant=plain image='' env_file='' bot_config='' socket='' tool_policy=''
-  local local_mode=0 overlays=() agent_default
+  local local_mode=0 overlays=() extra_overlays=() agent_default extra
   local auth_mode='' gh_auth='' claude_auth='' claude_json_auth='' codex_auth='' antigravity_auth='' isolation_mode='' helper='' timeout=''
   local requested_task_image=''
   local setup=0 pull_image=1 dry_run=0 tty=0 adopt=0 force=0 wait_seconds=0 keep_rollback=1 apply_option=''
@@ -2065,10 +2072,11 @@ deploy() {
     case "$1" in
       -h|--help) deploy_usage; return ;;
       --local) local_mode=1; shift ;;
-      --auth-mode|--gh-auth|--claude-auth|--claude-json-auth|--codex-auth|--antigravity-auth|--isolation-mode|--shell-helper-path|--timeout|--profile|--name|--state-dir|--variant|--image|--task-image|--env-file|--bot-config|--docker-socket|--tool-policy)
+      --auth-overlay|--auth-mode|--gh-auth|--claude-auth|--claude-json-auth|--codex-auth|--antigravity-auth|--isolation-mode|--shell-helper-path|--timeout|--profile|--name|--state-dir|--variant|--image|--task-image|--env-file|--bot-config|--docker-socket|--tool-policy)
         need_value "$@"
         case "$1" in
           --profile) load_deploy_profile "$2" ;;
+          --auth-overlay) extra_overlays+=("$2") ;;
           --auth-mode) auth_mode=$2 ;;
           --gh-auth) gh_auth=$2 ;;
           --claude-auth) claude_auth=$2 ;;
@@ -2116,6 +2124,9 @@ deploy() {
   state_dir=${state_dir%/}
   [[ $state_dir ]] || fail "State directory cannot be the filesystem root"
   [[ ! $auth_mode || $auth_mode == host || $auth_mode == separate ]] || fail "Invalid auth mode"
+  for extra in "${extra_overlays[@]}"; do
+    [[ $extra =~ ^(claude|codex|antigravity)/[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid extra auth overlay"
+  done
   agent_default=${auth_mode:-separate}
   if (( local_mode )); then
     [[ ! ${HIVE_MANAGER_REMOTE:-} ]] || fail "Local mode cannot use SSH"
@@ -2139,6 +2150,13 @@ deploy() {
   esac
   [[ $socket != -* ]] || fail "Invalid Docker socket: $socket"
   if [[ $socket ]]; then socket=$(absolute_path "$socket"); fi
+  if (( local_mode )); then
+    [[ ! ${DOCKER_HOST:-} || $DOCKER_HOST == unix:///* ]] || fail "Local mode requires a Unix Docker endpoint"
+    # Both the deployment and its generated helper must ignore remote contexts.
+    unset DOCKER_CONTEXT
+    if [[ $socket ]]; then DOCKER_HOST=unix://$socket; fi
+    export DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
+  fi
   case "$variant" in
     plain) image=${image:-konard/hive-mind:latest} ;;
     dind) image=${image:-konard/hive-mind-dind:latest} ;;
@@ -2248,6 +2266,7 @@ deploy() {
       if (( ! dry_run )); then require docker; fi
       if [[ ${1-} == -- ]]; then shift
       elif (( $# )); then fail "Pass the startup command after --"; fi
+      if (( local_mode )); then local_helper check; fi
       apply_deployment "$@"
       if (( local_mode )); then local_helper; fi ;;
     prepare|rollback|recover|status|doctor|start|stop|restart|remove)

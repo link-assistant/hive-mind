@@ -104,7 +104,7 @@ Options (before ACTION):
   --local               Linux/macOS defaults, socket for plain, shell helper
   --shell-helper-path PATH|none
   --isolation-mode dood|dind   Select socket or privileged inner daemon
-  --auth-mode host|separate    Default agent credentials (gh stays separate)
+  --auth-mode host|separate    Default agent credentials (GitHub stays separate)
   --gh-auth, --claude-auth, --claude-json-auth, --codex-auth, --antigravity-auth
                         Each accepts host, separate or an absolute path
   --timeout SECONDS     Deadline for interactive-login PROVIDER or smoke TOOL [MODEL]
@@ -651,8 +651,9 @@ deployment_args() {
   auth_mount claude "${claude_auth:-$agent_default}" .claude agents plugins skills commands rules output-styles
   auth_mount claude.json "${claude_json_auth:-$agent_default}" .claude.json
   auth_mount codex "${codex_auth:-$agent_default}" .codex plugins .tmp skills prompts
+  # github-retry-ok: gh is a directory key here
   auth_mount gh "${gh_auth:-separate}" .config/gh
-  auth_mount antigravity "${antigravity_auth:-${auth_mode:-separate}}" .gemini/antigravity-cli
+  auth_mount antigravity "${antigravity_auth:-${auth_mode:-separate}}" .gemini/antigravity-cli plugins extensions skills agents commands
   if [[ $variant == plain && ! $socket ]]; then
     admission_flags+=(--env TELEGRAM_ISOLATION=screen)
   fi
@@ -2057,7 +2058,7 @@ profile_path() {
 deploy() {
   local name=hive-mind state_dir='' variant=plain image='' env_file='' bot_config='' socket='' tool_policy=''
   local local_mode=0 overlays=() agent_default
-  local auth_mode= gh_auth= claude_auth= claude_json_auth= codex_auth= antigravity_auth= isolation_mode= helper= timeout=
+  local auth_mode='' gh_auth='' claude_auth='' claude_json_auth='' codex_auth='' antigravity_auth='' isolation_mode='' helper='' timeout=''
   local requested_task_image=''
   local setup=0 pull_image=1 dry_run=0 tty=0 adopt=0 force=0 wait_seconds=0 keep_rollback=1 apply_option=''
   while (( $# )); do
@@ -2107,6 +2108,10 @@ deploy() {
   local action=$1
   shift
   [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || fail "Invalid container name: $name"
+  if (( local_mode )); then
+    [[ $action != reboot ]] || fail "Reboot unavailable in local mode"
+    state_dir=${state_dir:-${HIVE_MIND_STATE_DIR:-}}
+  fi
   state_dir=$(absolute_path "${state_dir:-$HOME/.hive-mind}")
   state_dir=${state_dir%/}
   [[ $state_dir ]] || fail "State directory cannot be the filesystem root"
@@ -2140,6 +2145,12 @@ deploy() {
     *) fail "Unknown image variant: $variant" ;;
   esac
   [[ $image != -* ]] || fail "Invalid image: $image"
+  if (( dry_run )) && [[ $action == proxy ]]; then
+    case "${!#}" in
+      apply|update|remove|stop|accept|rollback) proxy_deploy "$@"; return ;;
+      *) fail "Use trial-plan or cleanup-plan for reviewed proxy operations" ;;
+    esac
+  fi
   if (( dry_run )) && [[ $action != apply && $action != update ]]; then
     fail "--dry-run is available for deploy apply and update"
   fi
@@ -2177,6 +2188,7 @@ deploy() {
       local probe=() model=()
       if [[ $2 ]]; then model=(--model "$2"); fi
       case "$1" in
+        # github-retry-ok: a smoke probe measures one live API request
         github) probe=(gh api rate_limit) ;;
         claude) probe=(claude -p "${model[@]}" 'Reply OK') ;;
         codex) probe=(codex exec --skip-git-repo-check --sandbox read-only "${model[@]}" 'Reply OK') ;;
@@ -2186,7 +2198,9 @@ deploy() {
       printf 'Smoke probe passed\n'; return ;;
     host-report) run_maintenance host-report "$@" ;;
     diagnose) require docker; diagnose "$@"; return ;;
-    auto-fix) run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
+    auto-fix)
+      if [[ $# == 1 && $1 == --disk-report ]]; then run_maintenance deploy-storage disk "$socket" "$name" "$state_dir"; fi
+      run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
     reboot)
       [[ $# == 1 && $1 == --confirm ]] || fail "Usage: deploy reboot --confirm"
       require systemctl
@@ -2297,6 +2311,7 @@ main() {
     esac
   done
   if (( $# == 0 )) || [[ $1 == -h || $1 == --help ]]; then usage; return; fi
+  if [[ $host && $1 == deploy && ${2-} == --local ]]; then fail "Local mode cannot use SSH"; fi
   if [[ $host ]]; then over_ssh "$@"; fi
   [[ ${#ssh_options[@]} == 0 && $ssh_terminal == -T ]] || fail "SSH options require --host"
   case "$1" in

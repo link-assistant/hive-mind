@@ -1,0 +1,148 @@
+/**
+ * @hive-mind-test-suite default,pr-essential
+ */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { processSample } from '../src/hive-manager/host-report.mjs';
+import { evaluateTrials } from '../src/hive-manager/proxy/matrix.mjs';
+import { runHiveManager } from '../src/hive-manager/index.mjs';
+import { once } from 'node:events';
+
+const cli = fileURLToPath(new URL('../src/hive-manager/cli.sh', import.meta.url));
+function fixture(t) {
+  const home = mkdtempSync(join(tmpdir(), 'manager-'));
+  t.after(() => rmSync(home, { force: true, recursive: true }));
+  const run = (...args) => spawnSync('bash', [cli, ...args], { encoding: 'utf8', env: { HOME: home, PATH: home + ':' + process.env.PATH } });
+  return { home, run };
+}
+
+test('local defaults and isolated host mounts protect both audit trees', t => {
+  const { home, run } = fixture(t);
+  for (const tool of ['.claude', '.codex']) mkdirSync(join(home, tool));
+  writeFileSync(join(home, '.claude.json'), '{}');
+  const preview = (...args) => run('deploy', '--local', '--dry-run', '--setup', ...args, 'apply');
+  const result = preview('--auth-mode', 'host', '--antigravity-auth', 'separate');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(home + '/.local/bin/hive-mind-shell'));
+  assert.match(result.stdout, /target=\/var\/run\/docker.sock/);
+  assert.ok(result.stdout.includes(home + '/.hive-mind/gh'));
+  for (const [tool, dirs] of Object.entries({ claude: ['agents', 'plugins', 'skills', 'commands', 'rules', 'output-styles'], codex: ['plugins', '.tmp', 'skills', 'prompts'] })) {
+    assert.ok(result.stdout.includes(home + '/.' + tool + '\\,target=/home/box/.' + tool));
+    for (const dir of dirs) assert.ok(result.stdout.includes(home + '/.hive-mind/overlay-' + tool + '-' + dir + '\\,target=/home/box/.' + tool + '/' + dir));
+  }
+  assert.equal(existsSync(join(home, '.hive-mind')), false);
+  symlinkSync(home, join(home, '.claude', 'agents'));
+  assert.notEqual(preview('--claude-auth', 'host').status, 0);
+  const dind = preview('--variant', 'dind', '--auth-mode', 'separate');
+  assert.match(dind.stdout, /--privileged/);
+  assert.doesNotMatch(dind.stdout, /docker.sock/);
+  for (const args of [['--reset-docker'], ['--isolation-mode', 'dind'], ['--auth-mode', 'bad']]) assert.notEqual(preview(...args).status, 0);
+  assert.notEqual(run('--host', 'example', 'deploy', '--local', 'status').status, 0);
+  assert.notEqual(run('deploy', '--local', 'reboot', '--confirm').status, 0);
+  assert.notEqual(run('deploy', 'interactive-login', 'github').status, 0);
+  assert.equal(run('deploy', '--dry-run', 'proxy', 'remove').status, 0);
+});
+
+test('legacy import validates before private writes and never echoes credentials', t => {
+  const { home, run } = fixture(t);
+  const input = join(home, 'legacy');
+  const dir = join(home, 'profile');
+  const bot = 'TELEGRAM_BOT_TOKEN: private-marker\nTELEGRAM_ALLOWED_CHATS:\n  -1001\n  -1002\nTELEGRAM_HIVE_OVERRIDES:\n  --once\nTELEGRAM_SOLVE_OVERRIDES:\n  --verbose\n';
+  const source = 'SERVER_PASS: private-marker\nHIVE_TELEGRAM_BOT_CONFIGURATION: "\n' + bot + '"\nMTPROXY_ENGINE: classic\n';
+  for (const invalid of ['MTPROXY_PORT: 99999', 'HIVE_MIND_DISK_THRESHOLD: x', 'UNKNOWN: private-marker']) {
+    writeFileSync(input, source + invalid);
+    const result = run('import-lenv', input, dir, '--apply');
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout + result.stderr, /private-marker/);
+  }
+  writeFileSync(input, source);
+  assert.equal(run('import-lenv', input, dir).status, 0);
+  assert.equal(existsSync(dir), false);
+  const result = run('import-lenv', input, dir, '--apply');
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /private-marker/);
+  const file = join(dir, 'telegram.lino');
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(readFileSync(file, 'utf8'), bot);
+  assert.notEqual(run('import-lenv', input, dir, '--apply').status, 0);
+});
+
+test('matrix ranks only passing candidates and restores after failure', () => {
+  let active = null;
+  const operations = {
+    compare() {
+      assert.equal(active, null);
+    },
+    trial(plan) {
+      active = plan.candidate;
+    },
+    rollback() {
+      active = null;
+    },
+    probe() {
+      return active === 'good';
+    },
+  };
+  const plans = [{ candidate: 'good' }, { candidate: 'failed' }];
+  assert.equal(evaluateTrials(plans, operations).best, 'good');
+  assert.equal(active, null);
+  assert.throws(
+    () =>
+      evaluateTrials(plans, {
+        ...operations,
+        probe() {
+          throw new Error('offline');
+        },
+      }),
+    /offline/
+  );
+  assert.equal(active, null);
+});
+
+test('process sample omits command and parses cgroup, tick and wait evidence', () => {
+  const id = 'a'.repeat(64);
+  const stat = '12 (private ) marker) D ' + Array.from({ length: 19 }, (_, i) => i + 1).join(' ');
+  assert.deepEqual(processSample(stat, '0::/system.slice/docker-' + id + '.scope', 'pipe_write'), { container: id, start: 19, ticks: 23, blockedOutput: true, uninterruptible: true });
+  assert.equal(processSample('', '', ''), null);
+});
+
+test('public API runs the same smoke command and suppresses provider streams', async t => {
+  const { home } = fixture(t);
+  writeFileSync(join(home, 'docker'), '#!/bin/sh\necho private-marker >&2\necho private-marker\nexit 1\n', { mode: 0o700 });
+  const child = runHiveManager(['deploy', 'smoke', 'github'], { env: { PATH: home + ':' + process.env.PATH }, stdio: 'pipe' });
+  let output = '';
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', data => {
+      output += data;
+    });
+  const [status] = await once(child, 'close');
+  assert.equal(status, 1);
+  assert.match(output, /Smoke probe failed/);
+  assert.doesNotMatch(output, /private-marker/);
+});
+
+test('the agent audit sees only the nested mounts from the deploy plan', async t => {
+  const { auditAgentConfig } = await import('../src/agent-config-audit.lib.mjs');
+  const { home, run } = fixture(t);
+  const root = join(home, '.claude', 'skills');
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, 'host-entry'), 'private');
+  const inspect = homeDir => auditAgentConfig({ tool: 'claude', homeDir }).repairable.some(entry => entry.name === 'host-entry');
+  assert.equal(inspect(home), true);
+  const preview = run('deploy', '--dry-run', '--setup', '--claude-auth', 'host', 'apply');
+  assert.equal(preview.status, 0, preview.stderr);
+  const view = join(home, 'container');
+  mkdirSync(join(view, '.claude'), { recursive: true });
+  // Model Docker's longest matching mount using the exact preview sources.
+  const mounts = new Map([...preview.stdout.replaceAll('\\', '').matchAll(/source=([^,]+),target=\/home\/box\/([^ ]+)/g)].map(([, source, target]) => [target, source]));
+  const source = mounts.get('.claude/skills') ?? join(mounts.get('.claude'), 'skills');
+  mkdirSync(source, { recursive: true });
+  symlinkSync(source, join(view, '.claude', 'skills'));
+  assert.equal(inspect(view), false);
+  assert.equal(readFileSync(join(root, 'host-entry'), 'utf8'), 'private');
+});

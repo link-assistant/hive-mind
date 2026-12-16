@@ -25,11 +25,24 @@ export function convertLegacyProfile(source) {
       bot = lines.slice(start, i).join('\n') + '\n';
     }
   }
-  check(/^TELEGRAM_BOT_TOKEN:\s*\S+/m.test(bot) && /^TELEGRAM_ALLOWED_CHATS:/m.test(bot));
+  const settings = new Map();
+  let active;
   for (const line of bot.split('\n')) {
     if (!line.trim() || line.trim().startsWith('#')) continue;
-    check(/^\s+\S|^TELEGRAM_(BOT_TOKEN|ALLOWED_CHATS|HIVE_OVERRIDES|SOLVE_OVERRIDES):|^TELEGRAM_BOT_VERBOSE: (true|false)$/.test(line));
+    if (/^\s/.test(line)) {
+      check(['ALLOWED_CHATS', 'HIVE_OVERRIDES', 'SOLVE_OVERRIDES'].includes(active));
+      settings.get(active).push(line.trim());
+      continue;
+    }
+    const match = /^TELEGRAM_(BOT_TOKEN|ALLOWED_CHATS|HIVE_OVERRIDES|SOLVE_OVERRIDES|BOT_VERBOSE):\s*(.*)$/.exec(line);
+    check(match && !settings.has(match[1]));
+    active = match[1];
+    settings.set(active, match[2] ? [match[2]] : []);
   }
+  check(/^\S+$/.test(settings.get('BOT_TOKEN')?.join('') ?? ''));
+  const chats = settings.get('ALLOWED_CHATS');
+  check(chats?.length && chats.every(chat => /^-?\d+$/.test(chat)));
+  if (settings.has('BOT_VERBOSE')) check(['true', 'false'].includes(settings.get('BOT_VERBOSE').join('')));
   const env = [];
   const proxy = {};
   for (const [key, value] of data) {

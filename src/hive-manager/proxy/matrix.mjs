@@ -14,13 +14,15 @@ export function evaluateTrials(plans, { compare, trial, probe, rollback }) {
     trial(plan);
     let passed;
     const start = performance.now();
+    let ms;
     try {
       passed = probe();
+      ms = Math.round(performance.now() - start);
     } finally {
       rollback();
       compare();
     }
-    const result = { candidate: plan.candidate, passed, ms: Math.round(performance.now() - start) };
+    const result = { candidate: plan.candidate, passed, ms };
     results.push(result);
     if (passed && (!best || best.ms > result.ms)) best = result;
   }
@@ -42,6 +44,13 @@ async function main() {
   const { host, profile, port = 443, publicHost, network, knownGood, secretFile, sessionFile, credentials, candidates, reportDir, proxyName } = config;
   if (!Array.isArray(candidates) || !candidates.length || candidates.length > 12 || new Set(candidates).size !== candidates.length || ![network, ...candidates].every(name => typeof name === 'string' && /^[\w][\w.-]{0,80}$/.test(name))) throw new Error();
   if (![publicHost, knownGood, secretFile, sessionFile, credentials, reportDir, ...[host, profile, proxyName].filter(item => item !== undefined)].every(value => typeof value === 'string' && value && !value.startsWith('-')) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error();
+  if (config.appConfig !== undefined) {
+    const app = JSON.parse(await readBoundedFile(config.appConfig, 1048576, 'application settings'));
+    const route = app.proxy ?? app;
+    const secret = (await readBoundedFile(secretFile, 1024, 'secret')).toString().trim().toLowerCase();
+    const expected = secret.length === 32 ? 'dd' + secret : secret;
+    if (route.host !== publicHost || Number(route.port) !== port || Buffer.from(route.secret, 'base64').toString('hex') !== expected) throw new Error();
+  }
   const snapshot = await readBoundedFile(knownGood, 65536, 'snapshot');
   if (!/^running=true$/m.test(snapshot.toString())) throw new Error();
   const proxy = [...(host ? ['--host', host] : []), 'deploy', ...(profile ? ['--profile', profile] : []), 'proxy', '--port', String(port), ...(proxyName ? ['--proxy-name', proxyName] : [])];

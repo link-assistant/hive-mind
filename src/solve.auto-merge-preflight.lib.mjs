@@ -91,10 +91,6 @@ export const runAutoMergePreflight = async params => {
     if (argv.fork) return { stop: true, result: await stopAutoMerge(params, 'fork_no_write_access', 'this PR was created from a fork without write access to the target repository. A maintainer has to merge it.') };
     const blocked = await checkAutoMergeAccess(params);
     if (blocked) return { stop: true, result: blocked };
-  }
-
-  // --auto-merge implies --auto-restart-until-mergeable
-  if (isAutoMerge) {
     argv.autoRestartUntilMergeable = true;
   }
 

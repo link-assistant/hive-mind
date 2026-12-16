@@ -12,6 +12,7 @@ import { formatSessionCompletionMessage } from '../src/work-session-formatting.l
 import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
 import { attachFinalLogIfMissing, attachLogAfterAutoMergeBlocked } from '../src/attach-logs-guarantee.lib.mjs';
 import { runWatchWithProgress } from '../src/solve.watch-progress.lib.mjs';
+import { wrapRunnerWithTransientRetry } from '../src/github-operation-retry.lib.mjs';
 import { retryLimits } from '../src/config.lib.mjs';
 
 test('Go EOF is transient, ordinary API denials are terminal and git retains its transport category', () => {
@@ -23,6 +24,22 @@ test('Go EOF is transient, ordinary API denials are terminal and git retains its
 });
 
 const noop = () => {};
+
+test('comment, review, checks and GraphQL reads recover from EOF without replaying mutations', async () => {
+  for (const [args, read] of [
+    [['api', 'repos/o/r/issues/154/comments', '--paginate'], true],
+    [['api', 'repos/o/r/pulls/154/reviews', '--paginate'], true],
+    [['pr', 'checks', '154'], true],
+    [['api', 'graphql', '-f', 'query=query { viewer { login } }'], true],
+    [['api', 'graphql', '-f', 'query=mutation { example }'], false],
+    [['api', 'repos/o/r/issues/154/comments', '--input', '-'], false],
+  ]) {
+    let calls = 0;
+    const run = wrapRunnerWithTransientRetry(async () => (++calls === 1 ? { code: 1, stderr: 'Post "https://api.github.com/graphql": EOF' } : { code: 0 }), { sleep: noop, log: noop });
+    assert.equal((await run('gh', args)).code, read ? 0 : 1);
+    assert.equal(calls, read ? 2 : 1);
+  }
+});
 const finish = async (autoMergeResult, verificationError) => {
   let exitCode;
   await finalizeSolveProcess({ argv: { autoMerge: true }, autoMergeResult, verificationError, getLogFile: noop, log: noop, closeSentry: noop, logActiveHandles: noop, cleanupTempDirectory: noop, formalAiIdleDuties: noop, safeExit: code => (exitCode = code) });

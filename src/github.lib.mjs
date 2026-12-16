@@ -491,7 +491,7 @@ ${sessionEndFooter}`;
 let lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
 export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
 
-/** Attaches a log file to a GitHub PR or issue as a comment. Returns true if upload succeeded. */
+// Remember a lost log comment response across the final upload safety net.
 let uncertainLogComment = null;
 const logCommentKey = options => [options.owner, options.repo, options.targetType, options.targetNumber, options.logFile, global.aiSessionsFinished || 0].join(':');
 

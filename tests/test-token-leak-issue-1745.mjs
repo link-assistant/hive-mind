@@ -213,7 +213,7 @@ runTest('maskToken default is 3+3 chars (issue #1745 spec)', () => {
 });
 
 runTest('KNOWN_LOCAL_TOKEN_ENV_VARS covers required tools', () => {
-  const required = ['TELEGRAM_BOT_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENCODE_API_KEY', 'GEMINI_API_KEY', 'QWEN_API_KEY'];
+  const required = ['TELEGRAM_BOT_TOKEN', 'HIVE_ORCHESTRATOR_TOKEN', 'HIVE_ORCHESTRATOR_UPSTREAM_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENCODE_API_KEY', 'GEMINI_API_KEY', 'QWEN_API_KEY'];
   for (const name of required) {
     assert(KNOWN_LOCAL_TOKEN_ENV_VARS.includes(name), `KNOWN_LOCAL_TOKEN_ENV_VARS must include ${name}`);
   }

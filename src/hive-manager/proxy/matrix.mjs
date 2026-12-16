@@ -37,7 +37,7 @@ function manager(args, input) {
 
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { apply: { type: 'string' }, help: { type: 'boolean' } } });
-  if (values.help) return console.log('proxy-matrix CONFIG.json [--apply SHA256] (review staged trials on this network)');
+  if (values.help) return console.log('proxy-matrix CONFIG.json [--apply sha256:HEX] (review staged trials on this network)');
   if (positionals.length !== 1) throw new Error();
   const raw = await readBoundedFile(positionals[0], 65536, 'matrix');
   const config = JSON.parse(raw);
@@ -57,7 +57,7 @@ async function main() {
   const compare = () => manager([...proxy, 'compare', '-'], snapshot);
   compare();
   const plans = candidates.map(candidate => ({ candidate, plan: manager([...proxy, '--candidate', candidate, 'trial-plan']) }));
-  const approval = createHash('sha256').update(raw).update(snapshot).update(JSON.stringify(plans)).digest('hex');
+  const approval = 'sha256:' + createHash('sha256').update(raw).update(snapshot).update(JSON.stringify(plans)).digest('hex');
   if (values.apply === undefined) return console.log(JSON.stringify({ network, plans, approval }));
   if (values.apply !== approval) throw new Error();
   const probe = () => {

@@ -100,6 +100,56 @@ test('optional legacy auth, jump and MTProxy settings stay separated', t => {
   }
 });
 
+test('the terminal preserves the matrix approval for apply and rollback', t => {
+  const { home, run } = fixture(t);
+  const knownGood = join(home, 'baseline');
+  const config = join(home, 'matrix.json');
+  writeFileSync(knownGood, 'running=true\n');
+  writeFileSync(config, JSON.stringify({ network: 'lab', publicHost: 'proxy.invalid', knownGood, secretFile: 'key', sessionFile: 'session', credentials: 'api', candidates: ['broken', 'passing'], reportDir: home }));
+  // Keep the real CLI and terminal sanitizer. Replace only the nested commands.
+  writeFileSync(
+    join(home, 'bash'),
+    `#!/bin/sh
+set -eu
+if [ "$1" = -c ]; then exec /bin/bash "$@"; fi
+case "$2" in
+  proxy-matrix) exec /bin/bash "$@" ;;
+  proxy-test)
+    if [ -f "$HOME/broken" ]; then exit 1; fi
+    echo '{"text":true,"document":32768,"photo":363,"cleaned":true}' ;;
+  deploy)
+    case "$6" in
+      compare) test ! -f "$HOME/broken" && test ! -f "$HOME/passing" && grep -qx running=true ;;
+      --candidate)
+        case "$8" in
+          trial-plan) echo "$7" ;;
+          trial) grep -qx "$7" && touch "$HOME/$7" ;;
+          *) exit 1 ;;
+        esac ;;
+      rollback)
+        for candidate in broken passing; do
+          if [ -f "$HOME/$candidate" ]; then mv "$HOME/$candidate" "$HOME/$candidate.restored"; exit; fi
+        done
+        exit 1 ;;
+      *) exit 1 ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  const preview = run('proxy-matrix', config);
+  assert.equal(preview.status, 0, preview.stderr);
+  const { approval } = JSON.parse(preview.stdout);
+  assert.match(approval, /^sha256:[a-f0-9]{64}$/);
+  assert.notEqual(run('proxy-matrix', config, '--apply', 'sha256:' + '0'.repeat(64)).status, 0);
+  assert.equal(existsSync(join(home, 'broken.restored')), false);
+  const applied = run('proxy-matrix', config, '--apply', approval);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.equal(JSON.parse(applied.stdout).best, 'passing');
+  for (const candidate of ['broken', 'passing']) assert.ok(existsSync(join(home, candidate + '.restored')));
+});
+
 test('matrix ranks only passing candidates and restores after failure', () => {
   let active = null;
   const operations = {

@@ -1,20 +1,42 @@
 import { codexVersionSpelling, compareNumericVersions, deriveCodexFamilyAliases, findCodexModelId, traceModelResolution } from './aliases.mjs';
-import { CODEX_HIDDEN_MODELS } from './catalog.mjs';
+import { CODEX_HIDDEN_MODELS, defaultModels } from './catalog.mjs';
 import { isFormalAiModel } from '../formal-ai-model.lib.mjs';
 
 export const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
 
+const CODEX_ASTRA_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-astra$/i;
 const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-sol$/i;
 
-/** The newest Sol ID advertised by a Codex catalogue, without a bundled allowlist. */
-export const selectLatestCodexSolModel = (models = []) =>
+/** The newest matching ID advertised by a Codex catalogue, without a bundled allowlist. */
+const latestFamilyModel = (models, pattern) =>
   [...new Set(Array.isArray(models) ? models.filter(model => typeof model === 'string') : [])]
-    .map(model => ({ model, match: model.match(CODEX_SOL_PATTERN) }))
+    .map(model => ({ model, match: model.match(pattern) }))
     .filter(candidate => candidate.match)
-    .sort((left, right) => compareNumericVersions(right.match[2].replaceAll('-', '.'), left.match[2].replaceAll('-', '.')) || Number(Boolean(left.match[1])) - Number(Boolean(right.match[1])))[0]?.model ?? null;
+    .sort((left, right) => compareNumericVersions(right.match[2], left.match[2]) || Number(Boolean(left.match[1])) - Number(Boolean(right.match[1])))[0]?.model ?? null;
+
+export const selectLatestCodexSolModel = models => latestFamilyModel(models, CODEX_SOL_PATTERN);
+
+// Older Astra previews predate the change in pricing. Keep Sol as the
+// compatibility default on those CLIs and preserve the advertised spelling.
+export const isPreferredCodexModel = model => {
+  const match = model?.match(CODEX_ASTRA_PATTERN);
+  return Boolean(match && compareNumericVersions(match[2], defaultModels.codex.match(CODEX_ASTRA_PATTERN)[2]) >= 0);
+};
+
+export function selectCodexDefault(ids) {
+  const astra = latestFamilyModel(ids, CODEX_ASTRA_PATTERN);
+  if (isPreferredCodexModel(astra)) return astra;
+  const sol = selectLatestCodexSolModel(ids);
+  if (sol) return sol;
+  for (const candidate of CODEX_DEFAULT_FALLBACK_CHAIN) {
+    const advertised = findCodexModelId(candidate, ids) ?? (candidate.startsWith('gpt-') && findCodexModelId(`openai/${candidate}`, ids));
+    if (advertised) return advertised;
+  }
+  return astra;
+}
 
 const eligibleProviderIds = models => (models ?? []).filter(({ id, visibility }) => visibility !== 'hide' && !CODEX_HIDDEN_MODELS.includes(id) && !isFormalAiModel(id)).map(({ id }) => id);
-const preferredProviderId = ids => selectLatestCodexSolModel(ids) ?? CODEX_DEFAULT_FALLBACK_CHAIN.find(id => ids.includes(id)) ?? ids[0] ?? null;
+const preferredProviderId = ids => selectCodexDefault(ids) ?? ids[0] ?? null;
 
 export function selectConfiguredCodexDefault({ model, models }) {
   const configured = isFormalAiModel(model) ? null : model;
@@ -35,7 +57,7 @@ export function selectConfiguredCodexFallback({ models }, model, previousModels,
   return preferredProviderId(eligible);
 }
 
-function resolveProviderAlias(model, ids) {
+export function resolveProviderAlias(model, ids) {
   const normalized = model.toLowerCase();
   const prefix = normalized.match(/^openai[/.]/)?.[0] ?? '';
   const alias = normalized.slice(prefix.length);

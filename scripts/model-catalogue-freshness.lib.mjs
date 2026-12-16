@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { getBundledReasoningCapabilities } from '../src/model-reasoning.lib.mjs';
 import { QWEN_PRESETS, readGeminiModelIds, readQwenModelIds } from '../src/public-model-inventories.lib.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
 import { AGENT_LEGACY_MODELS, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, codexModels } from '../src/models/catalog.mjs';
@@ -41,6 +42,14 @@ export function compareCodexCatalogue(models) {
   if (models.some(model => !['list', 'hide'].includes(model.visibility))) throw new Error('Unrecognized Codex model visibility');
   return [
     ...compareIds('Codex model IDs', CODEX_CURRENT_MODELS, ids),
+    ...models.flatMap(({ slug, supported_reasoning_levels: levels }) => {
+      if (!levels?.length) return [];
+      const advertised = nonemptyIds(levels, 'effort');
+      const bundled = getBundledReasoningCapabilities(slug)?.supportedReasoningEfforts ?? [];
+      // Some legacy models accept API-only none even though the picker omits it.
+      const picker = bundled.filter(effort => effort !== 'none' || advertised.includes(effort));
+      return compareIds(`Codex ${slug} reasoning efforts`, picker, advertised).map(change => ({ ...change, location: 'src/model-reasoning.lib.mjs' }));
+    }),
     ...compareIds(
       'Codex hidden model IDs',
       CODEX_HIDDEN_MODELS,

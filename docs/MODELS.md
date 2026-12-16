@@ -8,11 +8,20 @@ mechanism is built around: **listing models must never cost you a token.**
 Model listings fall back to the bundled catalogue when live sources are unreachable. Launch validation checks an explicit Codex model against the selected backend's available catalogue and reports when the requested model is missing.
 
 By default Claude Code uses its rolling `opus` alias and Codex selects the
-newest Sol model in the active catalogue. Codex accepts equivalent version
-spellings such as `gpt-6-2-sol` and `gpt-6.2-sol`. A versioned request stays
+newest visible Astra from GPT-6.3 onward. The bundled default is
+`gpt-6.3-astra`. An advertised model selected in your custom provider
+configuration takes precedence. Older catalogues use the latest available Sol
+when possible. Use `--model sol` to follow that family explicitly.
+Codex accepts `gpt-6-3-astra` and `gpt-6.3-astra` for the same version. A versioned request stays
 pinned. When routed, selection uses the router's model list. Hive Mind checks
 for CLI updates before resolving a model and reports stale catalogues or
 fallbacks. A model rollout can take effect without a new Hive Mind release.
+
+On GPT-6.3 Astra, the default `--think off` selects `low`. Use
+`--think persistent` for multi-stage work or `--think ultra` for parallel
+delegation. Only ultra uses the rollout token budget. Check
+`hive-manager models --tool codex --details --refresh` for the efforts,
+context limits and input types your catalogue advertises. Access varies by plan.
 
 ## Ask what is available
 

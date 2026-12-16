@@ -50,7 +50,7 @@ async function requestCatalogue(url, token, fetchImpl, timeoutMs) {
     const native = Array.isArray(payload?.models);
     const entries = native ? payload.models : payload?.data;
     if (!Array.isArray(entries) || !entries.every(entry => modelId(native ? entry?.slug : entry?.id))) return null;
-    return normalizeCataloguePayload({ shape: native ? 'codex-cli' : 'openai', payload });
+    return normalizeCataloguePayload({ shape: native ? 'codex-provider' : 'openai', payload });
   } catch {
     traceModelResolution('configured Codex provider catalogue request failed');
     return null;

@@ -114,7 +114,7 @@ Select the deployment image independently with `image=` in the profile or `--ima
 
 The runtime verifier accepts Claude Code releases that report a valid Claude
 Code version label. Standard task images run current upstream Codex and choose
-the latest Sol exposed by the active catalogue. Explicit native storage paths
+GPT-6.3 Astra or a newer Astra when available. Explicit native storage paths
 select the reviewed native adapter. On a manual installation, install the
 current stable `@openai/codex` package and set `HIVE_MIND_ALLOW_STOCK_CODEX=1`
 in the environment of the verifier and the Hive Mind processes that use it.

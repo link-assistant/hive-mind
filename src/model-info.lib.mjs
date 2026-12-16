@@ -1,12 +1,24 @@
 import https from 'node:https';
 
-const buildLookupIds = modelId => (modelId?.includes('/') ? [modelId.split('/').pop(), modelId] : [modelId]);
+export const bareModelId = modelId =>
+  modelId
+    .split('/')
+    .pop()
+    .replace(/^openai\./u, '');
 
-const buildProviderPriority = (modelId, preferredProviderIds = []) => {
-  const inferredProviderIds = [];
-  if (modelId?.startsWith('claude-')) inferredProviderIds.push('anthropic');
-  if (modelId?.startsWith('gpt-') || modelId?.startsWith('chatgpt-')) inferredProviderIds.push('openai');
-  return [...new Set([...preferredProviderIds, ...inferredProviderIds])];
+export const modelProviderId = id => {
+  if (id.startsWith('claude-')) return 'anthropic';
+  if (/^(?:chat)?gpt-/u.test(id)) return 'openai';
+  if (id.startsWith('gemini-')) return 'google';
+  return null;
+};
+
+export const lookupModelInfo = (apiData, modelId, preferredProviderIds = []) => {
+  const bare = bareModelId(modelId);
+  const route = modelId.includes('/') ? modelId.split('/')[0] : null;
+  const priority = [...preferredProviderIds, route, modelProviderId(bare)].filter(Boolean);
+  const ids = [...new Set([modelId, bare])];
+  return findProviderModel(apiData, priority, ids) ?? findProviderModel(apiData, Object.keys(apiData), ids);
 };
 
 const findProviderModel = (apiData, providerIds, lookupIds) => {
@@ -14,7 +26,7 @@ const findProviderModel = (apiData, providerIds, lookupIds) => {
     const provider = apiData[providerId];
     if (!provider?.models) continue;
     for (const lookupId of lookupIds) {
-      if (provider.models[lookupId]) {
+      if (Object.hasOwn(provider.models, lookupId)) {
         return {
           ...provider.models[lookupId],
           provider: provider.name || providerId,
@@ -92,10 +104,7 @@ export const fetchModelInfo = async (modelId, options = {}) => {
   if (!modelId) return null;
   try {
     const apiData = await fetchModelsDevApi();
-    const lookupIds = buildLookupIds(modelId);
-    const preferredProviderIds = Array.isArray(options.preferredProviderIds) ? options.preferredProviderIds : [];
-    const providerPriority = buildProviderPriority(modelId, preferredProviderIds);
-    return findProviderModel(apiData, providerPriority, lookupIds) || findProviderModel(apiData, Object.keys(apiData), lookupIds);
+    return lookupModelInfo(apiData, modelId, Array.isArray(options.preferredProviderIds) ? options.preferredProviderIds : []);
   } catch {
     // If we can't fetch model info, return null and continue without it.
     return null;

@@ -1,6 +1,6 @@
 import { log } from './lib.mjs';
 import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
-import { canonicalFormalAiModel, resolveConfiguredCodexFallbackModel, resolveDefaultFallbackModel, resolveRuntimeDefaultModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel } from './models/index.mjs';
+import { canonicalFormalAiModel, resolveConfiguredCodexFallbackModel, resolveAvailableCodexFallback, resolveRuntimeDefaultModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel } from './models/index.mjs';
 
 export async function prepareSolveModels(argv, safeExit) {
   const tool = argv.tool || 'claude';
@@ -12,16 +12,18 @@ export async function prepareSolveModels(argv, safeExit) {
     if (options.codexProvider) {
       argv._codexProvider = options.codexProvider;
       if (useConfiguredDefault) requestedModel = 'default';
-    } else if (argv.model !== options.configuredModel && ['sol', 'default'].includes(argv.model?.toLowerCase())) {
-      requestedModel = await resolveRuntimeDefaultModel(tool, { ...options, configuredModel: useConfiguredDefault ? options.configuredModel : undefined, log });
-      if (!argv._fallbackModelExplicit) argv.fallbackModel = resolveDefaultFallbackModel(tool, requestedModel) ?? undefined;
+    } else if (useConfiguredDefault) {
+      requestedModel = await resolveRuntimeDefaultModel(tool, { ...options, log });
     }
+    if (!argv._fallbackModelExplicit) options.onCodexModels = ids => (argv._codexAvailableModels = ids);
   }
   argv.originalModel ||= requestedModel;
   const onResolved = option => (tool === 'codex' || tool === 'antigravity' ? { onResolved: value => (argv[option] = value) } : {});
   if (!(await validateAndExitOnInvalidModel(requestedModel, tool, safeExit, { ...options, ...onResolved('model') }))) return;
   if (options.codexProvider && !argv._fallbackModelExplicit) {
     argv.fallbackModel = resolveConfiguredCodexFallbackModel(options.codexProvider, argv.model) ?? undefined;
+  } else if (tool === 'codex' && !argv._fallbackModelExplicit) {
+    argv.fallbackModel = resolveAvailableCodexFallback(argv.model, argv._codexAvailableModels) ?? undefined;
   } else if (argv.fallbackModel && !(await validateAndExitOnInvalidModel(argv.fallbackModel, tool, safeExit, { ...options, providerOnly: Boolean(options.codexProvider), ...onResolved('fallbackModel') }))) {
     return;
   }

@@ -17,6 +17,7 @@ const present = path =>
   );
 const docker = promisify(execFile);
 const instance = process.env.HIVE_ORCHESTRATOR_INSTANCE || hostname();
+const telegramOwner = 'io.github.link-assistant.hive-mind.telegram-sidecar';
 const home = '/home/box';
 const localPort = process.env.HIVE_ORCHESTRATOR_PORT || '8080';
 const credentialPaths = ['.config/gh', '.config/git', '.gitconfig', '.claude', '.claude.json', '.codex', '.gemini', '.config/antigravity', '.qwen', '.local/share/link-assistant-agent', '.config/link-assistant-agent', '.local/share/opencode', '.config/opencode', '.agents'];
@@ -35,6 +36,7 @@ export async function sidecarPlan({ telegram, token, address, env = process.env,
   const pass = ['HIVE_ORCHESTRATOR_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'GIT_CONFIG_GLOBAL'];
   let command;
   if (telegram) {
+    args.push('--label', `${telegramOwner}=${instance}`);
     const state = join(homeDir, '.hive-mind', 'telegram-sidecar');
     mounts.push({ source: state, target: join(home, '.hive-mind') });
     if (env.HIVE_MIND_CONFIGURATION_FILE) {
@@ -99,10 +101,20 @@ export async function localClient(start) {
 export async function startTelegram(service, token) {
   await mkdir(join(homedir(), '.hive-mind', 'telegram-sidecar'), { recursive: true, mode: 0o700 });
   const plan = await sidecarPlan({ telegram: true, token, address: service.address });
+  // A killed root process cannot run its close handler. Socket deployments
+  // can leave the old bot polling with the previous server's credential.
+  const { stdout: previous } = await docker('docker', ['ps', '--no-trunc', '--filter', `label=${telegramOwner}=${instance}`, '--format', '{{.ID}} {{.Names}}']);
+  for (const line of previous.trim().split('\n')) {
+    const [id, name] = line.split(' ');
+    if (name === plan.name && /^[a-f0-9]{64}$/.test(id)) await docker('docker', ['stop', id]);
+  }
+  if (!service.server.listening) return;
   const { stdout } = await docker('docker', plan.args, { env: plan.env });
   const id = stdout.trim();
   console.log(`[orchestrator] Started Telegram sidecar ${plan.name}`);
-  service.server.once('close', () => docker('docker', ['stop', id]).catch(error => console.error(error.message)));
+  const stop = () => docker('docker', ['stop', id]).catch(error => console.error(error.message));
+  if (!service.server.listening) return stop();
+  service.server.once('close', stop);
   docker('docker', ['wait', id])
     .then(() => {
       if (service.server.listening) {

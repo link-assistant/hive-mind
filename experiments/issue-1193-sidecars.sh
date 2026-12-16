@@ -36,6 +36,11 @@ setInterval(() => {}, 1000);
 BOT
 tar -cf - src locales package.json node_modules -C "$fixture" Dockerfile bot |
   docker build --quiet --build-arg "BOX_UID=$(id -u)" -t "$HIVE_ORCHESTRATOR_IMAGE" -
+# Simulate an interrupted root on a host socket. The replacement must reclaim
+# only its own labeled bot before starting with the new API credential.
+docker run --rm --init -d --name "hive-telegram-$HIVE_ORCHESTRATOR_INSTANCE" \
+  --label "io.github.link-assistant.hive-mind.telegram-sidecar=$HIVE_ORCHESTRATOR_INSTANCE" \
+  "$HIVE_ORCHESTRATOR_IMAGE" sleep 90
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

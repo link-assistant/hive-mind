@@ -306,6 +306,8 @@ Hive Mind 默认将 `CLAUDE_CODE_PROMPT_CACHE_TTL`（主对话）和 `CLAUDE_COD
 
 ### 13. Telegram Bot
 
+默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](ORCHESTRATOR.md)。
+
 | 环境变量                                        | 默认值   | 描述                                                                                |
 | ----------------------------------------------- | -------- | ----------------------------------------------------------------------------------- |
 | `TELEGRAM_BOT_TOKEN`                            | （必填） | 来自 @BotFather 的 Telegram bot token                                               |

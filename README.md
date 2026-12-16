@@ -177,6 +177,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+Use [solve orchestration](docs/ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
+
 **Benefits of Docker:**
 
 - ✅ Pre-configured Ubuntu 24.04 environment

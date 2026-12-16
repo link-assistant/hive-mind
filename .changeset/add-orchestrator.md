@@ -2,14 +2,4 @@
 '@link-assistant/hive-mind': minor
 ---
 
-Add orchestrator CLI command with REST API for task queue management
-
-- New `orchestrator` CLI command with configurable `--port` and `--hostname`
-- REST API endpoints for queue management:
-  - `POST /api/v0/solve/enqueue` - enqueue solve tasks
-  - `GET /api/v0/solve/queue` - retrieve queue status
-  - `GET /api/v0/solve/task/:id` - get task details
-- Uses lino-rest-api (Links Notation format) for API communication
-- New `--use-orchestrator` option for `solve`, `hive`, and `telegram-bot` commands
-- Support for upstream orchestrator load balancing (master/slave pattern)
-- Queue management with resource-aware throttling (RAM, CPU, disk, Claude limits)
+Add an optional LINO orchestrator for resource-aware solve queues, upstream load balancing and paced or bulk Hive submissions. Use `--use-orchestrator` from the CLI or Telegram. Deploy with Telegram as the default root process or set `HIVE_MIND_MASTER=orchestrator` for a dedicated API with a Telegram sidecar.

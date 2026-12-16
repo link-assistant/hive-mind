@@ -179,6 +179,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](docs/ORCHESTRATOR.md)。
+
 在启动 `codex exec` 之前，Hive Mind 会扫描 issue 及其评论中的显式插件和 Agent Skill 要求。它将所需提供程序安装到 `/home/box/.codex/hive-mind/repositories/<owner>/<repo>`，因此配置可跨重启持久化，但不会影响其他仓库。自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起，Docker 隔离任务只挂载凭据文件和会话目录，而不是整个 `.codex`/`.claude` 目录或 `/home/box/.agents`；每次启动都会审计全局配置并默认清理到最小配置（`--no-agent-config-auto-repair` 仅关闭修复；未解决的审计问题仍会阻止任务启动）；若能力不可用，预检会在 AI 会话启动前报告确切标识符和修复命令。
 
 **Docker 的优势：**

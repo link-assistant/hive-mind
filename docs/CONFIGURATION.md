@@ -314,6 +314,8 @@ During the watch phase, every GitHub probe of a check has a 10-minute deadline. 
 
 ### 13. Telegram Bot
 
+Use [solve orchestration](ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
+
 | Environment Variable                            | Default    | Description                                                                                                  |
 | ----------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
 | `TELEGRAM_BOT_TOKEN`                            | (required) | Telegram bot token from @BotFather                                                                           |

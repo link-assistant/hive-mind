@@ -179,6 +179,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+По умолчанию очередью управляет Telegram. Флаг `--use-orchestrator` запускает локальный вспомогательный контейнер, а `HIVE_MIND_MASTER=orchestrator` делает API основным процессом. См. [управление очередью](docs/ORCHESTRATOR.md).
+
 Перед запуском `codex exec` Hive Mind ищет явные требования к плагинам и Agent Skills в issue и его комментариях. Нужный провайдер устанавливается в `/home/box/.codex/hive-mind/repositories/<owner>/<repo>`, поэтому конфигурация переживает перезапуски, но не влияет на другие репозитории. С [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) Docker-изолированные задачи получают только файл учётных данных и каталоги сессий, а не весь каталог `.codex`/`.claude` или `/home/box/.agents`; глобальная конфигурация при каждом запуске проверяется и по умолчанию очищается до минимального профиля (`--no-agent-config-auto-repair` отключает исправление; оставшиеся замечания аудита блокируют запуск); если capability недоступна, preflight до запуска ИИ-сессии сообщает точный идентификатор и команду исправления.
 
 **Преимущества Docker:**

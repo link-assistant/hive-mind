@@ -20,6 +20,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](ORCHESTRATOR.md)。
+
 在普通镜像中运行 `hive-telegram-bot --isolation docker` 时，请在宿主机启动 Docker，并为机器人容器添加 `-v /var/run/docker.sock:/var/run/docker.sock`。运行机器人的用户须有权访问该套接字。请以该用户的身份在容器内运行 `docker version`，确认输出中有 Server 部分。若要使用嵌套 daemon，请使用 `konard/hive-mind-dind` 镜像的默认入口点，并将 `hive-telegram-bot --isolation docker` 作为容器命令传入。
 
 隔离任务也需要 Git 身份。手动部署时，请在 Docker 宿主机上创建专用 Git 目录，在其中的 `config` 文件里设置 `user.name` 和 `user.email`，并授予镜像中的 `box` 用户该目录的写入权限。创建或重新创建机器人容器时使用以下选项。

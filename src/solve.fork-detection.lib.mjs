@@ -8,12 +8,6 @@ import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-on
  *
  * Extracted from solve.mjs to keep the file under the 1500-line CI limit.
  * - handleAutoForkOption: implements the --auto-fork detection branch.
- * - handleMaintainerForkAccess: handles the
- *   --allow-to-push-to-contributors-pull-requests-as-maintainer follow-up
- *   that runs after a fork PR has been detected.
- *
- * Tests for Issue #1716 grep solve.mjs textually, so the *call sites* there
- * still hold the canonical condition checks; only the bodies live here.
  */
 
 if (typeof globalThis.use === 'undefined') {
@@ -170,29 +164,4 @@ export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
   }
 }
 
-/**
- * After a fork PR is detected, optionally check whether the maintainer can
- * push directly to the contributor's fork. If not, request access.
- *
- * @param {object} params
- * @param {string} params.owner
- * @param {string} params.repo
- * @param {string|number} params.prNumber
- */
-export async function handleMaintainerForkAccess({ owner, repo, prNumber }) {
-  const { checkMaintainerCanModifyPR, requestMaintainerAccess } = githubLib;
-  const { canModify } = await checkMaintainerCanModifyPR(owner, repo, prNumber);
-
-  if (canModify) {
-    await log('✅ Maintainer can push to fork: Enabled by contributor');
-    await log("   Will push changes directly to contributor's fork instead of creating own fork");
-    return;
-  }
-
-  await log('⚠️  Maintainer cannot push to fork: "Allow edits by maintainers" is not enabled', { level: 'warning' });
-  await log('   Posting comment to request access...', { level: 'warning' });
-  await requestMaintainerAccess(owner, repo, prNumber);
-  await log('   Comment posted. Proceeding with own fork instead.', { level: 'warning' });
-}
-
-export default { handleAutoForkOption, handleMaintainerForkAccess };
+export default { handleAutoForkOption };

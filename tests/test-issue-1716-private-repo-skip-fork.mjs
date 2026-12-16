@@ -115,11 +115,10 @@ runTest('bypass leaves forkOwner null', () => {
   }
 });
 
-// Test 9: maintainer-modify check requires a fork and a normal work session
-runTest('maintainer-modify check requires forkOwner and skips command preparation', () => {
-  const occurrences = modeContent.split('if (!prepareOnly && forkOwner && argv.allowToPushToContributorsPullRequestsAsMaintainer && argv.autoFork)').length - 1;
-  if (occurrences < 2) {
-    throw new Error('maintainer-modify branch does not require forkOwner in both fork-detection paths');
+// Test 9: #4323 separates clone routing from permission to update a fork PR.
+runTest('both private and public clone paths reach the shared session guard', () => {
+  if (modeContent.indexOf('await guardForkSession(') < modeContent.lastIndexOf('if (skipForkForPrivateUpstream)')) {
+    throw new Error('Fork session guard must cover both clone paths');
   }
 });
 

@@ -344,6 +344,7 @@ export const watchForFeedback = async params => {
           noProgressStop = hasNewHumanComments ? null : await stopWhenSessionRepeated({ owner, repo, prNumber, tempDir, branchName: prBranch || branchName, $, log, formatAligned, mode: 'watch', verbose: argv.verbose });
           if (noProgressStop) break;
 
+          await (await import('./solve.fork-access.lib.mjs')).recheckForkSession({ argv, owner, repo, prNumber, $, log });
           // Issue #2119: claim one iteration from the run-wide budget shared with
           // the auto-merge restart loop.
           autoRestartCount = consumeAutoRestartIteration();

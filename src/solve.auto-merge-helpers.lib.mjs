@@ -119,13 +119,15 @@ const { formatExternalReviewLimitCheck, splitExternalReviewLimitChecks } = exter
  * @param {string} commentSignature - Unique signature to search for in comment body (e.g., "✅ Ready to merge")
  * @param {boolean} verbose - Enable verbose logging
  * @param {Function} commandRunner - Tagged-template command runner, injectable for tests
+ * @param {string|null} author - Only trust notices from this account when supplied
  * @returns {Promise<boolean>} - True if a matching comment already exists
  */
-export const checkForExistingComment = async (owner, repo, prNumber, commentSignature, verbose = false, commandRunner = quiet$) => {
+export const checkForExistingComment = async (owner, repo, prNumber, commentSignature, verbose = false, commandRunner = quiet$, author = null) => {
   try {
     // Fetch every PR comment page so long threads don't scope deduplication to
     // a stale first-page session-ending marker.
-    const result = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq '[.[].body]' 2>/dev/null`;
+    const filter = author ? `[.[] | select(.user.login == ${JSON.stringify(author)}) | .body]` : '[.[].body]';
+    const result = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq ${filter} 2>/dev/null`;
     if (result.code === 0 && result.stdout?.toString()) {
       const rawOutput = result.stdout.toString().trim();
       if (!rawOutput) return false;

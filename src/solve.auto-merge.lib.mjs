@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { recheckForkSession } from './solve.fork-access.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
@@ -784,6 +785,7 @@ const runWatchLoop = async (params, watch) => {
         // Add standard instructions for auto-restart-until-mergeable mode using shared utility
         feedbackLines.push(...buildAutoRestartInstructions());
         // Get PR merge state status
+        await recheckForkSession({ argv, owner, repo, prNumber, $, log });
         const prStateResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
         const mergeStateStatus = prStateResult.code === 0 ? prStateResult.stdout.toString().trim() : null;
         // Issue #1572: Sync clean local branches with remote before restarting to avoid push failures.
@@ -847,6 +849,7 @@ const runWatchLoop = async (params, watch) => {
         const iterationStartTime = new Date();
 
         let toolResult = await executeToolIteration({
+          forkAccessChecked: true,
           issueUrl,
           owner,
           repo,
@@ -945,6 +948,7 @@ const runWatchLoop = async (params, watch) => {
               // Issue #2148: this continuation stays in the same Claude session,
               // but it does not pass through the top-level startWorkSession path.
               // Publish the existing auto-resume marker at the real boundary.
+              await recheckForkSession({ argv, owner, repo, prNumber, $, log });
               await postWorkSessionStartComment({
                 owner,
                 repo,
@@ -957,6 +961,7 @@ const runWatchLoop = async (params, watch) => {
               });
               const resumeArgv = { ...argv, resume: resumeSessionId };
               const resumeResult = await executeToolIteration({
+                forkAccessChecked: true,
                 issueUrl,
                 owner,
                 repo,

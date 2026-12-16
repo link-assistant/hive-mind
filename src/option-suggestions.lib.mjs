@@ -245,6 +245,7 @@ const KNOWN_OPTION_NAMES = [
   'auto-restart-on-non-updated-pull-request-description',
   'auto-restart-until-mergeable',
   'auto-merge',
+  'unsafe-forced-auto-merge',
   'auto-gitkeep-file',
   'playwright-mcp-auto-cleanup',
   'auto-gh-configuration-repair',

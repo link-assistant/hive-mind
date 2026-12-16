@@ -68,7 +68,8 @@ const { createDevelopmentLogFinalizer } = await import('./development-log.finali
 const { postTrackedComment, USAGE_LIMIT_REACHED_MARKER } = await import('./tool-comments.lib.mjs');
 const { prepareFeedbackAndTimestamps, checkUncommittedChanges, checkForkActions } = await import('./solve.preparation.lib.mjs');
 const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs');
-const { handleAutoForkOption, handleMaintainerForkAccess } = await import('./solve.fork-detection.lib.mjs');
+const { OUTSIDE_FORK_NOTE, recheckForkSession } = await import('./solve.fork-access.lib.mjs');
+const { handleAutoForkOption } = await import('./solve.fork-detection.lib.mjs');
 const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
 const { classifySessionResult } = await import('./session-result.lib.mjs'); // Issue #2316
 const { isPrepareOnly } = await import('./formal-ai.lib.mjs');
@@ -156,6 +157,11 @@ if (!issueUrl) {
   await log('Error: Missing required github issue or pull request URL', { level: 'error' });
   await log('Run "solve.mjs --help" for more information', { level: 'error' });
   await safeExit(1, 'Missing required GitHub URL');
+}
+if (argv.unsafeForcedAutoMerge === true) {
+  const { attemptUnsafeMerge } = await import('./solve.unsafe-merge.lib.mjs');
+  const result = await attemptUnsafeMerge({ target: validateGitHubUrl(issueUrl), argv, githubLib, $, log });
+  await safeExit(result.code, result.message, { skipPreExit: true });
 }
 // Issue #2212: repository mode. When a repository URL is given instead of an
 // issue/pull request URL, collect every open issue of that repository, create a
@@ -338,7 +344,7 @@ const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess
 // Issue #2175: the mode/fork/linked-issue resolution lives in solve.mode.lib.mjs
 // so this file stays under the 1350-line early-warning threshold (issue #1593).
 const solveMode = await import('./solve.mode.lib.mjs');
-const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, handleMaintainerForkAccess, reportError, cleanErrorMessage });
+const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, $, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
@@ -510,6 +516,7 @@ try {
   }
   // Without an explicit restart/resume type, continuing an existing branch is a manual resume.
   const sessionType = argv.sessionType || (isContinueMode ? SESSION_TYPES.RESUME : SESSION_TYPES.NEW);
+  await recheckForkSession({ argv, owner, repo, prNumber, $, log, safeExit, githubLib });
   const workStartTime = await startWorkSession({
     isContinueMode,
     prNumber,
@@ -545,6 +552,7 @@ try {
   if (isContinueMode) feedbackLines = await (await import('./recovery-branch-restore.lib.mjs')).withRestoredRecoveryBranchWork(feedbackLines, { tempDir, branchName, $, log }); // Issue #4079: before the uncommitted-changes check
   const uncommittedFeedbackLines = await checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus: cloneStatus?.statusOutput });
   if (uncommittedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...uncommittedFeedbackLines);
+  if (argv.outsideFork) (feedbackLines ??= []).push(OUTSIDE_FORK_NOTE);
   // Check for fork actions
   const forkActionsUrl = await checkForkActions({
     argv,

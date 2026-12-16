@@ -206,8 +206,8 @@ syntax.
 - **Pain:** One subscription's usage limits or one model's style does not fit
   every task.
 - **Steps:**
-  1. Configure both Claude MAX (`--tool claude`, default) and ChatGPT Pro
-     (`--tool codex`).
+  1. Configure both Claude MAX (`--tool claude`) and ChatGPT Pro
+     (`--tool codex`, default).
   2. Route creative tasks to Claude and deterministic refactors to Codex —
      `/codex` or `/solve --tool codex` — or let parallel workers mix tools.
 - **Outcome:** Two independent "almost unlimited" budgets and per-tool/model

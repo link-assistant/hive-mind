@@ -31,6 +31,7 @@ assert.equal(await resolveClaudeModelForExecution('opus', { useRouter: false }),
 
 let organizationInvocation = null;
 await runOrganizationClassifier({
+  tool: 'claude',
   prompts: { system: 'Return a plan.', user: 'Organize these issues.' },
   run: async (command, args) => {
     organizationInvocation = { command, args };

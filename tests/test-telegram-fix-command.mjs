@@ -71,7 +71,8 @@ await test('non-GitHub URLs are not accepted as the fix repository', () => {
 await test('tool can be parsed from fix command arguments', () => {
   assert.equal(getFixToolFromArgs([repoUrl, '--tool', 'codex']), 'codex');
   assert.equal(getFixToolFromArgs([repoUrl, '--tool=agent']), 'agent');
-  assert.equal(getFixToolFromArgs([repoUrl]), 'claude');
+  assert.equal(getFixToolFromArgs([repoUrl]), 'codex');
+  assert.equal(getFixToolFromArgs([repoUrl, '--tool=claude']), 'claude');
 });
 
 function buildFixHarness(overrides = {}) {
@@ -229,9 +230,9 @@ await test('/fix applies operator solve overrides to the forwarded solve args', 
 
 await test('/fix solve overrides win over a conflicting user flag value', async () => {
   const { handleFixCommand, calls } = buildFixHarness({ solveOverrides: ['--model', 'opus'] });
-  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --model sonnet` }));
+  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --tool claude --model sonnet` }));
   // The user's --model sonnet is dropped and the operator override wins.
-  assert.deepEqual(calls.executed[0].args, [repoUrl, '--ci-cd', '--model', 'opus']);
+  assert.deepEqual(calls.executed[0].args, [repoUrl, '--tool', 'claude', '--ci-cd', '--model', 'opus']);
 });
 
 await test('/fix honors an --isolation override from solve overrides', async () => {

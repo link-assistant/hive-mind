@@ -36,7 +36,7 @@ hive-manager models --json | jq '.tools.claude.liveOnly'
 /models --all
 ```
 
-`/models` без аргументов отвечает про `claude`; `--all` отправляет по одному
+`/models` без аргументов отвечает про `codex`; `--all` отправляет по одному
 сообщению на каждый инструмент.
 
 ## Как читать ответ

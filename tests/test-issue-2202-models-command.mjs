@@ -277,7 +277,7 @@ await checkAsync('an unparseable command line exits non-zero', async () => {
 console.log('\n--- R5: the Telegram /models command ---');
 
 check('the chat argument forms all mean the same thing', () => {
-  assert.deepEqual(parseModelsCommandArgs('/models').tools, ['claude'], 'a bare /models answers the default tool');
+  assert.deepEqual(parseModelsCommandArgs('/models').tools, ['codex'], 'a bare /models answers the default tool');
   assert.deepEqual(parseModelsCommandArgs('/models --tool codex').tools, ['codex']);
   assert.deepEqual(parseModelsCommandArgs('/models --tool=codex').tools, ['codex']);
   assert.deepEqual(parseModelsCommandArgs('/models codex').tools, ['codex'], 'a chat is not a shell');
@@ -354,7 +354,7 @@ await checkAsync('a broken catalogue is reported in chat rather than crashing th
     env: {},
   });
   await handleModelsCommand(makeCtx());
-  assert.match(replies.at(-1), /Could not build the claude catalogue: no router/);
+  assert.match(replies.at(-1), /Could not build the codex catalogue: no router/);
 });
 
 console.log('\n--- R6: check for a newer CLI before answering or starting work ---');

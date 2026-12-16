@@ -197,7 +197,7 @@ const { buildUserMention } = await import('./buildUserMention.lib.mjs');
 const { reportError, initializeSentry, addBreadcrumb } = await import('./sentry.lib.mjs');
 const { parseGitHubUrl, validateGitHubEntityExistence } = await import('./github.lib.mjs');
 const { buildModelOptionDescription } = await import('./models/index.mjs');
-const { injectLanguageIfMissing, validateRuntimeModelInArgs } = await import('./telegram-command-args.lib.mjs');
+const { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } = await import('./telegram-command-args.lib.mjs');
 const { resolveIsolation, createIsolationAwareQueueCallback } = await import('./telegram-isolation.lib.mjs');
 const limitsLib = await import('./limits.lib.mjs');
 const { getAllCachedLimits } = limitsLib;
@@ -673,15 +673,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
   const effectiveSolveIsolation = solveOverrideIsolation || solvePerCommandIsolation;
 
-  // Determine tool from args (default: claude)
-  let solveTool = 'claude';
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--tool' && i + 1 < args.length) {
-      solveTool = args[i + 1];
-    } else if (args[i].startsWith('--tool=')) {
-      solveTool = args[i].substring('--tool='.length);
-    }
-  }
+  const solveTool = getCommandTool(args);
   // Validate model name with helpful error message (before yargs validation)
   const modelError = await validateRuntimeModelInArgs(args, solveTool);
   if (modelError) {
@@ -925,15 +917,7 @@ async function handleHiveCommand(ctx) {
   }
   const effectiveHiveIsolation = hiveOverrideIsolation || hivePerCommandIsolation;
 
-  // Determine tool from args (default: claude)
-  let hiveTool = 'claude';
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--tool' && i + 1 < args.length) {
-      hiveTool = args[i + 1];
-    } else if (args[i].startsWith('--tool=')) {
-      hiveTool = args[i].substring('--tool='.length);
-    }
-  }
+  const hiveTool = getCommandTool(args);
 
   // Validate model name with helpful error message (before yargs validation)
   const hiveModelError = await validateRuntimeModelInArgs(args, hiveTool);

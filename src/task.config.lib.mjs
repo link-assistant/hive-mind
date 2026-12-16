@@ -1,3 +1,4 @@
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 import { buildModelOptionDescription, defaultModels } from './models/index.mjs';
 import { parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
@@ -5,7 +6,7 @@ import { parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
 export const TASK_TOOL_CHOICES = ['claude', 'codex', 'opencode', 'agent', 'gemini', 'qwen', 'antigravity'];
 
 export function getDefaultTaskModel(tool) {
-  return defaultModels[tool] || defaultModels.claude;
+  return defaultModels[tool] || defaultModels[DEFAULT_TOOL];
 }
 
 export const createYargsConfig = yargsInstance =>
@@ -52,7 +53,7 @@ export const createYargsConfig = yargsInstance =>
       type: 'string',
       description: 'AI tool to use in read-only mode',
       choices: TASK_TOOL_CHOICES,
-      default: 'claude',
+      default: DEFAULT_TOOL,
     })
     .option('model', {
       type: 'string',

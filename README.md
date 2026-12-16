@@ -38,10 +38,10 @@ Hive Mind is a **generalist AI** (mini-AGI) capable of working on a wide range o
 
 | Subscription                                                       | Pairs with `--tool` | Default model | Best for                                                |
 | ------------------------------------------------------------------ | ------------------- | ------------- | ------------------------------------------------------- |
-| **Anthropic Claude MAX** (~$200/month, often 50% off = $400 value) | `claude` (default)  | Opus          | Highest creativity, strongest general code reasoning    |
-| **OpenAI ChatGPT Pro** ($200/month, includes Codex)                | `codex`             | Astra         | Strong deterministic refactors and fast iteration loops |
+| **Anthropic Claude MAX** (~$200/month, often 50% off = $400 value) | `claude`            | Opus          | Highest creativity, strongest general code reasoning    |
+| **OpenAI ChatGPT Pro** ($200/month, includes Codex)                | `codex` (default)   | Astra         | Strong deterministic refactors and fast iteration loops |
 
-Both tools can be combined in the same hive. Workers can run different tools in parallel, and `/codex` or `/solve --tool codex` routes tasks to ChatGPT Pro while the default routes to Claude MAX. There is no requirement to pick one: either single subscription is enough to operate, and using both unlocks per-tool/model concurrency mode (#1474).
+Both tools can be combined in the same hive. Workers can run different tools in parallel, and `/claude` or `/solve --tool claude` routes tasks to Claude MAX while the default routes to ChatGPT Pro. There is no requirement to pick one: either single subscription is enough to operate, and using both unlocks per-tool/model concurrency mode (#1474).
 
 Hive Mind also supports Google's Antigravity CLI with `--tool antigravity`. Docker images include `agy`. Set `GEMINI_API_KEY` for Docker workers or sign in by running `agy` on a local worker. List available models with `hive-models --tool antigravity` and resume a run with `solve --tool antigravity --resume <session-id> <github-url>`. [Antigravity setup and verification](./docs/case-studies/issue-4243/README.md).
 

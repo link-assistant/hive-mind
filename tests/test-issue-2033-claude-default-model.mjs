@@ -21,8 +21,8 @@ const yargsFactory = getLinoYargsFactory();
 assert.equal(defaultModels.claude, 'opus', 'Claude should default to opus');
 
 const solveDefault = await parseArgsWithYargs([issueUrl], yargsFactory, createSolveYargsConfig);
-assert.equal(solveDefault.tool, 'claude');
-assert.equal(solveDefault.model ?? defaultModels[solveDefault.tool], 'opus', 'solve should resolve opus for its default Claude tool');
+assert.equal(solveDefault.tool, 'codex');
+assert.equal(solveDefault.model ?? defaultModels[solveDefault.tool], defaultModels.codex, 'solve should resolve the Codex default model');
 
 const solveClaude = await parseArgsWithYargs([issueUrl, '--tool', 'claude'], yargsFactory, createSolveYargsConfig);
 assert.equal(solveClaude.model ?? defaultModels[solveClaude.tool], 'opus', 'solve --tool claude should resolve opus');

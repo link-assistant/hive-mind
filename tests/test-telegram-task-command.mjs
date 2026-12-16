@@ -61,7 +61,8 @@ await test('pull request URLs are not accepted as task issue URL', () => {
 await test('tool can be parsed from task command arguments', () => {
   assert.equal(getTaskToolFromArgs([issueUrl, '--tool', 'codex']), 'codex');
   assert.equal(getTaskToolFromArgs([issueUrl, '--tool=agent']), 'agent');
-  assert.equal(getTaskToolFromArgs([issueUrl]), 'claude');
+  assert.equal(getTaskToolFromArgs([issueUrl]), 'codex');
+  assert.equal(getTaskToolFromArgs([issueUrl, '--tool=claude']), 'claude');
 });
 
 const repoUrl = 'https://github.com/link-assistant/hive-mind';

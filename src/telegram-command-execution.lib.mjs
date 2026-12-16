@@ -1,3 +1,4 @@
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from './child-exit.lib.mjs';
 import { promisify } from 'util';
@@ -109,7 +110,7 @@ function executeWithCommand(startScreenCmd, command, args, verbose = false) {
  */
 export function buildExecuteAndUpdateMessage(deps) {
   const { resolveIsolation, ISOLATION_BACKEND, isolationRunner, CONTAINER_RESOURCE_LIMITS = null, VERBOSE, executeStartScreen, trackSession, untrackSession, recordLaunchFailure, AUTO_WATCH_MESSAGE, startAutoTerminalWatchForSession, bot, formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage, formatFailedLaunchMessage = defaultFormatFailedLaunchMessage } = deps;
-  return async function executeAndUpdateMessage(ctx, startingMessage, commandName, args, infoBlock, perCommandIsolation = null, tool = 'claude', urlContext = null, { showLimits = false, limitsAtStart = null, locale = null, commandAlias = null } = {}) {
+  return async function executeAndUpdateMessage(ctx, startingMessage, commandName, args, infoBlock, perCommandIsolation = null, tool = DEFAULT_TOOL, urlContext = null, { showLimits = false, limitsAtStart = null, locale = null, commandAlias = null } = {}) {
     const { chat, message_id: msgId } = startingMessage;
     const messageThreadId = startingMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null;
     const telegramOptions = messageThreadId === null ? { verbose: VERBOSE } : { verbose: VERBOSE, message_thread_id: messageThreadId };

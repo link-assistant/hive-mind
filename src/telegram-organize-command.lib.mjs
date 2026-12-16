@@ -1,3 +1,4 @@
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { normalizeThinkLevel } from './think-level.lib.mjs';
 import { parseOrganizationRepositoryUrl } from './organize.github.lib.mjs';
 import { formatOrganizationSummary, organizeRepository as defaultOrganizeRepository } from './organize.lib.mjs';
@@ -23,7 +24,7 @@ export function parseOrganizeRequest({ commandText = '', replyText = '' } = {}) 
     const args = parseCommandArgs(firstLine);
     const candidates = [];
     let dryRun = false;
-    let tool = 'claude';
+    let tool = DEFAULT_TOOL;
     let model = null;
     let think = null;
 
@@ -53,7 +54,7 @@ export function parseOrganizeRequest({ commandText = '', replyText = '' } = {}) 
     const operatorInstructions = [...noteLines, replyNotes].filter(Boolean).join('\n').trim();
     return { repository: [...distinct.values()][0], dryRun, tool: tool.toLowerCase(), model, think, operatorInstructions, error: null };
   } catch (error) {
-    return { repository: null, dryRun: false, tool: 'claude', model: null, think: null, operatorInstructions: '', error: error.message };
+    return { repository: null, dryRun: false, tool: DEFAULT_TOOL, model: null, think: null, operatorInstructions: '', error: error.message };
   }
 }
 

@@ -14,7 +14,7 @@ import { getLinoYargsFactory } from './cli-arguments.lib.mjs';
 import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from './solve.config.lib.mjs';
 import { parseArgsWithYargs } from './telegram-solve-command.lib.mjs';
 import { FIX_MODES, parseFixRepository } from './fix.args.lib.mjs';
-import { validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
+import { getCommandTool, validateRuntimeModelInArgs } from './telegram-command-args.lib.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from './telegram-markdown.lib.mjs';
 import { parseTelegramCommandPrefix } from './telegram-command-text.lib.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from './telegram-isolation.lib.mjs';
@@ -48,13 +48,7 @@ export function findFixRepositoryArg(args) {
   return args.find(arg => !arg.startsWith('-') && parseFixRepository(arg)) || null;
 }
 
-export function getFixToolFromArgs(args) {
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--tool' && i + 1 < args.length) return args[i + 1];
-    if (args[i].startsWith('--tool=')) return args[i].substring('--tool='.length);
-  }
-  return 'claude';
-}
+export const getFixToolFromArgs = getCommandTool;
 
 export function buildFixCommandArgs(text) {
   const args = applyFixCommandDefaults(parseCommandArgs(text));

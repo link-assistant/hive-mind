@@ -34,7 +34,7 @@ hive-manager models --json | jq '.tools.claude.liveOnly'
 /models --all
 ```
 
-不带参数的 `/models` 回答 `claude`；`--all` 会为每个工具各发一条消息。
+不带参数的 `/models` 回答 `codex`；`--all` 会为每个工具各发一条消息。
 
 ## 如何阅读结果
 

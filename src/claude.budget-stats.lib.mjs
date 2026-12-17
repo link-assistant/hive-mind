@@ -68,7 +68,7 @@ export const accumulateModelUsage = (modelUsageMap, entry) => {
  * @param {Object} usage - Usage data for a model
  * @param {Function} log - Logging function
  */
-export const displayModelUsage = async (usage, log) => {
+export const displayModelUsage = async (usage, log, { showTotal = true } = {}) => {
   // Show all model characteristics if available
   if (usage.modelInfo) {
     const info = usage.modelInfo;
@@ -138,8 +138,10 @@ export const displayModelUsage = async (usage, log) => {
     if (breakdown.webSearch && breakdown.webSearch.requests > 0) {
       await log(`        Web search: ${breakdown.webSearch.requests} requests × $${breakdown.webSearch.costPerRequest}/req = $${new Decimal(breakdown.webSearch.cost).toFixed(6)}`);
     }
-    await log('        ─────────────────────────────────');
-    await log(`        Total: $${new Decimal(usage.costUSD).toFixed(6)}`);
+    if (showTotal) {
+      await log('        ─────────────────────────────────');
+      await log(`        Total: $${new Decimal(usage.costUSD).toFixed(6)}`);
+    }
   } else if (usage.modelInfo === null) {
     await log('');
     await log('      Cost: Not available (could not fetch pricing)');
@@ -346,7 +348,7 @@ export const displaySessionTokenUsage = async ({ sessionId, tempDir, resultModel
       for (const modelId of modelIds) {
         const usage = tokenUsage.modelUsage[modelId];
         await log(`\n   📊 ${usage.modelName || modelId}:`);
-        await displayModelUsage(usage, log);
+        await displayModelUsage(usage, log, { showTotal: modelIds.length > 1 || tokenUsage.totalCostUSD == null });
         // Display budget stats if flag is enabled
         if (argv.tokensBudgetStats && usage.modelInfo?.limit) {
           await displayBudgetStats(usage, tokenUsage, log);

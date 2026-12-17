@@ -395,7 +395,7 @@ export const buildUsageLimitSummary = ({ toolName, limitResetTime, sessionId, re
  * @param {number} params.logSizeBytes - Size of the log on disk, for the summary line
  * @returns {string} Markdown comment body
  */
-function buildInlineLogComment({ logContent, logSizeBytes, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, totalCostUSD, anthropicTotalCostUSD, pricingInfo, failureAction, sessionEndFooter = buildSessionEndFooter() }) {
+function buildInlineLogComment({ logContent, logSizeBytes, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, costInfo, failureAction, sessionEndFooter = buildSessionEndFooter() }) {
   let logComment;
   // Usage limit comments should be shown whenever isUsageLimit is true, regardless of whether a generic errorMessage is provided.
   if (isUsageLimit) {
@@ -432,7 +432,6 @@ ${logContent}
 *${NOW_WORKING_SESSION_IS_ENDED_MARKER}, feel free to review and add any feedback on the solution draft.*`;
   } else if (errorDuringExecution) {
     // Issue #1088: "Finished with errors" format - work may have been completed but errors occurred
-    const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
     logComment = `## ⚠️ ${SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER}
 This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}${budgetStats}${modelInfoString}
 
@@ -450,7 +449,6 @@ ${logContent}
 ---
 ${sessionEndFooter}`;
   } else {
-    const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
     // Determine title based on session type (Issue #1152) Issue #1625: Every title variant embeds SOLUTION_DRAFT_LOG_MARKER so the filter in checkForAiCreatedComments matches every variant with a single substring check against the centralized marker constant.
     let title = customTitle;
     let sessionNote = '';
@@ -570,8 +568,6 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   // Issue #4091: a pull request that is still monitored afterwards is not told the working session ended.
   const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && monitoringFollowsSession() && options.monitoringContinues !== false;
   const sessionEndFooter = buildSessionEndFooter({ monitoringContinues });
-  // Issue #2318: a free model's comment carries one cost figure, the $0.00 of the cost estimation section.
-  const budgetStats = budgetStatsData ? buildBudgetStatsString(budgetStatsData.tokenUsage, budgetStatsData.subAgentCalls, { freeModel: isFreeModelPricing(pricingInfo) }) : '';
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;
   // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.
@@ -681,6 +677,9 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
         }
       }
     }
+    const hasTokenStats = Boolean(Object.keys(budgetStatsData?.tokenUsage?.modelUsage ?? {}).length);
+    const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !hasTokenStats });
+    const budgetStats = budgetStatsData ? buildBudgetStatsString(budgetStatsData.tokenUsage, budgetStatsData.subAgentCalls, { freeModel: isFreeModelPricing(pricingInfo), costReported: totalCostUSD != null }) : '';
     // Issue #2189: choose the publication route from the file size BEFORE touching
     // the bytes. The old order read the log, sanitized it and escaped it — three
     // full-size strings — and only then discovered the comment was far over
@@ -703,7 +702,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
         await log('  🔧 Escaping code blocks in log content for safe embedding...', { verbose: true });
       }
       logContent = escapeCodeBlocksInLog(logContent);
-      logComment = buildInlineLogComment({ logContent, logSizeBytes: logStats.size, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, totalCostUSD, anthropicTotalCostUSD, pricingInfo, failureAction, sessionEndFooter });
+      logComment = buildInlineLogComment({ logContent, logSizeBytes: logStats.size, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, costInfo, failureAction, sessionEndFooter });
       if (leadingSection) logComment = `${leadingSection}\n\n${logComment}`;
     } else if (verbose) {
       await log(`  ⏭️  Log is ${formatLogSizeForHumans(logStats.size)} — skipping inline comment construction, the log goes straight to gh-upload-log`, { verbose: true });
@@ -800,7 +799,6 @@ ${logLinks('View complete failure log')}
 *${NOW_WORKING_SESSION_IS_ENDED_MARKER}, feel free to review and add any feedback on the solution draft.*`;
           } else if (errorDuringExecution) {
             // Issue #1088: "Finished with errors" format - work may have been completed but errors occurred
-            const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
             logUploadComment = `## ⚠️ ${SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER}
 This log file contains the complete execution trace of the AI ${targetType === 'pr' ? 'solution draft' : 'analysis'} process.${costInfo}${budgetStats}${modelInfoString}
 
@@ -813,7 +811,6 @@ ${logLinks('View complete solution draft log')}
 ${sessionEndFooter}`;
           } else {
             // Success log format - use helper function for cost info
-            const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !budgetStats });
             // Determine title based on session type See: https://github.com/link-assistant/hive-mind/issues/1152 Issue #1625: titles embed SOLUTION_DRAFT_LOG_MARKER (single source).
             let title = customTitle;
             let sessionNote = '';

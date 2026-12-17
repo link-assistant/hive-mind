@@ -2,6 +2,7 @@
 // Token budget statistics display module
 // Extracted from claude.lib.mjs to maintain file line limits
 
+import { formatCost } from './github-cost-info.lib.mjs';
 import { formatNumber, calculateSessionTokens } from './claude.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 import Decimal from 'decimal.js-light';
@@ -161,38 +162,13 @@ export const displayModelUsage = async (usage, log) => {
  */
 export const displayCostComparison = async (publicCost, anthropicCost, log, options = {}) => {
   const previousAnthropicCost = options.previousAnthropicCost || 0;
-  const hasPublic = publicCost !== null && publicCost !== undefined;
-  const hasAnthropic = anthropicCost !== null && anthropicCost !== undefined;
-  const publicDec = hasPublic ? new Decimal(publicCost) : null;
-  const anthropicDec = hasAnthropic ? new Decimal(anthropicCost) : null;
-  // Issue #1886: when the Anthropic figure was accumulated across resumes,
-  // expose the breakdown in verbose mode so "this run + carried forward = total"
-  // is auditable from the saved log.
-  const logAccumulationBreakdown = async () => {
-    if (previousAnthropicCost > 0 && anthropicDec) {
-      const thisRun = anthropicDec.minus(new Decimal(previousAnthropicCost));
-      await log(`      ↳ Anthropic cost is cumulative across resume iterations (issue #1886):`, { verbose: true });
-      await log(`         this run: $${thisRun.toFixed(6)} + carried forward: $${new Decimal(previousAnthropicCost).toFixed(6)} = $${anthropicDec.toFixed(6)}`, { verbose: true });
-    }
-  };
-  // Issue #1703: also collapse to the short form when the rounded difference is below display precision,
-  // so reports like "Difference: $-0.000000 (-0.00%)" no longer waste two extra lines.
-  if (publicDec && anthropicDec && anthropicDec.minus(publicDec).abs().toFixed(6) === '0.000000') {
-    await log(`\n   💰 Cost: $${anthropicDec.toFixed(6)}`);
-    await logAccumulationBreakdown();
-    return;
+  const summary = formatCost(publicCost, anthropicCost, null);
+  if (summary) await log(summary);
+  if (previousAnthropicCost > 0 && anthropicCost != null) {
+    const total = new Decimal(anthropicCost);
+    await log('      ↳ Anthropic cost is cumulative across resume iterations:', { verbose: true });
+    await log(`         this run: $${total.minus(previousAnthropicCost).toFixed(6)} + carried forward: $${new Decimal(previousAnthropicCost).toFixed(6)} = $${total.toFixed(6)}`, { verbose: true });
   }
-  await log('\n   💰 Cost estimation:');
-  await log(`      Public pricing estimate: ${publicDec ? `$${publicDec.toFixed(6)}` : 'unknown'}`);
-  await log(`      Calculated by Anthropic: ${anthropicDec ? `$${anthropicDec.toFixed(6)}` : 'unknown'}`);
-  if (publicDec && anthropicDec) {
-    const difference = anthropicDec.minus(publicDec);
-    const percentDiff = publicDec.gt(0) ? difference.div(publicDec).mul(100) : new Decimal(0);
-    await log(`      Difference:              $${difference.toFixed(6)} (${percentDiff.gt(0) ? '+' : ''}${percentDiff.toFixed(2)}%)`);
-  } else {
-    await log('      Difference:              unknown');
-  }
-  await logAccumulationBreakdown();
 };
 
 /**
@@ -369,8 +345,7 @@ export const displaySessionTokenUsage = async ({ sessionId, tempDir, resultModel
       }
       for (const modelId of modelIds) {
         const usage = tokenUsage.modelUsage[modelId];
-        const sourceNote = usage._sourceResultJson ? ' (from result JSON)' : '';
-        await log(`\n   📊 ${usage.modelName || modelId}:${sourceNote}`);
+        await log(`\n   📊 ${usage.modelName || modelId}:`);
         await displayModelUsage(usage, log);
         // Display budget stats if flag is enabled
         if (argv.tokensBudgetStats && usage.modelInfo?.limit) {
@@ -673,11 +648,11 @@ const getSubAgentCallsForModel = (modelId, subAgentCalls) => {
 /**
  * @param {Object} tokenUsage - `calculateSessionTokens()` result
  * @param {Array|null} [subAgentCalls]
- * @param {{freeModel?: boolean}} [options] - `freeModel`: the session's price is
+ * @param {{freeModel?: boolean, costReported?: boolean}} [options] - `freeModel`: the session's price is
  *   $0.00, so no per-model cost is printed (issue #2318: the cost estimation
  *   section is the single cost figure; the tool's list-price cost is not one).
  */
-export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeModel = false } = {}) => {
+export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeModel = false, costReported = false } = {}) => {
   if (!tokenUsage) return '';
 
   let stats = '\n\n### 📊 **Context and tokens usage:**';
@@ -776,7 +751,7 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
       }
 
       // Issue #1600: Use Decimal for cost display precision
-      if (!freeModel && usage.costUSD !== null && usage.costUSD !== undefined) {
+      if (!freeModel && (isMultiModel || !costReported) && usage.costUSD !== null && usage.costUSD !== undefined) {
         totalLine += `, $${new Decimal(usage.costUSD).toFixed(6)} cost`;
       }
 

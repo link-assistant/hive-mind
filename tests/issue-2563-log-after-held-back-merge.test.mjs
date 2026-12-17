@@ -164,12 +164,12 @@ test('the re-uploaded log comment has cost estimation, context and tokens usage 
     assert.equal(await attachLogToGitHub({ ...target, sessionId: 'codex-session', anthropicTotalCostUSD: null, argv, requestedModel: 'gpt-6.1-sol', tool: 'codex', resultModelUsage: null }), true);
     assert.equal(bodies.length, 2);
     for (const body of bodies) {
-      for (const section of ['### 💰 **Cost estimation:**', '### 📊 **Context and tokens usage:**', '### 🤖 **Models used:**']) assert.ok(body.includes(section), `${section} missing in:\n${body.slice(0, 1500)}`);
+      for (const section of ['### 💰 Cost estimation: $4.553812 (public pricing)', '### 📊 **Context and tokens usage:**', '### 🤖 **Models used:**']) assert.ok(body.includes(section), `${section} missing in:\n${body.slice(0, 1500)}`);
     }
     // The held-back notice leads the log comment it is combined with.
     assert.equal(await attachLogToGitHub({ ...target, leadingSection: '## ⚠️ Auto-merge blocked: this pull request is ready' }), true);
     assert.match(bodies[2], /^## ⚠️ Auto-merge blocked: this pull request is ready\n\n## 🤖 Solution Draft Log\n/);
-    assert.ok(bodies[2].includes('### 💰 **Cost estimation:**'));
+    assert.ok(bodies[2].includes('### 💰 Cost estimation: $4.553812 (public pricing)'));
   } finally {
     Object.assign(global, saved);
     await fs.rm(dir, { recursive: true, force: true });

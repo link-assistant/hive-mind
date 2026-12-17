@@ -109,15 +109,15 @@ assert.equal(commanderClaudeSummary.anthropicTotalCostUSD, 0.25, 'agent-commande
 
 // --- GitHub comment rendering ----------------------------------------------
 const rendered = buildCostInfoString(0, null, buildFormalAiPricingInfo(FORMAL_AI_MODEL_ALIAS, tokenUsage));
-assert.ok(rendered.includes(`- Provider: ${FORMAL_AI_PROVIDER_NAME}`), 'comment reports the Link.Assistant provider');
-assert.ok(rendered.includes('- Public pricing estimate: $0.00 (Free model)'), 'comment reports a $0.00 estimate');
+assert.ok(!rendered.includes('Provider:'), 'provider metadata belongs in Models used');
+assert.ok(rendered.includes('Cost estimation: $0.00 (Free model)'), 'comment reports a $0.00 estimate');
 assert.ok(!rendered.includes('Calculated by Anthropic'), 'comment has no Anthropic cost line');
 assert.ok(!rendered.includes('Calculated by OpenCode Zen'), 'comment has no OpenCode Zen cost line');
 assert.ok(rendered.includes('21,677 input, 22,834 output'), 'comment still reports token usage');
 
 // A free model with no usage-derived estimate must not render "unknown".
 const renderedWithoutEstimate = buildCostInfoString(null, null, { modelName: FORMAL_AI_MODEL_ALIAS, provider: FORMAL_AI_PROVIDER_NAME, isFreeModel: true });
-assert.ok(renderedWithoutEstimate.includes('- Public pricing estimate: $0.00 (Free model)'), 'a free model never renders "unknown"');
+assert.ok(renderedWithoutEstimate.includes('Cost estimation: $0.00 (Free model)'), 'a free model never renders "unknown"');
 
 // A paid model with no estimate keeps reporting "unknown".
 const renderedPaid = buildCostInfoString(null, null, { modelName: 'grok-code', provider: 'OpenCode Zen' });

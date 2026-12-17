@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 /**
+ * @hive-mind-test-suite default
  * Unit tests for buildCostInfoString function
  * Tests the cost information formatting logic for Issue #1015
  *
@@ -81,8 +82,7 @@ console.log('\n📋 Test Group: Public pricing estimate\n');
 
 runTest('shows public pricing estimate when available', () => {
   const result = buildCostInfoString(1.5, null, null);
-  assertContains(result, '### 💰 **Cost estimation:**', 'Should contain cost estimation header');
-  assertContains(result, 'Public pricing estimate: $1.500000', 'Should contain formatted cost');
+  assertEqual(result, '\n\n### 💰 Cost estimation: $1.500000 (public pricing)', 'One line names the price source');
 });
 
 runTest('formats small cost with 6 decimal places', () => {
@@ -123,25 +123,25 @@ runTest('shows simplified format when costs are equal (Issue #1557)', () => {
 
 runTest('handles zero public cost in percentage calculation', () => {
   const result = buildCostInfoString(0, 1.0, null);
-  assertContains(result, 'Difference: $1.000000 (0.00%)', 'Should handle division by zero');
+  assertContains(result, '⚠️ Difference: $1.000000', 'Should handle division by zero');
   assertNotContains(result, 'USD', 'Should not contain USD suffix (Issue #1557)');
 });
 
 // ==== Pricing info tests ====
 console.log('\n📋 Test Group: Pricing info formatting\n');
 
-runTest('shows model name when available', () => {
+runTest('omits model metadata', () => {
   const result = buildCostInfoString(null, null, { modelName: 'claude-3-opus' });
-  assertContains(result, 'Model: claude-3-opus', 'Should show model name');
+  assertNotContains(result, 'Model:', 'Metadata belongs in Models used');
 });
 
-runTest('shows provider when model name and provider available', () => {
+runTest('omits redundant provider metadata', () => {
   const result = buildCostInfoString(null, null, {
     modelName: 'gpt-4',
     provider: 'OpenAI',
   });
-  assertContains(result, 'Model: gpt-4', 'Should show model name');
-  assertContains(result, 'Provider: OpenAI', 'Should show provider');
+  assertNotContains(result, 'Model:', 'Metadata belongs in Models used');
+  assertNotContains(result, 'Provider:', 'Metadata belongs in Models used');
 });
 
 runTest('shows unknown for public pricing when has pricing info but no public cost', () => {
@@ -154,7 +154,7 @@ runTest('shows free model pricing correctly', () => {
     modelName: 'claude-3-haiku',
     isFreeModel: true,
   });
-  assertContains(result, 'Public pricing estimate: $0.00 (Free model)', 'Should show free model');
+  assertContains(result, '$0.00 (Free model)', 'Should show free model');
 });
 
 // ==== Token usage tests ====
@@ -290,8 +290,8 @@ runTest('shows all information when everything is available', () => {
   });
 
   assertContains(result, '💰 **Cost estimation:**', 'Should have header');
-  assertContains(result, 'Model: claude-3-opus', 'Should have model');
-  assertContains(result, 'Provider: Anthropic', 'Should have provider');
+  assertNotContains(result, 'Model:', 'Metadata belongs in Models used');
+  assertNotContains(result, 'Provider:', 'Metadata belongs in Models used');
   assertContains(result, 'Public pricing estimate: $1.500000', 'Should have public cost');
   assertContains(result, 'Token usage:', 'Should have token usage');
   assertContains(result, '10,000 input', 'Should format input tokens with commas');
@@ -380,7 +380,7 @@ runTest('can omit raw token usage when budget stats already render totals', () =
     },
     { includeTokenUsage: false }
   );
-  assertContains(result, 'Public pricing estimate: $0.399959', 'Should still show public cost');
+  assertContains(result, 'Cost estimation: $0.399959 (public pricing)', 'Should still show public cost');
   assertNotContains(result, 'Token usage:', 'Budget stats Total line should be the only token summary');
 });
 
@@ -388,13 +388,13 @@ runTest('handles isFreeModel being the only truthy pricingInfo field', () => {
   const result = buildCostInfoString(0, null, {
     isFreeModel: true,
   });
-  assertContains(result, 'Public pricing estimate: $0.00 (Free model)', 'Should show free model');
+  assertContains(result, '$0.00 (Free model)', 'Should show free model');
 });
 
 // ==== Issue #1250: OpenCode Zen cost tests ====
 console.log('\n📋 Test Group: Issue #1250 - OpenCode Zen cost\n');
 
-runTest('shows OpenCode Zen as provider with free cost', () => {
+runTest('identifies OpenCode Zen as the source of the free cost', () => {
   const result = buildCostInfoString(1.5, null, {
     modelName: 'kimi-k2.5-free',
     provider: 'OpenCode Zen',
@@ -402,7 +402,7 @@ runTest('shows OpenCode Zen as provider with free cost', () => {
     opencodeCost: 0,
     isOpencodeFreeModel: true,
   });
-  assertContains(result, 'Provider: OpenCode Zen', 'Should show OpenCode Zen as provider');
+  assertNotContains(result, 'Provider:', 'Metadata belongs in Models used');
   assertContains(result, 'Calculated by OpenCode Zen: $0.00 (Free model)', 'Should show free cost');
 });
 
@@ -430,7 +430,7 @@ runTest('shows both public pricing and OpenCode Zen cost for agent tool', () => 
       outputTokens: 5000,
     },
   });
-  assertContains(result, 'Provider: OpenCode Zen', 'Should show OpenCode Zen provider');
+  assertNotContains(result, 'Provider:', 'Metadata belongs in Models used');
   assertContains(result, 'Public pricing estimate: $5.000000 (based on Anthropic prices)', 'Should show pricing with Anthropic reference');
   assertContains(result, 'Calculated by OpenCode Zen: $0.00 (Free model)', 'Should show free OpenCode Zen cost');
   assertContains(result, 'Token usage: 10,000 input, 5,000 output', 'Should show token usage');
@@ -455,7 +455,7 @@ runTest('shows output with only OpenCode Zen cost present', () => {
     opencodeCost: 0,
     isOpencodeFreeModel: true,
   });
-  assertContains(result, 'Provider: OpenCode Zen', 'Should show provider');
+  assertNotContains(result, 'Provider:', 'Metadata belongs in Models used');
   assertContains(result, 'Public pricing estimate: unknown', 'Should show unknown public estimate');
   assertContains(result, 'Calculated by OpenCode Zen: $0.00 (Free model)', 'Should show free cost');
 });
@@ -511,8 +511,8 @@ runTest('shows base model pricing for kimi-k2.5-free (Issue #1250 main fix)', ()
       outputTokens: 1000000,
     },
   });
-  assertContains(result, 'Model: Kimi K2.5 Free', 'Should show the free model name');
-  assertContains(result, 'Provider: OpenCode Zen', 'Should show OpenCode Zen as provider');
+  assertNotContains(result, 'Model:', 'Metadata belongs in Models used');
+  assertNotContains(result, 'Provider:', 'Metadata belongs in Models used');
   assertContains(result, 'Public pricing estimate: $3.600000 (based on Moonshot AI kimi-k2.5 prices)', 'Should show pricing based on base model');
   assertContains(result, 'Calculated by OpenCode Zen: $0.00 (Free model)', 'Should show actual free cost');
   assertContains(result, 'Token usage: 1,000,000 input, 1,000,000 output', 'Should show token usage');
@@ -528,7 +528,7 @@ runTest('shows regular free model pricing when base model also has no pricing', 
     isFreeModel: true,
     // No baseModelName - truly free model
   });
-  assertContains(result, 'Public pricing estimate: $0.00 (Free model)', 'Should show as free');
+  assertContains(result, '$0.00 (Free model)', 'Should show as free');
 });
 
 runTest('shows base model reference with original provider', () => {
@@ -609,10 +609,9 @@ runTest('shows full format when costs differ slightly', () => {
   assertNotContains(result, 'USD', 'Should not contain USD suffix');
 });
 
-runTest('does not show simplified format when only public cost available', () => {
+runTest('identifies a public-only estimate', () => {
   const result = buildCostInfoString(5.0, null, null);
-  assertContains(result, '### 💰 **Cost estimation:**', 'Should show full header');
-  assertContains(result, 'Public pricing estimate: $5.000000', 'Should show public estimate');
+  assertContains(result, 'Cost estimation: $5.000000 (public pricing)', 'Should show public estimate');
 });
 
 runTest('does not show simplified format when only Anthropic cost available', () => {
@@ -627,16 +626,11 @@ runTest('no USD suffix in Anthropic cost line (Issue #1557)', () => {
   assertNotContains(result, 'USD', 'Should not contain USD anywhere');
 });
 
-// ==== Issue #1703: Collapse to short form when difference rounds to zero ====
-console.log('\n📋 Test Group: Issue #1703 - Collapse cost section when difference is below display precision\n');
-
-runTest('shows simplified format when difference rounds to zero at six decimals (Issue #1703)', () => {
-  // Real-world case from Issue #1703: underlying values rounded differently at toFixed(6)
-  // (11.219694 vs 11.219693), but their actual difference (~1e-7) rounds to $-0.000000.
+runTest('compares displayed amounts, including opposite sides of a rounding boundary', () => {
   const result = buildCostInfoString(11.21969355, 11.21969345, null);
-  assertEqual(result, '\n\n### 💰 Cost: **$11.219693**', 'Should collapse to simplified format');
-  assertNotContains(result, 'Difference', 'Should not show meaningless $-0.000000 difference');
-  assertNotContains(result, 'Public pricing estimate', 'Should not show breakdown for negligible difference');
+  assertContains(result, '⚠️ Difference: $-0.000001', 'Show the difference between the two displayed totals');
+  assertEqual(buildCostInfoString(2.4999996, null, { providerTotalCostUSD: 2.5000004 }), '\n\n### 💰 Cost: **$2.500000**');
+  assertEqual(buildCostInfoString(2.5, null, { opencodeCost: 2.5 }), '\n\n### 💰 Cost: **$2.500000**');
 });
 
 runTest('shows simplified format when costs differ by sub-microcent rounding (Issue #1703)', () => {

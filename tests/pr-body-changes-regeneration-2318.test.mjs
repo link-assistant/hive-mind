@@ -8,7 +8,7 @@
  *   (#1162) lists the changed paths in a marked "### Changes" section. Issue
  *   #2549: a description the agent wrote is no longer regenerated afterwards;
  *   that is covered by pr-description-preservation-2549.test.mjs.
- * - Kotlin comment: `Public pricing estimate: $0.00 (Free model)` next to
+ * - Kotlin comment: `Cost estimation: $0.00 (Free model)` next to
  *   `Total: 122.3K input tokens, 4.4K output tokens, $0.576812 cost`.
  * - Kotlin/Scala titles `'Implement Hello World in Kotlin'`: renamed on
  *   2026-07-30 by `--title "${updatedTitle}"`, fixed by 46b2df22 (#2119).
@@ -96,7 +96,7 @@ await test('a free model prints one cost: the $0.00 estimate, no list-price Tota
   const pricingInfo = buildFormalAiPricingInfo('formal-ai');
   assert.equal(isFreeModelPricing(pricingInfo), true);
   const comment = buildBudgetStatsString(kotlinTokenUsage(), null, { freeModel: isFreeModelPricing(pricingInfo) }) + buildCostInfoString(0, null, pricingInfo);
-  assert.match(comment, /Public pricing estimate: \$0\.00 \(Free model\)/);
+  assert.match(comment, /Cost estimation: \$0\.00 \(Free model\)/);
   assert.match(comment, /Total: 122\.3K input tokens, 4\.4K output tokens/);
   assert.doesNotMatch(comment, /0\.576812/);
   assert.equal(comment.match(/\$\d/g).length, 1, comment);
@@ -106,7 +106,7 @@ await test('a priced model keeps its per-model cost; a free model priced via a b
   assert.match(buildBudgetStatsString(kotlinTokenUsage()), /4\.4K output tokens, \$0\.576812 cost/);
   assert.equal(isFreeModelPricing({ isFreeModel: true, baseModelName: 'kimi-k2.5' }), false);
   assert.equal(isFreeModelPricing(null), false);
-  assert.match(read('src/github.lib.mjs'), /buildBudgetStatsString\(budgetStatsData\.tokenUsage, budgetStatsData\.subAgentCalls, \{ freeModel: isFreeModelPricing\(pricingInfo\) \}\)/);
+  assert.match(read('src/github.lib.mjs'), /buildBudgetStatsString\(budgetStatsData\.tokenUsage, budgetStatsData\.subAgentCalls, \{ freeModel: isFreeModelPricing\(pricingInfo\), costReported: totalCostUSD != null \}\)/);
 });
 
 await test('PR titles are passed as one unquoted argument', () => {

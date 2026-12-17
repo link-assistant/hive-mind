@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { formatCost } from './github-cost-info.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
@@ -234,7 +235,8 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
         // Public pricing estimate based on original/base model prices
         totalCostUSD: totalCost,
         // Actual cost from OpenCode Zen (free for supported models)
-        opencodeCost: isOpencodeFreeModel ? 0 : totalCost,
+        providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
+        opencodeCost: isOpencodeFreeModel ? 0 : null,
         // Keep for backward compatibility - indicates if the accessed model has zero pricing
         isFreeModel: modelInfo?.cost?.input === 0 && modelInfo?.cost?.output === 0,
         // New flag to indicate if OpenCode Zen provides this model for free
@@ -251,6 +253,7 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
       originalProvider,
       tokenUsage,
       totalCostUSD: null,
+      providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
       opencodeCost: 0, // OpenCode Zen is free
       isOpencodeFreeModel: true,
       error: 'Model not found in models.dev API',
@@ -264,6 +267,7 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
       originalProvider,
       tokenUsage,
       totalCostUSD: null,
+      providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
       opencodeCost: 0, // OpenCode Zen is free
       isOpencodeFreeModel: true,
       error: error.message,
@@ -1146,19 +1150,8 @@ const runTask = async (params, taskEnv) => {
           if (tokenUsage.reasoningTokens > 0 && pricingInfo.breakdown.reasoning > 0) {
             await log(`        Reasoning:  $${pricingInfo.breakdown.reasoning.toFixed(6)} (${(pricingInfo.pricing?.reasoningPerMillion || 0).toFixed(2)}/M tokens)`);
           }
-          // Show public pricing estimate
-          const pricingRef = pricingInfo.baseModelName && pricingInfo.originalProvider ? ` (based on ${pricingInfo.originalProvider} ${pricingInfo.baseModelName} prices)` : pricingInfo.originalProvider ? ` (based on ${pricingInfo.originalProvider} prices)` : '';
-          await log(`      Public pricing estimate: $${pricingInfo.totalCostUSD.toFixed(6)}${pricingRef}`);
-          // Show actual OpenCode Zen cost
-          if (pricingInfo.isOpencodeFreeModel) {
-            await log('      Calculated by OpenCode Zen: $0.00 (Free model)');
-          } else if (pricingInfo.opencodeCost !== undefined) {
-            await log(`      Calculated by OpenCode Zen: $${pricingInfo.opencodeCost.toFixed(6)}`);
-          }
-          await log(`      Provider: ${pricingInfo.provider || 'OpenCode Zen'}`);
-        } else {
-          await log('      Cost: Not available (could not fetch pricing)');
         }
+        await log(formatCost(pricingInfo.totalCostUSD, null, pricingInfo));
       }
 
       // Issue #1263: Log if result summary was captured

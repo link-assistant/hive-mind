@@ -320,7 +320,7 @@ export const summarizeAgentCommanderResult = ({ result, tool, model = null }) =>
     const metadata = result.metadata;
     const streamTokenUsage = metadata.streamTokenUsage || result.usage || null;
     const enrichedPricingInfo = enrichPricingInfoWithTokenUsage({
-      pricingInfo: metadata.pricingInfo || null,
+      pricingInfo: metadata.providerTotalCostUSD != null ? { ...metadata.pricingInfo, providerTotalCostUSD: metadata.providerTotalCostUSD } : metadata.pricingInfo || null,
       usage: streamTokenUsage,
       tool,
       publicPricingEstimate: metadata.publicPricingEstimate ?? metadata.pricingInfo?.totalCostUSD ?? null,
@@ -358,18 +358,17 @@ export const summarizeAgentCommanderResult = ({ result, tool, model = null }) =>
   const usage = result?.usage || null;
   const resultMessage = [...messages].reverse().find(message => message?.type === 'result') || null;
   const totalCost = typeof resultMessage?.total_cost_usd === 'number' ? resultMessage.total_cost_usd : null;
-  const rawPublicPricingEstimate = tool === 'agent' && typeof usage?.totalCost === 'number' ? usage.totalCost : null;
+  const providerTotalCostUSD = tool === 'claude' ? null : (totalCost ?? (tool === 'agent' || tool === 'opencode' ? usage?.totalCost : null));
   const enrichedPricingInfo = enrichPricingInfoWithTokenUsage({
-    pricingInfo: rawPublicPricingEstimate !== null ? { totalCostUSD: rawPublicPricingEstimate, source: 'agent-commander' } : null,
+    pricingInfo: Number.isFinite(providerTotalCostUSD) ? { providerTotalCostUSD, source: 'agent-commander' } : null,
     usage,
     tool,
-    publicPricingEstimate: rawPublicPricingEstimate,
   });
   const { pricingInfo, publicPricingEstimate, anthropicTotalCostUSD } = applyServedModelPricing({
     tool,
     model,
     pricingInfo: enrichedPricingInfo,
-    publicPricingEstimate: rawPublicPricingEstimate ?? enrichedPricingInfo?.totalCostUSD ?? null,
+    publicPricingEstimate: null,
     anthropicTotalCostUSD: tool === 'claude' ? totalCost : null,
     tokenUsage: usage,
   });

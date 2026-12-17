@@ -23,60 +23,47 @@ const buildTokenUsageString = tokenUsage => {
 /** The session's price is known to be $0.00 (a free model priced as itself, not via a base model). */
 export const isFreeModelPricing = pricingInfo => Boolean(pricingInfo?.isFreeModel && !pricingInfo?.baseModelName);
 
-/** Build cost estimation string for log comments (Issue #1250, Issue #1557, Issue #1600: Decimal precision) */
-export const buildCostInfoString = (totalCostUSD, anthropicTotalCostUSD, pricingInfo, options = {}) => {
-  const includeTokenUsage = options.includeTokenUsage !== false;
-  const hasPublic = totalCostUSD !== null && totalCostUSD !== undefined;
-  const hasAnthropic = anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined;
-  const hasPricing = pricingInfo && (pricingInfo.modelName || pricingInfo.tokenUsage || pricingInfo.isFreeModel || pricingInfo.isOpencodeFreeModel);
-  const hasOpencodeCost = pricingInfo?.opencodeCost !== null && pricingInfo?.opencodeCost !== undefined;
-  if (!hasPublic && !hasAnthropic && !hasPricing && !hasOpencodeCost) return '';
-  const publicDec = hasPublic ? new Decimal(totalCostUSD) : null;
-  const anthropicDec = hasAnthropic ? new Decimal(anthropicTotalCostUSD) : null;
-  // Issue #1703: collapse to short form when the rounded difference is below 6-decimal display precision.
-  // Without this, near-matching values like $11.219694 vs $11.219693 still printed the full breakdown
-  // even though "Difference: $-0.000000 (-0.00%)" carries no meaningful information.
-  if (publicDec && anthropicDec && anthropicDec.minus(publicDec).abs().toFixed(6) === '0.000000') return `\n\n### 💰 Cost: **$${anthropicDec.toFixed(6)}**`;
-  let costInfo = '\n\n### 💰 **Cost estimation:**';
-  if (pricingInfo?.modelName) {
-    costInfo += `\n- Model: ${pricingInfo.modelName}`;
-    if (pricingInfo.provider) costInfo += `\n- Provider: ${pricingInfo.provider}`;
+// Compare the displayed amounts so the difference also agrees with what readers see.
+export function formatCost(publicCost, providerCost, pricingInfo, { markdown = false, includeTokenUsage = false } = {}) {
+  const free = isFreeModelPricing(pricingInfo);
+  const estimate = publicCost ?? (free ? 0 : null);
+  const reported = providerCost ?? pricingInfo?.providerTotalCostUSD ?? pricingInfo?.opencodeCost;
+  const hasPricing = pricingInfo?.modelName || pricingInfo?.tokenUsage || pricingInfo?.isOpencodeFreeModel;
+  if (estimate == null && reported == null && !hasPricing) return '';
+  const amount = value => new Decimal(value).toFixed(6);
+  const price = estimate == null ? null : amount(estimate);
+  const charge = reported == null ? null : amount(reported);
+  const freeLabel = '$0.00 (Free model)';
+  const heading = markdown ? '\n\n### 💰 ' : '\n   💰 ';
+  const bullet = markdown ? '\n- ' : '\n      ';
+  const tokens = includeTokenUsage && pricingInfo?.tokenUsage ? buildTokenUsageString(pricingInfo.tokenUsage) : '';
+  if (charge != null && charge === price) {
+    const total = charge === '0.000000' && (free || pricingInfo?.isOpencodeFreeModel) ? freeLabel : `$${charge}`;
+    return heading + 'Cost: ' + (markdown ? `**${total}**` : total);
   }
-  if (hasPublic) {
-    if (isFreeModelPricing(pricingInfo) && publicDec.eq(0)) {
-      costInfo += '\n- Public pricing estimate: $0.00 (Free model)';
-    } else {
-      let pricingRef = '';
-      if (pricingInfo?.baseModelName && pricingInfo?.originalProvider) {
-        pricingRef = ` (based on ${pricingInfo.originalProvider} ${pricingInfo.baseModelName} prices)`;
-      } else if (pricingInfo?.originalProvider) {
-        pricingRef = ` (based on ${pricingInfo.originalProvider} prices)`;
-      }
-      costInfo += `\n- Public pricing estimate: $${publicDec.toFixed(6)}${pricingRef}`;
-    }
-  } else if (isFreeModelPricing(pricingInfo)) {
-    // Issue #2119: a free model has a known price - $0.00 - even when no
-    // usage-derived estimate was produced. Reporting "unknown" for it was a
-    // false negative (`--model formal-ai` is served free by Link.Assistant).
-    costInfo += '\n- Public pricing estimate: $0.00 (Free model)';
-  } else if (hasPricing) {
-    costInfo += '\n- Public pricing estimate: unknown';
+
+  const original = pricingInfo?.originalProvider;
+  const basis = original && price != null ? ` (based on ${original}${pricingInfo.baseModelName ? ' ' + pricingInfo.baseModelName : ''} prices)` : '';
+  const publicLabel = price == null ? 'unknown' : free && price === '0.000000' ? freeLabel : `$${price}`;
+  if (charge == null && price != null) {
+    const source = publicLabel === freeLabel ? '' : ' (public pricing)' + basis;
+    return heading + `Cost estimation: ${publicLabel}${source}` + tokens;
   }
-  if (hasOpencodeCost) {
-    if (pricingInfo.isOpencodeFreeModel) {
-      costInfo += '\n- Calculated by OpenCode Zen: $0.00 (Free model)';
-    } else {
-      costInfo += `\n- Calculated by OpenCode Zen: $${new Decimal(pricingInfo.opencodeCost).toFixed(6)}`;
+
+  let summary = heading + (markdown ? '**Cost estimation:**' : 'Cost estimation:');
+  summary += bullet + `Public pricing estimate: ${publicLabel}${basis}`;
+  if (charge != null) {
+    const provider = providerCost != null ? 'Anthropic' : pricingInfo.providerTotalCostUSD != null ? pricingInfo.provider || 'provider' : 'OpenCode Zen';
+    const value = charge === '0.000000' && pricingInfo?.isOpencodeFreeModel ? freeLabel : `$${charge}`;
+    summary += bullet + `Calculated by ${provider}: ${value}`;
+    if (price != null) {
+      const diff = new Decimal(charge).minus(price);
+      const pct = new Decimal(price).gt(0) ? diff.div(price).mul(100) : null;
+      const percent = pct ? ` (${pct.gt(0) ? '+' : ''}${pct.toFixed(2)}%)` : '';
+      summary += bullet + `⚠️ Difference: $${diff.toFixed(6)}${percent}`;
     }
   }
-  if (includeTokenUsage && pricingInfo?.tokenUsage) costInfo += buildTokenUsageString(pricingInfo.tokenUsage);
-  if (hasAnthropic) {
-    costInfo += `\n- Calculated by Anthropic: $${anthropicDec.toFixed(6)}`;
-    if (hasPublic) {
-      const diff = anthropicDec.minus(publicDec);
-      const pct = publicDec.gt(0) ? diff.div(publicDec).mul(100) : new Decimal(0);
-      costInfo += `\n- Difference: $${diff.toFixed(6)} (${pct.gt(0) ? '+' : ''}${pct.toFixed(2)}%)`;
-    }
-  }
-  return costInfo;
-};
+  return summary + tokens;
+}
+
+export const buildCostInfoString = (totalCostUSD, anthropicTotalCostUSD, pricingInfo, options = {}) => formatCost(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { markdown: true, includeTokenUsage: options.includeTokenUsage !== false });

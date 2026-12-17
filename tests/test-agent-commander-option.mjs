@@ -289,6 +289,8 @@ const agentUsageSummary = summarizeAgentCommanderResult({
     },
   },
 });
+assert.equal(agentUsageSummary.publicPricingEstimate, null);
+assert.equal(agentUsageSummary.pricingInfo.providerTotalCostUSD, 0.219954);
 assert.equal(agentUsageSummary.pricingInfo.tokenUsage.contextFillInputTokens, 61_294);
 const agentBudgetStats = buildAgentBudgetStats(agentUsageSummary.pricingInfo.tokenUsage, agentUsageSummary.pricingInfo);
 const agentBudgetComment = buildBudgetStatsString(agentBudgetStats);

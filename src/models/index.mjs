@@ -1070,7 +1070,7 @@ export const buildModelInfoString = ({ requestedModel = null, tool = null, prici
   const [main, ...additional] = modelsUsed || [];
   const id = main?.modelId || modelInfo?.id || pricingInfo?.modelId;
   const priceName = !main || id === pricingInfo?.modelId ? pricingInfo?.modelName : null;
-  const name = priceName || main?.modelInfo?.name || modelInfo?.name;
+  const name = (priceName !== id && priceName) || main?.modelInfo?.name || modelInfo?.name || priceName;
   if (!requestedModel && !id && !name) return '';
 
   const toolName = tool && getToolDisplayName(tool);

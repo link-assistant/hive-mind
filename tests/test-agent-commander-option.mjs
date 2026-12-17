@@ -63,6 +63,10 @@ const pricingArgs = ['-c', 'service_tier=default', '-c', 'model_context_window=2
 const codexToolOptions = buildAgentCommanderToolOptions({ verbose: true, fallbackModel: 'opus' }, 'codex');
 assert.deepEqual(codexToolOptions.extraArgs, ['-c', 'model_reasoning_effort=none', '-c', 'model_reasoning_summary=auto', ...geolocationArgs, ...pricingArgs, ...policyArgs]);
 
+const threshold = { subSessionSize: '150k' };
+buildAgentCommanderToolOptions(threshold, 'codex');
+assert.equal(threshold._compaction.limit, '150000');
+
 const codexXHighToolOptions = buildAgentCommanderToolOptions({ think: 'xhigh' }, 'codex');
 assert.deepEqual(codexXHighToolOptions.extraArgs, ['-c', 'model_reasoning_effort=xhigh', '-c', 'model_reasoning_summary=auto', ...geolocationArgs, ...pricingArgs, ...policyArgs]);
 
@@ -268,6 +272,28 @@ const claudeSummary = summarizeAgentCommanderResult({
 assert.equal(claudeSummary.sessionId, 'claude-session-1');
 assert.equal(claudeSummary.anthropicTotalCostUSD, 0.12);
 assert.equal(claudeSummary.resultSummary, 'done from claude');
+
+for (const tool of ['agent', 'opencode']) {
+  const summarize = (totalCost, parts) =>
+    summarizeAgentCommanderResult({
+      tool,
+      result: {
+        metadata: { pricingInfo: { totalCostUSD: totalCost, source: `${tool}-stream-usage` }, publicPricingEstimate: totalCost, streamTokenUsage: { inputTokens: 10, totalCost } },
+        output: { parsed: parts.map(part => ({ type: 'step_finish', part })) },
+      },
+    });
+  const priced = summarize(0.1, [{ cost: 0.1 }]);
+  assert.equal(priced.publicPricingEstimate, null);
+  assert.equal(priced.pricingInfo.totalCostUSD, null);
+  assert.equal(priced.pricingInfo.providerTotalCostUSD, 0.1);
+  assert.equal(summarize(0, [{ cost: 0 }]).pricingInfo.providerTotalCostUSD, 0);
+  assert.equal(summarize(0.1, [{ cost: 0.1 }, {}]).pricingInfo.providerTotalCostUSD, undefined);
+  assert.equal(summarize(0, []).pricingInfo.providerTotalCostUSD, undefined);
+}
+const codexCost = summarizeAgentCommanderResult({ tool: 'codex', result: { metadata: { anthropicTotalCostUSD: 1.25, publicPricingEstimate: 1.24 } } });
+assert.equal(codexCost.anthropicTotalCostUSD, null);
+assert.equal(codexCost.pricingInfo.providerTotalCostUSD, 1.25);
+assert.equal(codexCost.publicPricingEstimate, 1.24);
 
 const agentUsageSummary = summarizeAgentCommanderResult({
   tool: 'agent',

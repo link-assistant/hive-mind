@@ -130,7 +130,7 @@ const getBaseModelForPricing = modelName => {
  *   - provider: Always "OpenCode Zen" (actual provider)
  *   - originalProvider: The original model provider for pricing reference
  *   - totalCostUSD: Public pricing estimate based on original provider prices
- *   - opencodeCost: Actual billed cost from OpenCode Zen (free for most models)
+ *   - providerTotalCostUSD: Sum of provider costs when every step is priced
  */
 export const calculateAgentPricing = async (modelId, tokenUsage) => {
   // Issue #2119: Formal AI requests never reach OpenCode Zen, so neither the
@@ -233,10 +233,10 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
           reasoning: reasoningCost,
         },
         // Public pricing estimate based on original/base model prices
-        totalCostUSD: totalCost,
+        totalCostUSD: pricingCost ? totalCost : null,
         // Actual cost from OpenCode Zen (free for supported models)
         providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
-        opencodeCost: isOpencodeFreeModel ? 0 : null,
+        opencodeCost: isFreeVariant && modelInfo?.cost?.input === 0 && modelInfo?.cost?.output === 0 ? 0 : null,
         // Keep for backward compatibility - indicates if the accessed model has zero pricing
         isFreeModel: modelInfo?.cost?.input === 0 && modelInfo?.cost?.output === 0,
         // New flag to indicate if OpenCode Zen provides this model for free
@@ -254,8 +254,7 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
       tokenUsage,
       totalCostUSD: null,
       providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
-      opencodeCost: 0, // OpenCode Zen is free
-      isOpencodeFreeModel: true,
+      isOpencodeFreeModel: modelName.endsWith('-free'),
       error: 'Model not found in models.dev API',
     };
   } catch (error) {
@@ -268,8 +267,7 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
       tokenUsage,
       totalCostUSD: null,
       providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
-      opencodeCost: 0, // OpenCode Zen is free
-      isOpencodeFreeModel: true,
+      isOpencodeFreeModel: modelName.endsWith('-free'),
       error: error.message,
     };
   }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /**
+ * @hive-mind-test-suite default
  * Model Information Library Unit Tests
  *
  * Tests for the models/index.mjs module (model info functions), including:
@@ -157,6 +158,20 @@ test('buildModelInfoString returns empty string when no data', () => {
   assert.equal(buildModelInfoString(), '');
 });
 
+test('matched IDs and aliases show one model followed by thinking effort', () => {
+  for (const requestedModel of ['sol', 'gpt-6.2-sol', 'openai/gpt-6.2-sol']) {
+    const result = buildModelInfoString({ tool: 'codex', requestedModel, modelsUsed: [{ modelId: 'gpt-6.2-sol', modelInfo: { name: 'GPT-6.2 Sol' } }], thinkingInfo: 'high (~23999 tokens)' });
+    assert.equal(result, '\n\n### 🤖 **Models used:**\n- Tool: OpenAI Codex\n- **Model: GPT-6.2 Sol** (`gpt-6.2-sol`)\n- Thinking level: high (~23999 tokens)');
+  }
+});
+
+test('missing metadata never doubles an ID and a shared prefix does not hide a fallback', () => {
+  const result = buildModelInfoString({ tool: 'claude', requestedModel: 'claude-opus-5-5', fallbackModel: 'claude-opus-5', modelsUsed: [{ modelId: 'claude-opus-5' }] });
+  assert.match(result, /⚠️.*at capacity/);
+  assert.equal(result.match(/`claude-opus-5`/g).length, 1);
+  assert.equal(result.match(/`claude-opus-5-5`/g).length, 1);
+});
+
 test('buildModelInfoString includes tool name', () => {
   const result = buildModelInfoString({
     tool: 'claude',
@@ -183,22 +198,22 @@ test('buildModelInfoString shows header emoji', () => {
 });
 
 test('buildModelInfoString shows model in bold when matches requested (single model)', () => {
-  // Updated for Issue #2096: opus now maps to claude-opus-5
+  // Match the current bundled alias.
   const result = buildModelInfoString({
     requestedModel: 'opus',
     tool: 'claude',
     modelsUsed: [
       {
-        modelId: 'claude-opus-5',
-        modelInfo: { name: 'Claude Opus 5', provider: 'Anthropic', knowledge: '2026-05' },
+        modelId: 'claude-opus-5-5',
+        modelInfo: { name: 'Claude Opus 5.5', provider: 'Anthropic', knowledge: '2026-05' },
       },
     ],
   });
-  assert.ok(result.includes('**Model: Claude Opus 5**'), `Expected bold model but got: ${result}`);
+  assert.ok(result.includes('**Model: Claude Opus 5.5**'), `Expected bold model but got: ${result}`);
   assert.ok(!result.includes('⚠️'), `Should not have warning when model matches but got: ${result}`);
 });
 
-test('buildModelInfoString shows warning when model does not match requested', () => {
+test('buildModelInfoString shows warning when model does not match the requested', () => {
   const result = buildModelInfoString({
     requestedModel: 'opus',
     tool: 'claude',
@@ -211,7 +226,7 @@ test('buildModelInfoString shows warning when model does not match requested', (
   });
   assert.ok(result.includes('**Model: Claude Sonnet 4.6**'), `Expected bold model but got: ${result}`);
   assert.ok(result.includes('⚠️'), `Expected warning when model doesn't match but got: ${result}`);
-  assert.ok(result.includes('does not match requested'), `Expected mismatch message but got: ${result}`);
+  assert.ok(result.includes('does not match the requested'), `Expected mismatch message but got: ${result}`);
 });
 
 // Issue #2037 (review): an expected fallback (actual model == configured fallback)
@@ -233,7 +248,7 @@ test('buildModelInfoString warns and explains the automatic capacity fallback wh
   assert.ok(result.includes('⚠️'), `Expected a warning for the fallback but got: ${result}`);
   assert.ok(result.includes('was unavailable (at capacity)'), `Expected capacity explanation but got: ${result}`);
   assert.ok(result.includes('automatically fell back'), `Expected fallback note but got: ${result}`);
-  assert.ok(!result.includes('does not match requested'), `Did not expect the generic mismatch phrasing but got: ${result}`);
+  assert.ok(!result.includes('does not match the requested'), `Did not expect the generic mismatch phrasing but got: ${result}`);
 });
 
 // Issue #2037 (review): when per-model output-token usage is available, the warning
@@ -267,7 +282,7 @@ test('buildModelInfoString still warns when actual model matches neither request
     ],
   });
   assert.ok(result.includes('⚠️'), `Expected warning but got: ${result}`);
-  assert.ok(result.includes('does not match requested'), `Expected mismatch message but got: ${result}`);
+  assert.ok(result.includes('does not match the requested'), `Expected mismatch message but got: ${result}`);
 });
 
 test('buildModelInfoString shows additional models', () => {
@@ -454,17 +469,17 @@ test('buildModelInfoString shows "Google Gemini CLI" tool name for gemini (alt i
   assert.ok(result.includes('Gemini 2.5 Flash'), `Expected Gemini model name but got: ${result}`);
 });
 
-test('buildModelInfoString shows warning for codex when actual model does not match requested', () => {
+test('buildModelInfoString shows warning for codex when actual model does not match the requested', () => {
   const result = buildModelInfoString({
     tool: 'codex',
     requestedModel: 'gpt5',
     modelsUsed: [{ modelId: 'gpt-4o', modelInfo: { name: 'GPT-4o', provider: 'OpenAI' } }],
   });
   assert.ok(result.includes('⚠️'), `Expected warning when model doesn't match but got: ${result}`);
-  assert.ok(result.includes('does not match requested'), `Expected mismatch message but got: ${result}`);
+  assert.ok(result.includes('does not match the requested'), `Expected mismatch message but got: ${result}`);
 });
 
-test('buildModelInfoString shows warning for agent when actual model does not match requested', () => {
+test('buildModelInfoString shows warning for agent when actual model does not match the requested', () => {
   const result = buildModelInfoString({
     tool: 'agent',
     requestedModel: 'opus',
@@ -530,7 +545,7 @@ test('buildModelInfoString shows "Main model" + "Additional models" for opus+hai
 
 test('buildModelInfoString shows "Model" (not "Main model") for single model (Issue #1454)', () => {
   // When only one model is used, the label should be "Model" not "Main model"
-  // Updated for Issue #2096: opus now maps to claude-opus-5
+  // Match the current bundled alias.
   const result = buildModelInfoString({
     requestedModel: 'opus',
     tool: 'claude',

@@ -518,6 +518,10 @@ Issue #3211：当一次运行没有产生任何更改（本次运行没有提交
 
 ### solve 选项
 
+Codex 优先采用显式指定的 `--model`，其次采用所选自定义 `model_provider` 列出的已配置模型，然后使用最新可用的 Astra（GPT-6.3 或更高版本）。Hive Mind 会忽略 `~/.codex/config.toml` 中单独出现的顶层 `model` 设置，包括自动生成的设置，并保留原文件。用 `--model gpt-6.1-sol` 固定版本，或用 `--model sol` 选择最新的 Sol（内置目录中为 `gpt-6.2-sol`）。
+
+阈值一致时显示 `Auto-compaction at 150k tokens`。若提前压缩，报告会提示差异，例如 `⚠️ Auto-compaction: requested 150k tokens, observed 120k tokens`。
+
 ```bash
 solve <issue-url> [options]
 ```

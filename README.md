@@ -448,6 +448,8 @@ Current tool defaults in Hive Mind:
 | `qwen`     | `qwen3-coder-plus`                                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
 | `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
 
+A standalone Codex `model` setting leaves the Astra default intact. Use `--model sol` for the latest Sol or specify a version to pin it. A report based on public rates reads `💰 Cost estimation: $7.789558 (public pricing)`.
+
 See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) for the full per-tool defaults and reasoning mappings.
 
 Reply with `/solve` (or any alias, with options such as `/codex --think medium`)

@@ -294,6 +294,8 @@ solve <issue-url> [options]
 | `--auto-init-repository` |      | 自动初始化空仓库（创建 README.md）                                   | false  |
 | `--help`                 | `-h` | 显示所有可用选项                                                     | -      |
 
+单独设置 Codex 的 `model` 仍会默认使用 Astra。用 `--model sol` 选择最新的 Sol，也可显式指定版本。按公开定价估算的示例为 `💰 Cost estimation: $7.789558 (public pricing)`。
+
 > **📖 完整选项列表**：包含 Fork、自动续行、监视模式及实验性功能在内的所有可用选项，请参见 [docs/CONFIGURATION.zh.md](./docs/CONFIGURATION.zh.md#solve-options)。
 
 ## 🔧 hive 选项

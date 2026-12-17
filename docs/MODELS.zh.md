@@ -8,6 +8,10 @@
 
 Claude Code 默认使用滚动更新的 `opus` 别名，Codex 默认从当前目录中选择最新的 Astra（GPT-6.3 或更高版本），若不可用则优先回退到 Sol。 `gpt-6-3-astra` 和 `gpt-6.3-astra` 会选中同一个模型。显式指定版本时会保留该版本。启用 Router 时使用其模型目录。Hive Mind 在解析模型前检查 CLI 更新，并提示目录过期或发生回退。新模型可以在无需发布新版本 Hive Mind 的情况下生效。
 
+Codex 优先采用显式指定的 `--model`，其次采用所选自定义 `model_provider` 列出的已配置模型，然后使用最新可用的 Astra（GPT-6.3 或更高版本）。Hive Mind 会忽略 `~/.codex/config.toml` 中单独出现的顶层 `model` 设置，包括自动生成的设置，并保留原文件。用 `--model gpt-6.1-sol` 固定版本，或用 `--model sol` 选择最新的 Sol（内置目录中为 `gpt-6.2-sol`）。
+
+请求与实际模型一致时，报告只显示一次模型，例如 **Model: GPT-6.1 Sol** (`gpt-6.1-sol`)。回退时会显示请求的模型、实际模型和警告。
+
 ## 查询可用模型
 
 ```bash

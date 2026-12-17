@@ -941,6 +941,10 @@ const dsn = sentry.dsn;
 | `qwen`     | `qwen3-coder-plus`                                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
 | `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
 
+With `--tool codex`, an explicit `--model` wins. Otherwise Hive Mind honors the configured model if advertised by the selected custom `model_provider`, then uses the newest visible Astra from GPT-6.3 onward. It ignores standalone top-level `model` entries in `~/.codex/config.toml`, including generated pins, and leaves the file unchanged. Use `--model gpt-6.1-sol` to pin that version or `--model sol` to follow the newest Sol (currently `gpt-6.2-sol` in the bundled catalogue).
+
+A matching threshold appears as `Auto-compaction at 150k tokens`. If the tool compacts earlier, the report shows the difference, for example `⚠️ Auto-compaction: requested 150k tokens, observed 120k tokens`.
+
 Additional tool-sensitive file-passing defaults:
 
 | Option           | Default |

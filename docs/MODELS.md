@@ -17,6 +17,10 @@ pinned. When routed, selection uses the router's model list. Hive Mind checks
 for CLI updates before resolving a model and reports stale catalogues or
 fallbacks. A model rollout can take effect without a new Hive Mind release.
 
+Hive Mind ignores standalone top-level `model` pins in `~/.codex/config.toml` without modifying the file. Use `--model gpt-6.1-sol` to select that version explicitly.
+
+When the request resolves to the model used, the report lists it once, for example **Model: GPT-6.1 Sol** (`gpt-6.1-sol`). A fallback shows both the request and the actual model with a warning.
+
 On GPT-6.3 Astra, the default `--think off` selects `low`. Use
 `--think persistent` for multi-stage work or `--think ultra` for parallel
 delegation. Only ultra uses the rollout token budget. Check

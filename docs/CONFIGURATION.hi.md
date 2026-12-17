@@ -524,6 +524,10 @@ Issue #3211: जब कोई रन बिना बदलाव के सम�
 
 ### solve विकल्प
 
+Codex में पहले स्पष्ट `--model`, फिर चुने हुए कस्टम `model_provider` की सूची में मौजूद कॉन्फ़िगर किया गया मॉडल और फिर नवीनतम उपलब्ध Astra (GPT-6.3 या नया) चुना जाता है। Hive Mind `~/.codex/config.toml` में अकेली शीर्ष-स्तरीय `model` सेटिंग को अनदेखा करता है, भले ही वह अपने आप बनी हो। फ़ाइल जस की तस रहती है। संस्करण तय करने के लिए `--model gpt-6.1-sol` और नवीनतम Sol के लिए `--model sol` इस्तेमाल करें (बिल्ट-इन कैटलॉग में `gpt-6.2-sol`)।
+
+सीमा मेल खाने पर `Auto-compaction at 150k tokens` दिखता है। पहले संपीड़न होने पर रिपोर्ट अंतर दिखाती है, जैसे `⚠️ Auto-compaction: requested 150k tokens, observed 120k tokens`।
+
 ```bash
 solve <issue-url> [options]
 ```

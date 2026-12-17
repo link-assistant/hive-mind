@@ -67,6 +67,15 @@ Add support for automatic fork creation with --auto-fork flag
 
 请描述选项或消息今天的作用。历史写进 changeset，原因写进代码注释，issue 链接写进固定该行为的注释或测试。弃用提示属于当前的指导，因此保留：它们指出替代方案（"deprecated; use `--isolated screen`"），而不讲述变更的经过。诊断日志可以引用记录已知故障的 issue，因为那是排障线索，而不是发布历史。`tests/no-changelog-in-ui-2402.test.mjs` 会对帮助文本、选项描述、本地化文件和发布到 GitHub 的报告执行这一规则。
 
+### 面向用户的输出和报告规则
+
+- 每项事实只写一次。模型和提供商归入模型部分，费用归入费用部分，令牌数归入上下文部分。
+- 显示实际模型、费用来源和易读的阈值，例如 `150k tokens`。区分配置值与观测值，并注明未知值。
+- 数值一致时保持简洁。仅在出现偏差时使用 ⚠️，同时列出请求值和实际值。
+- 先按显示精度比较提供商给出的总额和公开定价估算，再确认费用。标明估算值，若有差异则列出两笔金额和差额。
+- 原始配置键、环境变量名和厂商诊断信息只写入详细日志或调试日志。保持 GitHub 评论和 Telegram 回复简洁。
+- Claude、Codex、Agent、Agent Commander、OpenCode、Gemini、Qwen 和 Antigravity 在 GitHub 评论、PR 和议题报告、Telegram 回复以及控制台摘要中都应使用一致的术语和章节结构。
+
 ### AI Agent 配置
 
 ```typescript

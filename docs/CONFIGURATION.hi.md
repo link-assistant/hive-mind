@@ -262,7 +262,7 @@ Hive Mind `CLAUDE_CODE_PROMPT_CACHE_TTL` (मुख्य वार्ताल�
 | Environment Variable         | डिफ़ॉल्ट              | विवरण                         |
 | ---------------------------- | ------------------- | ----------------------------- |
 | `HIVE_MIND_AVAILABLE_MODELS` | opus, sonnet, haiku | उपलब्ध models (Links Notation) |
-| `HIVE_MIND_DEFAULT_MODEL`    | sonnet              | उपयोग करने के लिए डिफ़ॉल्ट model  |
+| `HIVE_MIND_DEFAULT_MODEL`    | —                   | उपयोग करने के लिए डिफ़ॉल्ट model  |
 | `HIVE_MIND_RESTRICT_MODELS`  | false               | केवल सूचीबद्ध models तक सीमित करें |
 
 ### 12. Version सेटिंग्स
@@ -523,6 +523,10 @@ Issue #3211: जब कोई रन बिना बदलाव के सम�
 ## Command-Line विकल्प
 
 ### solve विकल्प
+
+Codex में स्पष्ट `--model` की प्राथमिकता सबसे अधिक है। उसके बाद Telegram या API ऑर्केस्ट्रेटर के मास्टर पर स्पष्ट रूप से सेट किया गया `HIVE_MIND_DEFAULT_MODEL` आता है। वर्कर इसकी जाँच उपयोगकर्ता के अनुरोध की तरह करता है। अन्यथा Hive Mind कस्टम `model_provider` के साथ भी नवीनतम उपलब्ध Astra (GPT-6.3 या नया) चुनता है। ऐसी Astra उपलब्ध न होने पर ही वह `~/.codex/config.toml` की `model` सेटिंग पर विचार करता है, भले ही वह अपने आप बनी हो। मॉडल सक्रिय कैटलॉग में होना चाहिए। कस्टम प्रदाता का कैटलॉग न मिलने पर चेतावनी देकर उसका कॉन्फ़िगर किया गया मॉडल इस्तेमाल होता है। Router के साथ स्थानीय सेटिंग अनदेखी की जाती है। फ़ाइल जस की तस रहती है। संस्करण तय करने के लिए `--model gpt-6.1-sol` और नवीनतम Sol के लिए `--model sol` इस्तेमाल करें (बिल्ट-इन कैटलॉग में `gpt-6.2-sol`)।
+
+सीमा मेल खाने पर `Auto-compaction at 150k tokens` दिखता है। पहले संपीड़न होने पर रिपोर्ट अंतर दिखाती है, जैसे `⚠️ Auto-compaction: requested 150k tokens, observed 120k tokens`।
 
 ```bash
 solve <issue-url> [options]

@@ -57,6 +57,10 @@ export const accumulateAgentStepFinishUsage = (usage, data) => {
 
   if (Number.isFinite(data.part.cost)) {
     usage.totalCost = new Decimal(usage.totalCost || 0).plus(data.part.cost).toNumber();
+    // A partial sum or the accumulator's initial zero is not a reported total.
+    if (usage.stepCount === 1 || usage.providerTotalCostUSD != null) usage.providerTotalCostUSD = usage.totalCost;
+  } else {
+    usage.providerTotalCostUSD = null;
   }
 
   if (data.part.model) {

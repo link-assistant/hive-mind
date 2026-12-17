@@ -17,9 +17,11 @@ export async function prepareSolveModels(argv, safeExit) {
     }
     if (!argv._fallbackModelExplicit) options.onCodexModels = ids => (argv._codexAvailableModels = ids);
   }
-  argv.originalModel ||= requestedModel;
   const onResolved = option => (tool === 'codex' || tool === 'antigravity' ? { onResolved: value => (argv[option] = value) } : {});
   if (!(await validateAndExitOnInvalidModel(requestedModel, tool, safeExit, { ...options, ...onResolved('model') }))) return;
+  // Provider defaults and aliases can differ from the bundled mapping. Keep
+  // the validated ID for comparisons even if a later retry changes argv.model.
+  argv.originalModel ||= options.codexProvider ? argv.model : requestedModel;
   if (options.codexProvider && !argv._fallbackModelExplicit) {
     argv.fallbackModel = resolveConfiguredCodexFallbackModel(options.codexProvider, argv.model) ?? undefined;
   } else if (tool === 'codex' && !argv._fallbackModelExplicit) {

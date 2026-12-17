@@ -141,7 +141,6 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   options = { ...options, useRouter: isRouterEnabled(options) };
   const provider = await configuredCodexProviderFor(options);
   if (provider) return selectConfiguredCodexDefault(provider);
-  if (!options.useRouter && options.configuredModel) return options.configuredModel;
 
   const availableCodexModels = options.availableCodexModels === undefined ? await discoverRuntimeModels('codex', options) : options.availableCodexModels;
 
@@ -150,7 +149,13 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
     return preferredDefault;
   }
 
-  const selected = selectCodexDefault(eligibleCodexIds(availableCodexModels, options));
+  const eligible = eligibleCodexIds(availableCodexModels, options);
+  let selected = selectCodexDefault(eligible, options.useRouter ? null : options.configuredModel);
+  if (!options.useRouter && !options.configuredModel && !isPreferredCodexModel(selected)) {
+    const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
+    const pin = await readConfiguredProviderModel('codex', { ...options, includeStandalonePin: true });
+    if (pin) selected = selectCodexDefault(eligible, pin);
+  }
   traceModelResolution('Codex default', { selected, preferredDefault, routed: options.useRouter });
   if (!isPreferredCodexModel(selected)) {
     const source = options.useRouter ? 'router catalogue' : 'installed CLI catalogue (codex debug models)';
@@ -965,6 +970,8 @@ export const getToolDisplayName = tool => {
       return 'OpenCode';
     case 'agent':
       return 'Agent CLI';
+    case 'agent-commander':
+      return 'Agent Commander';
     case 'antigravity':
       return 'Google Antigravity CLI';
     case 'gemini':
@@ -1032,24 +1039,16 @@ const normalizeForComparison = modelId => {
 const doesRequestedMatchActual = (requestedModel, actualModelId, tool) => {
   if (!requestedModel || !actualModelId) return false;
   const resolvedRequested = resolveModelId(requestedModel, tool);
-  const normResolved = normalizeForComparison(resolvedRequested);
-  const normActual = normalizeForComparison(actualModelId);
-  if (normResolved === normActual) return true;
-  if (normActual.startsWith(normResolved) || normResolved.startsWith(normActual)) return true;
-  return false;
+  const normalize = value => {
+    const id = normalizeForComparison(value);
+    if (tool === 'codex') return codexVersionSpelling(id.replace(/^openai[/.]/u, ''));
+    // Claude sometimes appends a release date. A shorter version prefix
+    // alone is insufficient (for example Opus 5 and 5.5 are distinct).
+    return id.replace(/^(claude-.*)-\d{8}$/u, '$1');
+  };
+  return normalize(requestedModel) === normalize(actualModelId) || normalize(resolvedRequested) === normalize(actualModelId);
 };
 
-/**
- * Build model information string for PR/issue comments.
- *
- * @param {Object} options - Model info options
- * @param {string|null} options.requestedModel - The model requested via --model flag
- * @param {string|null} options.tool - The tool used (claude, agent, opencode, codex, qwen, gemini)
- * @param {Object|null} options.pricingInfo - Pricing info from tool result
- * @param {Object|null} options.modelInfo - Pre-fetched model metadata from models.dev
- * @param {Array<{modelId: string, modelInfo: Object|null}>|null} options.modelsUsed - Actual models used from CLI JSON output
- * @returns {string} Formatted markdown string for model info section
- */
 /**
  * Compute the share (0-100) of total output tokens that a given model produced.
  * Used to report how much of the run actually ran on the fallback model, so the
@@ -1074,103 +1073,46 @@ const computeOutputTokenSharePercent = (modelUsage, modelId) => {
 };
 
 export const buildModelInfoString = ({ requestedModel = null, tool = null, pricingInfo = null, modelInfo = null, modelsUsed = null, thinkingInfo = null, fallbackModel = null, modelUsage = null, actualModelUnknownReason = null } = {}) => {
-  const hasRequested = requestedModel !== null && requestedModel !== undefined;
-  const hasModelsUsed = Array.isArray(modelsUsed) && modelsUsed.length > 0;
-  const hasModelInfo = modelInfo !== null;
-  const hasPricingModel = pricingInfo?.modelId || pricingInfo?.modelName;
+  const [main, ...additional] = modelsUsed || [];
+  const id = main?.modelId || modelInfo?.id || pricingInfo?.modelId;
+  const priceName = !main || id === pricingInfo?.modelId ? pricingInfo?.modelName : null;
+  const name = (priceName !== id && priceName) || main?.modelInfo?.name || modelInfo?.name || priceName;
+  if (!requestedModel && !id && !name) return '';
 
-  if (!hasRequested && !hasModelsUsed && !hasModelInfo && !hasPricingModel) return '';
+  const toolName = tool && getToolDisplayName(tool);
+  let info = '\n\n### 🤖 **Models used:**';
+  if (toolName) info += `\n- Tool: ${toolName}`;
 
-  let info = '\n\n### \uD83E\uDD16 **Models used:**';
-  if (tool) {
-    info += `\n- Tool: ${getToolDisplayName(tool)}`;
+  const mismatch = requestedModel && id && !doesRequestedMatchActual(requestedModel, id, tool);
+  if (requestedModel && (!id || mismatch)) {
+    const unknown = !id && !name ? ` (actual model unknown — ${actualModelUnknownReason || 'not reported by the tool'})` : '';
+    const resolved = resolveModelId(requestedModel, tool);
+    const alias = resolved && resolved.toLowerCase() !== requestedModel.toLowerCase() ? ` (\`${resolved}\`)` : '';
+    info += `\n- Requested${unknown}: \`${requestedModel}\`${alias}`;
   }
 
-  if (hasRequested) {
-    // Issue #1949: the bare alias (e.g. "opus") is ambiguous \u2014 show the full model
-    // ID it resolves to so reviewers know exactly which model ran, e.g.
-    // "Requested: `opus` (`claude-opus-4-8`)". When the alias already equals its
-    // resolved ID (or cannot be resolved) we just print the alias once.
-    // Issue #2840: that resolution is the bundled catalogue's view of the alias, not
-    // a report from the tool. When nothing reported the model that ran, say so on
-    // this line instead of presenting the guess as the bold "Model:" below.
-    const actualUnknown = !hasModelsUsed && !hasModelInfo && !hasPricingModel && actualModelUnknownReason;
-    const requestedLabel = actualUnknown ? `Requested (actual model unknown \u2014 ${actualModelUnknownReason})` : 'Requested';
-    const resolvedRequested = resolveModelId(requestedModel, tool);
-    if (resolvedRequested && String(resolvedRequested).toLowerCase() !== String(requestedModel).toLowerCase()) {
-      info += `\n- ${requestedLabel}: \`${requestedModel}\` (\`${resolvedRequested}\`)`;
-    } else {
-      info += `\n- ${requestedLabel}: \`${requestedModel}\``;
-    }
+  const modelLabel = (label, displayName, modelId) => {
+    const distinct = displayName && displayName !== modelId;
+    return distinct ? `**${label}${displayName}**${modelId ? ` (\`${modelId}\`)` : ''}` : `**${label}\`${modelId}\`**`;
+  };
+  if (id || name) {
+    info += `\n- ${modelLabel(additional.length ? 'Main model: ' : 'Model: ', name, id)}`;
+    const provider = modelInfo?.provider || pricingInfo?.provider;
+    if (provider && !toolName?.toLowerCase().includes(provider.toLowerCase())) info += `\n- Provider: ${provider}`;
+    if (modelInfo?.knowledge) info += `\n- Knowledge cutoff: ${modelInfo.knowledge}`;
   }
 
-  // Issue #1949: surface the requested thinking level alongside the model so the
-  // comment records how deeply the model was asked to think (null = tool default).
-  if (thinkingInfo) {
-    info += `\n- Thinking level: ${thinkingInfo}`;
+  if (mismatch) {
+    const fallback = fallbackModel && doesRequestedMatchActual(fallbackModel, id, tool);
+    const share = computeOutputTokenSharePercent(modelUsage, id);
+    const explanation = fallback ? 'The requested model was unavailable (at capacity). The tool automatically fell back to the model shown.' : 'The main model does not match the requested model.';
+    info += `\n- ⚠️ **Warning**: ${explanation}${share == null ? '' : ` It produced ${share}% of output tokens.`}`;
   }
-
-  if (hasModelsUsed) {
-    const [mainEntry, ...supportingEntries] = modelsUsed;
-    const mainModelId = mainEntry.modelId;
-    const mainModelMeta = mainEntry.modelInfo;
-
-    const mainMatches = hasRequested ? doesRequestedMatchActual(requestedModel, mainModelId, tool) : true;
-
-    const mainModelName = mainModelMeta?.name || mainModelId;
-    const modelLabel = supportingEntries.length > 0 ? 'Main model' : 'Model';
-
-    // Issue #2037: A mismatch between the requested model and the model that
-    // actually ran happens when the run was downgraded to the configured fallback
-    // model (e.g. Codex reported the requested `gpt-5.6-sol` was "at capacity", so
-    // the retry loop switched to `gpt-5.6-terra`). Even though the fallback did its
-    // job, the user did *not* get the model they asked for in full detail, so this
-    // is still surfaced as a \u26A0\uFE0F warning (Issue #2037 review) \u2014 but a
-    // clearer one that explains it was an automatic capacity fallback rather than an
-    // unexplained mismatch. When output-token data is available we also report the
-    // share of output tokens produced by the fallback model, so expectations are set
-    // precisely.
-    const matchesFallback = hasRequested && !mainMatches && fallbackModel ? doesRequestedMatchActual(fallbackModel, mainModelId, tool) : false;
-
-    if (mainMatches) {
-      info += `\n- **${modelLabel}: ${mainModelName}** (\`${mainModelId}\`)`;
-    } else {
-      info += `\n- **${modelLabel}: ${mainModelName}** (\`${mainModelId}\`)`;
-      if (hasRequested) {
-        const sharePercent = computeOutputTokenSharePercent(modelUsage, mainModelId);
-        const shareSuffix = sharePercent !== null ? ` (fallback model produced ${sharePercent}% of output tokens)` : '';
-        if (matchesFallback) {
-          info += `\n- \u26A0\uFE0F **Warning**: Requested model \`${requestedModel}\` was unavailable (at capacity); automatically fell back to \`${mainModelId}\`${shareSuffix}`;
-        } else {
-          info += `\n- \u26A0\uFE0F **Warning**: Main model \`${mainModelId}\` does not match requested model \`${requestedModel}\`${shareSuffix}`;
-        }
-      }
-    }
-
-    if (supportingEntries.length > 0) {
-      info += '\n- **Additional models:**';
-      for (const entry of supportingEntries) {
-        const name = entry.modelInfo?.name || entry.modelId;
-        info += `\n  *  **${name}** (\`${entry.modelId}\`)`;
-      }
-    }
-  } else if (hasModelInfo) {
-    const mainModelName = modelInfo.name || (pricingInfo?.modelId ? pricingInfo.modelId : null) || 'Unknown';
-    info += `\n- Model: ${mainModelName}`;
-    if (modelInfo.id) info += ` (ID: \`${modelInfo.id}\`)`;
-    if (modelInfo.provider) info += `\n- Provider: ${modelInfo.provider}`;
-    if (modelInfo.knowledge) info += `\n- Knowledge cutoff: ${modelInfo.knowledge}`;
-  } else if (hasPricingModel) {
-    const modelId = pricingInfo.modelId || null;
-    const modelName = pricingInfo.modelName || modelId || 'Unknown';
-    if (modelId && modelId !== modelName) {
-      info += `\n- Model: ${modelName} (ID: \`${modelId}\`)`;
-    } else {
-      info += `\n- Model: ${modelName}`;
-    }
-    if (pricingInfo.provider) info += `\n- Provider: ${pricingInfo.provider}`;
+  if (thinkingInfo) info += `\n- Thinking level: ${thinkingInfo}`;
+  if (additional.length) {
+    info += '\n- **Additional models:**';
+    for (const entry of additional) info += `\n  *  ${modelLabel('', entry.modelInfo?.name, entry.modelId)}`;
   }
-
   return info;
 };
 /**
@@ -1317,7 +1259,7 @@ export const getModelInfoForComment = async ({ requestedModel = null, tool = nul
   }
 
   const modelsUsed = [];
-  for (const modelId of modelIds) {
+  for (const modelId of new Set(modelIds)) {
     let meta = null;
     try {
       meta = await fetchModelInfoForComment(modelId);

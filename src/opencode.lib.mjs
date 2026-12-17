@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { formatCost } from './github-cost-info.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
@@ -642,11 +643,7 @@ const runTask = async (params, taskEnv) => {
         if (pricingResult.tokenUsage.cacheWriteTokens > 0 || pricingResult.tokenUsage.tokenFieldAvailability?.cacheWriteTokens) {
           await log(`      Cache write:      ${pricingResult.tokenUsage.cacheWriteTokens.toLocaleString()}`);
         }
-        if (pricingResult.pricingInfo?.totalCostUSD !== null && pricingResult.pricingInfo?.totalCostUSD !== undefined) {
-          await log(`      Public pricing estimate: $${pricingResult.pricingInfo.totalCostUSD.toFixed(6)}`);
-        } else {
-          await log('      Cost: Not available (could not fetch pricing)');
-        }
+        await log(formatCost(pricingResult.publicPricingEstimate, null, pricingResult.pricingInfo));
       }
 
       // Issue #1263: Log if result summary was captured

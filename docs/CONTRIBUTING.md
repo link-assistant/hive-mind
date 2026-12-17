@@ -67,6 +67,15 @@ We do not accept code that:
 
 Write what the option or message does today. Put the history in the changeset, the reason in a code comment, and the issue link in the comment or test that pins the behaviour. Deprecation notices are current guidance, so they stay: they name the replacement ("deprecated; use `--isolated screen`") and do not tell the story of the change. Diagnostic log lines may cite the issue that documents a known failure mode, because that is a troubleshooting pointer, not release history. `tests/no-changelog-in-ui-2402.test.mjs` enforces this for help text, option descriptions, locales and GitHub-posted reports.
 
+### User-facing output and reporting rules
+
+- Give each fact one home. Put the model and provider under Models used, the price under Cost, and token counts under Context and tokens usage.
+- Show the actual model, the cost source, and human-readable thresholds such as `150k tokens`. Distinguish configured values from observations and say when a value is unknown.
+- Keep matching results short. Use ⚠️ only for deviations, showing what was requested and what was received.
+- Compare a provider total with the public estimate at display precision before treating it as authoritative. Label estimates, and show both amounts and the difference if they disagree.
+- Reserve raw configuration keys, environment variable names and vendor diagnostics for verbose or debug logs. Keep GitHub comments and Telegram replies concise.
+- Use the same terms and section structure for Claude, Codex, Agent, Agent Commander, OpenCode, Gemini, Qwen and Antigravity across GitHub comments, PR and issue reports, Telegram replies and console summaries.
+
 ### AI Agent Configuration
 
 ```typescript

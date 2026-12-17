@@ -294,6 +294,8 @@ solve <issue-url> [options]
 | `--auto-init-repository` |        | खाली रेपो स्वतः-आरंभ करें (README.md बनाता है)                          | false  |
 | `--help`                 | `-h`   | सभी उपलब्ध विकल्प दिखाएँ                                             | -      |
 
+Codex की अकेली `model` सेटिंग से Astra का डिफ़ॉल्ट नहीं बदलता। नवीनतम Sol के लिए `--model sol` चुनें या संस्करण तय करें। सार्वजनिक दरों पर आधारित अनुमान का उदाहरण है `💰 Cost estimation: $7.789558 (public pricing)`।
+
 > **📖 पूर्ण विकल्प सूची**: फोर्किंग, ऑटो-कंटिन्यू, वॉच मोड और प्रयोगात्मक विशेषताओं सहित सभी उपलब्ध विकल्पों के लिए [docs/CONFIGURATION.hi.md](./docs/CONFIGURATION.hi.md#solve-options) देखें।
 
 ## 🔧 hive विकल्प

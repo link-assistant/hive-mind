@@ -233,9 +233,10 @@ export const createPreparedToolResult = preparedCommand => ({
 });
 
 export const logPreparedToolCommand = async ({ argv, fullCommand, log, formatAligned }) => {
-  await log(`\n${formatAligned('📝', 'Raw command:', '')}`);
-  await log(fullCommand);
-  await log('');
+  const options = { verbose: !isPrepareOnly(argv) };
+  await log(`\n${formatAligned('📝', 'Raw command:', '')}`, options);
+  await log(fullCommand, options);
+  await log('', options);
 
   if (!isPrepareOnly(argv)) return null;
 

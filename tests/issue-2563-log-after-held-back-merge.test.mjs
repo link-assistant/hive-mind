@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /**
+ * @hive-mind-test-suite default
  * Issue #2563: on link-foundation/command-stream#206 the session ended like this:
  *
  *   14:43:44  verifyResults attached the solution draft log (cost estimation,
@@ -18,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { attachLogAfterAutoMergeBlocked } from '../src/attach-logs-guarantee.lib.mjs';
+import { compactionReport } from '../src/compaction-report.lib.mjs';
 import { buildAgentBudgetStats } from '../src/claude.budget-stats.lib.mjs';
 import { attachLogToGitHub } from '../src/github.lib.mjs';
 import { isLatestAiWorkAttached, recordAiSessionFinished, recordLogAttached, rememberLogUsage, withLatestLogUsage } from '../src/log-attach-state.lib.mjs';
@@ -149,14 +151,15 @@ test('the re-uploaded log comment has cost estimation, context and tokens usage 
   const saved = { latestLogUsage: global.latestLogUsage, aiSessionsFinished: global.aiSessionsFinished, aiSessionsAtLatestLogAttach: global.aiSessionsAtLatestLogAttach, logAttachedToGitHub: global.logAttachedToGitHub, latestLogAttachFailed: global.latestLogAttachFailed };
   try {
     const logFile = path.join(dir, 'solve.log');
-    await fs.writeFile(logFile, 'a transcript line\n'.repeat(50));
+    await fs.writeFile(logFile, 'codex -c model_auto_compact_token_limit=150000\n' + 'a transcript line\n'.repeat(50));
     const bodies = [];
     const $ = first => async () => {
       if (first?.stdin) bodies.push(JSON.parse(first.stdin).body);
       return { code: 0, stdout: first?.stdin ? '{"id":6018810946}' : 'public', stderr: '' };
     };
     const target = { logFile, targetType: 'pr', targetNumber: 206, owner: 'link-foundation', repo: 'command-stream', $, log: async () => {}, recordResources: async () => {} };
-    const argv = { tool: 'codex', model: 'gpt-6.1-sol', think: 'xhigh' };
+    const argv = { tool: 'codex', model: 'gpt-6.1-sol', think: 'xhigh', subSessionSize: '150k', _compaction: { limit: 150000 } };
+    budgetStatsData.tokenUsage.compactionReport = compactionReport(argv, { autoCompactTokenLimit: 150000, subSessionEvidence: 'Rollout boundaries and token deltas verified against turn totals' });
     recordAiSessionFinished(sessionResult);
     // verifyResults: the upload with the session's usage.
     assert.equal(await attachLogToGitHub({ ...target, sessionId: 'codex-session', publicPricingEstimate: 4.553812, pricingInfo, budgetStatsData, argv, requestedModel: 'gpt-6.1-sol', tool: 'codex' }), true);
@@ -164,12 +167,15 @@ test('the re-uploaded log comment has cost estimation, context and tokens usage 
     assert.equal(await attachLogToGitHub({ ...target, sessionId: 'codex-session', anthropicTotalCostUSD: null, argv, requestedModel: 'gpt-6.1-sol', tool: 'codex', resultModelUsage: null }), true);
     assert.equal(bodies.length, 2);
     for (const body of bodies) {
-      for (const section of ['### 💰 **Cost estimation:**', '### 📊 **Context and tokens usage:**', '### 🤖 **Models used:**']) assert.ok(body.includes(section), `${section} missing in:\n${body.slice(0, 1500)}`);
+      assert.match(body, /Auto-compaction at 150k tokens/);
+      assert.doesNotMatch(body, /auto_compact_token_limit=|CLAUDE_\w+=|Rollout boundaries|Requested:|Provider:|Token usage:/);
+      for (const fact of ['GPT-6.1 Sol', 'gpt-6.1-sol', '$4.553812']) assert.equal(body.split(fact).length, 2, body);
+      for (const section of ['### 💰 Cost estimation: $4.553812 (public pricing)', '### 📊 **Context and tokens usage:**', '### 🤖 **Models used:**']) assert.ok(body.includes(section), `${section} missing in:\n${body.slice(0, 1500)}`);
     }
     // The held-back notice leads the log comment it is combined with.
     assert.equal(await attachLogToGitHub({ ...target, leadingSection: '## ⚠️ Auto-merge blocked: this pull request is ready' }), true);
     assert.match(bodies[2], /^## ⚠️ Auto-merge blocked: this pull request is ready\n\n## 🤖 Solution Draft Log\n/);
-    assert.ok(bodies[2].includes('### 💰 **Cost estimation:**'));
+    assert.ok(bodies[2].includes('### 💰 Cost estimation: $4.553812 (public pricing)'));
   } finally {
     Object.assign(global, saved);
     await fs.rm(dir, { recursive: true, force: true });

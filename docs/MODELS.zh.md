@@ -6,7 +6,11 @@
 
 实时来源不可用时，模型列表使用内置目录。启动时，Hive Mind 会根据所选后端的目录验证显式请求的 Codex 模型，并在该模型不可用时给出提示。
 
-Claude Code 默认使用滚动更新的 `opus` 别名，Codex 默认从当前目录中选择最新的 Astra（GPT-6.3 或更高版本），若不可用则优先回退到 Sol。 `gpt-6-3-astra` 和 `gpt-6.3-astra` 会选中同一个模型。显式指定版本时会保留该版本。启用 Router 时使用其模型目录。Hive Mind 在解析模型前检查 CLI 更新，并提示目录过期或发生回退。新模型可以在无需发布新版本 Hive Mind 的情况下生效。
+Claude Code 默认使用滚动更新的 `opus` 别名，Codex 默认从当前目录中选择最新的 Astra（GPT-6.3 或更高版本）。 `gpt-6-3-astra` 和 `gpt-6.3-astra` 会选中同一个模型。显式指定版本时会保留该版本。启用 Router 时使用其模型目录。Hive Mind 在解析模型前检查 CLI 更新，并提示目录过期或发生回退。新模型可以在无需发布新版本 Hive Mind 的情况下生效。
+
+Codex 优先采用显式指定的 `--model`，其次采用 Telegram 机器人或 API 编排器主节点上显式设置的 `HIVE_MIND_DEFAULT_MODEL`。工作节点按用户请求的方式验证该模型。否则，即使使用自定义 `model_provider`，Hive Mind 也会选择最新可见的 Astra（GPT-6.3 或更高版本）。只有在没有此类 Astra 时，才考虑 `~/.codex/config.toml` 中的 `model` 设置，包括自动生成的设置。当前目录必须列出该模型。若无法访问自定义提供商的目录，Hive Mind 会先发出警告，再使用其配置的模型。Router 使用自己的目录并忽略本地设置。原文件保持不变。用 `--model gpt-6.1-sol` 固定版本，或用 `--model sol` 选择最新的 Sol（内置目录中为 `gpt-6.2-sol`）。
+
+请求与实际模型一致时，报告只显示一次模型，例如 **Model: GPT-6.1 Sol** (`gpt-6.1-sol`)。回退时会显示请求的模型、实际模型和警告。
 
 ## 查询可用模型
 

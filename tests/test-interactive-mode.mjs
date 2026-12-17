@@ -1257,6 +1257,19 @@ await runTest('ToolSearch tool gets specific display (not generic JSON)', async 
   if (!comment.includes('**Query:** `select:TodoWrite`')) throw new Error('Expected ToolSearch query display');
   if (comment.includes('📥 Input')) throw new Error('Should not fall through to generic input display');
 });
+await runTest('Interactive result reports a matched cost once and keeps diagnostics out of comments', async () => {
+  const { handler, comments } = makeHandler();
+  await handler.processEvent({
+    type: 'result',
+    total_cost_usd: 0.1,
+    publicPricingEstimate: 0.1,
+    modelUsage: { 'claude-sonnet-4-6': { inputTokens: 10, costUSD: 0.1 } },
+    result: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000',
+  });
+  const comment = comments.at(-1).body;
+  if (!comment.includes('Cost: **$0.100000**') || comment.split('$0.1').length !== 2) throw new Error(comment);
+  if (comment.includes('CLAUDE_CODE_AUTO_COMPACT_WINDOW=')) throw new Error(comment);
+});
 await runTest('Result event prefers modelUsage for token display', async () => {
   const { handler, comments } = makeHandler();
   await handler.processEvent({

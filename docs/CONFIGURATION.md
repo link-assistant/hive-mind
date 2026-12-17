@@ -269,7 +269,7 @@ Hive Mind defaults `CLAUDE_CODE_PROMPT_CACHE_TTL` (main conversation) and `CLAUD
 | Environment Variable         | Default             | Description                       |
 | ---------------------------- | ------------------- | --------------------------------- |
 | `HIVE_MIND_AVAILABLE_MODELS` | opus, sonnet, haiku | Available models (Links Notation) |
-| `HIVE_MIND_DEFAULT_MODEL`    | opus                | Default model to use              |
+| `HIVE_MIND_DEFAULT_MODEL`    | —                   | Default model to use              |
 | `HIVE_MIND_RESTRICT_MODELS`  | false               | Restrict to listed models only    |
 
 ### 12. Version Settings
@@ -939,7 +939,10 @@ const dsn = sentry.dsn;
 | `agent`    | `kilo/nemotron-3.5-lightning-free`                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
 | `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
 | `qwen`     | `qwen3-coder-plus`                                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
+
+With `--tool codex`, an explicit model wins. For Telegram and API orchestrator jobs, an explicitly set `HIVE_MIND_DEFAULT_MODEL` on the master comes next. Workers validate it like a user request. Otherwise Hive Mind chooses the newest visible Astra from GPT-6.3 onward, even with a custom `model_provider`. Only when no such Astra is available does it consider a `model` pin in `~/.codex/config.toml`, including a generated pin. The active catalogue must list the pin. If the custom provider catalogue cannot be reached, Hive Mind warns before using its configured model. Router jobs use the router catalogue and ignore local pins. Hive Mind leaves the file unchanged. Use `--model gpt-6.1-sol` to pin that version or `--model sol` to follow the newest Sol (`gpt-6.2-sol` in the bundled catalogue).
+
+A matching threshold appears as `Auto-compaction at 150k tokens`. If the tool compacts earlier, the report shows the difference, for example `⚠️ Auto-compaction: requested 150k tokens, observed 120k tokens`.
 
 Additional tool-sensitive file-passing defaults:
 

@@ -70,19 +70,15 @@ await runTest('shows full breakdown when costs differ by exactly $0.000001', asy
   assertContains(output, 'Difference:', 'Should show difference line at 1e-6 precision');
 });
 
-await runTest('collapses to simplified format when difference rounds to zero (Issue #1703)', async () => {
-  // Real-world numbers from Issue #1703 (gist log): displays differ at toFixed(6)
-  // (11.219694 vs 11.219693) but the actual difference rounds to $-0.000000.
+await runTest('warns when the displayed prices differ', async () => {
   const output = await captureOutput(11.21969355, 11.21969345);
-  assertEqual(output, '\n   💰 Cost: $11.219693', 'Should collapse for sub-precision difference');
-  assertNotContains(output, 'Difference', 'Should not show the meaningless $-0.000000 line');
-  assertNotContains(output, 'Public pricing estimate', 'Should not show two-line breakdown');
+  assertContains(output, '⚠️ Difference: $-0.000001');
+  assertNotContains(output, '$-0.000000');
 });
 
-await runTest('still shows full breakdown when only one cost is known', async () => {
+await runTest('distinguishes a public-only estimate from a provider-only charge', async () => {
   const onlyPublic = await captureOutput(1.234567, null);
-  assertContains(onlyPublic, 'Public pricing estimate: $1.234567', 'Should show public estimate');
-  assertContains(onlyPublic, 'Calculated by Anthropic: unknown', 'Should mark Anthropic as unknown');
+  assertEqual(onlyPublic, '\n   💰 Cost estimation: $1.234567 (public pricing)');
 
   const onlyAnthropic = await captureOutput(null, 1.234567);
   assertContains(onlyAnthropic, 'Public pricing estimate: unknown', 'Should mark public as unknown');

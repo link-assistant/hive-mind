@@ -656,7 +656,7 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
   if (!tokenUsage) return '';
 
   let stats = '\n\n### 📊 **Context and tokens usage:**';
-  stats += '\n\n' + (tokenUsage.compactionReport || 'Autocompaction requested unknown · Configured threshold unknown');
+  stats += '\n\n' + (tokenUsage.compactionReport || 'Auto-compaction threshold unknown');
 
   // Issue #1590: Build sub-agent call counts per model for per-call breakdown
   // Guard: subAgentCalls must be an array (ignore legacy streamUsage objects passed as second arg)
@@ -695,7 +695,7 @@ export const buildBudgetStatsString = (tokenUsage, subAgentCalls = null, { freeM
           stats += `\n\n**${modelName}:**`;
         }
       } else if (showSubSessions) {
-        stats += `\n\n**${modelName}:** (${subSessions.length} sub-sessions)`;
+        stats += `\n\n(${subSessions.length} sub-sessions)`;
       }
 
       const peakContext = getDisplayContextInputTokens(usage);

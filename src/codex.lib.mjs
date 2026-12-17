@@ -792,7 +792,7 @@ const runTask = async (params, taskEnv) => {
       }
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
-    argv._compaction = { limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
+    argv._compaction = { window: codexPricingTier.longContext ? codexContextWindowTokens : codexPricingTier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
     for (const arg of [...serviceTierArgs, ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;
     }

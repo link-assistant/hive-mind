@@ -28,6 +28,7 @@ import { getToolDisplayName, getModelInfoForComment } from './models/index.mjs';
 import { getObservedModelIds } from './observed-models.lib.mjs'; // Issue #2840
 export { getToolDisplayName }; // Re-export for use by other modules
 import { buildBudgetStatsString } from './claude.budget-stats.lib.mjs';
+import { hideCompactionSettings } from './compaction-report.lib.mjs';
 import { buildCostInfoString, isFreeModelPricing } from './github-cost-info.lib.mjs';
 export { buildCostInfoString };
 // #1756: route gh exec calls through transient + rate-limit retry wrapper
@@ -701,7 +702,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
       if (verbose) {
         await log('  🔧 Escaping code blocks in log content for safe embedding...', { verbose: true });
       }
-      logContent = escapeCodeBlocksInLog(logContent);
+      logContent = escapeCodeBlocksInLog(hideCompactionSettings(logContent));
       logComment = buildInlineLogComment({ logContent, logSizeBytes: logStats.size, targetType, customTitle, sessionType, sessionId, errorMessage, errorDuringExecution, isUsageLimit, limitResetTime, toolName, resumeCommand, isAutoResumeEnabled, autoResumeMode, modelInfoString, budgetStats, costInfo, failureAction, sessionEndFooter });
       if (leadingSection) logComment = `${leadingSection}\n\n${logComment}`;
     } else if (verbose) {

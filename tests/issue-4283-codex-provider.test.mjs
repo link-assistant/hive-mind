@@ -42,7 +42,7 @@ async function fixture(t, { model = 'gpt-5.6-luna', payload = nativeModels(catal
 }
 
 function useFixtureEnv(t, env) {
-  for (const [name, value] of Object.entries({ CODEX_HOME: undefined, HIVE_MIND_USE_ROUTER: undefined, ...env })) {
+  for (const [name, value] of Object.entries({ CODEX_HOME: undefined, HIVE_MIND_DEFAULT_MODEL: undefined, HIVE_MIND_USE_ROUTER: undefined, ...env })) {
     const previous = process.env[name];
     t.after(() => {
       if (previous === undefined) delete process.env[name];
@@ -234,15 +234,26 @@ test('configured endpoints can restrict the effort of a legacy model even in the
   assert.equal(settings.reasoningEffort, 'low');
 });
 
-test('solve ignores standalone Codex pins but honors explicit IDs, family aliases and provider selections', { timeout: 10000 }, async t => {
+test('solve prefers the latest visible Astra over provider and standalone pins and preserves explicit choices', { timeout: 10000 }, async t => {
   const { parseArguments } = await import('../src/solve.config.lib.mjs');
   const pin = 'gpt-6.1-sol';
   const ids = [pin, 'gpt-6.2-sol', 'gpt-6.3-astra'];
   const { env } = await fixture(t, { model: pin, payload: nativeModels(ids) });
   useFixtureEnv(t, env);
   const parse = (...flags) => parseArguments(undefined, () => [target, '--tool', 'codex', ...flags]);
-  assert.equal(await resolveRuntimeDefaultModel('codex'), pin);
-  assert.equal((await parse()).model, pin);
+  const { prepareSolveModels } = await import('../src/solve.models.lib.mjs');
+  const solve = async (...flags) => {
+    const argv = await parse(...flags);
+    await prepareSolveModels(argv, () => assert.fail('model should pass solve preflight'));
+    return argv.model;
+  };
+  assert.equal(await resolveRuntimeDefaultModel('codex'), 'gpt-6.3-astra');
+  assert.equal(await solve(), 'gpt-6.3-astra');
+  assert.equal(await solve('--model', pin), pin);
+  assert.equal(await solve('--model', 'sol'), 'gpt-6.2-sol');
+  const args = [target, '--tool', 'codex'];
+  assert.equal(await validateRuntimeModelInArgs(args, 'codex'), null);
+  assert.equal(args[args.indexOf('--model') + 1], 'gpt-6.3-astra');
 
   await writeFile(join(env.CODEX_HOME, 'config.toml'), `model = "${pin}"\n[model_providers.inactive]\nbase_url = "https://example.invalid"`);
   for (const [flags, expected] of [
@@ -254,5 +265,27 @@ test('solve ignores standalone Codex pins but honors explicit IDs, family aliase
     const result = await validateRuntimeModelName(argv.model, 'codex', { availableModels: ids, configuredModel: argv._configuredProviderModel });
     assert.equal(result.mappedModel, expected);
   }
+  const older = { availableCodexModels: ids.slice(0, 2), log: () => {} };
+  assert.equal(await resolveRuntimeDefaultModel('codex', older), pin);
+  assert.equal(await resolveRuntimeDefaultModel('codex', { ...older, useRouter: true }), 'gpt-6.2-sol');
   assert.equal(await resolveRuntimeDefaultModel('codex', { availableCodexModels: [...ids, 'gpt-6.4-astra'], configuredModel: pin }), 'gpt-6.4-astra');
+});
+
+test('Telegram honors deployment and user choices ahead of Astra and the provider fallback', { timeout: 10000 }, async t => {
+  const { env } = await fixture(t, { model: 'glm', payload: nativeModels(['glm', 'other', 'gpt-6.3-astra', 'gpt-6.4-astra']) });
+  const provider = await getConfiguredCodexProvider({ env });
+  provider.models.push({ id: 'gpt-6.5-astra', visibility: 'hide' });
+  assert.equal(await resolveRuntimeDefaultModel('codex', { codexProvider: provider }), 'gpt-6.4-astra');
+  const deploy = { env: { ...env, HIVE_MIND_DEFAULT_MODEL: 'other' }, codexProvider: provider, includeFallback: false };
+  for (const flags of [[], ['--worker-model=default'], ['-m', 'glm']]) {
+    const args = [target, ...flags];
+    assert.equal(await validateRuntimeModelInArgs(args, 'codex', deploy), null);
+    assert.deepEqual(args.slice(1), flags.length ? flags.map(flag => flag.replace('default', 'other')) : ['--model', 'other']);
+  }
+  const onlyGlm = { ...provider, models: [{ id: 'first' }, { id: 'glm' }] };
+  assert.equal(await resolveRuntimeDefaultModel('codex', { codexProvider: onlyGlm }), 'glm');
+  assert.match(await validateRuntimeModelInArgs([target], 'codex', { ...deploy, codexProvider: onlyGlm }), /other.*not advertised/);
+  const local = [target, '--', '--model', 'prompt'];
+  assert.equal(await validateRuntimeModelInArgs(local, 'codex', { env: { HIVE_MIND_DEFAULT_MODEL: 'gpt-6.1-sol' }, codexProvider: null }), null);
+  assert.deepEqual(local, [target, '--model', 'gpt-6.1-sol', '--', '--model', 'prompt']);
 });

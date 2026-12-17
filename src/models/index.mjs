@@ -149,7 +149,13 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
     return preferredDefault;
   }
 
-  const selected = selectCodexDefault(eligibleCodexIds(availableCodexModels, options));
+  const eligible = eligibleCodexIds(availableCodexModels, options);
+  let selected = selectCodexDefault(eligible, options.useRouter ? null : options.configuredModel);
+  if (!options.useRouter && !options.configuredModel && !isPreferredCodexModel(selected)) {
+    const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
+    const pin = await readConfiguredProviderModel('codex', { ...options, includeStandalonePin: true });
+    if (pin) selected = selectCodexDefault(eligible, pin);
+  }
   traceModelResolution('Codex default', { selected, preferredDefault, routed: options.useRouter });
   if (!isPreferredCodexModel(selected)) {
     const source = options.useRouter ? 'router catalogue' : 'installed CLI catalogue (codex debug models)';

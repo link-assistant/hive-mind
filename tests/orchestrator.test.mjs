@@ -254,3 +254,20 @@ test('manager can switch root roles and a custom startup command still takes pre
   assert.match(await preview(), /Startup executable: orchestrator/);
   assert.match(await preview('--', 'sleep', 'infinity'), /Startup executable: sleep/);
 });
+
+test('API master forwards an explicit Codex deployment default to workers unless the user chooses a model', { timeout: 8000 }, async t => {
+  const previous = process.env.HIVE_MIND_DEFAULT_MODEL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HIVE_MIND_DEFAULT_MODEL;
+    else process.env.HIVE_MIND_DEFAULT_MODEL = previous;
+  });
+  const worker = await fixture(t);
+  const { client } = await fixture(t, { upstreams: [worker.address] });
+  process.env.HIVE_MIND_DEFAULT_MODEL = 'glm';
+  await client.enqueue('solve', { issueUrl: issue(1), tool: 'codex' });
+  await client.enqueue('solve', { args: [issue(2), '--tool=codex', '--worker-model=sol'] });
+  await client.enqueue('solve', { issueUrl: issue(3), tool: 'claude' });
+  assert.deepEqual(worker.queue.queues.codex[0].args, [issue(1), '--tool', 'codex', '--model', 'glm']);
+  assert.deepEqual(worker.queue.queues.codex[1].args, [issue(2), '--tool=codex', '--worker-model=sol']);
+  assert.deepEqual(worker.queue.queues.claude[0].args, [issue(3), '--tool', 'claude']);
+});

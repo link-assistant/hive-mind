@@ -4,6 +4,7 @@
  * Kept outside the entry point so the validation and locale propagation can be
  * exercised without booting Telegraf (issue #2198).
  */
+import { applyCodexDeploymentDefault } from './model-args.lib.mjs';
 import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { isFormalAiModel, resolveConfiguredCodexFallbackModel, validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from './models/index.mjs';
 import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
@@ -41,6 +42,7 @@ export function validateModelInArgs(args, tool = DEFAULT_TOOL) {
 
 /** Runtime-aware counterpart used before Telegram queues a work session. */
 export async function validateRuntimeModelInArgs(args, tool = DEFAULT_TOOL, { includeFallback = true, ...options } = {}) {
+  applyCodexDeploymentDefault(args, tool, options.env);
   const end = args.includes('--') ? args.indexOf('--') : args.length;
   const useRouter = hasUseRouterFlag(args.slice(0, end));
   const antigravity = tool === 'antigravity';

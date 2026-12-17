@@ -233,3 +233,26 @@ test('configured endpoints can restrict the effort of a legacy model even in the
   const settings = await resolveRuntimeCodexReasoningEffort({ model, think: 'off', _codexProvider: provider });
   assert.equal(settings.reasoningEffort, 'low');
 });
+
+test('solve ignores standalone Codex pins but honors explicit IDs, family aliases and provider selections', { timeout: 10000 }, async t => {
+  const { parseArguments } = await import('../src/solve.config.lib.mjs');
+  const pin = 'gpt-6.1-sol';
+  const ids = [pin, 'gpt-6.2-sol', 'gpt-6.3-astra'];
+  const { env } = await fixture(t, { model: pin, payload: nativeModels(ids) });
+  useFixtureEnv(t, env);
+  const parse = (...flags) => parseArguments(undefined, () => [target, '--tool', 'codex', ...flags]);
+  assert.equal(await resolveRuntimeDefaultModel('codex'), pin);
+  assert.equal((await parse()).model, pin);
+
+  await writeFile(join(env.CODEX_HOME, 'config.toml'), `model = "${pin}"\n[model_providers.inactive]\nbase_url = "https://example.invalid"`);
+  for (const [flags, expected] of [
+    [[], 'gpt-6.3-astra'],
+    [['--model', pin], pin],
+    [['--model', 'sol'], 'gpt-6.2-sol'],
+  ]) {
+    const argv = await parse(...flags);
+    const result = await validateRuntimeModelName(argv.model, 'codex', { availableModels: ids, configuredModel: argv._configuredProviderModel });
+    assert.equal(result.mappedModel, expected);
+  }
+  assert.equal(await resolveRuntimeDefaultModel('codex', { availableCodexModels: [...ids, 'gpt-6.4-astra'], configuredModel: pin }), 'gpt-6.4-astra');
+});

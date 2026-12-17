@@ -141,7 +141,6 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   options = { ...options, useRouter: isRouterEnabled(options) };
   const provider = await configuredCodexProviderFor(options);
   if (provider) return selectConfiguredCodexDefault(provider);
-  if (!options.useRouter && options.configuredModel) return options.configuredModel;
 
   const availableCodexModels = options.availableCodexModels === undefined ? await discoverRuntimeModels('codex', options) : options.availableCodexModels;
 

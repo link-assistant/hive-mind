@@ -262,7 +262,7 @@ Hive Mind 默认将 `CLAUDE_CODE_PROMPT_CACHE_TTL`（主对话）和 `CLAUDE_COD
 | 环境变量                     | 默认值              | 描述                       |
 | ---------------------------- | ------------------- | -------------------------- |
 | `HIVE_MIND_AVAILABLE_MODELS` | opus, sonnet, haiku | 可用模型（Links Notation） |
-| `HIVE_MIND_DEFAULT_MODEL`    | sonnet              | 默认使用的模型             |
+| `HIVE_MIND_DEFAULT_MODEL`    | —                   | 默认使用的模型             |
 | `HIVE_MIND_RESTRICT_MODELS`  | false               | 仅限列出的模型             |
 
 ### 12. 版本设置
@@ -518,7 +518,7 @@ Issue #3211：当一次运行没有产生任何更改（本次运行没有提交
 
 ### solve 选项
 
-Codex 优先采用显式指定的 `--model`，其次采用所选自定义 `model_provider` 列出的已配置模型，然后使用最新可用的 Astra（GPT-6.3 或更高版本）。Hive Mind 会忽略 `~/.codex/config.toml` 中单独出现的顶层 `model` 设置，包括自动生成的设置，并保留原文件。用 `--model gpt-6.1-sol` 固定版本，或用 `--model sol` 选择最新的 Sol（内置目录中为 `gpt-6.2-sol`）。
+Codex 优先采用显式指定的 `--model`，其次采用 Telegram 机器人或 API 编排器主节点上显式设置的 `HIVE_MIND_DEFAULT_MODEL`。工作节点按用户请求的方式验证该模型。否则，即使使用自定义 `model_provider`，Hive Mind 也会选择最新可见的 Astra（GPT-6.3 或更高版本）。只有在没有此类 Astra 时，才考虑 `~/.codex/config.toml` 中的 `model` 设置，包括自动生成的设置。当前目录必须列出该模型。若无法访问自定义提供商的目录，Hive Mind 会先发出警告，再使用其配置的模型。Router 使用自己的目录并忽略本地设置。原文件保持不变。用 `--model gpt-6.1-sol` 固定版本，或用 `--model sol` 选择最新的 Sol（内置目录中为 `gpt-6.2-sol`）。
 
 阈值一致时显示 `Auto-compaction at 150k tokens`。若提前压缩，报告会提示差异，例如 `⚠️ Auto-compaction: requested 150k tokens, observed 120k tokens`。
 

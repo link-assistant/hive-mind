@@ -9,15 +9,13 @@ Model listings fall back to the bundled catalogue when live sources are unreacha
 
 By default Claude Code uses its rolling `opus` alias and Codex selects the
 newest visible Astra from GPT-6.3 onward. The bundled default is
-`gpt-6.3-astra`. An advertised model selected in your custom provider
-configuration takes precedence. Older catalogues use the latest available Sol
-when possible. Use `--model sol` to follow that family explicitly.
+`gpt-6.3-astra`.
 Codex accepts `gpt-6-3-astra` and `gpt-6.3-astra` for the same version. A versioned request stays
 pinned. When routed, selection uses the router's model list. Hive Mind checks
 for CLI updates before resolving a model and reports stale catalogues or
 fallbacks. A model rollout can take effect without a new Hive Mind release.
 
-Hive Mind ignores standalone top-level `model` pins in `~/.codex/config.toml` without modifying the file. Use `--model gpt-6.1-sol` to select that version explicitly.
+With `--tool codex`, an explicit model wins. For Telegram and API orchestrator jobs, an explicitly set `HIVE_MIND_DEFAULT_MODEL` on the master comes next. Workers validate it like a user request. Otherwise Hive Mind chooses the newest visible Astra from GPT-6.3 onward, even with a custom `model_provider`. Only when no such Astra is available does it consider a `model` pin in `~/.codex/config.toml`, including a generated pin. The active catalogue must list the pin. If the custom provider catalogue cannot be reached, Hive Mind warns before using its configured model. Router jobs use the router catalogue and ignore local pins. Hive Mind leaves the file unchanged. Use `--model gpt-6.1-sol` to pin that version or `--model sol` to follow the newest Sol (`gpt-6.2-sol` in the bundled catalogue).
 
 When the request resolves to the model used, the report lists it once, for example **Model: GPT-6.1 Sol** (`gpt-6.1-sol`). A fallback shows both the request and the actual model with a warning.
 

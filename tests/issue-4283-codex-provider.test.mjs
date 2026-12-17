@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { getConfiguredCodexProvider } from '../src/models/codex-provider.mjs';
 import { resolveRuntimeCodexReasoningEffort } from '../src/codex.reasoning.lib.mjs';
 import { validateCodexLaunchModel } from '../src/codex-launch-model.lib.mjs';
-import { resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
+import { buildModelInfoString, resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
 import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
 
 const target = 'https://github.com/example/project/issues/1';
@@ -210,6 +210,11 @@ test('solve parses omitted and explicit models before cloning and retries only a
   assert.equal(explicit.model, 'gpt-5.6-sol');
   assert.equal(explicit.fallbackModel, 'gpt-5.6-terra');
 
+  for (const argv of [defaults, selectedDefault, explicit]) {
+    const report = buildModelInfoString({ tool: 'codex', requestedModel: argv.originalModel, modelInfo: { id: argv.model } });
+    assert.doesNotMatch(report, /Requested:|⚠️/u);
+  }
+
   const invalid = await parse('--model', 'gpt-6.2-sol');
   const exits = [];
   await prepareSolveModels(invalid, (...args) => exits.push(args));
@@ -219,6 +224,7 @@ test('solve parses omitted and explicit models before cloning and retries only a
   const tryFallback = argv => maybeSwitchToFallbackModel({ tool: 'codex', argv, errorMessage: capacityError });
   assert.equal((await tryFallback(defaults)).switched, true);
   assert.equal(defaults.model, 'gpt-5.6-sol');
+  assert.match(buildModelInfoString({ tool: 'codex', requestedModel: defaults.originalModel, modelInfo: { id: defaults.model } }), /Requested: .*gpt-5.6-luna[\s\S]*⚠️/u);
   assert.equal((await tryFallback(defaults)).switched, true);
   assert.equal(defaults.model, 'gpt-5.6-terra');
   assert.equal((await tryFallback(defaults)).switched, false);

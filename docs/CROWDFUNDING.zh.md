@@ -31,5 +31,5 @@
 ## 发布准备
 
 - 确定活动负责人，核实资格及收款设置。Kickstarter 预算涵盖开发、测试、翻译、回馈、手续费和预备金。负责人确认估算后，公布筹资目标、截止日期、阶段计划和预计回馈时间。只有达到目标才会收取承诺的款项。[筹资模式](https://help.kickstarter.com/en-us/articles/16236582-why-is-funding-all-or-nothing) · [费用](https://help.kickstarter.com/en-us/articles/16236674-what-are-the-fees)
-- 为 Open Collective 确定资金的托管、审核和支出方式，核实托管方费用。建立集体后，公布贡献入口和开支报告的频率。[Open Collective 的运作方式](https://opencollective.com/how-it-works)
+- 为 Open Collective 确定资金的托管、审核和支出方式，核实托管方费用。建立集体后，公布贡献入口和开支报告的频率。[Open Collective 的运作方式](https://github.com/opencollective/documentation/blob/main/why-open-collective/how-open-collective-works.md)
 - 录制真实的 Issue 到拉取请求演示，附上里程碑看板链接，审阅四种语言的发布文案。这些草稿仍待确认预算、负责人和启动细节。

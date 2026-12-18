@@ -1,4 +1,5 @@
 /** Isolation-state reconciliation; terminal evidence is scoped to each attempt. */
+import { recoveryBlocked } from './recovery/ownership.mjs';
 import { scopeRecoveryFooter } from './session-recovery-footer.lib.mjs';
 import { classifyExitStatus, normalizeExitCode } from './session-status.lib.mjs';
 import { isDockerIsolation, resolveOomKilledState, resolveStaleExecutingState } from './session-monitor.stale-executing.lib.mjs';
@@ -33,7 +34,11 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
       if (dockerState === 'removed' && runner.isExecutingSessionStatus?.(statusResult?.status) && !sessionInfo.stopRequestedByUser) {
         const path = statusResult.logPath || sessionInfo.logPath;
         const footer = path && (await exitFromLog?.(path, { verbose }));
-        if (!footer?.finished) return { running: true, exitCode: null, status: statusResult.status, statusResult };
+        // A missing name alone cannot disprove an executing record. If Docker
+        // confirms the entire family is gone, retain the normal stale/OOM probes.
+        if (!footer?.finished && (!runner.listRunningDockerNames || (await recoveryBlocked({ sessionName, sessionInfo, runner })))) {
+          return { running: true, exitCode: null, status: statusResult.status, statusResult };
+        }
       }
       if (isStoppedDockerState(dockerState) && reported !== dockerState) statusResult = { ...statusResult, dockerState };
       const wasPaused = isSessionPaused(sessionInfo);

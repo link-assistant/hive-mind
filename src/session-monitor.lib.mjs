@@ -971,9 +971,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // awaiting approval, runs that never started) is shown in Telegram too.
       const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, { verbose, readFile: options.readFile });
       if (ciStopSection) subscriptionBlockedExtraSections.push(ciStopSection);
-      // Issue #2134: say exactly WHY a session was killed, and warn when a
-      // session merely survived a kill event instead of reporting a plain
-      // success. The pull request gets the very same report below.
+      // Share the diagnosis and final outcome across Telegram and GitHub (#2134, #4347).
       const killReport = await buildKillCompletionSections({
         sessionName,
         sessionInfo,
@@ -988,10 +986,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Issue #2498: a merged pull request means the work is fully done — no
       // recovery is started and no recovery or kill notice is published.
       if (killReport.skippedReason) logEvent('session_kill_report_skipped', { sessionName, reason: killReport.skippedReason, exitCode: finalExitCode ?? null, status: resolvedStatus || null, mergedAt: pullRequestState?.mergedAt || null });
-      // Issue #2134: `--on-session-kill=resume` must actually start a new
-      // working session, and both surfaces must say so. Done before the
-      // message is built so the Telegram report and the pull-request notice
-      // below name the very same recovery session.
+      // Launch before formatting so Telegram and GitHub name the same replacement (#2134).
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
@@ -1085,14 +1080,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           pullRequestUrl,
           sessionName,
           sessionInfo,
-          diagnosis: killReport.diagnosis,
+          ...killReport,
           exitCode: finalExitCode,
-          observedAt: killReport.observedAt,
-          detectedAt: killReport.detectedAt,
-          policy: killReport.policy,
           recovered: killReport.survived,
-          oomEventOnly: killReport.oomEventOnly,
-          deliberateStop: killReport.deliberateStop,
           resumed: killRecovery.resumed,
           recoverySessionId: killRecovery.resumed ? killRecovery.sessionId : null,
           attempt: killRecovery.resumed ? killRecovery.attempt : null,

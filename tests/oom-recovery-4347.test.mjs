@@ -114,6 +114,25 @@ test('docker-start keeps the original checkout and probes its real container acr
   assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner, others: [{ url }] }), /tracking/);
 });
 
+test('a missing Docker name only confirms a stale execution after checking the whole container family', async () => {
+  const info = { isolationBackend: 'docker', sessionId: 'original', startTime: new Date(0), sessionNameHistory: ['old'] };
+  const query = live =>
+    getIsolationSessionState('original', info, {
+      runnerProvider: async () => ({
+        querySessionStatus: async () => ({ exists: true, status: 'executing', oomKilled: true }),
+        isExecutingSessionStatus: () => true,
+        inspectDockerContainerState: async () => 'removed',
+        listRunningDockerNames: async () => live,
+        checkBackendSessionAlive: async () => false,
+      }),
+    });
+  assert.equal((await query(['old-resume-2'])).running, true);
+  assert.equal((await query(null)).running, true);
+  const gone = await query([]);
+  assert.equal(gone.running, false);
+  assert.equal(gone.exitCode, 137);
+});
+
 test('historical tool output is neither a stop request nor a V8 abort', () => {
   const marker = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
   const quoted = JSON.stringify({ type: 'item.completed', command: 'rg ' + marker, content: 'Session interrupted by user (CTRL+C)\n' + marker });

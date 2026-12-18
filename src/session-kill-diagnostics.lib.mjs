@@ -423,7 +423,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // so a log that merely mentions the phrase cannot manufacture a diagnosis.
   const abnormalExit = exitCode === null || exitCode !== 0;
   // Issue #4091: what the session was doing (its last `[HIVE-MIND SOLVE]` marker),
-  // and whether its interrupt handler ran — `/stop` arrives as CTRL+C first.
+  // and whether its interrupt handler ran. Docker stop sends SIGTERM first.
   const lastPhase = wrapped ? `${child.tool} execution (before solve cleanup)` : describeSolveProgressForDiagnostics(parseSolveProgressEvent(logText));
   if (lastPhase) evidence.push(`last \`/solve\` phase marker: ${lastPhase}`);
   const cgroupEvidence = oomKilled || taskCgroupOomObserved || cgroupOomKills > 0 || victims.length > 0;

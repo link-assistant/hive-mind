@@ -10,8 +10,8 @@
  *
  *   - The session was killed → say exactly why (out of memory / disk full /
  *     forced kill) with the evidence behind that verdict.
- *   - The session survived a kill event → warn "recovered from out of memory" /
- *     "recovered from forced kill" instead of reading as a plain success.
+ *   - The session completed after a child OOM → report the earlier event
+ *     separately and make clear that no replacement was launched.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */

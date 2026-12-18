@@ -1,0 +1,8 @@
+js https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/364
+python https://github.com/link-foundation/python-ai-driven-development-pipeline-template/issues/207
+box https://github.com/link-foundation/box/issues/141
+vite https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/365
+formal-ai https://github.com/link-assistant/formal-ai/issues/1716#issuecomment-7825408986
+semver https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/362#issuecomment-7825409481
+dependabot (existing report for same pip run) https://github.com/dependabot/dependabot-core/issues/16738#issuecomment-7701015825
+start https://github.com/link-foundation/start/issues/296

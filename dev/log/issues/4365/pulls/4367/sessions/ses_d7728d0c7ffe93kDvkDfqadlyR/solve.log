@@ -8281,3 +8281,34 @@ remote:
 [2026-12-18T11:11:18.125Z] [INFO]   📁 Log file too large for inline comment (2MB), using gh-upload-log
 [2026-12-18T11:11:18.126Z] [INFO]   📎 Uploading log using gh-upload-log...
 [2026-12-18T11:11:18.478Z] [INFO]   🔍 Repository visibility: public, log upload will be public
+[2026-12-18T11:11:25.768Z] [INFO]   🧼 Streamed sanitize: 2276672 bytes in 3 block(s)
+[2026-12-18T11:11:25.770Z] [INFO]   ℹ️  The GitHub token is an installation token, which cannot create gists or read the authenticated user; publishing the log on the pull request branch instead of running gh-upload-log
+[2026-12-18T11:11:26.091Z] [INFO]   🧾 Preserving the complete sanitized log on the pull request branch
+[2026-12-18T11:11:26.093Z] [INFO] 🔍 Development log finalize: issue #4365, PR #4367, branch issue-4365-e1ff62ef413b, session ses_d7728d0c7ffe93kDvkDfqadlyR, log slice from byte 0
+[2026-12-18T11:11:40.283Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4365/pulls/4367/sessions/ses_d7728d0c7ffe93kDvkDfqadlyR (log bytes 0-2276672)
+[2026-12-18T11:11:40.285Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4365/pulls/4367
+[2026-12-18T11:11:40.425Z] [STDOUT] [issue-4365-e1ff62ef413b d0bab20ed] Add development log for issue #4365 PR #4367
+ 2 files changed, 63 insertions(+), 6 deletions(-)
+[2026-12-18T11:11:40.426Z] [INFO] ✅ Development log committed
+[2026-12-18T11:11:42.583Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   2a92805ca..d0bab20ed  issue-4365-e1ff62ef413b -> issue-4365-e1ff62ef413b
+[2026-12-18T11:11:42.588Z] [INFO] ✅ Development log pushed
+[2026-12-18T11:11:42.608Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-18T11:11:43.277Z] [INFO]   ✅ Solution draft log uploaded to Pull Request as public Repository (comment id=7838644735)
+[2026-12-18T11:11:43.278Z] [INFO]   🔗 Log URL: https://github.com/link-assistant/hive-mind/blob/d0bab20ed65c62701cb8c37aa664cea67131cb70/dev/log/issues/4365/pulls/4367/sessions/ses_d7728d0c7ffe93kDvkDfqadlyR/solve.log
+[2026-12-18T11:11:43.279Z] [INFO]   📊 Log size: 2221KB
+[2026-12-18T11:11:43.325Z] [INFO] 📈 Resource usage (log upload end):
+[2026-12-18T11:11:43.325Z] [INFO]    CPU load: 1.05 1.49 0.98 (4 CPUs)
+[2026-12-18T11:11:43.325Z] [INFO]    Memory: 14.0 GB available / 15.6 GB total (1.6 GB used)
+[2026-12-18T11:11:43.325Z] [INFO]    Process RSS: 589 MB, V8 heap: 381 MB used of 4.1 GB limit (9.1%)
+[2026-12-18T11:11:43.325Z] [INFO]    Disk (/): 72.7 GB available / 144.3 GB total (49.6% used)
+[2026-12-18T11:11:43.325Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 1 MB
+[2026-12-18T11:11:43.325Z] [INFO]    Container memory (cgroup v2): 3.5 GB used of no limit of its own, peak 3.7 GB; processes killed by the OOM killer so far: 0
+[2026-12-18T11:11:43.325Z] [INFO] 📈 [RESOURCES] phase=log_upload_end ts=2026-12-18T11%3A11%3A43.280Z load1=1.05 load5=1.49 load15=0.98 cpuCount=4 memTotalBytes=16760320000 memAvailableBytes=15028621312 memUsedBytes=1731698688 processRssBytes=617979904 processHeapUsedBytes=399122896 processHeapTotalBytes=465080320 processExternalBytes=44484927 processHeapLimitBytes=4395630592 processHeapUsedPercent=9.079991770154647 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=78102093824 diskUsedBytes=76775317504 diskUsedPercent=49.56629956597166 mem=14.0%20GB%20available%20%2F%2015.6%20GB%20total heap=381%20MB%20used%20of%204.1%20GB%20limit%20(9.1%25) disk=72.7%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1562499 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3757223936 cgroupMemPeakBytes=3968266240 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-18T11:11:43.328Z] [INFO] 📍 URL: https://github.com/link-assistant/hive-mind/pull/4367
+[2026-12-18T11:11:43.331Z] [INFO] 📎 Solution draft log has been attached to the Pull Request
+[2026-12-18T11:11:43.333Z] [INFO]   ℹ️  PR #4367 stays a draft: this run finished without changes
+[2026-12-18T11:11:43.334Z] [INFO] 
+[2026-12-18T11:11:43.335Z] [WARNING] ⚠️  Finished without changes
+[2026-12-18T11:11:43.336Z] [INFO] 📁 Full log file: /home/box/logs/solve-2026-12-18T11-07-59-013Z.log
+[2026-12-18T11:11:43.347Z] [INFO] 🔍 Development log finalize: issue #4365, PR #4367, branch issue-4365-e1ff62ef413b, session ses_d7728d0c7ffe93kDvkDfqadlyR, log slice from byte 0

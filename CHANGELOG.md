@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.0
+
+### Minor Changes
+
+- 5576f3f: Add default, minimum and auto thinking policies and show the effective effort in Solution Draft Logs, including retries on fallback models.
+
 ## 2.59.1
 
 ### Patch Changes

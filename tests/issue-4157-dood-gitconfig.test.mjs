@@ -152,7 +152,12 @@ test('a managed setup seeds its persistent Git config from the saved DooD identi
     `#!/usr/bin/env bash
 set -eu
 case "$1 $2" in
-  'container inspect') [[ $4 == *'.State.Health'* ]] && printf 'healthy\\n' ;;
+  'container inspect')
+    case "$4" in
+      *'.Mounts'*) sed -n 's|^type=bind,source=\\(.*\\),target=/home/box/[.]hive-mind$|bind true \\1|p' docker-create ;;
+      *'.State.Health'*) printf 'healthy\\n' ;;
+      *) exit 1 ;;
+    esac ;;
   'image inspect') printf 'sha256:fixture\\n' ;;
   'run --pull')
     for argument; do

@@ -1,5 +1,5 @@
 /**
- * @hive-mind-test-suite default
+ * @hive-mind-test-suite default,pr-essential
  * Issue #2498 follow-up (link-foundation/package-registry-manager#31): the session auto-merged its
  * pull request at 07:48:14 and exited 0 at 07:48:18. Docker's sticky `State.OOMKilled` flag (a
  * child process was OOM-killed at 06:23:56) still made the bot post

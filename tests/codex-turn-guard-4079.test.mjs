@@ -248,7 +248,7 @@ test('executeCodexCommand resumes a max_output_tokens failure instead of failing
   assert.equal(result.success, true);
   assert.equal(calls.length, 2);
   assert.equal(argv.resume, 'thread-4079');
-  assert.match(calls[1], /exec resume.*thread-4079/);
+  assert.match(calls[1], /exec -C "[^"]+" resume.*thread-4079/);
   assert.match(prompts[1], /max_output_tokens/, 'the resumed turn is told why');
   assert.ok(!/max_output_tokens/.test(prompts[0]));
   assert.ok(logs.some(line => /Resuming Codex session thread-4079: the response hit max_output_tokens \(1\/3, issue #4079\)/.test(line.message)));
@@ -258,7 +258,7 @@ test('the incident replay: degenerate tool arguments on stderr stop the turn, an
   const { result, calls, prompts, logs } = await runCodex([{ chunks: [started, { stream: 'stderr', text: toolResult(63437) }, truncated] }, { chunks: [started, succeeded], code: 0 }]);
   assert.equal(result.success, true);
   assert.equal(calls.length, 2);
-  assert.match(calls[1], /exec resume.*thread-4079/);
+  assert.match(calls[1], /exec -C "[^"]+" resume.*thread-4079/);
   assert.match(prompts[1], /degenerated into 200 repeated or empty lines \("\."\)/);
   assert.ok(logs.some(line => /Codex output degenerated/.test(line.message)));
   assert.ok(logs.some(line => /Resuming Codex session thread-4079: the output degenerated/.test(line.message)));

@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default,pr-essential */
+// @hive-mind-test-suite default,pr-essential
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';

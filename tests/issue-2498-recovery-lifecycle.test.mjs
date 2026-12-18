@@ -1,5 +1,5 @@
 /**
- * @hive-mind-test-suite default
+ * @hive-mind-test-suite default,pr-essential
  * Recovery launch acceptance must not be mistaken for completed work (#2498).
  */
 import test from 'node:test';

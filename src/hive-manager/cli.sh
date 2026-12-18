@@ -77,7 +77,9 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
   update-dependencies   Preview or apply Bun global dependency updates as box
   global-tools          Audit or quarantine shared Claude and Codex extensions
   tool-services         Check or stop idle vendor helper processes
-  doctor                Check host disk space and instance/runtime status
+  doctor                Check disk space, persistent state bind and runtime status
+  migrate-state host|container
+                        Copy legacy host or stopped container state into STATE_DIR/hive
   diagnose [--since TIME | --task UUID [--attempt NUMBER]] [--resources] [--process PID]
                         Show host resources, container exit facts and optional journal evidence
   disk [--budget SECONDS | --docker-summary]
@@ -555,6 +557,61 @@ inside() {
   exec docker exec "${flags[@]}" "$name" "$@"
 }
 
+verify_state_mount() {
+  local actual expected
+  expected=$(realpath "$state_dir/hive" 2>/dev/null) || expected=""
+  actual=$(docker container inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{else if or (eq .Destination "/home/box/.hive-mind/state") (eq .Destination "/home/box/.hive-mind/state/solve-locks")}}{{println "shadowed"}}{{end}}{{end}}' "$1") || return 1
+  if [[ ! -d $state_dir/hive || ! $expected || $actual != "bind true $expected" ]]; then
+    printf 'Expected writable bind %s -> /home/box/.hive-mind covering state/solve-locks. Check --state-dir. For overlay or legacy state, stop the bot, back up and run deploy migrate-state host or container before redeploying.\n' "${expected:-$state_dir/hive}" >&2
+    return 1
+  fi
+  printf 'Verified writable bind %s -> /home/box/.hive-mind\n' "$expected"
+}
+
+migrate_state() {
+  [[ $# == 1 && ( $1 == host || $1 == container ) ]] || fail "Expected migrate-state host or container"
+  lock_deployment
+  local id item stage found=0
+  local instances
+  instances=$(docker container ls -a --no-trunc --format '{{.ID}} {{.Names}}')
+  id=$(awk -v name="$name" '$2 == name {print $1}' <<< "$instances")
+  if [[ $id ]]; then
+    [[ $(docker container inspect --format '{{.State.Running}}' "$id") == false ]] || fail "Stop $name before migrating state"
+  fi
+  [[ ! -e $state_dir/hive && ! -L $state_dir/hive ]] || fail "Refusing to overwrite $state_dir/hive. Back up and reconcile existing state first."
+  (umask 077 && mkdir -p -- "$state_dir")
+  (
+    umask 077
+    stage=$(mktemp -d "$state_dir/.migrate.XXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    mkdir "$stage/hive"
+    if [[ $1 == container ]]; then
+      [[ $id ]] || fail "Container not found: $name"
+      docker cp "$id:/home/box/.hive-mind/." "$stage/hive/"
+    else
+      for item in state logs merged-pr-sweeper.json; do
+        [[ ! -L $state_dir/$item ]] || fail "Unsafe legacy state: $item"
+        if [[ -e $state_dir/$item ]]; then
+          cp -Rp "$state_dir/$item" "$stage/hive/"
+          found=1
+        fi
+      done
+      (( found )) || fail "No legacy host state found"
+    fi
+    # Match init_state ownership without changing the original files.
+    [[ $stage != *','* && $stage != *'"'* && $stage != *$'\n'* ]] || fail "Unsupported characters in state directory"
+    docker run --pull never --rm --network none --user root --entrypoint bash \
+      --mount "type=bind,source=$stage,target=/mnt" "$image" -ec 'chmod 700 /mnt/hive && chown -Rh box:box /mnt/hive'
+    if [[ $OSTYPE == darwin* ]]; then
+      mv -n "$stage/hive" "$state_dir/"
+    else
+      mv -nT -- "$stage/hive" "$state_dir/hive"
+    fi
+    [[ ! -e $stage/hive ]] || fail "State appeared during migration"
+  )
+  printf 'Copied %s state to %s/hive. Originals retained. Redeploy and run deploy doctor.\n' "$1" "$state_dir"
+}
+
 init_state() {
   (umask 077 && mkdir -p -- "$state_dir")
   (
@@ -661,7 +718,9 @@ local_helper() {
 }
 
 deployment_args() {
-  local source
+  local source hive_source=$state_dir/hive
+  if [[ -d $hive_source ]]; then hive_source=$(realpath "$hive_source"); fi
+  [[ $hive_source != *','* && $hive_source != *'"'* && $hive_source != *$'\n'* ]] || fail "Unsupported characters in Hive state path"
   [[ $state_dir != *','* && $state_dir != *'"'* && $state_dir != *$'\n'* ]] || fail "Unsupported characters in state directory"
   admission_flags=(
     --user box
@@ -674,7 +733,7 @@ deployment_args() {
     --mount "type=bind,source=$state_dir/opencode-config,target=/home/box/.config/opencode"
     --mount "type=bind,source=$state_dir/agents,target=/home/box/.agents"
     --mount "type=bind,source=$state_dir/git,target=/home/box/.config/git"
-    --mount "type=bind,source=$state_dir/hive,target=/home/box/.hive-mind"
+    --mount "type=bind,source=$hive_source,target=/home/box/.hive-mind"
     --mount "type=bind,source=$state_dir/start-command,target=/home/box/.start-command"
     --mount "type=bind,source=$state_dir/start-logs,target=/tmp/start-command/logs"
     --env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
@@ -1022,6 +1081,12 @@ apply_deployment() {
     task_image_id=$(docker image inspect --format '{{.Id}}' "$task_image" 2>/dev/null) || task_image_id=''
   fi
   task_image_args
+  if [[ ! -e $state_dir/hive && ( -e $state_dir/state || -e $state_dir/logs || -e $state_dir/merged-pr-sweeper.json ) ]]; then
+    fail "Legacy state found. Back up, stop the bot and run deploy migrate-state host before applying."
+  fi
+  if [[ $old && ! -e $state_dir/hive ]]; then
+    fail "Existing instance has no state at $state_dir/hive. Check --state-dir or stop the bot, back up and run deploy migrate-state container before applying."
+  fi
   init_state
 
   # Validate stock binaries and the image baseline without mounting live state.
@@ -1043,6 +1108,10 @@ apply_deployment() {
     --label io.github.link-assistant.hive-manager.predecessor="$old" \
     --label io.github.link-assistant.hive-manager.predecessor-running="$old_running" \
     "$image_id" "${startup[@]}")
+  if ! verify_state_mount "$candidate"; then
+    docker rm "$candidate" >/dev/null
+    fail "Candidate failed state mount verification"
+  fi
   activate_candidate "$name" "$candidate" "$old" "$old_running"
   if [[ $old ]]; then
     # Retain the previous rollback until the candidate starts.
@@ -1211,6 +1280,7 @@ doctor() {
   df -h -- "$probe_path"
   docker version --format 'Docker server {{.Server.Version}}'
   deploy_status
+  verify_state_mount "$name"
   if container_running "$name"; then
     docker exec --user box "$name" bash -c '
       set -e
@@ -2302,6 +2372,7 @@ deploy() {
       if (( local_mode )); then local_helper check; fi
       apply_deployment "$@"
       if (( local_mode )); then local_helper; fi ;;
+    migrate-state) require docker; migrate_state "$@" ;;
     prepare|rollback|recover|status|doctor|start|stop|restart|remove)
       (( $# == 0 )) || fail "Unexpected arguments for deploy $action"
       require docker

@@ -75,17 +75,21 @@ export async function verifyDoodMountBacking({ homeDir = os.homedir(), mountInfo
     if (!socket || (!mountPoints.has(socket) && !mountPoints.has(socket.replace(/^\/var\/run\//u, '/run/')))) return;
   }
 
+  const state = path.posix.resolve(homeDir, '.hive-mind');
   const isBacked = target => {
     for (let candidate = target; candidate !== '/'; candidate = path.posix.dirname(candidate)) {
       const filesystem = mountPoints.get(candidate);
+      if (filesystem === 'overlay' && target.startsWith(state)) return false;
       if (filesystem) return filesystem !== 'tmpfs' && filesystem !== 'ramfs';
     }
     return false;
   };
   const required = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => path.posix.resolve(homeDir, rel)), '/tmp/start-command/logs'];
+  required.push(path.posix.join(state, 'state/solve-locks'));
   const missing = required.filter(target => !isBacked(target));
   if (missing.length > 0) {
-    throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}`);
+    const guidance = missing.some(target => target.startsWith(state)) ? ' Bind <state-dir>/hive at /home/box/.hive-mind. Back up legacy state and use hive-manager deploy migrate-state host or container before redeploying.' : '';
+    throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}${guidance}`);
   }
 }
 

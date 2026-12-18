@@ -14,6 +14,7 @@
  * Only that labelled line is trusted while the session runs: a PR the agent
  * merely mentions is not the session's own (#2891).
  */
+import { escapeMarkdown } from './telegram-markdown.lib.mjs';
 import fsPromises from 'fs/promises';
 import { findLabeledSessionPullRequestUrl } from './session-own-pr.lib.mjs';
 import { safeEditMessageText } from './telegram-safe-reply.lib.mjs';
@@ -96,7 +97,7 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
  */
 export async function reportLivePullRequestLink({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText } = {}) {
   try {
-    if (!sessionInfo || sessionInfo.urlContext?.type === 'pull' || sessionInfo.recoveryLifecycle) return null;
+    if (!sessionInfo || sessionInfo.urlContext?.type === 'pull' || (sessionInfo.recoveryLifecycle && !sessionInfo.killRecoveryResumed)) return null;
     const state = sessionInfo.livePullRequest || {};
     if (state.shownUrl) return null;
     const ctx = getSessionIssueContext(sessionInfo);
@@ -110,12 +111,17 @@ export async function reportLivePullRequestLink({ bot, sessionName, sessionInfo,
       return null;
     }
     const locale = sessionInfo.locale || null;
+    if (sessionInfo.resolvedPullRequestUrl && sessionInfo.resolvedPullRequestUrl !== scan.url) {
+      sessionInfo.infoBlock = String(sessionInfo.infoBlock || '')
+        .replaceAll(escapeMarkdown(sessionInfo.resolvedPullRequestUrl), escapeMarkdown(scan.url))
+        .replaceAll(sessionInfo.resolvedPullRequestUrl, scan.url);
+    }
     sessionInfo.resolvedPullRequestUrl = scan.url;
     sessionInfo.infoBlock = appendPullRequestLine(sessionInfo.infoBlock || '', scan.url, { locale });
     sessionInfo.livePullRequest = { offset: scan.offset, shownUrl: scan.url };
     persist();
     if (verbose) console.log(`[VERBOSE] [live-pr-link] ${sessionName}: found ${scan.url} in ${logPath}; adding it to the running status message`);
-    if (!bot?.telegram || !sessionInfo.messageId) return scan.url;
+    if (sessionInfo.recoveryLifecycle || !bot?.telegram || !sessionInfo.messageId) return scan.url;
     try {
       await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale, verbose });
     } catch (error) {

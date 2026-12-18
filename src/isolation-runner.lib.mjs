@@ -195,7 +195,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const image = getDockerIsolationImage({ env });
   // The monitor owns the container's end-of-task cleanup policy. An explicit
   // stop must retain the container even if the child exits gracefully.
-  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container'];
+  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container', '--stop-timeout', '60'];
   if (shouldRunPrivilegedDockerIsolation(image, env)) {
     startArgs.push('--privileged');
   }
@@ -267,6 +267,10 @@ export async function prepareDockerIsolationStart(command, args, options) {
   }
   // This builder also formats synthetic commands in unit tests. The production
   // launcher always supplies the backing-store resolver before execution.
+  if (options.solveLockMount) {
+    mounts.push(options.solveLockMount);
+    startArgs.push('-e', 'HIVE_MIND_SOLVE_LOCKS=' + options.solveLockMount.target);
+  }
   let resolvedMounts = mounts;
   if (options.resolveMountSources) {
     try {
@@ -484,6 +488,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     try {
       const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId });
       preparedHostPaths = prepared;
+      if (command === 'solve') effectiveOptions.solveLockMount = await (await import('./recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
       effectiveOptions.sharedDataIdentity = prepared.identity;
       effectiveOptions.nativeAuthIdentity = prepared.nativeAuthIdentity;
       for (const dir of prepared.created) if (verbose) console.log(`[VERBOSE] isolation-runner: created host directory for task mounts: ${dir}`);
@@ -734,7 +739,7 @@ export async function stopIsolatedSession(sessionId, verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`${binPath} --stop ${sessionId}`;
+    const result = await $({ mirror: false })`${binPath} --stop ${sessionId} --stop-timeout 60`;
     const stdout = result.stdout?.toString() || '';
     const stderr = result.stderr?.toString() || '';
     if (verbose) {
@@ -812,6 +817,11 @@ export async function checkScreenSessionRunning(sessionName, verbose = false) {
  * @param {boolean} [verbose] - Enable verbose logging
  * @returns {Promise<boolean>} True if the container exists and is running
  */
+export async function listRunningDockerNames() {
+  const $ = await getCommandStreamDollar();
+  const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --format ${'{{.Names}}'}`;
+  return result.code === 0 ? result.stdout.toString().trim().split(/\s+/).filter(Boolean) : null;
+}
 export async function checkDockerContainerRunning(containerName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();

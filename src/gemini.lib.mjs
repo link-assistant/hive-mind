@@ -501,7 +501,8 @@ const runTask = async (params, taskEnv) => {
     let sessionId = argv.resume || null;
     let limitReached = false;
     let limitResetTime = null;
-    let lastMessage = '';
+    let lastMessage = '',
+      lastStderr = '';
     let plainTextError = null;
     let routerStream;
 
@@ -551,7 +552,7 @@ const runTask = async (params, taskEnv) => {
           if (errorOutput) {
             await log(errorOutput, { stream: 'stderr' });
             allOutput += errorOutput;
-            lastMessage = errorOutput;
+            lastMessage = lastStderr = errorOutput;
             if (!plainTextError) plainTextError = detectGeminiPlainTextError(errorOutput);
           }
         } else if (chunk.type === 'exit') {
@@ -661,7 +662,7 @@ const runTask = async (params, taskEnv) => {
           publicPricingEstimate: buildGeminiPricingInfo(mappedModel).totalCostUSD,
           resultSummary: geminiJsonState.resultSummary || null,
           // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-          errorInfo: { message: buildToolErrorMessage({ lastMessage: errorText, exitCode, fallback: `Gemini command failed with exit code ${exitCode}`, toolLabel: 'Gemini' }), exitCode },
+          errorInfo: { message: buildToolErrorMessage({ lastMessage: geminiJsonState.errorMessages?.length ? errorText : lastStderr, exitCode, fallback: `Gemini command failed with exit code ${exitCode}`, toolLabel: 'Gemini' }), exitCode },
         };
       }
 

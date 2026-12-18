@@ -97,7 +97,8 @@ test('a recovery session surviving a later OOM does not claim another replacemen
     exitCode: 0,
     readFile: async () => '',
   });
-  assert.equal(report.recovered, true);
+  assert.equal(report.survived, true);
+  assert.equal(report.recovered, false);
   assert.doesNotMatch(report.sections.join('\n'), /new working session was started/i);
 });
 
@@ -176,8 +177,8 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
     assert.ok(launches[0].args.includes('--resume'));
     assert.ok(launches[0].args.includes(toolSessionId));
     assert.match(edits.at(-1) || '', new RegExp(recoverySessionId));
-    const launchNotice = comments.find(body => body.includes('new working session was started'));
-    assert.match(launchNotice || '', /new working session was started/i);
+    const launchNotice = comments.at(-1);
+    assert.match(launchNotice || '', /Recovery launch accepted/i);
     assert.match(launchNotice || '', new RegExp(recoverySessionId));
     assert.match(launchNotice || '', /container OOM event/i);
   } finally {

@@ -4,11 +4,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
-import { attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
+import { writeManagerJson } from '../lib/terminal.mjs';
+import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { incidentKey, postIncident, publicationUrl } from './lib/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs';
-import { resolveBotStateDir } from '../../session-store.lib.mjs';
+import { createSessionStore, resolveBotStateDir } from '../../session-store.lib.mjs';
 import { withStateLock } from '../../state-lock.lib.mjs';
 import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
 import { listTrackedTasks } from './list.mjs';
@@ -36,6 +37,36 @@ function requestedAttempt(value) {
   return attempt;
 }
 
+async function reportTasks() {
+  return attributeStops(await listTrackedTasks(), await createSessionStore().load());
+}
+
+// Only publish enumerated context and numeric counters, never log lines,
+// arbitrary exitReason text, command arguments, or paths.
+function incidentContext(task, attempt, evidence) {
+  const lines = [];
+  const command = String(attempt.command || task.command || '').match(/(?:^|[/'"\s])(solve|hive|claude|codex)(?:['"\s]|$)/)?.[1];
+  if (command) lines.push('Command ' + command);
+  const tool = evidence.child?.tool || task.options?.tool;
+  if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);
+  if (evidence.child) lines.push('AI tool exit code ' + evidence.child.code);
+  if (/^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
+  for (const [name, fields, source] of [
+    ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
+    ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
+    ['Evidence', ['turns', 'retries', 'reconnects'], evidence],
+  ]) {
+    const values = fields.filter(k => Number.isSafeInteger(source?.[k]) || typeof source?.[k] === 'boolean').map(k => k + '=' + source[k]);
+    if (values.length) lines.push(name + ' ' + values.join(', '));
+  }
+  const chain = attempt.previousExecutionUuids || task.previousExecutionUuids || task.options?.previousExecutionUuids;
+  if (Array.isArray(chain)) {
+    const ids = chain.filter(id => typeof id === 'string' && taskUuidPattern.test(id));
+    if (ids.length) lines.push('previousExecutionUuids ' + ids.join(', '));
+  }
+  return lines.map(line => '\n- ' + line).join('');
+}
+
 async function incidentPreview(task, requestedAttempt, destination, explicitFollowUp, routes, hostSignature) {
   const attempts = taskAttempts(task);
   const attempt = attempts.get(requestedAttempt ?? latestAttempt(task));
@@ -43,6 +74,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
   const backend = taskBackend(task);
   validateHostSignature(hostSignature, backend, attempt.exitCode);
   const evidence = await attemptEvidence(task, attempts, attempt);
+  if (failureKind(attempt) === 'Operator stop' || evidence.signature === 'operator-stop') throw new Error('Operator stop (/stop). This attempt is not a publishable crash.');
   const followUp = routes === undefined ? explicitFollowUp : routedIssue(validateIncidentRoutes(JSON.parse(await readFile(routes, 'utf8'))), backend, attempt, hostSignature ?? evidence.signature);
   const title = await sanitizeForPublication(`[hive-manager] Task failure ${task.uuid} (attempt ${attempt.number})`);
   const marker = `<!-- hive-manager-task: ${task.uuid}/${attempt.number} -->`;
@@ -55,7 +87,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 - Exit code ${attempt.exitCode}
 - ${failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - Started ${timestamp(attempt.startedAt)}
-- Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}
+- Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}${incidentContext(task, attempt, evidence)}
 
 Generated from start-command's execution record by Hive Mind Manager.
 `);
@@ -116,9 +148,9 @@ async function report() {
   if (collect !== undefined) {
     if (values.group || values.window !== undefined || values.incident !== undefined || hasPublicationOptions) throw new Error('Collect evidence for one task separately from the other report modes.');
     validateTaskUuid(collect);
-    const tasks = await listTrackedTasks();
+    const tasks = await reportTasks();
     const result = await collectTaskEvidence(tasks, { uuid: collect, attempt: requestedAttempt(values.attempt) });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    writeManagerJson(result);
     return;
   }
   if (values.window !== undefined) {
@@ -143,7 +175,7 @@ async function report() {
     const installedVersion = values['installed-version']?.replace(/^v/, '');
     if (installedVersion !== undefined && !/^\d+\.\d+\.\d+(?:-[a-z\d.-]+)?(?:\+[a-z\d.-]+)?$/i.test(installedVersion)) throw new Error('Specify the installed Hive Mind release version.');
     validateTaskUuid(values.incident);
-    const task = selectTask(await listTrackedTasks(), values.incident);
+    const task = selectTask(await reportTasks(), values.incident);
     const preview = await incidentPreview(task, attempt, destination, explicitFollowUp, values.routes, values['host-signature']);
     if (values.reconcile) {
       const { followUp, title, body } = preview;
@@ -163,9 +195,9 @@ async function report() {
   if (values.attempt !== undefined || hasPublicationOptions) throw new Error('The attempt and publication options require --incident UUID.');
   const limit = /^\d+$/.test(values.limit) ? Number(values.limit) : NaN;
   validateReportLimit(limit);
-  const tasks = await listTrackedTasks();
+  const tasks = await reportTasks();
   const result = values['by-signature'] ? await groupTaskFailuresBySignature(tasks, { limit }) : values.group ? groupTaskFailures(tasks, { limit }) : inspectTasks(tasks, { limit });
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  writeManagerJson(result);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -124,7 +124,7 @@ export async function resolveStatusQueryFailure(sessionName, sessionInfo, error,
   const count = (Number(sessionInfo[STATUS_QUERY_ERROR_COUNT_FIELD]) || 0) + 1;
   sessionInfo[STATUS_QUERY_ERROR_COUNT_FIELD] = count;
   persistSnapshot();
-  const sessionId = sessionInfo.sessionId || sessionName;
+  const sessionId = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
   const backend = sessionInfo.isolationBackend || statusResult?.isolation || null;
   const docker = isDockerIsolation(sessionInfo, statusResult);
   const logPath = statusResult?.logPath || sessionInfo.logPath || null;

@@ -349,6 +349,8 @@ const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNu
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
+const { claimPullRequest } = await import('./recovery/ownership.mjs');
+if (!prepareOnly && prNumber) await claimPullRequest({ owner, repo, prNumber });
 // Issues #1212, #1462: Store issueNumber globally for error handlers (attach failure logs to issue when no PR exists)
 global.issueNumber = issueNumber;
 // Issues #1595 and #1596: detect the issue type so analysis and logging prompts use bug vs feature/task wording.
@@ -494,6 +496,7 @@ try {
   if (autoPrResult) {
     prUrl = autoPrResult.prUrl;
     if (autoPrResult.prNumber) {
+      if (!prepareOnly && autoPrResult.prNumber !== prNumber) await claimPullRequest({ owner, repo, prNumber: autoPrResult.prNumber });
       prNumber = autoPrResult.prNumber;
     }
     if (autoPrResult.claudeCommitHash) {
@@ -695,7 +698,7 @@ try {
     await log('\n🛑 Graceful shutdown requested during the AI working session — the session has finished.', { level: 'warning' });
     await log('   Auto-committing any uncommitted changes, then shutting down...', { level: 'warning' });
     try {
-      await interruptWrapper();
+      await interruptWrapper('SIGTERM');
     } catch (interruptError) {
       await log(`⚠️  Auto-commit on graceful shutdown failed: ${cleanErrorMessage(interruptError)}`, { level: 'warning' });
     }

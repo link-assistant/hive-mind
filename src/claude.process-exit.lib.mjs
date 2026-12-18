@@ -15,7 +15,7 @@
  * Both exit paths share this helper so they cannot drift apart again.
  */
 
-const SIGNAL_NAMES = { 129: 'SIGHUP', 130: 'SIGINT', 137: 'SIGKILL', 143: 'SIGTERM' };
+const SIGNAL_NAMES = { 129: 'SIGHUP', 130: 'SIGINT', 134: 'SIGABRT', 137: 'SIGKILL', 139: 'SIGSEGV', 143: 'SIGTERM' };
 
 /**
  * Describe an exit code, naming the signal when the code is 128 + signal number.

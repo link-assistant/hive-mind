@@ -213,6 +213,10 @@ export const restoreDeliberateDraftsAtRunEnd = async ({ $, log = noopLog, format
       results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: 'human_draft' });
       continue;
     }
+    if (entry.kind === 'failure' || (entry.kind === 'no_changes' && initialDraftStates.get(draftKey(owner, repo, prNumber))?.createdByThisRun)) {
+      results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: entry.kind });
+      continue;
+    }
     // Issue #3211: the run changed nothing, so "ready for review" would announce work that does not exist.
     if (entry.kind === 'no_session_changes') {
       await log(`  ℹ️  PR #${prNumber} stays a draft: this run finished without changes`);

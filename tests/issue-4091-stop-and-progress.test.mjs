@@ -203,13 +203,13 @@ test('(f) the interrupt handler names the last phase and uploads the log tail', 
     getLastProgress: () => watchEvent({ blocker: 'ci_pending', detail: 'W pending' }),
     prepareUpload: async () => ({ logFile: '/tmp/solve.log.interrupted-tail.log', tail: true, description: 'the session log tail since the last upload (bytes 10–20 of 20)' }),
   });
-  await interrupt();
+  await interrupt('SIGTERM');
   const phase = 'phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending, since 2026-11-19T02:00:00.000Z, deadline 2026-11-19T04:15:00.000Z, last heartbeat 2026-11-19T03:00:00.000Z';
-  assert.ok(logs.includes(`🛑 Stopped by operator (CTRL+C or /stop) during ${phase}`), logs.join('\n'));
+  assert.ok(logs.includes(`🛑 Interrupted (SIGTERM) during ${phase}`), logs.join('\n'));
   assert.equal(attached.length, 1);
   assert.equal(attached[0].logFile, '/tmp/solve.log.interrupted-tail.log');
   assert.equal(attached[0].customTitle, '🤖 Interrupted session log (tail since the last upload)');
-  assert.equal(attached[0].errorMessage, `Session interrupted by user (CTRL+C) — stopped by operator during ${phase}. This comment holds the session log tail since the last upload (bytes 10–20 of 20).`);
+  assert.equal(attached[0].errorMessage, `Session interrupted (SIGTERM) — stopped by operator during ${phase}. This comment holds the session log tail since the last upload (bytes 10–20 of 20).`);
 });
 
 test('(f) the kill notice after /stop says "stopped by operator" with the last phase and blocker', () => {
@@ -217,7 +217,7 @@ test('(f) the kill notice after /stop says "stopped by operator" with the last p
   const diagnosis = describeKillCause({ logText, exitCode: 137 });
   assert.equal(diagnosis.stoppedByOperator, true);
   assert.match(diagnosis.lastPhase, /^phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);
-  assert.match(diagnosis.summary, /^stopped by operator \(\/stop\) — CTRL\+C was sent, then the process was killed during phase `watch_until_mergeable`/);
+  assert.match(diagnosis.summary, /^stopped by operator \(\/stop\) — SIGKILL .*SIGTERM.* during phase `watch_until_mergeable`/);
   const notice = buildKillRecoveryNotice({ diagnosis, exitCode: 137, sessionName: 's1' });
   assert.match(notice, /## 🛑 Working session stopped by operator \(\/stop\)/);
   assert.match(notice, /- \*\*Last phase:\*\* phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);

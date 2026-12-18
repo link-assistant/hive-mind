@@ -499,7 +499,7 @@ export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
 }
 async function getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
   if (sessionInfo?.isolationBackend !== 'docker') return null;
-  const containerName = sessionInfo.sessionId || sessionName;
+  const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
   if (!containerName) return null;
   try {
     if (typeof sizeProvider === 'function') {
@@ -625,7 +625,7 @@ async function getIsolationSessionState(sessionName, sessionInfo, options = {}) 
  * @param {boolean} verbose - Whether to log verbose output
  */
 export async function monitorSessions(bot, verbose = false, options = {}) {
-  const sessions = getActiveSessions(verbose);
+  const sessions = getActiveSessions(verbose).filter(entry => !options.onlySession || entry.sessionName === options.onlySession);
   if (sessions.length === 0) {
     return;
   }
@@ -690,7 +690,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (sessionInfo.retainedForResume) {
     const runner = options.isolationRunner || (await getIsolationRunner());
-    if ((await runner.inspectDockerContainerState?.(sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, verbose)) === 'removed') untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
+    if ((await runner.inspectDockerContainerState?.(sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, verbose)) === 'removed') untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
     return;
   }
   const probeOptions = { verbose, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
@@ -782,7 +782,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo?.command === 'solve' && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
-  if (stillRunning) await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
+  if (stillRunning || sessionInfo.killRecoveryResumed) await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo.isolationBackend) {
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
@@ -971,9 +971,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // awaiting approval, runs that never started) is shown in Telegram too.
       const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, { verbose, readFile: options.readFile });
       if (ciStopSection) subscriptionBlockedExtraSections.push(ciStopSection);
-      // Issue #2134: say exactly WHY a session was killed, and warn when a
-      // session merely survived a kill event instead of reporting a plain
-      // success. The pull request gets the very same report below.
+      // Share the diagnosis and final outcome across Telegram and GitHub (#2134, #4347).
       const killReport = await buildKillCompletionSections({
         sessionName,
         sessionInfo,
@@ -988,12 +986,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Issue #2498: a merged pull request means the work is fully done — no
       // recovery is started and no recovery or kill notice is published.
       if (killReport.skippedReason) logEvent('session_kill_report_skipped', { sessionName, reason: killReport.skippedReason, exitCode: finalExitCode ?? null, status: resolvedStatus || null, mergedAt: pullRequestState?.mergedAt || null });
-      // Issue #2134: `--on-session-kill=resume` must actually start a new
-      // working session, and both surfaces must say so. Done before the
-      // message is built so the Telegram report and the pull-request notice
-      // below name the very same recovery session.
+      // Launch before formatting so Telegram and GitHub name the same replacement (#2134).
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
-      const shouldAttemptKillRecovery = (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
+      const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
@@ -1002,7 +998,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
       // Issue #2888: a recovery session solve refused for disk space is relaunched;
       // issue #2887: so is an in-place recovery whose command never started (126/127).
-      if (shouldAttemptKillRecovery || (!killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
+      if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
+        if (killReport.sections.length) sessionInfo.recoveryContext = { diagnostics: `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` };
         const recovered = await runKillRecoveryForCompletion({
           exitCode: finalExitCode,
           sessionName,
@@ -1011,6 +1008,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           killed: true,
           env: options.env || process.env,
           runner: options.isolationRunner || null,
+          others: () => activeSessions.values(),
           trackSession: options.trackSession || trackSession,
           persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
           onLifecycle: recoveryLifecycleCallback({ bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
@@ -1034,7 +1032,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         }
         if (recovered.section) killReport.sections.push(recovered.section);
       }
-      {
+      if (!killRecovery.resumed) {
         const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
         if (lifecycle) killReport.sections.push(lifecycle);
       }
@@ -1051,33 +1049,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         resumedAs: killRecovery.resumed ? killRecovery.sessionId : null,
         recoveryCount: killRecovery.resumed ? killRecovery.attempt : null,
         launchUnobserved,
-        killCause: killReport.diagnosis?.cause || null,
+        killCause: killReport.survived ? null : killReport.diagnosis?.cause || null,
       });
-      if (killReport.killed || killReport.recovered || killReport.oomEventOnly) {
-        const notice = await announceKillOnPullRequest({
-          pullRequestUrl,
-          sessionName,
-          sessionInfo,
-          diagnosis: killReport.diagnosis,
-          exitCode: finalExitCode,
-          observedAt: killReport.observedAt,
-          policy: killReport.policy,
-          recovered: killReport.recovered,
-          oomEventOnly: killReport.oomEventOnly,
-          deliberateStop: killReport.deliberateStop,
-          resumed: killRecovery.resumed,
-          recoverySessionId: killRecovery.resumed ? killRecovery.sessionId : null,
-          attempt: killRecovery.resumed ? killRecovery.attempt : null,
-          maxAttempts: killRecovery.resumed ? killRecovery.maxAttempts : null,
-          resumeCommand: killResumeCommand,
-          runCommand: options.runCommand || undefined,
-          attachLog: options.attachLog || undefined,
-          verbose,
-        });
-        if (verbose && !notice.posted) {
-          console.log(`[VERBOSE] Killed-session notice not posted for ${sessionName}: ${notice.skipped || 'unknown reason'}`);
-        }
-      }
       // Update the original reply message if messageId is available, otherwise send new message
       let notifyFromChatId = null;
       let notifyMessageId = null;
@@ -1101,6 +1074,27 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
         persistSessionSnapshot(sessionName, sessionInfo);
         logEvent('session_completion_notified', { sessionName, exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
+      }
+      if (killReport.stopped || killReport.killed || killReport.survived || killReport.oomEventOnly) {
+        const notice = await announceKillOnPullRequest({
+          pullRequestUrl,
+          sessionName,
+          sessionInfo,
+          ...killReport,
+          exitCode: finalExitCode,
+          recovered: killReport.survived,
+          resumed: killRecovery.resumed,
+          recoverySessionId: killRecovery.resumed ? killRecovery.sessionId : null,
+          attempt: killRecovery.resumed ? killRecovery.attempt : null,
+          maxAttempts: killRecovery.resumed ? killRecovery.maxAttempts : null,
+          resumeCommand: killResumeCommand,
+          runCommand: options.runCommand || undefined,
+          attachLog: options.attachLog || undefined,
+          verbose,
+        });
+        if (verbose && !notice.posted) {
+          console.log(`[VERBOSE] Killed-session notice not posted for ${sessionName}: ${notice.skipped || 'unknown reason'}`);
+        }
       }
       // Issue #1688: forward the same completion message to every /subscribe-d user
       //   in their private chat with the bot. Failures are logged but don't block
@@ -1216,6 +1210,7 @@ async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, l
  * @returns {NodeJS.Timer} The interval timer (can be cleared with clearInterval)
  */
 export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000, options = {}) {
+  checkStoppedSession = name => monitorSessions(bot, verbose, { ...options, onlySession: name, cpuPenalty: null });
   const runMonitor = () => {
     monitorSessions(bot, verbose, options).catch(error => {
       console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
@@ -1335,10 +1330,12 @@ const { hasActiveSessionForUrl, findStoppableSessionByUrl, hasActiveSessionForUr
 });
 export { hasActiveSessionForUrl, findStoppableSessionByUrl, hasActiveSessionForUrlAsync, getRunningTrackedIsolationSessions, getRunningSessionItems, getSessionStats, findTrackedSessionByIdentifier };
 
+let checkStoppedSession;
 const { pauseTrackedSession, unpauseTrackedSession, resumeStoppedSession, getDockerTaskControlState, stopTrackedDockerSession, reconcileInterruptedResume } = createSessionPauseControls({
   activeSessions,
   sessionsInFlight,
   controlsInFlight: dockerControlsInFlight,
+  afterStop: name => checkStoppedSession?.(name),
   findSession: findTrackedSessionByIdentifier,
   getRunner: getIsolationRunner,
   logEvent,

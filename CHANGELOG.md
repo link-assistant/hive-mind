@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.2
+
+### Patch Changes
+
+- 79b73bb: Verify the writable Hive Mind state bind during deployment and doctor checks, diagnose unbacked Docker solve locks at startup, and support migration from legacy host files or a stopped container.
+
 ## 2.60.1
 
 ### Patch Changes

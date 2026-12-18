@@ -186,7 +186,7 @@ else process.exitCode = 93;
   const unsupportedCli = cli(['repair-records', uuid]);
   assert.equal(unsupportedCli.status, 1);
   assert.equal(unsupportedCli.stderr, `hive-manager: ${unsupported.message}\n`);
-  for (const version of ['0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0', '1.0.1']) {
+  for (const version of ['0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0', '1.0.1', '1.0.2']) {
     setStartVersion(version);
     assert.deepEqual(preview(uuid), eligible);
   }

@@ -9,6 +9,7 @@ import { createCodexTaskScopeAllocator, prepareCodexRolloutAliases, dockerCodexE
 import { claimPullRequest, recoveryBlocked } from '../src/recovery/ownership.mjs';
 import { startKillRecoverySession } from '../src/session-kill-resume.lib.mjs';
 import { getIsolationSessionState } from '../src/session-monitor.isolation-state.lib.mjs';
+import { parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
 import { describeKillCause } from '../src/session-kill-diagnostics.lib.mjs';
 import { findFatalMemoryMarker } from '../src/child-exit.lib.mjs';
 import { buildToolErrorMessage } from '../src/lib.mjs';
@@ -98,7 +99,7 @@ test('docker-start keeps the original checkout and probes its real container acr
   const state = await getIsolationSessionState('execution', tracked, {
     runnerProvider: async () => ({
       isExecutingSessionStatus: () => true,
-      querySessionStatus: async uuid => ({ uuid, status: 'executing', exists: true, processIds: { containerId: 'physical' } }),
+      querySessionStatus: async uuid => parseSessionStatusOutput(JSON.stringify({ uuid, status: 'executing', options: { isolated: 'docker', sessionName: 'old', sessionNameHistory: ['earlier'] }, processIds: { containerId: 'a'.repeat(64) } })),
       inspectDockerContainerState: async name => {
         probes.push(name);
         return name === 'old' ? 'removed' : 'running';
@@ -106,7 +107,8 @@ test('docker-start keeps the original checkout and probes its real container acr
     }),
   });
   assert.equal(state.running, true);
-  assert.deepEqual(probes, ['old', 'physical']);
+  assert.deepEqual(probes, ['old', 'a'.repeat(64)]);
+  assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner: { listRunningDockerNames: async () => ['earlier-resume-2'] } }), /active/);
   assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner: { listRunningDockerNames: async () => ['old-resume-2'] } }), /active/);
   assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner, others: [{ url }] }), /tracking/);
 });
@@ -119,7 +121,7 @@ test('historical tool output is neither a stop request nor a V8 abort', () => {
   assert.equal(killed.cause, 'out-of-memory');
   assert.equal(findFatalMemoryMarker(quoted), null);
   assert.equal(findFatalMemoryMarker(quoted + '\n' + marker).line, marker);
-  const diagnosis = describeKillCause({ logText: quoted + '\n❌ Claude command failed with exit code 137 (SIGKILL)', exitCode: 1, reportedCgroupMemory: { oomKills: 5 }, reportedMemoryExhausted: true, reportedExitReason: 'memory-exhaustion (v8-heap-limit)' });
+  const diagnosis = describeKillCause({ logText: quoted + '\n2026-12-17T14:55:14.960Z [2026-12-17T14:55:14.960Z] [ERROR] ❌ Claude command failed with exit code 137 (SIGKILL)', exitCode: 1, reportedCgroupMemory: { oomKills: 5 }, reportedMemoryExhausted: true, reportedExitReason: 'memory-exhaustion (v8-heap-limit)' });
   assert.equal(diagnosis.stoppedByOperator, false);
   assert.equal(diagnosis.cause, 'out-of-memory');
   assert.match(diagnosis.evidence.join(' '), /Claude exited 137 .*solve wrapper exited 1/);

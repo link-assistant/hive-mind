@@ -140,6 +140,7 @@ export function parseSessionStatusOutput(output) {
     const data = Array.isArray(parsed) ? parsed[0] : parsed;
     // start-command (link-foundation/start) reports the isolation backend at `options.isolated` in both JSON and links-notation output. Older hypothetical layouts used `options.isolation` or a top-level `isolation` field — keep accepting all three so we are tolerant of future renames. See https://github.com/link-assistant/hive-mind/issues/1700.
     const isolationCandidate = (typeof data?.isolation === 'string' && data.isolation) || (typeof data?.options?.isolated === 'string' && data.options.isolated) || (typeof data?.options?.isolation === 'string' && data.options.isolation) || null;
+    const history = data?.sessionNameHistory ?? data?.options?.sessionNameHistory;
     const topPid = Number(data?.pid);
     const processIds = normalizeProcessIds(data?.processIds);
     if (Number.isInteger(topPid) && topPid > 0 && processIds.pid == null) processIds.pid = topPid;
@@ -156,7 +157,7 @@ export function parseSessionStatusOutput(output) {
       isolation: isolationCandidate ? isolationCandidate.toLowerCase() : null,
       workingDirectory: data?.workingDirectory || null,
       sessionName: data?.sessionName || data?.options?.sessionName || null,
-      ...(Array.isArray(data?.sessionNameHistory) ? { sessionNameHistory: data.sessionNameHistory.filter(name => typeof name === 'string') } : {}),
+      ...(Array.isArray(history) ? { sessionNameHistory: history.filter(name => typeof name === 'string') } : {}),
       processIds,
       ...(Number.isInteger(data?.options?.resumeCount) ? { resumeCount: data.options.resumeCount } : {}),
       ...(data?.dockerState ? { dockerState: data.dockerState } : {}),

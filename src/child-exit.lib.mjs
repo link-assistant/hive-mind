@@ -104,7 +104,11 @@ export const FATAL_MEMORY_PATTERNS = [
 
 // Only solve's own complete lines count. Tool output and quoted historical
 // comments in stream-json must never become control signals.
-const stripLogPrefix = line => line.trim().replace(/^(?:\[(?:\d{4}-\d\d-\d\d[^\]]*|INFO|WARN(?:ING)?|ERROR|STDERR|STDOUT)\]\s*)+/i, '');
+const stripLogPrefix = line =>
+  line
+    .trim()
+    .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, '')
+    .replace(/^(?:\[(?:\d{4}-\d\d-\d\d[^\]]*|INFO|WARN(?:ING)?|ERROR|STDERR|STDOUT)\]\s*)+/i, '');
 
 export function readExitMarkers(text) {
   let interrupt = null,

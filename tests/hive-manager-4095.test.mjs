@@ -1131,7 +1131,7 @@ test('reported task removal requires a reviewed stopped container and JSON evide
   const { cwd, executable, run } = fixture(t);
   const uuid = '40950000-0000-4000-a000-000000000001';
   const id = 'a'.repeat(64);
-  const record = { uuid, status: 'executed', exitCode: 1, logPath: 'execution.log', options: { isolated: 'docker', containerId: id }, cgroupMemory: { oomKills: 5, peakBytes: 20000 }, exitEvidence: { mainOom: false, daemonRestart: false }, exitReason: 'memory-exhaustion (cgroup-oom-killer)', command: 'solve secret' };
+  const record = { uuid, status: 'executed', exitCode: 1, logPath: 'execution.log', options: { isolated: 'docker', containerId: id, exitEvidence: { mainOom: false, daemonRestart: false } }, cgroupMemory: { oomKills: 5, peakBytes: 20000 }, exitReason: 'memory-exhaustion (cgroup-oom-killer)', command: 'solve secret' };
   writeFileSync(join(cwd, 'execution.log'), '❌ Claude command failed with exit code 137\n');
   executable('$', `if [[ $1 == --list ]]; then echo '${JSON.stringify({ executions: [record] })}'; else echo '${JSON.stringify(record)}'; fi`);
   executable('docker', `if [[ $2 == inspect ]]; then echo '${id}|/task|exited|1|start|end|${uuid}|task'; else [[ "$*" == 'container rm -- ${id}' ]]; echo removed; fi`);

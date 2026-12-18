@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.59.1
+
+### Patch Changes
+
+- 2830a81: Report survived container OOM events consistently in Telegram and GitHub. Keep recovery on the original PR and checkout, prevent concurrent solves, and distinguish operator stops and prior attempts in task reports.
+
 ## 2.59.0
 
 ### Minor Changes

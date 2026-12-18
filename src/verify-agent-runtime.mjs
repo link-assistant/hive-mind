@@ -75,15 +75,16 @@ export async function verifyDoodMountBacking({ homeDir = os.homedir(), mountInfo
     if (!socket || (!mountPoints.has(socket) && !mountPoints.has(socket.replace(/^\/var\/run\//u, '/run/')))) return;
   }
 
+  const state = path.posix.resolve(homeDir, '.hive-mind');
   const isBacked = target => {
     for (let candidate = target; candidate !== '/'; candidate = path.posix.dirname(candidate)) {
       const filesystem = mountPoints.get(candidate);
-      if (filesystem) return filesystem !== 'overlay' && filesystem !== 'tmpfs' && filesystem !== 'ramfs';
+      if (filesystem === 'overlay' && target.startsWith(state)) return false;
+      if (filesystem) return filesystem !== 'tmpfs' && filesystem !== 'ramfs';
     }
     return false;
   };
   const required = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => path.posix.resolve(homeDir, rel)), '/tmp/start-command/logs'];
-  const state = path.posix.resolve(homeDir, '.hive-mind');
   required.push(path.posix.join(state, 'state/solve-locks'));
   const missing = required.filter(target => !isBacked(target));
   if (missing.length > 0) {

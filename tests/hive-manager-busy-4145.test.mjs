@@ -99,10 +99,11 @@ const executions = listings[Math.min(calls, listings.length - 1)];
 console.log(JSON.stringify({ count: executions.length, executions }));
 `;
 
-function fixture(t, { listings = [[]], processes = {}, rollback = false } = {}) {
+function fixture(t, { listings = [[]], processes = {}, rollback = false, legacy = false } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'hive-manager-4145-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, 'runtime'), { mode: 0o700 });
+  if (!legacy) mkdirSync(join(cwd, 'state/hive'), { recursive: true });
   mkdirSync(join(cwd, 'bin'));
   writeFileSync(join(cwd, 'docker'), fakeDocker, { mode: 0o700 });
   writeFileSync(join(cwd, 'bin', '$'), fakeStart, { mode: 0o700 });
@@ -254,7 +255,7 @@ test('deploy rejects a wrong state bind before stopping the old bot and doctor d
 });
 
 test('migrate-state copies legacy host files once and preserves originals (#4363)', t => {
-  const { cwd, run } = fixture(t);
+  const { cwd, run } = fixture(t, { legacy: true });
   const root = join(cwd, 'state');
   mkdirSync(join(root, 'state/solve-locks'), { recursive: true });
   mkdirSync(join(root, 'logs'));
@@ -273,7 +274,8 @@ test('migrate-state copies legacy host files once and preserves originals (#4363
 });
 
 test('migrate-state can recover the stopped root container overlay (#4363)', t => {
-  const { cwd, run } = fixture(t);
+  const { cwd, run } = fixture(t, { legacy: true });
+  assert.match(run(['--force', 'update']).stderr, /migrate-state container/);
   assert.equal(run(['stop']).status, 0);
   const result = run(['migrate-state', 'container']);
   assert.equal(result.status, 0, result.stderr);

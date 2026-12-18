@@ -718,7 +718,9 @@ local_helper() {
 }
 
 deployment_args() {
-  local source
+  local source hive_source=$state_dir/hive
+  if [[ -d $hive_source ]]; then hive_source=$(realpath "$hive_source"); fi
+  [[ $hive_source != *','* && $hive_source != *'"'* && $hive_source != *$'\n'* ]] || fail "Unsupported characters in Hive state path"
   [[ $state_dir != *','* && $state_dir != *'"'* && $state_dir != *$'\n'* ]] || fail "Unsupported characters in state directory"
   admission_flags=(
     --user box
@@ -731,7 +733,7 @@ deployment_args() {
     --mount "type=bind,source=$state_dir/opencode-config,target=/home/box/.config/opencode"
     --mount "type=bind,source=$state_dir/agents,target=/home/box/.agents"
     --mount "type=bind,source=$state_dir/git,target=/home/box/.config/git"
-    --mount "type=bind,source=$state_dir/hive,target=/home/box/.hive-mind"
+    --mount "type=bind,source=$hive_source,target=/home/box/.hive-mind"
     --mount "type=bind,source=$state_dir/start-command,target=/home/box/.start-command"
     --mount "type=bind,source=$state_dir/start-logs,target=/tmp/start-command/logs"
     --env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
@@ -1081,6 +1083,9 @@ apply_deployment() {
   task_image_args
   if [[ ! -e $state_dir/hive && ( -e $state_dir/state || -e $state_dir/logs || -e $state_dir/merged-pr-sweeper.json ) ]]; then
     fail "Legacy state found. Back up, stop the bot and run deploy migrate-state host before applying."
+  fi
+  if [[ $old && ! -e $state_dir/hive ]]; then
+    fail "Existing instance has no state at $state_dir/hive. Check --state-dir or stop the bot, back up and run deploy migrate-state container before applying."
   fi
   init_state
 

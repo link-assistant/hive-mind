@@ -281,7 +281,7 @@ solve <issue-url> [options]
 | Параметр        | Сокр. | Описание                                                     | По умолчанию   |
 | --------------- | ----- | ------------------------------------------------------------ | -------------- |
 | `--model`       | `-m`  | Используемая модель ИИ (sonnet, opus, haiku)                 | opus           |
-| `--think`       |       | Уровень мышления (off, low, medium, high, xhigh, ultra, max) | off            |
+| `--think`       |       | Уровень мышления (default, auto, minimum, off, low, medium, high, xhigh, ultra, max) | default |
 | `--base-branch` | `-b`  | Целевая ветка для PR                                         | (по умолчанию) |
 
 **Другие полезные параметры:**
@@ -309,7 +309,7 @@ hive <github-url> [options]
 | Параметр       | Сокр. | Описание                                                     | По умолчанию |
 | -------------- | ----- | ------------------------------------------------------------ | ------------ |
 | `--model`      | `-m`  | Используемая модель ИИ (sonnet, opus, haiku)                 | opus         |
-| `--think`      |       | Уровень мышления (off, low, medium, high, xhigh, ultra, max) | off          |
+| `--think`      |       | Уровень мышления (default, auto, minimum, off, low, medium, high, xhigh, ultra, max) | default |
 | `--all-issues` | `-a`  | Мониторинг всех задач (игнорировать метки)                   | false        |
 | `--once`       |       | Одиночный запуск (без непрерывного мониторинга)              | false        |
 

@@ -281,7 +281,7 @@ solve <issue-url> [options]
 | विकल्प           | संक्षिप्त | विवरण                                                   | डिफ़ॉल्ट   |
 | --------------- | ------ | ------------------------------------------------------- | -------- |
 | `--model`       | `-m`   | उपयोग करने वाला AI मॉडल (sonnet, opus, haiku)            | opus     |
-| `--think`       |        | सोचने का स्तर (off, low, medium, high, xhigh, ultra, max) | off      |
+| `--think`       |        | सोचने का स्तर (default, auto, minimum, off, low, medium, high, xhigh, ultra, max) | default |
 | `--base-branch` | `-b`   | PR के लिए टार्गेट ब्रांच                                     | (डिफ़ॉल्ट) |
 
 **अन्य उपयोगी विकल्प:**
@@ -309,7 +309,7 @@ hive <github-url> [options]
 | विकल्प          | संक्षिप्त | विवरण                                                   | डिफ़ॉल्ट |
 | -------------- | ------ | ------------------------------------------------------- | ------ |
 | `--model`      | `-m`   | उपयोग करने वाला AI मॉडल (sonnet, opus, haiku)            | opus   |
-| `--think`      |        | सोचने का स्तर (off, low, medium, high, xhigh, ultra, max) | off    |
+| `--think`      |        | सोचने का स्तर (default, auto, minimum, off, low, medium, high, xhigh, ultra, max) | default |
 | `--all-issues` | `-a`   | सभी इश्यू निगरानी करें (लेबल अनदेखा करें)                       | false  |
 | `--once`       |        | एकल रन (लगातार निगरानी न करें)                            | false  |
 

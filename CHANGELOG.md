@@ -1,5 +1,13 @@
 # @link-assistant/hive-mind
 
+## 2.59.0
+
+### Minor Changes
+
+- fab1d2e: Add an optional LINO orchestrator for resource-aware solve queues, upstream load balancing and paced or bulk Hive submissions. Use `--use-orchestrator` from the CLI or Telegram. Deploy with Telegram as the default root process or set `HIVE_MIND_MASTER=orchestrator` for a dedicated API with a Telegram sidecar.
+- 7a85512: Keep OCR and native build prerequisites installable when unrelated package mirrors are out of sync. Refresh pinned image tools and npm dependencies.
+- b0a4bf7: Prefer the newest visible GPT-6.3+ Astra over Codex configuration pins, including custom provider pins. Preserve explicit requests and Telegram or API deployment defaults. Simplify session reports, distinguish public estimates from provider charges, flag model and compaction differences, and count unique Codex compaction boundaries.
+
 ## 2.58.0
 
 ### Minor Changes

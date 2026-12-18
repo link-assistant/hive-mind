@@ -565,6 +565,9 @@ function isExcludedFromCodeChanges(filePath) {
   return false;
 }
 
+// Execution checks also depend on shell smoke tests. Image inputs have their own filter.
+export const codePattern = /\.(mjs|cjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/(?:test-[^/]+|memory-check-smoke-test|verify-log-file-contents|check-bot-state-with-link-cli)\.sh$/;
+
 // Lockfiles that decide which package manager tooling shells out to. Kept in
 // sync with LOCKFILE_AGENTS in scripts/check-package-manager.lib.mjs (issue #2198).
 const PACKAGE_MANIFEST_PATTERN = /^(package-lock\.json|npm-shrinkwrap\.json|bun\.lock|bun\.lockb|deno\.lock|nub\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|aube-lock\.yaml|aube-workspace\.yaml)$/;
@@ -639,10 +642,6 @@ async function detectChanges() {
   // without needing explicit exclusion rules for each one.
   const nonExcludedFiles = changedFiles.filter(file => !isExcludedFromCodeChanges(file));
 
-  // Include execution smoke-test scripts so a change to either runs the test.
-  // Note: Docker files (Dockerfile etc.) are NOT included here — they are detected separately via
-  // docker=true. The release job is configured to also trigger on docker-changed=true. (see issue #1423)
-  const codePattern = /\.(mjs|cjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/test-(docker-task-pause|rolling-tool-catalogue)\.sh$/;
   const codeChangedFiles = nonExcludedFiles.filter(file => codePattern.test(file) || /(?:^|\/)\.gitkeep$/.test(file));
 
   console.log('\nFiles considered as code changes:');

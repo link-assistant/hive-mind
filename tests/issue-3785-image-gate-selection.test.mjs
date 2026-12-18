@@ -44,6 +44,8 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/mounted-native-runtime.lib.mjs', true],
     ['.github/actions/assemble-native-codex/action.yml', false, { workflow: true }],
     ['scripts/test-docker-task-pause.sh', false, { code: true }],
+    ['scripts/test-hive-dry-run-integration.sh', false, { code: true }],
+    ['scripts/verify-log-file-contents.sh', false, { code: true }],
     ['scripts/test-rolling-tool-catalogue.sh', false, { code: true }],
     ['scripts/free-disk-space.mjs', false],
     ['scripts/nested/tool.cjs', false, { mjs: true, code: true }],

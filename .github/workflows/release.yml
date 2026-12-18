@@ -163,7 +163,7 @@ jobs:
         run: timeout 30s node --check src/solve.mjs
       - name: Test hive.mjs compilation
         run: timeout 30s node --check src/hive.mjs
-      - name: Check Node.js syntax for all .mjs files
+      - name: Check tracked JavaScript syntax
         run: bash scripts/check-mjs-syntax.sh
   lint:
     runs-on: ubuntu-24.04
@@ -235,7 +235,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: bash scripts/simulate-fresh-merge.sh
-      - name: Check file line limits (.mjs files and release.yml)
+      - name: Check JavaScript, workflow and action line limits
         run: bash scripts/check-file-line-limits.sh
   # The full unit suite (~10 min on PRs and main, issue #4025) runs only after all fast checks pass
   test-suites:

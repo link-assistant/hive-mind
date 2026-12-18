@@ -554,7 +554,7 @@ function isExcludedFromCodeChanges(filePath) {
   }
 
   // Exclude specific folders from code changes
-  const excludedFolders = ['.changeset/', 'data/', 'docs/', 'experiments/'];
+  const excludedFolders = ['.changeset/', 'data/', 'docs/', 'experiments/', 'dev/log/'];
 
   for (const folder of excludedFolders) {
     if (filePath.startsWith(folder)) {
@@ -595,8 +595,8 @@ async function detectChanges() {
   setOutput('run-checks', String(runChecks));
   if (!runChecks) console.log('::notice::Skipping checks because the detected pull request range changes no files other than .gitkeep placeholders.');
 
-  // Detect .mjs file changes
-  const mjsChanged = changedFiles.some(file => file.endsWith('.mjs'));
+  // Keep the mjs output name for callers. All three Node extensions share the gates.
+  const mjsChanged = changedFiles.some(file => /\.[cm]?js$/u.test(file));
   setOutput('mjs', mjsChanged ? 'true' : 'false');
 
   // Detect package.json / lockfile changes.
@@ -612,7 +612,7 @@ async function detectChanges() {
   setOutput('docs', docsChanged ? 'true' : 'false');
 
   // Workflows and local actions can both change the checks they run.
-  const workflowChanged = changedFiles.some(file => file.startsWith('.github/workflows/') || file.startsWith('.github/actions/'));
+  const workflowChanged = changedFiles.some(file => file.startsWith('.github/workflows/') || file.startsWith('.github/actions/') || /^scripts\/check-(?:mjs-syntax|file-line-limits)\.sh$/u.test(file));
   setOutput('workflow', workflowChanged ? 'true' : 'false');
 
   // PR builds install this branch's package. Changes to installed source or
@@ -642,7 +642,7 @@ async function detectChanges() {
   // Include execution smoke-test scripts so a change to either runs the test.
   // Note: Docker files (Dockerfile etc.) are NOT included here — they are detected separately via
   // docker=true. The release job is configured to also trigger on docker-changed=true. (see issue #1423)
-  const codePattern = /\.(mjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/test-(docker-task-pause|rolling-tool-catalogue)\.sh$/;
+  const codePattern = /\.(mjs|cjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/test-(docker-task-pause|rolling-tool-catalogue)\.sh$/;
   const codeChangedFiles = nonExcludedFiles.filter(file => codePattern.test(file) || /(?:^|\/)\.gitkeep$/.test(file));
 
   console.log('\nFiles considered as code changes:');

@@ -19,8 +19,11 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     if (isDockerIsolation(sessionInfo, statusResult)) {
       const reported = statusResult?.dockerState;
       const containerName = sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;
+      const history = [...new Set([...(sessionInfo.sessionNameHistory || []), ...(statusResult?.sessionNameHistory || [])])];
+      const identityChanged = sessionInfo.dockerContainerName !== containerName || history.length !== (sessionInfo.sessionNameHistory?.length || 0);
       sessionInfo.dockerContainerName = containerName;
-      if (statusResult?.sessionNameHistory?.length) sessionInfo.sessionNameHistory = statusResult.sessionNameHistory;
+      if (history.length) sessionInfo.sessionNameHistory = history;
+      if (identityChanged && options.reconcilePause) persistSnapshot();
       let dockerState = reported && reported !== 'unknown' ? reported : await runner.inspectDockerContainerState?.(containerName, verbose);
       if ((!dockerState || dockerState === 'unknown') && statusResult?.paused === true) dockerState = 'paused';
       if (dockerState === 'removed' && statusResult?.processIds?.containerId && statusResult.processIds.containerId !== containerName) {
@@ -36,10 +39,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
       const wasPaused = isSessionPaused(sessionInfo);
       if (options.reconcilePause) {
         const changed = reconcileDockerPause(sessionInfo, dockerState, statusResult || {});
-        if (changed || (statusResult?.sessionName && containerName !== sessionInfo.dockerContainerName)) {
-          sessionInfo.dockerContainerName = containerName;
-          persistSnapshot();
-        }
+        if (changed) persistSnapshot();
       }
       if (dockerState === 'running' && runner.isExecutingSessionStatus?.(statusResult?.status)) statusResult = { ...statusResult, dockerState };
       if (dockerState === 'paused' || (isIndeterminateDockerState(dockerState) && isSessionPaused(sessionInfo))) return { running: true, exitCode: null, status: 'paused', statusResult };

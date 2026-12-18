@@ -74,7 +74,8 @@ test('a container with a command handoff resumes with docker start: no queue, no
   assert.equal(queued, 0);
   assert.ok(!runner.calls.includes('disk'));
   assert.ok(!runner.calls.some(call => call.startsWith('prune') || call.startsWith('remove-original')));
-  assert.ok(notices.some(event => /docker start.*no snapshot/i.test(event.reason || '')));
+  assert.ok(notices.some(event => /Waiting for launch confirmation/i.test(event.reason || '')));
+  assert.ok(!notices.some(event => /docker start.*no snapshot/i.test(event.reason || '')));
 });
 
 test('a legacy fail-closed container is pruned before the snapshot and the freed space counts', async () => {

@@ -499,7 +499,7 @@ export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
 }
 async function getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
   if (sessionInfo?.isolationBackend !== 'docker') return null;
-  const containerName = sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
+  const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
   if (!containerName) return null;
   try {
     if (typeof sizeProvider === 'function') {
@@ -690,7 +690,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (sessionInfo.retainedForResume) {
     const runner = options.isolationRunner || (await getIsolationRunner());
-    if ((await runner.inspectDockerContainerState?.(sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, verbose)) === 'removed') untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
+    if ((await runner.inspectDockerContainerState?.(sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, verbose)) === 'removed') untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
     return;
   }
   const probeOptions = { verbose, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };

@@ -19,7 +19,7 @@ export function extractPauseWorkingDirectory(text) {
   return markers.at(-1)?.[1]?.trim() || null;
 }
 
-export function buildPausedTaskCommand(info, lastSessionId) {
+export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
   const command = info.command || 'solve';
   let args = Array.isArray(info.args) ? [...info.args] : [info.url].filter(Boolean);
   if (command === 'solve') {
@@ -32,9 +32,9 @@ export function buildPausedTaskCommand(info, lastSessionId) {
   }
   // A solve that reached its AI tool already had a clone. Refuse to start if
   // that clone is gone, since solve would otherwise create a fresh one.
-  const workspace = command === 'solve' && lastSessionId ? info.pauseWorkingDirectory : '';
-  const script = 'if [ -n "$2" ] && [ ! -e "$2/.git" ]; then printf "Original workspace is missing: %s\\n" "$2" >&2; exit 127; fi; rm -f -- "$1" || exit 126; shift 2; exec "$@"';
-  return { args, launch: { binary: 'sh', args: ['-c', script, 'resume-task', TASK_PAUSE_MARKER, workspace || '', command, ...args] } };
+  const workspace = command === 'solve' && (lastSessionId || automatic) ? info.pauseWorkingDirectory : '';
+  const script = 'if [ -n "$2" ] && [ ! -e "$2/.git" ]; then printf "Original workspace is missing: %s\\n" "$2" >&2; exit 127; fi; [ -z "$1" ] || rm -f -- "$1" || exit 126; shift 2; exec "$@"';
+  return { args, launch: { binary: 'sh', args: ['-c', script, 'resume-task', automatic ? '' : TASK_PAUSE_MARKER, workspace || '', command, ...args] } };
 }
 
 /** Reconcile the durable record with Docker, including externally frozen tasks. */

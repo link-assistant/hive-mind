@@ -1,5 +1,6 @@
 /** @hive-mind-test-suite default,pr-essential */
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -76,9 +77,21 @@ test('docker-start keeps the original checkout and probes its real container acr
     plan: { shouldResume: true, attempt: 1, maxAttempts: 3, lastSessionId: 'thread', command: { binary: 'solve', args: [url, '--resume', 'thread'] } },
   });
   assert.equal(recovery.resumed, true);
+  assert.match(tracked.recoveryContext.note, /Resume accepted \(docker-start\) in old/);
   assert.match(command, /--working-directory/);
   assert.ok(command.includes(dir));
   assert.match(command, /\.git/);
+  // Run the actual shell handoff against a dirty checkout with a fake solve.
+  const git = (...args) => execFileSync('git', args, { cwd: dir });
+  git('init', '-q');
+  await fs.writeFile(join(dir, 'tracked'), 'before');
+  git('add', 'tracked');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'init');
+  await fs.writeFile(join(dir, 'tracked'), 'changed');
+  await fs.writeFile(join(dir, 'new'), 'untracked');
+  await fs.writeFile(join(dir, 'solve'), '#!/bin/sh\nset -eu\nwhile [ "$1" != --working-directory ]; do shift; done\ncd "$2"\ngit status --porcelain -- tracked new\n', { mode: 0o700 });
+  const result = execFileSync('sh', ['-c', command], { env: { ...process.env, PATH: dir + ':' + process.env.PATH }, encoding: 'utf8' });
+  assert.match(result, / M tracked\n\?\? new/);
   assert.equal(tracked.containerName, 'old');
   assert.equal(tracked.sessionId, 'execution');
   const probes = [];
@@ -101,6 +114,9 @@ test('docker-start keeps the original checkout and probes its real container acr
 test('historical tool output is neither a stop request nor a V8 abort', () => {
   const marker = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
   const quoted = JSON.stringify({ type: 'item.completed', command: 'rg ' + marker, content: 'Session interrupted by user (CTRL+C)\n' + marker });
+  const killed = describeKillCause({ logText: quoted, exitCode: 137, oomKilled: true });
+  assert.equal(killed.stoppedByOperator, false);
+  assert.equal(killed.cause, 'out-of-memory');
   assert.equal(findFatalMemoryMarker(quoted), null);
   assert.equal(findFatalMemoryMarker(quoted + '\n' + marker).line, marker);
   const diagnosis = describeKillCause({ logText: quoted + '\n❌ Claude command failed with exit code 137 (SIGKILL)', exitCode: 1, reportedCgroupMemory: { oomKills: 5 }, reportedMemoryExhausted: true, reportedExitReason: 'memory-exhaustion (v8-heap-limit)' });

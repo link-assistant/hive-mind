@@ -209,9 +209,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     const { readLogMarkerLines } = await import('./log-bounded-read.lib.mjs');
     const markers = await readLogMarkerLines(sessionInfo.logPath, /Creating temporary directory|Working directory:|Repository dir:/);
     const workspace = extractPauseWorkingDirectory(markers);
-    if (!workspace && plan.lastSessionId && markers.trim()) return { ...miss('workspace-unverified'), error: 'Could not verify the retained workspace. Preserve the old container.' };
+    if (!workspace && plan.lastSessionId) return { ...miss('workspace-unverified'), error: 'Could not verify the retained workspace. Preserve the old container.' };
     if (workspace) {
-      replacement = buildPausedTaskCommand({ command: 'solve', args: replacement.args, pauseWorkingDirectory: workspace }, plan.lastSessionId).launch;
+      replacement = buildPausedTaskCommand({ command: 'solve', args: replacement.args, pauseWorkingDirectory: workspace }, plan.lastSessionId, { automatic: true }).launch;
       if (verbose) console.log(`[VERBOSE] Reusing retained workspace ${workspace}`);
     }
   }

@@ -373,6 +373,7 @@ async function main() {
   if (options.dockerIsolationMode === 'none') {
     await log('\n🐳 Docker isolation containers: disabled (--docker-isolation=none)');
   } else {
+    if (options.dockerIsolationMode === 'succeeded') await log('Only successful tasks are selected. Preview failed tasks with --dry-run --docker-isolation=all. For reported retained tasks use hive-manager tasks cleanup UUID --reported.');
     const dockerIsolationContainers = await listDockerIsolationContainers();
     dockerIsolationPlan = planDockerIsolationCleanup({
       containers: dockerIsolationContainers,

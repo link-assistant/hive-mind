@@ -406,6 +406,31 @@ task_backup_identity() {
   printf '%s|%s|%s|%s|%s|%s\n' "$id" "$name" "$uuid" "$code" "$started" "$finished"
 }
 
+# Deliberate alternative to exporting a tarball after an incident report.
+# Bind review to a single stopped filesystem and its exact lifetime.
+task_cleanup_reported() {
+  local uuid=$1 container identity digest
+  [[ $uuid =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] || fail "Specify the complete execution UUID."
+  require '$'
+  require docker
+  require jq
+  require sha256sum
+  container=$('$' --status "$uuid" --output-format json | jq -er --arg uuid "$uuid" '
+    select(.uuid==$uuid and .status=="executed" and .options.isolated=="docker") |
+    (.options.containerId // .processIds.containerId) | select(test("^[a-f0-9]{64}$"))') || fail "Cannot identify a stopped Docker execution."
+  identity=$(task_backup_identity "$container" "$uuid") || fail "Cannot verify the stopped container. Check Docker access or run hive-manager deploy tasks inside the bot deployment."
+  [[ ${identity%%|*} == "$container" ]] || fail "Docker identity changed."
+  digest=$(printf '%s\n' "$identity" | sha256sum) || return
+  digest=sha256:${digest%% *}
+  if [[ $# == 2 ]]; then
+    printf 'Reported task %s. Removing stopped container %s permanently discards unpushed edits and caches. No backup will be made.\n' "$uuid" "$container"
+    printf 'To remove it, run hive-manager tasks cleanup %s --reported --apply %s\n' "$uuid" "$digest"
+    return
+  fi
+  [[ $# == 4 && $3 == --apply && $4 == "$digest" ]] || fail "Container changed or digest mismatch. Preview again."
+  docker container rm -- "$container"
+}
+
 task_container_backup() (
   if [[ ${1-} == --help || ${1-} == -h ]]; then
     printf 'Usage: hive-manager tasks backup-container CONTAINER --output NEW_DIRECTORY [--execution UUID]\n'
@@ -2306,7 +2331,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2355,6 +2380,14 @@ main() {
       shift
       case "${1-}" in
         report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
+        cleanup|cleanup-dry-run)
+          if [[ ${2-} == --help ]]; then
+            printf 'For a reported failed task, preview removal without backup with hive-manager tasks cleanup UUID --reported\n'
+            printf 'For Docker socket access, use hive-manager deploy tasks cleanup in the bot deployment.\n'
+          elif [[ ${3-} == --reported ]]; then
+            [[ $1 == cleanup || $# == 3 ]] || fail "Cannot apply during a dry run."
+            task_cleanup_reported "${@:2}"; return
+          fi ;;
         backup-container) task_container_backup "${@:2}"; return ;;
         cleanup-backed-up) task_cleanup_backed_up "${@:2}"; return ;;
       esac

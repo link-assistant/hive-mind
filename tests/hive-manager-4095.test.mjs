@@ -1126,3 +1126,26 @@ test('MTProxy capture is scoped by port, client and time and refuses out-of-rang
   assert.notEqual(invalid.status, 0);
   assert.equal(invalid.stdout, '');
 });
+
+test('reported task removal requires a reviewed stopped container and JSON evidence preserves booleans', t => {
+  const { cwd, executable, run } = fixture(t);
+  const uuid = '40950000-0000-4000-a000-000000000001';
+  const id = 'a'.repeat(64);
+  const record = { uuid, status: 'executed', exitCode: 1, logPath: 'execution.log', options: { isolated: 'docker', containerId: id }, cgroupMemory: { oomKills: 5, peakBytes: 20000 }, exitEvidence: { mainOom: false, daemonRestart: false }, exitReason: 'memory-exhaustion (cgroup-oom-killer)', command: 'solve secret' };
+  writeFileSync(join(cwd, 'execution.log'), '❌ Claude command failed with exit code 137\n');
+  executable('$', `if [[ $1 == --list ]]; then echo '${JSON.stringify({ executions: [record] })}'; else echo '${JSON.stringify(record)}'; fi`);
+  executable('docker', `if [[ $2 == inspect ]]; then echo '${id}|/task|exited|1|start|end|${uuid}|task'; else [[ "$*" == 'container rm -- ${id}' ]]; echo removed; fi`);
+  const args = ['tasks', 'cleanup', uuid, '--reported'];
+  const preview = run(args);
+  assert.equal(preview.status, 0, preview.stderr);
+  const digest = preview.stdout.match(/sha256:[a-f0-9]{64}/)[0];
+  assert.notEqual(run([...args, '--apply', 'wrong']).status, 0);
+  assert.equal(run([...args, '--apply', digest]).stdout.trim(), 'removed');
+  const result = run(['tasks', 'report', '--collect', uuid], { environment: { GITHUB_TOKEN: 'false' } });
+  assert.equal(JSON.parse(result.stdout).evidence.bounded, false);
+  const { body } = JSON.parse(run(['tasks', 'report', '--incident', uuid]).stdout);
+  assert.match(body, /oomKills=5/);
+  assert.match(body, /mainOom=false/);
+  assert.match(body, /AI tool exit code 137/);
+  assert.doesNotMatch(body, /secret/);
+});

@@ -1,3 +1,4 @@
+import { readExitMarkers } from '../../../child-exit.lib.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { classifyTaskFailure, hasCodexUpdateFailure } from '../../../task-failure-signature.lib.mjs';
@@ -43,12 +44,15 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const signature = classifyTaskFailure(attempt, text);
   if (!available) return { available, signature };
   const output = text.split('\n').filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
-  const turns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
+  const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
+  const count = pattern => [...text.matchAll(pattern)].length;
+  const turns = Math.max(plainTurns, count(/"type"\s*:\s*"turn.started"/g), count(/"type"\s*:\s*"turn.completed"/g), count(/"type"\s*:\s*"assistant"/g), Number(/"num_turns"\s*:\s*(\d{1,8})/.exec(text)?.[1] || 0));
+  const { child } = readExitMarkers(text);
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
   const reconnects = output.filter(line => line.includes('Reconnecting... waiting for network')).length;
   const repeatedCommands = repeatedCount(text, /"(?:command|cmd)"\s*:\s*"((?:[^"\\\n]|\\.){1,500})"/g, 20);
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
-  const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"agent_message"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
-  return { available, bounded, signature, ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
+  const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
+  return { available, bounded, signature, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
 }

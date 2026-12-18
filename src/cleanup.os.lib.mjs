@@ -383,7 +383,13 @@ export function parseDockerPsJsonLines(output) {
  * @returns {Array}
  */
 export async function listDockerIsolationContainers() {
-  const out = tryExec('docker', ['ps', '-a', '--format', '{{json .}}']);
+  let out;
+  try {
+    out = (await execFileAsync('docker', ['ps', '-a', '--format', '{{json .}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw new Error('Cannot list Docker containers. Check Docker socket access or use hive-manager deploy cleanup. ' + String(error.stderr || error.message).trim(), { cause: error });
+  }
   if (!out) return [];
   const protectedNames = await getProtectedTaskContainerNames();
   return parseDockerPsJsonLines(out).map(container => ({ ...container, retainForResume: protectedNames.has(container.name) }));

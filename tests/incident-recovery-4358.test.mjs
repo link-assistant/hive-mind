@@ -27,9 +27,11 @@ test('reclaim a dead publisher, renew its replacement and respect a changed owne
     async () => {
       const start = await read();
       assert.equal(start.pid, process.pid);
-      assert.equal(start.heartbeatAt, start.acquiredAt);
+      const heartbeat = async () => JSON.parse(await readFile(join(lockPath, start.heartbeatFile), 'utf8')).heartbeatAt;
+      const initial = await heartbeat();
+      assert.ok(initial >= start.acquiredAt);
       await assert.rejects(withStateLock('incident', assert.fail, options), /Timed out/);
-      assert.ok((await read()).heartbeatAt > start.heartbeatAt);
+      assert.ok((await heartbeat()) > initial);
       await writeFile(owner, JSON.stringify(dead));
     },
     options

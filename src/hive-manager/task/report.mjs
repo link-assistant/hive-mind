@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { writeManagerJson } from '../lib/terminal.mjs';
 import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
-import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock } from './lib/incident-publication.mjs';
+import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from './lib/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs';
 import { createSessionStore, resolveBotStateDir } from '../../session-store.lib.mjs';
@@ -104,11 +104,11 @@ async function publishIncident({ destination, followUp, title, body, marker, id,
   const state = resolve(resolveBotStateDir(), `incident-${key}.json`);
   return withIncidentLock(`hive-manager-incident-${key}`, async () => {
     const previous = await readSinglePublication(destination, marker, followUp);
-    if (previous?.url) return previous.url;
+    if (previous && !previous.pending) return previous.url;
     const knownIssue = followUp === undefined ? undefined : await readIssue(destination, followUp);
     const duplicate = await findReport({ destination, id, attempt, followUp, knownIssue, publishTitle: title, recentSince: previous?.pending && followUp === undefined ? previous.since : undefined });
     if (duplicate) {
-      if (previous?.pending && publicationUrl(destination, followUp, duplicate.url)) await writeFile(state, JSON.stringify({ url: duplicate.url }), { mode: 0o600 });
+      if (previous?.pending && publicationUrl(destination, followUp, duplicate.url)) await writePublicationState(state, { url: duplicate.url });
       return duplicate.url;
     }
     if (previous) {
@@ -121,10 +121,10 @@ async function publishIncident({ destination, followUp, title, body, marker, id,
     await writeFile(state, JSON.stringify({ pending: true, since: new Date(Date.now() - 60_000).toISOString() }), { mode: 0o600, flag: 'wx' });
     try {
       const url = await postIncident({ destination, followUp, title: approvedTitle, body: approvedBody });
-      await writeFile(state, `${JSON.stringify({ url })}\n`, { mode: 0o600 });
+      await writePublicationState(state, { url });
       return url;
     } catch (error) {
-      throw new Error(`Incident publication could not be confirmed. ${error.message} Retry the approved command to reconcile ${marker} at ${destination}. Pending record: ${state}.`);
+      throw new Error(`Incident publication could not be confirmed. ${error.message} Retry the approved command to reconcile ${marker} at ${destination}. Pending record: ${state}.`, { cause: error });
     }
   });
 }

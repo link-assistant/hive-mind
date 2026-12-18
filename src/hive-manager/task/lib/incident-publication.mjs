@@ -26,11 +26,20 @@ export function publicationUrl(destination, followUp, url) {
 
 export async function postIncident({ destination, followUp, title, body }) {
   const action = followUp === undefined ? ['create', '--title', title] : ['comment', String(followUp)];
-  // github-retry-ok: a timed out mutation may already exist. Reconcile its exact marker before any further write.
   const stdout = await incidentGitHub(['issue', ...action, '--repo', `github.com/${destination}`, '--body', body]);
-  const url = publicationUrl(destination, followUp, stdout.trim());
+  const url = publicationUrl(destination, followUp, stdout);
   if (!url) throw new Error('GitHub returned no confirmed incident URL.');
   return url;
+}
+
+export async function writePublicationState(path, state) {
+  const temp = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(state)}\n`, { flag: 'wx', mode: 0o600 });
+    await rename(temp, path);
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
 
 async function readState(path) {
@@ -60,14 +69,6 @@ export function batchPublicationState(destination, marker) {
     path,
     read: () => readState(path),
     lock: operation => withIncidentLock(`hive-manager-incident-batch-${key}`, operation),
-    write: async state => {
-      const temp = `${path}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temp, `${JSON.stringify(state)}\n`, { flag: 'wx', mode: 0o600 });
-        await rename(temp, path);
-      } finally {
-        await rm(temp, { force: true });
-      }
-    },
+    write: state => writePublicationState(path, state),
   };
 }

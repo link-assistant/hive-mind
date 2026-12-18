@@ -186,22 +186,22 @@ export const withStateLock = async (name, fn, { env = process.env, fsImpl = fs, 
   const ownerPath = path.join(lockPath, OWNER_FILE);
   let timer;
   let updating;
-  const ownsLock = async () => (await readLockOwner(fsp, lockPath))?.token === self.token;
+  const ownsLock = async () => (await readLockOwner(fsp, lockPath))?.heartbeatFile === self.heartbeatFile;
   try {
     if (heartbeatMs > 0) {
-      // Replace owner.json atomically so readers always see a complete PID
-      // and the directory mtime used by age-based recovery advances too.
-      self.token = randomUUID();
+      // An in-flight refresh must never overwrite a replacement owner's
+      // identity. Rename a per-acquisition heartbeat to renew directory mtime.
+      self.heartbeatFile = `heartbeat-${randomUUID()}.json`;
       self.acquiredAt = new Date(now()).toISOString();
-      self.heartbeatAt = self.acquiredAt;
       await fsp.writeFile(ownerPath, JSON.stringify(self), { mode: 0o600, flag: 'wx' });
+      const heartbeat = path.join(lockPath, self.heartbeatFile);
       const refresh = async () => {
         if (!(await ownsLock())) return;
-        self.heartbeatAt = new Date(now()).toISOString();
-        const temp = path.join(lockPath, self.token);
-        await fsp.writeFile(temp, JSON.stringify(self), { mode: 0o600 });
-        if (await ownsLock()) await fsp.rename(temp, ownerPath);
+        const heartbeatAt = new Date(now()).toISOString();
+        await fsp.writeFile(`${heartbeat}.tmp`, JSON.stringify({ heartbeatAt }), { mode: 0o600 });
+        await fsp.rename(`${heartbeat}.tmp`, heartbeat);
       };
+      await refresh();
       timer = setInterval(() => {
         if (!updating)
           updating = refresh()

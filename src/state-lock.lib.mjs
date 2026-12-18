@@ -23,6 +23,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4143
  */
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -138,7 +139,7 @@ const breakStaleLock = async ({ fsp, lockPath, staleMs, now, staleReason }) => {
  * @param {{lockPath?: string}} [options] - `lockPath` puts the lock next to state kept elsewhere.
  * @returns {Promise<any>} Whatever `fn` resolves to.
  */
-export const withStateLock = async (name, fn, { env = process.env, fsImpl = fs, now = () => Date.now(), timeoutMs = DEFAULT_STATE_LOCK_TIMEOUT_MS, staleMs = DEFAULT_STATE_LOCK_STALE_MS, pollMs = DEFAULT_STATE_LOCK_POLL_MS, sleepImpl = sleep, log = null, trace = null, lockPath = resolveStateLockPath(name, env), mode, isAlive = processIsAlive } = {}) => {
+export const withStateLock = async (name, fn, { env = process.env, fsImpl = fs, now = () => Date.now(), timeoutMs = DEFAULT_STATE_LOCK_TIMEOUT_MS, staleMs = DEFAULT_STATE_LOCK_STALE_MS, pollMs = DEFAULT_STATE_LOCK_POLL_MS, sleepImpl = sleep, log = null, trace = null, lockPath = resolveStateLockPath(name, env), mode, heartbeatMs = 0, isAlive = processIsAlive } = {}) => {
   const lockMode = resolveStateLockMode(mode, env);
   if (lockMode === 'none') return fn();
   const fsp = fsImpl.promises;
@@ -157,7 +158,6 @@ export const withStateLock = async (name, fn, { env = process.env, fsImpl = fs, 
   for (;;) {
     try {
       await fsp.mkdir(lockPath);
-      if (lockMode === 'pid') await fsp.writeFile(path.join(lockPath, OWNER_FILE), JSON.stringify(self)).catch(() => {});
       break;
     } catch (error) {
       if (error?.code !== 'EEXIST') throw error;
@@ -183,11 +183,43 @@ export const withStateLock = async (name, fn, { env = process.env, fsImpl = fs, 
     }
   }
 
+  const ownerPath = path.join(lockPath, OWNER_FILE);
+  let timer;
+  let updating;
+  const ownsLock = async () => (await readLockOwner(fsp, lockPath))?.heartbeatFile === self.heartbeatFile;
   try {
+    if (heartbeatMs > 0) {
+      // An in-flight refresh must never overwrite a replacement owner's
+      // identity. Rename a per-acquisition heartbeat to renew directory mtime.
+      self.heartbeatFile = `heartbeat-${randomUUID()}.json`;
+      self.acquiredAt = new Date(now()).toISOString();
+      await fsp.writeFile(ownerPath, JSON.stringify(self), { mode: 0o600, flag: 'wx' });
+      const heartbeat = path.join(lockPath, self.heartbeatFile);
+      const refresh = async () => {
+        if (!(await ownsLock())) return;
+        const heartbeatAt = new Date(now()).toISOString();
+        await fsp.writeFile(`${heartbeat}.tmp`, JSON.stringify({ heartbeatAt }), { mode: 0o600 });
+        await fsp.rename(`${heartbeat}.tmp`, heartbeat);
+      };
+      await refresh();
+      timer = setInterval(() => {
+        if (!updating)
+          updating = refresh()
+            .catch(() => trace?.(`Could not refresh ${name} heartbeat`))
+            .finally(() => {
+              updating = null;
+            });
+      }, heartbeatMs);
+      timer.unref();
+    } else if (lockMode === 'pid') {
+      await fsp.writeFile(ownerPath, JSON.stringify(self)).catch(() => {});
+    }
     return await fn();
   } finally {
+    clearInterval(timer);
+    await updating;
     try {
-      await fsp.rm(lockPath, { recursive: true, force: true });
+      if (!timer || (await ownsLock())) await fsp.rm(lockPath, { recursive: true, force: true });
     } catch {
       // Losing the release is recoverable through the stale-lock path above.
     }

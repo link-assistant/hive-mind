@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -594,6 +594,79 @@ test('upload diagnostics distinguish CPU stalls from progress and guard terminat
     assert.match(unrelated.stderr, /was not confirmed stalled/);
     assert.deepEqual(JSON.parse(unrelated.stdout), { uploads: [], terminated: null });
   }
+});
+
+test('rate-limit reset waits release the incident lock and unconfirmed writes require fresh approval', { timeout: 20000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  const uuid = '43580000-0000-4000-a000-000000000002';
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid, status: 'executed', exitCode: 1, attempt: { number: 1 } }] })}'`);
+  // github-retry-ok: fake CLI simulates an hour-long reset and writes with no response.
+  executable(
+    'gh',
+    `
+if [[ "$1" == api ]]; then
+  if [[ -n "\${LIMITED:-}" ]]; then
+    echo 'API rate limit exceeded. Retry-After: 3600' >&2
+    exit 1
+  fi
+  if [[ "$6" == search/issues ]]; then echo '[{"items":[]}]'; else echo '[]'; fi
+else
+  [[ "$1" == issue ]] || exit 1
+  echo created >> called
+  if [[ -n "\${ACCEPT:-}" ]]; then echo https://github.com/example/project/issues/43; else exit 1; fi
+fi`
+  );
+  const state = join(cwd, 'state');
+  const environment = { HIVE_MIND_STATE_DIR: state };
+  const args = ['tasks', 'report', '--incident', uuid, '--destination', 'example/project'];
+  args.push('--publish', JSON.parse(run(args, { environment }).stdout).digest);
+  const limited = run(args, { environment: { ...environment, LIMITED: '1' } });
+  assert.match(limited.stderr, /rate limited, retry after/);
+  assert.ok(!readdirSync(state).some(name => name.includes('incident-')));
+  assert.match(run(args, { environment }).stderr, /could not be confirmed/);
+  const token = () => run(args, { environment }).stderr.match(/--confirm-absent ([a-f0-9]{64})/)[1];
+  const first = token();
+  const confirm = value => run([...args, '--confirm-absent', value], { environment });
+  assert.match(confirm(first).stderr, /could not be confirmed/);
+  environment.ACCEPT = '1';
+  assert.match(confirm(first).stderr, /--confirm-absent/);
+  assert.equal(confirm(token()).stdout.trim(), 'https://github.com/example/project/issues/43');
+  assert.equal(run(args, { environment }).stdout.trim(), 'https://github.com/example/project/issues/43');
+  assert.equal(readFileSync(join(cwd, 'called'), 'utf8'), 'created\ncreated\ncreated\n');
+});
+
+test('a lost issue response is recovered before search indexing without a second create', { timeout: 15000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  const uuid = '43580000-0000-4000-a000-000000000001';
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid, status: 'executed', exitCode: 1, attempt: { number: 1 } }] })}'`);
+  // github-retry-ok: fake gh simulates GitHub accepting the write and losing the response.
+  executable(
+    'gh',
+    `
+case "$1" in
+  api)
+    case "$6" in
+      search/issues) echo '[{"items":[]}]' ;;
+      repos/example/project/issues) echo '[{"number":42,"body":"<!-- hive-manager-task: ${uuid}/1 -->"}]' ;;
+      *) exit 1 ;;
+    esac ;;
+  issue) echo created >> called; echo 'unexpected EOF' >&2; exit 1 ;;
+esac`
+  );
+  const options = { environment: { HIVE_MIND_STATE_DIR: join(cwd, 'state') } };
+  const args = ['tasks', 'report', '--incident', uuid, '--destination', 'example/project'];
+  const preview = run(args, options);
+  assert.equal(preview.status, 0, preview.stderr);
+  args.push('--publish', JSON.parse(preview.stdout).digest);
+  assert.match(run(args, options).stderr, /Retry the approved command/);
+  // A killed older client left only the pending flag and no timestamp.
+  const state = options.environment.HIVE_MIND_STATE_DIR;
+  const receipt = readdirSync(state).find(name => /^incident-.*\.json$/.test(name));
+  writeFileSync(join(state, receipt), '{"pending":true}');
+  const retry = run(args, options);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(retry.stdout.trim(), 'https://github.com/example/project/issues/42');
+  assert.equal(readFileSync(join(cwd, 'called'), 'utf8'), 'created\n');
 });
 
 test('task incidents publish reviewed historical evidence and keep retries idempotent', { timeout: 30000 }, t => {

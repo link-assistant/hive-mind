@@ -1,16 +1,16 @@
-import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { writeManagerJson } from '../lib/terminal.mjs';
 import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
-import { incidentKey, postIncident, publicationUrl } from './lib/incident-publication.mjs';
+import { withIncidentDeadline } from './lib/incident-github.mjs';
+import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from './lib/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs';
 import { createSessionStore, resolveBotStateDir } from '../../session-store.lib.mjs';
-import { withStateLock } from '../../state-lock.lib.mjs';
 import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
 import { listTrackedTasks } from './list.mjs';
 
@@ -20,13 +20,14 @@ export { listTrackedTasks } from './list.mjs';
 const usage = `Usage: hive-manager tasks report [--limit NUMBER] [--group [--by-signature]]
        hive-manager tasks report [--collect] UUID [--attempt NUMBER]
        hive-manager tasks report --window UUID [--attempt NUMBER]
-       hive-manager tasks report --incident UUID [--attempt NUMBER] [--host-signature NAME] [--destination OWNER/REPO [--follow-up ISSUE | --routes FILE] [--publish SHA256]]
+       hive-manager tasks report --incident UUID [--attempt NUMBER] [--host-signature NAME] [--destination OWNER/REPO [--follow-up ISSUE | --routes FILE] [--publish SHA256 [--confirm-absent TOKEN]]]
        hive-manager tasks report --incident UUID --destination OWNER/REPO --reconcile [--attempt NUMBER] [--legacy-ledger FILE] [--follow-up ISSUE | --routes FILE] [--installed-version VERSION]
 Summarize tracked tasks and recent failures without command lines or logs.
 Use --group to count repeat failures by backend and exit evidence across recorded attempts.
 Add --by-signature to distinguish known causes using bounded attempt logs.
 Use --collect to find retry loops and suspicious exits in a bounded excerpt of one task attempt's log.
 An incident preview describes one failure. Approve its digest to open an issue or comment on an existing issue.
+Only use --confirm-absent after verifying that GitHub did not accept the previous write.
 Use --routes to select a follow-up from a JSON file keyed by the failure group.
 Use --reconcile to check past reports and review closed issues without publishing.
 `;
@@ -100,47 +101,48 @@ async function requireOpenIssue(destination, followUp) {
   if (issue.state !== 'open') throw new Error('Follow-up requires an open GitHub issue in the destination repository.');
 }
 
-async function publishIncident({ destination, followUp, title, body, marker, id, attempt }) {
+async function publishIncident({ destination, followUp, title, body, marker, id, attempt }, confirmation) {
   const key = incidentKey(destination, marker, followUp);
   const state = resolve(resolveBotStateDir(), `incident-${key}.json`);
-  return withStateLock(
-    `hive-manager-incident-${key}`,
-    async () => {
-      const previous = await readFile(state, 'utf8').catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-        return '';
-      });
-      const knownIssue = followUp === undefined ? undefined : await readIssue(destination, followUp);
-      const duplicate = await findReport({ destination, id, attempt, followUp, knownIssue, publishTitle: title });
-      if (duplicate) return duplicate.url;
-      if (previous) {
-        const { url } = JSON.parse(previous);
-        if (publicationUrl(destination, followUp, url)) return url;
-        throw new Error('A previous publication did not return a confirmed URL. Check the destination for the incident before removing its local pending record.');
-      }
+  return withIncidentLock(`hive-manager-incident-${key}`, async () => {
+    const previous = await readSinglePublication(destination, marker, followUp);
+    if (previous && !previous.pending) return previous.url;
+    const knownIssue = followUp === undefined ? undefined : await readIssue(destination, followUp);
+    const duplicate = await findReport({ destination, id, attempt, followUp, knownIssue, publishTitle: title, recentSince: previous?.pending && followUp === undefined ? previous.since : undefined });
+    if (duplicate) {
+      if (previous?.pending && publicationUrl(destination, followUp, duplicate.url)) await writePublicationState(state, { url: duplicate.url });
+      return duplicate.url;
+    }
+    if (previous) {
+      const token = createHash('sha256')
+        .update(JSON.stringify([key, previous.since, previous.nonce]))
+        .digest('hex');
+      if (confirmation !== token) throw new Error(`The previous publication is unconfirmed. Verify ${marker} at ${destination}. If the write is still in progress or uncertain, retry later. Only after confirming it was never accepted, repeat the approved command with --confirm-absent ${token}.`);
+    } else if (confirmation !== undefined) {
+      throw new Error('No matching pending publication. Review the incident before publishing again.');
+    }
 
-      const [approvedTitle, approvedBody] = await Promise.all([sanitizeForPublication(title), sanitizeForPublication(body)]);
-      if (approvedTitle !== title || approvedBody !== body) throw new Error('The incident text changed during publication sanitization. Review a fresh preview.');
-      if (followUp !== undefined) await requireOpenIssue(destination, followUp);
-      await writeFile(state, '{"pending":true}\n', { mode: 0o600, flag: 'wx' });
-      try {
-        const url = await postIncident({ destination, followUp, title: approvedTitle, body: approvedBody });
-        await writeFile(state, `${JSON.stringify({ url })}\n`, { mode: 0o600 });
-        return url;
-      } catch {
-        throw new Error(`Incident publication could not be confirmed. Check ${destination} before removing the pending record ${state}.`);
-      }
-    },
-    { timeoutMs: 5000, staleMs: 60 * 60 * 1000 }
-  );
+    const [approvedTitle, approvedBody] = await Promise.all([sanitizeForPublication(title), sanitizeForPublication(body)]);
+    if (approvedTitle !== title || approvedBody !== body) throw new Error('The incident text changed during publication sanitization. Review a fresh preview.');
+    if (followUp !== undefined) await requireOpenIssue(destination, followUp);
+    await writePublicationState(state, { pending: true, nonce: randomUUID(), since: new Date(Date.now() - 60_000).toISOString() }, !previous);
+    try {
+      const url = await postIncident({ destination, followUp, title: approvedTitle, body: approvedBody });
+      await writePublicationState(state, { url });
+      return url;
+    } catch (error) {
+      throw new Error(`Incident publication could not be confirmed. ${error.message} Retry the approved command to reconcile ${marker} at ${destination}. Pending record: ${state}.`, { cause: error });
+    }
+  });
 }
 
 async function report() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, limit: { type: 'string', default: '25' }, group: { type: 'boolean' }, 'by-signature': { type: 'boolean' }, window: { type: 'string' }, collect: { type: 'string' }, incident: { type: 'string' }, attempt: { type: 'string' }, 'host-signature': { type: 'string' }, destination: { type: 'string' }, 'follow-up': { type: 'string' }, routes: { type: 'string' }, publish: { type: 'string' }, reconcile: { type: 'boolean' }, 'legacy-ledger': { type: 'string' }, 'installed-version': { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, limit: { type: 'string', default: '25' }, group: { type: 'boolean' }, 'by-signature': { type: 'boolean' }, window: { type: 'string' }, collect: { type: 'string' }, incident: { type: 'string' }, attempt: { type: 'string' }, 'host-signature': { type: 'string' }, destination: { type: 'string' }, 'follow-up': { type: 'string' }, routes: { type: 'string' }, publish: { type: 'string' }, 'confirm-absent': { type: 'string' }, reconcile: { type: 'boolean' }, 'legacy-ledger': { type: 'string' }, 'installed-version': { type: 'string' } } });
   if (values.help) {
     process.stdout.write(usage);
     return;
   }
+  if (values['confirm-absent'] !== undefined && !values.publish) throw new Error('--confirm-absent requires --publish and the approved digest.');
   if (positionals.length > 1 || (positionals.length === 1 && values.collect !== undefined)) throw new Error('Specify one task UUID.');
   const collect = values.collect ?? positionals[0];
   if (values['by-signature'] && !values.group) throw new Error('Use --by-signature with --group.');
@@ -180,7 +182,7 @@ async function report() {
     if (values.reconcile) {
       const { followUp, title, body } = preview;
       const version = installedVersion ?? JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8')).version;
-      const reconciliation = await reconcileReport(preview, values['legacy-ledger'], version);
+      const reconciliation = await withIncidentDeadline(() => reconcileReport(preview, values['legacy-ledger'], version));
       process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, reconciliation }, null, 2)}\n`);
     } else if (!values.publish) {
       if (preview.followUp !== undefined) await requireOpenIssue(destination, preview.followUp);
@@ -188,7 +190,7 @@ async function report() {
       process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, digest: `sha256:${digest}` }, null, 2)}\n`);
     } else {
       if (preview.digest !== expectedDigest) throw new Error('The incident or destination changed since review.');
-      process.stdout.write(`${await publishIncident(preview)}\n`);
+      process.stdout.write(`${await publishIncident(preview, values['confirm-absent'])}\n`);
     }
     return;
   }

@@ -45,7 +45,7 @@ async function reportTasks() {
 // arbitrary exitReason text, command arguments, or paths.
 function incidentContext(task, attempt, evidence) {
   const lines = [];
-  const command = String(attempt.command || task.command || '').match(/(?:^|\/)(solve|hive|claude|codex)(?:\s|$)/)?.[1];
+  const command = String(attempt.command || task.command || '').match(/(?:^|[/'"\s])(solve|hive|claude|codex)(?:['"\s]|$)/)?.[1];
   if (command) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;
   if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);

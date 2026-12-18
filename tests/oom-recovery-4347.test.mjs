@@ -166,7 +166,10 @@ test('manager preserves prior OOM evidence even after failure or stop of a retry
   task.oomKilled = true;
   task.logPath = join(await temporary(t), 'attempt.log');
   await fs.writeFile(task.logPath, '⚠️  Session interrupted by user (CTRL+C)\n');
-  await attributeStops([task]);
+  await attributeStops([task], [{ sessionInfo: { executionUuid: task.uuid, previousExecutionUuids: ['older'] } }]);
+  assert.deepEqual(task.previousExecutionUuids, ['older']);
+  const command = '{"type":"item.started","item":{"command":["sh","-c","pwd"]}}\n{"type":"item.completed","item":{"command":["sh","-c","pwd"]}}\n';
+  assert.deepEqual(summarizeTaskEvidence({ available: true, text: command.repeat(20) }, task).repeatedCommands, [20]);
   assert.equal(inspectTasks([task]).counts.stopped, 1);
   assert.equal(groupTaskFailures([task]).groups[0].count, 1);
   assert.equal(inspectTasks([task]).failures[0].attempt, 1);

@@ -33,8 +33,8 @@ export interface TaskReportOptions {
 }
 
 export interface TaskReport {
-  counts: { running: number; paused: number; succeeded: number; failed: number; unknown: number };
-  failures: { id: string; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
+  counts: { running: number; paused: number; succeeded: number; failed: number; stopped?: number; unknown: number };
+  failures: { id: string; attempt?: number; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
 }
 
 export interface TaskFailureGroups {
@@ -48,7 +48,7 @@ export interface TaskFailureGroups {
   }[];
 }
 
-export type TaskFailureSignature = 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'codex-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
+export type TaskFailureSignature = 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'operator-stop' | 'memory-exhaustion' | 'cgroup-oom' | 'claude-oom' | 'agent-oom' | 'gemini-oom' | 'opencode-oom' | 'qwen-code-oom' | 'codex-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
 
 export interface TaskSelection {
   uuid: string;
@@ -72,6 +72,7 @@ export interface TaskEvidence {
     available: boolean;
     signature?: TaskFailureSignature;
     bounded?: boolean;
+    child?: { tool: string; code: number };
     turns?: number;
     noChanges?: boolean;
     possibleFalseSuccess?: boolean;

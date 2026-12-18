@@ -80,14 +80,11 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
 // Read only the end of failed signal attempts, within their own log offsets.
 // A later /stop on a resumed UUID must not erase the first attempt.
 export async function attributeStops(tasks, sessions = []) {
-  const stopped = new Set(
-    sessions
-      .filter(s => s.sessionInfo.stopRequestedByUser)
-      .map(s => s.sessionInfo.executionUuid)
-      .filter(Boolean)
-  );
+  const tracked = new Map(sessions.filter(s => s.sessionInfo.executionUuid).map(s => [s.sessionInfo.executionUuid, s.sessionInfo]));
   for (const task of tasks) {
-    if (stopped.has(task.uuid)) task.stopRequestedByUser = true;
+    const session = tracked.get(task.uuid);
+    if (session?.stopRequestedByUser) task.stopRequestedByUser = true;
+    if (session?.previousExecutionUuids?.length) task.previousExecutionUuids ??= session.previousExecutionUuids;
     const attempts = taskAttempts(task);
     for (const attempt of attempts.values()) {
       if (!isFailedAttempt(attempt) || ![130, 137, 143].includes(attempt.exitCode) || attempt.exitEvidence?.mainOom) continue;

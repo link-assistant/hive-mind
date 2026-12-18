@@ -240,7 +240,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
 
     await log(`\n🔄 Executing: ${resumeArgs.join(' ')}`);
 
-    // Execute the resume command
+    await (await import('./recovery/ownership.mjs')).releaseBeforeAutoContinue();
     const child = childProcess.spawn('node', resumeArgs, {
       stdio: 'inherit',
       cwd: process.cwd(),

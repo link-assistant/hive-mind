@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCodexTaskScopeAllocator, prepareCodexRolloutAliases, dockerCodexExecutionHome } from '../src/codex-task-scope.lib.mjs';
-import { claimPullRequest, recoveryBlocked } from '../src/recovery/ownership.mjs';
+import { claimPullRequest, recoveryBlocked, releaseBeforeAutoContinue } from '../src/recovery/ownership.mjs';
 import { startKillRecoverySession } from '../src/session-kill-resume.lib.mjs';
 import { getIsolationSessionState } from '../src/session-monitor.isolation-state.lib.mjs';
 import { parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
@@ -41,9 +41,10 @@ test('interrupted private Codex scope is isolated and an unsafe alias is refused
 
 test('same PR cannot be claimed twice, even via different casing', { skip: process.platform !== 'linux' }, async t => {
   const params = { owner: 'Org', repo: 'repo', prNumber: 58, directory: await temporary(t) };
-  const release = await claimPullRequest(params);
+  await claimPullRequest(params);
   await assert.rejects(claimPullRequest({ ...params, owner: 'org' }), /Another solve/);
-  await release();
+  // The rate-limit parent waits for another solve process on the same PR.
+  await releaseBeforeAutoContinue();
   await (
     await claimPullRequest(params)
   )();

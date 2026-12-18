@@ -16,6 +16,15 @@ export async function solveLockMount(home) {
 
 // Keep an open description for the lifetime of solve. SIGKILL closes it too.
 const held = new Set();
+// The rate-limit parent has finished working and only waits for its successor.
+// Release before spawn so the child must take the same lock as any other solve.
+export async function releaseBeforeAutoContinue() {
+  for (const handle of held) {
+    await handle.close();
+    held.delete(handle);
+  }
+}
+
 export async function claimPullRequest({ owner, repo, prNumber, directory = process.env.HIVE_MIND_SOLVE_LOCKS || solveLockDirectory() }) {
   if (process.platform !== 'linux' || !prNumber) return;
   const key = (owner + '/' + repo + '#' + prNumber).toLowerCase();

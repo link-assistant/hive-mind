@@ -5,7 +5,7 @@
  * made each DELETE answer HTTP 422 "Repository rule violations found", so the
  * daily cleanup failed every day while doing exactly what the policy allows.
  * Branches a rule protects are now detected before deletion, reported once as
- * retained, and never counted as errors. Any other failure is still fatal.
+ * retained, and fatal only when deletion is required outside dry runs. Any other failure is still fatal.
  *
  * Issue #4025: the job was then cancelled every day by its 15-minute timeout.
  * Retained branches are never removed, so the work grew with every E2E run.
@@ -124,7 +124,7 @@ export async function listFixtureBranchDates(repository, { graphql }) {
 export const describeRetainedBranches = branches => {
   const shown = branches.slice(0, 5).join(', ');
   const more = branches.length > 5 ? ` and ${branches.length - 5} more` : '';
-  return `${branches.length} fixture branch(es) retained by a repository rule that prohibits deletion (${shown}${more}). Removing them requires a ruleset exclusion, or a bypass for the cleanup token, that covers these disposable branches; this cleanup deletes them once the rule allows it.`;
+  return `${branches.length} fixture branch(es) retained by a repository rule that prohibits deletion (${shown}${more}). A repository administrator must grant a ruleset exclusion, or a bypass for the cleanup token, scoped to disposable branches. Then rerun cleanup.`;
 };
 
 /**
@@ -244,9 +244,10 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   // as a miscount; the difference is pull request heads based on a fixture.
   log(`Stale fixture branches: ${owned.length} (${staleFixtureCount} e2e/ fixtures, ${owned.length - staleFixtureCount} pull request heads based on them) (${elapsed()})`);
   if (retainedBranches.length) {
-    const message = describeRetainedBranches(retainedBranches);
-    if (requireBranchDeletion && !dryRun) errors.push(message);
-    else warn(`::warning title=Fixture branches retained::${message}`);
+    const message = describeRetainedBranches(retainedBranches) + (blanket ? ` See https://github.com/${repository}/settings/rules/${blanket.id}.` : '');
+    const required = requireBranchDeletion && !dryRun;
+    if (required) errors.push(message);
+    warn(`::${required ? 'error' : 'warning'} title=Fixture branches retained::${message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
     appendSummary(`${message}\n\n`);
   }
   if (incomplete) {

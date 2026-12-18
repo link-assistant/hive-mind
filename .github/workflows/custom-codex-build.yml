@@ -73,10 +73,7 @@ jobs:
         if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: |
           rustup toolchain install "$CODEX_RUST_TOOLCHAIN" --profile minimal --component rustfmt
-          {
-            sudo apt-get update
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libcap-dev sccache
-          } > "$RUNNER_TEMP/native-release-prerequisites.log" 2>&1 &
+          { sudo sh scripts/install-image-ubuntu.sh pkg-config libcap-dev sccache; } > "$RUNNER_TEMP/native-release-prerequisites.log" 2>&1 &
           wait "$!"
       - name: Verify native storage flags before compiling the full CLI
         if: steps.runtime-cache.outputs.cache-hit != 'true'

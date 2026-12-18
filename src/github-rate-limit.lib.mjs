@@ -13,14 +13,14 @@
  * The retry policy required by the issue:
  *   wait = (resetTimestamp - now) + bufferMs (10 min) + random(jitterMs) (0-5 min)
  *
- * `bufferMs` and `jitterMs` already exist in src/config.lib.mjs#limitReset
+ * `bufferMs` and `jitterMs` already exist in src/retry-config.lib.mjs#limitReset
  * (added in #1236 for Claude limit waits) so we re-use them rather than
  * duplicate constants.
  */
 import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
-import { limitReset, retryLimits } from './config.lib.mjs';
+import { limitReset, retryLimits } from './retry-config.lib.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';

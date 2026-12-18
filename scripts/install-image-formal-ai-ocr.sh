@@ -8,6 +8,5 @@ if languages=$(tesseract --list-langs 2>/dev/null) &&
   exit 0
 fi
 
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus
+sh "$(dirname "$0")/install-image-ubuntu.sh" tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus
 rm -rf /var/lib/apt/lists/*

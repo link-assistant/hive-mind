@@ -2,12 +2,13 @@
  * @hive-mind-test-suite default,pr-essential
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { incidentGitHub } from '../src/hive-manager/task/lib/incident-github.mjs';
-import { currentLockOwner, withStateLock } from '../src/state-lock.lib.mjs';
+import { incidentGitHub, withIncidentDeadline } from '../src/hive-manager/task/lib/incident-github.mjs';
+import { withStateLock } from '../src/state-lock.lib.mjs';
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'incident-recovery-'));
@@ -16,12 +17,17 @@ async function fixture(t) {
 }
 
 test('reclaim a dead publisher, renew its replacement and respect a changed owner', { timeout: 5000 }, async t => {
-  const lockPath = await fixture(t);
+  const dir = await fixture(t);
+  const lockPath = join(dir, 'incident.lock');
+  const moduleUrl = new URL('../src/hive-manager/task/lib/incident-publication.mjs', import.meta.url);
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', `import { withIncidentLock } from '${moduleUrl.href}'; await withIncidentLock('incident', () => process.kill(process.pid, 'SIGKILL'));`], { env: { ...process.env, HIVE_MIND_STATE_DIR: dir, HIVE_MIND_STATE_LOCK_MODE: 'pid' }, timeout: 3000 });
+  assert.equal(child.signal, 'SIGKILL', child.stderr?.toString());
   const owner = join(lockPath, 'owner.json');
   const read = async () => JSON.parse(await readFile(owner, 'utf8'));
-  const dead = { ...currentLockOwner(), pid: process.pid + 1 };
-  await writeFile(owner, JSON.stringify(dead));
-  const options = { lockPath, mode: 'pid', heartbeatMs: 20, isAlive: () => false, timeoutMs: 100, pollMs: 5 };
+  const dead = await read();
+  assert.equal(dead.pid, child.pid);
+  assert.ok(dead.heartbeatFile);
+  const options = { lockPath, mode: 'pid', heartbeatMs: 20, timeoutMs: 100, pollMs: 5 };
   await withStateLock(
     'incident',
     async () => {
@@ -74,6 +80,11 @@ fi
 `,
     { mode: 0o700 }
   );
+  await assert.rejects(
+    withIncidentDeadline(() => incidentGitHub(['api'], { read: true }), 250),
+    /Incident deadline reached/
+  );
+  await rm(join(dir, 'retry'));
   const start = Date.now();
   assert.deepEqual(await incidentGitHub(['api'], { read: true }), {});
   assert.ok(Date.now() - start >= 900);
@@ -85,5 +96,5 @@ fi
     return true;
   });
   assert.ok(Date.now() - writing < 3000);
-  assert.equal(await readFile(join(dir, 'calls'), 'utf8'), 'api\napi\nissue\nissue\nissue\n');
+  assert.equal(await readFile(join(dir, 'calls'), 'utf8'), 'api\napi\napi\nissue\nissue\nissue\n');
 });

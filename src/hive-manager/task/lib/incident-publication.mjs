@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { link, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { incidentGitHub } from './incident-github.mjs';
+import { incidentGitHub, withIncidentDeadline } from './incident-github.mjs';
 import { resolveBotStateDir } from '../../../session-store.lib.mjs';
 import { withStateLock } from '../../../state-lock.lib.mjs';
 import { reportUrl } from './issue-history.mjs';
 
 export function withIncidentLock(name, operation) {
   const trace = process.env.HIVE_MIND_VERBOSE === '1' ? message => console.warn(message) : null;
-  return withStateLock(name, operation, { timeoutMs: 5000, staleMs: 60_000, heartbeatMs: 10_000, trace, log: trace });
+  return withStateLock(name, () => withIncidentDeadline(operation), { timeoutMs: 5000, staleMs: 60_000, heartbeatMs: 10_000, trace, log: trace });
 }
 
 export function incidentKey(destination, marker, followUp) {
@@ -32,11 +32,12 @@ export async function postIncident({ destination, followUp, title, body }) {
   return url;
 }
 
-export async function writePublicationState(path, state) {
+export async function writePublicationState(path, state, exclusive = false) {
   const temp = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, `${JSON.stringify(state)}\n`, { flag: 'wx', mode: 0o600 });
-    await rename(temp, path);
+    if (exclusive) await link(temp, path);
+    else await rename(temp, path);
   } finally {
     await rm(temp, { force: true });
   }
@@ -56,7 +57,13 @@ async function readState(path) {
 export async function readSinglePublication(destination, marker, followUp) {
   const path = join(resolveBotStateDir(), `incident-${incidentKey(destination, marker, followUp)}.json`);
   const state = await readState(path);
-  if (state === null || state.pending === true) return state;
+  if (state === null) return null;
+  if (state.pending === true) {
+    // Older versions only recorded {pending:true}. Use the intent file's
+    // timestamp to include these writes in pre-index recovery as well.
+    const since = state.since ?? new Date((await stat(path)).mtimeMs - 60_000).toISOString();
+    return { ...state, since };
+  }
   const url = publicationUrl(destination, followUp, state.url);
   if (!url) throw new Error('The single-incident receipt has no confirmed incident URL.');
   return { source: 'single-incident-receipt', url };

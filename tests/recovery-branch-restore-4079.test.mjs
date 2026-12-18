@@ -94,8 +94,12 @@ test('nothing is restored or reported once the PR branch contains the work', asy
   git(dir, 'add', '.');
   git(dir, 'commit', '-qm', 'restored work');
   git(dir, 'push', '-q', 'origin', BRANCH);
+  await writeFile(join(dir, 'README.md'), 'edited again\\n');
+  git(dir, 'commit', '-qam', 'later work');
+  git(dir, 'push', '-q', 'origin', BRANCH);
   const later = await nextRun(run, 'later');
   const again = await restoreRecoveryBranchWork({ tempDir: later, branchName: BRANCH, $: quiet$, log: silentLog });
+  assert.equal(git(later, 'ls-remote', '--heads', 'origin', `recovery/${BRANCH}`), '');
   assert.equal(again.status, 'already-applied');
   assert.deepEqual(again.feedbackLines, []);
   assert.equal(git(later, 'status', '--porcelain'), '');

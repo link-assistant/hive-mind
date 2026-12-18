@@ -192,7 +192,7 @@ COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 # pointing at browsers the image does not have), then every other version
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
-ARG HIVE_MIND_NODE_VERSION=26.15.0
+ARG HIVE_MIND_NODE_VERSION=26.15.1
 ARG HIVE_MIND_BUN_VERSION=1.4.5
 RUN set -e && \
     . "$NVM_DIR/nvm.sh" && \
@@ -263,7 +263,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
     PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
-ARG START_COMMAND_VERSION=1.0.1
+ARG START_COMMAND_VERSION=1.0.2
 
 # Agent must search without executing binaries from its shared data directory.
 # Use the architecture-matched executable supplied by the native adapter input.
@@ -300,11 +300,11 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.351
-ARG CODEX_CLI_VERSION=0.178.0
-ARG QWEN_CODE_VERSION=0.30.5
-ARG GEMINI_CLI_VERSION=0.74.0
-ARG OPENCODE_VERSION=2.6.1
+ARG CLAUDE_CODE_VERSION=2.1.352
+ARG CODEX_CLI_VERSION=0.179.0
+ARG QWEN_CODE_VERSION=0.30.6
+ARG GEMINI_CLI_VERSION=0.74.1
+ARG OPENCODE_VERSION=2.6.3
 ARG COPILOT_CLI_VERSION=1.0.128
 ARG AGENT_CLI_VERSION=0.29.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \

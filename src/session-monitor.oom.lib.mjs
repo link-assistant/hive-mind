@@ -73,7 +73,7 @@ async function probeBackendAlive(sessionName, sessionInfo, { verbose, runner, ba
   const probe = backendAlive || runner?.checkBackendSessionAlive;
   if (!probe) return null;
   try {
-    return await probe(sessionInfo.sessionId || sessionName, sessionInfo.isolationBackend, verbose);
+    return await probe(sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, sessionInfo.isolationBackend, verbose);
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} OOM liveness probe failed: ${error?.message || error}`);
@@ -126,7 +126,7 @@ export async function resolveOomKilledState(sessionName, sessionInfo, statusResu
   }
 
   // 2. Liveness: an alive container cannot have had its command killed.
-  const alive = await probeBackendAlive(sessionName, sessionInfo, { verbose, runner, backendAlive });
+  const alive = statusResult?.dockerState === 'running' || (await probeBackendAlive(sessionName, sessionInfo, { verbose, runner, backendAlive }));
   if (alive === true) {
     // Issue #2408: this branch runs on every 30 s poll for as long as the
     // container lives on (1,800 identical lines in one 15-hour session), so

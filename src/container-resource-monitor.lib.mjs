@@ -40,7 +40,7 @@ export async function enforceContainerDiskLimitForSession(sessionName, sessionIn
     });
   let result;
   try {
-    result = await stop(sessionInfo?.sessionId || sessionName, verbose);
+    result = await stop(sessionInfo?.containerName || sessionInfo?.dockerContainerName || sessionInfo?.sessionId || sessionName, verbose);
   } catch (error) {
     result = { success: false, error: error?.message || String(error) };
   }

@@ -171,6 +171,6 @@ export function describeSolveProgressForDiagnostics(event) {
   if (blocker) parts.push(`waiting for ${blocker}`);
   if (event.since) parts.push(`since ${event.since}`);
   if (event.deadline) parts.push(`deadline ${event.deadline}`);
-  if (event.at) parts.push(`last heartbeat ${event.at}`);
+  if (event.at) parts.push(`${event.phase === 'executing' ? 'last marker at' : 'last heartbeat'} ${event.at}`);
   return parts.join(', ');
 }

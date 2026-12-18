@@ -137,7 +137,7 @@ export async function resolveFreshRecoveryCommand({ sessionName, sessionInfo, co
     if (verbose) console.log(`[VERBOSE] Fresh recovery of ${sessionName}: Codex rollout ${present} is mounted; resuming thread ${threadId}`);
     return keep(FRESH_RESUME_OUTCOMES.KEPT);
   }
-  const containerName = sessionInfo?.sessionId || sessionName || null;
+  const containerName = sessionInfo?.containerName || sessionInfo?.dockerContainerName || sessionInfo?.sessionId || sessionName || null;
   const restored = await restoreCodexRolloutFromContainer({ containerName, sessionInfo, threadId, hostSessionsDir, runner, fsImpl, tmpDir, verbose });
   if (restored.restored) {
     if (restored.conflictFile) {

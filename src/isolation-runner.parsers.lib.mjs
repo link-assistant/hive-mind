@@ -19,6 +19,10 @@ function normalizeProcessIds(value) {
   if (!value || typeof value !== 'object') return {};
   const out = {};
   for (const [key, raw] of Object.entries(value)) {
+    if (key === 'containerId' && /^[a-f0-9]{12,64}$/i.test(raw)) {
+      out[key] = raw;
+      continue;
+    }
     const number = Number(raw);
     if (Number.isInteger(number) && number > 0) out[key] = number;
   }
@@ -152,6 +156,7 @@ export function parseSessionStatusOutput(output) {
       isolation: isolationCandidate ? isolationCandidate.toLowerCase() : null,
       workingDirectory: data?.workingDirectory || null,
       sessionName: data?.sessionName || data?.options?.sessionName || null,
+      ...(Array.isArray(data?.sessionNameHistory) ? { sessionNameHistory: data.sessionNameHistory.filter(name => typeof name === 'string') } : {}),
       processIds,
       ...(Number.isInteger(data?.options?.resumeCount) ? { resumeCount: data.options.resumeCount } : {}),
       ...(data?.dockerState ? { dockerState: data.dockerState } : {}),
@@ -164,6 +169,7 @@ export function parseSessionStatusOutput(output) {
       exitReason: typeof data?.exitReason === 'string' && data.exitReason.trim() ? data.exitReason.trim() : null,
       memoryExhausted: normalizeBooleanField(data?.memoryExhausted),
       memoryExhaustedReason: typeof data?.memoryExhaustedReason === 'string' && data.memoryExhaustedReason.trim() ? data.memoryExhaustedReason.trim() : null,
+      stopRequestedAt: data?.stopRequestedAt || data?.options?.stopRequestedAt || null,
       cgroupMemory: normalizeCgroupMemory(data?.cgroupMemory),
       // Issue #2303: `observed-at` means docker never reported a finish time — the exit was noticed, not observed.
       endTimeSource: typeof data?.endTimeSource === 'string' && data.endTimeSource.trim() ? data.endTimeSource.trim() : null,

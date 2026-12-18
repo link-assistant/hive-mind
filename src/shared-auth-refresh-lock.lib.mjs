@@ -36,9 +36,9 @@ function safeLockFile(info) {
  * lock after the tiny child exits. Parent death closes it in the kernel. Both
  * GNU and BusyBox flock support this FD form; no PID/mtime stale-lock heuristic.
  */
-async function acquire(handle, waitMs, signal) {
+async function acquire(handle, waitMs, signal, nonblocking) {
   const signals = [AbortSignal.timeout(waitMs), ...(signal ? [signal] : [])];
-  const child = spawn('flock', ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: AbortSignal.any(signals) });
+  const child = spawn('flock', nonblocking ? ['-n', '-x', '3'] : ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: AbortSignal.any(signals) });
   let failed = false;
   child.once('error', () => {
     failed = true;
@@ -47,11 +47,11 @@ async function acquire(handle, waitMs, signal) {
   if (failed || code !== 0) throw refused();
 }
 
-export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-mind-refresh.lock', waitMs = 60_000, signal } = {}, operation) {
+export async function acquireFileLock({ directory, lockName = '.hive-mind-refresh.lock', waitMs = 60_000, signal, nonblocking = false } = {}) {
   let handle;
   let assertCurrent;
   try {
-    if (process.platform !== 'linux' || typeof operation !== 'function' || !/^[a-zA-Z0-9_.-]{1,80}$/u.test(lockName) || ['.', '..'].includes(lockName) || !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 300_000) throw refused();
+    if (process.platform !== 'linux' || !/^[a-zA-Z0-9_.-]{1,80}$/u.test(lockName) || ['.', '..'].includes(lockName) || !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 300_000) throw refused();
     const directoryIdentity = await inspectDirectory(directory);
     const target = path.join(directory, lockName);
     // O_NOFOLLOW refuses a redirected lock. Never truncate, replace, unlink or
@@ -69,12 +69,17 @@ export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-m
         throw refused();
       }
     };
-    await acquire(handle, waitMs, signal);
+    await acquire(handle, waitMs, signal, nonblocking);
     await assertCurrent();
   } catch {
     await handle?.close();
     throw refused();
   }
+  return { handle, assertCurrent };
+}
+export async function withSharedAuthRefreshLock(options, operation) {
+  if (typeof operation !== 'function') throw refused();
+  const { handle, assertCurrent } = await acquireFileLock(options);
   try {
     const result = await operation({ assertCurrent });
     await assertCurrent();

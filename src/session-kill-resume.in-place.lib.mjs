@@ -123,7 +123,7 @@ export function getCarriedContainerDiskUsage(sessionInfo) {
  * @returns {{eligible: boolean, reason: string, identifier: string|null, containerName: string|null}}
  */
 export function planSameContainerResume({ sessionName = null, sessionInfo = {}, resumeKeepsResourceLimits = false } = {}) {
-  const containerName = sessionInfo?.sessionId || sessionName || null;
+  const containerName = sessionInfo?.containerName || sessionInfo?.dockerContainerName || sessionInfo?.sessionId || sessionName || null;
   const identifier = sessionInfo?.executionUuid || containerName || null;
   const base = { eligible: false, identifier, containerName };
 
@@ -203,7 +203,19 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
 
   // Match the launch path's exec form and quote each argv element. A display
   // string may contain Telegram syntax or shell substitutions (#2630).
-  const command = plan?.command ? `exec ${buildShellCommand(plan.command.binary || sessionInfo?.command || 'solve', plan.command.args)}` : null;
+  let replacement = plan?.command;
+  if (replacement && sessionInfo?.logPath && (sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
+    const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('./session-pause.lib.mjs');
+    const { readLogMarkerLines } = await import('./log-bounded-read.lib.mjs');
+    const markers = await readLogMarkerLines(sessionInfo.logPath, /Creating temporary directory|Working directory:|Repository dir:/);
+    const workspace = extractPauseWorkingDirectory(markers);
+    if (!workspace && plan.lastSessionId && markers.trim()) return { ...miss('workspace-unverified'), error: 'Could not verify the retained workspace. Preserve the old container.' };
+    if (workspace) {
+      replacement = buildPausedTaskCommand({ command: 'solve', args: replacement.args, pauseWorkingDirectory: workspace }, plan.lastSessionId).launch;
+      if (verbose) console.log(`[VERBOSE] Reusing retained workspace ${workspace}`);
+    }
+  }
+  const command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
   const resume = () => runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained ? { requireRetained: true } : {}) });
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,
@@ -213,7 +225,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   const launch = command && typeof runner?.inspectDockerTaskLaunch === 'function' ? await Promise.resolve(runner.inspectDockerTaskLaunch(decision.containerName, { verbose })).catch(() => null) : null;
   let guarded;
   if (!command || launch?.commandHandoff) {
-    if (command) await Promise.resolve(notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Resuming in the same container ${decision.containerName} with docker start: no snapshot needed.` })).catch(() => {});
+    if (command) await Promise.resolve(notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Requesting resume of ${decision.containerName}. Waiting for launch confirmation.` })).catch(() => {});
     guarded = { skipped: false, result: await resume() };
   } else {
     // Legacy containers behind a fail-closed start gate shed their build
@@ -226,7 +238,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;
     if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName} was not possible (${reason}): ${result?.error || 'no reason given'}`);
-    return requireRetained ? { ...miss(reason), error: result?.error } : miss(reason);
+    return { ...miss(reason), error: result?.error };
   }
 
   // `docker-snapshot` names the new container `<session>-resume-<attempt>`; the
@@ -236,7 +248,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // race, say) is tracked under the execution UUID instead, which upstream
   // resolves just as well and cannot collide with the dying session's entry.
   const returnedName = result.sessionName && result.sessionName !== sessionName ? result.sessionName : null;
-  const sessionId = returnedName || decision.identifier;
+  const sessionId = returnedName || (decision.identifier === sessionName ? decision.containerName : decision.identifier);
 
   // start#176 re-applies the old HostConfig limits, but only when its own
   // `docker inspect` succeeded (and a `relaunch` — the container vanished

@@ -23,7 +23,7 @@ import { prepareInterruptedLogUpload } from './log-upload-snapshot.lib.mjs';
  * @returns {Function} Async interrupt wrapper
  */
 export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChanges, shouldAttachLogs, attachLogToGitHub, getLogFile, sanitizeLogContent, $, log, getLastProgress = getLastSolveProgress, prepareUpload = prepareInterruptedLogUpload }) => {
-  return async () => {
+  return async (signal = 'interrupt signal') => {
     markMonitoringEnded();
     const ctx = cleanupContext;
     if (!ctx.tempDir || !ctx.argv) return;
@@ -41,12 +41,12 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     };
     await trace('handler entered');
 
-    await log('\n⚠️  Session interrupted by user (CTRL+C)');
+    await log(`\n⚠️  Session interrupted (${signal})`);
     // Issue #4091: name what was interrupted. `/stop` arrives as this CTRL+C; the
     // shutdown flag is already set, so the watch loop parks before its next
     // GitHub call and the in-flight check is abandoned, not awaited.
     const lastPhase = describeSolveProgressForDiagnostics(getLastProgress());
-    if (lastPhase) await log(`🛑 Stopped by operator (CTRL+C or /stop) during ${lastPhase}`);
+    if (lastPhase) await log(`🛑 Interrupted (${signal}) during ${lastPhase}`);
 
     // Always auto-commit uncommitted changes on CTRL+C to preserve work
     if (ctx.branchName) {
@@ -78,7 +78,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     try {
       const { restorePullRequestsLeftInDraft } = await import('./pr-draft-state.lib.mjs');
       await trace('draft-restore: start');
-      await restorePullRequestsLeftInDraft({ $, log, reason: 'session interrupted (CTRL+C)' });
+      await restorePullRequestsLeftInDraft({ $, log, reason: `session interrupted (${signal})` });
       await trace('draft-restore: done');
     } catch (restoreError) {
       await log(`⚠️  Could not restore pull request draft state on interrupt: ${restoreError.message}`, {
@@ -111,7 +111,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
           log,
           sanitizeLogContent,
           verbose: ctx.argv.verbose || false,
-          errorMessage: `Session interrupted by user (CTRL+C)${lastPhase ? ` — stopped by operator during ${lastPhase}` : ''}${upload.tail ? `. This comment holds ${upload.description}.` : ''}`,
+          errorMessage: `Session interrupted (${signal})${lastPhase ? ` — stopped by operator during ${lastPhase}` : ''}${upload.tail ? `. This comment holds ${upload.description}.` : ''}`,
           // Issue #1225: Pass model and tool info for PR comments
           requestedModel: ctx.argv.model,
           tool: ctx.argv.tool || 'claude',

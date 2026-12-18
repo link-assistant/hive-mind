@@ -78,7 +78,7 @@ async function runCompletion({ exitCode, pullRequestState, stop = false }) {
     sleepBeforeRecovery: async () => {},
     isolationRunner: {
       generateSessionId: () => 'recovery-1',
-      executeWithIsolation: async (...args) => (launches.push(args), { success: true }),
+      executeWithIsolation: async (...args) => (launches.push(args), { success: true, executionUuid: 'replacement-log' }),
     },
     attachLog: async options => (uploads.push({ ...options, telegramAtUpload: edits.at(-1)?.message }), true),
     runCommand: async (_command, args) => {
@@ -142,7 +142,12 @@ test('a killed session with an open pull request is still recovered (behaviour p
   assert.equal(run.launches.length, 1, `the open work is resumed:\n${run.comments.join('\n---\n')}\n${run.completion}`);
   assert.match(run.comments.at(-1), /Recovery session: recovery-1/);
   assert.match(run.comments.at(-1), /Kill diagnostics/);
-  assert.match(run.edits.at(-1).message, /recovery-1/);
+  for (const text of [run.comments.at(-1), run.edits.at(-1).message]) {
+    assert.match(text, /recovery-1/);
+    assert.match(text, /replacement-log/);
+    assert.match(text, /Detected at: \d{4}-\d\d-\d\dT/);
+    assert.ok(!text.includes('Detected at: ' + OOM_OBSERVED_AT));
+  }
   assert.equal(run.uploads[0].monitoringContinues, true);
 });
 

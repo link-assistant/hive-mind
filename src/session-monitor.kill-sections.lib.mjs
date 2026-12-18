@@ -170,6 +170,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
       // The session outlived the event — this is the warning the issue asks for.
       sections.push(formatKillRecoverySection({ cause: KILL_CAUSE_OUT_OF_MEMORY, observedAt, locale }));
     }
+    if (!survived) sections.push(`Detected at: ${detectedAt}`);
     if (!survived && observedAt) sections.push(`Earlier container OOM event first observed by the bot at ${observedAt}.`);
     if (oomEventOnly) sections.push(`⚠️ A container OOM event affected a child process. The work process continued and later failed with exit code ${exitCode}.`);
     if (deliberateStop && killed) sections.push(`ℹ️ solve had already stopped on its own ("${deliberateStop.line}") before the process was killed, so it is not restarted automatically.`);

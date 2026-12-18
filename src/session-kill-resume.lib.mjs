@@ -277,7 +277,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       console.log(`[VERBOSE] Session ${sessionName} was killed; recovery session ${newSessionId} ${how} (attempt ${plan.attempt}/${plan.maxAttempts}): ${launchCommand.display}`);
     }
     await notify({ phase: 'launching', stage: 'accepted', reason: recoveryNote, attempt: plan.attempt, nextSession: newSessionId, executionUuid });
-    return { resumed: true, reason: inPlace.resumed ? inPlace.reason : 'started', sessionId: newSessionId, display: launchCommand.display, inPlace: inPlace.resumed, delayMs, freshResume };
+    return { resumed: true, reason: inPlace.resumed ? inPlace.reason : 'started', sessionId: newSessionId, executionUuid, display: launchCommand.display, inPlace: inPlace.resumed, delayMs, freshResume };
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not start recovery session for ${sessionName}: ${error?.message || error}`);
@@ -319,7 +319,7 @@ export async function recoverKilledSession({ sessionName, sessionInfo, logPath =
   }
 
   const started = await startKillRecoverySession({ sessionName, sessionInfo, plan, runner, others, trackSession, persistSnapshot, env, sleep, random, onLifecycle, snapshotGuard, resolveFreshCommand, skipInPlace, verbose });
-  return { resumed: started.resumed, reason: started.reason, policy: plan.policy, sessionId: started.sessionId, display: started.display, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: started.inPlace === true };
+  return { resumed: started.resumed, reason: started.reason, policy: plan.policy, sessionId: started.sessionId, executionUuid: started.executionUuid, display: started.display, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: started.inPlace === true };
 }
 
 /**
@@ -348,5 +348,5 @@ export async function runKillRecoveryForCompletion({ locale = null, exitCode = n
     maxAttempts: recovery.maxAttempts,
     locale,
   });
-  return { recovery, section: recovery.resumed ? [section, options.sessionInfo?.recoveryContext?.note].filter(Boolean).join('\n') : section };
+  return { recovery, section: recovery.resumed ? [section, recovery.executionUuid && `Recovery execution / log: ${recovery.executionUuid}`, options.sessionInfo?.recoveryContext?.note].filter(Boolean).join('\n') : section };
 }

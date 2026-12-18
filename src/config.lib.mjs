@@ -455,40 +455,16 @@ export const getTokensToThinkingLevel = (maxBudget = DEFAULT_MAX_THINKING_BUDGET
 // Default tokens to thinking level function (using default max budget)
 export const tokensToThinkingLevel = getTokensToThinkingLevel(DEFAULT_MAX_THINKING_BUDGET);
 
-/**
- * Issue #1949: Produce a human-readable description of the thinking level that was
- * requested for a run, for inclusion in the PR/issue "Models used" comment. The
- * user asked us to "display requested and (actual thinking level if possible)".
- *
- * The level is derived from `argv.think` (an explicit level keyword) and/or
- * `argv.thinkingBudget` (an explicit token budget), mirroring the same translation
- * logic used by resolveThinkingSettings():
- *   - When only --think is given, show the keyword (with the token budget it maps to).
- *   - When only --thinking-budget is given, derive the keyword from the budget.
- *   - When neither is given, the level is the tool's default → returns null so the
- *     caller can omit the line rather than guess.
- *
- * @param {Object} argv - Parsed CLI args (reads think, thinkingBudget, maxThinkingBudget)
- * @returns {string|null} e.g. "high (~24000 tokens)", "off (disabled)", or null
- */
-export const describeRequestedThinking = (argv = {}) => {
-  if (!argv || typeof argv !== 'object') return null;
-  const maxBudget = argv.maxThinkingBudget ?? DEFAULT_MAX_THINKING_BUDGET;
-  const levelToTokens = getThinkingLevelToTokens(maxBudget);
-  const tokensToLevel = getTokensToThinkingLevel(maxBudget);
-
-  let level = argv.think;
-  let budget = argv.thinkingBudget;
-
-  // Neither specified → tool default; the caller omits the line.
-  if (level === undefined && budget === undefined) return null;
-
-  if (level === undefined && budget !== undefined) level = tokensToLevel(budget);
-  if (budget === undefined && level !== undefined) budget = levelToTokens[level];
-
-  if (level === 'off' || budget === 0) return 'off (disabled)';
-  if (budget !== undefined && budget !== null) return `${level} (~${budget} tokens)`;
-  return String(level);
+// Resolve against the execution model on every attempt, including fallback.
+export const resolveClaudeThinkLevel = (model, think = 'default', budget, maxBudget) => {
+  const adaptive = supportsAdaptiveThinking(model);
+  if (think === 'auto' || think === 'adaptive') {
+    if (!adaptive) throw new Error(`--think ${think} is not supported by Claude model ${model}`);
+    return 'adaptive';
+  }
+  if (budget !== undefined && think === 'default') return getTokensToThinkingLevel(maxBudget)(budget);
+  if (think === 'default') return adaptive ? 'adaptive' : 'off';
+  return think === 'minimum' ? 'off' : think;
 };
 
 /**
@@ -630,7 +606,8 @@ export const getClaudeEnv = (options = {}) => {
   // so a MAX_THINKING_TOKENS=0 would be invalid for them (Issue #1875, Issue #2003).
   // For Opus 4.6 and earlier, MAX_THINKING_TOKENS controls extended thinking (Claude Code >= 2.1.12)
   // Default is 0 (thinking disabled) per Issue #1238.
-  const adaptiveThinkingOnly = options.model && (isOpus47OrLater(options.model) || isFable5OrMythos5(options.model) || isSonnet5(options.model));
+  const adaptiveThinkingOnly = supportsAdaptiveThinking(options.model);
+  const level = resolveClaudeThinkLevel(options.model, options.thinkLevel ?? 'default', options.thinkingBudget, options.maxBudget);
   if (adaptiveThinkingOnly) {
     // Remove any inherited MAX_THINKING_TOKENS from process.env — these models ignore it
     delete env.MAX_THINKING_TOKENS;
@@ -654,16 +631,10 @@ export const getClaudeEnv = (options = {}) => {
       supportsXHigh: supportsXHighEffortLevel(options.model),
       supportsMax: supportsMaxEffortLevel(options.model),
     };
-    let effortLevel;
-    if (options.thinkLevel) {
-      effortLevel = thinkLevelToEffortLevel(options.thinkLevel, effortOptions);
-    } else if (options.thinkingBudget !== undefined && options.thinkingBudget > 0) {
-      effortLevel = thinkingBudgetToEffortLevel(options.thinkingBudget, options.maxBudget, effortOptions);
-    }
-
+    const effortLevel = thinkLevelToEffortLevel(level, effortOptions);
     if (effortLevel) {
       env.CLAUDE_CODE_EFFORT_LEVEL = effortLevel;
-    } else if (options.thinkLevel === 'off' && adaptiveThinkingOnly) {
+    } else if (level === 'off' && adaptiveThinkingOnly) {
       // Issue #2032: adaptive-only models reject/ignore a zero manual-thinking budget.
       // Use the lowest supported effort as the strongest safe best-effort equivalent.
       env.CLAUDE_CODE_EFFORT_LEVEL = 'low';

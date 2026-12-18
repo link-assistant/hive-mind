@@ -1,7 +1,8 @@
+import console from 'node:console';
 import { getModelInfoForComment } from '../src/models/index.mjs';
-import { describeRequestedThinking } from '../src/config.lib.mjs';
+import { effectiveThinking } from '../src/effective-thinking.lib.mjs';
 
-const thinkingInfo = describeRequestedThinking({ think: 'high' });
+const thinkingInfo = effectiveThinking({ tool: 'claude', think: 'high' });
 const out = await getModelInfoForComment({
   requestedModel: 'opus',
   tool: 'claude',

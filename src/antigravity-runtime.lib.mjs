@@ -13,6 +13,7 @@ export const parseAntigravityModelId = model => {
 
 export const resolveAntigravityEffort = ({ think, thinkingBudget, model }) => {
   const level = normalizeThinkLevel(think);
+  if (level === 'auto') throw new Error('--think auto is not supported by antigravity');
   let effort = null;
   if (level === 'minimal') effort = 'low';
   else if (level === 'ultra' || level === 'max') effort = 'max';

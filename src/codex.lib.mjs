@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { recordThinking } from './effective-thinking.lib.mjs';
 import { formatCost } from './github-cost-info.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
@@ -703,6 +704,7 @@ const runTask = async (params, taskEnv) => {
     });
     Object.assign(codexEnv, buildGeolocationEnv(argv), taskEnv);
     const { reasoningEffort, source: reasoningEffortSource, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ ...argv, model: mappedModel, codexPath }, { log, env: codexEnv });
+    recordThinking(argv, reasoningEffort);
     let isResumeMode = !!argv.resume;
     // Issue #2130: run the native CLI against a local Formal AI server (no argv wrapper); `codexEnv` seeds the isolated CODEX_HOME.
     const toolInvocation = await resolveFormalAiToolExecution({ tool: 'codex', model: argv.model, toolPath: codexPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv), env: codexEnv });

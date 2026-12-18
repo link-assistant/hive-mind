@@ -916,6 +916,7 @@ const runWatchLoop = async (params, watch) => {
                     toolName: getToolDisplayName(argv.tool),
                     isAutoResumeEnabled: true,
                     autoResumeMode: continuation,
+                    argv,
                     requestedModel: argv.originalModel || argv.model,
                     tool: argv.tool || 'claude',
                     publicPricingEstimate: toolResult.publicPricingEstimate,
@@ -1013,6 +1014,7 @@ const runWatchLoop = async (params, watch) => {
                         errorMessage: `${formatToolExecutionFailure({ tool: argv.tool, toolResult: resumeResult })} after limit reset`,
                         sessionId: latestSessionId,
                         tempDir,
+                        argv,
                         requestedModel: argv.originalModel || argv.model,
                         tool: argv.tool || 'claude',
                       });
@@ -1070,7 +1072,7 @@ const runWatchLoop = async (params, watch) => {
               try {
                 const logFile = getLogFile();
                 if (logFile) {
-                  failLogAttached = await attachLogToGitHub({ logFile, targetType: 'pr', targetNumber: prNumber, owner, repo, $, log, sanitizeLogContent, verbose: argv.verbose, errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }), sessionId: toolResult.sessionId || latestSessionId, tempDir, requestedModel: argv.originalModel || argv.model, tool: argv.tool || 'claude' });
+                  failLogAttached = await attachLogToGitHub({ logFile, targetType: 'pr', targetNumber: prNumber, owner, repo, $, log, sanitizeLogContent, verbose: argv.verbose, errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }), sessionId: toolResult.sessionId || latestSessionId, tempDir, argv, requestedModel: argv.originalModel || argv.model, tool: argv.tool || 'claude' });
                   failureReported = getLastLogAttachOutcome().failureCommentPosted;
                 }
               } catch (logUploadError) {
@@ -1174,6 +1176,7 @@ const runWatchLoop = async (params, watch) => {
                   publicPricingEstimate: toolResult.publicPricingEstimate,
                   pricingInfo: toolResult.pricingInfo,
                   // Issue #1225: Pass model and tool info for PR comments
+                  argv,
                   requestedModel: argv.originalModel || argv.model,
                   tool: argv.tool || 'claude',
                   // Issue #1508: Include budget stats (context/token/cost) for auto-restart log

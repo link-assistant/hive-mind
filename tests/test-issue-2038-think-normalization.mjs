@@ -16,7 +16,7 @@ for (const syn of ['off', 'OFF', 'disable', 'Disabled', 'no', 'none', 'false', '
 assert.equal(normalizeThinkLevel('minimal'), 'minimal');
 assert.equal(normalizeThinkLevel('min'), 'minimal');
 assert.equal(normalizeThinkLevel('adaptive'), 'adaptive');
-assert.equal(normalizeThinkLevel('auto'), 'adaptive');
+assert.equal(normalizeThinkLevel('auto'), 'auto');
 for (const lvl of ['low', 'medium', 'high', 'xhigh', 'ultra', 'max']) {
   assert.equal(normalizeThinkLevel(lvl), lvl);
 }

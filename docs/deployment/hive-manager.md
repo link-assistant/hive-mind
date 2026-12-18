@@ -75,6 +75,42 @@ Use `--image IMAGE` to select a tag, digest or compatible custom image. `--no-pu
 
 DinD and host-socket instances run Docker isolation tasks with a task image. The manager passes its full reference as `HIVE_MIND_DOCKER_ISOLATION_IMAGE`. By default, tasks reuse the deployment image, so the dind image is stored once. When the deployment uses a mutable tag such as `latest`, the manager pins tasks to the image's baked release tag, for example `konard/hive-mind-dind:2.49.0`. It pins only when that tag refers to the same image. `deploy prepare` and `apply` pull the release tag if it is missing. Select a different task image with `--task-image IMAGE`, the profile key `task-image=`, or `HIVE_MIND_DOCKER_ISOLATION_IMAGE` in the environment file. `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` in the environment file must be a tag such as `2.49.0`. It is combined with the deployment image's repository. A DinD instance with a host socket allows only the task image through the host image passthrough. Containers show the selected image in the `io.github.link-assistant.hive-manager.task-image` label. `deploy prepare`, `apply` and `update` pull an explicitly selected task reference even when that tag already exists locally. Use `--no-pull` with `apply` or `update` to deploy local images.
 
+### Migrate persistent bot state
+
+The root container needs a writable bind from `<state-dir>/hive` to `/home/box/.hive-mind`. A directory created on the root container's writable layer disappears on replacement. With a host Docker socket, the daemon also cannot map its `state/solve-locks` into task containers. Mounting authentication directories alone leaves this problem in place. Apply and update inspect the candidate before switching containers. Run `deploy doctor` with the same name and state directory to check an existing instance.
+
+1. Drain the queue and wait for tasks to finish. Stop the bot before copying. Keep the stopped container and a private backup of the entire host state directory. A host backup alone misses files on the container layer.
+2. Choose the authoritative source. Use `host` for legacy `state/`, `logs/` and `merged-pr-sweeper.json` directly under the state directory. Use `container` for the whole `/home/box/.hive-mind` tree in the stopped bot. If both have data, back up both and reconcile them offline. The command keeps originals and refuses an existing `hive` destination, even an empty directory. Move it aside after backing it up. Skip migration if the correct state already lives in `hive`.
+3. Use your normal deployment options and image. The ownership helper uses the local image prepared below. For SSH, put `--host HOST` before `deploy` on each command and use target paths.
+
+```bash
+hive-manager deploy --profile ./instance prepare
+hive-manager deploy --profile ./instance stop
+# After taking backups, run exactly one migration command.
+hive-manager deploy --profile ./instance migrate-state host
+# hive-manager deploy --profile ./instance migrate-state container
+hive-manager deploy --profile ./instance apply
+hive-manager deploy --profile ./instance doctor
+```
+
+For a Control Center installation, use its normal local or remote deploy script from [cc8679b](https://github.com/link-assistant/hive-mind-control-center/commit/cc8679b) or later after copying state. Use the same instance name and state directory. A restart alone cannot change mounts. If verification fails, retain the backups and recover the original stopped instance before resuming work.
+
+On the deployment host, check the final container and run the actual DooD resolver with an installed task image. Substitute the configured name and image. Expect `bind true` with the canonical host directory, then a source ending in `/hive/state/solve-locks` and target `/home/box/.solve-locks`. Check bot health before reopening the queue.
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
+docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
+import { mkdir } from 'node:fs/promises';
+import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+const source = '/home/box/.hive-mind/state/solve-locks';
+await mkdir(source, { recursive: true, mode: 0o700 });
+console.log(await resolveDockerIsolationMountSources({
+  mounts: [{ source, target: '/home/box/.solve-locks' }],
+  image: 'konard/hive-mind:latest',
+}));
+JS
+```
+
 ## Profiles and remote use
 
 Create one profile per deployment on the target. Values are literal. Relative paths are resolved against the profile's directory. Put CLI overrides after `--profile`. The default container name is `hive-mind` and its state directory is `~/.hive-mind` on the target. Set separate names and state paths for multiple instances.

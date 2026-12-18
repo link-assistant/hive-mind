@@ -16,6 +16,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { Worker } from 'node:worker_threads';
 import fs from 'fs/promises';
 import { classifySessionOutcome } from './work-session-formatting.lib.mjs';
 import { buildKillDiagnosticsSection, formatKillDiagnosticsSection, formatKillRecoverySection, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './session-kill-diagnostics.lib.mjs';
@@ -85,7 +86,7 @@ export function startedPullRequestUrl(sessionInfo) {
  * @returns {boolean}
  */
 export function hasContainerOomEvidence({ sessionInfo = null, statusResult = null } = {}) {
-  return Boolean(getOomEventObservedAt(sessionInfo)) || statusResult?.oomKilled === true;
+  return Boolean(getOomEventObservedAt(sessionInfo)) || statusResult?.oomKilled === true || statusResult?.cgroupMemory?.oomKills > 0;
 }
 
 /**
@@ -106,14 +107,17 @@ export function hasContainerOomEvidence({ sessionInfo = null, statusResult = nul
  * @returns {Promise<{sections: string[], diagnosis: Object|null, killed: boolean, recovered: boolean, oomEventOnly: boolean, deliberateStop: Object|null, policy: string|null, observedAt: string|null, skippedReason: string|null}>}
  */
 export async function buildKillCompletionSections({ sessionName, sessionInfo, statusResult = null, exitCode = null, status = null, pullRequestState = null, verbose = false, readFile = fs.readFile, env = process.env } = {}) {
-  const empty = { sections: [], diagnosis: null, killed: false, recovered: false, oomEventOnly: false, deliberateStop: null, policy: null, observedAt: null, skippedReason: null };
+  const empty = { sections: [], diagnosis: null, killed: false, survived: false, recovered: false, oomEventOnly: false, deliberateStop: null, policy: null, observedAt: null, skippedReason: null };
   try {
+    const detectedAt = new Date().toISOString();
     const outcome = classifySessionOutcome({ exitCode, status });
     const observedAt = getOomEventObservedAt(sessionInfo);
     const killed = outcome.killed === true;
-    const recovered = !outcome.failed && Boolean(observedAt);
-    const oomEventOnly = outcome.failed && !killed && Boolean(observedAt);
-    if (!killed && !recovered && !oomEventOnly) return empty;
+    const stop = sessionInfo?.stopRequestedByUser === true || Boolean(statusResult?.stopRequestedAt || statusResult?.options?.stopRequestedAt);
+    const event = hasContainerOomEvidence({ sessionInfo, statusResult });
+    const survived = !stop && !outcome.failed && event;
+    const oomEventOnly = !stop && outcome.failed && !killed && event;
+    if (!stop && !killed && !survived && !oomEventOnly) return empty;
     // Issue #2498 (package-registry-manager#31): the session auto-merged its
     // pull request and exited 0, yet the sticky OOM flag produced "Working
     // session recovered from out of memory" after the merge. A merged pull
@@ -131,9 +135,9 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
       verbose,
       readFile,
       minByteOffset,
-      oomKilled: statusResult?.oomKilled === true || recovered,
+      oomKilled: statusResult?.oomKilled === true,
       exitCode,
-      stopRequestedByUser: sessionInfo?.stopRequestedByUser === true,
+      stopRequestedByUser: stop,
       locale,
       // start-command 0.33.0 scans the log tail for fatal markers when the
       // command exits and reports what it found (link-foundation/start#164,
@@ -158,23 +162,25 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     // failure an OOM casualty — solve may have stopped on purpose. A SIGKILL
     // after that verdict (e.g. while the final log upload runs) ends a run that
     // was already over, so a kill is checked too.
-    const deliberateStop = oomEventOnly || killed ? await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset }) : null;
+    const deliberateStop = !stop && (oomEventOnly || killed) ? await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset }) : null;
 
     const sections = [];
-    if (recovered) {
+    if (survived) {
+      if (diagnosis) diagnosis.summary = 'Earlier container OOM event. The work session completed.';
       // The session outlived the event — this is the warning the issue asks for.
-      sections.push(formatKillRecoverySection({ cause: diagnosis?.cause || KILL_CAUSE_OUT_OF_MEMORY, observedAt, locale }));
+      sections.push(formatKillRecoverySection({ cause: KILL_CAUSE_OUT_OF_MEMORY, observedAt, locale }));
     }
-    if (oomEventOnly) sections.push(`⚠️ A container OOM event affected a child process at ${observedAt}; the work process continued and later failed with exit code ${exitCode}.`);
+    if (!survived && observedAt) sections.push(`Earlier container OOM event first observed by the bot at ${observedAt}.`);
+    if (oomEventOnly) sections.push(`⚠️ A container OOM event affected a child process. The work process continued and later failed with exit code ${exitCode}.`);
     if (deliberateStop && killed) sections.push(`ℹ️ solve had already stopped on its own ("${deliberateStop.line}") before the process was killed, so it is not restarted automatically.`);
     else if (deliberateStop) sections.push(`ℹ️ The work did not fail because of it: solve stopped on its own ("${deliberateStop.line}"), so it is not restarted automatically.`);
     // Issue #2498: the diagnostics must not then call the OOM event the "Cause".
-    if (section) sections.push(deliberateStop && oomEventOnly ? formatKillDiagnosticsSection(diagnosis, { locale, notTheCause: true }) : section);
+    if (section) sections.push(survived || (deliberateStop && oomEventOnly) ? formatKillDiagnosticsSection(diagnosis, { locale, survived, notTheCause: true }) : section);
 
     if (verbose) {
-      console.log(`[VERBOSE] Session ${sessionName} kill reporting: killed=${killed} recovered=${recovered} oomEventOnly=${oomEventOnly} deliberateStop=${deliberateStop?.reason || 'none'} cause=${diagnosis?.cause || 'n/a'} policy=${policy}`);
+      console.log(`[VERBOSE] Session ${sessionName} kill reporting: killed=${killed} survived=${survived} oomEventOnly=${oomEventOnly} deliberateStop=${deliberateStop?.reason || 'none'} cause=${diagnosis?.cause || 'n/a'} policy=${policy}`);
     }
-    return { sections: sections.filter(Boolean), diagnosis, killed, recovered, oomEventOnly, deliberateStop, policy, observedAt };
+    return { sections: sections.filter(Boolean), diagnosis, detectedAt, killed, survived, recovered: false, stopped: stop || diagnosis?.stoppedByOperator, oomEventOnly, deliberateStop, policy, observedAt };
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not build kill sections for ${sessionName}: ${error?.message || error}`);
@@ -191,7 +197,16 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
  * @param {Object} options - attachLogToGitHub options
  * @returns {Promise<boolean>}
  */
-export async function defaultAttachLog(options) {
+export function defaultAttachLog(options) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./recovery/attach-log.mjs', import.meta.url), { workerData: options });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', () => resolve(false));
+  });
+}
+
+export async function uploadSessionLog(options) {
   if (typeof globalThis.use === 'undefined') {
     const { ensureUseM } = await import('./use-m-bootstrap.lib.mjs');
     await ensureUseM();
@@ -216,7 +231,7 @@ export async function defaultAttachLog(options) {
  * @param {Object} options
  * @returns {Promise<{posted: boolean, url: string|null, skipped: string|null, logUploaded: boolean}>}
  */
-export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
+export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
   const skip = reason => ({ posted: false, url: null, skipped: reason, logUploaded: false });
   // Issue #2301: a session started on a pull request URL has no *linked* pull
   // request to look up — the pull request is the one it was started on.
@@ -235,10 +250,14 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     logPath,
     pullRequestUrl,
     attachLog,
-    attachOptions,
+    attachOptions: { ...attachOptions, monitoringContinues: resumed },
+    customTitle: diagnosis?.stoppedByOperator ? '📎 Working-session log (stopped by operator)' : undefined,
     verbose,
   });
 
+  // The editable lifecycle already carries the diagnosis. Never publish a
+  // second, stale "launching" comment after a slow log upload.
+  if (resumed && sessionInfo?.recoveryLifecycle?.commentUrl) return { posted: true, url: sessionInfo.recoveryLifecycle.commentUrl, logUploaded: upload.uploaded };
   const body = buildKillRecoveryNotice({
     diagnosis,
     exitCode,
@@ -246,6 +265,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     observedAt,
     policy,
     survived: recovered,
+    detectedAt: !recovered ? detectedAt : null,
     oomEventOnly,
     deliberateStop,
     resumed,

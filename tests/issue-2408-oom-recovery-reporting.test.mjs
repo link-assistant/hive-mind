@@ -112,7 +112,8 @@ test('overlapping monitor ticks recover a killed session once and report it once
     await Promise.all([monitorSessions(bot, false, options), monitorSessions(bot, false, options), monitorSessions(bot, false, options)]);
 
     assert.equal(launches.length, 1, 'exactly one recovery session is started');
-    assert.equal(comments.filter(body => body.includes('<!-- hive-mind:session-kill-notice -->')).length, 1, 'exactly one kill notice is posted; lifecycle status is updated separately');
+    assert.equal(comments.filter(body => body.includes('<!-- hive-mind:session-kill-notice -->')).length, 0, 'no second launch notice after the lifecycle update');
+    assert.match(comments.at(-1), /Kill diagnostics/);
     assert.doesNotMatch(comments[0], /\[object Object\]/);
     const completions = edits.filter(edit => edit.messageId === 77 && edit.message.includes('Work session still in progress'));
     assert.equal(completions.length, 1, 'the Telegram message is completed once');

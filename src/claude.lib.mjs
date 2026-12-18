@@ -244,7 +244,8 @@ const runTask = async (params, taskEnv) => {
     let limitTimezone = null;
     let messageCount = 0;
     let toolUseCount = 0;
-    let lastMessage = '';
+    let lastMessage = '',
+      assistantProgress = '';
     const usageLimitEvidence = createClaudeUsageLimitEvidence(); // Issue #3570: transcript, rate_limit_event and debug 429 headers, cross-checked on failure
     let isOverloadError = false;
     let is503Error = false;
@@ -683,7 +684,7 @@ const runTask = async (params, taskEnv) => {
               terminalToolResult = updateTerminalToolResult(terminalToolResult, eventFacts, { afterResult });
               messageCount += eventFacts.messageCountDelta;
               toolUseCount += eventFacts.toolUseCountDelta;
-              if (eventFacts.lastText && !afterResult) lastMessage = eventFacts.lastText;
+              if (eventFacts.lastText && !afterResult) lastMessage = assistantProgress = eventFacts.lastText;
               if (!resultSummary && eventFacts.compactionSummary) {
                 resultSummary = eventFacts.compactionSummary;
                 await log('📝 Captured fallback summary from Claude compaction context', { verbose: true });
@@ -737,7 +738,7 @@ const runTask = async (params, taskEnv) => {
               }
               if (progressMonitor) await progressMonitor.processStreamEvent(data).catch(e => log(`⚠️ Progress: ${e.message}`, { verbose: true }));
               if (data.type === 'result') await processResultEvent(data);
-              if (data.type === 'text' && data.text) lastMessage = data.text;
+              if (data.type === 'text' && data.text) lastMessage = assistantProgress = data.text;
               else if (data.type === 'error') {
                 lastMessage = stringifyErrorValue(data.error, { fallback: JSON.stringify(data) }); // Issue #2141: `data.error` is often an object; render it as text so the reason is never "[object Object]" and the substring checks below get a real string
                 if (lastMessage.includes('Internal server error')) isInternalServerError = true;
@@ -865,7 +866,7 @@ const runTask = async (params, taskEnv) => {
           terminalToolResult = updateTerminalToolResult(terminalToolResult, eventFacts, { afterResult });
           messageCount += eventFacts.messageCountDelta;
           toolUseCount += eventFacts.toolUseCountDelta;
-          if (eventFacts.lastText && !afterResult) lastMessage = eventFacts.lastText;
+          if (eventFacts.lastText && !afterResult) lastMessage = assistantProgress = eventFacts.lastText;
           if (!resultSummary && eventFacts.compactionSummary) resultSummary = eventFacts.compactionSummary;
           // Issue #2160: same classification as the streaming path above.
           if (eventFacts.subagentToolResultError) {
@@ -1084,7 +1085,7 @@ const runTask = async (params, taskEnv) => {
             anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnStuckRetry, // Issue #1104/#1886
             resultSummary,
             // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: 'API explicitly marked error as not retryable', toolLabel: 'Claude' }), exitCode },
+            errorInfo: { message: buildToolErrorMessage({ lastMessage: lastMessage === assistantProgress ? null : lastMessage, exitCode, fallback: 'API explicitly marked error as not retryable', toolLabel: 'Claude' }), exitCode },
             subscriptionError, // Issue #2161
             queuedFeedback, // Issue #817: Bidirectional mode feedback
           };
@@ -1141,7 +1142,7 @@ const runTask = async (params, taskEnv) => {
             anthropicTotalCostUSD: cumulativeAnthropicCostUSDOnRetriesExhausted, // Issue #1104/#1886: Include cumulative cost even on failure
             resultSummary, // Issue #1263: Include result summary
             // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-            errorInfo: { message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Transient API error persisted: ${transientRetryBudget.describeExhaustion(retryDecision)}`, toolLabel: 'Claude' }), exitCode },
+            errorInfo: { message: buildToolErrorMessage({ lastMessage: lastMessage === assistantProgress ? null : lastMessage, exitCode, fallback: `Transient API error persisted: ${transientRetryBudget.describeExhaustion(retryDecision)}`, toolLabel: 'Claude' }), exitCode },
             subscriptionError, // Issue #2161
             queuedFeedback, // Issue #817: Bidirectional mode feedback
           };
@@ -1217,7 +1218,7 @@ const runTask = async (params, taskEnv) => {
           // `Prompt is too long` still names the call that filled the context. The explanation is
           // built at the reporting boundary rather than by mutating `lastMessage`, because the
           // transient-error classifier above compares that string exactly (`Request timed out`).
-          errorInfo: { message: explainFailureWithToolHistory({ message: buildToolErrorMessage({ lastMessage, exitCode, fallback: `Claude command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Claude' }), dominant: dominantToolCallFailure }), exitCode, repeatedToolCall: repeatedToolCallFailure || dominantToolCallFailure }, // Issue #2247 (H4/H10)
+          errorInfo: { message: explainFailureWithToolHistory({ message: buildToolErrorMessage({ lastMessage: lastMessage === assistantProgress ? null : lastMessage, exitCode, fallback: `Claude command failed with exit code ${describeExitCode(exitCode)}`, toolLabel: 'Claude' }), dominant: dominantToolCallFailure }), exitCode, repeatedToolCall: repeatedToolCallFailure || dominantToolCallFailure }, // Issue #2247 (H4/H10)
           subscriptionError,
           resumableSessionId,
           queuedFeedback, // Issue #817: Bidirectional mode feedback

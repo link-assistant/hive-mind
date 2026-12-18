@@ -48,12 +48,12 @@ function sessionInfoFor(logPath) {
   };
 }
 
-async function runCompletion({ exitCode, pullRequestState }) {
+async function runCompletion({ exitCode, pullRequestState, stop = false }) {
   await initI18n('en');
   await preloadAllLocales();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-2498-merged-'));
   const logPath = path.join(dir, 'session.log');
-  await fs.writeFile(logPath, LOG_TAIL.replace('Exit Code: 0', `Exit Code: ${exitCode}`));
+  await fs.writeFile(logPath, (stop ? '⚠️  Session interrupted (SIGTERM)\n[interrupt] +1ms auto-commit: start\n' : '') + 'Reason: exitCode=' + exitCode + '; cgroup OOM kill first observed at 2026-10-06T06:23:41.000Z\n' + LOG_TAIL.replace('Exit Code: 0', `Exit Code: ${exitCode}`));
   const edits = [];
   const comments = [];
   const uploads = [];
@@ -66,7 +66,7 @@ async function runCompletion({ exitCode, pullRequestState }) {
     },
   };
   const options = {
-    statusProvider: async () => ({ exists: true, status: exitCode === 0 ? 'executed' : 'oom-killed', exitCode, oomKilled: true, isolation: 'docker', logPath }),
+    statusProvider: async () => ({ exists: true, status: exitCode === 0 ? 'executed' : 'oom-killed', exitCode, oomKilled: true, cgroupMemory: { oomKills: 2, oomEvents: 3 }, isolation: 'docker', logPath }),
     exitFromLog: () => ({ finished: true, exitCode, endTime: '2026-10-06T07:48:18.798Z' }),
     backendAlive: async () => false,
     dockerContainerSizeProvider: async () => null,
@@ -80,7 +80,7 @@ async function runCompletion({ exitCode, pullRequestState }) {
       generateSessionId: () => 'recovery-1',
       executeWithIsolation: async (...args) => (launches.push(args), { success: true }),
     },
-    attachLog: async options => (uploads.push(options), true),
+    attachLog: async options => (uploads.push({ ...options, telegramAtUpload: edits.at(-1)?.message }), true),
     runCommand: async (_command, args) => {
       const editing = args.includes('--input');
       const payload = await fs.readFile(args[args.indexOf(editing ? '--input' : '--body-file') + 1], 'utf8');
@@ -90,7 +90,7 @@ async function runCompletion({ exitCode, pullRequestState }) {
   };
   resetSessionMonitorForTests();
   try {
-    trackSession(SESSION, sessionInfoFor(logPath), false);
+    trackSession(SESSION, { ...sessionInfoFor(logPath), stopRequestedByUser: stop }, false);
     await monitorSessions(bot, Boolean(process.env.TEST_VERBOSE), options);
   } finally {
     resetSessionMonitorForTests();
@@ -125,7 +125,13 @@ test('with the pull request still open, a survived OOM event is described withou
   const [notice] = run.comments;
   assert.doesNotMatch(notice, /recovered from out of memory/);
   assert.match(notice, /Work session completed — an earlier container OOM event did not stop it/);
-  assert.match(notice, /No recovery was needed/);
+  for (const text of [notice, run.completion]) {
+    assert.match(text, /Work session completed — an earlier container OOM event did not stop it/);
+    assert.match(text, /No recovery was needed and no replacement session was launched/);
+    assert.match(text, /first observed by start-command at 2026-10-06T06:23:41/);
+    assert.match(text, /first observed by the bot/);
+    assert.doesNotMatch(text, /Cause:|recovered from out of memory|Kill diagnostics/i);
+  }
   assert.match(notice, /OOM event observed at:\*\* 2026-10-06T06:23:56.266Z/);
   assert.equal(run.uploads.length, 0, 'solve already published its own final log; no duplicate "killed session" log');
   assert.doesNotMatch(notice, /intermediate working-session log/i);
@@ -134,7 +140,22 @@ test('with the pull request still open, a survived OOM event is described withou
 test('a killed session with an open pull request is still recovered (behaviour preserved)', { timeout: 15000 }, async () => {
   const run = await runCompletion({ exitCode: 137, pullRequestState: OPEN });
   assert.equal(run.launches.length, 1, `the open work is resumed:\n${run.comments.join('\n---\n')}\n${run.completion}`);
-  assert.ok(run.comments.some(body => /restarted after a kill — outcome pending/.test(body)));
+  assert.match(run.comments.at(-1), /Recovery session: recovery-1/);
+  assert.match(run.comments.at(-1), /Kill diagnostics/);
+  assert.match(run.edits.at(-1).message, /recovery-1/);
+  assert.equal(run.uploads[0].monitoringContinues, true);
+});
+
+test('operator stop supersedes sticky OOM evidence before log upload', async () => {
+  const run = await runCompletion({ exitCode: 137, pullRequestState: OPEN, stop: true });
+  assert.equal(run.launches.length, 0);
+  assert.match(run.uploads[0].customTitle, /stopped by operator/);
+  for (const text of [run.comments.at(-1), run.uploads[0].telegramAtUpload]) {
+    assert.match(text, /stopped by operator/i);
+    assert.match(text, /SIGTERM/);
+    assert.match(text, /Edits may exist only/);
+    assert.doesNotMatch(text, /CTRL\+C|Detected at:\*\* 2026-10-06T06/);
+  }
 });
 
 test('buildKillCompletionSections returns nothing to report once the pull request is merged', async () => {

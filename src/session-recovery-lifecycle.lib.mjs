@@ -34,6 +34,11 @@ export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = n
   const titles = { waiting: '⏳ Recovery scheduled', launching: '🔄 Recovery attempt launching — outcome pending', running: '🔄 Recovery attempt under monitoring — outcome pending', completed: '✅ Recovery attempt completed successfully', failed: '❌ Recovery attempt failed', stopped: '🛑 Recovery stopped by user', cancelled: '✅ Recovery cancelled — work already complete', unknown: '⚠️ Recovery session stopped — outcome unknown' };
   const lines = [`${titles[phase] || titles.running}${attempt ? ` (attempt ${attempt})` : ''}`, `Updated: ${escapeMarkdown(at)}`];
   if (startedAt) lines.push(`Attempt started: ${escapeMarkdown(startedAt)}`);
+  if (['waiting', 'launching'].includes(phase)) {
+    previousSession = sessionName;
+    sessionName = nextSession;
+    if (!nextSession) executionUuid = null;
+  }
   if (sessionName) lines.push(`Recovery session: ${escapeMarkdown(sessionName)}`);
   if (previousSession) lines.push(`Previous session: ${escapeMarkdown(previousSession)}`);
   if (executionUuid) lines.push(`Execution / log: ${escapeMarkdown(executionUuid)}`);
@@ -45,7 +50,7 @@ export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = n
   if (exitCode !== null) lines.push(`This attempt exited with code ${exitCode}.`);
   if (reason) lines.push(`Reason: ${escapeMarkdown(String(reason).slice(0, 500))}`);
   if (phase === 'cancelled') lines.push('No recovery attempt was launched.');
-  if (nextSession) lines.push(`A further recovery was launched as ${escapeMarkdown(nextSession)}; its outcome is pending.`);
+  if (nextSession && phase !== 'launching') lines.push(`A further recovery was launched as ${escapeMarkdown(nextSession)}; its outcome is pending.`);
   else if (['failed', 'stopped'].includes(phase) && kind === 'container') lines.push('This attempt has stopped. No replacement session was launched.');
   if (kind === 'tool' && ['completed', 'failed'].includes(phase)) lines.push(outerTerminal ? 'This is the final outcome of the enclosing solve run.' : 'This is the AI tool attempt result; the enclosing solve run is still under monitoring and reports its own final outcome.');
   return lines.join('\n');
@@ -84,7 +89,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       return null;
     }
     const report = { ...state, phase: nextPhase, outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null, nextSession };
-    const text = formatRecoveryLifecycle(report);
+    const text = [formatRecoveryLifecycle(report), reason === sessionInfo.recoveryContext?.note ? null : sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics].filter(Boolean).join('\n\n');
     logEvent('session_recovery_lifecycle', report);
     if (logPath) await fs.appendFile(logPath, `\n${recoveryLogLine({ ...report, kind: 'container' })}\n`).catch(error => console.warn(`[session-recovery] Could not append lifecycle report: ${error?.message || error}`));
     let pr = pullRequestUrl || sessionInfo.resolvedPullRequestUrl || (sessionInfo.urlContext?.type === 'pull' ? sessionInfo.urlContext.normalized || sessionInfo.url : null);
@@ -100,6 +105,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     if (!pr && issueUrl && (reason || nextPhase === 'failed' || /\/issues\/\d+#issuecomment-\d+$/.test(state.commentUrl || ''))) pr = issueUrl;
     let githubDelivered = !pr;
     if (pr) {
+      if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
       const posted = await postKillRecoveryNotice({ pullRequestUrl: pr, commentUrl: state.commentUrl, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, fileSuffix: `lifecycle-${String(sessionName).replace(/[^A-Za-z0-9._-]/g, '-')}`, runCommand: options.runCommand, verbose });
       githubDelivered = posted.posted;
       if (posted.posted && posted.url) state.commentUrl = posted.url;

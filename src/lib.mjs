@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { describeExitCode } from './claude.process-exit.lib.mjs';
 import * as fsModule from 'node:fs';
 import path from 'node:path';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -854,6 +855,7 @@ export const isMeaningfulErrorText = value => {
  * @returns {string} A clean, meaningful error message
  */
 export const buildToolErrorMessage = ({ lastMessage, exitCode, fallback, toolLabel = 'Tool' } = {}) => {
+  if (exitCode !== 130 && describeExitCode(exitCode) !== String(exitCode)) return `${toolLabel} command failed with exit code ${describeExitCode(exitCode)}`;
   if (isMeaningfulErrorText(lastMessage)) return lastMessage.replace(/\s+/g, ' ').trim();
   if (exitCode === 130) return `${toolLabel} command interrupted (CTRL+C)`;
   return fallback;

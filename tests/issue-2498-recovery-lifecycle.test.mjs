@@ -66,11 +66,11 @@ for (const [status, oom] of [
   });
 }
 
-test('a launch notice says restart accepted and outcome pending, without promising recovery or future progress', () => {
+test('a launch notice says restart accepted and points to the lifecycle, without promising recovery or future progress', () => {
   const body = buildKillRecoveryNotice({ exitCode: 137, diagnosis: { cause: 'out-of-memory', evidence: [] }, resumed: true, recoverySessionId: 'replacement' });
   assert.doesNotMatch(body, /recovered from|Progress below continues/);
   assert.match(body, /restarted|launch.*accepted/i);
-  assert.match(body, /pending|not yet confirmed/i);
+  assert.match(body, /lifecycle for the latest outcome/i);
 });
 
 test('in-process recovery posts the eventual failure and logs the entire attempt', { timeout: 10000 }, async () => {

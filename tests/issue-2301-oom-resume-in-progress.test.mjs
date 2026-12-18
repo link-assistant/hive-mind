@@ -79,8 +79,8 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
       monitorOptions(async () => ({ exists: true, status: 'executed', exitCode: 1, oomKilled: true, isolation: 'docker', logPath }))
     );
 
-    const killNotices = comments.filter(comment => comment.includes('<!-- hive-mind:session-kill-notice -->'));
-    assert.equal(killNotices.length, 1, 'the pull request the session was started on gets the notice');
+    const killNotices = comments.filter(comment => comment.includes('<!-- hive-mind:recovery-lifecycle -->') && comment.includes(recoverySessionId));
+    assert.ok(killNotices.length > 0, 'the lifecycle identifies the new session');
     assert.match(killNotices[0], /container OOM event/i);
     assert.match(killNotices[0], new RegExp(recoverySessionId));
 

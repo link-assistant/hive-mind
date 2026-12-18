@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { normalizeAndValidateThink } from '../src/solve.config.lib.mjs';
 import { effectiveThinking, recordThinking } from '../src/effective-thinking.lib.mjs';
+import { agentModels, antigravityModels, claudeModels, codexModels, geminiModels, opencodeModels, qwenModels } from '../src/models/catalog.mjs';
 import { buildModelInfoString } from '../src/models/index.mjs';
 import { resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
 import { getClaudeEnv } from '../src/config.lib.mjs';
@@ -48,3 +49,17 @@ recordThinking({ ...run, model: 'gpt-6-sol' }, 'none');
 assert.equal(report(run), '- Thinking level: off');
 recordThinking(run, null);
 assert.equal(report(run), undefined);
+
+// Exercise every bundled alias and direct ID, including provider-only models.
+const models = { agent: agentModels, antigravity: antigravityModels, claude: claudeModels, codex: codexModels, gemini: geminiModels, opencode: opencodeModels, qwen: qwenModels };
+for (const [tool, aliases] of Object.entries(models)) {
+  for (const model of new Set([...Object.keys(aliases), ...Object.values(aliases)])) {
+    const args = { tool, model };
+    const omitted = report(args);
+    assert.equal(omitted, report({ ...args, think: 'default' }), tool + ' ' + model);
+    if (omitted === '- Thinking level: auto') assert.equal(report({ ...args, think: 'auto' }), omitted);
+    else assert.throws(() => report({ ...args, think: 'auto' }), /auto is not supported/);
+    if (tool === 'codex' && !omitted) assert.throws(() => report({ ...args, think: 'minimum' }), /minimum/);
+    else assert.notEqual(report({ ...args, think: 'minimum' }), '- Thinking level: auto');
+  }
+}

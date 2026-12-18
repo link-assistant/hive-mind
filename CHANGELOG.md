@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.1
+
+### Patch Changes
+
+- 784ce73: Bound GitHub waits during task reporting, refresh incident lock heartbeats and recover interrupted publications by their exact attempt marker.
+
 ## 2.60.0
 
 ### Minor Changes

@@ -123,6 +123,9 @@
     "node-pty@1.1.0": false
   },
   "overrides": {
+    "@peggyjs/from-mem": {
+      "semver": "$semver"
+    },
     "minimatch": "^11.0.5"
   }
 }

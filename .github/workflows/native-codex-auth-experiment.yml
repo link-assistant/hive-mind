@@ -189,7 +189,7 @@ jobs:
         run: python3 experiments/issue-3785/native-codex/build_refresh_intent_tests.py > "$RUNNER_TEMP/native-refresh-intent-storage.log" 2>&1
       - name: Install native Linux build prerequisites
         run: |
-          sudo sh scripts/install-image-ubuntu.sh pkg-config libcap-dev > "$RUNNER_TEMP/native-prerequisites.log" 2>&1 &
+          { sudo sh scripts/install-image-ubuntu.sh pkg-config libcap-dev; } > "$RUNNER_TEMP/native-prerequisites.log" 2>&1 &
           wait "$!"
       - name: Build the real native manager before coordination
         run: |

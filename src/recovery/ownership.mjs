@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
-import { acquireFileLock } from '../shared-auth-refresh-lock.lib.mjs';
+import { spawnSync } from 'node:child_process';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 
 export const solveLockDirectory = (home = homedir()) => join(home, '.hive-mind', 'state', 'solve-locks');
 
@@ -19,14 +21,22 @@ export async function claimPullRequest({ owner, repo, prNumber, directory = proc
   const key = (owner + '/' + repo + '#' + prNumber).toLowerCase();
   const lockName = createHash('sha256').update(key).digest('hex');
   await prepareStorageDirectory(directory);
+  let handle;
   try {
-    const { handle } = await acquireFileLock({ directory, lockName, waitMs: 2000, nonblocking: true });
+    // flock locks the open file description shared with the short-lived child.
+    // Never unlink the inode, including on normal shutdown.
+    handle = await open(join(directory, lockName), constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+    const file = await handle.stat();
+    if (!file.isFile() || file.nlink !== 1 || file.uid !== process.getuid() || (file.mode & 0o077)) throw new Error('Unsafe solve lock');
+    const lock = spawnSync('flock', ['-n', '-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd] });
+    if (lock.status !== 0) throw lock.error || new Error('Busy solve lock');
     held.add(handle);
     return async () => {
       held.delete(handle);
       await handle.close();
     };
   } catch (error) {
+    await handle?.close();
     throw new Error('Cannot claim ' + key + '. Another solve may already hold this pull request or its lock is unavailable.', { cause: error });
   }
 }

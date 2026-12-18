@@ -116,6 +116,7 @@ export const handleFailure = async options => {
           errorMessage: cleanErrorMessage(error),
           failureActionSection: error?.failureActionSection || null,
           // Issue #1225: Pass model and tool info for PR comments
+          argv,
           requestedModel: argv.originalModel || argv.model,
           tool: argv.tool || 'claude',
         });

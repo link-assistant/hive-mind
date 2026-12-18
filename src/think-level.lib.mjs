@@ -33,7 +33,7 @@ export const CANONICAL_THINK_LEVELS = Object.freeze(['off', 'minimal', 'low', 'm
 export const ADAPTIVE_THINK_LEVEL = 'adaptive';
 
 // Keyword synonyms → canonical level. All the "off" spellings are synonyms per
-// the issue title, and an omitted `--think` is treated as `off` elsewhere.
+// the issue title, while minimum is distinct from minimal.
 const THINK_LEVEL_SYNONYMS = Object.freeze({
   off: 'off',
   disable: 'off',
@@ -55,7 +55,9 @@ const THINK_LEVEL_SYNONYMS = Object.freeze({
   full: 'max',
   persistent: 'persistent',
   adaptive: 'adaptive',
-  auto: 'adaptive',
+  auto: 'auto',
+  minimum: 'minimum',
+  default: 'default',
 });
 
 /**
@@ -121,7 +123,7 @@ export const normalizeThinkLevel = raw => {
       return fractionToThinkLevel(fraction);
     }
 
-    throw new Error(`Invalid --think value: "${raw}". Use a level (${CANONICAL_THINK_LEVELS.join(', ')}, adaptive), ` + `an off synonym (off/disable/disabled/no/none), a percentage (0%..100%), or a fraction (0.0..1.0).`);
+    throw new Error(`Invalid --think value: "${raw}". Use a level (${CANONICAL_THINK_LEVELS.join(', ')}, adaptive, auto, minimum, default), ` + `an off synonym (off/disable/disabled/no/none), a percentage (0%..100%), or a fraction (0.0..1.0).`);
   }
 
   if (typeof raw === 'number') {

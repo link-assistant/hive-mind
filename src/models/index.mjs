@@ -640,7 +640,7 @@ const resolveAntigravitySelector = (model, modelIds, options) => {
     if (routedBase) return { mappedModel: `${routedBase}-${parsed.tier}`, exact: false };
   }
   const effort = resolveAntigravityEffort(options);
-  const alias = resolveLiveFamilyAlias(model, 'antigravity', modelIds, { preferredTier: effort === 'max' ? 'xhigh' : effort });
+  const alias = resolveLiveFamilyAlias(model, 'antigravity', modelIds, { preferredTier: effort === 'max' ? 'xhigh' : (effort ?? 'minimum') });
   if (alias) return { mappedModel: alias.mappedModel, exact: exact === alias.mappedModel };
   return exact ? { mappedModel: exact, exact: true } : null;
 };

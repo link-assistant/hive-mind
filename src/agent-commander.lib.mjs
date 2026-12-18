@@ -11,6 +11,7 @@ import { promptText } from './prompt-text.lib.mjs';
  */
 
 import { resolveCodexReasoningEffort } from './codex.options.lib.mjs';
+import { recordThinking, claudeThinkingLabel } from './effective-thinking.lib.mjs';
 import { resolveRuntimeCodexReasoningEffort } from './codex.reasoning.lib.mjs';
 import { getClaudeEnv, getThinkingLevelToTokens } from './config.lib.mjs';
 import { mapModelToId as mapClaudeModelToId } from './claude.model-utils.lib.mjs';
@@ -76,12 +77,11 @@ const buildClaudeToolOptions = (argv = {}) => {
   if (argv.fallbackModel) options.fallbackModel = argv.fallbackModel;
 
   const extraEnv = buildClaudePromptCacheEnv();
-  if (argv.think !== undefined || argv.thinkingBudget !== undefined) {
-    const thinkingBudget = argv.thinkingBudget ?? getThinkingLevelToTokens(argv.maxThinkingBudget)[argv.think];
-    const thinkingEnv = getClaudeEnv({ model: argv.model || 'opus', thinkLevel: argv.think, thinkingBudget, maxBudget: argv.maxThinkingBudget });
-    if (thinkingEnv.MAX_THINKING_TOKENS !== undefined) extraEnv.MAX_THINKING_TOKENS = thinkingEnv.MAX_THINKING_TOKENS;
-    if (thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL) extraEnv.CLAUDE_CODE_EFFORT_LEVEL = thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL;
-  }
+  const thinkingBudget = argv.thinkingBudget ?? getThinkingLevelToTokens(argv.maxThinkingBudget)[argv.think];
+  const thinkingEnv = getClaudeEnv({ model: argv.model || 'opus', thinkLevel: argv.think, thinkingBudget, maxBudget: argv.maxThinkingBudget });
+  recordThinking(argv, claudeThinkingLabel(argv.model || 'opus', thinkingEnv, argv.maxThinkingBudget));
+  if (thinkingEnv.MAX_THINKING_TOKENS !== undefined) extraEnv.MAX_THINKING_TOKENS = thinkingEnv.MAX_THINKING_TOKENS;
+  if (thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL) extraEnv.CLAUDE_CODE_EFFORT_LEVEL = thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL;
   applyClaudePricingTierToEnv(extraEnv, resolveAgentCommanderPricingTier('claude', argv)); // Issue #2771
   if (argv.showThinkingContent) extraEnv.CLAUDE_CODE_SHOW_THINKING = '1';
   if (argv.planModel) extraEnv.ANTHROPIC_DEFAULT_OPUS_MODEL = argv.planModel;
@@ -100,6 +100,7 @@ const buildClaudeToolOptions = (argv = {}) => {
 const buildCodexToolOptions = (argv = {}) => {
   const options = {};
   const { reasoningEffort, rolloutTokenBudget } = argv.codexReasoningSettings ?? resolveCodexReasoningEffort(argv);
+  recordThinking(argv, reasoningEffort);
   const reasoningArgs = [];
   if (reasoningEffort) reasoningArgs.push('-c', `model_reasoning_effort=${reasoningEffort}`);
   reasoningArgs.push('-c', 'model_reasoning_summary=auto');
@@ -171,6 +172,7 @@ const resolveAgentCommanderModel = (tool, model, argv = { model }) => {
 };
 
 export const buildAgentCommanderToolOptions = (argv = {}, tool = getAgentCommanderToolName(argv)) => {
+  if (argv.think === 'auto' && !['claude', 'codex'].includes(tool)) throw new Error(`--think auto is not supported by ${tool}`);
   const options = tool === 'claude' ? buildClaudeToolOptions(argv) : tool === 'codex' ? buildCodexToolOptions(argv) : {};
 
   appendExtraEnv(options, buildGeolocationEnv(argv));

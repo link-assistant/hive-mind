@@ -278,11 +278,11 @@ solve <issue-url> [options]
 
 **最常用选项：**
 
-| 选项            | 简写 | 描述                                                  | 默认值   |
-| --------------- | ---- | ----------------------------------------------------- | -------- |
-| `--model`       | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                 | opus     |
-| `--think`       |      | 思考级别（off、low、medium、high、xhigh、ultra、max） | off      |
-| `--base-branch` | `-b` | PR 的目标分支                                         | （默认） |
+| 选项            | 简写 | 描述                                                                          | 默认值   |
+| --------------- | ---- | ----------------------------------------------------------------------------- | -------- |
+| `--model`       | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                                         | opus     |
+| `--think`       |      | 思考级别（default、auto、minimum、off、low、medium、high、xhigh、ultra、max） | default  |
+| `--base-branch` | `-b` | PR 的目标分支                                                                 | （默认） |
 
 **其他常用选项：**
 
@@ -306,12 +306,12 @@ hive <github-url> [options]
 
 **最常用选项：**
 
-| 选项           | 简写 | 描述                                                  | 默认值 |
-| -------------- | ---- | ----------------------------------------------------- | ------ |
-| `--model`      | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                 | opus   |
-| `--think`      |      | 思考级别（off、low、medium、high、xhigh、ultra、max） | off    |
-| `--all-issues` | `-a` | 监控所有 Issue（忽略标签）                            | false  |
-| `--once`       |      | 单次运行（不持续监控）                                | false  |
+| 选项           | 简写 | 描述                                                                          | 默认值  |
+| -------------- | ---- | ----------------------------------------------------------------------------- | ------- |
+| `--model`      | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                                         | opus    |
+| `--think`      |      | 思考级别（default、auto、minimum、off、low、medium、high、xhigh、ultra、max） | default |
+| `--all-issues` | `-a` | 监控所有 Issue（忽略标签）                                                    | false   |
+| `--once`       |      | 单次运行（不持续监控）                                                        | false   |
 
 **其他常用选项：**
 

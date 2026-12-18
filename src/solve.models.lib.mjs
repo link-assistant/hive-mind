@@ -3,6 +3,7 @@ import { getConfiguredCodexProvider } from './models/codex-provider.mjs';
 import { canonicalFormalAiModel, resolveConfiguredCodexFallbackModel, resolveAvailableCodexFallback, resolveRuntimeDefaultModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel } from './models/index.mjs';
 
 export async function prepareSolveModels(argv, safeExit) {
+  argv._thinking = {};
   const tool = argv.tool || 'claude';
   const options = { think: argv.think, thinkingBudget: argv.thinkingBudget, useRouter: argv.useRouter === true, configuredModel: argv._configuredProviderModel };
   let requestedModel = argv.model;

@@ -113,6 +113,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
           verbose: ctx.argv.verbose || false,
           errorMessage: `Session interrupted (${signal})${lastPhase ? ` — stopped by operator during ${lastPhase}` : ''}${upload.tail ? `. This comment holds ${upload.description}.` : ''}`,
           // Issue #1225: Pass model and tool info for PR comments
+          argv: ctx.argv,
           requestedModel: ctx.argv.model,
           tool: ctx.argv.tool || 'claude',
         });

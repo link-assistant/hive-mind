@@ -1,3 +1,4 @@
+import { recordThinking } from './effective-thinking.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { execFile } from 'node:child_process';
 import { constants, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
-import { ANTIGRAVITY_HEADLESS_ENV, resolveAntigravityEffort } from './antigravity-runtime.lib.mjs';
+import { ANTIGRAVITY_HEADLESS_ENV, parseAntigravityModelId, resolveAntigravityEffort } from './antigravity-runtime.lib.mjs';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from './bidirectional-interactive.lib.mjs';
 import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from './formal-ai.lib.mjs';
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from './formal-ai-model.lib.mjs';
@@ -63,6 +64,7 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
   const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
   if (model && model.toLowerCase() !== 'auto') args.push('--model', model);
   const effort = resolveAntigravityEffort(argv);
+  if (!planning) recordThinking(argv, parseAntigravityModelId(model)?.tier ?? (capability.effort ? effort : null));
   if (effort && capability.effort) args.push('--effort', effort);
   if (argv.resume) {
     if (!capability.resume) throw new Error('This version of agy does not support --conversation');

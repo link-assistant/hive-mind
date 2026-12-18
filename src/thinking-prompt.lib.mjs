@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { promptText, localizePromptConstant } from './prompt-text.lib.mjs';
 
-import { supportsEffortLevel, supportsThinkingBudget } from './config.lib.mjs';
+import { getTokensToThinkingLevel, supportsEffortLevel, supportsThinkingBudget } from './config.lib.mjs';
 import { defaultModels, mapModelForTool } from './models/index.mjs';
 
 export const THINK_PROMPT_MESSAGES = Object.freeze({
@@ -34,8 +34,10 @@ export const toolSupportsStructuredThinkingBudget = ({ tool = 'claude', claudeVe
   return tool === 'codex' || tool === 'antigravity';
 };
 
+const promptLevel = (tool, argv) => (tool === 'claude' && argv?.thinkingBudget !== undefined && (!argv.think || argv.think === 'default') ? getTokensToThinkingLevel(argv.maxThinkingBudget)(argv.thinkingBudget) : argv?.think);
+
 export const shouldAddThinkingPromptInstruction = ({ tool = 'claude', argv, claudeVersion } = {}) => {
-  const thinkLevel = argv?.think;
+  const thinkLevel = promptLevel(tool, argv);
   if (!thinkLevel || !THINK_PROMPT_MESSAGES[thinkLevel]) {
     return false;
   }
@@ -57,8 +59,11 @@ export const shouldAddThinkingPromptInstruction = ({ tool = 'claude', argv, clau
 };
 
 export const getThinkingPromptInstruction = options => {
-  if (!shouldAddThinkingPromptInstruction(options)) {
+  const level = promptLevel(options?.tool ?? 'claude', options?.argv);
+  const applied = shouldAddThinkingPromptInstruction(options);
+  if (options?.argv?._thinking) options.argv._thinking.level = applied ? `${level} (prompt hint)` : null;
+  if (!applied) {
     return undefined;
   }
-  return localizePromptConstant(THINK_PROMPT_MESSAGES[options?.argv?.think]);
+  return localizePromptConstant(THINK_PROMPT_MESSAGES[level]);
 };

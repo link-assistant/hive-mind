@@ -143,9 +143,12 @@ test('Telegram sends concrete provider models and rejects an unadvertised model 
     assert.equal(await validateRuntimeModelInArgs(unchanged, tool), null);
     assert.deepEqual(unchanged, [target, '--model', model]);
   }
-  const antigravity = [target, '--model', 'hydrogen'];
-  assert.equal(await validateRuntimeModelInArgs(antigravity, 'antigravity', { availableModels: ['gemini-4-hydrogen-high'] }), null);
-  assert.deepEqual(antigravity, [target, '--model', 'gemini-4-hydrogen']);
+  // The only advertised tier is also the minimum, even when it is high.
+  for (const flags of [[], ['--think=default'], ['--think=minimum']]) {
+    const antigravity = [target, '--model', 'hydrogen', ...flags];
+    assert.equal(await validateRuntimeModelInArgs(antigravity, 'antigravity', { availableModels: ['gemini-4-hydrogen-high'] }), null);
+    assert.deepEqual(antigravity, [target, '--model', 'gemini-4-hydrogen-high', ...flags]);
+  }
   const routed = [target, '--use-router'];
   assert.equal(await validateRuntimeModelInArgs(routed, 'codex'), null);
   assert.deepEqual(routed, [target, '--use-router']);

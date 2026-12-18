@@ -44,6 +44,7 @@ export const reportSessionStoppedForFeedback = async ({ toolResult, argv, restar
       errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }),
       sessionId: toolResult.sessionId || latestSessionId,
       tempDir,
+      argv,
       requestedModel: argv.originalModel || argv.model,
       tool: argv.tool || 'claude',
     }));

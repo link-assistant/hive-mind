@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { effectiveThinking } from './effective-thinking.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 // GitHub-related utility functions. Check if use is already defined (when imported from solve.mjs), if not, fetch it (when running standalone)
 if (typeof globalThis.use === 'undefined') await ensureUseM();
@@ -7,7 +8,7 @@ if (typeof globalThis.use === 'undefined') await ensureUseM();
 const { $: rawDollar$ } = await use('command-stream');
 import { log, maskToken, cleanErrorMessage, isENOSPC, ghCmdRetry } from './lib.mjs';
 import { reportError } from './sentry.lib.mjs';
-import { describeRequestedThinking, githubLimits, timeouts } from './config.lib.mjs';
+import { githubLimits, timeouts } from './config.lib.mjs';
 import { batchCheckPullRequestsForIssues as batchCheckPRs, batchCheckArchivedRepositories as batchCheckArchived } from './github.batch.lib.mjs';
 import { isSafeToken, isHexInSafeContext, getGitHubTokensFromFiles, getGitHubTokensFromCommand, sanitizeOutput, sanitizeLogContent, sanitizeForPublication, writeSanitizedPublicationFile, describeCredentialSanitizationFailure } from './token-sanitization.lib.mjs';
 export { isSafeToken, isHexInSafeContext, getGitHubTokensFromFiles, getGitHubTokensFromCommand, sanitizeOutput, sanitizeLogContent, sanitizeForPublication, writeSanitizedPublicationFile }; // Re-export for backward compatibility
@@ -556,8 +557,8 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     pricingInfo = null,
     errorDuringExecution = false, // Issue #1088
     requestedModel = null, // Issue #1225: The --model flag value
-    argv = null, // Issue #1949: parsed CLI args, used to derive the requested thinking level for the comment
-    thinkingInfo = null, // Issue #1949: explicit thinking level description (overrides the value derived from argv)
+    argv = null, // Issue #1949: parsed CLI args, used to derive the effective thinking level for the comment
+    thinkingInfo = null, // Issue #1949: fallback for callers without execution arguments
     tool = null, // The tool used (claude, agent, opencode, codex)
     resultModelUsage = null, // Issue #1454
     budgetStatsData = null, // Issue #1491: budget stats for comment
@@ -665,8 +666,12 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     let modelInfoString = '';
     if (requestedModel || tool || actualModelIds) {
       try {
-        // Issue #1949: prefer an explicit thinkingInfo, otherwise derive it from argv (e.g. "high (~24000 tokens)"). null when the run used the tool's default.
-        const resolvedThinkingInfo = thinkingInfo ?? describeRequestedThinking(argv);
+        let resolvedThinkingInfo = null;
+        try {
+          resolvedThinkingInfo = effectiveThinking(argv && { ...argv, tool: tool || argv.tool, model: actualModelIds?.[0] ?? argv.model ?? requestedModel }, thinkingInfo);
+        } catch (error) {
+          if (verbose) await log(`Thinking level unavailable: ${error.message}`, { verbose: true });
+        }
         modelInfoString = await getModelInfoForComment({ requestedModel, tool, pricingInfo, actualModelIds, thinkingInfo: resolvedThinkingInfo, fallbackModel: argv?.fallbackModel ?? null, modelUsage: modelUsageForComment, actualModelUnknownReason: errorMessage || isUsageLimit ? 'session ended before result' : 'not reported by the tool' });
         if (verbose && modelInfoString) {
           await log('  🤖 Model info fetched for comment', { verbose: true });

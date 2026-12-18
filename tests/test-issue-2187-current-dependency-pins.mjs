@@ -23,7 +23,7 @@ const expected = {
   agent: '0.29.0',
   box: '2.10.7',
   bun: '1.4.5',
-  copilot: '1.0.128',
+  copilot: '1.0.129',
   eslint: '10.17.0',
   formalAi: '0.359.9',
   jscpd: '5.4.4',

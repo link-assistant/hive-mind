@@ -6,11 +6,10 @@ import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { writeManagerJson } from '../lib/terminal.mjs';
 import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
-import { incidentKey, postIncident, publicationUrl } from './lib/incident-publication.mjs';
+import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock } from './lib/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs';
 import { createSessionStore, resolveBotStateDir } from '../../session-store.lib.mjs';
-import { withStateLock } from '../../state-lock.lib.mjs';
 import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
 import { listTrackedTasks } from './list.mjs';
 
@@ -103,36 +102,31 @@ async function requireOpenIssue(destination, followUp) {
 async function publishIncident({ destination, followUp, title, body, marker, id, attempt }) {
   const key = incidentKey(destination, marker, followUp);
   const state = resolve(resolveBotStateDir(), `incident-${key}.json`);
-  return withStateLock(
-    `hive-manager-incident-${key}`,
-    async () => {
-      const previous = await readFile(state, 'utf8').catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-        return '';
-      });
-      const knownIssue = followUp === undefined ? undefined : await readIssue(destination, followUp);
-      const duplicate = await findReport({ destination, id, attempt, followUp, knownIssue, publishTitle: title });
-      if (duplicate) return duplicate.url;
-      if (previous) {
-        const { url } = JSON.parse(previous);
-        if (publicationUrl(destination, followUp, url)) return url;
-        throw new Error('A previous publication did not return a confirmed URL. Check the destination for the incident before removing its local pending record.');
-      }
+  return withIncidentLock(`hive-manager-incident-${key}`, async () => {
+    const previous = await readSinglePublication(destination, marker, followUp);
+    if (previous?.url) return previous.url;
+    const knownIssue = followUp === undefined ? undefined : await readIssue(destination, followUp);
+    const duplicate = await findReport({ destination, id, attempt, followUp, knownIssue, publishTitle: title, recentSince: previous?.pending && followUp === undefined ? previous.since : undefined });
+    if (duplicate) {
+      if (previous?.pending && publicationUrl(destination, followUp, duplicate.url)) await writeFile(state, JSON.stringify({ url: duplicate.url }), { mode: 0o600 });
+      return duplicate.url;
+    }
+    if (previous) {
+      throw new Error(`A previous publication did not return a confirmed URL. Check ${destination} for ${marker} before removing the pending record ${state}.`);
+    }
 
-      const [approvedTitle, approvedBody] = await Promise.all([sanitizeForPublication(title), sanitizeForPublication(body)]);
-      if (approvedTitle !== title || approvedBody !== body) throw new Error('The incident text changed during publication sanitization. Review a fresh preview.');
-      if (followUp !== undefined) await requireOpenIssue(destination, followUp);
-      await writeFile(state, '{"pending":true}\n', { mode: 0o600, flag: 'wx' });
-      try {
-        const url = await postIncident({ destination, followUp, title: approvedTitle, body: approvedBody });
-        await writeFile(state, `${JSON.stringify({ url })}\n`, { mode: 0o600 });
-        return url;
-      } catch {
-        throw new Error(`Incident publication could not be confirmed. Check ${destination} before removing the pending record ${state}.`);
-      }
-    },
-    { timeoutMs: 5000, staleMs: 60 * 60 * 1000 }
-  );
+    const [approvedTitle, approvedBody] = await Promise.all([sanitizeForPublication(title), sanitizeForPublication(body)]);
+    if (approvedTitle !== title || approvedBody !== body) throw new Error('The incident text changed during publication sanitization. Review a fresh preview.');
+    if (followUp !== undefined) await requireOpenIssue(destination, followUp);
+    await writeFile(state, JSON.stringify({ pending: true, since: new Date(Date.now() - 60_000).toISOString() }), { mode: 0o600, flag: 'wx' });
+    try {
+      const url = await postIncident({ destination, followUp, title: approvedTitle, body: approvedBody });
+      await writeFile(state, `${JSON.stringify({ url })}\n`, { mode: 0o600 });
+      return url;
+    } catch (error) {
+      throw new Error(`Incident publication could not be confirmed. ${error.message} Retry the approved command to reconcile ${marker} at ${destination}. Pending record: ${state}.`);
+    }
+  });
 }
 
 async function report() {

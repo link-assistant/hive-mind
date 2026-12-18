@@ -596,6 +596,36 @@ test('upload diagnostics distinguish CPU stalls from progress and guard terminat
   }
 });
 
+test('a lost issue response is recovered before search indexing without a second create', { timeout: 15000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  const uuid = '43580000-0000-4000-a000-000000000001';
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid, status: 'executed', exitCode: 1, attempt: { number: 1 } }] })}'`);
+  // github-retry-ok: fake gh simulates GitHub accepting the write and losing the response.
+  executable(
+    'gh',
+    `
+case "$1" in
+  api)
+    case "$6" in
+      search/issues) echo '[{"items":[]}]' ;;
+      repos/example/project/issues) echo '[{"number":42,"body":"<!-- hive-manager-task: ${uuid}/1 -->"}]' ;;
+      *) exit 1 ;;
+    esac ;;
+  issue) echo created >> called; echo 'unexpected EOF' >&2; exit 1 ;;
+esac`
+  );
+  const options = { environment: { HIVE_MIND_STATE_DIR: join(cwd, 'state') } };
+  const args = ['tasks', 'report', '--incident', uuid, '--destination', 'example/project'];
+  const preview = run(args, options);
+  assert.equal(preview.status, 0, preview.stderr);
+  args.push('--publish', JSON.parse(preview.stdout).digest);
+  assert.match(run(args, options).stderr, /Retry the approved command/);
+  const retry = run(args, options);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(retry.stdout.trim(), 'https://github.com/example/project/issues/42');
+  assert.equal(readFileSync(join(cwd, 'called'), 'utf8'), 'created\n');
+});
+
 test('task incidents publish reviewed historical evidence and keep retries idempotent', { timeout: 30000 }, t => {
   const { cwd, run, executable } = fixture(t);
   const id = '40950000-0000-4000-a000-000000000001';

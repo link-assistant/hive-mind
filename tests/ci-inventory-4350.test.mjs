@@ -49,3 +49,29 @@ test('size gate checks every workflow, counts an unterminated last line and igno
   rmSync(join(cwd, '.github/workflows/release.yml'));
   assert.notEqual(run('file-line-limits').status, 0);
 });
+
+test('workflow helpers load without contacting dependency CDNs', () => {
+  const script = `
+    globalThis.fetch = () => { throw new Error('offline'); };
+    await import('./scripts/formal-ai-draft-evidence.lib.mjs');
+    await import('./scripts/github-actions.lib.mjs');
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+// A terminal status job only sees failures of jobs listed in its needs.
+test('each pipeline status gate covers every other job', async () => {
+  const { parse } = await import('yaml');
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const directory = new URL('../.github/workflows/', import.meta.url);
+  const gates = [];
+  for (const file of readdirSync(directory).filter(name => /\.ya?ml$/u.test(name))) {
+    const { jobs } = parse(readFileSync(new URL(file, directory), 'utf8'));
+    const gate = jobs['pipeline-status'];
+    if (!gate) continue;
+    gates.push(file);
+    assert.deepEqual(new Set([gate.needs].flat()), new Set(Object.keys(jobs).filter(name => name !== 'pipeline-status')), file);
+  }
+  for (const file of ['release.yml', 'links.yml', 'security.yml', 'workflows.yml']) assert.ok(gates.includes(file), file);
+});

@@ -220,3 +220,15 @@ test('artifact staging only sends recognized logs through the sanitizer', async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('December 17 diagnostics retain the evidence-only stop without crediting implementation', () => {
+  const log = '[2026-12-17T15:28:02.391Z] [INFO]     "text": "Not completed: ' + target + '. The session stopped at `EvidenceCollected` and changed no repository file.\\n\\nNarrowest open gap: `RequestedInterfaceAbsent`."';
+  const input = { target, log, process: processResult(5), change: 'diagnostics_only', session: { terminalState: null } };
+  const outcome = makeDraftOutcome(input);
+  assert.equal(outcome.primary.code, 'no_requested_implementation');
+  assert.equal(outcome.task.acceptance, 'rejected');
+  assert.deepEqual(outcome.solver, { terminalState: 'evidence_collected', source: 'legacy-log' });
+  assert.equal(makeDraftOutcome({ ...input, target: target + '0' }).solver.terminalState, null);
+  assert.equal(makeDraftOutcome({ ...input, session: { terminalState: 'blocked' } }).solver.terminalState, 'blocked');
+  assert.equal(makeDraftOutcome({ ...input, change: 'implementation_diff', process: processResult(0) }).solver.terminalState, null);
+});

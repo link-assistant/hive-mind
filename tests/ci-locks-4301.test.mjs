@@ -40,3 +40,14 @@ test('nested audit fails on inventory errors and a missing checkout after a clea
   rmSync(join(cwd, 'b\nspace'), { recursive: true });
   assert.notEqual(run(), 0, 'a previous report must not stand in for the missing lock');
 });
+
+test('all npm locks avoid semver versions affected by GHSA-rfgr-cjwv-66j6', async () => {
+  const { satisfies } = await import('semver');
+  const locks = execFileSync('git', ['ls-files', '-z', '--', '*package-lock.json'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  assert.ok(locks.includes('package-lock.json'));
+  for (const lock of locks) {
+    for (const [path, entry] of Object.entries(JSON.parse(read(lock)).packages)) {
+      if (path.endsWith('node_modules/semver')) assert.ok(!satisfies(entry.version, '>=7.0.0 <7.8.6'), `${lock} ${path} ${entry.version}`);
+    }
+  }
+});

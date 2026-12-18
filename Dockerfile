@@ -37,8 +37,8 @@ ARG FORMAL_AI_VERSION
 # in, OPENSSL_STATIC links libssl into the binary and the copy into the Ubuntu
 # 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
 # openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
+RUN apt-get update --error-on=any -o Acquire::Retries=3 && \
+    apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
 COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
@@ -49,7 +49,7 @@ RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
 ARG LINK_CLI_VERSION=3.6.4
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update --error-on=any -o Acquire::Retries=3 && apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
 RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"
 
@@ -76,7 +76,7 @@ ENV FORMAL_AI_INSTALL_GRANT=workspace
 # Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
 ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
 USER root
-COPY scripts/install-image-formal-ai-ocr.sh /tmp/install-image-formal-ai-ocr.sh
+COPY scripts/install-image-ubuntu.sh scripts/install-image-formal-ai-ocr.sh /tmp/
 RUN sh /tmp/install-image-formal-ai-ocr.sh
 USER box
 # Release builds pass the exact published package version here. Bake it as the

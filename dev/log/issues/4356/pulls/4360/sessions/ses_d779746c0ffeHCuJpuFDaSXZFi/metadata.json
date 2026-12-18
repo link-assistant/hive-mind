@@ -1,19 +1,19 @@
 {
   "schemaVersion": 3,
-  "collectedAt": "2026-12-18T09:09:55.515Z",
-  "issueNumber": 4356,
-  "prNumber": "4360",
+  "collectedAt": "2026-12-18T09:10:25.589Z",
+  "issueNumber": "4356",
+  "prNumber": 4360,
   "branchName": "issue-4356-4e3f5fe89a73",
-  "tool": "agent",
+  "tool": null,
   "sessionId": "ses_d779746c0ffeHCuJpuFDaSXZFi",
-  "rawCommand": "/home/box/.nvm/versions/node/v26.15.1/bin/node /home/box/.bun/bin/solve https://github.com/link-assistant/hive-mind/issues/4356 --tool agent --model formal-ai --attach-logs --development-log --verbose --attribution formal-ai --no-auto-continue --no-auto-restart-until-mergeable --no-auto-restart-on-uncommitted-changes --log-dir /home/box/logs",
+  "rawCommand": null,
   "developmentLogDirectory": "./dev/log/issues/4356/pulls/4360",
   "caseStudyDirectory": "./docs/case-studies/issue-4356",
   "artifacts": {
     "solveLog": "./dev/log/issues/4356/pulls/4360/sessions/ses_d779746c0ffeHCuJpuFDaSXZFi/solve.log",
     "solveLogRange": {
       "startByte": 0,
-      "endByte": 1367883
+      "endByte": 1374792
     },
     "sessionFiles": []
   }

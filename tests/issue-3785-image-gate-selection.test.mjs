@@ -31,6 +31,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/image-agentic-cli.sh', true],
     ['scripts/install-image-crate.sh', true],
     ['scripts/install-image-formal-ai-ocr.sh', true],
+    ['scripts/install-image-ubuntu.sh', true],
     ['scripts/install-image-package.sh', true],
     ['scripts/install-image-ripgrep.mjs', true],
     ['scripts/verify-dind-exec-defaults.sh', true],

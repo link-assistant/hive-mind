@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.4
+
+### Patch Changes
+
+- c7ea791: Isolate Codex SQLite per task, merge completed work into the operator store, quarantine corrupt history before resume and include recovery guidance in failure reports.
+
 ## 2.60.3
 
 ### Patch Changes

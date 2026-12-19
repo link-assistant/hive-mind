@@ -2949,3 +2949,41 @@ remote:
 [2026-12-19T23:31:55.540Z] [INFO] 📈 [RESOURCES] phase=log_upload_start ts=2026-12-19T23%3A31%3A55.519Z load1=0.42 load5=0.84 load15=0.75 cpuCount=4 memTotalBytes=16464265216 memAvailableBytes=14906277888 memUsedBytes=1557987328 processRssBytes=226889728 processHeapUsedBytes=95231728 processHeapTotalBytes=129748992 processExternalBytes=6019673 processHeapLimitBytes=4395630592 processHeapUsedPercent=2.166508900300237 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=81353793536 diskUsedBytes=73523617792 diskUsedPercent=47.466995684679624 mem=13.9%20GB%20available%20%2F%2015.3%20GB%20total heap=91%20MB%20used%20of%204.1%20GB%20limit%20(2.2%25) disk=75.8%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1570233 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3215679488 cgroupMemPeakBytes=3479158784 cgroupOomEvents=0 cgroupOomKills=0
 [2026-12-19T23:31:55.699Z] [INFO]   📁 Log file too large for inline comment (397KB), using gh-upload-log
 [2026-12-19T23:31:55.700Z] [INFO]   📎 Uploading log using gh-upload-log...
+[2026-12-19T23:31:57.411Z] [INFO]   ℹ️  The GitHub token is an installation token, which cannot create gists or read the authenticated user; publishing the log on the pull request branch instead of running gh-upload-log
+[2026-12-19T23:31:57.832Z] [INFO]   🧾 Preserving the complete sanitized log on the pull request branch
+[2026-12-19T23:31:57.834Z] [INFO] 🔍 Development log finalize: issue #4388, PR #4390, branch issue-4388-eeb77184e90a, session ses_d6f5f337fffeATiPzFfkEaX1L9, log slice from byte 0
+[2026-12-19T23:31:59.957Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4388/pulls/4390/sessions/ses_d6f5f337fffeATiPzFfkEaX1L9 (log bytes 0-408610)
+[2026-12-19T23:31:59.958Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4388/pulls/4390
+[2026-12-19T23:32:00.022Z] [STDOUT] [issue-4388-eeb77184e90a ad49c0699] Add development log for issue #4388 PR #4390
+ 2 files changed, 2971 insertions(+)
+ create mode 100644 dev/log/issues/4388/pulls/4390/sessions/ses_d6f5f337fffeATiPzFfkEaX1L9/metadata.json
+ create mode 100644 dev/log/issues/4388/pulls/4390/sessions/ses_d6f5f337fffeATiPzFfkEaX1L9/solve.log
+[2026-12-19T23:32:00.023Z] [INFO] ✅ Development log committed
+[2026-12-19T23:32:01.655Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   50e00be30..ad49c0699  issue-4388-eeb77184e90a -> issue-4388-eeb77184e90a
+[2026-12-19T23:32:01.659Z] [INFO] ✅ Development log pushed
+[2026-12-19T23:32:01.670Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-19T23:32:02.318Z] [INFO]   📎 Failure log uploaded to Pull Request as public Repository (comment id=7876720160)
+[2026-12-19T23:32:02.319Z] [INFO]   🔗 Log URL: https://github.com/link-assistant/hive-mind/blob/ad49c0699689d3650075c0d4c4b3feac30c7a8f0/dev/log/issues/4388/pulls/4390/sessions/ses_d6f5f337fffeATiPzFfkEaX1L9/solve.log
+[2026-12-19T23:32:02.320Z] [INFO]   📊 Log size: 397KB
+[2026-12-19T23:32:02.367Z] [INFO] 📈 Resource usage (log upload end):
+[2026-12-19T23:32:02.367Z] [INFO]    CPU load: 0.46 0.84 0.75 (4 CPUs)
+[2026-12-19T23:32:02.367Z] [INFO]    Memory: 13.9 GB available / 15.3 GB total (1.4 GB used)
+[2026-12-19T23:32:02.367Z] [INFO]    Process RSS: 405 MB, V8 heap: 196 MB used of 4.1 GB limit (4.7%)
+[2026-12-19T23:32:02.367Z] [INFO]    Disk (/): 75.8 GB available / 144.3 GB total (47.5% used)
+[2026-12-19T23:32:02.367Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 1 MB
+[2026-12-19T23:32:02.367Z] [INFO]    Container memory (cgroup v2): 3.2 GB used of no limit of its own, peak 3.2 GB; processes killed by the OOM killer so far: 0
+[2026-12-19T23:32:02.367Z] [INFO] 📈 [RESOURCES] phase=log_upload_end ts=2026-12-19T23%3A32%3A02.321Z load1=0.46 load5=0.84 load15=0.75 cpuCount=4 memTotalBytes=16464265216 memAvailableBytes=14914961408 memUsedBytes=1549303808 processRssBytes=425164800 processHeapUsedBytes=205876280 processHeapTotalBytes=270938112 processExternalBytes=18075794 processHeapLimitBytes=4395630592 processHeapUsedPercent=4.6836574569003275 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=81353134080 diskUsedBytes=73524277248 diskUsedPercent=47.46742143080102 mem=13.9%20GB%20available%20%2F%2015.3%20GB%20total heap=196%20MB%20used%20of%204.1%20GB%20limit%20(4.7%25) disk=75.8%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1570233 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3410731008 cgroupMemPeakBytes=3479158784 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-19T23:32:02.382Z] [INFO]   📎 Failure logs posted to Pull Request
+[2026-12-19T23:32:02.401Z] [INFO] 📈 Resource usage (solve exit 1):
+[2026-12-19T23:32:02.401Z] [INFO]    CPU load: 0.51 0.84 0.75 (4 CPUs)
+[2026-12-19T23:32:02.401Z] [INFO]    Memory: 14.0 GB available / 15.3 GB total (1.4 GB used)
+[2026-12-19T23:32:02.401Z] [INFO]    Process RSS: 298 MB, V8 heap: 67 MB used of 4.1 GB limit (1.6%)
+[2026-12-19T23:32:02.401Z] [INFO]    Disk (/): 75.8 GB available / 144.3 GB total (47.5% used)
+[2026-12-19T23:32:02.401Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 1 MB
+[2026-12-19T23:32:02.401Z] [INFO]    Container memory (cgroup v2): 3.1 GB used of no limit of its own, peak 3.2 GB; processes killed by the OOM killer so far: 0
+[2026-12-19T23:32:02.401Z] [INFO] 📈 [RESOURCES] phase=solve_exit ts=2026-12-19T23%3A32%3A02.382Z load1=0.51 load5=0.84 load15=0.75 cpuCount=4 memTotalBytes=16464265216 memAvailableBytes=15013625856 memUsedBytes=1450639360 processRssBytes=312459264 processHeapUsedBytes=70654208 processHeapTotalBytes=141094912 processExternalBytes=18029022 processHeapLimitBytes=4395630592 processHeapUsedPercent=1.6073736525673903 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=81353125888 diskUsedBytes=73524285440 diskUsedPercent=47.46742671957272 mem=14.0%20GB%20available%20%2F%2015.3%20GB%20total heap=67%20MB%20used%20of%204.1%20GB%20limit%20(1.6%25) disk=75.8%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1570233 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3297538048 cgroupMemPeakBytes=3479158784 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-19T23:32:02.403Z] [INFO] 
+[2026-12-19T23:32:02.403Z] [ERROR] ❌ AGENT execution failed with Agent reported error: TypeError: Body already used
+[2026-12-19T23:32:02.404Z] [INFO] 📁 Full log file: /home/box/logs/solve-2026-12-19T23-25-41-201Z.log
+[2026-12-19T23:32:02.407Z] [INFO] 🔍 Development log finalize: issue #4388, PR #4390, branch issue-4388-eeb77184e90a, session ses_d6f5f337fffeATiPzFfkEaX1L9, log slice from byte 0

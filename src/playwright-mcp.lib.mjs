@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { playwrightMcpOptions } from './playwright-mcp-options.lib.mjs';
 import { parseConfigContent } from './json-config.lib.mjs';
 import { locateNativeCommand } from './native-agent-command.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -126,14 +127,14 @@ export const ensureConnectedPlaywrightMcpServer = async ({ list, add, hasPackage
 export const ensureClaudePlaywrightMcpServer = async ({ log } = {}) =>
   ensureConnectedPlaywrightMcpServer({
     list: () => $`timeout ${getPlaywrightMcpListTimeoutSeconds()} claude mcp list 2>&1`,
-    add: () => $`claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080`,
+    add: () => $`claude mcp add playwright -s user -- npx -y @playwright/mcp@latest ${playwrightMcpOptions()}`,
     log,
   });
 
 export const ensureCodexPlaywrightMcpServer = async ({ log } = {}) =>
   ensureConnectedPlaywrightMcpServer({
     list: () => $`timeout ${getPlaywrightMcpListTimeoutSeconds()} codex mcp list 2>&1`,
-    add: () => $`codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080`,
+    add: () => $`codex mcp add playwright -- npx -y @playwright/mcp@latest ${playwrightMcpOptions()}`,
     log,
   });
 

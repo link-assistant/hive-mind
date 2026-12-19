@@ -1,3 +1,5 @@
+import { IMAGE_CHROMIUM } from './playwright-mcp-options.lib.mjs';
+
 /** Validate the Playwright registration itself, rather than trusting its name.
  * This checks the image's supported command shape; executable/package integrity
  * and effective native discovery paths require separate runtime attestation.
@@ -28,6 +30,8 @@ function approvedArguments(args) {
     seen.add(flag);
     if (['--isolated', '--headless', '--no-sandbox'].includes(flag)) {
       if (inline.length) return false;
+    } else if (flag === '--executable-path') {
+      if (inline.length || args[index++] !== IMAGE_CHROMIUM) return false;
     } else if (['--timeout-action', '--viewport-size'].includes(flag)) {
       const value = inline.length ? inline[0] : args[index++];
       if (flag === '--timeout-action' ? !/^[1-9]\d{0,6}$/u.test(value ?? '') : !/^[1-9]\d{1,4}x[1-9]\d{1,4}$/u.test(value ?? '')) return false;

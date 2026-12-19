@@ -290,7 +290,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bash /tmp/hive-mind-source/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
     bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
-    bun install --backend=copyfile -g gh-setup-git-identity@0.10.1 && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.10.2 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \

@@ -253,7 +253,7 @@ export async function notifyIssueAboutPrePullRequestFailure(options) {
           log,
           sanitizeLogContent,
           verbose: argv.verbose,
-          errorMessage: `${errorPrefix}\n\nReason: ${reason || 'Unknown error'}`,
+          errorMessage: [`${errorPrefix}\n\nReason: ${reason || 'Unknown error'}`, globalState.failurePreservationNote].filter(Boolean).join('\n\n'),
           failureActionSection: actionSection,
           argv,
           requestedModel: argv.originalModel || argv.model,
@@ -301,7 +301,7 @@ export async function notifyIssueAboutPrePullRequestFailure(options) {
             logAttachmentAttempted: shouldAttachLogs,
             failureActionSection,
           });
-    const posted = await postComment({ $, owner, repo, targetNumber, body });
+    const posted = await postComment({ $, owner, repo, targetNumber, body: [body, globalState.failurePreservationNote].filter(Boolean).join('\n\n') });
     if (posted.ok) {
       markNotificationPosted({ globalState, targetType });
       await log(`  ✅ Solver failure comment posted to ${targetLabel}${posted.commentId ? ` (id=${posted.commentId})` : ''}`);

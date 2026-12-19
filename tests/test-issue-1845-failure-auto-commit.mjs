@@ -111,8 +111,8 @@ await testAsync('Commits uncommitted work directly to the PR branch when cleanup
     'Should fast-forward the PR branch to the auto-commit'
   );
   assert(
-    fake$.calls.some(c => c.includes('git push origin') && c.includes('refs/heads/issue-1845:refs/heads/issue-1845')),
-    'Should push the auto-commit to the PR branch'
+    fake$.calls.some(c => c.includes('git push origin abc1234567:refs/heads/issue-1845')),
+    'Should push the exact auto-commit to the PR branch'
   );
   assert(!fake$.calls.some(c => c.includes('refs/heads/recovery/')), 'Must not divert the work to a recovery branch');
   assert(!fake$.calls.some(c => c.includes('git push --force')), 'Must never force-push the PR branch');

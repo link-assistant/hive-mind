@@ -1,0 +1,2 @@
+{"code":-32603,"message":"failed to list thread history: thread-store internal error: failed to open thread history database: failed to open thread history DB at <fixture>/thread_history_1.sqlite: error returned from database: (code: 26) file is not a database"}
+{"historyMode":"paginated","preview":"fixture"}

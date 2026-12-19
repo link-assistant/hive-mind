@@ -25,6 +25,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4081
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { stripHtmlComments } from './merge-prerequisites.lib.mjs';
 import { DEFAULT_REVIEW_BOTS, DEFAULT_REVIEW_BOTS_WAIT_MINUTES, REVIEW_BOTS_START_GRACE_MINUTES, createReviewBotMatcher, normalizeBotLogin, parseReviewBotsOption } from './review-bots-options.lib.mjs';
@@ -125,7 +126,7 @@ export const fetchReviewBotActivity = async ({ owner, repo, prNumber, commandRun
   } catch (error) {
     return { ok: false, error: error?.message || String(error) };
   }
-  if (result?.code !== 0) return { ok: false, error: (result?.stderr?.toString() || result?.stdout?.toString() || '').trim() || `exit code ${result?.code}` };
+  if (result?.code !== 0) return { ok: false, error: commandOutput(result) || `exit code ${result?.code}` };
   let data;
   try {
     data = JSON.parse(result.stdout.toString() || '{}');

@@ -3,6 +3,7 @@
  * Handles automatic creation of draft pull requests with initial commits
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { closingIssueNumbersContain, parseClosingIssueNumbers } from './pr-issue-linking.lib.mjs';
 import { classifyIssueLinkStatus, buildNonDefaultBranchExplanation } from './github-issue-auto-close.lib.mjs'; // Issue #1895: explain non-default-base-branch linking failures instead of the misleading "add Fixes #N" advice.
 import { handleRejectedPushForAutoPr, synchronizeExistingIssueBranchBeforeAutoPrCreation } from './solve.branch-divergence.lib.mjs';
@@ -388,7 +389,7 @@ Proceed.
       let recoveredFromPushRejection = false;
 
       if (pushResult.code !== 0) {
-        const errorOutput = pushResult.stderr?.toString() ? pushResult.stderr.toString() : pushResult.stdout?.toString() ? pushResult.stdout.toString() : 'Unknown error';
+        const errorOutput = commandOutput(pushResult) || 'Unknown error';
 
         // Check for archived repository error
         if (errorOutput.includes('archived') && errorOutput.includes('read-only')) {
@@ -634,7 +635,7 @@ Proceed.
         if (fetchBaseResult.code !== 0) {
           await log(`⚠️ Warning: Could not fetch latest ${targetBranch}`, { level: 'warning' });
           if (argv.verbose) {
-            await log(`   Fetch output: ${fetchBaseResult.stdout?.toString() || fetchBaseResult.stderr?.toString() || 'none'}`, {
+            await log(`   Fetch output: ${commandOutput(fetchBaseResult) || 'none'}`, {
               verbose: true,
             });
           }
@@ -727,7 +728,7 @@ Proceed.
         } else {
           await log('⚠️ Warning: Could not verify commit count', { level: 'warning' });
           if (argv.verbose) {
-            await log(`   Check output: ${commitCheckResult.stdout?.toString() || commitCheckResult.stderr?.toString() || 'none'}`, {
+            await log(`   Check output: ${commandOutput(commitCheckResult) || 'none'}`, {
               verbose: true,
             });
           }
@@ -906,7 +907,7 @@ ${prBody}`,
 
             // Try to get the PR URL using gh pr list
             await log('   Attempting to find PR using gh pr list...', { verbose: true });
-            const prListResult = await $({ cwd: tempDir })`gh pr list --head ${branchName} --json url --jq '.[0].url'`;
+            const prListResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60_000) })`gh pr list --head ${branchName} --json url --jq '.[0].url'`;
             if (prListResult.code === 0 && prListResult.stdout.toString().trim()) {
               prUrl = prListResult.stdout.toString().trim();
               await log(`   Found PR URL: ${prUrl}`, { verbose: true });

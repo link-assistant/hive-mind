@@ -12,8 +12,7 @@
  * tests/test-issue-1957-incomplete-clone.mjs - are unaffected.
  */
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { emptyCloneTarget } from './fresh-clone.lib.mjs';
 
 import { describeTransientError } from './transient-errors.lib.mjs';
 import { isENOSPC } from './lib.mjs';
@@ -69,10 +68,7 @@ export const classifyCloneError = errorOutput => {
 // created up-front by setupTempDirectory and may be the configured working directory.
 export const cleanPartialClone = async tempDir => {
   try {
-    const entries = await fs.readdir(tempDir);
-    for (const entry of entries) {
-      await fs.rm(path.join(tempDir, entry), { recursive: true, force: true });
-    }
+    await emptyCloneTarget(tempDir);
   } catch (error) {
     // Directory may not exist yet, or be unreadable — non-fatal; the retry/clone
     // will surface any real problem with a clearer message.

@@ -924,6 +924,7 @@ Thank you!`;
 // Issue #2198: clone-failure classification and partial-clone cleanup live in
 // their own module to keep this file under the line-limit warning threshold.
 // Re-exported so importers keep working.
+import { assertEmptyCloneTarget } from './fresh-clone.lib.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { commandOutput } from './transient-errors.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
@@ -933,6 +934,7 @@ import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-on
 export { classifyCloneError, cleanPartialClone };
 // Clone repository and set up remotes with retry mechanism
 export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, { clone = wrapDollarWithGhRetry($.raw, { transientMaxAttempts: 1 }), log = lib.log, exit = safeExit, sleep = wait } = {}) => {
+  await assertEmptyCloneTarget(tempDir);
   const details = new Set();
   const maxRetries = 3;
   const baseDelay = 2000; // Start with 2 seconds
@@ -945,6 +947,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, {
 
     // Only this loop may retry a broken transfer. Retrying inside the tag
     // before cleanPartialClone would hide the failure behind "directory exists".
+    // network-retry-ok: cloneRepository validates and cleans partial checkouts before each retry.
     const cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
     // Issue #1957: `gh repo clone` (and the `git clone` it wraps) can exit 0 even when
     // the underlying transfer was interrupted — e.g. "fetch-pack: unexpected disconnect
@@ -1181,8 +1184,8 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
   const fetchPrForkResult = await $({ cwd: tempDir })`git fetch pr-fork`;
   if (fetchPrForkResult.code !== 0) {
     await log(`${formatAligned('❌', 'Error:', 'Failed to fetch from pr-fork')}`);
-    if (fetchPrForkResult.stderr?.toString()) {
-      await log(`${formatAligned('', 'Details:', fetchPrForkResult.stderr.toString().trim())}`);
+    if (commandOutput(fetchPrForkResult)) {
+      await log(`${formatAligned('', 'Details:', commandOutput(fetchPrForkResult))}`);
     }
     await log(`${formatAligned('', 'Suggestion:', 'Check if you have access to the fork')}`);
     return null;
@@ -1271,8 +1274,8 @@ export const checkoutPrBranch = async (tempDir, branchName, prForkRemote, prFork
         }
       } else {
         await log(`${formatAligned('⚠️', 'PR refs fallback failed:', 'Could not fetch PR head')}`);
-        if (prRefFetchResult.stderr?.toString()) {
-          await log(`${formatAligned('', 'Details:', prRefFetchResult.stderr.toString().trim())}`);
+        if (commandOutput(prRefFetchResult)) {
+          await log(`${formatAligned('', 'Details:', commandOutput(prRefFetchResult))}`);
         }
       }
     }

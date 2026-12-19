@@ -93,6 +93,7 @@ export async function recheckUrl(url, delays, fetchImpl = fetch) {
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     if (attempt > 0) await sleep(delays[attempt - 1]);
     try {
+      // network-retry-ok: recheckUrl retries transient responses using the supplied delay schedule.
       const response = await fetchImpl(url, {
         redirect: 'follow',
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; broken-link-recheck/1.0; GitHub Actions CI)' },

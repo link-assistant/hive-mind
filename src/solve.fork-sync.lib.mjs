@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 import { isPrepareOnly } from './formal-ai.lib.mjs';
 
@@ -215,7 +216,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
                 await log(`${formatAligned('✅', 'Fork updated:', 'Default branch pushed to fork')}`);
               } else {
                 // Check if it's a non-fast-forward error (fork has diverged from upstream)
-                const errorMsg = (pushResult.stderr?.toString() ? pushResult.stderr.toString().trim() : '') || (pushResult.stdout?.toString() ? pushResult.stdout.toString().trim() : '');
+                const errorMsg = commandOutput(pushResult);
 
                 // Issue #1893: a "permission denied" rejection is NOT a divergence.
                 // It means the current user cannot write to this fork (e.g. it

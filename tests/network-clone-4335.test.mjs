@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default */
+/** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -72,4 +72,23 @@ test('shared readers recover from EOF without replaying uncertain writes', async
     else await assert.rejects(run, /EOF/);
     assert.equal(calls, readOnly ? 2 : 1);
   }
+});
+
+test('fresh clones retry resolved and thrown failures only in an empty destination', async t => {
+  const { retryFreshClone } = await import('../src/fresh-clone.lib.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'fresh-4335-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let attempts = 0;
+  const run = async () => {
+    assert.deepEqual(await readdir(dir), []);
+    await writeFile(join(dir, 'checkout'), '');
+    if (++attempts === 1) return { code: 128, stdout: git, stderr: eof };
+    if (attempts === 2) throw new Error(eof);
+    return { code: 0 };
+  };
+  assert.equal((await retryFreshClone(dir, run, { sleep: async () => {}, log: () => {} })).code, 0);
+  assert.equal(attempts, 3);
+  await assert.rejects(retryFreshClone(dir, run), /non-empty/);
+  await assert.rejects(cloneRepository('owner/repo', dir, {}, 'owner', 'repo', { clone: run }), /non-empty/);
+  assert.deepEqual(await readdir(dir), ['checkout']);
 });

@@ -188,6 +188,7 @@ export const waitForFormalAiServerReady = async ({ baseUrl, probePath = '/api/op
   while (Date.now() < deadline) {
     if (!isAlive()) return { ready: false, error: 'formal-ai serve exited before it became ready' };
     try {
+      // network-retry-ok: readiness polls until the server exits or the deadline expires.
       const response = await fetchImpl(`${baseUrl}${probePath}`, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
       if (response.ok) return { ready: true, error: null };
       lastError = `HTTP ${response.status}`;
@@ -234,6 +235,7 @@ export const probeFormalAiBackend = async ({ baseUrl, apiKey = null, path = FORM
     const remaining = deadline - now();
     if (remaining <= 0) break;
     try {
+      // network-retry-ok: the health probe retries until its shared deadline.
       const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(Math.min(remaining, timeoutMs)) });
       const status = response?.status ?? null;
       if (status === 401 || status === 403) {

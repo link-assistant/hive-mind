@@ -84,6 +84,10 @@ export const parseRateLimitReset = error => {
   return null;
 };
 
+// This probe supports the rate-limit wrapper. Use the transport-only
+// retry driver here to avoid recursively logging another rate-limit request.
+const readRateLimit = () => retryGitHubOperation(() => exec('gh api rate_limit', { timeout: 60_000 }), { label: 'gh api rate_limit', maxAttempts: 2, retryTruncatedReply: true });
+
 /**
  * Ask `gh api rate_limit` directly when the error didn't carry a reset header.
  * Returns the most-restrictive (soonest) reset time across the resources we
@@ -94,8 +98,7 @@ export const parseRateLimitReset = error => {
  */
 export const fetchNextRateLimitReset = async () => {
   try {
-    // eslint-disable-next-line gh-rate-limit/no-direct-gh-exec -- this IS the rate-limit helper; calling itself recursively would loop.
-    const { stdout } = await exec('gh api rate_limit', { timeout: 60_000 });
+    const { stdout } = await readRateLimit();
     const data = JSON.parse(stdout);
     const resources = data?.resources || {};
     const candidates = [];
@@ -144,8 +147,7 @@ const normalizeRateLimitUsageEntry = (resource, entry) => {
  */
 export const fetchGitHubRateLimitUsage = async () => {
   try {
-    // eslint-disable-next-line gh-rate-limit/no-direct-gh-exec -- this IS the centralized rate-limit helper; routing through itself would recurse.
-    const { stdout } = await exec('gh api rate_limit', { timeout: 60_000 });
+    const { stdout } = await readRateLimit();
     const data = JSON.parse(stdout);
     const resources = data?.resources || {};
     return GITHUB_RATE_LIMIT_USAGE_RESOURCES.map(resource => normalizeRateLimitUsageEntry(resource, resources[resource])).filter(Boolean);

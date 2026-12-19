@@ -19,6 +19,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4082
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { isToolGeneratedComment } from './tool-comments.lib.mjs';
 import { stripHtmlComments } from './merge-prerequisites.lib.mjs';
@@ -69,7 +70,7 @@ export const fetchReviewThreads = async ({ owner, repo, prNumber, commandRunner,
     } catch (error) {
       return { ok: false, threads, error: error?.message || String(error) };
     }
-    if (result?.code !== 0) return { ok: false, threads, error: (result?.stderr?.toString() || result?.stdout?.toString() || '').trim() || `exit code ${result?.code}` };
+    if (result?.code !== 0) return { ok: false, threads, error: commandOutput(result) || `exit code ${result?.code}` };
     let data;
     try {
       data = JSON.parse(result.stdout.toString() || '{}');

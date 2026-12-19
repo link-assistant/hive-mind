@@ -77,6 +77,7 @@ export function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, .
   const method = (init.method ?? url?.method ?? 'GET').toUpperCase();
   const readOnly = method === 'GET' || method === 'HEAD';
   const body = init.body ?? url?.body;
+  // network-retry-ok: retryNetwork drives this callback for replayable requests.
   const request = async () => fetchImpl(url, { ...init, signal });
   // Streams and Request bodies cannot be reused.
   if (body != null && typeof body !== 'string') return request().then(options.read);

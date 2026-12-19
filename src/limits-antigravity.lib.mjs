@@ -1,3 +1,4 @@
+import { commandOutput } from './transient-errors.lib.mjs';
 import { retryNetwork } from './network-retry.lib.mjs';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -86,7 +87,7 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
       output = error;
       timedOut = error.killed && error.signal === 'SIGTERM';
     }
-    const detail = stripVTControlCharacters(output.stderr?.toString() || output.stdout?.toString() || '').trim();
+    const detail = stripVTControlCharacters(commandOutput(output)).trim();
     const statusMatch = detail.match(/\b(?:HTTP(?: status)?|status(?: code)?)\s*[:=]?\s*(\d{3})\b/i);
     const status = Number(statusMatch?.[1]);
     const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status);

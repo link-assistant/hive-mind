@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /** Run, verify and clean one Hello World matrix row; artifacts survive cleanup. */
-import { spawn } from 'node:child_process';
+import { retryFreshClone } from '../src/fresh-clone.lib.mjs';
+import { promisify } from 'node:util';
+import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +14,7 @@ import { helloWorldReadme, helloWorldIssue } from './hello-world-task.lib.mjs';
 import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from './task-fixture.lib.mjs';
 import { verifyGeneratedWorkflow } from './e2e-workflow.lib.mjs';
 import { detectWorkflowPushRejection, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult } from './e2e-matrix-harness.lib.mjs';
-import { gh, ghApi, ghJson, ghList } from './github-actions.lib.mjs';
+import { ghApi, ghJson, ghList } from './github-actions.lib.mjs';
 import { collectGeneratedEvidence } from './e2e-generated-evidence.lib.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
 import { agentModels } from '../src/models/catalog.mjs';
@@ -124,7 +126,7 @@ try {
     // act runs each workflow from a clone of the head branch; a staged workflow is copied into place first.
     const runAct = async entries => {
       workspace = await mkdtemp(join(tmpdir(), 'hive-e2e-act-'));
-      await gh(['repo', 'clone', repository, workspace, '--', '--branch', pullRequest.headRefName, '--single-branch', '--depth', '1']);
+      await retryFreshClone(workspace, () => promisify(execFile)('gh', ['repo', 'clone', repository, workspace, '--', '--branch', pullRequest.headRefName, '--single-branch', '--depth', '1'], { maxBuffer: 64 * 1024 * 1024 }));
       const event = { action: 'synchronize', number: pullRequest.number, pull_request: await ghApi(`repos/${repository}/pulls/${pullRequest.number}`), repository: await ghApi(`repos/${repository}`) };
       const eventPath = join(hostLogDir, 'pull-request-event.json');
       writeFileSync(eventPath, JSON.stringify(event));

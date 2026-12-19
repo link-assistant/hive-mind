@@ -266,7 +266,7 @@ try {
 
   // Fetch and checkout the PR branch
   await log(`🔀 Fetching and checking out PR branch: ${prDetails.headRefName}`);
-  const fetchResult = await $({ cwd: tempDir })`gh pr checkout ${prNumber}`;
+  const fetchResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(180_000) })`gh pr checkout ${prNumber}`;
 
   if (fetchResult.code !== 0) {
     await log('Error: Failed to checkout PR branch', { level: 'error' });

@@ -11,6 +11,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1143
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 
@@ -909,7 +910,7 @@ export async function rerunWorkflowRun(owner, repo, runId, verbose = false) {
     return { success: true, error: null };
   } catch (error) {
     // exec throws when command exits non-zero (e.g., 404 Not Found)
-    const errorMessage = error.stderr?.trim() || error.stdout?.trim() || error.message;
+    const errorMessage = commandOutput(error) || error.message;
     if (verbose) {
       console.log(`[VERBOSE] /merge: Failed to re-run workflow ${runId}: ${errorMessage}`);
     }
@@ -931,7 +932,7 @@ export async function cancelWorkflowRun(owner, repo, runId, { force = false, ver
     if (verbose) console.log(`[VERBOSE] /merge: ${endpoint} accepted for workflow run ${runId}`);
     return { success: true, forced: force, error: null };
   } catch (error) {
-    const errorMessage = error.stderr?.trim() || error.stdout?.trim() || error.message;
+    const errorMessage = commandOutput(error) || error.message;
     if (verbose) console.log(`[VERBOSE] /merge: ${endpoint} failed for workflow run ${runId}: ${errorMessage}`);
     return { success: false, forced: force, error: errorMessage };
   }
@@ -955,7 +956,7 @@ export async function rerunFailedJobs(owner, repo, runId, verbose = false) {
     }
     return { success: true, error: null };
   } catch (error) {
-    const errorMessage = error.stderr?.trim() || error.stdout?.trim() || error.message;
+    const errorMessage = commandOutput(error) || error.message;
     if (verbose) {
       console.log(`[VERBOSE] /merge: Failed to re-run failed jobs for workflow ${runId}: ${errorMessage}`);
     }

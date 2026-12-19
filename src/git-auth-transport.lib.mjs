@@ -45,7 +45,7 @@
  * @module git-auth-transport
  */
 
-import { ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, isAnonymousDownloadLimit } from './transient-errors.lib.mjs';
+import { commandOutput, ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, isAnonymousDownloadLimit } from './transient-errors.lib.mjs';
 
 /** Hosts whose HTTPS git traffic is authenticated by default. */
 export const DEFAULT_AUTHENTICATED_HOSTS = Object.freeze(['github.com']);
@@ -285,7 +285,7 @@ export const ensureGlobalCredentialHelper = async ({ $, log = async () => {}, ho
     await log(`🔑 Configured the gh credential helper for ${host}`, { verbose: true });
     return { status: 'configured' };
   }
-  const reason = (setup?.stdout?.toString() || setup?.stderr?.toString() || '').trim().split('\n')[0];
+  const reason = commandOutput(setup).split('\n')[0];
   await log(`ℹ️  Could not configure a global git credential helper for ${host}${reason ? `: ${reason}` : ''}`, { verbose: true });
   return { status: 'failed', error: reason };
 };

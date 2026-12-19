@@ -1,3 +1,4 @@
+import { retryNetwork } from './network-retry.lib.mjs';
 import https from 'node:https';
 
 export const bareModelId = modelId =>
@@ -53,7 +54,9 @@ export const MODELS_DEV_TIMEOUT_MS = parsedModelsDevTimeout > 0 ? parsedModelsDe
  * @param {number} [options.timeoutMs] Deadline for the whole request, body included
  * @returns {Promise<Object>} Parsed catalogue; rejects on network, HTTP, parse or deadline failure
  */
-export const fetchModelsDevApi = ({ get = https.get, timeoutMs = MODELS_DEV_TIMEOUT_MS, url = MODELS_DEV_API_URL } = {}) =>
+export const fetchModelsDevApi = ({ get = https.get, timeoutMs = MODELS_DEV_TIMEOUT_MS, url = MODELS_DEV_API_URL } = {}) => retryNetwork(remaining => fetchOnce(get, url, remaining), { timeoutMs });
+
+const fetchOnce = (get, url, timeoutMs) =>
   new Promise((resolve, reject) => {
     let request;
     const timer = setTimeout(() => {

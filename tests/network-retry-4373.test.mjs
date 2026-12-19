@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { fetchWithRetry, fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
 import { ensureUseM, USE_M_BOOTSTRAP_URL, USE_M_BOOTSTRAP_FALLBACK_URL } from '../src/use-m-bootstrap.lib.mjs';
 
+const { Response } = globalThis;
 const reset = () => new TypeError('fetch failed', { cause: Object.assign(new Error('Client network socket disconnected before secure TLS connection was established'), { code: 'ECONNRESET' }) });
 const url = 'https://example.invalid/private';
 const noWait = async () => {};
@@ -108,4 +109,37 @@ test('preserve the final response, cancellation and permanent failures without r
     ),
     { name: 'AbortError' }
   );
+});
+
+test('Telegram retries safe reads through admission and avoids duplicate messages', async () => {
+  const { installTelegramRateLimitTracker, TelegramRateLimitTracker } = await import('../src/telegram-rate-limit.lib.mjs');
+  let calls = 0;
+  const telegram = installTelegramRateLimitTracker(
+    {
+      callApi: async () => {
+        if (++calls !== 2) throw reset();
+        return 'ok';
+      },
+    },
+    { tracker: new TelegramRateLimitTracker(), sleep: noWait }
+  );
+  assert.equal(await telegram.callApi('getMe'), 'ok');
+  await assert.rejects(telegram.callApi('sendMessage', { chat_id: 1 }), /fetch failed/);
+  assert.equal(calls, 3);
+});
+
+test('a Docker registry failure can recover within the pull deadline', async () => {
+  const { pullDockerImage } = await import('../src/docker-pull-detached.lib.mjs');
+  const budgets = [];
+  const result = await pullDockerImage(['pull', 'example'], {
+    timeoutMs: 5000,
+    run: async (_cmd, _args, options) => {
+      budgets.push(options.timeout);
+      if (budgets.length === 1) throw new Error('registry: TLS handshake timeout');
+      return { stdout: 'pulled' };
+    },
+  });
+  assert.equal(result.stdout, 'pulled');
+  assert.equal(budgets.length, 2);
+  assert.ok(budgets[1] < budgets[0]);
 });

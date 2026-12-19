@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchJsonWithRetry } from './network-retry.lib.mjs';
 /**
  * Claude usage limits library
  * Provides functions to fetch and parse Claude usage limits via OAuth API
@@ -491,11 +492,15 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
     // Call the Anthropic OAuth usage API
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
     readingResponse = true;
-    const response = await fetch(USAGE_API_ENDPOINT, {
-      method: 'GET',
-      headers: requestHeaders,
-      signal: AbortSignal.timeout(30000),
-    });
+    const { response, data } = await fetchJsonWithRetry(
+      USAGE_API_ENDPOINT,
+      {
+        method: 'GET',
+        headers: requestHeaders,
+        signal: AbortSignal.timeout(30000),
+      },
+      { retryRateLimit: false, canRetry: checkAuthentication }
+    );
     // Keep transport diagnostics without recording credentials, cookies or bodies.
     if (verbose) {
       console.log(`[VERBOSE] /limits API HTTP status: ${response.status}`);
@@ -530,7 +535,6 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
       };
     }
 
-    const data = await response.json();
     readingResponse = false;
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
     if (verbose) {
@@ -657,11 +661,15 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
 
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
     readingResponse = true;
-    const response = await fetch(usageEndpoint, {
-      method: 'GET',
-      headers: requestHeaders,
-      signal: AbortSignal.timeout(30000),
-    });
+    const { response, data } = await fetchJsonWithRetry(
+      usageEndpoint,
+      {
+        method: 'GET',
+        headers: requestHeaders,
+        signal: AbortSignal.timeout(30000),
+      },
+      { retryRateLimit: false, canRetry: checkAuthentication }
+    );
     if (verbose) {
       console.log(`[VERBOSE] /limits Codex API HTTP status: ${response.status}`);
     }
@@ -691,7 +699,6 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
         httpStatus: response.status,
       };
     }
-    const data = await response.json();
     readingResponse = false;
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
     const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);

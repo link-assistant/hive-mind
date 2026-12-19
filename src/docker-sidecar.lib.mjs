@@ -1,3 +1,4 @@
+import { retryNetwork } from './network-retry.lib.mjs';
 /**
  * Mechanics shared by every on-demand Docker sidecar Hive Mind runs.
  *
@@ -37,7 +38,8 @@ export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Run `docker …` and return trimmed stdout. Throws on a non-zero exit. */
 export const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } = {}) => {
-  const result = await run('docker', args, { encoding: 'utf8', timeout: timeoutMs });
+  const execute = timeout => run('docker', args, { encoding: 'utf8', timeout });
+  const result = args[0] === 'pull' ? await retryNetwork(execute, { timeoutMs }) : await execute(timeoutMs);
   return String(result?.stdout ?? '').trim();
 };
 

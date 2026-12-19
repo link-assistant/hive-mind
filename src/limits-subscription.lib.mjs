@@ -9,6 +9,7 @@
  * See `docs/case-studies/issue-1793/`.
  */
 
+import { fetchJsonWithRetry } from './network-retry.lib.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from './claude-auth-authority.lib.mjs';
 import { resolveCodexLimitsAuthPath } from './codex-canonical-auth.lib.mjs';
 import { CACHE_TTL, claudeLimitsAuthAdmission, codexLimitsAuthAdmission, decodeJwtPayload, getLimitCache, readCodexAuth, readCredentials, resolveLimitsCredentialPaths } from './limits.lib.mjs';
@@ -146,7 +147,7 @@ export async function getClaudeSubscriptionInfo({ verbose = false, credentialsPa
     }
 
     if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
-    const response = await fetch(PROFILE_API_ENDPOINT, { method: 'GET', headers: requestHeaders, signal: AbortSignal.timeout(30000) });
+    const { response, data } = await fetchJsonWithRetry(PROFILE_API_ENDPOINT, { method: 'GET', headers: requestHeaders, signal: AbortSignal.timeout(30000) }, { retryRateLimit: false, canRetry: authenticationUnchanged });
     if (!response.ok) {
       if (verbose) {
         console.error(`[VERBOSE] /limits subscription HTTP ${response.status}`);
@@ -161,7 +162,6 @@ export async function getClaudeSubscriptionInfo({ verbose = false, credentialsPa
       };
     }
 
-    const data = await response.json();
     if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
     const organization = data?.organization || {};
     const account = data?.account || {};

@@ -24,13 +24,14 @@ const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
 const beforeConnect = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
 export function isRetryableConnectionError(error, readOnly = true) {
-  if (!error || error.name === 'AbortError' || error instanceof SyntaxError) return false;
+  if (!error || error.continuesInBackground || error.name === 'AbortError' || error instanceof SyntaxError) return false;
   const cause = error.cause ?? error;
   if (beforeConnect.has(cause.code)) return true;
   if (!readOnly) return false;
   if (error.name === 'TimeoutError' || cause.code === 'UND_ERR_SOCKET' || /^UND_ERR_(BODY|HEADERS)_TIMEOUT$/.test(cause.code)) return true;
   if (cause instanceof AggregateError && cause.errors.some(item => isRetryableConnectionError(item))) return true;
   const text = [collectErrorText(error), cause.code].join(' ').toLowerCase();
+  if (/\b(?:http(?: status)?|status code:?) (?:408|425|429|50[0234])\b|tls handshake timeout|temporary failure in name resolution|no such host|unexpected eof|too many requests|bad gateway|service unavailable|gateway timeout|failed to fetch|connection timed out/.test(text)) return true;
   return NETWORK_TRANSIENT_PATTERNS.some(pattern => text.includes(pattern)) || /disconnected before secure tls|network error|network request failed/.test(text) || (!error.cause && error.message === 'fetch failed');
 }
 
@@ -40,27 +41,29 @@ const trace = message => {
 
 // Keep the caller's deadline across requests, body reads and backoff. Only
 // discard a response when we actually retry. Callers own final HTTP errors.
-export async function retryNetwork(request, { signal, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry } = {}) {
+export async function retryNetwork(request, { signal, timeoutMs, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry } = {}) {
+  const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted();
     let response;
     let failure;
     let retryAfter;
     try {
-      response = await request();
+      response = await request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
       const status = response?.status;
       if (!readOnly || !transientStatuses.has(status) || (status === 429 && !retryRateLimit)) return await read(response);
       retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
     } catch (error) {
-      if (!isRetryableConnectionError(error, readOnly)) throw error;
+      // Once a response exists, a body read failure cannot be a pre-connect failure.
+      if ((response && (!readOnly || response.ok === false)) || !isRetryableConnectionError(error, readOnly)) throw error;
       failure = error;
     }
-    if (attempt === 3 || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
+    const delay = Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
+    if (attempt === 3 || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
       if (failure) throw failure;
       return read(response);
     }
     if (!failure && response.body?.cancel) await Promise.resolve(response.body.cancel()).catch(() => {});
-    const delay = Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
     log?.(`${failure ? 'Transport error' : 'HTTP ' + response.status}, retry ${attempt}/2 in ${delay} ms`);
     await sleepImpl(delay, undefined, { signal });
     if (canRetry && !(await canRetry())) throw new Error('Request credentials changed during retry');

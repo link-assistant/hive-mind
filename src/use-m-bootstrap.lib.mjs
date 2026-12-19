@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { readFile } from 'node:fs/promises';
-import { findPackageJSON } from 'node:module';
 import { fetchWithRetry } from './network-retry.lib.mjs';
 import { USE_M_PACKAGE_VERSIONS, wrapUseWithRetry } from './use-with-retry.lib.mjs';
 import { wrapUseWithSingleFlight } from './use-m-single-flight.lib.mjs';
@@ -53,10 +52,16 @@ export const fetchUseMCodeFromCdn = (options = {}) => loadFromMirrors(options, c
 
 const installedPin = async (name, version) => {
   try {
-    const manifest = JSON.parse(await readFile(findPackageJSON(name, import.meta.url), 'utf8'));
+    // Resolve from this package, including Bun's global install tree. Some
+    // packages do not export package.json, so locate it from the entry URL.
+    const entry = import.meta.resolve(name);
+    const segment = `/node_modules/${name}/`;
+    const index = entry.lastIndexOf(segment);
+    if (index < 0) return false;
+    const manifest = JSON.parse(await readFile(new URL('package.json', entry.slice(0, index + segment.length)), 'utf8'));
     return manifest.name === name && manifest.version === version;
   } catch (error) {
-    if (error.code === 'ERR_MODULE_NOT_FOUND' || error.code === 'ENOENT') return false;
+    if (error.code === 'ERR_MODULE_NOT_FOUND' || error.code === 'ENOENT' || error.code === 'MODULE_NOT_FOUND') return false;
     throw error;
   }
 };

@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 const execute = promisify(execFile);
 const entry = await fs.realpath(process.argv[2]);
 const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(path.dirname(entry), 'isolation-runner.lib.mjs')));
+const { mergeTaskDatabases } = await import(pathToFileURL(path.join(path.dirname(entry), 'codex-state/forks.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;
 const expectedHome = process.env.HIVE_MOUNT_TEST_EXPECTED_HOME;
 const fixture = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture';
@@ -35,6 +36,11 @@ async function verifyMountedTask() {
     assert.equal(fs.existsSync(auth), false);
   }
   for (const name of JSON.parse(names)) fs.writeFileSync(`/probe/${name}/task-${id}`, 'persisted');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync('/probe/.hive-mind-sqlite/state_5.sqlite');
+  db.exec('PRAGMA journal_mode=WAL; CREATE TABLE threads(id TEXT PRIMARY KEY)');
+  db.prepare('INSERT INTO threads VALUES(?)').run(id);
+  db.close();
 }
 
 const getMounts = async useRouter => {
@@ -132,6 +138,19 @@ try {
     await assert.rejects(fs.stat(path.join(work, 'task-' + (1 - index))), { code: 'ENOENT' });
     assert.equal(await fs.readFile(path.join(homeDir, '.codex/.hive-mind-audit', session(index), 'task-' + index), 'utf8'), 'persisted');
   }
+  const sqlite = path.join(homeDir, '.codex/.hive-mind-sqlite');
+  await Promise.all([0, 1].map(index => mergeTaskDatabases({ sqlite, sessionId: session(index) })));
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'), { readOnly: true });
+  assert.deepEqual(
+    db
+      .prepare('SELECT id FROM threads ORDER BY id')
+      .all()
+      .map(row => row.id),
+    ['0', '1']
+  );
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  db.close();
   assert.ok((await fs.lstat(credential)).isSymbolicLink());
   assert.equal(await fs.readFile(credential, 'utf8'), '{"synthetic":"rotated"}');
   console.log('Installed-package mount backing verified for direct and routed tasks. Legacy file bind returned EBUSY and retained the retired credential.');

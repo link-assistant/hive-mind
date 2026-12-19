@@ -21,7 +21,7 @@ X_BOT_ENABLED: false
 # X_ACCESS_TOKEN: your_oauth2_user_access_token
 # X_ALLOWED_USERS: 123,456
 # X_ALLOWED_REPOS: owner/repo,another-owner/*
-# X_USE_ORCHESTRATOR: 127.0.0.1:8080
+# X_USE_ORCHESTRATOR: "127.0.0.1:8080"
 # X_POLL_INTERVAL: 60
 # X_DRY_RUN: true
 # X_SINCE_ID: 123456789

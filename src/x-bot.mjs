@@ -35,8 +35,13 @@ Set X_BOT_ENABLED=true, X_BOT_ID, X_BOT_USERNAME and X_ACCESS_TOKEN
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const { loadLenvConfig } = await import('./lenv-reader.lib.mjs');
-  await loadLenvConfig({ override: true, quiet: true });
+  const { LenvReader } = await import('./lenv-reader.lib.mjs');
+  try {
+    await new LenvReader({ strict: true }).config({ override: true, quiet: true });
+  } catch {
+    // Parser diagnostics may contain credentials from the offending line.
+    throw new Error('Invalid or unreadable .lenv configuration');
+  }
   if (process.env.X_BOT_ENABLED !== 'true') {
     console.log('[x-bot] Disabled. Set X_BOT_ENABLED=true to opt in.');
     if (values['check-config']) process.exitCode = 1;

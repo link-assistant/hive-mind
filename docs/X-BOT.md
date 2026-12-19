@@ -4,7 +4,7 @@ Send `@BotName solve https://github.com/owner/repo/issues/123` or `@BotName solv
 
 ## Try it
 
-Use a private `.env` file or equivalent `.lenv` entries. Supply the numeric user ID and handle of the account that owns the OAuth 2.0 user access token. Grant tweet.read, users.read and tweet.write and replace the token before it expires. An app-only bearer token cannot post replies.
+Use a private `.env` file or equivalent `.lenv` entries. Quote addresses in LINO, for example `X_USE_ORCHESTRATOR: "worker:8080"`. Supply the numeric user ID and handle of the account that owns the OAuth 2.0 user access token. Grant tweet.read, users.read and tweet.write and replace the token before it expires. An app-only bearer token cannot post replies.
 
 ```dotenv
 X_BOT_ENABLED=true

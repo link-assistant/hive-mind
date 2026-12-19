@@ -155,10 +155,12 @@ test('the CLI is opt-in and accepts .env and .lenv configuration offline', { tim
   const run = (...args) => exec(process.execPath, [resolve('src/x-bot.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: process.env.HOME, CI: 'true' } });
   assert.match((await run('--help')).stdout, /Experimental.*Proof of Concept/);
   assert.match((await run()).stdout, /Disabled/);
-  await writeFile(join(cwd, '.env'), 'X_BOT_ENABLED=true\nX_ACCESS_TOKEN=test\nX_BOT_ID=123\n');
-  await writeFile(join(cwd, '.lenv'), 'X_BOT_USERNAME: Bot\n');
+  await writeFile(join(cwd, '.env'), 'X_BOT_ENABLED=true\nX_ACCESS_TOKEN=test\nX_BOT_ID=123\nX_BOT_USERNAME=Bot\n');
+  await writeFile(join(cwd, '.lenv'), 'X_BOT_USERNAME: Bot\nX_USE_ORCHESTRATOR: "worker:8080"\nX_ALLOWED_USERS: 45,67\n');
   await run('--use-orchestrator', 'worker:8080', '--check-config');
   await assert.rejects(run('--poll-interval', '0', '--check-config'), /Invalid X polling interval/);
+  await writeFile(join(cwd, '.lenv'), 'X_ALLOWED_USERS: 45,67\nX_USE_ORCHESTRATOR: worker:8080\n');
+  await assert.rejects(run('--check-config'), /Invalid or unreadable .lenv/);
 });
 
 test('manager previews the opted-in client and keeps custom commands independent', { timeout: 8000 }, async t => {

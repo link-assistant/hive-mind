@@ -48,7 +48,7 @@ RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
-ARG LINK_CLI_VERSION=3.7.0
+ARG LINK_CLI_VERSION=3.8.0
 RUN apt-get update --error-on=any -o Acquire::Retries=3 && apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
 RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"

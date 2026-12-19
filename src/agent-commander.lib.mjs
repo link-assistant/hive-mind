@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { formatCost } from './github-cost-info.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
@@ -469,7 +470,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
       const commitResult = await $({ cwd: tempDir })`git commit -m ${'Auto-commit: Changes made through agent-commander during problem-solving session'}`;
       if (commitResult.code === 0) {
         const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-        await log(pushResult.code === 0 ? '✅ Changes pushed successfully' : `⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim() || pushResult.stdout?.toString().trim()}`, { level: pushResult.code === 0 ? 'info' : 'warning' });
+        await log(pushResult.code === 0 ? '✅ Changes pushed successfully' : `⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, { level: pushResult.code === 0 ? 'info' : 'warning' });
       }
     }
     return false;

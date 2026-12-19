@@ -19,6 +19,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2314
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -73,7 +74,7 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
   } catch (error) {
     // Only presence is reported: values read from the environment stay out of
     // error messages, which callers print as-is.
-    const detail = String(error?.stderr || error?.stdout || error?.message || error)
+    const detail = String(commandOutput(error) || error?.message || error)
       .trim()
       .split('\n')
       .slice(0, 5)

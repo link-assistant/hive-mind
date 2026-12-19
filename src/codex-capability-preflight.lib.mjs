@@ -1,3 +1,4 @@
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 /**
  * Repository-scoped Codex capability preflight (issue #2074).
@@ -190,7 +191,7 @@ const defaultRunCommand = async ({ command, args, env = process.env, cwd }) => {
 };
 
 const parseJsonCommand = (result, label) => {
-  if (result.code !== 0) throw new CodexCapabilityPreflightError(`${label} failed: ${String(result.stderr?.toString() || result.stdout?.toString()).trim()}`);
+  if (result.code !== 0) throw new CodexCapabilityPreflightError(`${label} failed: ${commandOutput(result).trim()}`);
   try {
     return JSON.parse(result.stdout?.toString() || 'null');
   } catch (error) {
@@ -213,7 +214,7 @@ export const parseModelVisibleSkills = (promptInput = '') => {
   return catalog ? new Set(catalog.entries.map(entry => entry.name)) : null;
 };
 
-const unsupportedPromptProbe = result => result.code !== 0 && /(?:unrecognized|unknown) (?:command|subcommand).*prompt-input|prompt-input.*(?:unrecognized|unknown) (?:command|subcommand)/iu.test(String(result.stderr?.toString() || result.stdout?.toString()));
+const unsupportedPromptProbe = result => result.code !== 0 && /(?:unrecognized|unknown) (?:command|subcommand).*prompt-input|prompt-input.*(?:unrecognized|unknown) (?:command|subcommand)/iu.test(commandOutput(result));
 
 const catalogBoundaryError = (message, details = {}) => new CodexCapabilityPreflightError(message, { ...details, failClosed: true, securityBoundary: true });
 
@@ -223,20 +224,8 @@ const catalogBoundaryError = (message, details = {}) => new CodexCapabilityPrefl
 const readModelVisibleSkills = async ({ command, env, runCommand, log }) => {
   const result = await runCommand({ command, args: ['debug', 'prompt-input', promptText('prompt.templates.connection.codexProbe', {}, { locale: 'en' })], env });
   if (result.code !== 0) {
-    if (!unsupportedPromptProbe(result))
-      throw catalogBoundaryError(
-        `Could not verify the model-visible Codex skill catalog: ${
-          String(result.stderr?.toString() || result.stdout?.toString())
-            .trim()
-            .slice(0, 300) || `prompt probe exited with code ${result.code}`
-        }.`
-      );
-    await log(
-      `   ⚠️  This Codex CLI does not support the model-visible skill catalog probe: ${String(result.stderr?.toString() || result.stdout?.toString())
-        .trim()
-        .slice(0, 200)}`,
-      { verbose: true }
-    );
+    if (!unsupportedPromptProbe(result)) throw catalogBoundaryError(`Could not verify the model-visible Codex skill catalog: ${commandOutput(result).trim().slice(0, 300) || `prompt probe exited with code ${result.code}`}.`);
+    await log(`   ⚠️  This Codex CLI does not support the model-visible skill catalog probe: ${commandOutput(result).trim().slice(0, 200)}`, { verbose: true });
     return null;
   }
   const catalog = parseModelVisibleSkillCatalog(result.stdout);

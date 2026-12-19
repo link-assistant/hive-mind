@@ -20,19 +20,9 @@
  * Note: Archived repositories are preserved by default. Use --include-archived to delete them.
  */
 
-import { ghList } from './scripts/github-actions.lib.mjs';
+import { commandOutput, isTransientNetworkError } from './src/transient-errors.lib.mjs';
+import { gh, ghList } from './scripts/github-actions.lib.mjs';
 import { isConfirmationYes, readConfirmationLine } from './src/confirmation.lib.mjs';
-import { ensureUseM } from './src/use-m-bootstrap.lib.mjs';
-
-// Use use-m to dynamically import modules for cross-runtime compatibility.
-// Issue #2113: bootstrap through the shared helper so this utility inherits the
-// same corrupt/incomplete-alias recovery as the rest of the codebase instead of
-// crashing on a partially installed global package.
-const use = await ensureUseM();
-
-// Use command-stream for consistent $ behavior across runtimes
-const { $ } = await use('command-stream');
-
 // Parse command line arguments
 const args = process.argv.slice(2);
 const forceMode = args.includes('--force') || args.includes('-f');
@@ -57,15 +47,13 @@ if (includeArchived) {
 }
 
 try {
-  // Import child_process once
-  const { execSync, spawnSync } = await import('child_process');
-
   // Verify authentication. Do not infer permissions from `gh auth status`:
   // environment and fine-grained PATs do not expose classic OAuth scope text.
   console.log('🔐 Checking GitHub authentication...');
   try {
-    if (process.env.AUTOMATION_LAYER !== 'app') execSync('gh auth status', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    if (process.env.AUTOMATION_LAYER !== 'app') await gh(['auth', 'status']);
   } catch (authError) {
+    if (isTransientNetworkError(authError)) throw authError;
     // gh auth status returns non-zero if not authenticated
     console.log('❌ Not authenticated with GitHub');
     console.log('');
@@ -79,7 +67,7 @@ try {
   }
 
   // Get current GitHub user
-  const githubUser = process.env.AUTOMATION_LAYER === 'app' ? process.env.GITHUB_REPOSITORY_OWNER : execSync('gh api user --jq .login', { encoding: 'utf8' }).trim();
+  const githubUser = process.env.AUTOMATION_LAYER === 'app' ? process.env.GITHUB_REPOSITORY_OWNER : (await gh(['api', 'user', '--jq', '.login'])).trim();
   console.log(`👤 User: ${githubUser}`);
 
   // List all repositories for the user — paginate via GraphQL to fetch everything
@@ -103,14 +91,7 @@ try {
   while (hasNextPage) {
     const afterArgs = endCursor ? ['-f', `after=${endCursor}`] : [];
     const ghArgs = ['api', 'graphql', '-f', `login=${githubUser}`, ...afterArgs, '-f', `query=${query}`];
-    const result = spawnSync('gh', ghArgs, {
-      encoding: 'utf8',
-      maxBuffer: 50 * 1024 * 1024,
-    });
-    if (result.status !== 0) {
-      throw new Error(`gh api graphql failed: ${result.stderr?.toString() || result.stdout?.toString()}`);
-    }
-    const data = JSON.parse(result.stdout);
+    const data = JSON.parse(await gh(ghArgs));
     const page = data.data.repositoryOwner.repositories;
     repos.push(...page.nodes);
     hasNextPage = page.pageInfo.hasNextPage;
@@ -151,7 +132,7 @@ try {
 
     if (skippedArchivedCount > 0) {
       console.log(`📦 Skipping ${skippedArchivedCount} archived repositories`);
-      archivedRepos.forEach((repo, index) => {
+      archivedRepos.forEach(repo => {
         console.log(`  - ${repo.name} (archived)`);
       });
       console.log('');
@@ -208,7 +189,7 @@ try {
         console.log('\n❌ Cancelled');
         process.exit(0);
       }
-    } catch (e) {
+    } catch {
       console.log('\n\n❌ Cancelled');
       process.exit(0);
     }
@@ -227,7 +208,7 @@ try {
     try {
       // Use gh repo delete with --yes flag to skip confirmation
       // Don't suppress stderr - we need to see errors
-      await $`gh repo delete ${githubUser}/${repo.name} --yes`;
+      await gh(['repo', 'delete', `${githubUser}/${repo.name}`, '--yes']);
       console.log('✅');
       deletedCount++;
     } catch (error) {
@@ -235,16 +216,7 @@ try {
       failedCount++;
 
       // Show the actual error from gh command
-      let errorMsg = '';
-      if (error.stderr) {
-        errorMsg = error.stderr.toString().trim();
-      } else if (error.stdout) {
-        errorMsg = error.stdout.toString().trim();
-      } else if (error.message) {
-        errorMsg = error.message;
-      } else {
-        errorMsg = 'Unknown error occurred';
-      }
+      const errorMsg = commandOutput(error) || error.message || 'Unknown error occurred';
 
       // Check if it's a permission error
       if (errorMsg.includes('delete_repo') || errorMsg.includes('403')) {

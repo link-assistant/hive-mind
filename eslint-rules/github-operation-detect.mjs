@@ -38,7 +38,7 @@ import { dirname, resolve } from 'node:path';
 import { classifyGitHubCommand } from '../src/github-operation-retry.lib.mjs';
 
 /** Functions whose function-valued arguments run under the shared retry loop. */
-export const RETRY_HELPER_NAMES = new Set(['ghWithRateLimitRetry', 'execGhWithRetry', 'execSyncWithRetry', 'ghRetry', 'ghCmdRetry', 'gitCmdRetry', 'retryGitHubOperation', 'retryGitHubOperationSync']);
+export const RETRY_HELPER_NAMES = new Set(['retryFreshClone', 'ghWithRateLimitRetry', 'execGhWithRetry', 'execSyncWithRetry', 'ghRetry', 'ghCmdRetry', 'gitCmdRetry', 'retryGitHubOperation', 'retryGitHubOperationSync']);
 
 /** Factories that return an executor which retries the GitHub operations it starts. */
 export const WRAP_FACTORY_NAMES = new Set(['wrapDollarWithGhRetry', 'wrapDollarWithGitRetry', 'wrapRunnerWithGitHubRetry', 'wrapRunnerWithTransientRetry']);
@@ -85,7 +85,7 @@ const staticText = node => {
  * Leading static argv of an args node (`['api', x, '--paginate']` -> `['api', '__interpolated__', '--paginate']`).
  * Resolves an identifier to its `const` array initialiser. Returns null when unknown.
  */
-const staticArgv = (node, scopeOf) => {
+export const staticArgv = (node, scopeOf) => {
   if (!node) return null;
   if (node.type === 'Identifier') {
     const variable = findVariable(scopeOf(node), node.name);

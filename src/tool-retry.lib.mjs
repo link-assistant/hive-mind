@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { hasNetworkEof } from './transient-errors.lib.mjs';
 import { retryLimits } from './config.lib.mjs';
 import { parseIntegerEnv } from './env-config.lib.mjs';
 import { resolveAvailableCodexFallback, resolveConfiguredCodexFallbackModel, resolveDefaultFallbackModel, resolveModelId } from './models/index.mjs';
@@ -149,7 +150,7 @@ export const classifyRetryableError = value => {
   // to retry with the session preserved (--resume). Without this branch the whole solve
   // session aborts on a single dropped socket.
   // Upstream: anthropics/claude-code#48837, #51107, #54287, #60133.
-  if (lower.includes('socket connection was closed unexpectedly') || lower.includes('socket hang up') || lower.includes('econnreset') || lower.includes('connection reset') || lower.includes('network connection lost') || lower.includes('connection error') || lower.includes('fetch failed')) {
+  if (hasNetworkEof(message) || lower.includes('socket connection was closed unexpectedly') || lower.includes('socket hang up') || lower.includes('econnreset') || lower.includes('connection reset') || lower.includes('network connection lost') || lower.includes('connection error') || lower.includes('fetch failed')) {
     return { message, isRetryable: true, isCapacity: false, label: 'Socket/connection closed unexpectedly' };
   }
 

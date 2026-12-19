@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { readFile } from 'node:fs/promises';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -297,7 +298,7 @@ const wasFileTouchedAfterCommit = async (tempDir, commitHash, fileName) => {
 
   if (changedCommitsResult.code !== 0) {
     await log(`   Could not inspect ${fileName} changes after initial commit`, { verbose: true });
-    await log(`   git log output: ${changedCommitsResult.stderr?.toString() || changedCommitsResult.stdout?.toString() || 'no output'}`, { verbose: true });
+    await log(`   git log output: ${commandOutput(changedCommitsResult) || 'no output'}`, { verbose: true });
   }
   return true;
 };
@@ -339,7 +340,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
     if (pullResult.code === 0) {
       await log(`   Synced local branch before cleanup`, { verbose: true });
     } else {
-      throw new Error(`git pull failed (code ${pullResult.code}): ${pullResult.stdout?.toString() || pullResult.stderr?.toString() || 'no output'}`);
+      throw new Error(`git pull failed (code ${pullResult.code}): ${commandOutput(pullResult) || 'no output'}`);
     }
     const commitToRevert = claudeCommitHash;
     // Issue #1791: .gitkeep is a normal repository file in some projects, and
@@ -388,7 +389,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
         }
       } else {
         await log('   Warning: Could not create manual revert commit', { verbose: true });
-        await log(`   Commit output: ${commitResult.stderr?.toString() || commitResult.stdout?.toString()}`, { verbose: true });
+        await log(`   Commit output: ${commandOutput(commitResult)}`, { verbose: true });
       }
     } else {
       // No modifications detected - safe to use git revert (standard approach)
@@ -407,7 +408,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
         }
       } else {
         // FALLBACK 2: Handle unexpected conflicts (three-way merge with automatic resolution)
-        const revertOutput = revertResult.stderr?.toString() || revertResult.stdout?.toString() || '';
+        const revertOutput = commandOutput(revertResult);
         const hasConflict = revertOutput.includes('CONFLICT') || revertOutput.includes('conflict');
 
         if (hasConflict) {
@@ -449,7 +450,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
               }
             } else {
               await log('   Warning: Could not complete revert after conflict resolution', { verbose: true });
-              await log(`   Continue output: ${continueResult.stderr?.toString() || continueResult.stdout?.toString()}`, { verbose: true });
+              await log(`   Continue output: ${commandOutput(continueResult)}`, { verbose: true });
             }
           } else {
             // Conflict in some other file, not expected file - this is unexpected

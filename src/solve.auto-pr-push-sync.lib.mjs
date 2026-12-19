@@ -1,3 +1,4 @@
+import { commandOutput } from './transient-errors.lib.mjs';
 /**
  * Post-push GitHub synchronization for auto-PR creation.
  *
@@ -142,7 +143,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
     await log('   This will cause PR creation to fail.');
 
     if (argv.verbose) {
-      await log(`   Branch check result: ${branchCheckResult.stdout?.toString() || branchCheckResult.stderr?.toString() || 'empty'}`);
+      await log(`   Branch check result: ${commandOutput(branchCheckResult) || 'empty'}`);
 
       // Show all branches on GitHub
       const allBranchesResult = await $({
@@ -169,7 +170,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
       await new Promise(resolve => setTimeout(resolve, 3000));
     } else {
       await log('   ERROR: Cannot push to GitHub!');
-      await log(`   Error: ${explicitPushResult.stderr?.toString() || explicitPushResult.stdout?.toString() || 'Unknown'}`);
+      await log(`   Error: ${commandOutput(explicitPushResult) || 'Unknown'}`);
       await log('   Force push is not allowed to preserve history');
     }
   }

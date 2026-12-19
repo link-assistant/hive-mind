@@ -2,6 +2,7 @@
  * Branch creation and checkout functionality for solve.mjs
  * Handles creating new branches or checking out existing PR branches
  */
+import { commandOutput } from './transient-errors.lib.mjs';
 import { isPrepareOnly } from './formal-ai.lib.mjs';
 
 /**
@@ -264,7 +265,7 @@ async function ensureBaseBranchInFork({ baseBranch, tempDir, log, formatAligned,
   await log(`${formatAligned('🔄', 'Pushing to fork:', `${baseBranch} branch`)}`);
   const pushBaseResult = await $({ cwd: tempDir })`git push origin ${baseBranch} 2>&1`;
   if (pushBaseResult.code !== 0) {
-    const pushError = (pushBaseResult.stderr?.toString() || pushBaseResult.stdout?.toString() || 'Unknown error').toString().trim();
+    const pushError = commandOutput(pushBaseResult) || 'Unknown error';
     await log(`${formatAligned('⚠️', 'Warning:', `Failed to push ${baseBranch} to fork`)}`, { level: 'warning' });
     if (pushError) await log(`${formatAligned('', 'Push error:', pushError)}`, { level: 'warning' });
     return false;
@@ -374,7 +375,7 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
   }
 
   if (checkoutResult.code !== 0) {
-    const errorOutput = (checkoutResult.stderr?.toString() || checkoutResult.stdout?.toString() || 'Unknown error').toString().trim();
+    const errorOutput = commandOutput(checkoutResult) || 'Unknown error';
     await log('');
 
     if (isContinueMode) {

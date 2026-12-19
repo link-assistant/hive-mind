@@ -1,4 +1,5 @@
 /** Preserve and report uncommitted Claude work before retrying a task. */
+import { commandOutput } from './transient-errors.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from './ai-tool-scratch.lib.mjs';
 
@@ -30,7 +31,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
               if (pushResult.code === 0) {
                 await log('✅ Changes pushed successfully');
               } else {
-                await log(`⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim() || pushResult.stdout?.toString().trim()}`, {
+                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
                   level: 'warning',
                 });
               }

@@ -51,6 +51,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2207
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { dockerExecFileAsync, pullDockerImage } from './docker-pull-detached.lib.mjs';
 import { FORMAL_AI_BOOTSTRAP_VERSION, isFormalAiVersionAtLeast, parseFormalAiVersion } from './formal-ai-version.lib.mjs';
 import { getDockerIsolationImage } from './hive-mind-image.lib.mjs';
@@ -81,7 +82,7 @@ export const FORMAL_AI_SLIM_TAG_SUFFIX = '-slim';
 // from a binary already on disk, so anything slower than this is a broken image.
 const VERSION_PROBE_TIMEOUT_MS = 60_000;
 
-const errorText = error => error?.stderr?.toString?.().trim() || error?.stdout?.toString?.().trim() || error?.message || String(error);
+const errorText = error => commandOutput(error) || error?.message || String(error);
 
 /**
  * Whether a failed command was cut short rather than refused.

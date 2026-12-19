@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
@@ -94,7 +95,7 @@ export const runAutoEnsureRequirements = async ({ issueUrl, owner, repo, issueNu
     if (pullResult.code === 0) {
       await log(`   Synced local branch ${branchName} from remote`, { verbose: true });
     } else {
-      throw new Error(`git pull failed (code ${pullResult.code}): ${pullResult.stdout?.toString() || pullResult.stderr?.toString() || 'no output'}`);
+      throw new Error(`git pull failed (code ${pullResult.code}): ${commandOutput(pullResult) || 'no output'}`);
     }
 
     const ensureFeedbackLines = ['', '='.repeat(60), promptText('prompt.templates.solve-auto-ensure.runAutoEnsureRequirements.text1'), '='.repeat(60), '', promptText('prompt.templates.solve-auto-ensure.runAutoEnsureRequirements.text2'), ''];

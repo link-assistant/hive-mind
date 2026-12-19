@@ -40,29 +40,32 @@ import { describeTransientError, hasNetworkEof, formatTransientDiagnostics } fro
 const GIT_NETWORK_SUBCOMMANDS = Object.freeze(['push', 'fetch', 'pull', 'ls-remote']);
 
 /**
- * Decide whether `command` is a git command that reaches the network.
+ * Read the git subcommand for both runtime retry policy and clone linting.
  *
  * Handles the `git -C <dir> push ...` and `git --no-pager fetch ...` forms by
  * skipping leading option tokens (and their argument, for the options that take
  * one) before looking at the subcommand.
  *
  * @param {string} command - the reconstructed shell command line.
- * @returns {string|null} the matched subcommand, or null when not a git network command.
+ * @returns {string|null} the first git subcommand, or null when absent.
  */
-export const matchGitNetworkCommand = command => {
+export const gitSubcommand = command => {
   const text = String(command ?? '').trim();
   if (!/^git(?:\s|$)/.test(text)) return null;
   const tokens = text.split(/\s+/).slice(1);
   const optionsWithValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
-    if (!token.startsWith('-')) {
-      // `git clone` is excluded on purpose - see above.
-      return GIT_NETWORK_SUBCOMMANDS.includes(token) ? token : null;
-    }
+    if (!token.startsWith('-')) return token;
     if (optionsWithValue.has(token)) i++;
   }
   return null;
+};
+
+// Only commands safe to retry verbatim. Clones need their own cleanup loop.
+export const matchGitNetworkCommand = command => {
+  const subcommand = gitSubcommand(command);
+  return GIT_NETWORK_SUBCOMMANDS.includes(subcommand) ? subcommand : null;
 };
 
 /**

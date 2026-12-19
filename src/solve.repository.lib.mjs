@@ -924,12 +924,18 @@ Thank you!`;
 // Issue #2198: clone-failure classification and partial-clone cleanup live in
 // their own module to keep this file under the line-limit warning threshold.
 // Re-exported so importers keep working.
+import { assertEmptyCloneTarget, emptyCloneTarget } from './fresh-clone.lib.mjs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { commandOutput, describeTransientError } from './transient-errors.lib.mjs';
+import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { classifyCloneError, cleanPartialClone } from './solve.clone-errors.lib.mjs';
 import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 export { classifyCloneError, cleanPartialClone };
 // Clone repository and set up remotes with retry mechanism
-export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) => {
+export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, { clone = wrapDollarWithGhRetry($.raw, { transientMaxAttempts: 1, beforeRateLimitRetry: () => emptyCloneTarget(tempDir) }), log = lib.log, exit = safeExit, sleep = wait } = {}) => {
+  await assertEmptyCloneTarget(tempDir);
+  const details = new Set();
   const maxRetries = 3;
   const baseDelay = 2000; // Start with 2 seconds
 
@@ -939,9 +945,18 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
       await log(`${formatAligned('⏳', 'Clone attempt:', `${attempt}/${maxRetries} (with retry logic)`)}`);
     }
 
-    // Use 2>&1 to capture all output and filter "Cloning into" message
-    const cloneResult = await $`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
-    const cloneOutput = (cloneResult.stdout?.toString() || cloneResult.stderr?.toString() || '').toString().trim();
+    // Only this loop may retry a broken transfer. Retrying inside the tag
+    // before cleanPartialClone would hide the failure behind "directory exists".
+    let cloneResult;
+    try {
+      // network-retry-ok: cloneRepository validates and cleans partial checkouts before each retry.
+      cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
+    } catch (error) {
+      // Some runners reject instead of resolving a non-zero command result.
+      const failure = describeTransientError(error, { truncatedReplyIsTransient: true });
+      if (!failure.transient || error?.name === 'AbortError') throw error;
+      cloneResult = { code: 1, stderr: failure.text };
+    }
     // Issue #1957: `gh repo clone` (and the `git clone` it wraps) can exit 0 even when
     // the underlying transfer was interrupted — e.g. "fetch-pack: unexpected disconnect
     // while reading sideband packet" — leaving an incomplete or completely missing
@@ -953,7 +968,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
       const validityCheck = await $({ cwd: tempDir })`git rev-parse --is-inside-work-tree 2>&1`;
       repoIsValid = validityCheck.code === 0 && validityCheck.stdout.toString().trim() === 'true';
       if (!repoIsValid && argv.verbose) {
-        await log(`${formatAligned('🔧', 'Clone validation:', `git rev-parse failed despite exit 0 — ${(validityCheck.stdout?.toString() || validityCheck.stderr?.toString() || '').toString().trim().split('\n')[0]}`)}`);
+        await log(`${formatAligned('🔧', 'Clone validation:', `git rev-parse failed despite exit 0 — ${commandOutput(validityCheck).split('\n')[0]}`)}`);
       }
     }
 
@@ -978,7 +993,10 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
     // Issue #1957: when the wrapper exited 0 but left no valid repo, surface the
     // interrupted-transfer output (which carries the real "unexpected disconnect"
     // reason) so it is classified as a retryable network error rather than UNKNOWN.
-    const errorOutput = cloneResult.code === 0 && !repoIsValid ? cloneOutput || 'Clone exited 0 but no valid git repository was created (interrupted transfer / incomplete clone)' : (cloneResult.stderr?.toString() || cloneResult.stdout?.toString() || 'Unknown error').toString().trim();
+    const errorOutput = commandOutput(cloneResult) || (cloneResult.code === 0 ? 'Clone exited 0 but no valid git repository was created (interrupted transfer / incomplete clone)' : 'Unknown error');
+    // Later attempts may only see the outage (e.g. GraphQL EOF). Preserve
+    // the original git diagnostics, but decide retries on the current result.
+    details.add(sanitizeCredentialText(errorOutput));
 
     // Issue #1957: a partial clone can leave stray files behind that make a retry of
     // `gh repo clone <dir>` fail with "directory exists and is not empty". Clean the
@@ -1000,7 +1018,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
       }
       await log('');
       await log('  📦 Error details:');
-      for (const line of errorOutput.split('\n')) {
+      for (const line of [...details].join('\n').split('\n')) {
         if (line.trim()) await log(`     ${line}`);
       }
       await log('');
@@ -1013,6 +1031,13 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
         await log('     2. Check disk usage: df -h');
         await log('     3. Clean Docker/npm: docker system prune -af && npm cache clean --force');
         await log('');
+      } else if (errorClassification.type === 'NETWORK') {
+        await log('  💡 The connection failed before the clone completed.');
+        await log('  🔧 How to fix:');
+        await log('     1. Check your network connection / VPN / proxy, then re-run the command');
+        await log('     2. Check for an outage at https://www.githubstatus.com');
+        await log('     3. On slow links, ask an administrator about a shallower clone.');
+        await log('');
       } else {
         await log('  💡 Common causes:');
         await log("     • Repository doesn't exist or is private");
@@ -1023,9 +1048,6 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
         // Issue #2192: the request never carried an Authorization header, so
         // GitHub counted it against the anonymous budget regardless of `gh auth status`.
         if (errorClassification.type === 'ANONYMOUS_RATE_LIMIT') await log('     • The clone was sent anonymously — GitHub throttles unauthenticated downloads');
-        // Issue #1957: the transfer started but was interrupted (e.g. the connection
-        // dropped while reading the pack). The retries above were already exhausted.
-        if (errorClassification.type === 'NETWORK') await log('     • Connection dropped mid-transfer (the clone was interrupted before completing)');
         if (argv.fork) await log('     • Fork not ready yet (try again in a moment)');
         await log('');
         await log('  🔧 How to fix:');
@@ -1040,14 +1062,9 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
           await log('     6. Repair the git/gh state non-interactively: gh-setup-git-identity --repair');
           await log(`     7. Hive Mind normally authenticates git itself; if that was turned off, unset ${GIT_AUTH_TRANSPORT_DISABLE}`);
         }
-        if (errorClassification.type === 'NETWORK') {
-          await log('     5. Check your network connection / VPN / proxy, then re-run the command');
-          await log('     6. On slow or unstable links, a shallower history transfers faster and is less');
-          await log('        likely to be interrupted; ask a Hive Mind administrator if clone tuning is available');
-        }
         await log('');
       }
-      await safeExit(1, 'Repository setup failed');
+      return exit(1, 'Repository setup failed');
     }
 
     // Retryable error and we have attempts left
@@ -1065,11 +1082,11 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo) =
       await log('     💡 Tip: Rate limiting detected - using longer delay');
     }
 
-    await new Promise(resolve => setTimeout(resolve, delay));
+    await sleep(delay);
   }
   // This should never be reached due to the loop logic above
   await log(`${formatAligned('❌', 'UNEXPECTED ERROR:', 'Clone logic failed')}`);
-  await safeExit(1, 'Repository setup failed');
+  return exit(1, 'Repository setup failed');
 };
 
 // Set up upstream remote and sync fork.
@@ -1175,8 +1192,8 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
   const fetchPrForkResult = await $({ cwd: tempDir })`git fetch pr-fork`;
   if (fetchPrForkResult.code !== 0) {
     await log(`${formatAligned('❌', 'Error:', 'Failed to fetch from pr-fork')}`);
-    if (fetchPrForkResult.stderr?.toString()) {
-      await log(`${formatAligned('', 'Details:', fetchPrForkResult.stderr.toString().trim())}`);
+    if (commandOutput(fetchPrForkResult)) {
+      await log(`${formatAligned('', 'Details:', commandOutput(fetchPrForkResult))}`);
     }
     await log(`${formatAligned('', 'Suggestion:', 'Check if you have access to the fork')}`);
     return null;
@@ -1265,8 +1282,8 @@ export const checkoutPrBranch = async (tempDir, branchName, prForkRemote, prFork
         }
       } else {
         await log(`${formatAligned('⚠️', 'PR refs fallback failed:', 'Could not fetch PR head')}`);
-        if (prRefFetchResult.stderr?.toString()) {
-          await log(`${formatAligned('', 'Details:', prRefFetchResult.stderr.toString().trim())}`);
+        if (commandOutput(prRefFetchResult)) {
+          await log(`${formatAligned('', 'Details:', commandOutput(prRefFetchResult))}`);
         }
       }
     }

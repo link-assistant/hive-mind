@@ -1,6 +1,6 @@
 // Keep this module usable before CLI dependencies have been installed.
 import { setTimeout as sleep } from 'node:timers/promises';
-import { NETWORK_TRANSIENT_PATTERNS, collectErrorText } from './transient-errors.lib.mjs';
+import { NETWORK_TRANSIENT_PATTERNS, collectErrorText, hasNetworkEof } from './transient-errors.lib.mjs';
 
 /**
  * Parse an HTTP Retry-After header (delta seconds or HTTP-date) into milliseconds.
@@ -30,7 +30,9 @@ export function isRetryableConnectionError(error, readOnly = true) {
   if (!readOnly) return false;
   if (error.name === 'TimeoutError' || cause.code === 'UND_ERR_SOCKET' || /^UND_ERR_(BODY|HEADERS)_TIMEOUT$/.test(cause.code)) return true;
   if (cause instanceof AggregateError && cause.errors.some(item => isRetryableConnectionError(item))) return true;
-  const text = [collectErrorText(error), cause.code].join(' ').toLowerCase();
+  const detail = collectErrorText(error);
+  if (hasNetworkEof(detail)) return true;
+  const text = [detail, cause.code].join(' ').toLowerCase();
   if (/\b(?:http(?: status)?|status code:?) (?:408|425|429|50[0234])\b|tls handshake timeout|temporary failure in name resolution|no such host|unexpected eof|too many requests|bad gateway|service unavailable|gateway timeout|failed to fetch|connection timed out/.test(text)) return true;
   return NETWORK_TRANSIENT_PATTERNS.some(pattern => text.includes(pattern)) || /disconnected before secure tls|network error|network request failed/.test(text) || (!error.cause && error.message === 'fetch failed');
 }
@@ -75,6 +77,7 @@ export function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, .
   const method = (init.method ?? url?.method ?? 'GET').toUpperCase();
   const readOnly = method === 'GET' || method === 'HEAD';
   const body = init.body ?? url?.body;
+  // network-retry-ok: retryNetwork drives this callback for replayable requests.
   const request = async () => fetchImpl(url, { ...init, signal });
   // Streams and Request bodies cannot be reused.
   if (body != null && typeof body !== 'string') return request().then(options.read);

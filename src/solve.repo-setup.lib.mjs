@@ -5,6 +5,7 @@
 
 // Issue #1625: centralized markers + tracked posting for the "empty repo"
 // issue comment so it's excluded from --auto-attach-solution-summary's check.
+import { commandOutput } from './transient-errors.lib.mjs';
 import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTrackedComment } from './tool-comments.lib.mjs';
 import { QUIET_PROBE } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 // Issue #2192: a credential helper is never consulted for a *public* clone
@@ -65,7 +66,7 @@ export async function setupGitCredentialHelper({ tempDir, log, $, hosts = ['gith
   const authSetupResult = await $({ cwd: tempDir, ...QUIET_PROBE })`gh auth setup-git 2>&1`;
   if (authSetupResult.code === 0) return { scope: 'global', hosts };
 
-  const reason = (authSetupResult.stdout?.toString() || authSetupResult.stderr?.toString() || '').trim();
+  const reason = commandOutput(authSetupResult);
   await log(`ℹ️  gh auth setup-git could not write the global gitconfig${reason ? `: ${reason.split('\n')[0]}` : ''}`, { verbose: true });
 
   const failures = [];
@@ -372,7 +373,7 @@ async function detectEmptyRepository(tempDir, $) {
   }
 
   // git rev-parse HEAD fails when there are no commits
-  const output = (logResult.stdout?.toString() || logResult.stderr?.toString() || '').toString();
+  const output = commandOutput(logResult);
   if (output.includes('unknown revision') || output.includes('ambiguous argument') || output.includes('bad default revision') || output.includes('does not have any commits') || output.includes('Needed a single revision')) {
     return true;
   }

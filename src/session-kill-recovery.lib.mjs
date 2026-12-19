@@ -22,6 +22,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from './child-exit.lib.mjs';
 import { wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
@@ -236,7 +237,7 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
       if (verbose) console.log(`[VERBOSE] Posted killed-session notice to ${pullRequestUrl}${url ? ` (${url})` : ''}`);
       return { posted: true, url, error: null };
     }
-    const error = String(result?.stderr?.toString() || result?.stdout?.toString() || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).trim();
+    const error = String(commandOutput(result) || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).trim();
     if (verbose) console.log(`[VERBOSE] Failed to post killed-session notice: ${error}`);
     return { posted: false, url: null, error };
   } catch (error) {

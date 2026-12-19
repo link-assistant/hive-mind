@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.3
+
+### Patch Changes
+
+- cc1629f: Use the preinstalled Chromium executable for Playwright MCP in task images and verify browser navigation before publishing them.
+
 ## 2.60.2
 
 ### Patch Changes

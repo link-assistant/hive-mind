@@ -1,3 +1,4 @@
+import { historyFailure } from './codex-state/failure.mjs';
 import { readExitMarkers } from './child-exit.lib.mjs';
 
 export const stoppedAttempt = attempt => Boolean(attempt?.stopRequestedByUser || attempt?.options?.stopRequestedAt || attempt?.stopRequestedAt || attempt?.status === 'stopped' || /^stopped by (?:user|operator)/i.test(attempt?.exitReason || ''));
@@ -96,5 +97,5 @@ export function classifyTaskFailure(attempt, text = '') {
   if (memoryExhausted && child?.code === 137) return child.tool.toLowerCase().replaceAll(' ', '-') + '-oom';
   if (/Codex (?:exited|command failed) with exit code 137/.test(text) && (memoryExhausted || /oom_kill=[1-9]|OOM killer has killed [1-9]|"oomKills":\s*[1-9]/.test(text))) return 'codex-oom';
   if (memoryExhausted) return attempt.oomKilled || attempt.cgroupMemory?.oomKills || attempt.exitEvidence?.mainOom ? 'cgroup-oom' : 'memory-exhaustion';
-  return attempt.exitCode === 1 ? solveFailureSignature(text) : undefined;
+  return attempt.exitCode === 1 ? (historyFailure(text) ?? solveFailureSignature(text)) : undefined;
 }

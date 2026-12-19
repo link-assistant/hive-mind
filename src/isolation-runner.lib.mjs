@@ -233,7 +233,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
   const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (normalizeTool(tool) === 'codex') {
-    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
+    const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
     if (env.HIVE_MIND_ALLOW_STOCK_CODEX === '0') startArgs.push('-e', 'HIVE_MIND_ALLOW_STOCK_CODEX=0');
   }
@@ -499,6 +499,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       }
       for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
+      await preparedHostPaths?.discardUnlaunchedFork?.();
       await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
       await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
       // Authority errors name paths and the operator action, never credential contents.
@@ -515,6 +516,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
     }
   } catch (error) {
+    await preparedHostPaths?.discardUnlaunchedFork?.();
     await cleanupPreparedDockerHostPaths(preparedHostPaths?.created);
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });

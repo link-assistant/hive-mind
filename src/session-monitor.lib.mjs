@@ -53,9 +53,8 @@ import { hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch
 import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitMarker, NON_ISOLATION_SESSION_TIMEOUT_MS, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS } from './start-screen-exit-marker.lib.mjs';
 import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from './container-resource-monitor.lib.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from './docker-cpu-penalty.lib.mjs';
-import { removeSnapshotImages } from './kill-recovery-snapshot-cleanup.lib.mjs';
-import { buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './session-monitor.docker-completion.lib.mjs';
-export { buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './session-monitor.docker-completion.lib.mjs';
+import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './session-monitor.docker-completion.lib.mjs';
+export { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './session-monitor.docker-completion.lib.mjs';
 export { formatSessionCompletionMessage, getSessionCompletionExitCode } from './work-session-formatting.lib.mjs';
 export { DOCKER_TERMINAL_FOOTER_GRACE_MS } from './session-monitor.docker-terminal.lib.mjs';
 export { STALE_EXECUTING_MIN_AGE_MS, DOCKER_BACKEND_GONE_GRACE_MS } from './session-monitor.stale-executing.lib.mjs';
@@ -481,8 +480,10 @@ export async function buildSubscriptionBlockedExtraSection(logPath, { verbose = 
     }
     const telegramLib = await import('./subscription-block-telegram.lib.mjs');
     const parsed = telegramLib.parseSubscriptionBlockFromLog(logText, { expectedTool });
-    if (!parsed) return '';
-    return telegramLib.formatSubscriptionBlockedSection(parsed, { locale });
+    if (parsed) return telegramLib.formatSubscriptionBlockedSection(parsed, { locale });
+    if (expectedTool && expectedTool.toLowerCase() !== 'codex') return '';
+    const { historyGuidance, historyFailure } = await import('./codex-state/failure.mjs');
+    return historyGuidance(historyFailure(logText));
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not build subscription block section for ${logPath}: ${error?.message || error}`);
@@ -565,35 +566,6 @@ async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessi
 }
 function getLastKnownDockerContainerFilesystemSize(sessionInfo) {
   return Number.isFinite(sessionInfo?.containerFilesystemLastBytes) ? sessionInfo.containerFilesystemLastBytes : null;
-}
-export async function applyDockerTaskContainerCompletionAction(action, { verbose = false, removeDockerContainer = null, removeImages = removeSnapshotImages, sessionInfo = null } = {}) {
-  if (!action?.applies || !action.shouldRemove || !action.containerName) return;
-  // Issue #2889: a `docker start` recovery now runs in this container.
-  if (sessionInfo?.killRecoveryContainerName === action.containerName) {
-    if (verbose) console.log(`[VERBOSE] Keeping docker task container '${action.containerName}': its recovery runs in it`);
-    return;
-  }
-  try {
-    const removeFn =
-      removeDockerContainer ||
-      (async (containerName, removeVerbose) => {
-        const runner = await getIsolationRunner();
-        return runner.removeDockerContainer(containerName, removeVerbose, { force: false });
-      });
-    const result = action.containerRemoved ? { success: true } : await removeFn(action.containerName, verbose);
-    if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { verbose });
-    if (verbose) {
-      if (result?.success) {
-        console.log(`[VERBOSE] Removed docker task container '${action.containerName}' after terminal session completion`);
-      } else {
-        console.log(`[VERBOSE] Could not remove docker task container '${action.containerName}': ${result?.error || 'unknown error'}`);
-      }
-    }
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not remove docker task container '${action.containerName}': ${error?.message || error}`);
-    }
-  }
 }
 function isNonIsolationSessionActive(sessionName, sessionInfo, verbose = false) {
   const progress = getNonIsolationSessionProgress(sessionInfo);
@@ -820,6 +792,18 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         containerRemoved: Boolean(statusResult?.unobservedExit || statusResult?.containerRemoved),
         dockerState: statusResult?.dockerState,
       });
+      // Merge before any recovery can start another writer. Retained
+      // containers keep their mount and an advanced merge baseline.
+      if (dockerTaskContainerAction.applies && !launchUnobserved && (!sessionInfo.tool || sessionInfo.tool === 'codex')) {
+        const { finishCodexTask } = await import('./codex-state/forks.mjs');
+        await finishCodexTask({
+          sessionId: dockerTaskContainerAction.containerName,
+          deferCleanup: cleanup => {
+            dockerTaskContainerAction.removeCodexFork = cleanup;
+          },
+          verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1',
+        });
+      }
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;

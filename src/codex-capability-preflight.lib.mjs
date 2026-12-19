@@ -24,7 +24,7 @@ import { createCodexTaskScopeAllocator, dockerCodexExecutionHome } from './codex
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
-import { prepareStorageDirectory } from './storage-directory.lib.mjs';
+import { createCodexStorageScope } from './codex-state/scope.mjs';
 import { CODEX_MEMORY_DISABLE_FEATURES } from './agent-memory-policy.lib.mjs';
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './agent-config-audit-codex.lib.mjs';
 
@@ -789,7 +789,7 @@ const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
   await fs.writeFile(scopedConfigPath, sanitizeCodexOperatorConfig(baseConfig));
 };
 
-const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = async () => {} }) => {
+const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, sqliteHome, env, log = async () => {} }) => {
   const selectedAuth = selectedCodexAuthHome(env);
   if (selectedAuth) await readCanonicalCodexAuth(selectedAuth, { configurationHome: baseCodexHome, expectedIdentity: env.HIVE_MIND_CODEX_AUTH_IDENTITY });
   await fs.mkdir(codexHome, { recursive: true });
@@ -799,9 +799,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   await syncScopedConfig({ baseConfigPath: path.join(baseCodexHome, 'config.toml'), scopedConfigPath: path.join(codexHome, 'config.toml') });
   // Docker, Router and the image wrapper mount these roots from HOME, so a
   // relocated CODEX_HOME must not move them (issue #4248).
-  const { auth, sqlite, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
-  const sqliteHome = sqlite;
-  await prepareStorageDirectory(sqliteHome);
+  const { auth, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
   if (!selectedAuth && !isRoutedCodex(env)) {
     if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(baseCodexHome, auth);
     await linkCodexTaskAuth(codexHome, auth);
@@ -874,9 +872,9 @@ const provisionSafeCatalogFallback = async ({ options, error, createScope }) => 
   const { owner, repo, projectDir, env = process.env, baseCodexHome = env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(os.homedir(), '.codex'), codexPath = 'codex', runCommand = defaultRunCommand, log = async () => {} } = options;
   if (!owner || !repo) throw catalogBoundaryError('Cannot establish a repository-scoped Codex fallback after capability provisioning failed.');
   const command = /\s/u.test(codexPath) ? 'codex' : codexPath;
-  const codexHome = await createScope({ baseCodexHome, owner, repo });
+  const { codexHome, sqliteHome } = await createScope({ baseCodexHome, owner, repo });
   const runCodexCommand = invocation => runCommand({ ...invocation, cwd: projectDir });
-  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
+  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, sqliteHome, env, log });
   await applyRepositoryCodexConfig({ codexHome, projectDir, env, defaultPlaywright: true, log });
   await configureScopedPluginLoader({ codexHome, plugins: [], log });
   const scopedEnv = applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, ...storage });
@@ -896,7 +894,7 @@ export async function runCodexCapabilityPreflight(options = {}) {
     }
   }
   const executionHome = env.HIVE_MIND_PARENT_SESSION_ID && env.HIVE_MIND_CODEX_TASK_AUDIT_DIR ? dockerCodexExecutionHome(os.homedir()) : undefined;
-  const allocator = createCodexTaskScopeAllocator({ executionHome });
+  const allocator = createCodexStorageScope(createCodexTaskScopeAllocator({ executionHome }), env);
   try {
     const result = await runScopedCapabilityPreflight(options, allocator);
     return { ...result, dispose: allocator.dispose };
@@ -970,8 +968,8 @@ async function provisionCodexCapabilities({ owner, repo, issueNumber, projectDir
   // Catalog discovery writes marketplace snapshots. Run it in the same private
   // scope as installation, never in the operator home or through a writable
   // link to its marketplace (issue #3785).
-  const codexHome = await createScope({ baseCodexHome, owner, repo });
-  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
+  const { codexHome, sqliteHome } = await createScope({ baseCodexHome, owner, repo });
+  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, sqliteHome, env, log });
   await applyRepositoryCodexConfig({ codexHome, projectDir, env, requiredSkills: requirements.skills, repositoryConfig: requirements.repositoryConfig, defaultPlaywright: true, log });
   await configureScopedPluginLoader({ codexHome, plugins: [], discovery: hasRequirements, log });
   const scopedEnv = applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, ...storage });

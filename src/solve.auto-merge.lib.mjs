@@ -864,7 +864,8 @@ const runWatchLoop = async (params, watch) => {
         });
         let limitContinuation = null;
         if (!toolResult.success) {
-          // Handle usage limits first and post the expected resume time before waiting (#1356, #1570).
+          // Issue #1356: Check for usage limit errors FIRST (most specific)
+          // Issue #1570: Post the expected resume time before waiting.
           while (isUsageLimitReached(toolResult)) {
             const resetTime = toolResult.limitResetTime;
             const note = preservationNote(await commitUncommittedChangesOnCriticalError({ tempDir, branchName: effectiveBranch, $, log, reason: 'usage limit reached' }));

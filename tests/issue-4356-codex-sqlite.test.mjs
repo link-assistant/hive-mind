@@ -173,7 +173,20 @@ test('failed merge keeps both the host and the fork for repair', async t => {
   execute(work, state, 'ALTER TABLE threads ADD COLUMN new_field TEXT');
   await assert.rejects(mergeTaskDatabases(task('incompatible')), /Incompatible/);
   await fs.stat(path.join(work, state));
+  execute(work, state, 'DROP TABLE threads; CREATE TABLE other(id TEXT PRIMARY KEY)');
+  execute(sqlite, state, 'CREATE TABLE other(id TEXT PRIMARY KEY)');
+  await assert.rejects(mergeTaskDatabases(task('incompatible')), /Incompatible/);
+  await fs.stat(path.join(work, state));
   execute(sqlite, state, "INSERT INTO threads VALUES ('still-original')");
+});
+
+test('never publish an incomplete first database to the host', async t => {
+  const { sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('new'));
+  execute(work, state, 'PRAGMA foreign_keys=OFF; CREATE TABLE threads(id TEXT PRIMARY KEY); CREATE TABLE children(id TEXT PRIMARY KEY REFERENCES threads(id)); INSERT INTO children VALUES(1)');
+  await assert.rejects(mergeTaskDatabases(task('new')), /foreign key/);
+  await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
+  await fs.stat(path.join(work, state));
 });
 
 test('restore only verified snapshots and preserve the previous history', async t => {

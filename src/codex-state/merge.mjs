@@ -143,6 +143,7 @@ function applyChanges(db, name) {
   const names = tables(db, 'incoming');
   const base = tables(db, 'original');
   const canonical = tables(db, 'main');
+  if (base.some(table => !names.includes(table))) throw new Error('Incompatible Codex schemas. A baseline table is missing from the task database.');
   for (const table of names) {
     const schema = JSON.stringify(columns(db, 'main', table));
     if (!canonical.includes(table) || ['incoming', ...(base.includes(table) ? ['original'] : [])].some(side => JSON.stringify(columns(db, side, table)) !== schema)) {
@@ -166,6 +167,8 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   const incoming = openDatabase(file);
   try {
     checkDatabase(incoming);
+    if (!tables(incoming, 'main').length) throw new Error('Incomplete Codex database. No application tables found.');
+    if (incoming.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid Codex database. A foreign key references a missing row.');
   } finally {
     incoming.close();
   }

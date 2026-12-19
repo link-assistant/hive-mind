@@ -23,6 +23,7 @@ import { open, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 import { isAiToolScratchFile } from './ai-tool-scratch.lib.mjs';
+import { wrapDollarWithGitRetry } from './git-retry.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 
 /** Directories that hold build output in the ecosystems Hive Mind works on. */
@@ -90,10 +91,19 @@ export const recoveryBranchRequested = (env = process.env) => /^(1|true|yes|on)$
 /**
  * One line for a failure comment: where the preserved work is and how to drop it.
  *
- * @param {{committed: boolean, pushed: boolean, target?: 'pull-request-branch'|'recovery-branch', branch?: string, recoveryBranch?: string, fallbackReason?: string, commit?: string, preserved?: string[], skipped?: string[]}|null} preserved
+ * @param {{committed: boolean, pushed: boolean, unpushedCommits?: string[], unverifiedHead?: string, target?: 'pull-request-branch'|'recovery-branch', branch?: string, recoveryBranch?: string, fallbackReason?: string, commit?: string, preserved?: string[], skipped?: string[]}|null} preserved
  * @returns {string}
  */
 export const describePreservedWork = preserved => {
+  const commits = preserved?.unpushedCommits || [];
+  if (commits.length || preserved?.unverifiedHead) {
+    const destination = preserved.recoveryBranch || preserved.branch;
+    const where = preserved.pushed ? `pushed to \`${destination}\`` : preserved.recoveryBranch ? `kept locally on \`${destination}\` (not pushed)` : 'still local (not pushed)';
+    const evidence = commits.length ? `${commits.length} unpushed commit${commits.length === 1 ? '' : 's'} (${commits.join(', ')})` : `Local HEAD ${preserved.unverifiedHead}`;
+    const warning = preserved.unverifiedHead ? 'The remote branch could not be verified. ' : '';
+    const snapshot = preserved.committed ? ` Uncommitted changes${countFiles(preserved.preserved)} were included as ${preserved.commit}.` : '';
+    return `${warning}${evidence} — ${where}.${snapshot}${skippedNote(preserved)}`;
+  }
   if (!preserved?.committed) {
     return preserved?.skipped?.length ? `The uncommitted files were ${describeSkipped(preserved.skipped)} (${preserved.skipped.join(', ')}) and were not preserved.` : 'There were no uncommitted changes left to preserve.';
   }
@@ -108,6 +118,8 @@ export const describePreservedWork = preserved => {
   const drop = preserved.pushed ? ` To drop it: \`git push origin --delete ${preserved.recoveryBranch}\`.` : '';
   return `The uncommitted changes were preserved outside this pull request${why}: ${where}; the pull request branch was not changed.${drop}${skippedNote(preserved)}`;
 };
+
+export const preservationNote = preserved => (preserved?.committed || preserved?.unpushedCommits?.length || preserved?.unverifiedHead ? describePreservedWork(preserved) : null);
 
 // The `To <remote URL>` line of git push output may embed credentials; it never goes into a comment.
 const output = result =>
@@ -136,8 +148,71 @@ const directCommitBlocker = async ({ git, tempDir, branchName }) => {
   return null;
 };
 
+// Keep snapshot creation independent of publishing. Even if staging fails or all
+// files are filtered, HEAD may already contain the entire solution (#4372).
+const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) => {
+  let indexFile = null;
+  try {
+    await log(`💾 Failure (${reason}) — auto-committing uncommitted changes${useRecoveryBranch ? ` on ${recoveryBranchFor(branchName)} (requested)` : branchName ? ` to the pull request branch ${branchName}` : ''}...`);
+    for (const line of statusOutput.split('\n')) await log(`   ${line}`, { verbose: true });
+
+    // Untracked files plus files only added to the real index: neither is in
+    // HEAD, so `git add -u` on the private index would not see them.
+    const untrackedResult = await git`git ls-files --others --exclude-standard`;
+    const stagedNewResult = await git`git diff --cached --name-only --diff-filter=A`;
+    const candidates = [...new Set([...(untrackedResult.stdout?.toString() || '').split('\n'), ...(stagedNewResult.stdout?.toString() || '').split('\n')].filter(Boolean))];
+    const { keep, skipped } = await classifyUntrackedFiles(tempDir, candidates);
+    if (skipped.length) await log(`   ⏭️ Not committed (build output, AI tool state or binary): ${skipped.join(', ')}`);
+
+    const indexPath = (await git`git rev-parse --git-path hive-mind-recovery.index`).stdout?.toString().trim();
+    indexFile = isAbsolute(indexPath) ? indexPath : join(tempDir, indexPath);
+    const steps = [() => git`GIT_INDEX_FILE=${indexFile} git read-tree HEAD`, () => git`GIT_INDEX_FILE=${indexFile} git add -u`, ...keep.map(path => () => git`GIT_INDEX_FILE=${indexFile} git add -- ${path}`)];
+    for (const step of steps) {
+      const result = await step();
+      if (result.code !== 0) {
+        await log(`⚠️ Could not stage uncommitted changes: ${output(result)}`, { level: 'warning' });
+        return { skipped };
+      }
+    }
+    const tree = (await git`GIT_INDEX_FILE=${indexFile} git write-tree`).stdout?.toString().trim();
+    const headTree = (await git`git rev-parse HEAD^{tree}`).stdout?.toString().trim();
+    if (!tree || tree === headTree) {
+      await log('   ℹ️ Nothing but build output or AI tool state was uncommitted.');
+      return { skipped };
+    }
+    const subject = `🛟 Auto-commit uncommitted work on failure (${reason})`.replace(/\s+/g, ' ');
+    const commitSubject = subject.length > 120 ? `${subject.slice(0, 117)}...` : subject;
+    const body = `Reason: ${reason}\n\nHive Mind created a snapshot of eligible uncommitted files when the run stopped (issue #4252).`;
+    const commitResult = await git`git commit-tree ${tree} -p ${head} -m ${commitSubject} -m ${body}`;
+    const commit = commitResult.stdout?.toString().trim();
+    if (commitResult.code !== 0 || !commit) {
+      await log(`⚠️ Could not commit uncommitted changes: ${output(commitResult)}`, { level: 'warning' });
+      return { skipped };
+    }
+    const preserved = ((await git`git diff-tree -r --name-only ${head} ${tree}`).stdout?.toString() || '').split('\n').filter(Boolean);
+
+    return { commit, preserved, skipped };
+  } finally {
+    if (indexFile) await rm(indexFile, { force: true }).catch(() => {});
+  }
+};
+
+// Refresh only the PR ref. A stale origin/<branch> can hide local commits or
+// incorrectly claim that an already published commit still needs a push.
+const inspectHistory = async ({ git, remoteGit, network, branchName, head, push, log }) => {
+  if (!branchName || !head) return {};
+  const tracking = `refs/remotes/origin/${branchName}`;
+  const fetched = push && (await network(() => remoteGit`git fetch --no-tags --no-write-fetch-head origin ${`+refs/heads/${branchName}:${tracking}`}`));
+  const verified = fetched?.code === 0;
+  if (push && !verified) await log(`⚠️ Could not refresh origin/${branchName}. Checking cached history for ${head}. ${output(fetched)}`, { level: 'warning' });
+  const result = await git`git rev-list --reverse ${`${tracking}..${head}`}`;
+  const unpushedCommits = result.code === 0 ? result.stdout.toString().trim().split('\n').filter(Boolean) : [];
+  if (!verified || result.code !== 0) return { unpushedCommits, unverifiedHead: head };
+  return { unpushedCommits };
+};
+
 /**
- * Preserve (and optionally push) any uncommitted changes in a working tree
+ * Preserve (and optionally push) local commits and uncommitted changes in a working tree
  * when a run fails: critical errors, tool exits (OOM/SIGKILL), budget
  * exhaustion and no-progress stops.
  *
@@ -161,110 +236,110 @@ const directCommitBlocker = async ({ git, tempDir, branchName }) => {
  * @param {string} [params.reason] - Short human-readable reason, recorded in the commit message.
  * @param {boolean} [params.push=true] - Whether to push the commit.
  * @param {boolean} [params.useRecoveryBranch] - Preserve on `recovery/<branch>` instead (default: HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH, false).
- * @returns {Promise<{committed: boolean, pushed: boolean, target?: 'pull-request-branch'|'recovery-branch', branch?: string, recoveryBranch?: string, fallbackReason?: string, commit?: string, preserved?: string[], skipped?: string[]}>}
+ * @returns {Promise<{committed: boolean, pushed: boolean, unpushedCommits?: string[], unverifiedHead?: string, target?: 'pull-request-branch'|'recovery-branch', branch?: string, recoveryBranch?: string, fallbackReason?: string, commit?: string, preserved?: string[], skipped?: string[]}>}
  */
 export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchName, $, log, reason = 'critical error', push = true, useRecoveryBranch = recoveryBranchRequested() }) => {
   if (!tempDir || typeof $ !== 'function') {
     return { committed: false, pushed: false };
   }
-  // One deadline for the whole preservation (local git plus at most two pushes):
-  // a hung git or push must not keep a failing run alive forever.
-  const git = $({ cwd: tempDir, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS) });
-  let indexFile = null;
+  const runGit = wrapDollarWithGitRetry($, { log });
+  const git = runGit({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS) });
+  // Leave time for local history inspection and ref updates after a stalled transfer.
+  const remoteGit = runGit({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS - 30000) });
+  // A thrown transport failure must take the same fallback as a rejected push.
+  const network = async run => {
+    try {
+      return await run();
+    } catch (error) {
+      return { code: 1, stderr: error.message };
+    }
+  };
+  let history = {};
   try {
-    const statusResult = await git`git status --porcelain --untracked-files=all 2>&1`;
-    const statusOutput = statusResult.stdout?.toString().trim() || '';
-    if (!statusOutput) {
-      await log('   ℹ️ No uncommitted changes to preserve before recovery.', { verbose: true });
-      return { committed: false, pushed: false };
-    }
-    await log(`💾 Failure (${reason}) — auto-committing uncommitted changes${useRecoveryBranch ? ` on ${recoveryBranchFor(branchName)} (requested)` : branchName ? ` to the pull request branch ${branchName}` : ''}...`);
-    for (const line of statusOutput.split('\n')) await log(`   ${line}`, { verbose: true });
-
-    // Untracked files plus files only added to the real index: neither is in
-    // HEAD, so `git add -u` on the private index would not see them.
-    const untrackedResult = await git`git ls-files --others --exclude-standard`;
-    const stagedNewResult = await git`git diff --cached --name-only --diff-filter=A`;
-    const candidates = [...new Set([...(untrackedResult.stdout?.toString() || '').split('\n'), ...(stagedNewResult.stdout?.toString() || '').split('\n')].filter(Boolean))];
-    const { keep, skipped } = await classifyUntrackedFiles(tempDir, candidates);
-    if (skipped.length) await log(`   ⏭️ Not committed (build output, AI tool state or binary): ${skipped.join(', ')}`);
-
-    const indexPath = (await git`git rev-parse --git-path hive-mind-recovery.index`).stdout?.toString().trim();
-    indexFile = isAbsolute(indexPath) ? indexPath : join(tempDir, indexPath);
-    const steps = [() => git`GIT_INDEX_FILE=${indexFile} git read-tree HEAD`, () => git`GIT_INDEX_FILE=${indexFile} git add -u`, ...keep.map(path => () => git`GIT_INDEX_FILE=${indexFile} git add -- ${path}`)];
-    for (const step of steps) {
-      const result = await step();
-      if (result.code !== 0) {
-        await log(`⚠️ Could not stage uncommitted changes: ${output(result)}`, { level: 'warning' });
-        return { committed: false, pushed: false, skipped };
-      }
-    }
-    const tree = (await git`GIT_INDEX_FILE=${indexFile} git write-tree`).stdout?.toString().trim();
     const head = (await git`git rev-parse HEAD`).stdout?.toString().trim();
-    const headTree = (await git`git rev-parse HEAD^{tree}`).stdout?.toString().trim();
-    if (!tree || tree === headTree) {
-      await log('   ℹ️ Nothing but build output or AI tool state was uncommitted; nothing to preserve.');
-      return { committed: false, pushed: false, skipped };
+    const statusResult = await git`git status --porcelain --untracked-files=all`;
+    const statusOutput = statusResult.stdout?.toString().trim() || '';
+    if (statusResult.code !== 0) await log(`⚠️ Could not inspect working tree: ${output(statusResult)}`, { level: 'warning' });
+    if (head) history = { unverifiedHead: head };
+    const snapshot = statusOutput ? await snapshotChanges({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) : {};
+    history = await inspectHistory({ git, remoteGit, network, branchName, head, push, log });
+    const count = history.unpushedCommits?.length || 0;
+    const committed = Boolean(snapshot.commit);
+    const commit = snapshot.commit || head;
+    const outcome = { ...snapshot, ...history, committed, pushed: false, branch: branchName, commit };
+    if (count) {
+      const state = statusOutput || statusResult.code !== 0 ? 'Local history' : 'Working tree clean';
+      await log(`💾 ${state}, ${count} unpushed commit${count === 1 ? '' : 's'}${history.unverifiedHead ? ' against cached history' : ''}: ${history.unpushedCommits.join(', ')}`);
+    } else if (!committed && !history.unverifiedHead) {
+      if (!statusOutput && statusResult.code === 0 && branchName && head) await log('   ℹ️ Working tree clean, no unpushed commits.', { verbose: true });
+      return outcome;
     }
-    const subject = `🛟 Auto-commit uncommitted work on failure (${reason})`.replace(/\s+/g, ' ');
-    const commitSubject = subject.length > 120 ? `${subject.slice(0, 117)}...` : subject;
-    const body = `Reason: ${reason}\n\nHive Mind created a snapshot of eligible uncommitted files when the run stopped (issue #4252).`;
-    const commitResult = await git`git commit-tree ${tree} -p ${head} -m ${commitSubject} -m ${body}`;
-    const commit = commitResult.stdout?.toString().trim();
-    if (commitResult.code !== 0 || !commit) {
-      await log(`⚠️ Could not commit uncommitted changes: ${output(commitResult)}`, { level: 'warning' });
-      return { committed: false, pushed: false, skipped };
-    }
-    const preserved = ((await git`git diff-tree -r --name-only ${head} ${tree}`).stdout?.toString() || '').split('\n').filter(Boolean);
 
     let fallbackReason = useRecoveryBranch ? 'requested' : await directCommitBlocker({ git, tempDir, branchName });
-    if (!fallbackReason) {
-      // Fast-forward the checked-out branch to the snapshot (compare-and-swap on
-      // the old head) and resync the index; the working tree already matches.
+    if (!committed && !count && history.unverifiedHead) {
+      await log(`⚠️ Cannot confirm whether local HEAD ${head} is published.`, { level: 'warning' });
+      if (!push) return outcome;
+      fallbackReason = 'remote history unavailable';
+    }
+    if (!fallbackReason && committed) {
+      // Only a new snapshot needs to advance the local branch and refresh the index.
       const moved = await git`git update-ref -m ${'hive-mind: auto-commit on failure'} ${`refs/heads/${branchName}`} ${commit} ${head}`;
       if (moved.code === 0) {
         const reset = await git`git reset -q`;
         if (reset.code !== 0) await log(`   ⚠️ Index not refreshed after the auto-commit: ${output(reset)}`, { level: 'warning', verbose: true });
-        const outcome = { committed: true, pushed: false, target: 'pull-request-branch', branch: branchName, commit, preserved, skipped };
         await log(`✅ Uncommitted changes committed as ${commit.slice(0, 8)} on ${branchName}.`);
-        if (!push) return outcome;
-        const pushResult = await git`git push origin ${`refs/heads/${branchName}:refs/heads/${branchName}`} 2>&1`;
-        if (pushResult.code === 0) {
-          await log(`✅ Auto-commit pushed to ${branchName}.`);
-          return { ...outcome, pushed: true };
-        }
-        fallbackReason = `push to \`${branchName}\` was rejected: ${output(pushResult)}`;
-        await log(`⚠️ Could not push ${branchName} (${output(pushResult)}); undoing the local commit and falling back to ${recoveryBranchFor(branchName)}.`, { level: 'warning' });
-        await git`git update-ref -m ${'hive-mind: undo auto-commit (push rejected)'} ${`refs/heads/${branchName}`} ${head} ${commit}`;
-        await git`git reset -q`;
       } else {
         fallbackReason = `could not move \`${branchName}\`: ${output(moved)}`;
       }
     }
+    if (!fallbackReason) {
+      const direct = { ...outcome, target: 'pull-request-branch' };
+      if (!push) return direct;
+      const pushResult = await network(() => remoteGit`git push origin ${`${commit}:refs/heads/${branchName}`}`);
+      if (pushResult.code === 0) {
+        await log(`✅ Pushed ${commit} to ${branchName}.`);
+        return { ...direct, pushed: true };
+      }
+      fallbackReason = `push to \`${branchName}\` was rejected: ${output(pushResult)}`;
+      if (committed) {
+        const undone = await git`git update-ref -m ${'hive-mind: undo auto-commit (push rejected)'} ${`refs/heads/${branchName}`} ${head} ${commit}`;
+        if (undone.code === 0) await git`git reset -q`;
+      }
+    }
 
-    // Fallback (#2315 layout): the PR branch, index and working tree stay as they are.
-    const recoveryBranch = recoveryBranchFor(branchName);
+    let recoveryBranch = recoveryBranchFor(branchName);
+    // Never discard an earlier local recovery snapshot to save an existing commit.
+    if (count || history.unverifiedHead) {
+      const previous = await git`git rev-parse --verify --quiet ${`refs/heads/${recoveryBranch}`}`;
+      if (previous.code === 0 && previous.stdout.toString().trim() !== commit) recoveryBranch += `-${commit.slice(0, 12)}`;
+    }
     if (fallbackReason !== 'requested') await log(`   ↪️ Falling back to ${recoveryBranch}: ${fallbackReason}`);
     const recoveryRef = await git`git update-ref ${`refs/heads/${recoveryBranch}`} ${commit}`;
-    const outcome = { committed: true, pushed: false, target: 'recovery-branch', branch: branchName, recoveryBranch, fallbackReason, commit, preserved, skipped };
-    const localOutcome = recoveryRef.code === 0 ? outcome : { committed: false, pushed: false, skipped };
-    if (localOutcome.committed) await log(`✅ Uncommitted changes preserved as ${commit.slice(0, 8)} on ${recoveryBranch}.`);
+    const recovery = { ...outcome, target: 'recovery-branch', recoveryBranch, fallbackReason };
+    const localOutcome = recoveryRef.code === 0 ? recovery : { ...history, committed: false, pushed: false, skipped: snapshot.skipped };
+    if (recoveryRef.code === 0) await log(`✅ Work preserved as ${commit} on ${recoveryBranch}.`);
     else await log(`⚠️ Could not record local recovery branch ${recoveryBranch}: ${output(recoveryRef)}`, { level: 'warning' });
-    if (!push || !branchName) return localOutcome;
-    const pushResult = await git`git push --force origin ${`${commit}:refs/heads/${recoveryBranch}`} 2>&1`;
+    if (!push || !branchName || (!count && !committed)) return localOutcome;
+    const refspec = `${commit}:refs/heads/${recoveryBranch}`;
+    const pushResult = await network(() => (count || history.unverifiedHead ? remoteGit`git push origin ${refspec}` : remoteGit`git push --force origin ${refspec}`));
     if (pushResult.code === 0) {
       await log(`✅ Preserved work pushed to ${recoveryBranch}.`);
-      return { ...outcome, pushed: true };
+      return { ...recovery, pushed: true };
     }
     await log(`⚠️ Could not push ${recoveryBranch}: ${output(pushResult)}`, { level: 'warning' });
     return localOutcome;
   } catch (error) {
     reportError(error, { context: 'commit_uncommitted_on_critical_error', tempDir, operation: 'auto_commit_recovery' });
     await log(`⚠️ Error while preserving work before recovery (continuing anyway): ${error.message}`, { level: 'warning' });
-    return { committed: false, pushed: false };
-  } finally {
-    if (indexFile) await rm(indexFile, { force: true }).catch(() => {});
+    return { ...history, committed: false, pushed: false };
   }
+};
+
+// Terminal failures during watch and auto-merge iterations bypass solve.mjs.
+export const preserveFailedIteration = async params => {
+  const { criticalErrorRecovery } = await import('./config.lib.mjs');
+  if (!criticalErrorRecovery.autoCommitUncommittedChanges) return null;
+  return preservationNote(await commitUncommittedChangesOnCriticalError(params));
 };
 
 export default { BUILD_OUTPUT_DIR_PATTERN, RECOVERY_BRANCH_ENV, classifyUntrackedFiles, commitUncommittedChangesOnCriticalError, describePreservedWork, recoveryBranchFor, recoveryBranchRequested };

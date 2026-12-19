@@ -28,7 +28,7 @@ import { after, test } from 'node:test';
 
 import { $ } from 'command-stream';
 
-import { commitUncommittedChangesOnCriticalError, describePreservedWork, RECOVERY_BRANCH_ENV, recoveryBranchRequested } from '../src/critical-error-commit.lib.mjs';
+import { commitUncommittedChangesOnCriticalError, describePreservedWork, preservationNote, RECOVERY_BRANCH_ENV, recoveryBranchRequested } from '../src/critical-error-commit.lib.mjs';
 import { buildResumeCommand, planKilledSessionResume, resumablePullRequestUrl } from '../src/session-resume.lib.mjs';
 import { formatSubscriptionErrorReport } from '../src/subscription-error.lib.mjs';
 
@@ -232,4 +232,144 @@ test('every failure path uses the shared filtered helper; the opt-in is wired an
   for (const file of ['auto-restart-exhaustion.lib.mjs', 'session-progress.lib.mjs', 'solve.error-handlers.lib.mjs', 'claude.thinking-block-recovery.lib.mjs']) {
     assert.match(await source(file), /commitUncommittedChangesOnCriticalError\(/, `${file} preserves work through the shared helper`);
   }
+});
+
+// #4372: the task container held five commits, but git status was clean.
+const commitWork = (work, count = 1) =>
+  Array.from({ length: count }, (_, i) => {
+    git(work, 'commit', '-qm', `Local work ${i}`, '--allow-empty');
+    return git(work, 'rev-parse', 'HEAD');
+  });
+
+test('clean working tree with five unpushed commits publishes the exact HEAD and reports every SHA', async () => {
+  const { work, remote } = await prBranch();
+  const commits = commitWork(work, 5);
+  // A stale local tracking ref claims all five were already published.
+  git(work, 'update-ref', `refs/remotes/origin/${BRANCH}`, 'HEAD');
+  const messages = [];
+  const result = await preserve(work, { log: async message => messages.push(message) });
+  assert.equal(git(remote, 'rev-parse', BRANCH), commits.at(-1));
+  assert.equal(git(work, 'rev-parse', 'HEAD'), commits.at(-1));
+  assert.equal(result.committed, false, 'no synthetic snapshot');
+  assert.equal(result.pushed, true);
+  assert.deepEqual(result.unpushedCommits, commits);
+  assert.match(messages.join('\n'), /working tree clean.*5 unpushed commits/i);
+  assert.doesNotMatch(messages.join('\n'), /No uncommitted changes to preserve/);
+  const note = describePreservedWork(result);
+  assert.match(note, /pushed to .*issue-1135/i);
+  for (const sha of commits) assert.ok(note.includes(sha) && messages.join('\n').includes(sha));
+  assert.doesNotMatch(note, /uncommitted changes|git revert/i);
+  assert.equal((await preserve(work)).pushed, false, 'a repeated check does nothing');
+});
+
+test('retry a transient TLS push failure even with only filtered files left', async () => {
+  const { remote, work } = await prBranch();
+  const [head] = commitWork(work);
+  await writeFile(join(work, 'output.bin'), Buffer.from([0]));
+  let pushes = 0;
+  const flaky = options => {
+    const run = quiet$(options);
+    return (strings, ...args) => {
+      if (strings[0].startsWith('git push') && ++pushes === 1) return { code: 128, stderr: 'fatal: gnutls_handshake() failed: The TLS connection was non-properly terminated.' };
+      return run(strings, ...args);
+    };
+  };
+  const result = await preserve(work, { $: flaky });
+  assert.equal(pushes, 2);
+  assert.equal(git(remote, 'rev-parse', BRANCH), head);
+  assert.deepEqual(result.skipped, ['output.bin']);
+  assert.match(describePreservedWork(result), /output.bin/);
+});
+
+test('diverged history goes to recovery without moving either PR head, behind-only history stays put', async () => {
+  const { remote, work, head } = await prBranch();
+  const [published] = commitWork(work);
+  git(work, 'push', '-q', 'origin', BRANCH);
+  git(work, 'reset', '--hard', head);
+  assert.equal((await preserve(work)).pushed, false);
+  assert.deepEqual(remoteBranches(remote), [BRANCH]);
+  git(work, 'commit', '-qm', 'different local work', '--allow-empty');
+  const local = git(work, 'rev-parse', 'HEAD');
+  const result = await preserve(work);
+  assert.equal(git(work, 'rev-parse', 'HEAD'), local);
+  assert.equal(git(remote, 'rev-parse', BRANCH), published);
+  assert.equal(git(remote, 'rev-parse', `recovery/${BRANCH}`), local);
+  assert.ok(describePreservedWork(result).includes(local));
+  assert.match(describePreservedWork(result), /recovery\//);
+});
+
+test('when both pushes fail, keep a local recovery ref and name every stranded commit', async () => {
+  const { remote, work, head } = await prBranch();
+  const commits = commitWork(work, 2);
+  await writeFile(join(remote, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const result = await preserve(work);
+  assert.equal(result.pushed, false);
+  assert.equal(git(work, 'rev-parse', `recovery/${BRANCH}`), commits.at(-1));
+  assert.equal(git(remote, 'rev-parse', BRANCH), head);
+  const note = describePreservedWork(result);
+  assert.match(note, /local.*recovery\//i);
+  for (const sha of commits) assert.ok(note.includes(sha));
+});
+
+test('a filtered snapshot preserves earlier commits and lists them separately', async () => {
+  const { work, remote } = await prBranch();
+  const [head] = commitWork(work);
+  await leaveWork(work);
+  const result = await preserve(work);
+  assert.equal(git(remote, 'rev-parse', BRANCH + '^'), head);
+  assert.equal(result.committed, true);
+  assert.ok(describePreservedWork(result).includes(head));
+  assert.match(describePreservedWork(result), /uncommitted changes/i);
+});
+
+test('offline fallback reports cached evidence to the issue and PR, even without attached logs', async () => {
+  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/solve.pre-pr-failure-notifier.lib.mjs');
+  const { work } = await prBranch();
+  const commits = commitWork(work, 2);
+  const offline = options => {
+    const run = quiet$(options);
+    return (strings, ...args) => (/^git (fetch|push)/.test(strings[0]) ? { code: 128, stderr: 'Transport unavailable' } : run(strings, ...args));
+  };
+  const result = await preserve(work, { $: offline });
+  assert.equal(result.pushed, false);
+  assert.equal(git(work, 'rev-parse', `recovery/${BRANCH}`), commits.at(-1));
+  assert.deepEqual(result.unpushedCommits, commits);
+  const failurePreservationNote = preservationNote(result);
+  assert.match(failurePreservationNote, /could not be verified/);
+  for (const withLogs of [true, false]) {
+    const globalState = { owner: 'example', repo: 'repo', issueNumber: 1, prNumber: withLogs ? 2 : null, failurePreservationNote };
+    let comment;
+    const capture = async ({ body, errorMessage }) => {
+      comment = body || errorMessage;
+      return { ok: true };
+    };
+    const reported = await notifyIssueAboutPrePullRequestFailure({ code: 1, reason: 'Tool failed', globalState, shouldAttachLogs: withLogs, getLogFile: () => 'test.log', sanitizeLogContent: text => text, attachLogToGitHub: capture, postComment: capture });
+    assert.equal(reported.notified, true);
+    for (const sha of commits) assert.ok(comment.includes(sha));
+    assert.match(comment, /not pushed/);
+  }
+});
+
+test('missing tracking and remote refs retain local HEAD without claiming it was published', async () => {
+  const { work, remote } = await prBranch();
+  const [head] = commitWork(work);
+  git(remote, 'update-ref', '-d', `refs/heads/${BRANCH}`);
+  git(work, 'update-ref', '-d', `refs/remotes/origin/${BRANCH}`);
+  const result = await preserve(work);
+  assert.equal(result.unverifiedHead, head);
+  assert.equal(git(work, 'rev-parse', `recovery/${BRANCH}`), head);
+  assert.deepEqual(remoteBranches(remote), []);
+  assert.ok(preservationNote(result).includes(head));
+});
+
+test('recovery-only and local-only policies also apply to pre-existing commits', async () => {
+  const { work, remote, head } = await prBranch();
+  const [local] = commitWork(work);
+  const localOnly = await preserve(work, { push: false });
+  assert.equal(localOnly.pushed, false);
+  assert.equal(git(remote, 'rev-parse', BRANCH), head);
+  const recovery = await preserve(work, { useRecoveryBranch: true });
+  assert.equal(recovery.pushed, true);
+  assert.equal(git(remote, 'rev-parse', BRANCH), head);
+  assert.equal(git(remote, 'rev-parse', `recovery/${BRANCH}`), local);
 });

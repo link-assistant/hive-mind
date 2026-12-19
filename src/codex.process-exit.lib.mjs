@@ -1,3 +1,4 @@
+import { historyFailure, historyGuidance } from './codex-state/failure.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 /** Process-level diagnostics when Codex cannot emit a protocol error. */
 import { constants } from 'node:os';
@@ -63,7 +64,7 @@ export function buildCodexProcessFailure({ exitCode, signal = null, stderrError 
   } else if (signal === 'SIGINT') {
     message += ' The process was interrupted (CTRL+C).';
   } else if (stderrError) {
-    message += ` ${stderrError}`;
+    message += ` ${historyGuidance(historyFailure(stderrError)) || stderrError}`;
   }
   return { hasError: true, message, exitCode, signal, oomKillDelta, cgroupMemory: { before, after }, events: [{ type: 'process_exit', message }], ignoredEvents: [], counts: { item: 0, turn: 0, stream: 0 } };
 }

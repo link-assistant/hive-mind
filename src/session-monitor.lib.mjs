@@ -481,8 +481,9 @@ export async function buildSubscriptionBlockedExtraSection(logPath, { verbose = 
     }
     const telegramLib = await import('./subscription-block-telegram.lib.mjs');
     const parsed = telegramLib.parseSubscriptionBlockFromLog(logText, { expectedTool });
-    if (!parsed) return '';
-    return telegramLib.formatSubscriptionBlockedSection(parsed, { locale });
+    if (parsed) return telegramLib.formatSubscriptionBlockedSection(parsed, { locale });
+    const { historyGuidance, historyFailure } = await import('./codex-state/failure.mjs');
+    return historyGuidance(historyFailure(logText));
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not build subscription block section for ${logPath}: ${error?.message || error}`);

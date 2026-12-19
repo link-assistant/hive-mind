@@ -906,7 +906,7 @@ ${prBody}`,
 
             // Try to get the PR URL using gh pr list
             await log('   Attempting to find PR using gh pr list...', { verbose: true });
-            const prListResult = await $`cd ${tempDir} && gh pr list --head ${branchName} --json url --jq '.[0].url'`;
+            const prListResult = await $({ cwd: tempDir })`gh pr list --head ${branchName} --json url --jq '.[0].url'`;
             if (prListResult.code === 0 && prListResult.stdout.toString().trim()) {
               prUrl = prListResult.stdout.toString().trim();
               await log(`   Found PR URL: ${prUrl}`, { verbose: true });

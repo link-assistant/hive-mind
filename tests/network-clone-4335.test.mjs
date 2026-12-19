@@ -1,0 +1,75 @@
+/** @hive-mind-test-suite default */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { classifyCloneError, cloneRepository } from '../src/solve.repository.lib.mjs';
+
+const eof = 'Post "https://api.github.com/graphql": EOF';
+const git = 'error: RPC failed; curl 56 GnuTLS recv error\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF\nfatal: fetch-pack: invalid index-pack output';
+
+test('clone uses shared network vocabulary without overriding permanent diagnoses', () => {
+  for (const text of [eof, 'EOF', 'net/http: TLS handshake timeout', 'Could not resolve host: github.com', 'connect ECONNREFUSED', 'unexpected end of JSON input', git]) {
+    const result = classifyCloneError(text);
+    assert.equal(result.type, 'NETWORK', text);
+    assert.equal(result.retryable, true);
+  }
+  for (const [message, type] of [
+    ['HTTP 403', 'PERMISSION'],
+    ['repository not found', 'NOT_FOUND'],
+    ['No space left on device', 'ENOSPC'],
+  ]) {
+    const result = classifyCloneError(`fatal: unable to access repository: ${message}\n${eof}`);
+    assert.equal(result.type, type);
+    assert.equal(result.retryable, false);
+  }
+  assert.equal(classifyCloneError('a file named EOF.txt').type, 'UNKNOWN');
+});
+
+test('exhausted clone keeps git transfer details even when only the last API error survives', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'clone-4335-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const logs = [];
+  let calls = 0;
+  const clone = async () => {
+    assert.deepEqual(await readdir(dir), []);
+    await writeFile(join(dir, 'partial'), '');
+    calls++;
+    return { code: 1, stdout: Buffer.from(calls === 1 ? git : ''), stderr: Buffer.from(eof) };
+  };
+  const exit = code => {
+    throw new Error(`exit ${code}`);
+  };
+  await assert.rejects(cloneRepository('owner/repo', dir, {}, 'owner', 'repo', { clone, log: line => logs.push(line), exit, sleep: async () => {} }), /exit 1/);
+  assert.equal(calls, 3);
+  assert.deepEqual(await readdir(dir), []);
+  const report = logs.join('\n');
+  assert.match(report, /Error type: Network connectivity issue/);
+  const details = report.split('Error details:')[1];
+  for (const line of [...git.split('\n'), eof]) assert.ok(details.includes(line), line);
+  assert.match(details, /VPN/);
+  assert.doesNotMatch(details, /gh auth login/);
+});
+
+test('shared readers recover from EOF without replaying uncertain writes', async () => {
+  const { retryNetwork } = await import('../src/network-retry.lib.mjs');
+  const { classifyRetryableError } = await import('../src/tool-retry.lib.mjs');
+  const { commandOutput } = await import('../src/transient-errors.lib.mjs');
+  assert.equal(classifyRetryableError(eof).isRetryable, true);
+  assert.equal(commandOutput({ stdout: git + '\n' + eof, stderr: eof }), git + '\n' + eof);
+  assert.equal(commandOutput({ stdout: git, stderr: eof }), git + '\n' + eof);
+  for (const readOnly of [true, false]) {
+    let calls = 0;
+    const run = retryNetwork(
+      async () => {
+        if (++calls === 1) throw new Error(eof);
+        return 'ok';
+      },
+      { readOnly, sleepImpl: async () => {} }
+    );
+    if (readOnly) assert.equal(await run, 'ok');
+    else await assert.rejects(run, /EOF/);
+    assert.equal(calls, readOnly ? 2 : 1);
+  }
+});

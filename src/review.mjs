@@ -255,16 +255,8 @@ try {
   // clone is anonymous and can be refused by GitHub's unauthenticated-download limiter.
   await ensureAuthenticatedGitTransport({ $, log, reason: 'review clone' });
   await log(`\nCloning repository ${owner}/${repo} using gh tool...\n`);
-  const cloneResult = await $`gh repo clone ${owner}/${repo} ${tempDir}`;
-
-  // Verify clone was successful
-  if (cloneResult.code !== 0) {
-    await log('Error: Failed to clone repository', { level: 'error' });
-    await log(cloneResult.stderr?.toString() ? cloneResult.stderr.toString() : 'Unknown error', { level: 'error' });
-    process.exit(1);
-  }
-
-  await log(`✅ Repository cloned successfully to ${tempDir}\n`);
+  const { cloneRepository } = await import('./solve.repository.lib.mjs');
+  await cloneRepository(`${owner}/${repo}`, tempDir, argv, owner, repo);
 
   // Set up git authentication using gh
   const authSetupResult = await $`cd ${tempDir} && gh auth setup-git 2>&1`;
@@ -274,7 +266,7 @@ try {
 
   // Fetch and checkout the PR branch
   await log(`🔀 Fetching and checking out PR branch: ${prDetails.headRefName}`);
-  const fetchResult = await $`cd ${tempDir} && gh pr checkout ${prNumber}`;
+  const fetchResult = await $({ cwd: tempDir })`gh pr checkout ${prNumber}`;
 
   if (fetchResult.code !== 0) {
     await log('Error: Failed to checkout PR branch', { level: 'error' });

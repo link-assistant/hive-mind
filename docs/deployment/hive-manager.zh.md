@@ -71,6 +71,8 @@ hive-manager deploy logs --follow --tail 60
 
 默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](../ORCHESTRATOR.zh.md)。
 
+要在 Telegram 旁运行受管理的 X 提及客户端，请参阅[实验性 X 机器人](../X-BOT.zh.md)。
+
 选择 `--variant dind` 可让实例使用自己的 Docker 守护进程。嵌套状态存放在特权容器的专用 `<name>-dind-data` 卷中。普通部署默认用 Screen 隔离。需要主机 Docker 守护进程时选 `--docker-socket /var/run/docker.sock`。主机套接字会把守护进程的控制权交给实例。DinD 也可用这个选项透传主机镜像，并保留嵌套守护进程。[Docker 部署选项](../DOCKER.zh.md)
 
 Manager 将 Git 身份保存在状态目录下的 `git/config`。如果从手动挂载主机套接字的部署迁移，旧的 `gitconfig` 文件可在初始化 `git` 目录时用于生成 `git/config`。后续部署保留托管配置。

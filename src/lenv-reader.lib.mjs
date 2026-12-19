@@ -57,7 +57,8 @@ function collectStringValues(value, result = []) {
  * LenvReader - Reads and parses .lenv files using LINO notation
  */
 export class LenvReader {
-  constructor() {
+  constructor({ strict = false } = {}) {
+    this.strict = strict;
     this.parser = new LinoParser();
   }
 
@@ -127,6 +128,8 @@ export class LenvReader {
 
       return result;
     } catch (error) {
+      // Access-control configuration must fail closed without echoing file contents.
+      if (this.strict) throw error;
       // Re-throw validation errors so users can correct their configuration
       if (error.message.includes('Invalid LINO format')) {
         throw error;
@@ -153,6 +156,7 @@ export class LenvReader {
       if (error.code === 'ENOENT') {
         return null;
       }
+      if (this.strict) throw error;
       console.error(`Error reading .lenv file ${filePath}: ${error.message}`);
       return null;
     }

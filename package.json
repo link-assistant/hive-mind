@@ -26,6 +26,7 @@
     "hive-manager": "./src/hive-manager/cli.sh",
     "hive-models": "./src/hive-models.mjs",
     "hive-telegram-bot": "./src/telegram-bot.mjs",
+    "hive-x-bot": "./src/x-bot.mjs",
     "close-linked-issues": "./src/close-linked-issues.mjs"
   },
   "scripts": {
@@ -42,7 +43,7 @@
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:publish": "npm run build:pre && bash scripts/publish-custom-codex.sh && changeset publish",
-    "build:pre": "chmod +x src/orchestrator.mjs && chmod +x src/hive.mjs && chmod +x src/solve.mjs && chmod +x src/task.mjs && chmod +x src/fix.mjs && chmod +x src/cleanup.mjs && chmod +x src/review.mjs && chmod +x src/configure-claude.mjs && chmod +x src/start-screen.mjs && chmod +x src/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/hive-models.mjs && chmod +x src/telegram-bot.mjs && chmod +x src/close-linked-issues.mjs",
+    "build:pre": "chmod +x src/orchestrator.mjs && chmod +x src/hive.mjs && chmod +x src/solve.mjs && chmod +x src/task.mjs && chmod +x src/fix.mjs && chmod +x src/cleanup.mjs && chmod +x src/review.mjs && chmod +x src/configure-claude.mjs && chmod +x src/start-screen.mjs && chmod +x src/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/hive-models.mjs && chmod +x src/telegram-bot.mjs && chmod +x src/x-bot.mjs && chmod +x src/close-linked-issues.mjs",
     "prepare": "husky"
   },
   "repository": {
@@ -98,7 +99,7 @@
     "@secretlint/profiler": "^14.1.0",
     "@sentry/node": "^11.28.0",
     "@sentry/profiling-node": "^11.28.0",
-    "agent-commander": "^0.21.0",
+    "agent-commander": "^0.22.0",
     "command-stream": "4.0.1",
     "dayjs": "^1.11.23",
     "decimal.js-light": "^2.5.1",

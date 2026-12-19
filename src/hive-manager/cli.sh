@@ -1035,8 +1035,32 @@ discard_container() {
   fi
 }
 
+# Runs inside the root container. Keep its primary command in the foreground
+# and restart only the X client if it exits. Docker's init owns both lifetimes.
+run_with_x_bot() {
+  if [[ $1 == orchestrator && ! ${HIVE_ORCHESTRATOR_TOKEN:-} ]]; then
+    HIVE_ORCHESTRATOR_TOKEN=$(node -p 'require("node:crypto").randomUUID()') || exit 1
+    export HIVE_ORCHESTRATOR_TOKEN
+  fi
+  # Leave completed work available for at least one full X polling cycle.
+  if [[ ${X_USE_ORCHESTRATOR:-} == local && ! ${HIVE_ORCHESTRATOR_IDLE_SECONDS:-} ]]; then
+    [[ ${X_POLL_INTERVAL:-60} =~ ^[0-9]+$ ]] || exit 1
+    export HIVE_ORCHESTRATOR_IDLE_SECONDS=$((10#${X_POLL_INTERVAL:-60} + 120))
+  fi
+  (
+    unset TELEGRAM_BOT_TOKEN HIVE_MIND_CONFIGURATION_FILE
+    while true; do
+      hive-x-bot
+      echo '[x-bot] Exited, restarting in 30 seconds' >&2
+      sleep 30
+    done
+  ) &
+  unset X_ACCESS_TOKEN X_BOT_ENABLED
+  exec "$@"
+}
+
 apply_deployment() {
-  local docker_args admission_flags startup=("$@")
+  local docker_args admission_flags startup=("$@") x_bot=''
   if (( setup )); then
     (( $# == 0 )) || fail "Choose --setup or a custom startup command"
     startup=(sleep infinity)
@@ -1050,8 +1074,18 @@ apply_deployment() {
         ;;
       *) fail "HIVE_MIND_MASTER must be telegram or orchestrator" ;;
     esac
+    if [[ $(env_file_value X_BOT_ENABLED || true) == true ]]; then
+      x_bot=true
+      if [[ ${startup[0]} == hive-telegram-bot ]] && ! env_file_value X_USE_ORCHESTRATOR >/dev/null; then
+        [[ $variant == dind || $socket ]] || fail "Set X_USE_ORCHESTRATOR=HOST:PORT or use --variant dind or --docker-socket"
+        x_bot=local
+      fi
+    fi
   fi
   deployment_args
+  if [[ $x_bot == local ]]; then
+    docker_args+=(--env X_USE_ORCHESTRATOR=local)
+  fi
   if [[ $variant == dind || $socket ]]; then docker_args+=(--env HIVE_ORCHESTRATOR_INSTANCE="$name"); fi
 
   if (( dry_run )); then
@@ -1067,6 +1101,7 @@ apply_deployment() {
     printf 'Docker options:'
     printf ' %q' "${docker_args[@]}"
     printf '\nStartup executable: %q\n' "${startup[0]}"
+    if [[ $x_bot ]]; then printf 'Experimental sidecar: hive-x-bot\n'; fi
     if (( force )); then printf 'Running tasks: replace anyway (--force)\n'
     elif (( wait_seconds )); then printf 'Running tasks: wait up to %s seconds, then refuse\n' "$wait_seconds"
     else printf 'Running tasks: refuse\n'; fi
@@ -1118,6 +1153,10 @@ apply_deployment() {
   '
   if [[ ${startup[0]} == hive-telegram-bot || ${startup[1]:-} == --telegram-sidecar ]]; then
     docker run --pull never --rm --network none "${admission_flags[@]}" --entrypoint hive-telegram-bot "$image_id" --dry-run
+  fi
+  if [[ $x_bot ]]; then
+    docker run --pull never --rm --network none "${admission_flags[@]}" --entrypoint hive-x-bot "$image_id" --check-config
+    startup=(bash -c "$(declare -f run_with_x_bot)"$'\nrun_with_x_bot "$@"' hive-manager "${startup[@]}")
   fi
 
   # Check again just before stopping it: tasks may start during the pull.

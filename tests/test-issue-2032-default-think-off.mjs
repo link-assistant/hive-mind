@@ -23,18 +23,18 @@ const parse = async args => {
 };
 
 const omitted = await parse(['--tool', 'agent', '--model', 'nemotron-3-super-free']);
-assert.equal(omitted.think, 'off', 'omitting --think must normalize to the same internal value as --think off');
+assert.equal(omitted.think, 'default', 'omitting --think must normalize to the same internal value as --think default');
 
 const explicit = await parse(['--tool', 'agent', '--model', 'nemotron-3-super-free', '--think', 'medium']);
-assert.equal(explicit.think, 'medium', 'an explicit thinking level must override the off default');
+assert.equal(explicit.think, 'medium', 'an explicit thinking level must override the default policy');
 
 const explicitBudget = await parse(['--tool', 'codex', '--model', 'gpt-5.5', '--thinking-budget', '16000']);
-assert.equal(explicitBudget.think, undefined, 'an explicit thinking budget must not be overridden by the implicit off default');
+assert.equal(explicitBudget.think, 'default', 'an explicit thinking budget must not be overridden by the default policy');
 assert.equal(resolveCodexReasoningEffort(explicitBudget).reasoningEffort, 'medium');
 
 assert.deepEqual(resolveCodexReasoningEffort({ ...omitted, model: 'gpt-6-sol' }), {
   reasoningEffort: 'none',
-  source: '--think off',
+  source: 'default',
 });
 
 setClaudeVersion('2.1.12');

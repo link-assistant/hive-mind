@@ -1,5 +1,6 @@
 /** Tool auth/history mounts and host preparation for Docker isolation. */
 import fs from 'node:fs';
+import { prepareTaskDatabases, taskDatabaseDirectory } from './codex-state/forks.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { getRouterSuppressedCredentialPaths } from './router-isolation.lib.mjs';
@@ -72,13 +73,13 @@ export const DOCKER_ISOLATION_TOOL_MOUNTS = Object.freeze({
   codex: Object.freeze(CODEX_SESSION_DIRECTORIES.map(name => Object.freeze({ relativePath: path.join('.codex', name), kind: 'dir', role: 'sessions' }))),
 });
 
-export function codexTaskStorage({ homeDir, sessionId }) {
+export function codexTaskStorage({ homeDir, sessionId, env = process.env }) {
   const source = codexStatePaths(homeDir);
   const target = codexStatePaths(DOCKER_CONTAINER_HOME);
   if (sessionId !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw historyUnavailable('codex');
   return {
     auth: { source: source.auth, target: target.auth },
-    sqlite: { source: source.sqlite, target: target.sqlite },
+    sqlite: { source: taskDatabaseDirectory(source.sqlite, sessionId, env), target: target.sqlite },
     audit: { source: path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
   };
 }
@@ -139,7 +140,7 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', env = proc
   }
   if (nativeAuth) mounts.push(...(nativeAuth.mounts || [nativeAuth.mount]));
   if (normalizedTool === 'codex') {
-    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
+    const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     const requiredMounts = useRouter || nativeAuth ? [sqlite, audit] : [sqlite, audit, auth];
     for (const mount of requiredMounts) {
       if (!(await exists(mount.source))) throw historyUnavailable('codex');
@@ -173,6 +174,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
   const created = [];
   const missingAuth = [];
   const brokenAuth = [];
+  let discardUnlaunchedFork;
   const normalizedTool = normalizeTool(tool);
   if (useRouter && normalizedTool !== 'codex') return { created, missingAuth };
   try {
@@ -205,8 +207,9 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       }
     }
     if (normalizedTool === 'codex') {
-      const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId });
-      for (const mount of [sqlite, audit]) {
+      const { auth, audit } = codexTaskStorage({ homeDir, sessionId, env });
+      const { sqlite } = codexStatePaths(homeDir);
+      for (const mount of [{ source: sqlite }, audit]) {
         try {
           const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
           if (directory.created) created.push(mount.source);
@@ -229,8 +232,10 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
         }
       }
       await prepareCodexRolloutAliases(homeDir, codexHome);
+      const work = await prepareTaskDatabases({ sqlite, sessionId, env });
+      if (work !== sqlite) discardUnlaunchedFork = () => fsImpl.promises.rm(path.dirname(work), { recursive: true, force: true });
     }
-    return { created, missingAuth, ...(brokenAuth.length ? { brokenAuth } : {}), ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
+    return { created, missingAuth, ...(discardUnlaunchedFork ? { discardUnlaunchedFork } : {}), ...(brokenAuth.length ? { brokenAuth } : {}), ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
   } catch (error) {
     await cleanupPreparedDockerHostPaths(created, fsImpl);
     throw error;

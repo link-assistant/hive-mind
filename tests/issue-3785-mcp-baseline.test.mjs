@@ -33,6 +33,7 @@ const unapproved = [
   ['different package', { ...approved, args: ['-y', '@synthetic/unapproved'] }],
   ['npx package injection', { ...approved, args: ['--package=@synthetic/unapproved', '@playwright/mcp'] }],
   ['package URL', { ...approved, args: ['https://synthetic.invalid/playwright.tgz'] }],
+  ['arbitrary browser executable', { ...approved, args: [...approved.args, '--executable-path', '/synthetic/untrusted'] }],
   ['script option', { ...approved, args: ['@playwright/mcp', '--init-script', '/synthetic/private-script.js'] }],
   ['config option', { ...approved, args: ['@playwright/mcp', '--config=/synthetic/private-config.json'] }],
   ['environment injection', { ...approved, env: { NODE_OPTIONS: '--require=/synthetic/private-script.js' } }],

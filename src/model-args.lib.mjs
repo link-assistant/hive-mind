@@ -10,6 +10,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2146
  */
 
+import { DEFAULT_TOOL } from './default-tool.lib.mjs';
+
 /**
  * Read the model requested by an argument vector.
  *
@@ -28,5 +30,21 @@ export const getModelFromArgs = args => {
   }
   return null;
 };
+
+/** Carry the master's explicit default to workers, even when they have different configs. */
+export function applyCodexDeploymentDefault(args, tool = DEFAULT_TOOL, env = process.env) {
+  const model = env.HIVE_MIND_DEFAULT_MODEL?.trim();
+  if (tool !== 'codex' || !model || model.toLowerCase() === 'default') return;
+  const end = args.includes('--') ? args.indexOf('--') : args.length;
+  for (let index = 0; index < end; index++) {
+    const match = /^(--model|-m|--worker-model)(?:=(.*))?$/u.exec(args[index]);
+    if (!match) continue;
+    const [, name, inline] = match;
+    if (inline?.toLowerCase() === 'default') args[index] = `${name}=${model}`;
+    else if (inline === undefined && args[index + 1]?.toLowerCase() === 'default') args[index + 1] = model;
+    return;
+  }
+  args.splice(end, 0, '--model', model);
+}
 
 export default { getModelFromArgs };

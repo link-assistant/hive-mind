@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createLinoApp, accepted, LinoHttpError } from 'lino-rest-api';
 import { createItemTarget } from '../../telegram-solve-dependencies.lib.mjs';
+import { applyCodexDeploymentDefault } from '../../model-args.lib.mjs';
+import { getCommandTool } from '../../telegram-command-args.lib.mjs';
 import { SolveQueue } from '../../telegram-solve-queue.lib.mjs';
 import { canonicalizeGitHubUrl, parseGitHubUrl } from '../../github-url-parser.lib.mjs';
 import { getAllCachedLimits } from '../../limits.lib.mjs';
@@ -27,6 +29,7 @@ function parseJob(command, body) {
     if (command === 'fix') {
       const parsed = partitionFixArgs(args);
       if (parsed.errors.length || !parsed.repository || !parsed.mode) throw new Error('Expected a repository and fix mode');
+      applyCodexDeploymentDefault(args, getCommandTool(args));
       return { args, url: parsed.repository.url, mode };
     }
     if (body?.issueUrl && !args.includes(body.issueUrl)) args.unshift(body.issueUrl);
@@ -41,6 +44,7 @@ function parseJob(command, body) {
     const url = command === 'solve' ? parsed['issue-url'] : parsed['github-url'];
     const target = parseGitHubUrl(url);
     if (!target.valid || (command === 'solve' && !['repo', 'issue', 'pull'].includes(target.type))) throw new Error('Invalid GitHub target');
+    applyCodexDeploymentDefault(args, parsed.tool);
     return { args, url, tool: parsed.tool, mode };
   } catch (error) {
     throw new LinoHttpError(400, error.message);

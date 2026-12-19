@@ -55,7 +55,7 @@ test('repository MCP declarations extend the default per task and honor explicit
     assert.deepEqual(Object.keys(parsed.mcp_servers ?? {}), expected, repo);
     if (expected.includes('playwright')) assert.equal(JSON.stringify(parsed.mcp_servers.playwright), JSON.stringify(DEFAULT_PLAYWRIGHT_MCP), repo);
     assert.equal(parsed.features.memories, false);
-    assert.equal(preflight.sqliteHome, codexStatePaths(root).sqlite);
+    assert.ok(preflight.sqliteHome.startsWith(codexStatePaths(root).sqlite + '-forks/'));
     await preflight.dispose();
   }
   assert.equal(await fs.readFile(path.join(baseCodexHome, 'config.toml'), 'utf8'), operatorConfig);
@@ -106,11 +106,11 @@ test('Router keeps MCPs and feature flags when replacing its provider', async t 
   assert.equal(await fs.readFile(outside, 'utf8'), 'model = "operator"\n');
 });
 
-test('Codex launch and Router use one live SQLite database without importing a second copy', async t => {
+test('the shared override keeps Codex launch and Router on one live SQLite database', async t => {
   const root = await fixture(t);
   await fs.mkdir(path.join(root, '.codex'), { mode: 0o700 });
   const { sqlite } = codexStatePaths(root);
-  await prepareDockerIsolationHostPaths({ homeDir: root, tool: 'codex', sessionId: 'live-wal', env: {} });
+  await prepareDockerIsolationHostPaths({ homeDir: root, tool: 'codex', sessionId: 'live-wal', env: { HIVE_MIND_CODEX_SQLITE_MODE: 'shared' } });
   const operator = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
   t.after(() => operator.close());
   operator.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE threads (name TEXT); INSERT INTO threads VALUES ('operator');");
@@ -138,7 +138,7 @@ test('a relocated Codex home keeps the same credential, database and audit roots
   });
   t.after(() => preflight.dispose());
   const { auth, sqlite, audit } = codexStatePaths(root);
-  assert.equal(preflight.sqliteHome, sqlite);
+  assert.ok(preflight.sqliteHome.startsWith(sqlite + '-forks/'));
   assert.equal(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'auth.json'))), path.join(auth, 'auth.json'));
   assert.ok(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'generated_images'))).startsWith(`${audit}/run-`));
 });

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { formatCost } from './github-cost-info.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
@@ -450,7 +451,7 @@ const runTask = async (params, taskEnv) => {
         if (chunk.type === 'stdout') {
           const output = chunk.data.toString();
           await log(output, { stream: 'stdout' });
-          lastMessage = output;
+
           allOutput += output;
 
           // Issue #1263: Parse JSON output to extract text content for result summary
@@ -463,6 +464,7 @@ const runTask = async (params, taskEnv) => {
           const errorOutput = chunk.data.toString();
           if (errorOutput) {
             await log(errorOutput, { stream: 'stderr' });
+            lastMessage = errorOutput;
             allOutput += errorOutput;
 
             // Issue #1263: Also parse stderr for text content
@@ -621,7 +623,7 @@ const runTask = async (params, taskEnv) => {
           resultSummary: lastTextContent || null, // Issue #1263: Use last text content from JSON output stream
           // Issue #1845: surface the actual error so callers can show it to users
           // Issue #1941: reject meaningless stream fragments (e.g. a lone "}").
-          errorInfo: { message: buildToolErrorMessage({ lastMessage: isMeaningfulErrorText(lastMessage) ? lastMessage : allOutput, exitCode, fallback: `OpenCode command failed with exit code ${exitCode}`, toolLabel: 'OpenCode' }), exitCode },
+          errorInfo: { message: buildToolErrorMessage({ lastMessage: isMeaningfulErrorText(lastMessage) ? lastMessage : null, exitCode, fallback: `OpenCode command failed with exit code ${exitCode}`, toolLabel: 'OpenCode' }), exitCode },
         };
       }
 
@@ -642,11 +644,7 @@ const runTask = async (params, taskEnv) => {
         if (pricingResult.tokenUsage.cacheWriteTokens > 0 || pricingResult.tokenUsage.tokenFieldAvailability?.cacheWriteTokens) {
           await log(`      Cache write:      ${pricingResult.tokenUsage.cacheWriteTokens.toLocaleString()}`);
         }
-        if (pricingResult.pricingInfo?.totalCostUSD !== null && pricingResult.pricingInfo?.totalCostUSD !== undefined) {
-          await log(`      Public pricing estimate: $${pricingResult.pricingInfo.totalCostUSD.toFixed(6)}`);
-        } else {
-          await log('      Cost: Not available (could not fetch pricing)');
-        }
+        await log(formatCost(pricingResult.publicPricingEstimate, null, pricingResult.pricingInfo));
       }
 
       // Issue #1263: Log if result summary was captured

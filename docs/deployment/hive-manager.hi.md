@@ -79,6 +79,44 @@ Docker डेमन वाले इंस्टेंस के लिए `--va
 
 DinD और होस्ट-सॉकेट इंस्टेंस Docker आइसोलेशन कार्यों के लिए टास्क इमेज लेते हैं। मैनेजर पूरा रेफ़रेंस `HIVE_MIND_DOCKER_ISOLATION_IMAGE` में भेजता है। डिफ़ॉल्ट डिप्लॉयमेंट इमेज साझा होती है, इसलिए DinD इमेज एक बार रखी जाती है। `latest` जैसे बदलने वाले टैग पर मैनेजर इमेज में बना रिलीज़ टैग, जैसे `konard/hive-mind-dind:2.49.0`, तभी पिन करता है जब वह उसी इमेज का हो। टैग न हो तो `deploy prepare` और `apply` उसे खींचते हैं। अन्य इमेज के लिए `--task-image IMAGE`, प्रोफ़ाइल कुंजी `task-image=`, या env फ़ाइल में `HIVE_MIND_DOCKER_ISOLATION_IMAGE` दें। env फ़ाइल का `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` टैग होना चाहिए, जैसे `2.49.0`, जो डिप्लॉयमेंट इमेज की रिपॉज़िटरी से जुड़ता है। होस्ट सॉकेट वाला DinD केवल टास्क इमेज पास करता है। `io.github.link-assistant.hive-manager.task-image` लेबल चुनी इमेज दिखाता है। `deploy prepare`, `apply` और `update` स्पष्ट रेफ़रेंस को स्थानीय टैग होने पर भी खींचते हैं। स्थानीय डिप्लॉयमेंट में `--no-pull` के साथ `apply` या `update` लें।
 
+<a name="migrate-persistent-bot-state"></a>
+
+### बॉट का स्थायी डेटा स्थानांतरित करें
+
+होस्ट के `<state-dir>/hive` को रूट कंटेनर में `/home/box/.hive-mind` पर लिखने की अनुमति के साथ बाइंड करें। सिर्फ़ प्रमाणीकरण की डायरेक्टरी माउंट करने पर डेटा कंटेनर की अपनी परत में रह सकता है। कंटेनर बदलने पर यह डेटा खो जाएगा और होस्ट का Docker डेमन `state/solve-locks` को टास्क कंटेनर में माउंट नहीं कर पाएगा। `apply` और `update` स्विच करने से पहले नए कंटेनर की जाँच करते हैं। मौजूदा इंस्टेंस के लिए उसी नाम और स्टेट डायरेक्टरी के साथ `deploy doctor` चलाएँ।
+
+1. कतार खाली होने और टास्क पूरे होने के बाद बॉट रोकें। रुके हुए कंटेनर को सुरक्षित रखें और होस्ट की पूरी स्टेट डायरेक्टरी का निजी बैकअप लें। इसमें कंटेनर की अपनी परत की फ़ाइलें शामिल नहीं होतीं।
+2. सही स्रोत चुनें। `host` स्टेट डायरेक्टरी में मौजूद पुराने `state/`, `logs/` और `merged-pr-sweeper.json` की कॉपी बनाता है। `container` रुके हुए कंटेनर की पूरी `/home/box/.hive-mind` डायरेक्टरी कॉपी करता है। दोनों में डेटा हो तो दोनों का बैकअप लेकर ऑफ़लाइन मिलान करें। कमांड मूल फ़ाइलें सुरक्षित रखता है और पहले से मौजूद `hive` को खाली होने पर भी नहीं बदलता। बैकअप लेकर उसे अलग रखें। सही डेटा पहले से `hive` में हो तो माइग्रेशन छोड़ दें।
+3. सामान्य डिप्लॉयमेंट प्रोफ़ाइल और इमेज इस्तेमाल करें। नीचे तैयार की गई स्थानीय इमेज फ़ाइलों का मालिक सेट करती है। SSH के लिए हर `deploy` से पहले `--host HOST` जोड़ें और लक्ष्य होस्ट के पथ इस्तेमाल करें।
+
+```bash
+hive-manager deploy --profile ./instance prepare
+hive-manager deploy --profile ./instance stop
+# बैकअप के बाद केवल एक माइग्रेशन कमांड चलाएँ।
+hive-manager deploy --profile ./instance migrate-state host
+# hive-manager deploy --profile ./instance migrate-state container
+hive-manager deploy --profile ./instance apply
+hive-manager deploy --profile ./instance doctor
+```
+
+Control Center के लिए कॉपी करने के बाद [cc8679b](https://github.com/link-assistant/hive-mind-control-center/commit/cc8679b) या नए संस्करण की सामान्य स्थानीय या रिमोट डिप्लॉयमेंट स्क्रिप्ट चलाएँ। वही इंस्टेंस नाम और स्टेट डायरेक्टरी रखें। रीस्टार्ट से माउंट नहीं बदलते। जाँच विफल हो तो बैकअप रखें और मूल कंटेनर बहाल करें।
+
+डिप्लॉयमेंट होस्ट पर अपना इंस्टेंस नाम और इंस्टॉल की गई टास्क इमेज डालकर अंतिम कंटेनर की जाँच करें और DooD रिज़ॉल्वर चलाएँ। पहले `bind true` और होस्ट का वास्तविक पथ दिखना चाहिए। फिर स्रोत के अंत में `/hive/state/solve-locks` और लक्ष्य में `/home/box/.solve-locks` दिखना चाहिए। कतार फिर खोलने से पहले बॉट की स्थिति जाँचें।
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
+docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
+import { mkdir } from 'node:fs/promises';
+import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+const source = '/home/box/.hive-mind/state/solve-locks';
+await mkdir(source, { recursive: true, mode: 0o700 });
+console.log(await resolveDockerIsolationMountSources({
+  mounts: [{ source, target: '/home/box/.solve-locks' }],
+  image: 'konard/hive-mind:latest',
+}));
+JS
+```
+
 <a name="profiles-and-remote-use"></a>
 
 ## प्रोफ़ाइल और रिमोट उपयोग

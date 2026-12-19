@@ -15,11 +15,11 @@ export const isIndeterminateDockerState = state => !state || ['unknown', 'restar
 
 export function extractPauseWorkingDirectory(text) {
   const clean = stripVTControlCharacters(String(text || ''));
-  const markers = [...clean.matchAll(/^(?:Creating temporary directory:|📂\s+Working directory:|\s+Repository dir:)\s*(\/[^\r\n]+)$/gm)];
+  const markers = [...clean.matchAll(/^(?:\[\d{4}-\d\d-\d\dT[\d:.]+Z\]\s*\[INFO\]\s*)?(?:Creating temporary directory(?: for resumed session)?:|📂\s+Working directory:|[ \t]*Repository dir:)\s*(\/[^\r\n]+)$/gm)];
   return markers.at(-1)?.[1]?.trim() || null;
 }
 
-export function buildPausedTaskCommand(info, lastSessionId) {
+export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
   const command = info.command || 'solve';
   let args = Array.isArray(info.args) ? [...info.args] : [info.url].filter(Boolean);
   if (command === 'solve') {
@@ -32,9 +32,9 @@ export function buildPausedTaskCommand(info, lastSessionId) {
   }
   // A solve that reached its AI tool already had a clone. Refuse to start if
   // that clone is gone, since solve would otherwise create a fresh one.
-  const workspace = command === 'solve' && lastSessionId ? info.pauseWorkingDirectory : '';
-  const script = 'if [ -n "$2" ] && [ ! -e "$2/.git" ]; then printf "Original workspace is missing: %s\\n" "$2" >&2; exit 127; fi; rm -f -- "$1" || exit 126; shift 2; exec "$@"';
-  return { args, launch: { binary: 'sh', args: ['-c', script, 'resume-task', TASK_PAUSE_MARKER, workspace || '', command, ...args] } };
+  const workspace = command === 'solve' && (lastSessionId || automatic) ? info.pauseWorkingDirectory : '';
+  const script = 'if [ -n "$2" ] && [ ! -e "$2/.git" ]; then printf "Original workspace is missing: %s\\n" "$2" >&2; exit 127; fi; [ -z "$1" ] || rm -f -- "$1" || exit 126; shift 2; exec "$@"';
+  return { args, launch: { binary: 'sh', args: ['-c', script, 'resume-task', automatic ? '' : TASK_PAUSE_MARKER, workspace || '', command, ...args] } };
 }
 
 /** Reconcile the durable record with Docker, including externally frozen tasks. */
@@ -60,7 +60,7 @@ export function reconcileDockerPause(info, state, metadata = {}, now = () => new
 const fail = error => ({ success: false, error });
 const isLive = state => state === 'running' || state === 'paused';
 
-export function createSessionPauseControls({ activeSessions, sessionsInFlight, controlsInFlight = new Set(), findSession, getRunner, persist, logEvent = () => {} }) {
+export function createSessionPauseControls({ afterStop, activeSessions, sessionsInFlight, controlsInFlight = new Set(), findSession, getRunner, persist, logEvent = () => {} }) {
   async function withDockerTask(identifier, options, operation, { allowDuringMonitor = false } = {}) {
     const entry = findSession(identifier);
     if (!entry) return fail('No tracked task found for this session.');
@@ -82,7 +82,7 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
   async function inspect(entry, runner, verbose, { readOnly = false } = {}) {
     const info = entry.sessionInfo;
     const status = await runner.querySessionStatus(info.executionUuid || info.sessionId || entry.sessionName, verbose);
-    const container = status.sessionName || info.dockerContainerName || info.sessionId || entry.sessionName;
+    const container = status.sessionName || info.containerName || info.dockerContainerName || info.sessionId || entry.sessionName;
     const identifier = status.uuid || info.executionUuid || container;
     const state = (await runner.inspectDockerContainerState(container, verbose)) || status.dockerState;
     const observed = { status, container, identifier, state };
@@ -173,6 +173,19 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
         } catch (error) {
           warnings.add(`Could not verify Docker state after stop: ${error.message}`);
         }
+        if (result.success && afterStop) {
+          let remaining = 35;
+          const check = async () => {
+            if (activeSessions.get(sessionName) !== info || info.completionNotifiedAt || info.retainedForResume) return;
+            try {
+              await afterStop(sessionName);
+            } catch (error) {
+              console.warn('Post-stop check failed:', error.message);
+            }
+            if (--remaining > 0 && !info.completionNotifiedAt) setTimeout(check, 2000).unref();
+          };
+          setTimeout(check, 100).unref();
+        }
         return warnings.size ? { ...result, warning: [...warnings].join('\n') } : result;
       },
       { allowDuringMonitor: true }
@@ -185,6 +198,7 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
     for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.dockerContainerName = next;
+    updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;
     updated.explicitResumeLogStartBytes = info.explicitResumePending?.logStartBytes ?? null;
     activeSessions.delete(sessionName);
@@ -240,7 +254,7 @@ export function createSessionPauseControls({ activeSessions, sessionsInFlight, c
       if (current.state === 'running') return fail('Task is already running.');
       if (!isStoppedDockerState(current.state)) return unavailableState(current.state);
       if (isFormalAiTask({ args: info.args || [], model: info.model }) || hasUseRouterFlag(info.args || [])) return fail('Retained-filesystem resume is unavailable for tasks using the router or a Formal AI sidecar.');
-      const markers = await readLogMarkerLines(info.logPath, /Creating temporary directory:|Working directory:|Repository dir:/);
+      const markers = await readLogMarkerLines(info.logPath, /Creating temporary directory(?: for resumed session)?:|Working directory:|Repository dir:/);
       info.pauseWorkingDirectory ||= extractPauseWorkingDirectory(markers);
       const lastSessionId = await readLastSessionIdFromLog(info.logPath, { verbose: options.verbose });
       if (info.command === 'solve' && (lastSessionId || info.args?.includes('--auto-cleanup')) && !info.pauseWorkingDirectory) return fail('The original working directory could not be found. The container is retained.');

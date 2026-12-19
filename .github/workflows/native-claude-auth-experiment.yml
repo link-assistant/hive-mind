@@ -46,7 +46,7 @@ jobs:
           node-version: 24.x
       - name: Install the same pinned native version used by the release image
         run: |
-          curl -fsSL https://claude.ai/install.sh -o "$RUNNER_TEMP/claude-install.sh"
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://claude.ai/install.sh -o "$RUNNER_TEMP/claude-install.sh"
           bash "$RUNNER_TEMP/claude-install.sh" 2.1.319 > "$RUNNER_TEMP/claude-install.log" 2>&1 &
           wait "$!"
           native_binary="$HOME/.local/bin/claude"

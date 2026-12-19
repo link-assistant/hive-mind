@@ -50,7 +50,7 @@ test('ignores quoted output and stale verdicts and preserves infrastructure evid
   assert.equal(evidence(`${detail}\n${terminal}`).signature, 'tool-failure');
   assert.equal(evidence(`${loopStop}\n${detail}`).signature, undefined);
   assert.equal(evidence('❌ Authentication error').signature, 'authentication');
-  assert.equal(evidence('❌ AI session failed (tool_failure)', { oomKilled: true }).signature, undefined);
+  assert.equal(evidence('❌ AI session failed (tool_failure)', { oomKilled: true }).signature, 'cgroup-oom');
   assert.equal(evidence('Codex exited with exit code 137', { oomKilled: true }).signature, 'codex-oom');
 });
 

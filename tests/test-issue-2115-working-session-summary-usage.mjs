@@ -47,7 +47,7 @@ assert.match(logBudgetStats, /### 📊 \*\*Context and tokens usage:\*\*/);
 assert.match(logBudgetStats, /511\.6K \/ 1M \(51%\) input tokens/);
 assert.match(logBudgetStats, /63\.8K \/ 128K \(50%\) output tokens/);
 assert.match(logBudgetStats, /23\.4M cached/);
-assert.match(buildCostInfoString(34.125, null, { modelName: 'GPT-5.6 Sol', provider: 'OpenAI' }, { includeTokenUsage: false }), /### 💰 \*\*Cost estimation:\*\*/);
+assert.match(buildCostInfoString(34.125, null, { modelName: 'GPT-5.6 Sol', provider: 'OpenAI' }, { includeTokenUsage: false }), /### 💰 Cost estimation: \$34\.125000 \(public pricing\)/);
 
 // Issue #2132: the working session summary carries none of it.
 assert.equal(buildWorkingSessionSummaryDetails(), '', 'working session summary must not embed cost/budget details');

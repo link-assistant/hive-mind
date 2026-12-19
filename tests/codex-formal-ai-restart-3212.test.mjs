@@ -170,7 +170,7 @@ const withFormalAiCodexFixture = async body => {
       },
       waitForRetryDelay: async () => {},
     });
-    return { result, logs, executions, launches };
+    return { result, logs, executions, launches, workspace };
   };
 
   try {
@@ -218,7 +218,7 @@ for (const selection of ['environment', 'argv']) {
           if (scenario === 'changed key') envOverrides.OPENAI_API_KEY = 'SYNTHETIC-UNRELATED-VENDOR-KEY';
           if (scenario === 'missing key') envOverrides.OPENAI_API_KEY = '';
           if (scenario === 'changed endpoint') envOverrides.OPENAI_BASE_URL = 'https://vendor.invalid/v1';
-          const { result, executions } = await runIteration({
+          const { result, executions, workspace } = await runIteration({
             model: 'gpt-5.4',
             envOverrides,
             argvOverrides: { useRouter: selection === 'argv', resume: resume ? thread : null },
@@ -238,7 +238,7 @@ for (const selection of ['environment', 'argv']) {
           assert.equal(result.success, true);
           assert.equal(executions.length, 1);
           assert.match(executions[0].command, /^sh -c /u, 'a Router task must not source a profile after authentication admission');
-          if (resume) assert.ok(executions[0].command.includes(`exec resume "${thread}"`));
+          if (resume) assert.ok(executions[0].command.includes(`exec -C "${workspace}" resume "${thread}"`));
         })
       );
     }

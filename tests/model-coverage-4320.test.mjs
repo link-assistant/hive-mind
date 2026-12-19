@@ -18,7 +18,9 @@ for (const tool of MODEL_CATALOGUE_TOOLS) {
     assert.ok(ids.includes(mapModelForTool(tool, defaultModels[tool])));
     for (const [alias, id] of Object.entries(aliases)) {
       assert.equal(validateModelName(alias, tool).mappedModel, id, alias);
-      assert.equal(mapModelForTool(tool, alias), id, alias);
+      // Static validation identifies the family. Execution selects its lowest advertised tier.
+      const expected = tool === 'antigravity' && ids.includes(`${id}-low`) ? `${id}-low` : id;
+      assert.equal(mapModelForTool(tool, alias), expected, alias);
       assert.equal(validateModelName(`${alias}[1m]`, tool).valid, supports1mContext(alias, tool), alias);
     }
     for (const id of ids) {

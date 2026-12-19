@@ -25,7 +25,7 @@ export async function checkInstallable(spec, { runner, fetcher = globalThis.fetc
   const tarball = String(view.stdout || '').trim();
   if (view.code !== 0 || !tarball) return { installable: false, detail: 'version metadata not visible' };
   try {
-    const response = await fetcher(tarball, { method: 'HEAD' });
+    const response = await fetcher(tarball, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
     return { installable: response.ok, detail: `tarball ${tarball} → HTTP ${response.status}` };
   } catch (error) {
     return { installable: false, detail: `tarball ${tarball} → ${error.message}` };

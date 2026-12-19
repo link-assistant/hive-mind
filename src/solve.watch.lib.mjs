@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { preserveFailedIteration } from './critical-error-commit.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 /**
@@ -497,6 +498,7 @@ export const watchForFeedback = async params => {
           // This ensures that failed auto-restart sessions still report their logs
           // Issue #2301: returns whether the log was attached (null: not attempted), so a stop
           // comment posted after it never points to a log that is not there.
+          let preservation = null;
           const attachFailureLog = async () => {
             if (!(isTemporaryWatch && prNumber && (argv.attachLogs || argv['attach-logs']))) return null;
             let attached = false;
@@ -522,7 +524,8 @@ export const watchForFeedback = async params => {
                   sessionId: toolResult.sessionId || latestSessionId,
                   tempDir,
                   // Include error information in the log upload
-                  errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }),
+                  errorMessage: [formatToolExecutionFailure({ tool: argv.tool, toolResult }), preservation].filter(Boolean).join('\n\n'),
+                  leadingSection: toolResult.limitReached ? preservation : null,
                   // Include pricing data if available from failed attempt
                   publicPricingEstimate: toolResult.publicPricingEstimate,
                   pricingInfo: toolResult.pricingInfo,
@@ -530,6 +533,7 @@ export const watchForFeedback = async params => {
                   isUsageLimit: toolResult.limitReached,
                   limitResetTime: toolResult.limitResetTime,
                   // Issue #1225: Pass model and tool info for PR comments
+                  argv,
                   requestedModel: argv.originalModel || argv.model,
                   tool: argv.tool || 'claude',
                   // Issue #1508: Pass model usage for failure log (cost info per model)
@@ -578,6 +582,7 @@ export const watchForFeedback = async params => {
               await log('  3. The API endpoint is accessible');
               await log('');
               // Issue #2301: attach this session's failure log before saying why the loop stopped.
+              preservation = await preserveFailedIteration({ tempDir, branchName: prBranch || branchName, $, log, reason: 'API retry limit reached' });
               const logAttached = await attachFailureLog();
               // Issue #2144: say on GitHub why the loop stopped.
               await reportAutomationStop({
@@ -586,6 +591,7 @@ export const watchForFeedback = async params => {
                 repo,
                 targetNumber: prNumber,
                 reason: 'tool_failure',
+                details: preservation ? [preservation] : [],
                 mode: 'watch',
                 message: `${argv.tool.toUpperCase()} failed ${consecutiveApiErrors} times in a row: ${extractToolErrorCore({ toolResult }) || 'unknown API error'}`,
                 verbose: argv.verbose,
@@ -714,6 +720,7 @@ export const watchForFeedback = async params => {
                   publicPricingEstimate: toolResult.publicPricingEstimate,
                   pricingInfo: toolResult.pricingInfo,
                   // Issue #1225: Pass model and tool info for PR comments
+                  argv,
                   requestedModel: argv.originalModel || argv.model,
                   tool: argv.tool || 'claude',
                   // Issue #1508: Include budget stats (context/token/cost) for auto-restart log

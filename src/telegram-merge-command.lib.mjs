@@ -23,6 +23,7 @@ import { safeReply, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
 import { TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from './telegram-rate-limit.lib.mjs';
 import { extractMergeTargetUrlFromText, parseMergeTargetUrl } from './github-merge-targets.lib.mjs';
 import { createMergeQueueProcessor, MergeStatus, MERGE_QUEUE_CONFIG } from './telegram-merge-queue.lib.mjs';
+import { applyCodexDeploymentDefault } from './model-args.lib.mjs';
 import { executeStartScreen } from './telegram-command-execution.lib.mjs';
 import { parseCommandArgs } from './telegram-solve-command.lib.mjs';
 
@@ -181,6 +182,7 @@ export async function spawnAutoResolveSolve(target, verbose, delegation, useOrch
     return { success: false, sessionName: null, error: 'missing PR URL', warning: null };
   }
   const args = [target.url, '--auto-merge'];
+  applyCodexDeploymentDefault(args);
   try {
     const task = await delegation?.enqueue('solve', useOrchestrator ? [...args, '--use-orchestrator'] : args);
     if (task) return { success: true, sessionName: task.id, error: null, warning: null };

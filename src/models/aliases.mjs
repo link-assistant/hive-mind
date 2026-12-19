@@ -17,7 +17,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2591
  */
 
-import { parseAntigravityModelId } from '../antigravity-runtime.lib.mjs';
+import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId } from '../antigravity-runtime.lib.mjs';
 
 // gpt-<generation>-<family>: gpt-6-astra, gpt-6.1-sol, gpt-5.6-terra
 const CODEX_FAMILY_MODEL_PATTERN = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/;
@@ -152,7 +152,8 @@ export const deriveAntigravityFamilyAliases = (models, { preferredTier } = {}) =
   const aliases = new Map();
   // Process versions oldest first so the latest family wins each shorthand.
   for (const { base, family, tiers } of [...families.values()].sort((left, right) => compareNumericVersions(left.version, right.version))) {
-    const mapped = tiers.get(preferredTier) ?? base;
+    const tier = preferredTier === 'minimum' ? ANTIGRAVITY_MODEL_TIERS.find(level => tiers.has(level)) : preferredTier;
+    const mapped = tiers.get(tier) ?? base;
     aliases.set(base.toLowerCase(), mapped);
     aliases.set(family, mapped);
     for (const [tier, id] of tiers) aliases.set(`${family}-${tier}`, id);

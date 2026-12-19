@@ -7,7 +7,7 @@ if (typeof globalThis.use === 'undefined') {
 const { $ } = await use('command-stream');
 import { log } from './lib.mjs';
 import { reportError } from './sentry.lib.mjs';
-import { timeouts, retryLimits, getThinkingLevelToTokens, getTokensToThinkingLevel, supportsThinkingBudget, DEFAULT_MAX_THINKING_BUDGET } from './config.lib.mjs';
+import { timeouts, retryLimits, resolveClaudeThinkLevel, getThinkingLevelToTokens, getTokensToThinkingLevel, supportsThinkingBudget, DEFAULT_MAX_THINKING_BUDGET } from './config.lib.mjs';
 import { createTransientRetryBudget, waitWithCountdown } from './tool-retry.lib.mjs';
 import { buildAuthFailureClaim, createAuthFailureRetry } from './auth-failure-retry.lib.mjs'; // Issue #4053
 import { buildAuthRemedyLines } from './formal-ai.lib.mjs';
@@ -211,7 +211,7 @@ export const resolveThinkingSettings = async (argv, log) => {
   const thinkingLevelToTokens = getThinkingLevelToTokens(maxBudget);
   const tokensToThinkingLevel = getTokensToThinkingLevel(maxBudget);
   let thinkingBudget = argv.thinkingBudget;
-  let thinkLevel = argv.think;
+  let thinkLevel = resolveClaudeThinkLevel(argv.model, argv.think, thinkingBudget, maxBudget);
   let translation = null;
   if (isNewVersion) {
     // Issue #2038: `adaptive` is provider-managed and has no explicit token
@@ -228,7 +228,7 @@ export const resolveThinkingSettings = async (argv, log) => {
       }
     }
   } else {
-    if (thinkingBudget !== undefined && thinkLevel === undefined) {
+    if (thinkingBudget !== undefined) {
       thinkLevel = tokensToThinkingLevel(thinkingBudget);
       translation = `--thinking-budget ${thinkingBudget} → --think ${thinkLevel}`;
       if (argv.verbose) {

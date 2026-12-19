@@ -78,7 +78,8 @@ test('a rule that cannot be detected beforehand is still classified from the DEL
 
 test('required branch deletion fails with instructions while a dry run can preview the same ruleset', async () => {
   const options = { rules: [deletionRule], requireBranchDeletion: true };
-  const { result, calls } = await scenario(options);
+  const { result, calls, warnings } = await scenario(options);
+  assert.match(warnings[0], /^::error title=Fixture branches retained::.*administrator.*ruleset exclusion/);
   assert.match(result.errors.join('\n'), /3 fixture branch\(es\) retained.*ruleset exclusion/);
   assert.equal(calls.filter(call => call.method === 'DELETE').length, 0);
   const preview = await scenario({ ...options, dryRun: true });

@@ -100,6 +100,7 @@ export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env,
   }
 
   try {
+    if (env.HIVE_MIND_PARENT_SESSION_ID && !env.HIVE_MIND_STATE_DIR) env = { ...env, HIVE_MIND_STATE_DIR: '/home/box/.hive-mind-task-state' };
     const result = await updateImpl({ env, log, verbose, force, only, ...(activeTasks ? { getActiveTasksImpl: activeTasks } : {}), ...(minIntervalMs === undefined ? {} : { minIntervalMs }) });
     if (result.updated?.some(entry => entry.id === 'codex')) (await import('./models/index.mjs')).invalidateInstalledCodexModels();
     return { tools: only, updated: [], upToDate: [], failed: [], ...result };

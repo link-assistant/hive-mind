@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { effectiveThinking } from '../src/effective-thinking.lib.mjs';
 import { executeCodexCommand, validateCodexConnection } from '../src/codex.lib.mjs';
 
 const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-native-effort-2526-'));
@@ -14,7 +15,10 @@ process.env.HIVE_MIND_STATE_DIR = path.join(workspace, 'state');
 const events = [{ type: 'thread.started', thread_id: 'effort-regression' }, { type: 'turn.started' }, { type: 'item.completed', item: { type: 'agent_message', text: 'Done.' } }, { type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }].map(event => JSON.stringify(event)).join('\n');
 
 try {
-  for (const [model, resume, expected] of [
+  const run = { tool: 'codex', model: 'gpt-6.3-astra', _thinking: {} };
+  for (const [model, resume, expected, think] of [
+    ['gpt-6.3-astra', null, 'low', 'default'],
+    ['gpt-6.3-astra', null, 'low', 'off'],
     ['gpt-6.3-astra', null, 'low'],
     ['gpt-6.3-astra', 'existing-session', 'low'],
     ['gpt-6.1-sol', null, 'low'],
@@ -39,7 +43,7 @@ try {
       branchName: 'reasoning-test',
       prompt: 'test',
       systemPrompt: '',
-      argv: { model, resume, think: 'off', verbose: false, baseBranch: '' },
+      argv: { ...run, model, resume, think, verbose: false, baseBranch: '' },
       log: async () => {},
       formatAligned: (icon, label, value = '') => `${icon} ${label} ${value}`,
       getResourceSnapshot: async () => ({ memory: 'Mem:\n  available', load: '0.00' }),
@@ -50,9 +54,10 @@ try {
     });
     assert.equal(result.success, true);
     assert.equal(commands.length, 1);
+    assert.equal(effectiveThinking(run, 'off (disabled)'), expected === 'none' ? 'off' : expected);
     if (expected) assert.ok(commands[0].includes(`model_reasoning_effort=${expected}`));
     else assert.ok(!commands[0].includes('model_reasoning_effort='));
-    if (resume) assert.ok(commands[0].includes('exec resume'));
+    if (resume) assert.ok(commands[0].includes(`exec -C "${workspace}" resume "${resume}"`));
   }
   const binDir = path.join(workspace, 'bin');
   const capturedArgs = path.join(workspace, 'connection-args.json');

@@ -50,6 +50,7 @@ case "$1" in
       *) exit 88 ;;
     esac ;;
   pull)
+    if [[ -f reset-once ]]; then rm reset-once; echo "connection reset by peer" >&2; exit 1; fi
     [[ -f registry/$(key "$2") ]] || { printf 'manifest unknown: %s\\n' "$2" >&2; exit 1; }
     cp -- "registry/$(key "$2")" "images/$(key "$2")" ;;
   *) exit 88 ;;
@@ -149,6 +150,18 @@ test('digest and registry-port references keep their repository when pinned', as
   const stdout = dryRun(run, ['--variant', 'dind', '--docker-socket', socket, '--image', digest]);
   assert.equal(deployedTaskImage(stdout, 'dind'), `registry.example:5000/team/hive-dind:${RELEASE}`);
   assert.match(deployedTaskImage(stdout, 'dind'), REFERENCE);
+});
+
+test('prepare retries a reset and stops on a missing manifest', t => {
+  const { cwd, image, log, run } = fixture(t);
+  const reference = 'team/hive:release';
+  image('registry', reference, LATEST_ID);
+  writeFileSync(join(cwd, 'reset-once'), '');
+  const result = run(['deploy', '--image', reference, 'prepare']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(log().split('pull team/hive:release').length - 1, 2);
+  assert.equal(run(['deploy', '--image', 'team/hive:missing', 'prepare']).status, 1);
+  assert.equal(log().split('pull team/hive:missing').length - 1, 1);
 });
 
 test('prepare pulls the release tag of the instance image and keeps no unrelated image', async t => {

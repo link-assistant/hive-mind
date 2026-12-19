@@ -279,7 +279,7 @@ describe('issue #3279: tool x {Anthropic, OpenAI, Formal AI} report cost and mod
           assert.equal(priced.publicPricingEstimate, 0);
           assert.equal(priced.anthropicTotalCostUSD, null, 'no vendor cost line survives');
           const comment = buildCostInfoString(priced.publicPricingEstimate, priced.anthropicTotalCostUSD, priced.pricingInfo);
-          assert.equal(comment, ['', '', '### 💰 **Cost estimation:**', '- Model: formal-ai', `- Provider: ${FORMAL_AI_PROVIDER_NAME}`, '- Public pricing estimate: $0.00 (Free model)'].join('\n'), 'the attached-log comment is identical for every client');
+          assert.equal(comment, '\n\n### 💰 Cost estimation: $0.00 (Free model)', 'the attached-log comment is identical for every client');
         } else {
           assert.equal(attribution.mode, 'none', 'a vendor model is not attributed');
           assert.equal(priced.costSource, 'tool', 'and keeps the cost its own client reported');

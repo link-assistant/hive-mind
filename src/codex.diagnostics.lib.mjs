@@ -140,8 +140,8 @@ export const parseCodexDiagnosticLine = (line, tokenUsage) => {
 // Codex writes a compacted record and sometimes a companion event for the
 // same boundary. Never add counts from overlapping sources.
 export async function collectCodexBoundaries(usage, { codexHome, threadId, since }) {
-  const boundaries = [];
-  const events = [];
+  const boundaries = new Map();
+  const events = new Map();
   const totals = [null];
   let malformed = false;
   let cumulative = null;
@@ -170,7 +170,7 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
         reason = 'no recorded compactions in current rollout';
         if (row.type === 'compacted' || (row.type === 'event_msg' && payload?.type === 'context_compacted')) {
           const list = row.type === 'compacted' ? boundaries : events;
-          list.push({ timestamp: row.timestamp, source: 'codex.rollout', usage: cumulative });
+          list.set(time, { timestamp: row.timestamp, source: 'codex.rollout', usage: cumulative });
         }
       });
     }
@@ -178,7 +178,9 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
     malformed = true;
   }
   if (malformed) reason = 'incomplete or unreadable rollout';
-  const rollout = boundaries.length >= events.length ? boundaries : events;
+  // Repeated rows, companion events and diagnostics can all describe the
+  // same compaction. Use one complete timeline, never their combined count.
+  const rollout = [...(boundaries.size >= events.size ? boundaries : events).values()];
   if (rollout.length && rollout.length >= usage.compactifications.length) {
     usage.compactifications = rollout.map(({ timestamp, source }) => ({ timestamp, source }));
     totals.push(...rollout.map(row => row.usage), cumulative);

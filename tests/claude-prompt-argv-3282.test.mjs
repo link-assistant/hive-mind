@@ -58,8 +58,8 @@ const STREAM = [
 ];
 
 test('the tests replay the command-stream version production loads', () => {
-  const { devDependencies } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(devDependencies['command-stream'], USE_M_PACKAGE_VERSIONS['command-stream']);
+  const { dependencies } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(dependencies['command-stream'], USE_M_PACKAGE_VERSIONS['command-stream']);
 });
 
 async function run(t, argv, { beforeExecution = async () => {}, onNative = () => {} } = {}) {

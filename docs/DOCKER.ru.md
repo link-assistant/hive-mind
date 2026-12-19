@@ -438,13 +438,13 @@ hive-manager deploy doctor
 Каталог Codex содержит эти файлы и подкаталоги.
 
 - `/home/box/.codex/.hive-mind-auth/auth.json` (общие учётные данные, используемые через `/home/box/.codex/auth.json`)
-- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, общий для корневого процесса, задач и sidecar Router)
+- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, для корневого процесса и sidecar Router)
 - `/home/box/.codex/.hive-mind-audit/<session>/` (результаты аудита каждой задачи)
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` и `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/` (рабочее состояние возможностей в scope репозитория, пересоздаётся перед каждой задачей)
 
-Каждая задача получает временную конфигурацию с настройками выбранного поставщика. Claude использует отдельный каталог OAuth и общую историю или ключ API без OAuth. Codex использует общий каталог учётных данных, SQLite, каталоги сессий и журналы в `~/.codex`. Gemini и Qwen получают очищенные настройки и учётные данные, Antigravity получает настройки через `--settings`, а Agent и OpenCode получают временные настройки XDG и общий каталог данных с масками `noexec` для кэшей и плагинов. Глобальные плагины, навыки, инструкции, хуки и дополнительные MCP-серверы исключаются. Router передаёт ограниченный токен задачи и сохраняет общие сессии, SQLite и аудит Codex при отключённой памяти. [Таблица проекций](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
+Каждая задача получает временную конфигурацию с настройками выбранного поставщика. Claude использует отдельный каталог OAuth и общую историю или ключ API без OAuth. Codex использует общий каталог учётных данных, отдельную [копию SQLite](CODEX-SQLITE.md), каталоги сессий и журналы в `~/.codex`. Gemini и Qwen получают очищенные настройки и учётные данные, Antigravity получает настройки через `--settings`, а Agent и OpenCode получают временные настройки XDG и общий каталог данных с масками `noexec` для кэшей и плагинов. Глобальные плагины, навыки, инструкции, хуки и дополнительные MCP-серверы исключаются. Router передаёт ограниченный токен задачи и сохраняет сессии, отдельную копию SQLite и аудит Codex при отключённой памяти. [Таблица проекций](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
 
 Образы устанавливают OpenCode 2.x из `@opencode/cli`. OpenCode однократно импортирует прежний `auth.json` и хранит учётные данные и сессии в собственной базе `~/.local/share/opencode/opencode.db`. Перед обновлением остановите задачи OpenCode, создайте резервную копию каталога приложения и обновите корневой образ и образ задач вместе. Для входа используйте `opencode auth login` или ключ API поставщика. Docker-задачи отклоняют прежний `OPENCODE_AUTH_CONTENT`, поскольку в OpenCode 1.x он может перезаписать другие учётные данные. [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1) [OpenCode #46128](https://github.com/anomalyco/opencode/issues/46128)
 
@@ -463,7 +463,7 @@ OpenCode использует общие данные приложения. Ка
 Если persisted `/home/box/.codex/config.toml` пришёл из старого образа, в нём может не быть Playwright MCP registration, добавленной в новых образах. После запуска контейнера выполните заново:
 
 ```bash
-codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080
+codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium
 ```
 
 Hive Mind также пытается выполнить этот default registration repair во время runtime, когда `codex mcp list` не содержит Playwright row и `@playwright/mcp` установлен. Он не перезаписывает существующую Playwright row в состоянии pending, disabled или с custom settings; такие состояния требуют прямой отладки MCP startup path.

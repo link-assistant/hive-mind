@@ -1,3 +1,4 @@
+import { fetchWithRetry } from '../../network-retry.lib.mjs';
 import { createLinoClient } from 'lino-rest-api';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -7,7 +8,7 @@ export function clientFor(address, token = process.env.HIVE_ORCHESTRATOR_TOKEN) 
   if (url.pathname === '/') url.pathname = '/api/latest';
   const client = createLinoClient(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
-    fetch: (resource, options) => fetch(resource, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) }),
+    fetch: (resource, options) => fetchWithRetry(resource, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) }),
   });
   return {
     snapshot: async headers => (await client.get('/solve/queue', { headers })).data,

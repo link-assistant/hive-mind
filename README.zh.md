@@ -278,11 +278,11 @@ solve <issue-url> [options]
 
 **最常用选项：**
 
-| 选项            | 简写 | 描述                                                  | 默认值   |
-| --------------- | ---- | ----------------------------------------------------- | -------- |
-| `--model`       | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                 | opus     |
-| `--think`       |      | 思考级别（off、low、medium、high、xhigh、ultra、max） | off      |
-| `--base-branch` | `-b` | PR 的目标分支                                         | （默认） |
+| 选项            | 简写 | 描述                                                                          | 默认值   |
+| --------------- | ---- | ----------------------------------------------------------------------------- | -------- |
+| `--model`       | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                                         | opus     |
+| `--think`       |      | 思考级别（default、auto、minimum、off、low、medium、high、xhigh、ultra、max） | default  |
+| `--base-branch` | `-b` | PR 的目标分支                                                                 | （默认） |
 
 **其他常用选项：**
 
@@ -294,6 +294,8 @@ solve <issue-url> [options]
 | `--auto-init-repository` |      | 自动初始化空仓库（创建 README.md）                                   | false  |
 | `--help`                 | `-h` | 显示所有可用选项                                                     | -      |
 
+单独设置 Codex 的 `model` 仍会默认使用 Astra。用 `--model sol` 选择最新的 Sol，也可显式指定版本。按公开定价估算的示例为 `💰 Cost estimation: $7.789558 (public pricing)`。
+
 > **📖 完整选项列表**：包含 Fork、自动续行、监视模式及实验性功能在内的所有可用选项，请参见 [docs/CONFIGURATION.zh.md](./docs/CONFIGURATION.zh.md#solve-options)。
 
 ## 🔧 hive 选项
@@ -304,12 +306,12 @@ hive <github-url> [options]
 
 **最常用选项：**
 
-| 选项           | 简写 | 描述                                                  | 默认值 |
-| -------------- | ---- | ----------------------------------------------------- | ------ |
-| `--model`      | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                 | opus   |
-| `--think`      |      | 思考级别（off、low、medium、high、xhigh、ultra、max） | off    |
-| `--all-issues` | `-a` | 监控所有 Issue（忽略标签）                            | false  |
-| `--once`       |      | 单次运行（不持续监控）                                | false  |
+| 选项           | 简写 | 描述                                                                          | 默认值  |
+| -------------- | ---- | ----------------------------------------------------------------------------- | ------- |
+| `--model`      | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                                         | opus    |
+| `--think`      |      | 思考级别（default、auto、minimum、off、low、medium、high、xhigh、ultra、max） | default |
+| `--all-issues` | `-a` | 监控所有 Issue（忽略标签）                                                    | false   |
+| `--once`       |      | 单次运行（不持续监控）                                                        | false   |
 
 **其他常用选项：**
 

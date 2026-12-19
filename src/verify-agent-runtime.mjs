@@ -22,9 +22,9 @@ export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
     [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.29.0'],
-    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.5.1'],
+    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.3'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
-    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.30.3'],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.30.6'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     const version = command === opencodeCommand ? stdout.trim().replace(/^opencode v/u, '') : stdout.trim();
@@ -75,17 +75,21 @@ export async function verifyDoodMountBacking({ homeDir = os.homedir(), mountInfo
     if (!socket || (!mountPoints.has(socket) && !mountPoints.has(socket.replace(/^\/var\/run\//u, '/run/')))) return;
   }
 
+  const state = path.posix.resolve(homeDir, '.hive-mind');
   const isBacked = target => {
     for (let candidate = target; candidate !== '/'; candidate = path.posix.dirname(candidate)) {
       const filesystem = mountPoints.get(candidate);
+      if (filesystem === 'overlay' && target.startsWith(state)) return false;
       if (filesystem) return filesystem !== 'tmpfs' && filesystem !== 'ramfs';
     }
     return false;
   };
   const required = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => path.posix.resolve(homeDir, rel)), '/tmp/start-command/logs'];
+  required.push(path.posix.join(state, 'state/solve-locks'));
   const missing = required.filter(target => !isBacked(target));
   if (missing.length > 0) {
-    throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}`);
+    const guidance = missing.some(target => target.startsWith(state)) ? ' Bind <state-dir>/hive at /home/box/.hive-mind. Back up legacy state and use hive-manager deploy migrate-state host or container before redeploying.' : '';
+    throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}${guidance}`);
   }
 }
 

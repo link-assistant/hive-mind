@@ -156,8 +156,8 @@ for (const [tool, { start, failure, progress, success }] of Object.entries(adapt
     assert.equal(result.success, true);
     assert.equal(calls.length, 3);
     assert.equal(argv.resume, 'session-3831');
-    assert.match(calls[1], /(?:--resume|--session|exec resume).*session-3831/);
-    assert.match(calls[2], /(?:--resume|--session|exec resume).*session-3831/);
+    assert.match(calls[1], /(?:--resume|--session|exec -C "[^"]+" resume).*session-3831/);
+    assert.match(calls[2], /(?:--resume|--session|exec -C "[^"]+" resume).*session-3831/);
     assert.deepEqual(waits, [1, 1]);
     assert.equal(argv._capacityRetryCount, 1, 'separate outages must not accumulate fallback attempts');
     assert.ok(logs.some(line => /retry.*reset|reset.*retry/i.test(line.message) && line.options?.verbose));

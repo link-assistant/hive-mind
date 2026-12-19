@@ -83,15 +83,17 @@ export async function resolveStaleExecutingState(sessionName, sessionInfo, statu
     }
   }
 
+  if (statusResult?.dockerState === 'running') return null;
   // 2. Liveness probe, only once the session is old enough to have registered.
   const startMs = sessionStartMs(sessionInfo);
   const ageMs = startMs != null ? Date.now() - startMs : Infinity;
   if (ageMs >= STALE_EXECUTING_MIN_AGE_MS && sessionInfo?.isolationBackend) {
     const probe = backendAlive || runner.checkBackendSessionAlive;
-    const alive = probe ? await probe(sessionInfo.sessionId || sessionName, sessionInfo.isolationBackend, verbose) : null;
+    const alive = probe ? await probe(sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, sessionInfo.isolationBackend, verbose) : null;
     // Only `false` (definitively gone) counts as killed; `null` (unknown backend)
     // is treated as "no signal" so we don't kill on an indeterminate probe.
     if (alive === false) {
+      if (sessionInfo.killRecoveryInPlace && isDockerIsolation(sessionInfo, statusResult) && !['exited', 'dead'].includes(statusResult.dockerState)) return null;
       if (isDockerIsolation(sessionInfo, statusResult)) {
         const nowMs = Date.now();
         const firstSeenMs = getDockerBackendGoneFirstSeenMs(sessionInfo);

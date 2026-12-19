@@ -224,33 +224,9 @@ export const setupTempDirectory = async (argv, workspaceInfo = null) => {
     return { tempDir, workspaceTmpDir, isResuming, needsClone };
   }
   if (isResuming) {
-    // When resuming without --working-directory, create a new temp directory
-    // WARNING: This will NOT work correctly with Claude Code because the session
-    // is stored in a path-specific location. Use --working-directory for proper resume.
-    const scriptDir = path.dirname(process.argv[1]);
-    const sessionLogPattern = path.join(scriptDir, `${argv.resume}.log`);
-
-    try {
-      // Check if session log exists to verify session is valid
-      await fs.access(sessionLogPattern);
-      await log(`🔄 Resuming session ${argv.resume} (session log found)`);
-      // For resumed sessions, create new temp directory since old one may be cleaned up
-      tempDir = path.join(os.tmpdir(), `gh-issue-solver-resume-${argv.resume}-${Date.now()}`);
-      await fs.mkdir(tempDir, { recursive: true });
-      await log(`⚠️  Creating new temporary directory for resumed session: ${tempDir}`);
-      await log(`   Note: Claude Code sessions are tied to working directory paths.`);
-      await log(`   If session resume fails, use --working-directory to specify the original directory.`);
-    } catch (err) {
-      reportError(err, {
-        context: 'resume_session_lookup',
-        sessionId: argv.resume,
-        operation: 'find_session_log',
-      });
-      await log(`Warning: Session log for ${argv.resume} not found, but continuing with resume attempt`);
-      tempDir = path.join(os.tmpdir(), `gh-issue-solver-resume-${argv.resume}-${Date.now()}`);
-      await fs.mkdir(tempDir, { recursive: true });
-      await log(`Creating temporary directory for resumed session: ${tempDir}`);
-    }
+    // Tool rollouts belong to the tool, never to the installed solve directory.
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gh-issue-solver-resume-'));
+    await log(`Creating temporary directory for resumed session: ${tempDir}`);
   } else if (useWorkspaces && workspaceInfo) {
     // Workspace mode: create structured workspace with repository/ and tmp/ subdirectories
     const { owner, repo, issueNumber } = workspaceInfo;

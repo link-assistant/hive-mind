@@ -11,7 +11,7 @@ test -n "$claude_version"
 
 node scripts/npm-install-with-retry.mjs install --prefix "$work/codex" --no-audit --no-fund "@openai/codex@$codex_version"
 mkdir -p "$work/claude" "$work/config"
-curl --fail --silent --show-error --location --max-time 45 https://claude.ai/install.sh -o "$work/install-claude.sh"
+curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 45 https://claude.ai/install.sh -o "$work/install-claude.sh"
 HOME="$work/claude" DISABLE_AUTOUPDATER=1 bash "$work/install-claude.sh" "$claude_version"
 test "$("$work/claude/.local/bin/claude" --version)" = "$claude_version (Claude Code)"
 test "$("$work/codex/node_modules/.bin/codex" --version)" = "codex-cli $codex_version"

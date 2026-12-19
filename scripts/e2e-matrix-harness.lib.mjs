@@ -1,3 +1,4 @@
+import { fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
 /**
  * Issue #3332: what kept the Hello World matrix from ever passing, as pure
  * functions next to the wiring in `scripts/e2e-matrix-schedule.mjs` and
@@ -59,9 +60,8 @@ export const readShippedFormalAiVersion = ({ readFile = name => readFileSync(new
 
 /** The newest stable `formal-ai` on crates.io. */
 export async function fetchLatestCrateVersion({ fetchImpl = globalThis.fetch, crate = 'formal-ai' } = {}) {
-  const response = await fetchImpl(`https://crates.io/api/v1/crates/${crate}`, { headers: { 'User-Agent': 'link-assistant/hive-mind e2e-hello-world-matrix (https://github.com/link-assistant/hive-mind)' } });
+  const { response, data: body } = await fetchJsonWithRetry(`https://crates.io/api/v1/crates/${crate}`, { headers: { 'User-Agent': 'link-assistant/hive-mind e2e-hello-world-matrix (https://github.com/link-assistant/hive-mind)' } }, { fetchImpl });
   if (!response.ok) throw new Error(`crates.io answered ${response.status}`);
-  const body = await response.json();
   return normalizeFormalAiVersion(body?.crate?.max_stable_version || body?.crate?.max_version);
 }
 

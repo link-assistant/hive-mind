@@ -1,3 +1,4 @@
+import { fetchWithRetry } from '../src/network-retry.lib.mjs';
 import { createRequire } from 'node:module';
 import { getBundledReasoningCapabilities } from '../src/model-reasoning.lib.mjs';
 import { QWEN_PRESETS, readGeminiModelIds, readQwenModelIds } from '../src/public-model-inventories.lib.mjs';
@@ -12,15 +13,20 @@ const agentOverlayFile = 'src/agent-model-overlay.lib.mjs';
 const claudeFamilies = ['fable', 'opus', 'sonnet', 'haiku'];
 
 const readUpstream = async (fetchImpl, url, format = 'text') => {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response[format]();
-    } catch (error) {
-      if (attempt === 3) throw new Error(`${url}: ${error.message}`, { cause: error });
-      await new Promise(resolve => setTimeout(resolve, attempt * 250));
-    }
+  try {
+    return await fetchWithRetry(
+      url,
+      { signal: AbortSignal.timeout(10_000) },
+      {
+        fetchImpl,
+        read: response => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response[format]();
+        },
+      }
+    );
+  } catch (error) {
+    throw new Error(`${url}: ${error.message}`, { cause: error });
   }
 };
 

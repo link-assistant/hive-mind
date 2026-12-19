@@ -9,7 +9,7 @@ trap 'rm -rf -- "$test_prefix"' EXIT
 
 if ! command -v bun >/dev/null || [ "$(bun --version)" != "$bun_version" ]; then
   # The installer downloads the archive separately. Retry that transfer too.
-  curl -fsSL --retry 3 https://bun.sh/install -o "$test_prefix/install-bun.sh"
+  curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://bun.sh/install -o "$test_prefix/install-bun.sh"
   for attempt in 1 2 3; do
     if BUN_INSTALL="$test_prefix" SHELL=/bin/false bash "$test_prefix/install-bun.sh" "bun-v$bun_version"; then
       break

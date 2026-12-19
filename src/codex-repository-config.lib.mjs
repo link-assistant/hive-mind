@@ -22,6 +22,7 @@
  * Nothing here writes outside the task's own CODEX_HOME.
  */
 
+import { playwrightMcpOptions } from './playwright-mcp-options.lib.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
@@ -35,7 +36,7 @@ const PLUGIN_ID = /^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9._-]*$/iu;
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]*$/iu;
 export const DEFAULT_PLAYWRIGHT_MCP = Object.freeze({
   command: 'npx',
-  args: ['-y', '@playwright/mcp@latest', '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'],
+  args: ['-y', '@playwright/mcp@latest', ...playwrightMcpOptions()],
 });
 
 const systemSkillNames = ({ files }) =>

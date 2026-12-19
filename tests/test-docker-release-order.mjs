@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { assertApprovedPlaywrightRegistration } from '../src/agent-mcp-baseline.lib.mjs';
+import { IMAGE_CHROMIUM, playwrightMcpOptions } from '../src/playwright-mcp-options.lib.mjs';
 
 const root = process.cwd();
 
@@ -33,6 +35,17 @@ for (const file of dockerfiles) {
   const nativeInstall = runInstructions.find(run => run.includes('BUN_INSTALL=/home/box/.hive-native bun install')) ?? '';
   assert.ok(nativeInstall.includes('PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}"'), `${file} should add the native bin directory to the Bun install command's PATH`);
   assert.doesNotMatch(content, /^ENV PATH[^\n]*HIVE_MIND_IMAGE_NATIVE_BIN/mu, `${file} should keep the native bin directory out of the stock runtime PATH`);
+  // Issue #4357: the image and generated task defaults must use the same installed browser.
+  const imageOptions = playwrightMcpOptions(true);
+  assert.deepEqual(imageOptions.slice(-2), ['--executable-path', IMAGE_CHROMIUM]);
+  assert.ok(content.includes(`ln -s "$chromium" ${IMAGE_CHROMIUM}`));
+  for (const tool of ['claude', 'codex']) {
+    const args = ['-y', '@playwright/mcp@latest', ...imageOptions];
+    assertApprovedPlaywrightRegistration({ command: 'npx', args }, tool);
+    const line = content.split('\n').find(row => row.includes(`${tool} mcp add playwright`));
+    assert.ok(line?.includes(`-- npx ${args.join(' ')}`), `${file} must register the image Chromium for ${tool}`);
+  }
+  assert.ok(content.indexOf('node /tmp/verify-playwright-mcp.mjs') > content.indexOf('codex mcp add playwright'), `${file} must exercise browser_navigate after registration`);
   const cleanup = 'rm -rf -- "$HOME/.codex/tmp/arg0-linux"';
   const registration = runInstructions.find(run => run.includes('codex mcp add playwright')) ?? '';
   const validation = runInstructions.find(run => run.includes('codex mcp list 2>&1')) ?? '';

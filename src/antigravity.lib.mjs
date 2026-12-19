@@ -1,3 +1,4 @@
+import { playwrightMcpOptions } from './playwright-mcp-options.lib.mjs';
 import { recordThinking } from './effective-thinking.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { execFile } from 'node:child_process';
@@ -138,7 +139,7 @@ export async function prepareAntigravityPlaywright({ capability, argv, cwd, home
       mcpServers: {
         playwright: {
           command: launcher.command,
-          args: [...launcher.args, '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'],
+          args: [...launcher.args, ...playwrightMcpOptions()],
           timeoutSeconds: 600,
         },
       },

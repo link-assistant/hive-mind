@@ -224,7 +224,7 @@ COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
 ARG HIVE_MIND_NODE_VERSION=26.15.1
-ARG HIVE_MIND_BUN_VERSION=1.4.5
+ARG HIVE_MIND_BUN_VERSION=1.5.0
 # Node >= 25 no longer bundles corepack, and the inherited copy is skipped
 # by the scan below, so without this `command -v corepack` finds nothing and every git
 # hook that runs the package manager through corepack (lefthook with
@@ -387,7 +387,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bash /tmp/hive-mind-source/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
     bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
-    bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.10.0 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \
@@ -397,7 +397,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.352
+ARG CLAUDE_CODE_VERSION=2.1.353
 ARG CODEX_CLI_VERSION=0.179.0
 ARG QWEN_CODE_VERSION=0.30.6
 ARG GEMINI_CLI_VERSION=0.74.1
@@ -442,6 +442,10 @@ COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
 # deployed per task by --playwright-skill (default stays Playwright MCP only).
 RUN npm install -g @playwright/mcp@latest @playwright/cli@latest --no-fund
 
+# Resolve the browser with Box's pinned Playwright, independently of MCP's revision.
+RUN chromium="$(node -p "require('$(npm root -g)/@playwright/test').chromium.executablePath()")" && \
+    test -x "$chromium" && ln -s "$chromium" /home/box/.local/bin/hive-mind-chromium
+
 # The skill is checked by path: `playwright-cli --help` prints its `Agent skill:`
 # hint only when CLAUDECODE or COPILOT_CLI is set, so that line is not a
 # build-time signal (issue #2190).
@@ -450,13 +454,13 @@ RUN playwright --version && \
     test -f "$(npm root -g)/@playwright/cli/skills/playwright-cli/SKILL.md"
 
 RUN if command -v claude &>/dev/null; then \
-      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080; \
+      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium; \
     fi
 
 # Discard build-time arg0 helpers before Codex tries to rename lower-layer directories.
 RUN if command -v codex &>/dev/null; then \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux" && \
-      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 && \
+      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium && \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
@@ -492,6 +496,10 @@ RUN if command -v claude >/dev/null 2>&1; then \
       ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))' && \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
+
+# A connected MCP server can still fail on first navigation. Gate publication on a real page load.
+RUN --mount=type=bind,source=scripts/verify-playwright-mcp.mjs,target=/tmp/verify-playwright-mcp.mjs,readonly \
+    timeout -k 5s 90s node /tmp/verify-playwright-mcp.mjs && rm -rf -- "$HOME/.codex/tmp/arg0-linux"
 
 COPY --chmod=0755 src/hive-manager/cli.sh /usr/local/bin/hive-manager
 

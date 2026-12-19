@@ -22,7 +22,7 @@ const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const expected = {
   agent: '0.29.0',
   box: '2.10.7',
-  bun: '1.4.5',
+  bun: '1.5.0',
   copilot: '1.0.129',
   eslint: '10.17.0',
   formalAi: '0.359.9',

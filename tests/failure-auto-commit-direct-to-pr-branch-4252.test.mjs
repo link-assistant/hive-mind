@@ -373,3 +373,15 @@ test('recovery-only and local-only policies also apply to pre-existing commits',
   assert.equal(git(remote, 'rev-parse', BRANCH), head);
   assert.equal(git(remote, 'rev-parse', `recovery/${BRANCH}`), local);
 });
+
+test('a stale tracking ref cannot recreate a deleted PR branch or replace an earlier recovery', async () => {
+  const { work, remote, head } = await prBranch();
+  git(work, 'branch', `recovery/${BRANCH}`);
+  const [local] = commitWork(work);
+  git(remote, 'update-ref', '-d', `refs/heads/${BRANCH}`);
+  const result = await preserve(work);
+  assert.equal(git(work, 'rev-parse', `recovery/${BRANCH}`), head);
+  assert.deepEqual(remoteBranches(remote), [result.recoveryBranch]);
+  assert.equal(git(remote, 'rev-parse', result.recoveryBranch), local);
+  assert.ok(preservationNote(result).includes(local));
+});

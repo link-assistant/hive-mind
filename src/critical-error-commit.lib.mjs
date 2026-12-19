@@ -99,8 +99,8 @@ export const describePreservedWork = preserved => {
   if (commits.length || preserved?.unverifiedHead) {
     const destination = preserved.recoveryBranch || preserved.branch;
     const where = preserved.pushed ? `pushed to \`${destination}\`` : preserved.recoveryBranch ? `kept locally on \`${destination}\` (not pushed)` : 'still local (not pushed)';
-    const evidence = commits.length ? `${commits.length} unpushed commit${commits.length === 1 ? '' : 's'} (${commits.join(', ')})` : `Local HEAD ${preserved.unverifiedHead}`;
-    const warning = preserved.unverifiedHead ? 'The remote branch could not be verified. ' : '';
+    const evidence = commits.length ? `${commits.length} previously unpushed commit${commits.length === 1 ? '' : 's'} (${commits.join(', ')})` : `Local HEAD ${preserved.unverifiedHead}`;
+    const warning = preserved.unverifiedHead ? (commits.length ? 'The remote branch could not be verified. Based on cached history, ' : 'The remote branch could not be verified. ') : '';
     const snapshot = preserved.committed ? ` Uncommitted changes${countFiles(preserved.preserved)} were included as ${preserved.commit}.` : '';
     return `${warning}${evidence} — ${where}.${snapshot}${skippedNote(preserved)}`;
   }
@@ -202,12 +202,13 @@ const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, us
 const inspectHistory = async ({ git, remoteGit, network, branchName, head, push, log }) => {
   if (!branchName || !head) return {};
   const tracking = `refs/remotes/origin/${branchName}`;
-  const fetched = push && (await network(() => remoteGit`git fetch --no-tags --no-write-fetch-head origin ${`+refs/heads/${branchName}:${tracking}`}`));
+  const refspec = `+refs/heads/${branchName}:${tracking}`;
+  const fetched = push && (await network(() => remoteGit`git fetch --no-tags --no-write-fetch-head origin ${refspec}`));
   const verified = fetched?.code === 0;
   if (push && !verified) await log(`⚠️ Could not refresh origin/${branchName}. Checking cached history for ${head}. ${output(fetched)}`, { level: 'warning' });
   const result = await git`git rev-list --reverse ${`${tracking}..${head}`}`;
   const unpushedCommits = result.code === 0 ? result.stdout.toString().trim().split('\n').filter(Boolean) : [];
-  if (!verified || result.code !== 0) return { unpushedCommits, unverifiedHead: head };
+  if ((push && !verified) || result.code !== 0) return { unpushedCommits, unverifiedHead: head };
   return { unpushedCommits };
 };
 
@@ -256,12 +257,13 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
   };
   let history = {};
   try {
-    const head = (await git`git rev-parse HEAD`).stdout?.toString().trim();
+    const headResult = await git`git rev-parse --verify HEAD`;
+    const head = headResult.code === 0 ? headResult.stdout?.toString().trim() : null;
     const statusResult = await git`git status --porcelain --untracked-files=all`;
     const statusOutput = statusResult.stdout?.toString().trim() || '';
     if (statusResult.code !== 0) await log(`⚠️ Could not inspect working tree: ${output(statusResult)}`, { level: 'warning' });
     if (head) history = { unverifiedHead: head };
-    const snapshot = statusOutput ? await snapshotChanges({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) : {};
+    const snapshot = statusResult.code === 0 && statusOutput ? await snapshotChanges({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) : {};
     history = await inspectHistory({ git, remoteGit, network, branchName, head, push, log });
     const count = history.unpushedCommits?.length || 0;
     const committed = Boolean(snapshot.commit);
@@ -276,7 +278,9 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     }
 
     let fallbackReason = useRecoveryBranch ? 'requested' : await directCommitBlocker({ git, tempDir, branchName });
-    if (!committed && !count && history.unverifiedHead) {
+    // A cached ref can outlive a deleted PR branch. Don't recreate the
+    // branch from stale evidence when preserving existing commits.
+    if (!committed && history.unverifiedHead) {
       await log(`⚠️ Cannot confirm whether local HEAD ${head} is published.`, { level: 'warning' });
       if (!push) return outcome;
       fallbackReason = 'remote history unavailable';

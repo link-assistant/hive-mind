@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.5
+
+### Patch Changes
+
+- b0d933b: Start the CLI with locally installed, pinned dependencies even when both CDNs are down. Retry transient connection failures during standalone startup, service requests and downloads while respecting cancellation and avoiding duplicate writes.
+
 ## 2.60.4
 
 ### Patch Changes

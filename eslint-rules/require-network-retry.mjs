@@ -1,18 +1,32 @@
+import { staticArgv } from './github-operation-detect.mjs';
+
 // Look at individual transport calls. Importing a wrapper elsewhere in the
 // file does not protect a direct fetch or a clone into a dirty destination.
 const nameOf = node => (node.type === 'MemberExpression' ? (node.computed ? node.property.value : node.property.name) : node.name);
 const textOf = node => (node?.type === 'TemplateLiteral' ? node.quasis.map(q => q.value.raw).join('_') : node?.value);
 
-function isClone(node) {
-  if (node.type === 'TaggedTemplateExpression') return /^(?:git clone|gh repo clone)\s/.test(textOf(node.quasi).trim());
+const clonePattern = /^(?:git\s+(?:(?:-[Cc]|--git-dir|--work-tree)\s+\S+\s+|--\S+\s+)*clone|gh\s+repo\s+clone)(?:\s|$)/;
+function isClone(node, scopeOf) {
+  if (node.type === 'TaggedTemplateExpression') return clonePattern.test(textOf(node.quasi).trim());
   const [first, second] = node.arguments;
-  const tool = textOf(first) || nameOf(node.callee);
-  const args = first?.type === 'ArrayExpression' ? first : second;
+  const executor = nameOf(node.callee);
+  const tool = textOf(first) || executor;
   if (tool === 'git' || tool === 'gh') {
-    const argv = args?.elements?.map(textOf);
-    return tool === 'git' ? argv?.[0] === 'clone' : argv?.[0] === 'repo' && argv[1] === 'clone';
+    const argv = staticArgv(tool === executor ? first : second, scopeOf);
+    return argv && clonePattern.test(`${tool} ${argv.join(' ')}`);
   }
-  return /^(?:exec|run|spawn)/i.test(nameOf(node.callee)) && /^(?:git clone|gh repo clone)\s/.test(String(tool).trim());
+  return /^(?:exec|run|spawn)/i.test(executor) && clonePattern.test(String(tool).trim());
+}
+
+// The operation has to be deferred until the wrapper invokes its callback.
+// retryNetwork(fetch(url)) starts a single request before the retry loop.
+function isDeferred(node, wrapper, index) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (!['ArrowFunctionExpression', 'FunctionExpression'].includes(parent.type)) continue;
+    const call = parent.parent;
+    if (call.type === 'CallExpression' && nameOf(call.callee) === wrapper && call.arguments[index] === parent) return true;
+  }
+  return false;
 }
 
 export default {
@@ -30,14 +44,13 @@ export default {
     const clients = new Set(['http', 'https']);
     function check(node) {
       let messageId;
-      if (isClone(node)) messageId = 'clone';
+      if (isClone(node, arg => source.getScope(arg))) messageId = 'clone';
       else if (node.type === 'CallExpression') {
         const name = nameOf(node.callee);
         if (transports.has(name) || (clients.has(node.callee.object?.name) && ['request', 'get'].includes(name))) messageId = 'http';
       }
       if (!messageId) return;
-      const wrapper = messageId === 'clone' ? 'retryFreshClone' : 'retryNetwork';
-      if (source.getAncestors(node).some(parent => parent.type === 'CallExpression' && nameOf(parent.callee) === wrapper)) return;
+      if (messageId === 'clone' ? isDeferred(node, 'retryFreshClone', 1) : isDeferred(node, 'retryNetwork', 0)) return;
       if (source.getAllComments().some(comment => comment.loc.end.line === node.loc.start.line - 1 && /^\s*network-retry-ok:\s*\S/.test(comment.value))) return;
       context.report({ node, messageId });
     }

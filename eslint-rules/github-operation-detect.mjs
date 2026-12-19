@@ -85,7 +85,7 @@ const staticText = node => {
  * Leading static argv of an args node (`['api', x, '--paginate']` -> `['api', '__interpolated__', '--paginate']`).
  * Resolves an identifier to its `const` array initialiser. Returns null when unknown.
  */
-const staticArgv = (node, scopeOf) => {
+export const staticArgv = (node, scopeOf) => {
   if (!node) return null;
   if (node.type === 'Identifier') {
     const variable = findVariable(scopeOf(node), node.name);

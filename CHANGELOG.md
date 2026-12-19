@@ -1,5 +1,73 @@
 # @link-assistant/hive-mind
 
+## 2.60.7
+
+### Patch Changes
+
+- 8a33f65: Preserve git transfer diagnostics across interrupted clones, recognize GitHub EOF responses and retry transient network failures in solve, review and repository utilities.
+
+## 2.60.6
+
+### Patch Changes
+
+- 4833033: Preserve unpushed commits when a task fails, even with a clean working tree. Report the commit SHAs and where the work was saved in failure comments.
+
+## 2.60.5
+
+### Patch Changes
+
+- b0d933b: Start the CLI with locally installed, pinned dependencies even when both CDNs are down. Retry transient connection failures during standalone startup, service requests and downloads while respecting cancellation and avoiding duplicate writes.
+
+## 2.60.4
+
+### Patch Changes
+
+- c7ea791: Isolate Codex SQLite per task, merge completed work into the operator store, quarantine corrupt history before resume and include recovery guidance in failure reports.
+
+## 2.60.3
+
+### Patch Changes
+
+- cc1629f: Use the preinstalled Chromium executable for Playwright MCP in task images and verify browser navigation before publishing them.
+
+## 2.60.2
+
+### Patch Changes
+
+- 79b73bb: Verify the writable Hive Mind state bind during deployment and doctor checks, diagnose unbacked Docker solve locks at startup, and support migration from legacy host files or a stopped container.
+
+## 2.60.1
+
+### Patch Changes
+
+- 784ce73: Bound GitHub waits during task reporting, refresh incident lock heartbeats and recover interrupted publications by their exact attempt marker.
+
+## 2.60.0
+
+### Minor Changes
+
+- 5576f3f: Add default, minimum and auto thinking policies and show the effective effort in Solution Draft Logs, including retries on fallback models.
+
+## 2.59.1
+
+### Patch Changes
+
+- 2830a81: Report survived container OOM events consistently in Telegram and GitHub. Keep recovery on the original PR and checkout, prevent concurrent solves, and distinguish operator stops and prior attempts in task reports.
+
+## 2.59.0
+
+### Minor Changes
+
+- fab1d2e: Add an optional LINO orchestrator for resource-aware solve queues, upstream load balancing and paced or bulk Hive submissions. Use `--use-orchestrator` from the CLI or Telegram. Deploy with Telegram as the default root process or set `HIVE_MIND_MASTER=orchestrator` for a dedicated API with a Telegram sidecar.
+- 7a85512: Keep OCR and native build prerequisites installable when unrelated package mirrors are out of sync. Refresh pinned image tools and npm dependencies.
+- b0a4bf7: Prefer the newest visible GPT-6.3+ Astra over Codex configuration pins, including custom provider pins. Preserve explicit requests and Telegram or API deployment defaults. Simplify session reports, distinguish public estimates from provider charges, flag model and compaction differences, and count unique Codex compaction boundaries.
+
+## 2.58.0
+
+### Minor Changes
+
+- 5ad5ec7: Use Codex by default for solve, fix, hive, task, organize and Telegram model listings. Select Claude explicitly with --tool claude.
+
 ## 2.57.0
 
 ### Minor Changes

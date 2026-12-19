@@ -1,3 +1,4 @@
+import { fetchJsonWithRetry, fetchWithRetry } from '../src/network-retry.lib.mjs';
 /**
  * Inventory and verify dependency versions declared outside the lockfile.
  *
@@ -420,18 +421,13 @@ const fetchJson = async (url, { fetchImpl = globalThis.fetch, token = process.en
   const isGitHub = url.startsWith('https://api.github.com/');
   const headers = { accept: isGitHub ? 'application/vnd.github+json' : 'application/json', 'user-agent': 'hive-mind-dependency-freshness' };
   if (isGitHub && token) headers.authorization = `Bearer ${token}`;
-  let lastError;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const response = await fetchImpl(url, { headers });
-      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      return await response.json();
-    } catch (error) {
-      lastError = error;
-      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 250));
-    }
+  try {
+    const { response, data } = await fetchJsonWithRetry(url, { headers }, { fetchImpl });
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return data;
+  } catch (error) {
+    throw new Error(`${url}: ${error.message}`, { cause: error });
   }
-  throw new Error(`${url}: ${lastError?.message ?? lastError}`);
 };
 
 export const resolveNpmLatest = async (name, { minimumNode } = {}, options = {}) => {
@@ -491,11 +487,11 @@ export const resolveNodeLatest = async (_name, _record = {}, options = {}) => {
     .slice(0, 10);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   for (const { version } of candidates) {
-    const response = await fetchImpl(`https://nodejs.org/dist/${version}/SHASUMS256.txt`);
+    const { response, text } = await fetchWithRetry(`https://nodejs.org/dist/${version}/SHASUMS256.txt`, {}, { fetchImpl, read: async response => ({ response, text: response.ok ? await response.text() : null }) });
     if (response.status === 404) continue; // Release publication is not complete.
     if (!response.ok) throw new Error(`Node checksum manifest returned ${response.status}`);
     const files = new Set(
-      (await response.text())
+      text
         .split('\n')
         .map(line => line.match(/^[a-f0-9]{64}\s+(.+)$/)?.[1])
         .filter(Boolean)
@@ -533,7 +529,7 @@ export const resolveContainerLatest = async (name, record = {}, { fetchImpl = gl
   const repository = !custom && parts.length === 1 ? `library/${parts[0]}` : parts.join('/');
   let authorization = null;
   const fetchPage = async url => {
-    let response = await fetchImpl(url, authorization ? { headers: { authorization } } : undefined);
+    let { response, data } = await fetchJsonWithRetry(url, authorization ? { headers: { authorization } } : undefined, { fetchImpl });
     if (response.status === 401 && !authorization) {
       const auth = response.headers.get('www-authenticate') ?? '';
       const realm = auth.match(/realm="([^"]+)"/)?.[1];
@@ -545,17 +541,17 @@ export const resolveContainerLatest = async (name, record = {}, { fetchImpl = gl
       }
       const credentials = await fetchJson(tokenUrl.toString(), { fetchImpl });
       authorization = `Bearer ${credentials.token ?? credentials.access_token}`;
-      response = await fetchImpl(url, { headers: { authorization } });
+      ({ response, data } = await fetchJsonWithRetry(url, { headers: { authorization } }, { fetchImpl }));
     }
     if (!response.ok) throw new Error(`Registry returned ${response.status}`);
-    return response;
+    return { response, data };
   };
   const tags = [];
   let url = `https://${registry}/v2/${repository}/tags/list?n=1000`;
   for (let page = 0; url; page++) {
     if (page === maxPages) throw new Error(`Registry tag list for ${name} exceeds ${maxPages} pages`);
-    const response = await fetchPage(url);
-    tags.push(...((await response.json()).tags ?? []));
+    const { response, data } = await fetchPage(url);
+    tags.push(...(data.tags ?? []));
     const next = response.headers?.get?.('link')?.match(/<([^>]+)>\s*;\s*rel="?next"?/)?.[1];
     url = next ? new URL(next, `https://${registry}`).toString() : null;
   }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
 
 /**
  * Detect code changes for CI/CD pipeline
@@ -236,12 +237,11 @@ async function previousHeadWasTested(sha, baseSha) {
   };
 
   try {
-    const response = await fetch(endpoint, options);
+    const { response, data: body } = await fetchJsonWithRetry(endpoint, options);
     if (!response.ok) {
       console.log(`Run lookup for ${sha} answered HTTP ${response.status}; widening the comparison`);
       return false;
     }
-    const body = await response.json();
     const count = Number(body?.total_count);
     // The endpoint, never the token. Without this line a zero count and an
     // unasked question read the same in the log, which cost a round of CI to
@@ -255,9 +255,9 @@ async function previousHeadWasTested(sha, baseSha) {
     const candidates = body.workflow_runs.filter(run => run.event === 'pull_request' && run.head_sha === sha && Number.isSafeInteger(run.id));
     const results = await Promise.allSettled(
       candidates.map(async run => {
-        const jobsResponse = await fetch(`${actionsUrl}/runs/${run.id}/jobs?filter=latest&per_page=100`, options);
+        const { response: jobsResponse, data } = await fetchJsonWithRetry(`${actionsUrl}/runs/${run.id}/jobs?filter=latest&per_page=100`, options);
         if (!jobsResponse.ok) return false;
-        const { jobs } = await jobsResponse.json();
+        const { jobs } = data;
         return Array.isArray(jobs) && jobs.some(job => job.conclusion === 'success' && job.steps?.some(step => step.name === stepName && step.conclusion === 'success'));
       })
     );
@@ -306,7 +306,7 @@ async function lastGreenPushAncestor(afterSha) {
   const apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
   const endpoint = `${apiUrl}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=30`;
   try {
-    const response = await fetch(endpoint, {
+    const { response, data: body } = await fetchJsonWithRetry(endpoint, {
       headers: {
         accept: 'application/vnd.github+json',
         authorization: `Bearer ${process.env.GITHUB_TOKEN || process.env.GH_TOKEN}`,
@@ -317,7 +317,7 @@ async function lastGreenPushAncestor(afterSha) {
       console.log(`Last green head lookup answered HTTP ${response.status} (asked ${endpoint})`);
       return null;
     }
-    const runs = (await response.json())?.workflow_runs;
+    const runs = body?.workflow_runs;
     for (const run of Array.isArray(runs) ? runs : []) {
       const sha = run?.head_sha;
       if (isSha(sha) && ensureShaAvailable(sha, 'Last green') && isAncestor(sha, afterSha)) {
@@ -554,7 +554,7 @@ function isExcludedFromCodeChanges(filePath) {
   }
 
   // Exclude specific folders from code changes
-  const excludedFolders = ['.changeset/', 'data/', 'docs/', 'experiments/'];
+  const excludedFolders = ['.changeset/', 'data/', 'docs/', 'experiments/', 'dev/log/'];
 
   for (const folder of excludedFolders) {
     if (filePath.startsWith(folder)) {
@@ -564,6 +564,9 @@ function isExcludedFromCodeChanges(filePath) {
 
   return false;
 }
+
+// Execution checks also depend on shell smoke tests. Image inputs have their own filter.
+export const codePattern = /\.(mjs|cjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/(?:test-[^/]+|memory-check-smoke-test|verify-log-file-contents|check-bot-state-with-link-cli)\.sh$/;
 
 // Lockfiles that decide which package manager tooling shells out to. Kept in
 // sync with LOCKFILE_AGENTS in scripts/check-package-manager.lib.mjs (issue #2198).
@@ -595,8 +598,8 @@ async function detectChanges() {
   setOutput('run-checks', String(runChecks));
   if (!runChecks) console.log('::notice::Skipping checks because the detected pull request range changes no files other than .gitkeep placeholders.');
 
-  // Detect .mjs file changes
-  const mjsChanged = changedFiles.some(file => file.endsWith('.mjs'));
+  // Keep the mjs output name for callers. All three Node extensions share the gates.
+  const mjsChanged = changedFiles.some(file => /\.[cm]?js$/u.test(file));
   setOutput('mjs', mjsChanged ? 'true' : 'false');
 
   // Detect package.json / lockfile changes.
@@ -612,7 +615,7 @@ async function detectChanges() {
   setOutput('docs', docsChanged ? 'true' : 'false');
 
   // Workflows and local actions can both change the checks they run.
-  const workflowChanged = changedFiles.some(file => file.startsWith('.github/workflows/') || file.startsWith('.github/actions/'));
+  const workflowChanged = changedFiles.some(file => file.startsWith('.github/workflows/') || file.startsWith('.github/actions/') || /^scripts\/check-(?:mjs-syntax|file-line-limits)\.sh$/u.test(file));
   setOutput('workflow', workflowChanged ? 'true' : 'false');
 
   // PR builds install this branch's package. Changes to installed source or
@@ -639,10 +642,6 @@ async function detectChanges() {
   // without needing explicit exclusion rules for each one.
   const nonExcludedFiles = changedFiles.filter(file => !isExcludedFromCodeChanges(file));
 
-  // Include execution smoke-test scripts so a change to either runs the test.
-  // Note: Docker files (Dockerfile etc.) are NOT included here — they are detected separately via
-  // docker=true. The release job is configured to also trigger on docker-changed=true. (see issue #1423)
-  const codePattern = /\.(mjs|js|json|yml|yaml)$|^\.github\/(workflows|actions)\/|^scripts\/test-(docker-task-pause|rolling-tool-catalogue)\.sh$/;
   const codeChangedFiles = nonExcludedFiles.filter(file => codePattern.test(file) || /(?:^|\/)\.gitkeep$/.test(file));
 
   console.log('\nFiles considered as code changes:');

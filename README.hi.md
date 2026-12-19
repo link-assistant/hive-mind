@@ -168,7 +168,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-दिखाए गए लिंक अपनी मशीन के ब्राउज़र में खोलें। Claude का प्राधिकरण कोड चल रही कमांड में पेस्ट करें। Codex का कोड उसके ब्राउज़र पेज पर और GitHub का कोड [GitHub डिवाइस पेज](https://github.com/login/device) पर दर्ज करें। जिन सेवाओं का उपयोग करेंगे उनमें साइन इन करें। [रिमोट डिप्लॉयमेंट](./docs/deployment/hive-manager.hi.md#profiles-and-remote-use) और [मैन्युअल Docker और लॉगिन कमांड](./docs/deployment/hive-manager-manual.hi.md) देखें।
+दिखाए गए लिंक अपनी मशीन के ब्राउज़र में खोलें। Claude का प्राधिकरण कोड चल रही कमांड में पेस्ट करें। Codex का कोड उसके ब्राउज़र पेज पर और GitHub का कोड [GitHub डिवाइस पेज](https://github.com/login/device) पर दर्ज करें। जिन सेवाओं का उपयोग करेंगे उनमें साइन इन करें। [रिमोट डिप्लॉयमेंट](./docs/deployment/hive-manager.hi.md#profiles-and-remote-use) और [मैन्युअल Docker और लॉगिन कमांड](./docs/deployment/hive-manager-manual.hi.md) देखें। डिफ़ॉल्ट रूप से Telegram कतार संभालता है। स्थानीय सहायक कंटेनर के लिए `--use-orchestrator` या API को मुख्य प्रक्रिया बनाने के लिए `HIVE_MIND_MASTER=orchestrator` चुनें। [कार्य प्रबंधन](docs/ORCHESTRATOR.hi.md) देखें।
 
 ```bash
 # इंस्टेंस में कमांड चलाएँ
@@ -278,11 +278,11 @@ solve <issue-url> [options]
 
 **सबसे अधिक उपयोग किए जाने वाले विकल्प:**
 
-| विकल्प           | संक्षिप्त | विवरण                                                   | डिफ़ॉल्ट   |
-| --------------- | ------ | ------------------------------------------------------- | -------- |
-| `--model`       | `-m`   | उपयोग करने वाला AI मॉडल (sonnet, opus, haiku)            | opus     |
-| `--think`       |        | सोचने का स्तर (off, low, medium, high, xhigh, ultra, max) | off      |
-| `--base-branch` | `-b`   | PR के लिए टार्गेट ब्रांच                                     | (डिफ़ॉल्ट) |
+| विकल्प           | संक्षिप्त | विवरण                                                                           | डिफ़ॉल्ट   |
+| --------------- | ------ | ------------------------------------------------------------------------------- | -------- |
+| `--model`       | `-m`   | उपयोग करने वाला AI मॉडल (sonnet, opus, haiku)                                    | opus     |
+| `--think`       |        | सोचने का स्तर (default, auto, minimum, off, low, medium, high, xhigh, ultra, max) | default  |
+| `--base-branch` | `-b`   | PR के लिए टार्गेट ब्रांच                                                             | (डिफ़ॉल्ट) |
 
 **अन्य उपयोगी विकल्प:**
 
@@ -294,6 +294,8 @@ solve <issue-url> [options]
 | `--auto-init-repository` |        | खाली रेपो स्वतः-आरंभ करें (README.md बनाता है)                          | false  |
 | `--help`                 | `-h`   | सभी उपलब्ध विकल्प दिखाएँ                                             | -      |
 
+Codex की अकेली `model` सेटिंग से Astra का डिफ़ॉल्ट नहीं बदलता। नवीनतम Sol के लिए `--model sol` चुनें या संस्करण तय करें। सार्वजनिक दरों पर आधारित अनुमान का उदाहरण है `💰 Cost estimation: $7.789558 (public pricing)`।
+
 > **📖 पूर्ण विकल्प सूची**: फोर्किंग, ऑटो-कंटिन्यू, वॉच मोड और प्रयोगात्मक विशेषताओं सहित सभी उपलब्ध विकल्पों के लिए [docs/CONFIGURATION.hi.md](./docs/CONFIGURATION.hi.md#solve-options) देखें।
 
 ## 🔧 hive विकल्प
@@ -304,12 +306,12 @@ hive <github-url> [options]
 
 **सबसे अधिक उपयोग किए जाने वाले विकल्प:**
 
-| विकल्प          | संक्षिप्त | विवरण                                                   | डिफ़ॉल्ट |
-| -------------- | ------ | ------------------------------------------------------- | ------ |
-| `--model`      | `-m`   | उपयोग करने वाला AI मॉडल (sonnet, opus, haiku)            | opus   |
-| `--think`      |        | सोचने का स्तर (off, low, medium, high, xhigh, ultra, max) | off    |
-| `--all-issues` | `-a`   | सभी इश्यू निगरानी करें (लेबल अनदेखा करें)                       | false  |
-| `--once`       |        | एकल रन (लगातार निगरानी न करें)                            | false  |
+| विकल्प          | संक्षिप्त | विवरण                                                                           | डिफ़ॉल्ट  |
+| -------------- | ------ | ------------------------------------------------------------------------------- | ------- |
+| `--model`      | `-m`   | उपयोग करने वाला AI मॉडल (sonnet, opus, haiku)                                    | opus    |
+| `--think`      |        | सोचने का स्तर (default, auto, minimum, off, low, medium, high, xhigh, ultra, max) | default |
+| `--all-issues` | `-a`   | सभी इश्यू निगरानी करें (लेबल अनदेखा करें)                                               | false   |
+| `--once`       |        | एकल रन (लगातार निगरानी न करें)                                                    | false   |
 
 **अन्य उपयोगी विकल्प:**
 

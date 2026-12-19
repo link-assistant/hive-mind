@@ -23,9 +23,11 @@ export const isPreferredCodexModel = model => {
   return Boolean(match && compareNumericVersions(match[2], defaultModels.codex.match(CODEX_ASTRA_PATTERN)[2]) >= 0);
 };
 
-export function selectCodexDefault(ids) {
+export function selectCodexDefault(ids, configured) {
   const astra = latestFamilyModel(ids, CODEX_ASTRA_PATTERN);
   if (isPreferredCodexModel(astra)) return astra;
+  const advertised = configured && !isFormalAiModel(configured) && findCodexModelId(configured, ids);
+  if (advertised) return advertised;
   const sol = selectLatestCodexSolModel(ids);
   if (sol) return sol;
   for (const candidate of CODEX_DEFAULT_FALLBACK_CHAIN) {
@@ -36,13 +38,12 @@ export function selectCodexDefault(ids) {
 }
 
 const eligibleProviderIds = models => (models ?? []).filter(({ id, visibility }) => visibility !== 'hide' && !CODEX_HIDDEN_MODELS.includes(id) && !isFormalAiModel(id)).map(({ id }) => id);
-const preferredProviderId = ids => selectCodexDefault(ids) ?? ids[0] ?? null;
+const preferredProviderId = (ids, configured) => selectCodexDefault(ids, configured) ?? ids[0] ?? null;
 
 export function selectConfiguredCodexDefault({ model, models }) {
   const configured = isFormalAiModel(model) ? null : model;
   if (models === null) return configured;
-  const advertised = models.map(({ id }) => id);
-  return (configured && findCodexModelId(configured, advertised)) ?? preferredProviderId(eligibleProviderIds(models));
+  return preferredProviderId(eligibleProviderIds(models), configured);
 }
 
 export function selectConfiguredCodexFallback({ models }, model, previousModels, fallbackChain) {

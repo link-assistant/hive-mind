@@ -240,7 +240,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
 
     await log(`\n🔄 Executing: ${resumeArgs.join(' ')}`);
 
-    // Execute the resume command
+    await (await import('./recovery/ownership.mjs')).releaseBeforeAutoContinue();
     const child = childProcess.spawn('node', resumeArgs, {
       stdio: 'inherit',
       cwd: process.cwd(),
@@ -385,8 +385,8 @@ export const checkExistingPRsForAutoContinue = async (argv, isIssueUrl, owner, r
               const claudeMdExists = await checkFileInBranch(owner, repo, 'CLAUDE.md', pr.headRefName);
               const gitkeepExists = await checkFileInBranch(owner, repo, '.gitkeep', pr.headRefName);
 
-              if (!claudeMdExists && !gitkeepExists) {
-                await log(`✅ Auto-continue: Using PR #${pr.number} (CLAUDE.md/.gitkeep missing - work completed, branch: ${pr.headRefName})`);
+              if (argv.resume || (!claudeMdExists && !gitkeepExists)) {
+                await log(`✅ Auto-continue: Using PR #${pr.number} (continuing existing branch: ${pr.headRefName})`);
 
                 // Switch to continue mode immediately (don't wait 24 hours if both files are missing)
                 isContinueMode = true;
@@ -668,8 +668,8 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
             const claudeMdExists = await checkFileInBranch(owner, repo, 'CLAUDE.md', pr.headRefName);
             const gitkeepExists = await checkFileInBranch(owner, repo, '.gitkeep', pr.headRefName);
 
-            if (!claudeMdExists && !gitkeepExists) {
-              await log(`✅ Auto-continue: Using PR #${pr.number} (CLAUDE.md/.gitkeep missing - work completed, branch: ${pr.headRefName})`);
+            if (argv.resume || (!claudeMdExists && !gitkeepExists)) {
+              await log(`✅ Auto-continue: Using PR #${pr.number} (continuing existing branch: ${pr.headRefName})`);
 
               // Switch to continue mode immediately (don't wait 24 hours if CLAUDE.md/.gitkeep is missing)
               if (argv.verbose) {

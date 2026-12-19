@@ -92,7 +92,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/review.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "Runs only in the review CLI process, never inside a Telegram bot handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/reviewers-hive.mjs": {
@@ -204,7 +204,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/solve.repository.lib.mjs": {
-    "count": 37,
+    "count": 36,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/solve.restart-shared.lib.mjs": {

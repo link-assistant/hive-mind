@@ -33,6 +33,8 @@
  * @module interactive-mode.lib.mjs
  * @experimental
  */
+import { hideCompactionSettings } from './compaction-report.lib.mjs';
+import { buildCostInfoString } from './github-cost-info.lib.mjs';
 import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, isInteractiveModeSupported, safeJsonStringify, sanitizeUnicode, truncateMiddle, validateInteractiveModeConfig } from './interactive-mode.shared.lib.mjs';
 import { createAntigravityEventHandler } from './interactive-antigravity-events.lib.mjs';
 import { createCodexEventHandlers } from './interactive-codex-events.lib.mjs';
@@ -130,6 +132,7 @@ export const createInteractiveHandler = options => {
   const sanitizeAndWarn = async body => {
     if (typeof body !== 'string' || body.length === 0) return body;
 
+    body = hideCompactionSettings(body);
     let knownTokens;
     try {
       knownTokens = await getAllKnownLocalTokens();
@@ -787,9 +790,8 @@ ${createRedactedRawJsonSection(data)}`;
     if (data.num_turns) {
       statsTable += `| **Turns** | ${data.num_turns} |\n`;
     }
-    if (typeof data.total_cost_usd === 'number') {
-      statsTable += `| **Cost** | ${formatCost(data.total_cost_usd)} |\n`;
-    }
+    const reported = Number.isFinite(data.total_cost_usd) ? data.total_cost_usd : null;
+    const cost = buildCostInfoString(data.publicPricingEstimate, reported, null);
 
     // Usage breakdown — prefer modelUsage (cumulative per-model totals including sub-agents)
     // over usage (which only contains last-iteration tokens and is misleading).
@@ -803,7 +805,7 @@ ${createRedactedRawJsonSection(data)}`;
         if (mu.outputTokens) usageSection += `| Output | ${mu.outputTokens.toLocaleString()} |\n`;
         if (mu.cacheCreationInputTokens) usageSection += `| Cache Creation | ${mu.cacheCreationInputTokens.toLocaleString()} |\n`;
         if (mu.cacheReadInputTokens) usageSection += `| Cache Read | ${mu.cacheReadInputTokens.toLocaleString()} |\n`;
-        if (typeof mu.costUSD === 'number') usageSection += `| Cost | ${formatCost(mu.costUSD)} |\n`;
+        if (typeof mu.costUSD === 'number' && (reported == null || Object.keys(data.modelUsage).length > 1 || mu.costUSD !== reported)) usageSection += `| Cost | ${formatCost(mu.costUSD)} |\n`;
         usageSection += '\n';
       }
     } else if (data.usage) {
@@ -817,16 +819,12 @@ ${createRedactedRawJsonSection(data)}`;
 
     const comment = `## ${statusIcon} ${statusText}
 
-${statsTable}
+${statsTable}${cost}
 ${usageSection}
 
 ### 📝 Result
 
-${createCollapsible('View Result', truncatedResult, !isError)}
-
----
-
-${createRawJsonSection(data)}`;
+${createCollapsible('View Result', truncatedResult, !isError)}${verbose ? `\n\n---\n\n${createRawJsonSection(data)}` : ''}`;
 
     await postComment(comment);
 

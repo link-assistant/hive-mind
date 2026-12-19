@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchWithRetry } from '../network-retry.lib.mjs';
 import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
 // YouTrack-related utility functions
 
@@ -112,20 +113,22 @@ async function makeYouTrackRequest(endpoint, config, options = {}) {
   }
 
   try {
-    const response = await fetch(fullUrl, requestOptions);
+    return await fetchWithRetry(fullUrl, requestOptions, {
+      read: async response => {
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`YouTrack API error (${response.status}): ${errorText}`);
+        }
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`YouTrack API error (${response.status}): ${errorText}`);
-    }
+        // Handle empty responses (e.g., from POST requests)
+        const contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/json')) {
+          return {};
+        }
 
-    // Handle empty responses (e.g., from POST requests)
-    const contentType = response.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      return {};
-    }
-
-    return await response.json();
+        return response.json();
+      },
+    });
   } catch (error) {
     if (error.message.includes('fetch')) {
       throw new Error(`Failed to connect to YouTrack at ${config.url}: ${error.message}`, { cause: error });

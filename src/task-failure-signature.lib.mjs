@@ -1,3 +1,9 @@
+import { historyFailure } from './codex-state/failure.mjs';
+import { readExitMarkers } from './child-exit.lib.mjs';
+
+export const stoppedAttempt = attempt => Boolean(attempt?.stopRequestedByUser || attempt?.options?.stopRequestedAt || attempt?.stopRequestedAt || attempt?.status === 'stopped' || /^stopped by (?:user|operator)/i.test(attempt?.exitReason || ''));
+export const memoryFailure = attempt => !stoppedAttempt(attempt) && (attempt?.oomKilled === true || attempt?.memoryExhausted === true || attempt?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0 || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
+
 const solverLogPrefix = /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(?:INFO|ERROR|WARNING|WARN)\] /;
 const dockerLogPrefix = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z /;
 const dirtyCheckout = /^Repository has uncommitted changes after clone(?:$|:| \(.+\)$)/;
@@ -80,11 +86,16 @@ function solveFailureSignature(text) {
 
 /** Classify a bounded log excerpt from a single completed attempt. */
 export function classifyTaskFailure(attempt, text = '') {
+  if (stoppedAttempt(attempt)) return 'operator-stop';
   if (!(attempt.exitCode > 0)) return undefined;
   if (attempt.exitCode === 127 && /^\s*\/[\w-]+\s/.test(attempt.command || '')) return 'alias-127';
   if (/no rollout found for thread id/i.test(text)) return 'codex-no-rollout';
   if (text.includes('Result event received') && text.includes('Stream timeout') && text.includes('failed with exit code 143')) return 'stream-close-timeout';
-  const memoryExhausted = attempt.oomKilled === true || attempt.memoryExhausted === true;
+  const memoryExhausted = memoryFailure(attempt);
+  const { child, interrupt } = readExitMarkers(text);
+  if (interrupt && !attempt.exitEvidence?.mainOom) return 'operator-stop';
+  if (memoryExhausted && child?.code === 137) return child.tool.toLowerCase().replaceAll(' ', '-') + '-oom';
   if (/Codex (?:exited|command failed) with exit code 137/.test(text) && (memoryExhausted || /oom_kill=[1-9]|OOM killer has killed [1-9]|"oomKills":\s*[1-9]/.test(text))) return 'codex-oom';
-  return attempt.exitCode === 1 && !memoryExhausted ? solveFailureSignature(text) : undefined;
+  if (memoryExhausted) return attempt.oomKilled || attempt.cgroupMemory?.oomKills || attempt.exitEvidence?.mainOom ? 'cgroup-oom' : 'memory-exhaustion';
+  return attempt.exitCode === 1 ? (historyFailure(text) ?? solveFailureSignature(text)) : undefined;
 }

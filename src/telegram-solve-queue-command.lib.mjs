@@ -85,7 +85,8 @@ export function registerSolveQueueCommand(bot, options) {
 
     VERBOSE && console.log('[VERBOSE] /queue passed all checks, generating status...');
 
-    const solveQueue = getSolveQueue({ verbose: VERBOSE });
+    const local = getSolveQueue({ verbose: VERBOSE });
+    const solveQueue = options.delegation ? await options.delegation.view(local) : local;
 
     // Use the queue's built-in detailed status formatter
     // Shows per-queue breakdown with first 5 items per queue and human-readable times

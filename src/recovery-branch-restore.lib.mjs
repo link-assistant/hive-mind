@@ -11,7 +11,7 @@
 // - otherwise (the PR branch moved on and the changes no longer apply cleanly) tells the session
 //   where the work is, so it can bring over what is still needed.
 //
-// The recovery branch itself is never changed or deleted. Like critical-error-commit.lib.mjs this
+// Only prune a proven duplicate using an explicit lease. Like critical-error-commit.lib.mjs this
 // is dependency-light (receives `$` and `log`) and never throws.
 
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -35,7 +35,7 @@ const text = result => result?.stdout?.toString().trim() || '';
 export const restoreRecoveryBranchWork = async ({ tempDir, branchName, $, log, remote = 'origin' }) => {
   if (!tempDir || !branchName || typeof $ !== 'function') return { status: 'none', feedbackLines: [] };
   // One bound for the whole check: a hung fetch must not hold the run (the work stays on the branch).
-  const git = $({ cwd: tempDir, signal: AbortSignal.timeout(RESTORE_TIMEOUT_MS) });
+  const git = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(RESTORE_TIMEOUT_MS) });
   const recoveryBranch = recoveryBranchFor(branchName);
   let patchDir = null;
   try {
@@ -48,6 +48,19 @@ export const restoreRecoveryBranchWork = async ({ tempDir, branchName, $, log, r
     if (fetched.code !== 0) throw new Error(`git fetch ${recoveryBranch} failed: ${text(fetched)}`);
     const parent = text(await git`git rev-parse ${`${commit}^`}`);
     const head = text(await git`git rev-parse HEAD`);
+    if (head !== parent) {
+      // Check published history even when later edits prevent reverse application.
+      const published = text(await git`git ls-remote --heads ${remote} ${'refs/heads/' + branchName}`).split(/\s+/)[0];
+      if (published === head && /^[a-f0-9]{40,64}$/.test(parent) && (await git`git merge-base --is-ancestor ${parent} ${head}`).code === 0) {
+        const cherry = await git`git cherry ${head} ${commit} ${parent}`;
+        if (cherry.code === 0 && (text(cherry) === '- ' + commit || (await git`git merge-base --is-ancestor ${commit} ${head}`).code === 0)) {
+          const ref = 'refs/heads/' + recoveryBranch;
+          const prune = await git`git push ${'--force-with-lease=' + ref + ':' + commit} ${remote} ${':' + ref}`;
+          await log(`Preserved work already published. ${prune.code === 0 ? 'Removed' : 'Kept'} ${recoveryBranch}.`);
+          return { status: 'already-applied', recoveryBranch, commit, feedbackLines: [] };
+        }
+      }
+    }
     const files = text(await git`git diff --name-only ${parent} ${commit}`)
       .split('\n')
       .filter(Boolean);

@@ -157,12 +157,12 @@ await test('a PR that was ready before the run is ready again at the end, even w
   assert.equal(getPullRequestLeftInDraft(pr), null);
 });
 
-await test('a PR created (as a draft) by this run is ready at the end of a failed run', async () => {
+await test('a PR created (as a draft) by this run stays in draft at the end of a failed run', async () => {
   const gh = createFakeGh({ isDraft: true });
   markPullRequestCreatedByThisRun(pr);
   await ensurePullRequestStaysDraftAfterFailure({ ...pr, $: gh.$, log: silentLog, reason: 'auto-restart limit 5/5 reached' });
   await restoreDeliberateDraftsAtRunEnd({ $: gh.$, log: silentLog });
-  assert.equal(gh.pr.isDraft, false);
+  assert.equal(gh.pr.isDraft, true);
 });
 
 await test('a draft made by a human before the run stays a draft', async () => {

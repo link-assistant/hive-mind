@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
+import { formatCost } from './github-cost-info.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 /**
  * Experimental agent-commander execution adapter.
@@ -10,6 +12,7 @@ import { promptText } from './prompt-text.lib.mjs';
  */
 
 import { resolveCodexReasoningEffort } from './codex.options.lib.mjs';
+import { recordThinking, claudeThinkingLabel } from './effective-thinking.lib.mjs';
 import { resolveRuntimeCodexReasoningEffort } from './codex.reasoning.lib.mjs';
 import { getClaudeEnv, getThinkingLevelToTokens } from './config.lib.mjs';
 import { mapModelToId as mapClaudeModelToId } from './claude.model-utils.lib.mjs';
@@ -75,12 +78,11 @@ const buildClaudeToolOptions = (argv = {}) => {
   if (argv.fallbackModel) options.fallbackModel = argv.fallbackModel;
 
   const extraEnv = buildClaudePromptCacheEnv();
-  if (argv.think !== undefined || argv.thinkingBudget !== undefined) {
-    const thinkingBudget = argv.thinkingBudget ?? getThinkingLevelToTokens(argv.maxThinkingBudget)[argv.think];
-    const thinkingEnv = getClaudeEnv({ model: argv.model || 'opus', thinkLevel: argv.think, thinkingBudget, maxBudget: argv.maxThinkingBudget });
-    if (thinkingEnv.MAX_THINKING_TOKENS !== undefined) extraEnv.MAX_THINKING_TOKENS = thinkingEnv.MAX_THINKING_TOKENS;
-    if (thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL) extraEnv.CLAUDE_CODE_EFFORT_LEVEL = thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL;
-  }
+  const thinkingBudget = argv.thinkingBudget ?? getThinkingLevelToTokens(argv.maxThinkingBudget)[argv.think];
+  const thinkingEnv = getClaudeEnv({ model: argv.model || 'opus', thinkLevel: argv.think, thinkingBudget, maxBudget: argv.maxThinkingBudget });
+  recordThinking(argv, claudeThinkingLabel(argv.model || 'opus', thinkingEnv, argv.maxThinkingBudget));
+  if (thinkingEnv.MAX_THINKING_TOKENS !== undefined) extraEnv.MAX_THINKING_TOKENS = thinkingEnv.MAX_THINKING_TOKENS;
+  if (thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL) extraEnv.CLAUDE_CODE_EFFORT_LEVEL = thinkingEnv.CLAUDE_CODE_EFFORT_LEVEL;
   applyClaudePricingTierToEnv(extraEnv, resolveAgentCommanderPricingTier('claude', argv)); // Issue #2771
   if (argv.showThinkingContent) extraEnv.CLAUDE_CODE_SHOW_THINKING = '1';
   if (argv.planModel) extraEnv.ANTHROPIC_DEFAULT_OPUS_MODEL = argv.planModel;
@@ -99,6 +101,7 @@ const buildClaudeToolOptions = (argv = {}) => {
 const buildCodexToolOptions = (argv = {}) => {
   const options = {};
   const { reasoningEffort, rolloutTokenBudget } = argv.codexReasoningSettings ?? resolveCodexReasoningEffort(argv);
+  recordThinking(argv, reasoningEffort);
   const reasoningArgs = [];
   if (reasoningEffort) reasoningArgs.push('-c', `model_reasoning_effort=${reasoningEffort}`);
   reasoningArgs.push('-c', 'model_reasoning_summary=auto');
@@ -117,7 +120,8 @@ const buildCodexToolOptions = (argv = {}) => {
     // The embedded Codex path logs parse warnings later. Keep agent-commander
     // command construction permissive so validation can still run.
   }
-  const { serviceTierArgs, contextWindowArgs, subSessionSizeArgs } = buildCodexPricingTierConfigArgs({ tier, parsedSubSessionSize });
+  const { serviceTierArgs, contextWindowArgs, subSessionSizeArgs, capped } = buildCodexPricingTierConfigArgs({ tier, parsedSubSessionSize });
+  argv._compaction = { window: tier.longContext ? null : tier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped };
   appendExtraArgs(options, [...serviceTierArgs, ...contextWindowArgs]);
   appendExtraArgs(options, buildCodexEssentialFeatureConfigArgs()); // Issue #2406: native goals stay on
   appendExtraArgs(options, buildCodexMemoryDisableConfigArgs(isAgentMemoryDisabled(argv))); // Issue #2178
@@ -169,6 +173,7 @@ const resolveAgentCommanderModel = (tool, model, argv = { model }) => {
 };
 
 export const buildAgentCommanderToolOptions = (argv = {}, tool = getAgentCommanderToolName(argv)) => {
+  if (argv.think === 'auto' && !['claude', 'codex'].includes(tool)) throw new Error(`--think auto is not supported by ${tool}`);
   const options = tool === 'claude' ? buildClaudeToolOptions(argv) : tool === 'codex' ? buildCodexToolOptions(argv) : {};
 
   appendExtraEnv(options, buildGeolocationEnv(argv));
@@ -316,25 +321,36 @@ const enrichPricingInfoWithTokenUsage = ({ pricingInfo = null, usage = null, too
 
 export const summarizeAgentCommanderResult = ({ result, tool, model = null }) => {
   const plainOutput = result?.output?.plain || '';
-  if (result?.metadata && typeof result.metadata === 'object') {
-    const metadata = result.metadata;
-    const streamTokenUsage = metadata.streamTokenUsage || result.usage || null;
-    const enrichedPricingInfo = enrichPricingInfoWithTokenUsage({
-      pricingInfo: metadata.pricingInfo || null,
-      usage: streamTokenUsage,
-      tool,
-      publicPricingEstimate: metadata.publicPricingEstimate ?? metadata.pricingInfo?.totalCostUSD ?? null,
-    });
-    // Issue #2119: a Formal AI session belongs to Link.Assistant at $0.00, no
-    // matter which agentic CLI agent-commander drove it.
-    const { pricingInfo, publicPricingEstimate, anthropicTotalCostUSD } = applyServedModelPricing({
-      tool,
-      model,
-      pricingInfo: enrichedPricingInfo,
-      publicPricingEstimate: metadata.publicPricingEstimate ?? enrichedPricingInfo?.totalCostUSD ?? null,
-      anthropicTotalCostUSD: metadata.anthropicTotalCostUSD ?? null,
-      tokenUsage: streamTokenUsage,
-    });
+  const metadata = result?.metadata && typeof result.metadata === 'object' ? result.metadata : null;
+  const messages = getParsedMessages(result);
+  const resultMessage = messages.findLast(message => message?.type === 'result');
+  const streamTokenUsage = metadata?.streamTokenUsage || result?.usage || null;
+  const total = metadata?.anthropicTotalCostUSD ?? resultMessage?.total_cost_usd;
+  // Agent Commander labels its sum of Agent/OpenCode step costs as a public
+  // estimate. It is the same stream, so it cannot independently confirm itself.
+  const agentStream = tool === 'agent' || tool === 'opencode';
+  const fromStream = agentStream && metadata?.pricingInfo?.source === `${tool}-stream-usage`;
+  const steps = agentStream ? messages.filter(message => message?.type === 'step_finish') : [];
+  const streamCost = streamTokenUsage?.totalCost ?? streamTokenUsage?.totalCostUSD;
+  const complete = steps.length ? steps.every(step => Number.isFinite(step.part?.cost)) : streamCost > 0;
+  const reported = metadata?.providerTotalCostUSD ?? metadata?.pricingInfo?.providerTotalCostUSD ?? (tool !== 'claude' ? total : null) ?? (agentStream && complete ? streamCost : null);
+  const estimate = fromStream ? null : (metadata?.publicPricingEstimate ?? metadata?.pricingInfo?.totalCostUSD ?? null);
+  const pricing = fromStream ? { ...metadata.pricingInfo, totalCostUSD: null } : metadata?.pricingInfo;
+  const enrichedPricingInfo = enrichPricingInfoWithTokenUsage({
+    pricingInfo: Number.isFinite(reported) ? { ...pricing, providerTotalCostUSD: reported } : pricing,
+    usage: streamTokenUsage,
+    tool,
+    publicPricingEstimate: estimate,
+  });
+  const { pricingInfo, publicPricingEstimate, anthropicTotalCostUSD } = applyServedModelPricing({
+    tool,
+    model,
+    pricingInfo: enrichedPricingInfo,
+    publicPricingEstimate: estimate,
+    anthropicTotalCostUSD: tool === 'claude' && Number.isFinite(total) ? total : null,
+    tokenUsage: streamTokenUsage,
+  });
+  if (metadata) {
     return {
       success: metadata.success === true,
       sessionId: metadata.sessionId || result.sessionId || null,
@@ -353,27 +369,7 @@ export const summarizeAgentCommanderResult = ({ result, tool, model = null }) =>
     };
   }
 
-  const messages = getParsedMessages(result);
   const usageLimit = detectUsageLimit(plainOutput);
-  const usage = result?.usage || null;
-  const resultMessage = [...messages].reverse().find(message => message?.type === 'result') || null;
-  const totalCost = typeof resultMessage?.total_cost_usd === 'number' ? resultMessage.total_cost_usd : null;
-  const rawPublicPricingEstimate = tool === 'agent' && typeof usage?.totalCost === 'number' ? usage.totalCost : null;
-  const enrichedPricingInfo = enrichPricingInfoWithTokenUsage({
-    pricingInfo: rawPublicPricingEstimate !== null ? { totalCostUSD: rawPublicPricingEstimate, source: 'agent-commander' } : null,
-    usage,
-    tool,
-    publicPricingEstimate: rawPublicPricingEstimate,
-  });
-  const { pricingInfo, publicPricingEstimate, anthropicTotalCostUSD } = applyServedModelPricing({
-    tool,
-    model,
-    pricingInfo: enrichedPricingInfo,
-    publicPricingEstimate: rawPublicPricingEstimate ?? enrichedPricingInfo?.totalCostUSD ?? null,
-    anthropicTotalCostUSD: tool === 'claude' ? totalCost : null,
-    tokenUsage: usage,
-  });
-
   return {
     success: result?.exitCode === 0 && !usageLimit.isUsageLimit && !hasErrorMessage(messages),
     sessionId: result?.sessionId || resultMessage?.session_id || null,
@@ -385,7 +381,7 @@ export const summarizeAgentCommanderResult = ({ result, tool, model = null }) =>
     pricingInfo,
     resultSummary: extractResultSummary(messages, plainOutput),
     resultModelUsage: null,
-    streamTokenUsage: usage,
+    streamTokenUsage,
     subAgentCalls: null,
     errorDuringExecution: result?.exitCode !== 0 || hasErrorMessage(messages),
     result: plainOutput,
@@ -408,6 +404,7 @@ export const executeWithAgentCommander = async params => {
   const resolvedArgv = tool === 'codex' ? { ...argv, codexReasoningSettings: await resolveRuntimeCodexReasoningEffort(argv, { log }) } : argv;
   const controllerOptions = buildAgentCommanderControllerOptions({ tool, tempDir, prompt, systemPrompt, argv: resolvedArgv });
 
+  if (resolvedArgv._compaction) argv._compaction = resolvedArgv._compaction;
   if (argv.verbose) {
     await log('\n[agent-commander] Final prompt structure:', { verbose: true });
     await log(`   Tool: ${tool}`, { verbose: true });
@@ -443,7 +440,10 @@ export const executeWithAgentCommander = async params => {
 
   const result = await controller.stop();
   await log(`[agent-commander] ${tool} exited with code ${result.exitCode}`);
-  return summarizeAgentCommanderResult({ result, tool, model: argv.model });
+  const summary = summarizeAgentCommanderResult({ result, tool, model: argv.model });
+  const cost = formatCost(summary.publicPricingEstimate, summary.anthropicTotalCostUSD, summary.pricingInfo);
+  if (cost) await log(cost);
+  return summary;
 };
 
 export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log = defaultLog, autoCommit = false, autoRestartEnabled = true) => {
@@ -470,7 +470,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
       const commitResult = await $({ cwd: tempDir })`git commit -m ${'Auto-commit: Changes made through agent-commander during problem-solving session'}`;
       if (commitResult.code === 0) {
         const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-        await log(pushResult.code === 0 ? '✅ Changes pushed successfully' : `⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim() || pushResult.stdout?.toString().trim()}`, { level: pushResult.code === 0 ? 'info' : 'warning' });
+        await log(pushResult.code === 0 ? '✅ Changes pushed successfully' : `⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, { level: pushResult.code === 0 ? 'info' : 'warning' });
       }
     }
     return false;

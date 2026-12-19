@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { retryFreshClone } from './src/fresh-clone.lib.mjs';
+import { commandOutput, isTransientNetworkError } from './src/transient-errors.lib.mjs';
+import { execSyncWithRetry } from './src/github-operation-retry.lib.mjs';
+import { wrapDollarWithGhRetry } from './src/github-rate-limit.lib.mjs';
 import { helloWorldIssue, helloWorldReadme } from './scripts/hello-world-task.lib.mjs';
 // Use use-m to dynamically import modules for cross-runtime compatibility.
 // Issue #2113: bootstrap through the shared helper so this utility inherits the
@@ -15,7 +19,7 @@ import { listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE } from '
 const use = await ensureUseM();
 
 // Use command-stream for consistent $ behavior across runtimes
-const { $ } = await use('command-stream');
+const $ = wrapDollarWithGhRetry((await use('command-stream')).$);
 
 const crypto = (await import('crypto')).default;
 
@@ -52,6 +56,7 @@ console.log('');
 try {
   // Get current GitHub user
   const userResult = process.env.AUTOMATION_LAYER === 'app' ? null : await $`gh api user --jq .login`;
+  if (userResult && userResult.code !== 0) throw new Error(commandOutput(userResult));
   const githubUser = userResult ? userResult.stdout.toString().trim() : process.env.GITHUB_REPOSITORY_OWNER;
   if (!githubUser) throw new Error('App repository creation requires GITHUB_REPOSITORY_OWNER');
   const fullName = `${githubUser}/${repoName}`;
@@ -72,10 +77,10 @@ try {
     const createResult = await $`gh repo create ${fullName} --public --description "Test repository for automated issue solving" --clone=false 2>&1`;
     if (createResult.code === 0) {
       console.log('created new repository... ');
-    } else if (createResult.stderr && createResult.stderr.toString().includes('already exists')) {
+    } else if (commandOutput(createResult).includes('already exists')) {
       console.log('repository already exists... ');
     } else {
-      throw new Error('Failed to create repository: ' + createResult.stderr);
+      throw new Error('Failed to create repository: ' + commandOutput(createResult));
     }
 
     // Create temp directory and clone
@@ -86,8 +91,9 @@ try {
 
     // Try to clone, if it fails (empty repo), initialize git
     await ensureAuthenticatedGitTransport({ $, log: async message => console.log(message), reason: 'test repository setup' });
-    const cloneResult = await $`git clone ${repoUrl} ${tempDir} 2>&1`;
+    const cloneResult = await retryFreshClone(tempDir, () => $`git clone ${repoUrl} ${tempDir} 2>&1`);
     if (cloneResult.code !== 0) {
+      if (isTransientNetworkError(cloneResult)) throw new Error(commandOutput(cloneResult));
       // Clone failed (probably empty repo), initialize git locally
       const initResult = await $`cd ${tempDir} && git init`;
       if (initResult.code !== 0) {
@@ -110,7 +116,7 @@ try {
     // Verify README was created
     try {
       await fs.access(readmePath);
-    } catch (e) {
+    } catch {
       throw new Error('Failed to create README file');
     }
 
@@ -181,10 +187,8 @@ try {
 
     // Use execSync to avoid command-stream issues with git push
     // command-stream seems to interfere with git push authentication
-    const { execSync } = await import('child_process');
     try {
-      const pushCommand = `cd ${tempDir} && git push -u origin main 2>&1`;
-      const pushOutput = execSync(pushCommand, { encoding: 'utf8' });
+      const pushOutput = execSyncWithRetry('git push -u origin main 2>&1', { cwd: tempDir, encoding: 'utf8' });
       console.log('Push output:', pushOutput);
 
       // Check if push actually did anything
@@ -196,7 +200,7 @@ try {
     } catch (pushError) {
       console.log('❌ Push failed');
       console.log('Error:', pushError.message);
-      throw new Error('Failed to push to remote: ' + pushError.message);
+      throw new Error('Failed to push to remote: ' + pushError.message, { cause: pushError });
     }
 
     // Wait a moment for GitHub to process the push
@@ -205,6 +209,7 @@ try {
     // Verify the push succeeded by checking if repo is non-empty
     process.stdout.write('Verifying repository is non-empty... ');
     let verifyResult = await $`gh repo view ${githubUser}/${repoName} --json isEmpty --jq .isEmpty`;
+    if (verifyResult.code !== 0) throw new Error(commandOutput(verifyResult));
     let isEmpty = verifyResult.stdout.toString().trim();
 
     // Retry once if still showing as empty (GitHub might need a moment)
@@ -212,6 +217,7 @@ try {
       console.log('waiting for GitHub to update...');
       await new Promise(resolve => setTimeout(resolve, 3000));
       verifyResult = await $`gh repo view ${githubUser}/${repoName} --json isEmpty --jq .isEmpty`;
+      if (verifyResult.code !== 0) throw new Error(commandOutput(verifyResult));
       isEmpty = verifyResult.stdout.toString().trim();
     }
 
@@ -237,6 +243,7 @@ try {
     try {
       // Get default branch
       const defaultBranchResult = await $`gh api repos/${githubUser}/${repoName} --jq .default_branch`;
+      if (defaultBranchResult.code !== 0) throw new Error(commandOutput(defaultBranchResult));
       const defaultBranch = defaultBranchResult.stdout.toString().trim() || 'main';
 
       // Try to enable branch protection (may fail for free accounts)
@@ -260,17 +267,17 @@ try {
       const protectResult = await $`gh api \
         --method PUT \
         repos/${githubUser}/${repoName}/branches/${defaultBranch}/protection \
-        --input ${rulesFile} 2>/dev/null`;
+        --input ${rulesFile}`;
 
       await fs.unlink(rulesFile);
 
       if (protectResult.code === 0) {
         console.log('✅');
       } else {
-        console.log('⚠️  (requires admin rights or paid plan)');
+        console.log('⚠️  Could not set branch protection:', commandOutput(protectResult));
       }
     } catch (protectError) {
-      console.log('⚠️  (requires admin rights or paid plan)');
+      console.log('⚠️  Could not set branch protection:', protectError.message);
     }
   } catch (error) {
     console.log('❌ Failed!');
@@ -305,9 +312,9 @@ try {
     // This gives us direct control over the command string without unexpected quote additions
 
     // Using execSync to avoid command-stream's automatic quote addition
-    const { execSync } = await import('child_process');
     const command = `gh issue create --repo ${repoUrl} --title "${issueTitle}" --body-file ${issueBodyFile}`;
-    const output = execSync(command, { encoding: 'utf8', cwd: '/tmp' });
+    // A lost reply can mean the issue already exists. Never duplicate it.
+    const output = execSyncWithRetry(command, { encoding: 'utf8', cwd: '/tmp' }, { maxAttempts: 1 });
     createIssueResult = { stdout: Buffer.from(output) };
 
     // Note: If GitHub CLI had a --title-file option (like --body-file), we would use that instead

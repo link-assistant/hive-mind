@@ -1,4 +1,5 @@
 /** Isolation-state reconciliation; terminal evidence is scoped to each attempt. */
+import { recoveryBlocked } from './recovery/ownership.mjs';
 import { scopeRecoveryFooter } from './session-recovery-footer.lib.mjs';
 import { classifyExitStatus, normalizeExitCode } from './session-status.lib.mjs';
 import { isDockerIsolation, resolveOomKilledState, resolveStaleExecutingState } from './session-monitor.stale-executing.lib.mjs';
@@ -18,18 +19,34 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     let statusResult = statusProvider ? await statusProvider(sessionId, sessionInfo) : await runner.querySessionStatus(statusId, verbose);
     if (isDockerIsolation(sessionInfo, statusResult)) {
       const reported = statusResult?.dockerState;
-      const containerName = statusResult?.sessionName || sessionInfo.dockerContainerName || sessionId;
+      const containerName = sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;
+      const history = [...new Set([...(sessionInfo.sessionNameHistory || []), ...(statusResult?.sessionNameHistory || [])])];
+      const identityChanged = sessionInfo.dockerContainerName !== containerName || history.length !== (sessionInfo.sessionNameHistory?.length || 0);
+      sessionInfo.dockerContainerName = containerName;
+      if (history.length) sessionInfo.sessionNameHistory = history;
+      if (identityChanged && options.reconcilePause) persistSnapshot();
       let dockerState = reported && reported !== 'unknown' ? reported : await runner.inspectDockerContainerState?.(containerName, verbose);
       if ((!dockerState || dockerState === 'unknown') && statusResult?.paused === true) dockerState = 'paused';
+      if (dockerState === 'removed' && statusResult?.processIds?.containerId && statusResult.processIds.containerId !== containerName) {
+        dockerState = await runner.inspectDockerContainerState?.(statusResult.processIds.containerId, verbose);
+        if (dockerState === 'running') return { running: true, exitCode: null, status: 'executing', statusResult };
+      }
+      if (dockerState === 'removed' && runner.isExecutingSessionStatus?.(statusResult?.status) && !sessionInfo.stopRequestedByUser) {
+        const path = statusResult.logPath || sessionInfo.logPath;
+        const footer = path && (await exitFromLog?.(path, { verbose }));
+        // A missing name alone cannot disprove an executing record. If Docker
+        // confirms the entire family is gone, retain the normal stale/OOM probes.
+        if (!footer?.finished && (!runner.listRunningDockerNames || (await recoveryBlocked({ sessionName, sessionInfo, runner })))) {
+          return { running: true, exitCode: null, status: statusResult.status, statusResult };
+        }
+      }
       if (isStoppedDockerState(dockerState) && reported !== dockerState) statusResult = { ...statusResult, dockerState };
       const wasPaused = isSessionPaused(sessionInfo);
       if (options.reconcilePause) {
         const changed = reconcileDockerPause(sessionInfo, dockerState, statusResult || {});
-        if (changed || (statusResult?.sessionName && containerName !== sessionInfo.dockerContainerName)) {
-          sessionInfo.dockerContainerName = containerName;
-          persistSnapshot();
-        }
+        if (changed) persistSnapshot();
       }
+      if (dockerState === 'running' && runner.isExecutingSessionStatus?.(statusResult?.status)) statusResult = { ...statusResult, dockerState };
       if (dockerState === 'paused' || (isIndeterminateDockerState(dockerState) && isSessionPaused(sessionInfo))) return { running: true, exitCode: null, status: 'paused', statusResult };
       if ((wasPaused || sessionInfo.stopRequestedByUser) && ['exited', 'dead', 'removed'].includes(dockerState)) {
         const exitCode = normalizeExitCode(statusResult?.exitCode);
@@ -102,7 +119,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
           let alive = null;
           if (probe && sessionInfo?.isolationBackend) {
             try {
-              alive = await probe(sessionId, sessionInfo.isolationBackend, verbose);
+              alive = await probe(sessionInfo.dockerContainerName || sessionId, sessionInfo.isolationBackend, verbose);
             } catch {
               alive = null;
             }
@@ -124,7 +141,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     // this path is testable without the real `$`/`screen` binaries; production
     // always uses the runner's real check.
     const checkRunning = sessionRunning || runner.isSessionRunning;
-    const running = await checkRunning(sessionId, {
+    const running = await checkRunning(sessionInfo.dockerContainerName || sessionId, {
       backend: sessionInfo.isolationBackend,
       verbose,
     });

@@ -18,6 +18,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+Use [solve orchestration](ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
+
 For `hive-telegram-bot --isolation docker` in the plain image, start Docker on the
 host and add `-v /var/run/docker.sock:/var/run/docker.sock` to the bot container.
 The bot user needs permission to access the socket. Run `docker version` as that
@@ -556,7 +558,8 @@ hive-manager deploy doctor
 The Codex app folder holds these files and directories.
 
 - `/home/box/.codex/.hive-mind-auth/auth.json` (shared credentials, used by `/home/box/.codex/auth.json`)
-- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, shared by the root process, tasks and the Router sidecar)
+- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, operator and Router sidecar)
+- `/home/box/.codex/.hive-mind-sqlite-forks/<session>/` (parent baseline and private task copy, see [storage and recovery](CODEX-SQLITE.md))
 - `/home/box/.codex/.hive-mind-audit/<session>/` (per-task audit output)
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` and `rollout-migrations/`
@@ -574,15 +577,15 @@ Keep the root `~/.agents` directory free of user-level skills. Task capabilities
 
 Every task starts with a private tool configuration. Hive Mind copies sanitized provider settings and selected credentials before the task starts. Provider environment variables are passed by name, and copied files are written through stdin with private permissions. Plugins, skills, hooks, global instructions and extra MCP servers stay outside that projection. A task’s config changes disappear with its container.
 
-| Tool               | Shared state mounts in direct mode                                                                                                                                         | Disposable provider configuration                                                                                               |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Claude             | Canonical OAuth credential directory and `projects/` and `sessions/`                                                                                                       | Provider settings and relevant `~/.claude.json` fields, including API-key authentication without OAuth                          |
-| Codex              | `.hive-mind-auth/`, `.hive-mind-sqlite/`, `.hive-mind-audit/<session>/`, `sessions/`, `archived_sessions/`, `thread-writer-locks/`, `rollout-migrations/` under `~/.codex` | Sanitized `config.toml` and the environment keys named by its providers                                                         |
-| Gemini and Qwen    | Independently selected Gemini native auth and history directories                                                                                                          | Sanitized settings, OAuth files when native auth is unselected, and provider variables from the root environment or tool `.env` |
-| Antigravity        | `brain/`, `conversations/`, `presence/` under `~/.gemini/antigravity-cli`                                                                                                  | OAuth token, `credential-user-scope`, and sanitized provider configuration via `--settings`                                     |
-| Agent and OpenCode | App data under `~/.local/share`, with `noexec` tmpfs masks over executable and plugin directories                                                                          | Sanitized XDG provider settings and referenced credential files                                                                 |
+| Tool               | Shared state mounts in direct mode                                                                                                                                                              | Disposable provider configuration                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Claude             | Canonical OAuth credential directory and `projects/` and `sessions/`                                                                                                                            | Provider settings and relevant `~/.claude.json` fields, including API-key authentication without OAuth                          |
+| Codex              | `.hive-mind-auth/`, `.hive-mind-sqlite-forks/<session>/work/`, `.hive-mind-audit/<session>/`, `sessions/`, `archived_sessions/`, `thread-writer-locks/`, `rollout-migrations/` under `~/.codex` | Sanitized `config.toml` and the environment keys named by its providers                                                         |
+| Gemini and Qwen    | Independently selected Gemini native auth and history directories                                                                                                                               | Sanitized settings, OAuth files when native auth is unselected, and provider variables from the root environment or tool `.env` |
+| Antigravity        | `brain/`, `conversations/`, `presence/` under `~/.gemini/antigravity-cli`                                                                                                                       | OAuth token, `credential-user-scope`, and sanitized provider configuration via `--settings`                                     |
+| Agent and OpenCode | App data under `~/.local/share`, with `noexec` tmpfs masks over executable and plugin directories                                                                                               | Sanitized XDG provider settings and referenced credential files                                                                 |
 
-Git identity and GitHub access are configured independently of the AI tool. `--use-router` supplies the task’s scoped Router credential and withholds direct provider settings and credentials. Routed Codex tasks continue to share SQLite, sessions and audit state, with Codex memory disabled. Codex shares its credential directory with the Router sidecar so root, task and sidecar can use atomic replacement and the stock `auth.lock` and `auth.json.lock` locks. [Codex credential and session behavior](./case-studies/issue-4248/README.md) [Router authentication](./ROUTER.md)
+Git identity and GitHub access are configured independently of the AI tool. `--use-router` supplies the task’s scoped Router credential and withholds direct provider settings and credentials. Routed Codex tasks use private SQLite copies and retain their session and audit mounts, with Codex memory disabled. Codex shares its credential directory with the Router sidecar so root, task and sidecar can use atomic replacement and the stock `auth.lock` and `auth.json.lock` locks. [Codex credential and session behavior](./case-studies/issue-4248/README.md) [Router authentication](./ROUTER.md)
 
 The images install OpenCode 2.x from `@opencode/cli`. OpenCode imports the legacy `auth.json` once and writes credentials and sessions to its native `~/.local/share/opencode/opencode.db`. Stop OpenCode tasks and back up that app directory before upgrading the root and task images together. Use `opencode auth login` or a provider API key to configure authentication. Docker tasks reject the old `OPENCODE_AUTH_CONTENT` override because it can overwrite unrelated credentials on 1.x. [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1) [Credential overwrite issue](https://github.com/anomalyco/opencode/issues/46128)
 
@@ -611,7 +614,7 @@ If the mounted directory predates an image-provided marketplace or MCP configura
 Because this mount fully overrides the image's `/home/box/.codex` directory, it can also preserve an older `config.toml` that does not include the Playwright MCP registration added by newer images. After starting a container with an older persisted Codex directory, re-run:
 
 ```bash
-codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080
+codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium
 ```
 
 Hive Mind also attempts this default registration repair at runtime when

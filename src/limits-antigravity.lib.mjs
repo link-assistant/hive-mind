@@ -1,3 +1,5 @@
+import { commandOutput } from './transient-errors.lib.mjs';
+import { retryNetwork } from './network-retry.lib.mjs';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { promisify, stripVTControlCharacters } from 'node:util';
@@ -67,7 +69,7 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
     let output;
     let timedOut = false;
     try {
-      output = await run(command, ['usage', '--output-format', 'text'], { env, timeout: 10_000, maxBuffer: 64 * 1024 });
+      output = await retryNetwork(remaining => run(command, ['usage', '--output-format', 'text'], { env, timeout: remaining, maxBuffer: 64 * 1024 }), { timeoutMs: 10_000 });
       const groups = parseAntigravityQuotaGroups(output.stdout);
       if (groups.length) {
         cache.set(key, true, ttlMs);
@@ -85,7 +87,7 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
       output = error;
       timedOut = error.killed && error.signal === 'SIGTERM';
     }
-    const detail = stripVTControlCharacters(output.stderr?.toString() || output.stdout?.toString() || '').trim();
+    const detail = stripVTControlCharacters(commandOutput(output)).trim();
     const statusMatch = detail.match(/\b(?:HTTP(?: status)?|status(?: code)?)\s*[:=]?\s*(\d{3})\b/i);
     const status = Number(statusMatch?.[1]);
     const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status);

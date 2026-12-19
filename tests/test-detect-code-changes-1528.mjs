@@ -9,7 +9,7 @@
  * types like .gitkeep are naturally excluded without explicit rules.
  */
 
-import { isExcludedFromCodeChanges, matchesPattern } from '../scripts/detect-code-changes.mjs';
+import { codePattern, isExcludedFromCodeChanges, matchesPattern } from '../scripts/detect-code-changes.mjs';
 import { execFileSync } from 'child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -99,9 +99,6 @@ function createRepoWithCodeThenMetadataUpdate() {
 
   return { baseCommit, codeCommit, metadataCommit, repoDir };
 }
-
-// The code pattern used in detect-code-changes.mjs for positive matching
-const codePattern = /\.(mjs|js|json|yml|yaml)$|\.github\/workflows\//;
 
 /**
  * Helper: simulate the full two-step code detection pipeline.
@@ -231,7 +228,7 @@ runTest('Dockerfile does NOT match code pattern', () => {
   assertEqual(matchesPattern('Dockerfile', codePattern), false);
 });
 
-runTest('.sh files do NOT match code pattern', () => {
+runTest('syntax wrapper uses the workflow gate instead of the code gate', () => {
   assertEqual(matchesPattern('scripts/check-mjs-syntax.sh', codePattern), false);
 });
 

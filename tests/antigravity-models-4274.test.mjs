@@ -42,7 +42,7 @@ test('Antigravity resolves available family tiers and reports effort problems fo
   assert.equal((await validate('gemini-4-hydrogen', { think: 'medium' })).mappedModel, 'gemini-4-hydrogen-medium');
   assert.equal((await validate('hydrogen', { think: 'max' })).mappedModel, 'gemini-4-hydrogen-xhigh');
   assert.equal((await validate('oxygen-high')).mappedModel, 'gemini-5-oxygen-high');
-  assert.equal((await validate('hydrogen')).mappedModel, 'gemini-4-hydrogen');
+  assert.equal((await validate('hydrogen')).mappedModel, 'gemini-4-hydrogen-low');
   assert.equal((await validate('hydrogen', { availableModels: [...hydrogen, 'gemini-6-hydrogen-high'], think: 'high' })).mappedModel, 'gemini-6-hydrogen-high');
   assert.equal(mapModelForTool('antigravity', 'oxygen', { availableModels, think: 'high' }), 'gemini-5-oxygen-high');
   assert.equal(mapModelForTool('antigravity', 'hydrogen', { think: 'medium' }), 'gemini-4-hydrogen-medium');

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchWithRetry } from '../src/network-retry.lib.mjs';
 
 /**
  * Re-check links that lychee reported with a transient failure.
@@ -92,6 +93,7 @@ export async function recheckUrl(url, delays, fetchImpl = fetch) {
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     if (attempt > 0) await sleep(delays[attempt - 1]);
     try {
+      // network-retry-ok: recheckUrl retries transient responses using the supplied delay schedule.
       const response = await fetchImpl(url, {
         redirect: 'follow',
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; broken-link-recheck/1.0; GitHub Actions CI)' },
@@ -156,7 +158,7 @@ export async function existsViaGithubApi(url, fetchImpl = fetch) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'broken-link-recheck/1.0' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   try {
-    const response = await fetchImpl(apiUrl, { headers, signal: AbortSignal.timeout(30000) });
+    const response = await fetchWithRetry(apiUrl, { headers, signal: AbortSignal.timeout(30000) }, { fetchImpl });
     if (verbose) console.log(`  GitHub API ${apiUrl}: ${response.status}`);
     return response.ok;
   } catch (error) {

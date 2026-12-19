@@ -1,3 +1,4 @@
+import { fetchJsonWithRetry } from '../network-retry.lib.mjs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -36,17 +37,20 @@ async function fetchProviderModels(baseUrl, token, fetchImpl, timeoutMs) {
 
 async function requestCatalogue(url, token, fetchImpl, timeoutMs) {
   try {
-    const response = await fetchImpl(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const { response, data: payload } = await fetchJsonWithRetry(
+      url,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+      { fetchImpl }
+    );
     if (!response.ok) {
       await response.body?.cancel();
       traceModelResolution('configured Codex provider catalogue returned an error', { status: response.status });
       return null;
     }
-    const payload = await response.json();
     const native = Array.isArray(payload?.models);
     const entries = native ? payload.models : payload?.data;
     if (!Array.isArray(entries) || !entries.every(entry => modelId(native ? entry?.slug : entry?.id))) return null;

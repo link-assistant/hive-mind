@@ -23,6 +23,7 @@
  * experiments/issue-2088/reproduce-claude-cache-gap.sh (Claude Code).
  */
 
+import { commandOutput } from './transient-errors.lib.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -103,7 +104,7 @@ export const inspectPluginPayloads = async ({ agentHome, plugins, expectedSkills
 export const buildPluginPayloadRepairs = ({ cli, onInstalled = async () => {}, onCopied = async () => {} }) => {
   const install = async ({ command, env, runCommand, pluginId }) => {
     const result = await runCommand({ command, args: cli.install(pluginId), env });
-    if (result?.code !== 0) throw new Error(`${command} ${cli.install(pluginId).join(' ')} exited with code ${result?.code}: ${String(result?.stderr?.toString() || result?.stdout?.toString() || '').trim()}`);
+    if (result?.code !== 0) throw new Error(`${command} ${cli.install(pluginId).join(' ')} exited with code ${result?.code}: ${commandOutput(result)}`);
     await onInstalled({ result, pluginId });
     return result;
   };

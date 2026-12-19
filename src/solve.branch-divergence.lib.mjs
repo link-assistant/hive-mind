@@ -1,15 +1,11 @@
-import { isGitHubServerError } from './transient-errors.lib.mjs';
+import { commandOutput, isGitHubServerError } from './transient-errors.lib.mjs';
 
 const toCount = value => {
   const parsed = Number.parseInt(String(value || '').trim(), 10);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-const outputOf = result => {
-  const stdout = result?.stdout?.toString() ? result.stdout.toString().trim() : '';
-  const stderr = result?.stderr?.toString() ? result.stderr.toString().trim() : '';
-  return stdout || stderr;
-};
+const outputOf = result => (result?.code === 0 ? result.stdout?.toString().trim() || '' : commandOutput(result));
 
 const shortSha = sha => (sha ? String(sha).slice(0, 12) : null);
 

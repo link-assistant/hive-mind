@@ -1,4 +1,5 @@
 /** Read the explicitly selected Router authority; never fall back to vendor auth. */
+import { fetchJsonWithRetry } from './network-retry.lib.mjs';
 import { createHash } from 'node:crypto';
 import { isRouterEnabled, resolveRouterBaseUrl } from './router-isolation.lib.mjs';
 import { formatLocalizedResetTime } from './limits-i18n.lib.mjs';
@@ -46,7 +47,7 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
   };
   const request = (async () => {
     try {
-      const response = await fetch(`${endpoint.baseUrl}/api/usage/${provider}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
+      const { response, data } = await fetchJsonWithRetry(`${endpoint.baseUrl}/api/usage/${provider}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) }, { retryRateLimit: false });
       if (verbose) console.log(`[VERBOSE] /limits authority=router provider=${provider} HTTP ${response.status}`);
       if (!response.ok) {
         await response.body?.cancel();
@@ -54,7 +55,6 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
         if (response.status === 429 || isTemporaryLimitsHttpStatus(response.status)) return temporarilyUnavailable({ status: response.status });
         return unavailable(`usage API returned HTTP ${response.status}; check the backend version and client authorization.`);
       }
-      const data = await response.json();
       if (data.schema_version !== 1 || !Array.isArray(data.subscriptions)) return unavailable('unsupported usage response schema.');
       const record = data.subscriptions.find(item => item?.provider === provider);
       if (!record || record.state !== 'available') return unavailable('the selected backend could not verify current usage.');

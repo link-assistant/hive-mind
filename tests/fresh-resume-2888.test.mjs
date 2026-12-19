@@ -268,8 +268,8 @@ async function runCodex({ resume, seedRollout }) {
 }
 
 test('solve in a new container starts a new Codex session when the thread is unreachable, and resumes it when it is mounted', async () => {
-  assert.doesNotMatch(await runCodex({ resume: THREAD, seedRollout: false }), /exec resume/u);
-  assert.match(await runCodex({ resume: THREAD, seedRollout: true }), new RegExp(`exec resume "${THREAD}"`, 'u'));
+  assert.doesNotMatch(await runCodex({ resume: THREAD, seedRollout: false }), /exec .*resume/u);
+  assert.match(await runCodex({ resume: THREAD, seedRollout: true }), new RegExp(`exec -C "[^"]+" resume "${THREAD}"`, 'u'));
 });
 
 test('a recovery solve refused for disk space (exit 75) is relaunched under the same attempt', async () => {

@@ -20,6 +20,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+डिफ़ॉल्ट रूप से Telegram कतार संभालता है। स्थानीय सहायक कंटेनर के लिए `--use-orchestrator` या API को मुख्य प्रक्रिया बनाने के लिए `HIVE_MIND_MASTER=orchestrator` चुनें। [कार्य प्रबंधन](ORCHESTRATOR.hi.md) देखें।
+
 साधारण image में `hive-telegram-bot --isolation docker` चलाने के लिए होस्ट पर Docker शुरू करें और bot container में `-v /var/run/docker.sock:/var/run/docker.sock` जोड़ें। Bot चलाने वाले उपयोगकर्ता को socket तक पहुँच चाहिए। Container के अंदर उसी उपयोगकर्ता के रूप में `docker version` चलाएँ और पुष्टि करें कि आउटपुट में Server अनुभाग है। Nested daemon के लिए `konard/hive-mind-dind` image का डिफ़ॉल्ट entrypoint रखें और container command के रूप में `hive-telegram-bot --isolation docker` दें।
 
 अलग किए गए कार्यों को Git पहचान भी चाहिए। मैन्युअल डिप्लॉयमेंट के लिए Docker होस्ट पर Git की एक अलग डायरेक्टरी बनाएँ और उसकी `config` फ़ाइल में `user.name` और `user.email` सेट करें। इमेज के `box` उपयोगकर्ता को डायरेक्टरी में लिखने की अनुमति दें। Bot container बनाते या दोबारा बनाते समय ये विकल्प इस्तेमाल करें।
@@ -375,13 +377,13 @@ hive-manager deploy doctor
 Codex app folder में ये files और directories हैं।
 
 - `/home/box/.codex/.hive-mind-auth/auth.json` (shared credential, जिसे `/home/box/.codex/auth.json` इस्तेमाल करता है)
-- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, जिसे root process, tasks और Router sidecar साझा करते हैं)
+- `/home/box/.codex/.hive-mind-sqlite/` (`CODEX_SQLITE_HOME`, जिसे root process और Router sidecar साझा करते हैं)
 - `/home/box/.codex/.hive-mind-audit/<session>/` (हर task का audit output)
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`, `archived_sessions/`, `thread-writer-locks/` और `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/` (repository-scoped capability working state, जो हर task से पहले फिर बनती है)
 
-हर कार्य को प्रदाता की अस्थायी कॉन्फ़िगरेशन मिलती है। Claude अलग OAuth क्रेडेंशियल डायरेक्टरी और साझा हिस्ट्री या OAuth के बिना API क्रेडेंशियल इस्तेमाल करता है। Codex `~/.codex` में क्रेडेंशियल डायरेक्टरी, SQLite, सेशन और ऑडिट साझा करता है। Gemini और Qwen को साफ़ की हुई सेटिंग और क्रेडेंशियल मिलते हैं। Antigravity को सेटिंग `--settings` से मिलती है। Agent और OpenCode को अस्थायी XDG सेटिंग और साझा डेटा डायरेक्टरी मिलती है, जिसमें कैश और प्लगइन डायरेक्टरी `noexec` से ढकी हैं। ग्लोबल प्लगइन, स्किल, निर्देश, हुक और अतिरिक्त MCP सर्वर इस कॉपी से हटते हैं। Router कार्य का सीमित टोकन देता है और Codex के साझा सेशन, SQLite और ऑडिट बनाए रखता है। Codex memory बंद रहती है। [टूल की कॉन्फ़िगरेशन और डेटा](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
+हर कार्य को प्रदाता की अस्थायी कॉन्फ़िगरेशन मिलती है। Claude अलग OAuth क्रेडेंशियल डायरेक्टरी और साझा हिस्ट्री या OAuth के बिना API क्रेडेंशियल इस्तेमाल करता है। Codex `~/.codex` में क्रेडेंशियल डायरेक्टरी, सेशन और ऑडिट साझा करता है। हर कार्य की [SQLite कॉपी](CODEX-SQLITE.md) अलग है। Gemini और Qwen को साफ़ की हुई सेटिंग और क्रेडेंशियल मिलते हैं। Antigravity को सेटिंग `--settings` से मिलती है। Agent और OpenCode को अस्थायी XDG सेटिंग और साझा डेटा डायरेक्टरी मिलती है, जिसमें कैश और प्लगइन डायरेक्टरी `noexec` से ढकी हैं। ग्लोबल प्लगइन, स्किल, निर्देश, हुक और अतिरिक्त MCP सर्वर इस कॉपी से हटते हैं। Router कार्य का सीमित टोकन देता है और Codex के सेशन, अलग SQLite कॉपी और ऑडिट बनाए रखता है। Codex memory बंद रहती है। [टूल की कॉन्फ़िगरेशन और डेटा](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
 
 इमेज `@opencode/cli` से OpenCode 2.x इंस्टॉल करती हैं। OpenCode पुराने `auth.json` को एक बार आयात करता है और क्रेडेंशियल और सेशन अपने मूल `~/.local/share/opencode/opencode.db` में रखता है। अपग्रेड से पहले OpenCode टास्क रोकें और ऐप डायरेक्टरी का बैकअप लें, फिर रूट और टास्क इमेज साथ अपग्रेड करें। प्रमाणीकरण के लिए `opencode auth login` या प्रदाता की API कुंजी इस्तेमाल करें। Docker टास्क पुराने `OPENCODE_AUTH_CONTENT` को अस्वीकार करते हैं क्योंकि OpenCode 1.x इससे दूसरे क्रेडेंशियल मिटा सकता है। [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1) [OpenCode #46128](https://github.com/anomalyco/opencode/issues/46128)
 
@@ -400,7 +402,7 @@ Catalog में provider न होने पर preflight AI harness शु�
 यदि persisted `/home/box/.codex/config.toml` किसी पुराने image से आया है, तो उसमें newer images द्वारा जोड़ी गई Playwright MCP registration नहीं हो सकती। Container start होने के बाद फिर से चलाएं:
 
 ```bash
-codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080
+codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium
 ```
 
 जब `codex mcp list` में Playwright row नहीं होती और `@playwright/mcp` installed होता है, तब Hive Mind runtime पर भी यह default registration repair try करता है। यह existing pending, disabled, या customized Playwright row को overwrite नहीं करता; उन states के लिए MCP startup path को सीधे debug करना होगा।

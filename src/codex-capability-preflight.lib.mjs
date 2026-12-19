@@ -1,3 +1,4 @@
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 /**
  * Repository-scoped Codex capability preflight (issue #2074).
@@ -24,7 +25,7 @@ import { createCodexTaskScopeAllocator, dockerCodexExecutionHome } from './codex
 import { readCanonicalCodexAuth, selectedCodexAuthHome } from './codex-canonical-auth.lib.mjs';
 import { isStockCodexAllowed, verifyNativeCodexCommand } from './native-codex-command.lib.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
-import { prepareStorageDirectory } from './storage-directory.lib.mjs';
+import { createCodexStorageScope } from './codex-state/scope.mjs';
 import { CODEX_MEMORY_DISABLE_FEATURES } from './agent-memory-policy.lib.mjs';
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './agent-config-audit-codex.lib.mjs';
 
@@ -190,7 +191,7 @@ const defaultRunCommand = async ({ command, args, env = process.env, cwd }) => {
 };
 
 const parseJsonCommand = (result, label) => {
-  if (result.code !== 0) throw new CodexCapabilityPreflightError(`${label} failed: ${String(result.stderr?.toString() || result.stdout?.toString()).trim()}`);
+  if (result.code !== 0) throw new CodexCapabilityPreflightError(`${label} failed: ${commandOutput(result).trim()}`);
   try {
     return JSON.parse(result.stdout?.toString() || 'null');
   } catch (error) {
@@ -213,7 +214,7 @@ export const parseModelVisibleSkills = (promptInput = '') => {
   return catalog ? new Set(catalog.entries.map(entry => entry.name)) : null;
 };
 
-const unsupportedPromptProbe = result => result.code !== 0 && /(?:unrecognized|unknown) (?:command|subcommand).*prompt-input|prompt-input.*(?:unrecognized|unknown) (?:command|subcommand)/iu.test(String(result.stderr?.toString() || result.stdout?.toString()));
+const unsupportedPromptProbe = result => result.code !== 0 && /(?:unrecognized|unknown) (?:command|subcommand).*prompt-input|prompt-input.*(?:unrecognized|unknown) (?:command|subcommand)/iu.test(commandOutput(result));
 
 const catalogBoundaryError = (message, details = {}) => new CodexCapabilityPreflightError(message, { ...details, failClosed: true, securityBoundary: true });
 
@@ -223,20 +224,8 @@ const catalogBoundaryError = (message, details = {}) => new CodexCapabilityPrefl
 const readModelVisibleSkills = async ({ command, env, runCommand, log }) => {
   const result = await runCommand({ command, args: ['debug', 'prompt-input', promptText('prompt.templates.connection.codexProbe', {}, { locale: 'en' })], env });
   if (result.code !== 0) {
-    if (!unsupportedPromptProbe(result))
-      throw catalogBoundaryError(
-        `Could not verify the model-visible Codex skill catalog: ${
-          String(result.stderr?.toString() || result.stdout?.toString())
-            .trim()
-            .slice(0, 300) || `prompt probe exited with code ${result.code}`
-        }.`
-      );
-    await log(
-      `   ⚠️  This Codex CLI does not support the model-visible skill catalog probe: ${String(result.stderr?.toString() || result.stdout?.toString())
-        .trim()
-        .slice(0, 200)}`,
-      { verbose: true }
-    );
+    if (!unsupportedPromptProbe(result)) throw catalogBoundaryError(`Could not verify the model-visible Codex skill catalog: ${commandOutput(result).trim().slice(0, 300) || `prompt probe exited with code ${result.code}`}.`);
+    await log(`   ⚠️  This Codex CLI does not support the model-visible skill catalog probe: ${commandOutput(result).trim().slice(0, 200)}`, { verbose: true });
     return null;
   }
   const catalog = parseModelVisibleSkillCatalog(result.stdout);
@@ -789,7 +778,7 @@ const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
   await fs.writeFile(scopedConfigPath, sanitizeCodexOperatorConfig(baseConfig));
 };
 
-const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = async () => {} }) => {
+const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, sqliteHome, env, log = async () => {} }) => {
   const selectedAuth = selectedCodexAuthHome(env);
   if (selectedAuth) await readCanonicalCodexAuth(selectedAuth, { configurationHome: baseCodexHome, expectedIdentity: env.HIVE_MIND_CODEX_AUTH_IDENTITY });
   await fs.mkdir(codexHome, { recursive: true });
@@ -799,9 +788,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, env, log = asy
   await syncScopedConfig({ baseConfigPath: path.join(baseCodexHome, 'config.toml'), scopedConfigPath: path.join(codexHome, 'config.toml') });
   // Docker, Router and the image wrapper mount these roots from HOME, so a
   // relocated CODEX_HOME must not move them (issue #4248).
-  const { auth, sqlite, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
-  const sqliteHome = sqlite;
-  await prepareStorageDirectory(sqliteHome);
+  const { auth, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
   if (!selectedAuth && !isRoutedCodex(env)) {
     if (!env.HIVE_MIND_PARENT_SESSION_ID) await prepareCodexOperatorAuth(baseCodexHome, auth);
     await linkCodexTaskAuth(codexHome, auth);
@@ -874,9 +861,9 @@ const provisionSafeCatalogFallback = async ({ options, error, createScope }) => 
   const { owner, repo, projectDir, env = process.env, baseCodexHome = env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(os.homedir(), '.codex'), codexPath = 'codex', runCommand = defaultRunCommand, log = async () => {} } = options;
   if (!owner || !repo) throw catalogBoundaryError('Cannot establish a repository-scoped Codex fallback after capability provisioning failed.');
   const command = /\s/u.test(codexPath) ? 'codex' : codexPath;
-  const codexHome = await createScope({ baseCodexHome, owner, repo });
+  const { codexHome, sqliteHome } = await createScope({ baseCodexHome, owner, repo });
   const runCodexCommand = invocation => runCommand({ ...invocation, cwd: projectDir });
-  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
+  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, sqliteHome, env, log });
   await applyRepositoryCodexConfig({ codexHome, projectDir, env, defaultPlaywright: true, log });
   await configureScopedPluginLoader({ codexHome, plugins: [], log });
   const scopedEnv = applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, ...storage });
@@ -896,7 +883,7 @@ export async function runCodexCapabilityPreflight(options = {}) {
     }
   }
   const executionHome = env.HIVE_MIND_PARENT_SESSION_ID && env.HIVE_MIND_CODEX_TASK_AUDIT_DIR ? dockerCodexExecutionHome(os.homedir()) : undefined;
-  const allocator = createCodexTaskScopeAllocator({ executionHome });
+  const allocator = createCodexStorageScope(createCodexTaskScopeAllocator({ executionHome }), env);
   try {
     const result = await runScopedCapabilityPreflight(options, allocator);
     return { ...result, dispose: allocator.dispose };
@@ -970,8 +957,8 @@ async function provisionCodexCapabilities({ owner, repo, issueNumber, projectDir
   // Catalog discovery writes marketplace snapshots. Run it in the same private
   // scope as installation, never in the operator home or through a writable
   // link to its marketplace (issue #3785).
-  const codexHome = await createScope({ baseCodexHome, owner, repo });
-  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, env, log });
+  const { codexHome, sqliteHome } = await createScope({ baseCodexHome, owner, repo });
+  const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, sqliteHome, env, log });
   await applyRepositoryCodexConfig({ codexHome, projectDir, env, requiredSkills: requirements.skills, repositoryConfig: requirements.repositoryConfig, defaultPlaywright: true, log });
   await configureScopedPluginLoader({ codexHome, plugins: [], discovery: hasRequirements, log });
   const scopedEnv = applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, ...storage });

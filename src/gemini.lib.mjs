@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
@@ -501,7 +502,8 @@ const runTask = async (params, taskEnv) => {
     let sessionId = argv.resume || null;
     let limitReached = false;
     let limitResetTime = null;
-    let lastMessage = '';
+    let lastMessage = '',
+      lastStderr = '';
     let plainTextError = null;
     let routerStream;
 
@@ -551,7 +553,7 @@ const runTask = async (params, taskEnv) => {
           if (errorOutput) {
             await log(errorOutput, { stream: 'stderr' });
             allOutput += errorOutput;
-            lastMessage = errorOutput;
+            lastMessage = lastStderr = errorOutput;
             if (!plainTextError) plainTextError = detectGeminiPlainTextError(errorOutput);
           }
         } else if (chunk.type === 'exit') {
@@ -661,7 +663,7 @@ const runTask = async (params, taskEnv) => {
           publicPricingEstimate: buildGeminiPricingInfo(mappedModel).totalCostUSD,
           resultSummary: geminiJsonState.resultSummary || null,
           // Issue #1845/#1941: surface the actual error, rejecting meaningless fragments (e.g. a lone "}")
-          errorInfo: { message: buildToolErrorMessage({ lastMessage: errorText, exitCode, fallback: `Gemini command failed with exit code ${exitCode}`, toolLabel: 'Gemini' }), exitCode },
+          errorInfo: { message: buildToolErrorMessage({ lastMessage: geminiJsonState.errorMessages?.length ? errorText : lastStderr, exitCode, fallback: `Gemini command failed with exit code ${exitCode}`, toolLabel: 'Gemini' }), exitCode },
         };
       }
 
@@ -799,7 +801,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
               if (pushResult.code === 0) {
                 await log('✅ Changes pushed successfully');
               } else {
-                await log(`⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim() || pushResult.stdout?.toString().trim()}`, {
+                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
                   level: 'warning',
                 });
               }

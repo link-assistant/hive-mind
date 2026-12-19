@@ -109,9 +109,12 @@ export function makeDraftOutcome({ target, attemptKind = 'first_attempt', proces
   const legacyFailure = processResult?.started && processResult.exitCode !== 0 ? legacy.failure : null;
   const prerequisites = deferredPrerequisites(deferral);
   const beforeEffects = prerequisites && processResult?.started === false && processResult.exitCode == null && processResult.signal == null && change === null && !session && !log;
-  const terminalState = session?.terminalState ?? legacy.terminalState;
   const reliableDiff = change === 'implementation_diff';
   const noDiff = change === 'diagnostics_only' || change === 'empty_diff';
+  // Formal AI 0.359.9 can emit only a prose stop in the agent's text field.
+  // Use it for diagnostics only after an independent diff ruled out an implementation.
+  const evidenceOnly = noDiff && target && log?.includes('"text": "Not completed: ' + target + '. The session stopped at `EvidenceCollected` and changed no repository file.');
+  const terminalState = session?.terminalState ?? legacy.terminalState ?? (evidenceOnly ? 'evidence_collected' : null);
   const noChange = noDiff || ((session?.noChanges || legacy.noChange || processResult?.exitCode === EXIT_CODE_SOLVE_NO_CHANGES) && !reliableDiff);
   let code;
   if (beforeEffects) code = 'deferred_before_effects';
@@ -145,7 +148,7 @@ export function makeDraftOutcome({ target, attemptKind = 'first_attempt', proces
       usefulChange: code === 'implementation_present',
       ...(acceptance === 'accepted' ? { verification: { source: verification.source, checks: verification.checks.map(check => ({ id: check.id, conclusion: check.conclusion })) } } : {}),
     },
-    solver: { terminalState, source: session ? 'session-receipt' : log ? 'legacy-log' : 'unobserved' },
+    solver: { terminalState, source: session && (session.terminalState || !terminalState) ? 'session-receipt' : log ? 'legacy-log' : 'unobserved' },
     process: { started: false, exitCode: null, signal: null, ...processResult },
     runtime: { tool: 'agent', model: 'formal-ai', image: null, solveVersion: legacy.solveVersion, backendVersion: legacy.backendVersion, formalAiWrapperVersion: legacy.formalAiWrapperVersion, toolVersion: legacy.toolVersion, ...runtime },
     infrastructure: { status: 'available', ...infrastructure, ...(beforeEffects ? { status: 'deferred', prerequisites, effectsClaimed: false } : {}) },

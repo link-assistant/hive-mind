@@ -237,12 +237,13 @@ test('/limits: a Router 503 is reported as temporary and retried on the next cal
   resetLimitCache();
   const options = { authPath: join(root, 'missing-auth.json') };
   const first = await getCachedCodexLimits(false, options);
+  assert.equal(requests, 3, 'one lookup retries the 503 twice');
   const second = await getCachedCodexLimits(false, options);
   assert.equal(first.success, false);
   assert.equal(first.failureKind, 'temporary');
   assert.match(describeLimitsFailure(first), /Codex limits are temporarily unavailable \(HTTP 503\)\. They will be retried on the next \/limits call\./);
   assert.equal(second.failureKind, 'temporary');
-  assert.equal(requests, 2, 'temporary failures are not cached');
+  assert.equal(requests, 6, 'temporary failures are not cached');
 });
 
 test('subscription heading no longer shows a bare "(active)" status', () => {

@@ -1036,52 +1036,6 @@ await runTest('CONFIG constants have reasonable values', () => {
   if (utils.CONFIG.MAX_LINES_BEFORE_TRUNCATION < 10) throw new Error('MAX_LINES_BEFORE_TRUNCATION should be at least 10');
 });
 // ============================================
-// EXECFILEASYNC STDIN PIPING TESTS (Issue #1532)
-// ============================================
-console.log('\n=== Testing execFileAsync stdin piping (Issue #1532) ===\n');
-
-await runTest('execFileAsync passes input to child stdin (Issue #1532)', async () => {
-  // This test verifies the root cause fix for issue #1532:
-  // The old promisify(execFile) silently ignored the `input` option,
-  // causing `gh api --input -` to hang forever waiting for stdin.
-  // The new spawn-based execFileAsync must correctly pipe input to stdin.
-  const { stdout } = await utils.execFileAsync('cat', [], { input: 'hello from stdin' });
-  if (stdout !== 'hello from stdin') {
-    throw new Error(`Expected "hello from stdin", got: "${stdout}"`);
-  }
-});
-await runTest('execFileAsync works without input option', async () => {
-  const { stdout } = await utils.execFileAsync('echo', ['test output']);
-  if (stdout.trim() !== 'test output') {
-    throw new Error(`Expected "test output", got: "${stdout.trim()}"`);
-  }
-});
-await runTest('execFileAsync rejects on non-zero exit code', async () => {
-  try {
-    await utils.execFileAsync('sh', ['-c', 'exit 1']);
-    throw new Error('Expected rejection');
-  } catch (error) {
-    if (error.message === 'Expected rejection') throw error;
-    if (error.code !== 1) throw new Error(`Expected exit code 1, got: ${error.code}`, { cause: error });
-  }
-});
-await runTest('execFileAsync handles large stdin input', async () => {
-  const largeInput = 'x'.repeat(100000); // 100KB
-  const { stdout } = await utils.execFileAsync('cat', [], { input: largeInput });
-  if (stdout.length !== largeInput.length) {
-    throw new Error(`Expected ${largeInput.length} chars, got: ${stdout.length}`);
-  }
-});
-await runTest('execFileAsync handles JSON payload for gh api simulation (Issue #1532)', async () => {
-  // Simulates the actual use case: passing JSON payload to a command via stdin
-  const jsonPayload = JSON.stringify({ body: '## Interactive session started\n\nSome **markdown** content with `code`' });
-  const { stdout } = await utils.execFileAsync('cat', [], { input: jsonPayload });
-  const parsed = JSON.parse(stdout);
-  if (!parsed.body.includes('Interactive session started')) {
-    throw new Error(`Expected JSON body to contain "Interactive session started", got: ${parsed.body}`);
-  }
-});
-// ============================================
 // ISSUE #1576: INTERACTIVE MODE FIXES AND IMPROVEMENTS
 // ============================================
 console.log('\n=== Testing Issue #1576 Fixes ===\n');
@@ -1256,6 +1210,19 @@ await runTest('ToolSearch tool gets specific display (not generic JSON)', async 
   const comment = comments[comments.length - 1].body;
   if (!comment.includes('**Query:** `select:TodoWrite`')) throw new Error('Expected ToolSearch query display');
   if (comment.includes('📥 Input')) throw new Error('Should not fall through to generic input display');
+});
+await runTest('Interactive result reports a matched cost once and keeps diagnostics out of comments', async () => {
+  const { handler, comments } = makeHandler();
+  await handler.processEvent({
+    type: 'result',
+    total_cost_usd: 0.1,
+    publicPricingEstimate: 0.1,
+    modelUsage: { 'claude-sonnet-4-6': { inputTokens: 10, costUSD: 0.1 } },
+    result: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000',
+  });
+  const comment = comments.at(-1).body;
+  if (!comment.includes('Cost: **$0.100000**') || comment.split('$0.1').length !== 2) throw new Error(comment);
+  if (comment.includes('CLAUDE_CODE_AUTO_COMPACT_WINDOW=')) throw new Error(comment);
 });
 await runTest('Result event prefers modelUsage for token display', async () => {
   const { handler, comments } = makeHandler();

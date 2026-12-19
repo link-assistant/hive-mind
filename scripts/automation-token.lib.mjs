@@ -1,3 +1,4 @@
+import { fetchJsonWithRetry, fetchWithRetry } from '../src/network-retry.lib.mjs';
 /** Compatibility contract for link-foundation/.github#1 until its actions ship. */
 export function selectAutomationToken({ appToken = '', token = '', defaultToken = '' } = {}) {
   const layer = appToken ? 'app' : token ? 'token' : 'default';
@@ -13,11 +14,10 @@ export async function probeRepositoryCapabilities({ token, layer, owner, adminis
       // The mint step succeeds only when GitHub granted the explicitly requested
       // Administration write permission on the owner's installation.
       if (!administrationGranted) return { canCreateRepositories: false, canDeleteRepositories: false };
-      const response = await fetchImpl(`https://api.github.com/orgs/${encodeURIComponent(owner)}`, { headers });
+      const response = await fetchWithRetry(`https://api.github.com/orgs/${encodeURIComponent(owner)}`, { headers }, { fetchImpl });
       return { canCreateRepositories: response.ok, canDeleteRepositories: true };
     }
-    const response = await fetchImpl('https://api.github.com/user', { headers });
-    const user = response.ok ? await response.json() : null;
+    const { response, data: user } = await fetchJsonWithRetry('https://api.github.com/user', { headers }, { fetchImpl });
     const scopes = (response.headers.get('x-oauth-scopes') || '').split(/,\s*/);
     const ownAccount = user?.login?.toLowerCase() === owner.toLowerCase();
     return { canCreateRepositories: Boolean(ownAccount && scopes.some(scope => ['repo', 'public_repo'].includes(scope))), canDeleteRepositories: Boolean(ownAccount && scopes.includes('delete_repo')) };

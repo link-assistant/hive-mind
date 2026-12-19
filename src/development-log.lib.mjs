@@ -1,3 +1,4 @@
+import { commandOutput } from './transient-errors.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -294,8 +295,6 @@ export const verifyDevelopmentLogFile = async (filePath, displayPath = filePath)
   }
 };
 
-const getCommandOutput = result => (result?.stderr?.toString?.() || result?.stdout?.toString?.() || '').trim();
-
 // Restore only this publication's files on failure (#2135, #4195). A retry
 // can extend an already committed session and must preserve its prior files.
 export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, sessionRelativeDirectory, sessionPrepared = false, publicationPaths = [], installedFiles = [], $, log }) => {
@@ -306,7 +305,7 @@ export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, session
   if ($ && publicationPaths.length) {
     try {
       const result = await $({ cwd: repositoryPath })`git reset -q -- ${publicationPaths}`;
-      if (result.code !== 0) throw new Error(getCommandOutput(result));
+      if (result.code !== 0) throw new Error(commandOutput(result));
     } catch (error) {
       await log?.(`⚠️  Could not unstage development log artifacts: ${error.message}`, { level: 'warning' });
     }
@@ -424,7 +423,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     stagingAttempted = true;
     const addResult = await $({ cwd: repositoryPath })`git add -f -- ${publicationPaths}`;
     if (addResult.code !== 0) {
-      await log?.(`⚠️  Could not stage development log: ${getCommandOutput(addResult)}`, { level: 'warning' });
+      await log?.(`⚠️  Could not stage development log: ${commandOutput(addResult)}`, { level: 'warning' });
       await discardArtifacts();
       return { ...artifacts, committed: false, pushed: false, discarded: true };
     }
@@ -435,7 +434,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       return { ...artifacts, committed: false, pushed: false };
     }
     if (diffResult.code !== 1) {
-      await log?.(`⚠️  Could not inspect staged development log changes: ${getCommandOutput(diffResult)}`, { level: 'warning' });
+      await log?.(`⚠️  Could not inspect staged development log changes: ${commandOutput(diffResult)}`, { level: 'warning' });
       await discardArtifacts();
       return { ...artifacts, committed: false, pushed: false, discarded: true };
     }
@@ -443,7 +442,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     const commitMessage = prNumber ? `Add development log for issue #${issueNumber} PR #${prNumber}` : `Add development log for issue #${issueNumber}`;
     const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${publicationPaths}`;
     if (commitResult.code !== 0) {
-      await log?.(`⚠️  Could not commit development log: ${getCommandOutput(commitResult)}`, { level: 'warning' });
+      await log?.(`⚠️  Could not commit development log: ${commandOutput(commitResult)}`, { level: 'warning' });
       await discardArtifacts();
       return { ...artifacts, committed: false, pushed: false, discarded: true };
     }
@@ -461,7 +460,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
 
     const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName} 2>&1`;
     if (pushResult.code !== 0) {
-      await log?.(`⚠️  Could not push development log commit: ${getCommandOutput(pushResult)}`, { level: 'warning' });
+      await log?.(`⚠️  Could not push development log commit: ${commandOutput(pushResult)}`, { level: 'warning' });
       return { ...artifacts, committed: true, pushed: false };
     }
 

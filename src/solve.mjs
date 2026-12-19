@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Import Sentry instrumentation first (must be before other imports)
 import './instrument.mjs';
+import { commandOutput } from './transient-errors.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 const earlyArgs = process.argv.slice(2);
 const { handleSolveEarlyExit, resolveStartupLogDirectory } = await import('./solve.bootstrap.lib.mjs');
@@ -349,6 +350,8 @@ const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNu
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
+const { claimPullRequest } = await import('./recovery/ownership.mjs');
+if (!prepareOnly && prNumber) await claimPullRequest({ owner, repo, prNumber });
 // Issues #1212, #1462: Store issueNumber globally for error handlers (attach failure logs to issue when no PR exists)
 global.issueNumber = issueNumber;
 // Issues #1595 and #1596: detect the issue type so analysis and logging prompts use bug vs feature/task wording.
@@ -431,7 +434,7 @@ try {
           await log(`${formatAligned('✅', 'Push successful:', 'Branch updated with latest changes')}`);
         } else {
           await log(`${formatAligned('⚠️', 'Push failed:', 'Merge completed but push failed')}`, { level: 'warning' });
-          await log(`  Error: ${pushResult.stderr?.toString() || pushResult.stdout?.toString() || 'Unknown error'}`, { level: 'warning' });
+          await log(`  Error: ${commandOutput(pushResult) || 'Unknown error'}`, { level: 'warning' });
         }
       } else {
         // Merge failed - likely due to conflicts
@@ -494,6 +497,7 @@ try {
   if (autoPrResult) {
     prUrl = autoPrResult.prUrl;
     if (autoPrResult.prNumber) {
+      if (!prepareOnly && autoPrResult.prNumber !== prNumber) await claimPullRequest({ owner, repo, prNumber: autoPrResult.prNumber });
       prNumber = autoPrResult.prNumber;
     }
     if (autoPrResult.claudeCommitHash) {
@@ -695,7 +699,7 @@ try {
     await log('\n🛑 Graceful shutdown requested during the AI working session — the session has finished.', { level: 'warning' });
     await log('   Auto-committing any uncommitted changes, then shutting down...', { level: 'warning' });
     try {
-      await interruptWrapper();
+      await interruptWrapper('SIGTERM');
     } catch (interruptError) {
       await log(`⚠️  Auto-commit on graceful shutdown failed: ${cleanErrorMessage(interruptError)}`, { level: 'warning' });
     }
@@ -747,7 +751,9 @@ try {
     const shouldAutoContinueOnReset = shouldAutoResumeOnReset || shouldAutoRestartOnReset;
     // If limit was reached but neither auto-resume nor auto-restart is enabled, fail immediately
     if (!shouldAutoContinueOnReset) {
-      if (argv.tool === 'antigravity') await (await import('./critical-error-commit.lib.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: 'usage limit reached' });
+      const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./critical-error-commit.lib.mjs');
+      const { criticalErrorRecovery } = await import('./config.lib.mjs');
+      if (criticalErrorRecovery.autoCommitUncommittedChanges || argv.tool === 'antigravity') global.failurePreservationNote = preservationNote(await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: 'usage limit reached' }));
       await log('\n❌ USAGE LIMIT REACHED!');
       await log('   The AI tool has reached its usage limit.');
       // Always show manual resume command in console so users can resume after limit resets
@@ -796,6 +802,7 @@ try {
             sanitizeLogContent,
             // Mark this as a usage limit case for proper formatting
             isUsageLimit: true,
+            leadingSection: global.failurePreservationNote,
             limitResetTime: global.limitResetTime,
             toolName: getToolDisplayName(argv.tool),
             resumeCommand,
@@ -826,7 +833,7 @@ try {
           const timezone = global.limitTimezone || null;
           const formattedResetTime = resetTime ? formatResetTimeWithRelative(resetTime, timezone) : null;
           const failureComment = formattedResetTime ? `❌ **${USAGE_LIMIT_REACHED_MARKER}**\n\nThe AI tool has reached its usage limit. The limit will reset at: **${formattedResetTime}**\n\n${resumeSection}` : `❌ **${USAGE_LIMIT_REACHED_MARKER}**\n\nThe AI tool has reached its usage limit. Please wait for the limit to reset.\n\n${resumeSection}`;
-          const posted = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: failureComment });
+          const posted = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: [failureComment, global.failurePreservationNote].filter(Boolean).join('\n\n') });
           if (posted.ok) {
             markFailureNotificationPosted('pr');
             await log(`   Posted failure comment to PR${posted.commentId ? ` (id=${posted.commentId})` : ''}`);
@@ -951,9 +958,10 @@ try {
     try {
       const { criticalErrorRecovery } = await import('./config.lib.mjs');
       if (criticalErrorRecovery.autoCommitUncommittedChanges || (limitReached && argv.tool === 'antigravity')) {
-        const { commitUncommittedChangesOnCriticalError, describePreservedWork } = await import('./critical-error-commit.lib.mjs');
+        const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./critical-error-commit.lib.mjs');
         // Issue #2161: a lost subscription may not return soon, so this emergency commit is what saves hours of work — name it as such.
-        preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage }).then(preserved => preserved && { ...preserved, failureCommentNote: preserved.committed ? describePreservedWork(preserved) : null }); // Issue #4079/#4252: the failure comment names where the work went
+        preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage });
+        global.failurePreservationNote = preservationNote(preservedWork);
       }
     } catch (preserveError) {
       await log(`  ⚠️  Could not auto-commit before failure exit: ${preserveError.message}`, { verbose: true });
@@ -966,7 +974,7 @@ try {
         sessionId: resumableAccessSessionId || sessionId,
         tempDir,
         branchName,
-        committed: preservedWork ? preservedWork.committed : null,
+        committed: preservedWork && !preservedWork.unpushedCommits?.length && !preservedWork.unverifiedHead ? preservedWork.committed : null,
         preservedTarget: preservedWork?.target || null,
         resumeCommand: accessResumeCommand,
       });
@@ -995,6 +1003,7 @@ try {
           sanitizeLogContent,
           // For usage limit, use a dedicated comment format to make it clear and actionable
           isUsageLimit: !!limitReached,
+          leadingSection: limitReached ? global.failurePreservationNote : null,
           limitResetTime: limitReached ? toolResult.limitResetTime : null,
           toolName: getToolDisplayName(argv.tool),
           resumeCommand,
@@ -1003,7 +1012,7 @@ try {
           // If not a usage limit case, fall back to generic failure format
           // Issue #2161: the PR/issue comment gets the diagnosis + the remediation
           // steps too — whoever finds the run in the morning reads that, not the log.
-          errorMessage: limitReached ? undefined : [subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage, preservedWork?.failureCommentNote].filter(Boolean).join('\n\n'), // Issue #4079: name the recovery branch
+          errorMessage: limitReached ? undefined : [subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage, global.failurePreservationNote].filter(Boolean).join('\n\n'), // Issue #4079: name the recovery branch
           failureActionSection,
           argv,
           requestedModel: argv.originalModel || argv.model,
@@ -1199,7 +1208,7 @@ try {
         await log(`   Branch: ${branchName}`);
         await log('');
       } else {
-        const errorMsg = pushResult.stderr?.toString() || pushResult.stdout?.toString() || 'Unknown error';
+        const errorMsg = commandOutput(pushResult) || 'Unknown error';
         await log('⚠️  Push failed:', { level: 'error' });
         await log(`   ${errorMsg.trim()}`, { level: 'error' });
         await log('   Please push manually:', { level: 'error' });

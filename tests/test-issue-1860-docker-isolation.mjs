@@ -65,7 +65,7 @@ function mountPairs(mounts) {
 // Share the separate credentials, rollout, and audit stores for the selected tool.
 const codexPaths = ['/home/box/.codex/sessions', '/home/box/.codex/archived_sessions', '/home/box/.codex/thread-writer-locks', '/home/box/.codex/rollout-migrations', '/home/box/.codex/.hive-mind-sqlite', '/home/box/.codex/.hive-mind-audit', '/home/box/.codex/.hive-mind-auth'];
 const existingPaths = new Set(['/home/box/.config/gh', ...codexPaths, '/home/box/.claude/.credentials.json', '/home/box/.claude/projects', '/home/box/.claude/sessions']);
-const existsSync = path => existingPaths.has(path) || path.startsWith('/home/box/.codex/.hive-mind-audit/');
+const existsSync = path => existingPaths.has(path) || path.startsWith('/home/box/.codex/.hive-mind-audit/') || path.startsWith('/home/box/.codex/.hive-mind-sqlite-forks/');
 
 console.log('\n--- Docker isolation image selection ---');
 
@@ -130,6 +130,7 @@ assertEqual(dockerStartArgs.includes('HOME=/home/box'), true, 'Docker isolation 
 assertEqual(dockerStartArgs.includes('HIVE_MIND_IMAGE_VARIANT=dind'), true, 'Docker isolation records the dind image variant inside the container');
 assertEqual(dockerStartArgs.includes('/home/box/.config/gh:/home/box/.config/gh'), true, 'Docker isolation mounts gh credentials');
 assertEqual(dockerStartArgs.includes('/home/box/.codex/.hive-mind-auth:/home/box/.codex/.hive-mind-auth'), true, 'Docker isolation mounts the Codex credential directory');
+assertEqual(dockerStartArgs.includes('/home/box/.codex/.hive-mind-sqlite-forks/28b8eba8-14a6-4dd0-8782-a87db8809c11/work:/home/box/.codex/.hive-mind-sqlite'), true, 'Docker isolation mounts a private SQLite fork');
 assertNotIncludes(dockerStartArgs.join(' '), '.claude', 'Docker isolation does not mount Claude credentials for a Codex task');
 assertEqual(dockerStartArgs[dockerStartArgs.length - 2], '--', 'start-command receives an explicit command separator before the task command');
 assertIncludes(dockerStartArgs[dockerStartArgs.length - 1], "gate='/tmp/hive-mind-disk-baseline-28b8eba8-14a6-4dd0-8782-a87db8809c11'", 'Docker isolation gates the task until the writable-layer baseline is captured');

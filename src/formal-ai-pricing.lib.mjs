@@ -82,7 +82,7 @@ export const applyFormalAiPricingOverride = ({ model, pricingInfo = null, public
   // Drop provider-specific cost fields carried by the tool's own record: a
   // Formal AI session was never billed by OpenCode Zen, so a
   // "Calculated by OpenCode Zen" line would be a false positive.
-  const { opencodeCost: _opencodeCost, isOpencodeFreeModel: _isOpencodeFreeModel, ...carried } = pricingInfo || {};
+  const { providerTotalCostUSD: _providerTotalCostUSD, opencodeCost: _opencodeCost, isOpencodeFreeModel: _isOpencodeFreeModel, ...carried } = pricingInfo || {};
   return {
     pricingInfo: { ...carried, ...buildFormalAiPricingInfo(pricingInfo?.modelId || model, usage) },
     publicPricingEstimate: 0,

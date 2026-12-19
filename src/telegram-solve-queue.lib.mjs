@@ -180,6 +180,7 @@ export class SolveQueue {
     // Source of currently-executing detached sessions (with issue/PR URLs) used to list executing tasks in the detailed status (issue #1837).
     this.getRunningSessionItemsFn = options.getRunningSessionItems || getRunningSessionItems;
     this.autoStart = options.autoStart !== false;
+    this.wakeOnEnqueue = options.wakeOnEnqueue;
     // Issue #4143: while the instance drains, the consumer starts nothing; queued items stay for the next instance.
     this.isIntakePausedFn = options.isIntakePaused || null;
     // Separate queues per tool type - claude tasks never block other tool tasks See: https://github.com/link-assistant/hive-mind/issues/1159
@@ -305,6 +306,7 @@ export class SolveQueue {
     this.log(`Enqueued: ${item.toString()} to ${item.tool} queue, queue length: ${toolQueue.length}`);
     // Start consumer if not already running
     if (this.autoStart) this.ensureConsumerRunning();
+    if (this.wakeOnEnqueue) this.wake?.();
     return item;
   }
   /**
@@ -1093,7 +1095,7 @@ export class SolveQueue {
       while (this.completed.length > 100) this.completed.shift();
       while (this.failed.length > 100) this.failed.shift();
       // Issue #4069: a failed launch fails the tasks that wait for it.
-      if (item.status === QueueItemStatus.FAILED) this.reconcileDependencies();
+      if (item.status === QueueItemStatus.FAILED || item.sessionOutcome) this.reconcileDependencies();
     }
   }
   /**
@@ -1102,7 +1104,14 @@ export class SolveQueue {
    * @returns {Promise<void>}
    */
   sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise(resolve => {
+      this.wake = () => {
+        clearTimeout(timer);
+        this.wake = null;
+        resolve();
+      };
+      const timer = setTimeout(this.wake, ms);
+    });
   }
   /**
    * Stop the queue
@@ -1110,6 +1119,7 @@ export class SolveQueue {
   stop() {
     this.log('Stopping queue...');
     this.isRunning = false;
+    this.wake?.();
     this.dependencies.stop();
   }
   /**

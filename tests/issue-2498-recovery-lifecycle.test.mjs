@@ -1,5 +1,5 @@
 /**
- * @hive-mind-test-suite default
+ * @hive-mind-test-suite default,pr-essential
  * Recovery launch acceptance must not be mistaken for completed work (#2498).
  */
 import test from 'node:test';
@@ -66,11 +66,39 @@ for (const [status, oom] of [
   });
 }
 
-test('a launch notice says restart accepted and outcome pending, without promising recovery or future progress', () => {
+test('launch acceptance and terminal failure share the replacement identity on Telegram and the PR', async () => {
+  const { recoveryLifecycleCallback } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const h = harness(null);
+  const old = { ...h.info, executionUuid: 'old-log', recoveryContext: { diagnostics: 'Claude exited 137. The solve wrapper exited 1.' } };
+  const shared = { bot: h.bot, options: h.options, pullRequestUrl: pr };
+  const send = recoveryLifecycleCallback({ ...shared, sessionName: 'original', sessionInfo: old });
+  await send({ phase: 'launching', attempt: 1 });
+  await send({ phase: 'launching', stage: 'accepted', nextSession: 'replacement', executionUuid: 'new-log', attempt: 1 });
+  for (const messages of [h.comments, h.edits]) {
+    assert.equal(messages.length, 2);
+    assert.match(messages.at(-1), /Recovery session: replacement[\s\S]*Execution \/ log: new-log/);
+    assert.doesNotMatch(messages.at(-1), /old-log/);
+  }
+  resetSessionMonitorForTests();
+  h.options.statusProvider = async () => ({ status: 'failed', exists: true, exitCode: 127, endTime: new Date(0).toISOString() });
+  h.options.backendAlive = async () => false;
+  try {
+    trackSession('replacement', { ...old, executionUuid: 'new-log' });
+    await monitorSessions(h.bot, false, h.options);
+    for (const messages of [h.comments, h.edits]) {
+      assert.match(messages.at(-1), /Recovery attempt failed \(attempt 1\)[\s\S]*code 127[\s\S]*Claude exited 137/);
+      assert.doesNotMatch(messages.at(-1), /outcome pending|old-log/);
+    }
+  } finally {
+    resetSessionMonitorForTests();
+  }
+});
+
+test('a launch notice says restart accepted and points to the lifecycle, without promising recovery or future progress', () => {
   const body = buildKillRecoveryNotice({ exitCode: 137, diagnosis: { cause: 'out-of-memory', evidence: [] }, resumed: true, recoverySessionId: 'replacement' });
   assert.doesNotMatch(body, /recovered from|Progress below continues/);
   assert.match(body, /restarted|launch.*accepted/i);
-  assert.match(body, /pending|not yet confirmed/i);
+  assert.match(body, /lifecycle for the latest outcome/i);
 });
 
 test('in-process recovery posts the eventual failure and logs the entire attempt', { timeout: 10000 }, async () => {

@@ -69,6 +69,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+По умолчанию очередью управляет Telegram. Флаг `--use-orchestrator` запускает локальный вспомогательный контейнер, а `HIVE_MIND_MASTER=orchestrator` делает API основным процессом. См. [управление очередью](../ORCHESTRATOR.ru.md).
+
 Выберите `--variant dind` для отдельного демона Docker. Используются привилегированный контейнер и том `<name>-dind-data` для вложенного Docker. Обычная установка использует изоляцию Screen. Для демона хоста выберите `--docker-socket /var/run/docker.sock`. Сокет хоста даёт экземпляру управление демоном. DinD может передавать через него образ хоста, сохраняя вложенный демон. [Варианты Docker](../DOCKER.ru.md)
 
 Менеджер хранит идентификацию Git в `git/config` в каталоге состояния. При переносе ручной установки с сокетом хоста сохранённый `gitconfig` используется как основа `git/config` при создании каталога `git`. Последующие развёртывания сохраняют управляемую конфигурацию.
@@ -76,6 +78,44 @@ hive-manager deploy logs --follow --tail 60
 Через `--image IMAGE` выберите тег, digest или совместимый образ. `--no-pull` использует имеющийся образ. Для другой службы вместо бота передайте команду запуска как `apply -- COMMAND ARG...`. Подготовьте образ без остановки через `deploy prepare`.
 
 DinD и экземпляры с сокетом хоста используют образ для изолированных задач Docker. Менеджер передаёт полный адрес через `HIVE_MIND_DOCKER_ISOLATION_IMAGE`. По умолчанию задачи используют образ развёртывания, поэтому образ DinD хранится один раз. Для изменяемых тегов вроде `latest` менеджер фиксирует встроенный тег релиза, например `konard/hive-mind-dind:2.49.0`, только если он относится к тому же образу. `deploy prepare` и `apply` загружают отсутствующий тег. Для другого образа задайте `--task-image IMAGE`, ключ профиля `task-image=` или `HIVE_MIND_DOCKER_ISOLATION_IMAGE` в файле окружения. `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` в окружении должен быть тегом, например `2.49.0`, который объединяется с репозиторием образа. DinD с сокетом хоста пропускает только образ задач. Метка `io.github.link-assistant.hive-manager.task-image` показывает выбранный образ. `deploy prepare`, `apply` и `update` загружают явно заданную ссылку, даже если локальный тег есть. Для локальных образов используйте `--no-pull` вместе с `apply` или `update`.
+
+<a name="migrate-persistent-bot-state"></a>
+
+### Перенос постоянных данных бота
+
+Подключите `<state-dir>/hive` с хоста к `/home/box/.hive-mind` корневого контейнера в режиме записи. Если подключить только каталоги авторизации, данные могут остаться в слое контейнера. При замене они потеряются, а Docker на хосте не сможет передать `state/solve-locks` контейнеру задачи. Команды `apply` и `update` проверяют новый контейнер до переключения. Для проверки действующего экземпляра запустите `deploy doctor` с тем же именем и каталогом данных.
+
+1. Дождитесь опустошения очереди и завершения задач. Остановите бота. Сохраните контейнер и сделайте закрытую резервную копию всего каталога данных хоста. В неё не войдут файлы слоя контейнера.
+2. Выберите источник. Режим `host` копирует `state/`, `logs/` и `merged-pr-sweeper.json` из корня каталога данных. Режим `container` копирует весь каталог `/home/box/.hive-mind` остановленного контейнера. Если данные есть в обоих местах, сохраните обе копии и сверяйте их без запущенного бота. Команда сохраняет оригиналы и отказывается перезаписывать даже пустой каталог `hive`. После резервирования переместите его в сторону. Если нужные данные уже в `hive`, пропустите перенос.
+3. Используйте обычный профиль и образ. Подготовленный локальный образ нужен для назначения владельца файлов. Для SSH добавьте `--host HOST` перед каждым `deploy` и используйте пути целевой машины.
+
+```bash
+hive-manager deploy --profile ./instance prepare
+hive-manager deploy --profile ./instance stop
+# После резервирования выполните только одну команду переноса.
+hive-manager deploy --profile ./instance migrate-state host
+# hive-manager deploy --profile ./instance migrate-state container
+hive-manager deploy --profile ./instance apply
+hive-manager deploy --profile ./instance doctor
+```
+
+Для Control Center после копирования запустите обычный локальный или удалённый сценарий развёртывания версии [cc8679b](https://github.com/link-assistant/hive-mind-control-center/commit/cc8679b) или новее с прежними именем и каталогом. Перезапуск не меняет точки монтирования. При ошибке проверки сохраните копии и восстановите исходный контейнер.
+
+На хосте подставьте имя экземпляра и установленный образ задач. Проверьте итоговый контейнер и запустите проверку путей DooD. Ожидаются `bind true` и канонический путь хоста, затем источник с окончанием `/hive/state/solve-locks` и цель `/home/box/.solve-locks`. Проверьте состояние бота перед возобновлением очереди.
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
+docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
+import { mkdir } from 'node:fs/promises';
+import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+const source = '/home/box/.hive-mind/state/solve-locks';
+await mkdir(source, { recursive: true, mode: 0o700 });
+console.log(await resolveDockerIsolationMountSources({
+  mounts: [{ source, target: '/home/box/.solve-locks' }],
+  image: 'konard/hive-mind:latest',
+}));
+JS
+```
 
 <a name="profiles-and-remote-use"></a>
 

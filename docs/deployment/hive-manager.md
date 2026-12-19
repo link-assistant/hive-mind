@@ -65,6 +65,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+Use [solve orchestration](../ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
+
 Choose `--variant dind` for an instance with its own Docker daemon. It uses a privileged container and a dedicated `<name>-dind-data` Docker volume for nested Docker state. Plain deployments default to Screen isolation. To use the host Docker daemon, select `--docker-socket /var/run/docker.sock` instead. A host socket gives the instance control of the host daemon. The DinD variant can also use that option for host image passthrough while keeping its own nested daemon. See [Docker deployment options](../DOCKER.md) for isolation and storage details.
 
 The manager persists Git identity in `git/config` under the deployment state directory. If you are moving from a manual host-socket deployment with a saved `gitconfig` file in the same state directory, the manager uses it to seed `git/config` when it initializes the `git` directory. Later deployments keep the managed config.
@@ -72,6 +74,42 @@ The manager persists Git identity in `git/config` under the deployment state dir
 Use `--image IMAGE` to select a tag, digest or compatible custom image. `--no-pull` uses an already present image. To run a service other than the Telegram bot, pass its startup command as `apply -- COMMAND ARG...`. Prepare an image without interrupting a running deployment with `deploy prepare`.
 
 DinD and host-socket instances run Docker isolation tasks with a task image. The manager passes its full reference as `HIVE_MIND_DOCKER_ISOLATION_IMAGE`. By default, tasks reuse the deployment image, so the dind image is stored once. When the deployment uses a mutable tag such as `latest`, the manager pins tasks to the image's baked release tag, for example `konard/hive-mind-dind:2.49.0`. It pins only when that tag refers to the same image. `deploy prepare` and `apply` pull the release tag if it is missing. Select a different task image with `--task-image IMAGE`, the profile key `task-image=`, or `HIVE_MIND_DOCKER_ISOLATION_IMAGE` in the environment file. `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` in the environment file must be a tag such as `2.49.0`. It is combined with the deployment image's repository. A DinD instance with a host socket allows only the task image through the host image passthrough. Containers show the selected image in the `io.github.link-assistant.hive-manager.task-image` label. `deploy prepare`, `apply` and `update` pull an explicitly selected task reference even when that tag already exists locally. Use `--no-pull` with `apply` or `update` to deploy local images.
+
+### Migrate persistent bot state
+
+The root container needs a writable bind from `<state-dir>/hive` to `/home/box/.hive-mind`. A directory created on the root container's writable layer disappears on replacement. With a host Docker socket, the daemon also cannot map its `state/solve-locks` into task containers. Mounting authentication directories alone leaves this problem in place. Apply and update inspect the candidate before switching containers. Run `deploy doctor` with the same name and state directory to check an existing instance.
+
+1. Drain the queue and wait for tasks to finish. Stop the bot before copying. Keep the stopped container and a private backup of the entire host state directory. A host backup alone misses files on the container layer.
+2. Choose the authoritative source. Use `host` for legacy `state/`, `logs/` and `merged-pr-sweeper.json` directly under the state directory. Use `container` for the whole `/home/box/.hive-mind` tree in the stopped bot. If both have data, back up both and reconcile them offline. The command keeps originals and refuses an existing `hive` destination, even an empty directory. Move it aside after backing it up. Skip migration if the correct state already lives in `hive`.
+3. Use your normal deployment options and image. The ownership helper uses the local image prepared below. For SSH, put `--host HOST` before `deploy` on each command and use target paths.
+
+```bash
+hive-manager deploy --profile ./instance prepare
+hive-manager deploy --profile ./instance stop
+# After taking backups, run exactly one migration command.
+hive-manager deploy --profile ./instance migrate-state host
+# hive-manager deploy --profile ./instance migrate-state container
+hive-manager deploy --profile ./instance apply
+hive-manager deploy --profile ./instance doctor
+```
+
+For a Control Center installation, use its normal local or remote deploy script from [cc8679b](https://github.com/link-assistant/hive-mind-control-center/commit/cc8679b) or later after copying state. Use the same instance name and state directory. A restart alone cannot change mounts. If verification fails, retain the backups and recover the original stopped instance before resuming work.
+
+On the deployment host, check the final container and run the actual DooD resolver with an installed task image. Substitute the configured name and image. Expect `bind true` with the canonical host directory, then a source ending in `/hive/state/solve-locks` and target `/home/box/.solve-locks`. Check bot health before reopening the queue.
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
+docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
+import { mkdir } from 'node:fs/promises';
+import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+const source = '/home/box/.hive-mind/state/solve-locks';
+await mkdir(source, { recursive: true, mode: 0o700 });
+console.log(await resolveDockerIsolationMountSources({
+  mounts: [{ source, target: '/home/box/.solve-locks' }],
+  image: 'konard/hive-mind:latest',
+}));
+JS
+```
 
 ## Profiles and remote use
 
@@ -318,6 +356,8 @@ Keep the deployment's [Control Center recovery and reporting runbook](https://gi
 Run `tasks repair-records [UUID]` when a detached Docker resume is running and its stored execution still shows an older terminal attempt. The preview checks the exact labels, start timestamp, snapshot and original command. Apply with `--apply` to adopt an eligible snapshot and attach a completion watcher. This repair supports the execution stores from start-command 0.44.0 through 0.48.0 or 1.0.0. Use `tasks resume-all` for records already marked executing.
 
 `tasks report --group` counts recurring failures across recorded attempts, including failures from tasks that later succeeded. It groups by execution backend, failure classification and exit code. `tasks report --incident UUID --attempt NUMBER --destination OWNER/REPO` previews an incident for one confirmed failure. The default attempt is the latest. Add `--follow-up ISSUE_NUMBER` when the failure belongs on an existing open issue. Use `--publish REVIEW_DIGEST` after reviewing the JSON output to create the issue or post the approved comment. The report contains the execution ID, times, backend, exit status and classification. Upload an execution log separately with `tasks upload-log ID` if needed.
+
+GitHub calls during publication share a 60-second budget, with at most 30 seconds per call. After a timeout, interruption or rate limit, rerun the same approved command once connectivity returns and the limit resets. It checks the saved receipt and GitHub markers before writing. If the attempt remains unconfirmed, check the destination for the exact marker and ensure the previous request has finished. Only if GitHub never accepted it, append `--confirm-absent TOKEN` using the value printed for that pending attempt. The command checks again and consumes the confirmation before a new write. Keep the receipt and lock files in place.
 
 `tasks report --group --by-signature` also groups by known solver outcomes, such as an empty repository, a dirty checkout, an exhausted restart budget or a Codex output limit. It reads up to 512 KiB from the end of each attempt and returns groups without a signature when a cause cannot be established from the available evidence.
 

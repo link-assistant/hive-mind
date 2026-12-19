@@ -16,13 +16,15 @@
  * when the process exits.
  */
 
+import { retryFreshClone } from './fresh-clone.lib.mjs';
+import { wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile));
 const MAX_DECLARATION_BYTES = 256 * 1024;
 const NAME = /^[a-z0-9][a-z0-9._-]*$/iu;
 const GITHUB_REPO = /^[a-z0-9][a-z0-9-]*\/[a-z0-9._-]+$/iu;
@@ -113,7 +115,7 @@ const git = (args, cwd) => execFileAsync('git', args, { cwd, timeout: CLONE_TIME
 
 /** Shallow clone; a pinned `sha` is fetched and checked out when the ref tip differs. */
 const defaultClone = async ({ url, ref, sha, destination }) => {
-  await git(['clone', '--quiet', '--depth', '1', ...(ref ? ['--branch', ref] : []), '--', url, destination]);
+  await retryFreshClone(destination, () => git(['clone', '--quiet', '--depth', '1', ...(ref ? ['--branch', ref] : []), '--', url, destination]));
   if (!sha) return;
   const { stdout } = await git(['rev-parse', 'HEAD'], destination);
   if (stdout.trim() === sha) return;

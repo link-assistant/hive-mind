@@ -32,7 +32,7 @@
  * Transport-level faults: the request never reached GitHub, or the connection
  * died mid-flight. Safe to retry for both git and gh.
  */
-export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'tls handshake timeout', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
+export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'could not resolve host', 'could not resolve proxy', 'no such host', 'host not found', 'no route to host', 'ssl error', 'gnutls recv error', 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'tls handshake timeout', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
 
 /**
  * GitHub-side faults: the request reached GitHub and GitHub failed to serve
@@ -79,7 +79,7 @@ export const GITHUB_SERVER_TRANSIENT_PATTERNS = Object.freeze([
  * Issue #1957 introduced them for clone recovery; issue #2168 makes them part
  * of the shared vocabulary so `git push` retries recognise them too.
  */
-export const GIT_TRANSIENT_PATTERNS = Object.freeze(['unexpected disconnect', 'sideband', 'early eof', 'the remote end hung up', 'remote end hung up unexpectedly', 'rpc failed', 'fetch-pack', 'index-pack failed', 'transfer closed', 'unable to access', 'could not read from remote repository', 'failed to connect to github.com', 'operation timed out after', 'gnutls_handshake() failed', 'the requested url returned error: 5']);
+export const GIT_TRANSIENT_PATTERNS = Object.freeze(['unexpected disconnect', 'sideband', 'early eof', 'remote end hung up', 'rpc failed', 'fetch-pack', 'index-pack failed', 'transfer closed', 'unable to access', 'could not read from remote repository', 'failed to connect to github.com', 'operation timed out after', 'gnutls_handshake() failed', 'the requested url returned error: 5']);
 
 /**
  * GitHub throttling *anonymous* git downloads (issue #2192):
@@ -125,6 +125,16 @@ export const isTruncatedGitHubReply = error => matchPattern(error, GITHUB_TRUNCA
  * a single flat list so a caller cannot accidentally miss a category.
  */
 export const ALL_TRANSIENT_PATTERNS = Object.freeze([...NETWORK_TRANSIENT_PATTERNS, ...GITHUB_SERVER_TRANSIENT_PATTERNS, ...GIT_TRANSIENT_PATTERNS, ...ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS]);
+
+// A command can redirect git's diagnostics into stdout while gh writes a
+// separate HTTP error to stderr. Keep both, without repeating a mirrored tail.
+export const commandOutput = result => {
+  const stdout = result?.stdout?.toString().trim() || '';
+  const stderr = result?.stderr?.toString().trim() || '';
+  if (!stderr || stdout === stderr || stdout.endsWith(`\n${stderr}`)) return stdout;
+  if (!stdout || stderr.endsWith(`\n${stdout}`)) return stderr;
+  return `${stdout}\n${stderr}`;
+};
 
 /**
  * Pull every plausible string out of an error-ish value so pattern matches

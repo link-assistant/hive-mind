@@ -63,6 +63,7 @@ const { resumeAfterToolKill } = await import('./solve.tool-kill-resume.lib.mjs')
 // Import validation functions for time parsing (used for usage limit wait)
 const { calculateWaitTime } = await import('./solve.validation.lib.mjs');
 // Import configuration (used for limit reset buffer and jitter)
+import { commitUncommittedChangesOnCriticalError, preservationNote, preserveFailedIteration } from './critical-error-commit.lib.mjs';
 import { ciFailureRepeat, limitReset } from './config.lib.mjs';
 // Import helper functions extracted for file size management (Issue #1593)
 const { checkForExistingComment, checkForNonBotComments, checkForIssueMetadataChanges, getMergeBlockers, logTerminalCiBlocker, shouldResetNoRunsCounter, trackAuthenticatedUserCommentsSince, nextMonotonicCheckTime } = await import('./solve.auto-merge-helpers.lib.mjs');
@@ -864,16 +865,12 @@ const runWatchLoop = async (params, watch) => {
         let limitContinuation = null;
         if (!toolResult.success) {
           // Issue #1356: Check for usage limit errors FIRST (most specific)
-          // When usage limit is reached, wait for limitResetTime + buffer + jitter,
-          // then resume the session using --resume <sessionId> with a "Continue" prompt.
-          // Issue #1570: Always post a GitHub comment to notify the user about the delay
-          // and when exactly execution will be resumed, so the user doesn't think the process is stuck.
+          // Issue #1570: Post the expected resume time before waiting.
           while (isUsageLimitReached(toolResult)) {
             const resetTime = toolResult.limitResetTime;
-            const { commitUncommittedChangesOnCriticalError } = await import('./critical-error-commit.lib.mjs');
-            await commitUncommittedChangesOnCriticalError({ tempDir, branchName: effectiveBranch, $, log, reason: 'usage limit reached' });
+            const note = preservationNote(await commitUncommittedChangesOnCriticalError({ tempDir, branchName: effectiveBranch, $, log, reason: 'usage limit reached' }));
             if (argv.tool === 'antigravity' && !resetTime) {
-              await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', verbose: argv.verbose, log });
+              await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', details: note ? [note] : [], verbose: argv.verbose, log });
               recordLoopToolFailure({ reason: 'usage_limit_reset_unknown', mode: 'auto-restart-until-mergeable', message: 'Antigravity reported quota exhaustion without a reset time' });
               return { success: false, reason: 'usage_limit_reset_unknown', latestSessionId: toolResult.sessionId || latestSessionId, latestAnthropicCost };
             }
@@ -883,7 +880,7 @@ const runWatchLoop = async (params, watch) => {
               await log(formatAligned('', 'Configured limit:', formatAutoIterationLimit(maxAutoResumeIterations), 2));
               await log('');
               // Issue #2144: publish why the automation stopped.
-              await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'auto_resume_limit_reached', mode: 'auto-restart-until-mergeable', message: `Stopped after ${limitResumeCount} usage-limit continuation${limitResumeCount !== 1 ? 's' : ''} (limit: ${formatAutoIterationLimit(maxAutoResumeIterations)}).`, verbose: argv.verbose, log });
+              await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'auto_resume_limit_reached', mode: 'auto-restart-until-mergeable', details: note ? [note] : [], message: `Stopped after ${limitResumeCount} usage-limit continuation${limitResumeCount !== 1 ? 's' : ''} (limit: ${formatAutoIterationLimit(maxAutoResumeIterations)}).`, verbose: argv.verbose, log });
               return { success: false, reason: 'auto_resume_limit_reached', latestSessionId, latestAnthropicCost };
             }
             limitResumeCount++;
@@ -912,10 +909,12 @@ const runWatchLoop = async (params, watch) => {
                     tempDir,
                     anthropicTotalCostUSD: toolResult.anthropicTotalCostUSD || latestAnthropicCost,
                     isUsageLimit: true,
+                    leadingSection: note,
                     limitResetTime: resetTime,
                     toolName: getToolDisplayName(argv.tool),
                     isAutoResumeEnabled: true,
                     autoResumeMode: continuation,
+                    argv,
                     requestedModel: argv.originalModel || argv.model,
                     tool: argv.tool || 'claude',
                     publicPricingEstimate: toolResult.publicPricingEstimate,
@@ -993,6 +992,7 @@ const runWatchLoop = async (params, watch) => {
                 // Issue #1439: Attach failure log before stopping, so user can see what happened
                 const shouldAttachLogsOnResumeFail = argv.attachLogs || argv['attach-logs'];
                 // Issue #2301: the stop comment must not point to a log that failed to upload.
+                const resumeNote = await preserveFailedIteration({ tempDir, branchName: effectiveBranch, $, log, reason: 'tool failure after limit reset' });
                 let resumeFailLogAttached = null;
                 let resumeFailureReported = false; // Issue #4087: a "Solution Draft Failed" comment reached the PR
                 if (prNumber && shouldAttachLogsOnResumeFail) {
@@ -1010,9 +1010,10 @@ const runWatchLoop = async (params, watch) => {
                         log,
                         sanitizeLogContent,
                         verbose: argv.verbose,
-                        errorMessage: `${formatToolExecutionFailure({ tool: argv.tool, toolResult: resumeResult })} after limit reset`,
+                        errorMessage: [`${formatToolExecutionFailure({ tool: argv.tool, toolResult: resumeResult })} after limit reset`, resumeNote].filter(Boolean).join('\n\n'),
                         sessionId: latestSessionId,
                         tempDir,
+                        argv,
                         requestedModel: argv.originalModel || argv.model,
                         tool: argv.tool || 'claude',
                       });
@@ -1023,7 +1024,7 @@ const runWatchLoop = async (params, watch) => {
                     await log(formatAligned('', `⚠️  Failure log upload error: ${cleanErrorMessage(logUploadError)}`, '', 2));
                   }
                 }
-                await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'tool_failure_after_resume', mode: 'auto-restart-until-mergeable', message: extractToolErrorCore({ toolResult: resumeResult }) || formatToolExecutionFailure({ tool: argv.tool, toolResult: resumeResult }), verbose: argv.verbose, log, logAttached: resumeFailLogAttached, failureReported: resumeFailureReported });
+                await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'tool_failure_after_resume', details: resumeNote ? [resumeNote] : [], mode: 'auto-restart-until-mergeable', message: extractToolErrorCore({ toolResult: resumeResult }) || formatToolExecutionFailure({ tool: argv.tool, toolResult: resumeResult }), verbose: argv.verbose, log, logAttached: resumeFailLogAttached, failureReported: resumeFailureReported });
                 recordLoopToolFailure({ reason: 'tool_failure_after_resume', mode: 'auto-restart-until-mergeable', message: extractToolErrorCore({ toolResult: resumeResult }) || formatToolExecutionFailure({ tool: argv.tool, toolResult: resumeResult }) });
                 return { success: false, reason: 'tool_failure_after_resume', latestSessionId, latestAnthropicCost };
               }
@@ -1063,6 +1064,7 @@ const runWatchLoop = async (params, watch) => {
             // Issue #1439: Attach failure log before stopping, so user can see what happened
             const shouldAttachLogsOnFail = argv.attachLogs || argv['attach-logs'];
             // Issue #2301: the stop comment must not point to a log that failed to upload.
+            const failureNote = await preserveFailedIteration({ tempDir, branchName: effectiveBranch, $, log, reason: 'tool failure' });
             let failLogAttached = null;
             let failureReported = false; // Issue #4087: a "Solution Draft Failed" comment reached the PR
             if (prNumber && shouldAttachLogsOnFail) {
@@ -1070,7 +1072,7 @@ const runWatchLoop = async (params, watch) => {
               try {
                 const logFile = getLogFile();
                 if (logFile) {
-                  failLogAttached = await attachLogToGitHub({ logFile, targetType: 'pr', targetNumber: prNumber, owner, repo, $, log, sanitizeLogContent, verbose: argv.verbose, errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }), sessionId: toolResult.sessionId || latestSessionId, tempDir, requestedModel: argv.originalModel || argv.model, tool: argv.tool || 'claude' });
+                  failLogAttached = await attachLogToGitHub({ logFile, targetType: 'pr', targetNumber: prNumber, owner, repo, $, log, sanitizeLogContent, verbose: argv.verbose, errorMessage: [formatToolExecutionFailure({ tool: argv.tool, toolResult }), failureNote].filter(Boolean).join('\n\n'), sessionId: toolResult.sessionId || latestSessionId, tempDir, argv, requestedModel: argv.originalModel || argv.model, tool: argv.tool || 'claude' });
                   failureReported = getLastLogAttachOutcome().failureCommentPosted;
                 }
               } catch (logUploadError) {
@@ -1078,7 +1080,7 @@ const runWatchLoop = async (params, watch) => {
                 await log(formatAligned('', `⚠️  Failure log upload error: ${cleanErrorMessage(logUploadError)}`, '', 2));
               }
             }
-            await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'tool_failure', mode: 'auto-restart-until-mergeable', message: extractToolErrorCore({ toolResult }) || formatToolExecutionFailure({ tool: argv.tool, toolResult }), verbose: argv.verbose, log, logAttached: failLogAttached, failureReported });
+            await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'tool_failure', details: failureNote ? [failureNote] : [], mode: 'auto-restart-until-mergeable', message: extractToolErrorCore({ toolResult }) || formatToolExecutionFailure({ tool: argv.tool, toolResult }), verbose: argv.verbose, log, logAttached: failLogAttached, failureReported });
             recordLoopToolFailure({ reason: 'tool_failure', mode: 'auto-restart-until-mergeable', message: extractToolErrorCore({ toolResult }) || formatToolExecutionFailure({ tool: argv.tool, toolResult }) });
             return { success: false, reason: 'tool_failure', latestSessionId, latestAnthropicCost };
           }
@@ -1174,6 +1176,7 @@ const runWatchLoop = async (params, watch) => {
                   publicPricingEstimate: toolResult.publicPricingEstimate,
                   pricingInfo: toolResult.pricingInfo,
                   // Issue #1225: Pass model and tool info for PR comments
+                  argv,
                   requestedModel: argv.originalModel || argv.model,
                   tool: argv.tool || 'claude',
                   // Issue #1508: Include budget stats (context/token/cost) for auto-restart log

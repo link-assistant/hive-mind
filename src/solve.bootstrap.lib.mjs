@@ -53,4 +53,11 @@ export async function handleSolveEarlyExit(earlyArgs) {
     console.error('\nRun "solve.mjs --help" for more information');
     process.exit(1);
   }
+  if (earlyArgs.some(arg => /^--(?:use-orchestrator|useOrchestrator)(?:=|$)/.test(arg))) {
+    const { routing } = await import('./orchestrator/lib/options.mjs');
+    const { submit } = await import('./orchestrator/lib/client.mjs');
+    const { endpoint, args } = routing(earlyArgs);
+    await submit(endpoint, 'solve', args);
+    process.exit(0);
+  }
 }

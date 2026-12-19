@@ -26,7 +26,11 @@ test('bundled, offline, direct, provider, routed and listed Codex defaults agree
     assert.equal((await validateRuntimeModelName('default', 'codex', options)).mappedModel, prefix + astra);
     assert.equal((await validateRuntimeModelName('sol', 'codex', options)).mappedModel, prefix + sol);
     assert.equal(await resolveRuntimeDefaultModel('codex', { codexProvider: { models } }), prefix + astra);
-    assert.equal(await resolveRuntimeDefaultModel('codex', { codexProvider: { model: prefix + sol, models } }), prefix + sol);
+    const codexProvider = { model: prefix + sol, models };
+    assert.equal(await resolveRuntimeDefaultModel('codex', { codexProvider }), prefix + astra);
+    assert.equal((await validateRuntimeModelName(prefix + sol, 'codex', { codexProvider })).mappedModel, prefix + sol);
+    const older = { ...codexProvider, models: [{ id: prefix + 'gpt-6.4-sol' }, ...models.filter(({ id }) => id !== prefix + astra)] };
+    assert.equal(await resolveRuntimeDefaultModel('codex', { codexProvider: older }), prefix + sol);
     const source = { kind: 'live', status: 'ok', id: prefix ? 'router' : 'codex-cli', models };
     assert.equal(mergeModelCatalogue({ tool: 'codex', catalogue: { sources: [source] } }).default, prefix + astra);
   }
@@ -66,12 +70,14 @@ test('solve distinguishes the default from explicit Sol and skips unavailable im
     await prepareSolveModels(argv, () => assert.fail('unexpected solve rejection'));
     return argv;
   };
+  await writeFile(join(home, 'config.toml'), 'model = "gpt-6.1-sol"\n');
   await install([sol, astra, 'gpt-6.1-sol']);
   const implicit = await prepare();
   assert.equal(implicit.model, astra);
   assert.equal(implicit.fallbackModel, sol);
   assert.equal((await prepare('--model', 'default')).model, astra);
   assert.equal((await prepare('--model', 'sol')).model, sol);
+  assert.equal((await prepare('--model', 'gpt-6.1-sol')).model, 'gpt-6.1-sol');
   assert.equal((await prepare('--fallback-model', 'gpt-6.1-sol')).fallbackModel, 'gpt-6.1-sol');
   await install([astra]);
   const single = await prepare();

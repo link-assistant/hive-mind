@@ -17,6 +17,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
+import { fetchJsonWithRetry, fetchWithRetry, retryNetwork } from './network-retry.lib.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -170,9 +171,9 @@ export const fetchJsonCatalogue = async (url, { sourceId = 'unknown', headers = 
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    const response = await fetchImpl(url, { headers, signal: controller?.signal });
+    const { response, data } = await fetchJsonWithRetry(url, { headers, signal: controller?.signal }, { fetchImpl });
     if (!response?.ok) throw new Error(`HTTP ${response?.status ?? '?'} from ${url}`);
-    return await response.json();
+    return data;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -246,7 +247,7 @@ export const fetchRouterCatalogueViaExec = async ({ url, token, clientHeaders = 
   assertTokenFreeUrl(sidecarUrl, 'router');
   const script = `fetch(${JSON.stringify(sidecarUrl)},{headers:{...${JSON.stringify(clientHeaders)},Authorization:"Bearer "+process.env.ROUTER_CATALOGUE_TOKEN}}).then(r=>r.ok?r.text():Promise.reject(new Error("HTTP "+r.status))).then(t=>{process.stdout.write(t)}).catch(e=>{process.stderr.write(String(e&&e.message||e));process.exit(1)})`;
   try {
-    const { stdout } = await run('docker', ['exec', '--env', 'NODE_TLS_REJECT_UNAUTHORIZED=0', '--env', `ROUTER_CATALOGUE_TOKEN=${token}`, containerName, 'bun', '-e', script], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 10 * 1024 * 1024 });
+    const { stdout } = await retryNetwork(remaining => run('docker', ['exec', '--env', 'NODE_TLS_REJECT_UNAUTHORIZED=0', '--env', `ROUTER_CATALOGUE_TOKEN=${token}`, containerName, 'bun', '-e', script], { encoding: 'utf8', timeout: remaining, maxBuffer: 10 * 1024 * 1024 }), { timeoutMs });
     return JSON.parse(stdout);
   } catch (error) {
     // Node builds a failed `execFile`'s message as "Command failed: <argv…>",
@@ -395,9 +396,17 @@ export async function fetchPublishedCliCatalogue({ tool, env = process.env, run 
     const version = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(stdout.trim()) ? stdout.trim() : null;
     if (!version) throw new Error(`The installed ${tool} CLI did not report a release version.`);
     const text = async url => {
-      const response = await fetchImpl(assertTokenFreeUrl(url, `${tool}-cli`), { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-      return response.text();
+      return fetchWithRetry(
+        assertTokenFreeUrl(url, `${tool}-cli`),
+        { signal: AbortSignal.timeout(10_000) },
+        {
+          fetchImpl,
+          read: response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+            return response.text();
+          },
+        }
+      );
     };
     const raw = 'https://raw.githubusercontent.com';
     const ids = tool === 'gemini' ? readGeminiModelIds(await text(`${raw}/google-gemini/gemini-cli/v${version}/packages/core/src/config/models.ts`)) : readQwenModelIds(await Promise.all(QWEN_PRESETS.map(preset => text(`${raw}/QwenLM/qwen-code/v${version}/packages/core/src/providers/presets/${preset}.ts`))));

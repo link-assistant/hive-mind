@@ -75,9 +75,8 @@ export async function killDockerContainer(containerName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
     const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_KILL_TIMEOUT_MS) })`docker kill ${containerName}`;
-    const output = result.stdout?.toString() || result.stderr?.toString() || '';
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' succeeded`);
-    return { success: true, output, error: null };
+    return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };
   } catch (error) {
     const stderr = error?.stderr?.toString?.().trim() || '';
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' failed: ${stderr || error?.message || error}`);

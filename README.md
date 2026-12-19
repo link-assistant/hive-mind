@@ -166,7 +166,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Open the displayed links on your own machine. Paste Claude's authorization code back into the running command. Enter the Codex code in its browser flow and the GitHub code on the [GitHub device page](https://github.com/login/device). Sign in to the services you use. See [remote deployment](./docs/deployment/hive-manager.md#profiles-and-remote-use) and [manual Docker and login commands](./docs/deployment/hive-manager-manual.md).
+Open the displayed links on your own machine. Paste Claude's authorization code back into the running command. Enter the Codex code in its browser flow and the GitHub code on the [GitHub device page](https://github.com/login/device). Sign in to the services you use. See [remote deployment](./docs/deployment/hive-manager.md#profiles-and-remote-use) and [manual Docker and login commands](./docs/deployment/hive-manager-manual.md). Use [solve orchestration](docs/ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
 
 ```bash
 # Run a command in the instance
@@ -276,11 +276,11 @@ solve <issue-url> [options]
 
 **Most frequently used options:**
 
-| Option          | Alias | Description                             | Default   |
-| --------------- | ----- | --------------------------------------- | --------- |
-| `--model`       | `-m`  | AI model to use (sonnet, opus, haiku)   | opus      |
-| `--think`       |       | Thinking level (low, medium, high, max) | -         |
-| `--base-branch` | `-b`  | Target branch for PR                    | (default) |
+| Option          | Alias | Description                                                                                 | Default   |
+| --------------- | ----- | ------------------------------------------------------------------------------------------- | --------- |
+| `--model`       | `-m`  | AI model to use (sonnet, opus, haiku)                                                       | opus      |
+| `--think`       |       | Thinking level (default, auto, minimum, off, minimal, low, medium, high, xhigh, ultra, max) | default   |
+| `--base-branch` | `-b`  | Target branch for PR                                                                        | (default) |
 
 **Other useful options:**
 
@@ -302,12 +302,12 @@ hive <github-url> [options]
 
 **Most frequently used options:**
 
-| Option         | Alias | Description                             | Default |
-| -------------- | ----- | --------------------------------------- | ------- |
-| `--model`      | `-m`  | AI model to use (sonnet, opus, haiku)   | opus    |
-| `--think`      |       | Thinking level (low, medium, high, max) | -       |
-| `--all-issues` | `-a`  | Monitor all issues (ignore labels)      | false   |
-| `--once`       |       | Single run (don't monitor continuously) | false   |
+| Option         | Alias | Description                                                                                 | Default |
+| -------------- | ----- | ------------------------------------------------------------------------------------------- | ------- |
+| `--model`      | `-m`  | AI model to use (sonnet, opus, haiku)                                                       | opus    |
+| `--think`      |       | Thinking level (default, auto, minimum, off, minimal, low, medium, high, xhigh, ultra, max) | default |
+| `--all-issues` | `-a`  | Monitor all issues (ignore labels)                                                          | false   |
+| `--once`       |       | Single run (don't monitor continuously)                                                     | false   |
 
 **Other useful options:**
 
@@ -425,7 +425,6 @@ Tool alias examples:
 /agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
 /gemini https://github.com/owner/repo/issues/123 --model flash
 /qwen https://github.com/owner/repo/issues/123 --model qwen3-coder-plus
-/gemini https://github.com/owner/repo/issues/123 --model flash
 
 Free Models (with --tool agent):
 /solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
@@ -438,15 +437,17 @@ Free Models (with --tool agent):
 
 Current tool defaults in Hive Mind:
 
-| Tool       | Default model                                                                 | Default reasoning behavior                                                         |
-| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `claude`   | `opus`                                                                        | Defaults to `--think off`: zero budget when supported, otherwise the lowest effort |
-| `codex`    | latest Astra (GPT-6.3 or newer) from the active CLI (`gpt-6.3-astra` bundled) | `--think off` requests the lowest effort (`low` on GPT-6.3 Astra)                  |
-| `opencode` | `big-pickle`                                                                  | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `agent`    | `kilo/nemotron-3.5-lightning-free`                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `qwen`     | `qwen3-coder-plus`                                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
+| Tool          | Default model                                                                 | Default reasoning behavior                                            |
+| ------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `claude`      | `opus`                                                                        | Adaptive models use `auto`. Other models use a zero budget.           |
+| `codex`       | latest Astra (GPT-6.3 or newer) from the active CLI (`gpt-6.3-astra` bundled) | Use advertised `auto`, otherwise the minimum (`low` on GPT-6.3 Astra) |
+| `opencode`    | `big-pickle`                                                                  | No thinking hint by default                                           |
+| `agent`       | `kilo/nemotron-3.5-lightning-free`                                            | No thinking hint by default                                           |
+| `gemini`      | `flash`                                                                       | No thinking hint by default                                           |
+| `qwen`        | `qwen3-coder-plus`                                                            | No thinking hint by default                                           |
+| `antigravity` | `auto`                                                                        | Lowest available family tier or no effort flag for untiered models    |
+
+A standalone Codex `model` setting leaves the Astra default intact. Use `--model sol` for the latest Sol or specify a version to pin it. A report based on public rates reads `💰 Cost estimation: $7.789558 (public pricing)`.
 
 See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) for the full per-tool defaults and reasoning mappings.
 

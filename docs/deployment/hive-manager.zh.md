@@ -69,6 +69,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](../ORCHESTRATOR.zh.md)。
+
 选择 `--variant dind` 可让实例使用自己的 Docker 守护进程。嵌套状态存放在特权容器的专用 `<name>-dind-data` 卷中。普通部署默认用 Screen 隔离。需要主机 Docker 守护进程时选 `--docker-socket /var/run/docker.sock`。主机套接字会把守护进程的控制权交给实例。DinD 也可用这个选项透传主机镜像，并保留嵌套守护进程。[Docker 部署选项](../DOCKER.zh.md)
 
 Manager 将 Git 身份保存在状态目录下的 `git/config`。如果从手动挂载主机套接字的部署迁移，旧的 `gitconfig` 文件可在初始化 `git` 目录时用于生成 `git/config`。后续部署保留托管配置。
@@ -76,6 +78,44 @@ Manager 将 Git 身份保存在状态目录下的 `git/config`。如果从手动
 用 `--image IMAGE` 选标签、摘要或兼容自定义镜像。`--no-pull` 使用已存在的镜像。若运行 Telegram 机器人之外的服务，可通过 `apply -- COMMAND ARG...` 传入启动命令。`deploy prepare` 不打断运行即可准备镜像。
 
 DinD 和主机套接字实例使用任务镜像来运行 Docker 隔离任务。Manager 通过 `HIVE_MIND_DOCKER_ISOLATION_IMAGE` 传入完整引用。默认复用部署镜像，因此 DinD 镜像只存一次。部署使用 `latest` 等可变标签时，仅当镜像内置的发布标签仍指向同一镜像才固定该标签，例如 `konard/hive-mind-dind:2.49.0`。标签缺失时由 `deploy prepare` 和 `apply` 拉取。用 `--task-image IMAGE`、配置键 `task-image=` 或环境文件中的 `HIVE_MIND_DOCKER_ISOLATION_IMAGE` 选其他任务镜像。环境文件的 `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` 必须是 `2.49.0` 一类的标签，会与部署镜像所在仓库组合。带主机套接字的 DinD 只透传任务镜像。`io.github.link-assistant.hive-manager.task-image` 标签记录所选镜像。`deploy prepare`、`apply` 和 `update` 会拉取明确选择的引用，即使本地已有同名标签。部署本地镜像时配合 `apply` 或 `update` 使用 `--no-pull`。
+
+<a name="migrate-persistent-bot-state"></a>
+
+### 迁移机器人的持久状态
+
+将主机的 `<state-dir>/hive` 以可写方式绑定到根容器的 `/home/box/.hive-mind`。仅挂载认证目录时，状态可能留在容器可写层。更换容器会丢失这些文件，主机 Docker 守护进程也无法将 `state/solve-locks` 映射到任务容器。`apply` 和 `update` 在切换前检查新容器。用相同名称和状态目录运行 `deploy doctor` 检查现有实例。
+
+1. 等队列清空、任务结束后停止机器人。保留已停止的容器，私下备份整个主机状态目录。主机备份不包含容器可写层。
+2. 选择权威数据源。`host` 复制状态目录下原有的 `state/`、`logs/` 和 `merged-pr-sweeper.json`。`container` 复制已停止容器内的整个 `/home/box/.hive-mind`。两处都有数据时，分别备份并离线核对。命令保留原件，若目标 `hive` 已存在，即使为空也会拒绝覆盖。备份后将其移开。若正确的数据已在 `hive` 中，跳过迁移。
+3. 使用原部署配置和镜像。下面准备的本地镜像用于设置文件所有者。通过 SSH 操作时，在每个 `deploy` 前加 `--host HOST`，路径使用目标主机上的路径。
+
+```bash
+hive-manager deploy --profile ./instance prepare
+hive-manager deploy --profile ./instance stop
+# 备份后只执行一条迁移命令。
+hive-manager deploy --profile ./instance migrate-state host
+# hive-manager deploy --profile ./instance migrate-state container
+hive-manager deploy --profile ./instance apply
+hive-manager deploy --profile ./instance doctor
+```
+
+使用 Control Center 时，复制完成后用 [cc8679b](https://github.com/link-assistant/hive-mind-control-center/commit/cc8679b) 或更新版本的本地或远程部署脚本重新部署，沿用实例名和状态目录。重启无法更改挂载。检查失败时保留备份并恢复原容器。
+
+在部署主机上替换实例名和已安装的任务镜像，检查最终容器并运行 DooD 解析器。应看到 `bind true` 和主机规范路径，源路径以 `/hive/state/solve-locks` 结尾，目标为 `/home/box/.solve-locks`。恢复队列前检查机器人健康状态。
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
+docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
+import { mkdir } from 'node:fs/promises';
+import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+const source = '/home/box/.hive-mind/state/solve-locks';
+await mkdir(source, { recursive: true, mode: 0o700 });
+console.log(await resolveDockerIsolationMountSources({
+  mounts: [{ source, target: '/home/box/.solve-locks' }],
+  image: 'konard/hive-mind:latest',
+}));
+JS
+```
 
 <a name="profiles-and-remote-use"></a>
 

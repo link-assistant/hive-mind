@@ -23,6 +23,7 @@ import { safeReply, safeEditMessageText } from './telegram-safe-reply.lib.mjs';
 import { TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from './telegram-rate-limit.lib.mjs';
 import { extractMergeTargetUrlFromText, parseMergeTargetUrl } from './github-merge-targets.lib.mjs';
 import { createMergeQueueProcessor, MergeStatus, MERGE_QUEUE_CONFIG } from './telegram-merge-queue.lib.mjs';
+import { applyCodexDeploymentDefault } from './model-args.lib.mjs';
 import { executeStartScreen } from './telegram-command-execution.lib.mjs';
 import { parseCommandArgs } from './telegram-solve-command.lib.mjs';
 
@@ -166,22 +167,25 @@ export function resolveMergeCommandTarget(positionals, message) {
 
 /**
  * Issue #1805: Spawner used by the merge queue's auto-resolve pass. For each
- * skipped PR we dispatch a `solve <pr-url> --auto-merge` session through
- * the same `start-screen` runtime the bot uses everywhere else. Keeping this
- * in one place means the per-PR sessions behave exactly like any other
- * `/solve` invocation (same logs, same /watch, same isolation backend).
+ * skipped PR, use the configured orchestrator or the existing local session.
+ * The merge queue tracks the PR state independently of the launch backend.
  *
  * @param {Object} target - Info for the conflicted PR.
  * @param {string} target.url - PR HTML URL passed to `solve`.
  * @param {boolean} verbose - Forwarded to the underlying spawn.
+ * @param {Object} [delegation] - Telegram orchestrator routing.
+ * @param {boolean} [useOrchestrator] - Request the local sidecar for this pass.
  * @returns {Promise<{ success: boolean, sessionName: string|null, error: string|null, warning: string|null }>}
  */
-async function spawnAutoResolveSolve(target, verbose) {
+export async function spawnAutoResolveSolve(target, verbose, delegation, useOrchestrator = false) {
   if (!target || !target.url) {
     return { success: false, sessionName: null, error: 'missing PR URL', warning: null };
   }
   const args = [target.url, '--auto-merge'];
+  applyCodexDeploymentDefault(args);
   try {
+    const task = await delegation?.enqueue('solve', useOrchestrator ? [...args, '--use-orchestrator'] : args);
+    if (task) return { success: true, sessionName: task.id, error: null, warning: null };
     const result = await executeStartScreen('solve', args, { verbose });
     if (result.warning) {
       return { success: false, sessionName: null, error: null, warning: result.warning };
@@ -352,7 +356,7 @@ export function registerMergeCommand(bot, options) {
         // The processor only sees the callback, so unit tests can stub it
         // without spawning real screen sessions.
         autoResolve,
-        spawnSolveSession: autoResolve ? target => spawnAutoResolveSolve(target, VERBOSE) : null,
+        spawnSolveSession: autoResolve ? target => spawnAutoResolveSolve(target, VERBOSE, options.delegation, flags['use-orchestrator']) : null,
         onProgress: async () => {
           // Update message with progress and cancel button
           try {

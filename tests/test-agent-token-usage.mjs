@@ -234,6 +234,9 @@ runTest('sums cost from multiple steps', () => {
   const result = parseAgentTokenUsage(output);
 
   assertEqual(result.totalCost, 0.003, 'Should sum costs');
+  assertEqual(result.providerTotalCostUSD, 0.003, 'All steps have prices');
+  const partial = parseAgentTokenUsage(output.replace('"cost":0.001,', ''));
+  assertEqual(partial.providerTotalCostUSD, null, 'A partial sum cannot be compared to the full estimate');
 });
 
 runTest('sums decimal costs without binary floating-point drift', () => {
@@ -252,6 +255,7 @@ runTest('handles zero cost (free models)', () => {
   const result = parseAgentTokenUsage(output);
 
   assertEqual(result.totalCost, 0, 'Should sum to zero for free models');
+  assertEqual(result.providerTotalCostUSD, 0, 'Explicit zero is a reported total');
 });
 
 // ==== Real-world format test ====

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
+import { recordThinking } from './effective-thinking.lib.mjs';
+import { formatCost } from './github-cost-info.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
@@ -702,6 +705,7 @@ const runTask = async (params, taskEnv) => {
     });
     Object.assign(codexEnv, buildGeolocationEnv(argv), taskEnv);
     const { reasoningEffort, source: reasoningEffortSource, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ ...argv, model: mappedModel, codexPath }, { log, env: codexEnv });
+    recordThinking(argv, reasoningEffort);
     let isResumeMode = !!argv.resume;
     // Issue #2130: run the native CLI against a local Formal AI server (no argv wrapper); `codexEnv` seeds the isolated CODEX_HOME.
     const toolInvocation = await resolveFormalAiToolExecution({ tool: 'codex', model: argv.model, toolPath: codexPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv), env: codexEnv });
@@ -756,7 +760,7 @@ const runTask = async (params, taskEnv) => {
     let codexArgs = 'exec';
     if (isResumeMode) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
-      codexArgs += ` resume ${shellQuote(argv.resume)} --model ${shellQuote(mappedModel)}`;
+      codexArgs += ` -C ${shellQuote(tempDir)} resume ${shellQuote(argv.resume)} --model ${shellQuote(mappedModel)}`;
     } else {
       codexArgs += ` --model ${shellQuote(mappedModel)}`;
     }
@@ -791,7 +795,7 @@ const runTask = async (params, taskEnv) => {
       }
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
-    argv._compaction = { limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
+    argv._compaction = { window: codexPricingTier.longContext ? codexContextWindowTokens : codexPricingTier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
     for (const arg of [...serviceTierArgs, ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
@@ -1060,7 +1064,7 @@ const runTask = async (params, taskEnv) => {
       const firstActualModelId = mappedModel;
       const pricingInfo = firstActualModelId ? await calculatePricing(firstActualModelId, codexJsonState.tokenUsage.stepCount > 0 ? codexJsonState.tokenUsage : null) : null;
       if (pricingInfo?.totalCostUSD !== null && pricingInfo?.totalCostUSD !== undefined) {
-        await log(`💰 Codex public pricing estimate: $${new Decimal(pricingInfo.totalCostUSD).toFixed(6)}`, { verbose: true });
+        await log(formatCost(pricingInfo.totalCostUSD, null, pricingInfo));
         if (pricingInfo.usesLongContextPricing) {
           await log(`   Long-context pricing applied because peak prompt exceeded ${pricingInfo.longContextThreshold.toLocaleString()} input tokens`, { verbose: true });
         }
@@ -1282,7 +1286,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
               if (pushResult.code === 0) {
                 await log('✅ Changes pushed successfully');
               } else {
-                await log(`⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim() || pushResult.stdout?.toString().trim()}`, {
+                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
                   level: 'warning',
                 });
               }

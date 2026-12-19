@@ -41,8 +41,8 @@ await test('package depends on lino-arguments', () => {
   // dependency refresh (a hard-coded '^0.4.0' failed main after the '^0.4.1'
   // bump, issue #4025), so only the floor is checked here.
   const range = packageJson.dependencies?.['lino-arguments'];
-  const match = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(range ?? '');
-  assert.ok(match, `lino-arguments must be a caret range on an exact version, got ${JSON.stringify(range)}`);
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(range ?? '');
+  assert.ok(match, `lino-arguments must be an exact version, got ${JSON.stringify(range)}`);
   const [major, minor] = match.slice(1).map(Number);
   assert.ok(major > 0 || minor >= 4, `lino-arguments ${range} is below the 0.4.0 floor`);
 });

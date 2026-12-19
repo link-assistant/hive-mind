@@ -902,6 +902,9 @@ export const KNOWN_LOCAL_TOKEN_ENV_VARS = Object.freeze([
   // Telegram bridge
   'TELEGRAM_BOT_TOKEN',
   'TELEGRAM_OWNER_CHAT_ID',
+  // Orchestrator API and upstream peers
+  'HIVE_ORCHESTRATOR_TOKEN',
+  'HIVE_ORCHESTRATOR_UPSTREAM_TOKEN',
   // GitHub CLI / API
   'GH_TOKEN',
   'GITHUB_TOKEN',

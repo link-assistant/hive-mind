@@ -102,8 +102,32 @@ export const FATAL_MEMORY_PATTERNS = [
   { id: 'cpp-bad-alloc', runtime: 'C/C++', pattern: /std::bad_alloc/ },
 ];
 
+// Only solve's own complete lines count. Tool output and quoted historical
+// comments in stream-json must never become control signals.
+const stripLogPrefix = line =>
+  line
+    .trim()
+    .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, '')
+    .replace(/^(?:\[(?:\d{4}-\d\d-\d\d[^\]]*|INFO|WARN(?:ING)?|ERROR|STDERR|STDOUT)\]\s*)+/i, '');
+
+export function readExitMarkers(text) {
+  let interrupt = null,
+    child = null,
+    firstOom = null;
+  for (const raw of String(text || '').split('\n')) {
+    if (raw.length > 2048) continue;
+    const line = stripLogPrefix(raw);
+    if (/^(?:⚠️?\s*)?Session interrupted (?:by user \(CTRL\+C\)|\((?:SIGINT|SIGTERM|interrupt signal)\))$/.test(line)) interrupt = line;
+    const exit = /^(?:❌\s*)?(Claude|Codex|Gemini|OpenCode|Qwen Code|Agent) (?:exited|command failed) with exit code (\d{1,3})\b/i.exec(line);
+    if (exit) child = { tool: exit[1], code: Number(exit[2]) };
+    const watcher = /^Reason: .*cgroup OOM kill first observed at ([\dT:.Z-]+)$/.exec(line);
+    if (watcher) firstOom = watcher[1];
+  }
+  return { interrupt, child, firstOom };
+}
+
 /**
- * Find the first runtime self-abort marker in a piece of log text.
+ * Find the latest runtime self-abort marker in a piece of log text.
  *
  * Callers must only treat a hit as a cause when the process actually ended
  * abnormally — the marker upgrades an existing kill to "out of memory", it never
@@ -115,13 +139,17 @@ export const FATAL_MEMORY_PATTERNS = [
  */
 export const findFatalMemoryMarker = text => {
   if (!text || typeof text !== 'string') return null;
-  for (const { id, runtime, pattern } of FATAL_MEMORY_PATTERNS) {
-    const match = pattern.exec(text);
-    if (!match) continue;
-    const lineStart = text.lastIndexOf('\n', match.index) + 1;
-    const lineEndIndex = text.indexOf('\n', match.index);
-    const line = text.slice(lineStart, lineEndIndex < 0 ? undefined : lineEndIndex).trim();
-    return { id, runtime, line: line.length > 300 ? `${line.slice(0, 300)}…` : line };
+  for (const raw of text
+    .slice(-512 * 1024)
+    .split('\n')
+    .reverse()) {
+    const line = stripLogPrefix(raw);
+    // A JSON stream record can quote an entire prior crash, including escaped newlines.
+    if (!/^(?:FATAL ERROR:|JavaScript heap out of memory|<--- Last few GCs --->|Array buffer allocation failed|memory allocation of |fatal error: runtime:|(?:terminate called .*|what\(\):\s*)?std::bad_alloc)/.test(line)) continue;
+    for (const { id, runtime, pattern } of FATAL_MEMORY_PATTERNS) {
+      const match = pattern.exec(line);
+      if (match) return { id, runtime, line: match[0].length > 300 ? match[0].slice(-300) : line.slice(0, 300) };
+    }
   }
   return null;
 };

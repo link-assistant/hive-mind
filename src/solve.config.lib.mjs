@@ -1,3 +1,4 @@
+import { endpointOption, normalizeRouting } from './orchestrator/lib/options.mjs';
 import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 // CLI configuration module for solve command
@@ -33,6 +34,7 @@ export const initializeConfig = async () => ({ yargs: getLinoYargsFactory(), hid
 // and excluded from this map since functions cannot be cleanly shared as data
 // (a `coerce` normalizer such as --speed's is fine: it is only read by yargs).
 export const SOLVE_OPTION_DEFINITIONS = {
+  'use-orchestrator': endpointOption,
   'share-geolocation': SHARE_GEOLOCATION_OPTION,
   resume: {
     type: 'string',
@@ -443,13 +445,13 @@ export const SOLVE_OPTION_DEFINITIONS = {
     type: 'string',
     description:
       'Thinking level hint. Levels include off, minimal, low, medium, high, xhigh, max and ultra, plus adaptive for Claude and persistent for supported Codex models. ' +
-      'Off synonyms (all mean disabled, or the closest safe equivalent): off/disable/disabled/no/none. An omitted --think means off. ' +
+      'Off synonyms (all mean disabled, or the closest safe equivalent): off/disable/disabled/no/none. Omitted means default: auto when supported, otherwise minimum. Minimum selects off or the lowest fixed tier, never auto. Explicit auto requires adaptive Claude or advertised Codex auto support. ' +
       'Numeric intensities are accepted for precision: percentages 0%..100%, fractions 0.0..1.0, and the integers 0 (off) and 1 (max). ' +
       '`adaptive` requests provider-managed adaptive thinking and fails immediately for models/tools that do not support it (only adaptive-only Claude models: Opus 4.7+, Fable 5, Mythos 5, Sonnet 5). ' +
       'For Claude, levels translate to --thinking-budget for Claude Code >= 2.1.12 (off=0, minimal=~4000, low=~8000, medium=~16000, high=~24000, xhigh/ultra/max=31999) and to CLAUDE_CODE_EFFORT_LEVEL when supported (minimal→low). Adaptive-only models that cannot disable thinking use their lowest effort for off. ' +
       '`ultra` maps to the highest supported Claude effort (Claude "ultracode"-class reasoning). ' +
-      'Codex selects the closest supported effort. Off uses none when available and low on GPT-6.3 Astra. Ultra uses a rollout token budget cap. Persistent lets supported models keep working on long-running tasks. Default: off.',
-    default: 'off',
+      'Codex selects the closest supported effort. Off uses none when available and low on GPT-6.3 Astra. Ultra uses a rollout token budget cap. Persistent lets supported models keep working on long-running tasks.',
+    default: 'default',
   },
   'thinking-budget': {
     type: 'number',
@@ -1024,6 +1026,13 @@ export const normalizeAndValidateThink = argv => {
     }
   }
 
+  argv.think ??= 'default';
+  if (argv.thinkingBudget !== undefined && ['auto', 'minimum', 'adaptive'].includes(argv.think)) {
+    throw new Error(`--think ${argv.think} cannot be combined with --thinking-budget`);
+  }
+  if (argv.think === 'auto' && !['claude', 'codex'].includes(argv.tool || DEFAULT_TOOL)) {
+    throw new Error(`--think auto is not supported by ${argv.tool}`);
+  }
   if (argv.think === 'persistent' && argv.tool !== 'codex') {
     const err = new Error('--think persistent requires --tool codex.');
     err._enhanced = true;
@@ -1033,12 +1042,12 @@ export const normalizeAndValidateThink = argv => {
   // `--think adaptive` requests provider-managed adaptive thinking and must fail
   // immediately when the selected tool/model does not support it. Only
   // adaptive-only Claude models expose an adaptive mode.
-  if (argv.think === ADAPTIVE_THINK_LEVEL) {
+  if (argv.think === ADAPTIVE_THINK_LEVEL || (argv.think === 'auto' && argv.tool === 'claude')) {
     const tool = argv.tool || DEFAULT_TOOL;
     const resolvedModel = resolvePromptModelForTool(tool, argv.model);
     const adaptiveSupported = tool === 'claude' && supportsAdaptiveThinking(resolvedModel);
     if (!adaptiveSupported) {
-      const err = new Error(`--think adaptive is not supported by ${tool}${resolvedModel ? ` model "${resolvedModel}"` : ''}. ` + 'Adaptive thinking is only available on adaptive-only Claude models (Opus 4.7+, Fable 5, Mythos 5, Sonnet 5). ' + 'Use an explicit level instead (off, minimal, low, medium, high, xhigh, ultra, max).');
+      const err = new Error(`--think ${argv.think} is not supported by ${tool}${resolvedModel ? ` model "${resolvedModel}"` : ''}. ` + 'Adaptive thinking is only available on adaptive-only Claude models (Opus 4.7+, Fable 5, Mythos 5, Sonnet 5). ' + 'Use an explicit level instead (off, minimal, low, medium, high, xhigh, ultra, max).');
       err._enhanced = true;
       throw err;
     }
@@ -1047,7 +1056,7 @@ export const normalizeAndValidateThink = argv => {
 
 // Parse CLI arguments through the shared Lino adapter; retain the factory parameter for callers.
 export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn = hideBin) => {
-  const rawArgs = normalizeCliArgs(hideBinFn(process.argv));
+  const rawArgs = normalizeRouting(normalizeCliArgs(hideBinFn(process.argv)));
 
   // Issue #1092: Detect malformed flag patterns BEFORE yargs parsing
   // This catches cases like "-- model" which yargs silently treats as positional arguments
@@ -1107,18 +1116,10 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   const modelExplicitlyProvided = ['--model', '-m', '--worker-model'].some(option => hasRawOption(rawArgs, option));
   const fallbackModelExplicitlyProvided = hasRawOption(rawArgs, '--fallback-model');
   const planModelExplicitlyProvided = hasRawOption(rawArgs, '--plan-model');
-  const thinkExplicitlyProvided = hasRawOption(rawArgs, '--think');
-  const thinkingBudgetExplicitlyProvided = hasRawOption(rawArgs, '--thinking-budget');
   const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
   const configuredModel = await readConfiguredProviderModel(argv.tool || DEFAULT_TOOL, { useRouter: argv.useRouter === true });
   if (configuredModel && !modelExplicitlyProvided && !argv.plan) argv.model = configuredModel;
   argv._configuredProviderModel = configuredModel;
-
-  // Issue #2032: an omitted --think is equivalent to --think off, except when
-  // an explicit token budget is the user's chosen reasoning control.
-  if (!thinkExplicitlyProvided && thinkingBudgetExplicitlyProvided) {
-    argv.think = undefined;
-  }
 
   // Issue #2038: normalize the --think value into a single canonical vocabulary
   // (off synonyms, minimal, adaptive, percentages/fractions/0|1) and fail fast on

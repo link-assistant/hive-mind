@@ -26,6 +26,7 @@ export const solveQueueDependencyMethods = {
     toolQueue.push(item);
     this.log(`Enqueued: ${item.toString()} to ${item.tool} queue, queue length: ${toolQueue.length}`);
     if (this.autoStart) this.ensureConsumerRunning();
+    if (this.wakeOnEnqueue) this.wake?.();
     await this.updateItemMessage(item, `${t('telegram.solve_after_released', { tasks: escapeMarkdown(summary) }, { locale: item.locale })}\n\n${item.infoBlock}`, false);
   },
   /** An awaited task failed (`success` mode): the item fails without starting. */

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { commandOutput } from './transient-errors.lib.mjs';
+import { formatCost } from './github-cost-info.lib.mjs';
 import { runAutonomousTask } from './autonomous-task.lib.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from './geolocation-policy.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
@@ -129,7 +131,7 @@ const getBaseModelForPricing = modelName => {
  *   - provider: Always "OpenCode Zen" (actual provider)
  *   - originalProvider: The original model provider for pricing reference
  *   - totalCostUSD: Public pricing estimate based on original provider prices
- *   - opencodeCost: Actual billed cost from OpenCode Zen (free for most models)
+ *   - providerTotalCostUSD: Sum of provider costs when every step is priced
  */
 export const calculateAgentPricing = async (modelId, tokenUsage) => {
   // Issue #2119: Formal AI requests never reach OpenCode Zen, so neither the
@@ -232,9 +234,10 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
           reasoning: reasoningCost,
         },
         // Public pricing estimate based on original/base model prices
-        totalCostUSD: totalCost,
+        totalCostUSD: pricingCost ? totalCost : null,
         // Actual cost from OpenCode Zen (free for supported models)
-        opencodeCost: isOpencodeFreeModel ? 0 : totalCost,
+        providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
+        opencodeCost: isFreeVariant && modelInfo?.cost?.input === 0 && modelInfo?.cost?.output === 0 ? 0 : null,
         // Keep for backward compatibility - indicates if the accessed model has zero pricing
         isFreeModel: modelInfo?.cost?.input === 0 && modelInfo?.cost?.output === 0,
         // New flag to indicate if OpenCode Zen provides this model for free
@@ -251,8 +254,8 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
       originalProvider,
       tokenUsage,
       totalCostUSD: null,
-      opencodeCost: 0, // OpenCode Zen is free
-      isOpencodeFreeModel: true,
+      providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
+      isOpencodeFreeModel: modelName.endsWith('-free'),
       error: 'Model not found in models.dev API',
     };
   } catch (error) {
@@ -264,8 +267,8 @@ export const calculateAgentPricing = async (modelId, tokenUsage) => {
       originalProvider,
       tokenUsage,
       totalCostUSD: null,
-      opencodeCost: 0, // OpenCode Zen is free
-      isOpencodeFreeModel: true,
+      providerTotalCostUSD: tokenUsage.providerTotalCostUSD,
+      isOpencodeFreeModel: modelName.endsWith('-free'),
       error: error.message,
     };
   }
@@ -1146,19 +1149,8 @@ const runTask = async (params, taskEnv) => {
           if (tokenUsage.reasoningTokens > 0 && pricingInfo.breakdown.reasoning > 0) {
             await log(`        Reasoning:  $${pricingInfo.breakdown.reasoning.toFixed(6)} (${(pricingInfo.pricing?.reasoningPerMillion || 0).toFixed(2)}/M tokens)`);
           }
-          // Show public pricing estimate
-          const pricingRef = pricingInfo.baseModelName && pricingInfo.originalProvider ? ` (based on ${pricingInfo.originalProvider} ${pricingInfo.baseModelName} prices)` : pricingInfo.originalProvider ? ` (based on ${pricingInfo.originalProvider} prices)` : '';
-          await log(`      Public pricing estimate: $${pricingInfo.totalCostUSD.toFixed(6)}${pricingRef}`);
-          // Show actual OpenCode Zen cost
-          if (pricingInfo.isOpencodeFreeModel) {
-            await log('      Calculated by OpenCode Zen: $0.00 (Free model)');
-          } else if (pricingInfo.opencodeCost !== undefined) {
-            await log(`      Calculated by OpenCode Zen: $${pricingInfo.opencodeCost.toFixed(6)}`);
-          }
-          await log(`      Provider: ${pricingInfo.provider || 'OpenCode Zen'}`);
-        } else {
-          await log('      Cost: Not available (could not fetch pricing)');
         }
+        await log(formatCost(pricingInfo.totalCostUSD, null, pricingInfo));
       }
 
       // Issue #1263: Log if result summary was captured
@@ -1250,7 +1242,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
               if (pushResult.code === 0) {
                 await log('✅ Changes pushed successfully');
               } else {
-                await log(`⚠️ Warning: Could not push changes: ${pushResult.stderr?.toString().trim() || pushResult.stdout?.toString().trim()}`, {
+                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
                   level: 'warning',
                 });
               }

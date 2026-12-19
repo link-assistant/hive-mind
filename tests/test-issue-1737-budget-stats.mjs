@@ -57,7 +57,7 @@ await test('renders Opus sub-sessions without peak request label', async () => {
 
   const result = buildBudgetStatsString(tokenUsage);
 
-  assert.match(result, /\*\*Claude Opus 4\.7:\*\* \(2 sub-sessions\)/);
+  assert.match(result, /\(2 sub-sessions\)/);
   assert.ok(result.includes('1. 155.3K / 1M (16%) input tokens, 39.0K / 128K (30%) output tokens'), result);
   assert.ok(result.includes('2. 147.3K / 1M (15%) input tokens, 7.7K / 128K (6%) output tokens'), result);
   assert.ok(result.includes('Total: (20.5K new + 280.2K cache writes + 4.9M cache reads) input tokens, 63.2K output tokens, $5.902177 cost'), result);

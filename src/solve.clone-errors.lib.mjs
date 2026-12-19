@@ -12,9 +12,9 @@
  * tests/test-issue-1957-incomplete-clone.mjs - are unaffected.
  */
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { emptyCloneTarget } from './fresh-clone.lib.mjs';
 
+import { describeTransientError } from './transient-errors.lib.mjs';
 import { isENOSPC } from './lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 // Issue #2192: GitHub throttles *anonymous* git downloads; the wording overlaps
@@ -29,19 +29,6 @@ export const classifyCloneError = errorOutput => {
     return { type: 'ENOSPC', retryable: false, description: 'No space left on device' };
   }
 
-  // Transient server errors (5xx) - typically retryable
-  if (output.includes('error: 500') || output.includes('internal server error') || output.includes('error: 502') || output.includes('error: 503') || output.includes('error: 504')) {
-    return { type: 'TRANSIENT', retryable: true, description: 'GitHub server error' };
-  }
-  // Network-related errors - typically retryable
-  // Issue #1957: git fetch-pack/sideband disconnects (e.g.
-  // "fetch-pack: unexpected disconnect while reading sideband packet",
-  // "early EOF", "the remote end hung up unexpectedly", "RPC failed",
-  // "index-pack failed") leave an incomplete or missing clone but are transient.
-  if (output.includes('connection refused') || output.includes('connection timed out') || output.includes('connection reset') || output.includes('unable to connect') || output.includes('network is unreachable') || output.includes('ssl error') || output.includes('unexpected disconnect') || output.includes('sideband') || output.includes('early eof') || output.includes('remote end hung up') || output.includes('rpc failed') || output.includes('fetch-pack') || output.includes('index-pack failed') || output.includes('transfer closed')) {
-    return { type: 'NETWORK', retryable: true, description: 'Network connectivity issue (interrupted transfer)' };
-  }
-
   // Issue #2192: GitHub refusing an *unauthenticated* download. Retryable, but
   // waiting is not the remedy — the clone has to be authenticated. Checked
   // before PERMISSION/NOT_FOUND/RATE_LIMIT because GitHub's wording ("limiting",
@@ -50,18 +37,28 @@ export const classifyCloneError = errorOutput => {
     return { type: 'ANONYMOUS_RATE_LIMIT', retryable: true, description: 'GitHub is limiting unauthenticated downloads (this clone was not authenticated)' };
   }
 
+  // Rate limiting - retryable with backoff
+  if (output.includes('rate limit') || output.includes('too many requests') || /\b(?:error:|http) 429\b/.test(output)) {
+    return { type: 'RATE_LIMIT', retryable: true, description: 'Rate limit exceeded' };
+  }
+
   // Authentication/permission errors - not retryable
-  if (output.includes('error: 401') || output.includes('error: 403') || output.includes('authentication failed') || output.includes('permission denied')) {
+  if (/\b(?:error:|http) 40[13]\b/.test(output) || output.includes('authentication failed') || output.includes('permission denied')) {
     return { type: 'PERMISSION', retryable: false, description: 'Authentication or permission error' };
   }
   // Repository not found - not retryable
-  if (output.includes('error: 404') || output.includes('not found') || output.includes('repository not found')) {
+  if (/\b(?:error:|http) 404\b/.test(output) || (output.includes('not found') && !output.includes('host not found'))) {
     return { type: 'NOT_FOUND', retryable: false, description: 'Repository not found' };
   }
 
-  // Rate limiting - retryable with backoff
-  if (output.includes('rate limit') || output.includes('too many requests') || output.includes('api rate limit exceeded')) {
-    return { type: 'RATE_LIMIT', retryable: true, description: 'Rate limit exceeded' };
+  // A clone only reads from GitHub. Its caller clears the partial checkout
+  // before retrying, including when gh received a truncated reply.
+  const failure = describeTransientError(errorOutput, { truncatedReplyIsTransient: true });
+  if (failure.category === 'github-server' || /error: 50[0234]\b/.test(output)) {
+    return { type: 'TRANSIENT', retryable: true, description: 'GitHub server error' };
+  }
+  if (failure.transient) {
+    return { type: 'NETWORK', retryable: true, description: 'Network connectivity issue (interrupted transfer)' };
   }
   // Default to retryable for unknown errors
   return { type: 'UNKNOWN', retryable: true, description: 'Unknown error' };
@@ -72,10 +69,7 @@ export const classifyCloneError = errorOutput => {
 // created up-front by setupTempDirectory and may be the configured working directory.
 export const cleanPartialClone = async tempDir => {
   try {
-    const entries = await fs.readdir(tempDir);
-    for (const entry of entries) {
-      await fs.rm(path.join(tempDir, entry), { recursive: true, force: true });
-    }
+    await emptyCloneTarget(tempDir);
   } catch (error) {
     // Directory may not exist yet, or be unreadable — non-fatal; the retry/clone
     // will surface any real problem with a clearer message.

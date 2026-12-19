@@ -1,3 +1,4 @@
+import { fetchWithRetry } from '../src/network-retry.lib.mjs';
 /**
  * Ask a container registry two questions over plain HTTP: what an *anonymous*
  * consumer can see, and whether a credential can actually write.
@@ -129,14 +130,18 @@ export async function request({ url, method = 'GET', headers = {}, fetchImpl = f
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       init.signal = AbortSignal.timeout(timeoutMs);
     }
-    const response = await fetchImpl(url, init);
-    const body = typeof response.text === 'function' ? await response.text() : '';
-    return {
-      status: response.status,
-      body: typeof body === 'string' ? body : '',
-      location: response.headers?.get?.('location') || '',
-      error: '',
-    };
+    return await fetchWithRetry(url, init, {
+      fetchImpl,
+      read: async response => {
+        const body = typeof response.text === 'function' ? await response.text() : '';
+        return {
+          status: response.status,
+          body: typeof body === 'string' ? body : '',
+          location: response.headers?.get?.('location') || '',
+          error: '',
+        };
+      },
+    });
   } catch (error) {
     return { status: 0, body: '', location: '', error: error?.message || String(error) };
   }

@@ -67,7 +67,25 @@ export function createCodexTaskScopeAllocator({ executionHome } = {}) {
       const namespace = executionHome ? path.dirname(executionHome) : buildCodexTaskScopeNamespace(options);
       await prepareNamespace(namespace);
       const codexHome = executionHome ?? (await fs.mkdtemp(path.join(namespace, 'run-')));
-      if (executionHome) await fs.mkdir(codexHome, { mode: 0o700 });
+      if (executionHome) {
+        await fs.mkdir(codexHome, { mode: 0o700 }).catch(async error => {
+          if (error.code !== 'EEXIST') throw error;
+          const previous = await fs.lstat(codexHome);
+          if (!previous.isDirectory() || previous.uid !== process.getuid() || (previous.mode & 0o777) !== 0o700) throw unsafeNamespace();
+          // Never run with stale configuration or unlink anything we didn't allocate.
+          // Shared rollouts and audit files live outside this private directory.
+          for (const name of CODEX_SESSION_DIRECTORIES) {
+            const target = await fs.readlink(path.join(codexHome, name)).catch(err => {
+              if (err.code === 'ENOENT') return null;
+              throw unsafeNamespace();
+            });
+            if (target && path.resolve(codexHome, target) !== path.join(options.baseCodexHome, name)) throw unsafeNamespace();
+          }
+          const interrupted = await fs.mkdtemp(path.join(namespace, '.interrupted-'));
+          await fs.rename(codexHome, path.join(interrupted, 'scope'));
+          await fs.mkdir(codexHome, { mode: 0o700 });
+        });
+      }
       scopes.push({ codexHome, identity: await fs.lstat(codexHome) });
       return codexHome;
     },

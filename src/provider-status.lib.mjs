@@ -22,6 +22,7 @@
  * from a problem of our own (docs/case-studies/issue-4048/).
  */
 
+import { fetchJsonWithRetry } from './network-retry.lib.mjs';
 import { providerStatus as providerStatusConfig } from './config.lib.mjs';
 
 /** Components that matter to each tool. Matched case-insensitively by substring. */
@@ -103,12 +104,12 @@ export const fetchProviderStatus = async (tool, { fetchImpl = globalThis.fetch, 
   const endpoint = `${pageUrl.replace(/\/+$/, '')}/api/v2/summary.json`;
   let value;
   try {
-    const response = await fetchImpl(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    const { response, data } = await fetchJsonWithRetry(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) }, { fetchImpl });
     if (!response.ok) {
       await response.body?.cancel?.();
       value = { ok: false, tool, pageUrl, hasIssues: false, error: `HTTP ${response.status}` };
     } else {
-      value = parseStatuspageSummary(await response.json(), { tool, pageUrl });
+      value = parseStatuspageSummary(data, { tool, pageUrl });
     }
   } catch (error) {
     value = { ok: false, tool, pageUrl, hasIssues: false, error: error?.name === 'TimeoutError' ? `timed out after ${timeoutMs}ms` : error?.message || String(error) };
@@ -162,12 +163,12 @@ export const fetchProviderIncidents = async (tool, { from, to = Date.now(), fetc
   const pageUrl = getProviderStatusPageUrl(tool);
   if (!enabled || !pageUrl || typeof fetchImpl !== 'function') return { ok: false, tool, pageUrl, incidents: [], error: !enabled ? 'disabled' : 'no status page for this tool' };
   try {
-    const response = await fetchImpl(`${pageUrl.replace(/\/+$/, '')}/api/v2/incidents.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    const { response, data } = await fetchJsonWithRetry(`${pageUrl.replace(/\/+$/, '')}/api/v2/incidents.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) }, { fetchImpl });
     if (!response.ok) {
       await response.body?.cancel?.();
       return { ok: false, tool, pageUrl, incidents: [], error: `HTTP ${response.status}` };
     }
-    return { ok: true, tool, pageUrl, incidents: findIncidentsOverlapping(await response.json(), { tool, from, to }) };
+    return { ok: true, tool, pageUrl, incidents: findIncidentsOverlapping(data, { tool, from, to }) };
   } catch (error) {
     return { ok: false, tool, pageUrl, incidents: [], error: error?.name === 'TimeoutError' ? `timed out after ${timeoutMs}ms` : error?.message || String(error) };
   }

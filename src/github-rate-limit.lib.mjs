@@ -13,14 +13,14 @@
  * The retry policy required by the issue:
  *   wait = (resetTimestamp - now) + bufferMs (10 min) + random(jitterMs) (0-5 min)
  *
- * `bufferMs` and `jitterMs` already exist in src/config.lib.mjs#limitReset
+ * `bufferMs` and `jitterMs` already exist in src/retry-config.lib.mjs#limitReset
  * (added in #1236 for Claude limit waits) so we re-use them rather than
  * duplicate constants.
  */
 import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
-import { limitReset, retryLimits } from './config.lib.mjs';
+import { limitReset, retryLimits } from './retry-config.lib.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';
@@ -84,6 +84,10 @@ export const parseRateLimitReset = error => {
   return null;
 };
 
+// This probe supports the rate-limit wrapper. Use the transport-only
+// retry driver here to avoid recursively logging another rate-limit request.
+const readRateLimit = () => retryGitHubOperation(() => exec('gh api rate_limit', { timeout: 60_000 }), { label: 'gh api rate_limit', maxAttempts: 2, retryTruncatedReply: true });
+
 /**
  * Ask `gh api rate_limit` directly when the error didn't carry a reset header.
  * Returns the most-restrictive (soonest) reset time across the resources we
@@ -94,8 +98,7 @@ export const parseRateLimitReset = error => {
  */
 export const fetchNextRateLimitReset = async () => {
   try {
-    // eslint-disable-next-line gh-rate-limit/no-direct-gh-exec -- this IS the rate-limit helper; calling itself recursively would loop.
-    const { stdout } = await exec('gh api rate_limit', { timeout: 60_000 });
+    const { stdout } = await readRateLimit();
     const data = JSON.parse(stdout);
     const resources = data?.resources || {};
     const candidates = [];
@@ -144,8 +147,7 @@ const normalizeRateLimitUsageEntry = (resource, entry) => {
  */
 export const fetchGitHubRateLimitUsage = async () => {
   try {
-    // eslint-disable-next-line gh-rate-limit/no-direct-gh-exec -- this IS the centralized rate-limit helper; routing through itself would recurse.
-    const { stdout } = await exec('gh api rate_limit', { timeout: 60_000 });
+    const { stdout } = await readRateLimit();
     const data = JSON.parse(stdout);
     const resources = data?.resources || {};
     return GITHUB_RATE_LIMIT_USAGE_RESOURCES.map(resource => normalizeRateLimitUsageEntry(resource, resources[resource])).filter(Boolean);
@@ -338,6 +340,7 @@ const isTransientCompareApiError = error => {
  * @param {() => Promise<T>} fn
  * @param {object} [options]
  * @param {number} [options.maxAttempts] - hard cap on rate-limit retries (default `retryLimits.maxApiRetries`).
+ * @param {() => Promise<void>} [options.beforeRateLimitRetry] - reset partial clone state before a rate-limit wait.
  * @param {number} [options.transientMaxAttempts] - hard cap on transient network retries (default `retryLimits.maxApiRetries`).
  * @param {number} [options.transientDelay] - initial transient retry delay in ms (default 1000).
  * @param {number} [options.transientBackoff] - backoff multiplier for transient retries (default 2).
@@ -383,6 +386,7 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
       maxAttempts,
       isRateLimited: isRateLimitError,
       wait: async (failure, attempt) => {
+        await options.beforeRateLimitRetry?.();
         const reset = parseRateLimitReset(failure) || (await fetchNextRateLimitReset());
         const { waitMs, deadline, bufferMs, jitterMs } = computeRateLimitWait(reset);
         const waitMinutes = Math.round(waitMs / 60_000);

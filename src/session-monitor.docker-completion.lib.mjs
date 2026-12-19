@@ -1,5 +1,5 @@
 /** Docker task retention and cleanup decisions when the monitor observes an exit. */
-import { snapshotImagesForContainer } from './kill-recovery-snapshot-cleanup.lib.mjs';
+import { removeSnapshotImages, snapshotImagesForContainer } from './kill-recovery-snapshot-cleanup.lib.mjs';
 import { isSessionPaused, isStoppedDockerState } from './session-pause.lib.mjs';
 import { classifySessionOutcome } from './work-session-formatting.lib.mjs';
 
@@ -63,4 +63,37 @@ export function retainStoppedDockerTask(info, status, action) {
   if (!action?.resumeAvailable || info.killRecoverySessionId) return;
   info.retainedForResume = true;
   if (status?.sessionName) info.dockerContainerName = status.sessionName;
+}
+
+export async function applyDockerTaskContainerCompletionAction(action, { verbose = false, removeDockerContainer = null, removeImages = removeSnapshotImages, sessionInfo = null } = {}) {
+  if (!action?.applies || (!action.shouldRemove && !action.containerRemoved) || !action.containerName) return;
+  // Issue #2889: a `docker start` recovery now runs in this container.
+  if (sessionInfo?.killRecoveryContainerName === action.containerName) {
+    if (verbose) console.log(`[VERBOSE] Keeping docker task container '${action.containerName}': its recovery runs in it`);
+    return;
+  }
+  try {
+    const removeFn =
+      removeDockerContainer ||
+      (async (containerName, removeVerbose) => {
+        const runner = await import('./isolation-runner.lib.mjs');
+        return runner.removeDockerContainer(containerName, removeVerbose, { force: false });
+      });
+    const result = action.containerRemoved ? { success: true } : await removeFn(action.containerName, verbose);
+    // Both docker start and a snapshot recovery reuse the original bind mount.
+    if (result?.success && !sessionInfo?.killRecoveryContainerName) await action.removeCodexFork?.();
+    if (!action.shouldRemove) return;
+    if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { verbose });
+    if (verbose) {
+      if (result?.success) {
+        console.log(`[VERBOSE] Removed docker task container '${action.containerName}' after terminal session completion`);
+      } else {
+        console.log(`[VERBOSE] Could not remove docker task container '${action.containerName}': ${result?.error || 'unknown error'}`);
+      }
+    }
+  } catch (error) {
+    if (verbose) {
+      console.log(`[VERBOSE] Could not remove docker task container '${action.containerName}': ${error?.message || error}`);
+    }
+  }
 }

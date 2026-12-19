@@ -1,18 +1,8 @@
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
+import { incidentGitHub } from './incident-github.mjs';
 
 export async function githubIssueJson(args) {
-  const { ghWithRateLimitRetry } = await import('../../../github-rate-limit.lib.mjs');
-  return ghWithRateLimitRetry(
-    async () => {
-      const { stdout } = await run('gh', ['api', '--hostname', 'github.com', '--method', 'GET', ...args], { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
-      return JSON.parse(stdout);
-    },
-    { retryTruncatedReply: true }
-  );
+  return incidentGitHub(['api', '--hostname', 'github.com', '--method', 'GET', ...args], { read: true });
 }
 
 async function searchIssues(query) {
@@ -120,7 +110,7 @@ async function releaseTime(version) {
     const release = await githubIssueJson([`repos/link-assistant/hive-mind/releases/tags/v${encodeURIComponent(version)}`]);
     return Date.parse(release.published_at);
   } catch (error) {
-    if (/HTTP 404\b/.test(error.stderr ?? '')) return NaN;
+    if (/HTTP 404\b/.test(error.cause?.stderr ?? '')) return NaN;
     throw error;
   }
 }

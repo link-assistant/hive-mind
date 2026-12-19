@@ -475,7 +475,7 @@ test('Codex exec parser turns compact diagnostics into sub-session usage rows', 
   });
   const renderedStats = buildBudgetStatsString(budgetStatsData);
   assert.equal(budgetStatsData.subSessions.length, 3);
-  assert.match(renderedStats, /\*\*GPT-5\.5:\*\* \(3 sub-sessions\)/);
+  assert.match(renderedStats, /\(3 sub-sessions\)/);
   assert.match(renderedStats, /1\. ~125K \/ 200K \(63%\) input tokens/);
   assert.match(renderedStats, /_Sub-session values are estimates from observed compact events/);
 });

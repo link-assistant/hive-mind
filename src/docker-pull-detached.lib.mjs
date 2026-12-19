@@ -18,6 +18,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3207
  */
 
+import { retryNetwork } from './network-retry.lib.mjs';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,7 +41,9 @@ export const dockerExecFileAsync = promisify(execFile);
  * first — with `code: 'ETIMEDOUT'` and `continuesInBackground: true` while the
  * pull goes on.
  */
-export const startDetachedDockerPull = (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } = {}) =>
+export const startDetachedDockerPull = (args, options = {}) => retryNetwork(timeoutMs => pullOnce(args, { ...options, timeoutMs }), { timeoutMs: options.timeoutMs });
+
+const pullOnce = (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } = {}) =>
   new Promise((resolve, reject) => {
     const outputDir = fs.mkdtempSync(path.join(tmpDir, 'hive-mind-docker-pull-')); // hive-sync-ok: one small temp dir per pull
     const outputPath = path.join(outputDir, 'output.log');
@@ -104,6 +107,6 @@ export const startDetachedDockerPull = (args, { timeoutMs, spawnImpl = spawn, tm
  * Pull through the caller's `run` seam: detached when that is the real
  * runner, as a plain `run('docker', args)` otherwise.
  */
-export const pullDockerImage = (args, { run = dockerExecFileAsync, timeoutMs, spawnImpl } = {}) => (run === dockerExecFileAsync ? startDetachedDockerPull(args, { timeoutMs, spawnImpl }) : run('docker', args, { encoding: 'utf8', timeout: timeoutMs }));
+export const pullDockerImage = (args, { run = dockerExecFileAsync, timeoutMs, spawnImpl } = {}) => (run === dockerExecFileAsync ? startDetachedDockerPull(args, { timeoutMs, spawnImpl }) : retryNetwork(remaining => run('docker', args, { encoding: 'utf8', timeout: remaining }), { timeoutMs }));
 
 export default { dockerExecFileAsync, pullDockerImage, startDetachedDockerPull };

@@ -45,7 +45,7 @@ export class HiveRunReport {
     const outcome = this.getOutcome(queue, options);
     await log(`\n${outcome.message}`);
     await log(`   Found: ${outcome.found}`);
-    await log(`   Completed: ${outcome.completed}`);
+    await log(`   ${options?.bulk ? 'Submitted' : 'Completed'}: ${outcome.completed}`);
     await log(`   Failed: ${outcome.failed}`);
     await log(`   Skipped: ${outcome.skipped.size}`);
     await log(`   Waiting: ${outcome.pending}`);

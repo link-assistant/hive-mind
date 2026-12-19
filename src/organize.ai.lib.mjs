@@ -38,6 +38,8 @@ export function buildOrganizationInvocation({ tool, model, think = null, codexRe
   const emptyGhConfig = join(tempDir, 'empty-gh');
   const env = sanitizeOrganizationEnvironment(baseEnv, emptyGhConfig);
 
+  think ??= 'default';
+  if (think === 'auto' && !['claude', 'codex'].includes(tool)) throw new Error(`--think auto is not supported by ${tool}`);
   switch (tool) {
     case 'antigravity':
       return buildAntigravityPlanningInvocation({ model, userPrompt, schema: ORGANIZE_PLAN_SCHEMA, env: { ...env, ...buildGeolocationEnv() }, effort: resolveAntigravityEffort({ model, think }) });

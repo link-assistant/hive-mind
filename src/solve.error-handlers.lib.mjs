@@ -54,14 +54,15 @@ export const handleFailure = async options => {
   try {
     const { criticalErrorRecovery } = await import('./config.lib.mjs');
     if (criticalErrorRecovery.autoCommitUncommittedChanges && cleanupContext?.tempDir) {
-      const { commitUncommittedChangesOnCriticalError } = await import('./critical-error-commit.lib.mjs');
-      await commitUncommittedChangesOnCriticalError({
+      const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./critical-error-commit.lib.mjs');
+      const preserved = await commitUncommittedChangesOnCriticalError({
         tempDir: cleanupContext.tempDir,
         branchName: cleanupContext.branchName,
         $,
         log,
         reason: `${errorType || 'execution'} error`,
       });
+      global.failurePreservationNote = preservationNote(preserved);
     }
   } catch (preserveError) {
     await log(`  ⚠️  Could not auto-commit changes before failure exit: ${preserveError.message}`, { verbose: true });
@@ -113,9 +114,10 @@ export const handleFailure = async options => {
           log,
           sanitizeLogContent,
           verbose: argv.verbose,
-          errorMessage: cleanErrorMessage(error),
+          errorMessage: [cleanErrorMessage(error), global.failurePreservationNote].filter(Boolean).join('\n\n'),
           failureActionSection: error?.failureActionSection || null,
           // Issue #1225: Pass model and tool info for PR comments
+          argv,
           requestedModel: argv.originalModel || argv.model,
           tool: argv.tool || 'claude',
         });

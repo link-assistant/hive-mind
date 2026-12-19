@@ -18,6 +18,10 @@
 
 TELEGRAM_BOT_TOKEN: YOUR_TELEGRAM_BOT_TOKEN
 
+# Optional API delegation. See docs/ORCHESTRATOR.md
+# TELEGRAM_USE_ORCHESTRATOR: worker:8080
+# TELEGRAM_ORCHESTRATOR_MODE: paced
+
 # Optional: Allowed chat IDs in lino notation (Links Notation)
 # If not set, all chats are allowed
 TELEGRAM_ALLOWED_CHATS: (

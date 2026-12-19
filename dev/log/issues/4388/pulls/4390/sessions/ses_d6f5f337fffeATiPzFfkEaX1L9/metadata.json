@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 3,
+  "collectedAt": "2026-12-19T23:31:57.835Z",
+  "issueNumber": "4388",
+  "prNumber": "4390",
+  "branchName": "issue-4388-eeb77184e90a",
+  "tool": null,
+  "sessionId": "ses_d6f5f337fffeATiPzFfkEaX1L9",
+  "rawCommand": null,
+  "developmentLogDirectory": "./dev/log/issues/4388/pulls/4390",
+  "caseStudyDirectory": "./docs/case-studies/issue-4388",
+  "artifacts": {
+    "solveLog": "./dev/log/issues/4388/pulls/4390/sessions/ses_d6f5f337fffeATiPzFfkEaX1L9/solve.log",
+    "solveLogRange": {
+      "startByte": 0,
+      "endByte": 408610
+    },
+    "sessionFiles": []
+  }
+}

@@ -1,3 +1,4 @@
+import { gitSubcommand } from '../src/github-operation-retry.lib.mjs';
 import { staticArgv } from './github-operation-detect.mjs';
 
 // Look at individual transport calls. Importing a wrapper elsewhere in the
@@ -5,17 +6,21 @@ import { staticArgv } from './github-operation-detect.mjs';
 const nameOf = node => (node.type === 'MemberExpression' ? (node.computed ? node.property.value : node.property.name) : node.name);
 const textOf = node => (node?.type === 'TemplateLiteral' ? node.quasis.map(q => q.value.raw).join('_') : node?.value);
 
-const clonePattern = /^(?:git\s+(?:(?:-[Cc]|--git-dir|--work-tree)\s+\S+\s+|--\S+\s+)*clone|gh\s+repo\s+clone)(?:\s|$)/;
-function isClone(node, scopeOf) {
-  if (node.type === 'TaggedTemplateExpression') return clonePattern.test(textOf(node.quasi).trim());
+function commandText(node, scopeOf) {
+  if (node.type === 'TaggedTemplateExpression') return textOf(node.quasi).trim();
   const [first, second] = node.arguments;
   const executor = nameOf(node.callee);
   const tool = textOf(first) || executor;
-  if (tool === 'git' || tool === 'gh') {
+  if (['git', 'gh', 'curl', 'wget'].includes(tool)) {
     const argv = staticArgv(tool === executor ? first : second, scopeOf);
-    return argv && clonePattern.test(`${tool} ${argv.join(' ')}`);
+    return argv ? `${tool} ${argv.join(' ')}` : '';
   }
-  return /^(?:exec|run|spawn)/i.test(executor) && clonePattern.test(String(tool).trim());
+  return /^(?:exec|run|spawn)/i.test(executor) ? String(tool).trim() : '';
+}
+
+function missingDownloadRetry(command) {
+  if (!/^(?:curl|wget)\s/.test(command) || /\s--(?:version|help)(?:\s|$)/.test(command)) return false;
+  return command.startsWith('curl') ? !/\s--retry(?:\s+|=)[1-9]\d*(?:\s|$)/.test(command) : !/\s(?:--tries(?:\s+|=)|-t\s*)(?:[2-9]|[1-9]\d+)(?:\s|$)/.test(command);
 }
 
 // The operation has to be deferred until the wrapper invokes its callback.
@@ -35,6 +40,7 @@ export default {
     schema: [],
     messages: {
       http: 'Use fetchWithRetry, fetchJsonWithRetry or retryNetwork. Document an existing bounded loop with // network-retry-ok: <reason>.',
+      download: 'Use bounded retries for downloads (--retry for curl, --tries for wget). Document intentional single-shot operations with // network-retry-ok: <reason>.',
       clone: 'Use cloneRepository or retryFreshClone so a partial checkout is cleaned before retrying.',
     },
   },
@@ -44,7 +50,9 @@ export default {
     const clients = new Set(['http', 'https']);
     function check(node) {
       let messageId;
-      if (isClone(node, arg => source.getScope(arg))) messageId = 'clone';
+      const command = commandText(node, arg => source.getScope(arg));
+      if (gitSubcommand(command) === 'clone' || /^gh\s+repo\s+clone(?:\s|$)/.test(command)) messageId = 'clone';
+      else if (missingDownloadRetry(command)) messageId = 'download';
       else if (node.type === 'CallExpression') {
         const name = nameOf(node.callee);
         if (transports.has(name) || (clients.has(node.callee.object?.name) && ['request', 'get'].includes(name))) messageId = 'http';
@@ -56,6 +64,11 @@ export default {
     }
     return {
       ImportDeclaration(node) {
+        if (['undici', 'node-fetch'].includes(node.source.value)) {
+          for (const specifier of node.specifiers) {
+            if (specifier.imported?.name === 'fetch' || (node.source.value === 'node-fetch' && specifier.type === 'ImportDefaultSpecifier')) transports.add(specifier.local.name);
+          }
+        }
         if (!/^(?:node:)?https?$/.test(node.source.value)) return;
         for (const specifier of node.specifiers) {
           if (specifier.type !== 'ImportSpecifier') clients.add(specifier.local.name);

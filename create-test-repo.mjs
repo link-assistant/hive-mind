@@ -313,7 +313,8 @@ try {
 
     // Using execSync to avoid command-stream's automatic quote addition
     const command = `gh issue create --repo ${repoUrl} --title "${issueTitle}" --body-file ${issueBodyFile}`;
-    const output = execSyncWithRetry(command, { encoding: 'utf8', cwd: '/tmp' });
+    // A lost reply can mean the issue already exists. Never duplicate it.
+    const output = execSyncWithRetry(command, { encoding: 'utf8', cwd: '/tmp' }, { maxAttempts: 1 });
     createIssueResult = { stdout: Buffer.from(output) };
 
     // Note: If GitHub CLI had a --title-file option (like --body-file), we would use that instead

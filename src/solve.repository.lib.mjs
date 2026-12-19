@@ -924,16 +924,16 @@ Thank you!`;
 // Issue #2198: clone-failure classification and partial-clone cleanup live in
 // their own module to keep this file under the line-limit warning threshold.
 // Re-exported so importers keep working.
-import { assertEmptyCloneTarget } from './fresh-clone.lib.mjs';
+import { assertEmptyCloneTarget, emptyCloneTarget } from './fresh-clone.lib.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
-import { commandOutput } from './transient-errors.lib.mjs';
+import { commandOutput, describeTransientError } from './transient-errors.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { classifyCloneError, cleanPartialClone } from './solve.clone-errors.lib.mjs';
 import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 export { classifyCloneError, cleanPartialClone };
 // Clone repository and set up remotes with retry mechanism
-export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, { clone = wrapDollarWithGhRetry($.raw, { transientMaxAttempts: 1 }), log = lib.log, exit = safeExit, sleep = wait } = {}) => {
+export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, { clone = wrapDollarWithGhRetry($.raw, { transientMaxAttempts: 1, beforeRateLimitRetry: () => emptyCloneTarget(tempDir) }), log = lib.log, exit = safeExit, sleep = wait } = {}) => {
   await assertEmptyCloneTarget(tempDir);
   const details = new Set();
   const maxRetries = 3;
@@ -947,8 +947,16 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, {
 
     // Only this loop may retry a broken transfer. Retrying inside the tag
     // before cleanPartialClone would hide the failure behind "directory exists".
-    // network-retry-ok: cloneRepository validates and cleans partial checkouts before each retry.
-    const cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
+    let cloneResult;
+    try {
+      // network-retry-ok: cloneRepository validates and cleans partial checkouts before each retry.
+      cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
+    } catch (error) {
+      // Some runners reject instead of resolving a non-zero command result.
+      const failure = describeTransientError(error, { truncatedReplyIsTransient: true });
+      if (!failure.transient || error?.name === 'AbortError') throw error;
+      cloneResult = { code: 1, stderr: failure.text };
+    }
     // Issue #1957: `gh repo clone` (and the `git clone` it wraps) can exit 0 even when
     // the underlying transfer was interrupted — e.g. "fetch-pack: unexpected disconnect
     // while reading sideband packet" — leaving an incomplete or completely missing

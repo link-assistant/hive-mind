@@ -32,7 +32,7 @@
  * Transport-level faults: the request never reached GitHub, or the connection
  * died mid-flight. Safe to retry for both git and gh.
  */
-export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'could not resolve host', 'could not resolve proxy', 'no such host', 'no route to host', 'ssl error', 'gnutls recv error', 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'tls handshake timeout', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
+export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'could not resolve host', 'could not resolve proxy', 'no such host', 'host not found', 'no route to host', 'ssl error', 'gnutls recv error', 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'tls handshake timeout', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
 
 /**
  * GitHub-side faults: the request reached GitHub and GitHub failed to serve

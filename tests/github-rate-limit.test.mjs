@@ -379,15 +379,17 @@ await test('retries gh commands on rate-limit error', async () => {
   limitReset.jitterMs = 0;
   try {
     let attempts = 0;
+    let cleanups = 0;
     const fakeDollar = () => {
       attempts++;
       if (attempts === 1) {
         const past = Math.floor((Date.now() - 60_000) / 1000);
         return Promise.reject(new Error(`HTTP 403\nX-RateLimit-Reset: ${past}\nAPI rate limit exceeded`));
       }
+      assert.equal(cleanups, 1);
       return Promise.resolve('recovered');
     };
-    const wrapped = wrapDollarWithGhRetry(fakeDollar, { log: () => {} });
+    const wrapped = wrapDollarWithGhRetry(fakeDollar, { log: () => {}, beforeRateLimitRetry: async () => cleanups++ });
     const r = await wrapped`gh api rate_limit`;
     assert.equal(r, 'recovered');
     assert.equal(attempts, 2);

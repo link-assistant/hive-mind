@@ -340,6 +340,7 @@ const isTransientCompareApiError = error => {
  * @param {() => Promise<T>} fn
  * @param {object} [options]
  * @param {number} [options.maxAttempts] - hard cap on rate-limit retries (default `retryLimits.maxApiRetries`).
+ * @param {() => Promise<void>} [options.beforeRateLimitRetry] - reset partial clone state before a rate-limit wait.
  * @param {number} [options.transientMaxAttempts] - hard cap on transient network retries (default `retryLimits.maxApiRetries`).
  * @param {number} [options.transientDelay] - initial transient retry delay in ms (default 1000).
  * @param {number} [options.transientBackoff] - backoff multiplier for transient retries (default 2).
@@ -385,6 +386,7 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
       maxAttempts,
       isRateLimited: isRateLimitError,
       wait: async (failure, attempt) => {
+        await options.beforeRateLimitRetry?.();
         const reset = parseRateLimitReset(failure) || (await fetchNextRateLimitReset());
         const { waitMs, deadline, bufferMs, jitterMs } = computeRateLimitWait(reset);
         const waitMinutes = Math.round(waitMs / 60_000);

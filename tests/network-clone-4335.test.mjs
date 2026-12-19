@@ -10,7 +10,7 @@ const eof = 'Post "https://api.github.com/graphql": EOF';
 const git = 'error: RPC failed; curl 56 GnuTLS recv error\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF\nfatal: fetch-pack: invalid index-pack output';
 
 test('clone uses shared network vocabulary without overriding permanent diagnoses', () => {
-  for (const text of [eof, 'EOF', 'net/http: TLS handshake timeout', 'Could not resolve host: github.com', 'connect ECONNREFUSED', 'unexpected end of JSON input', git]) {
+  for (const text of [eof, 'EOF', 'net/http: TLS handshake timeout', 'Could not resolve host: github.com', 'connect ECONNREFUSED', 'host not found', 'unexpected end of JSON input', git]) {
     const result = classifyCloneError(text);
     assert.equal(result.type, 'NETWORK', text);
     assert.equal(result.retryable, true);
@@ -24,6 +24,7 @@ test('clone uses shared network vocabulary without overriding permanent diagnose
     assert.equal(result.type, type);
     assert.equal(result.retryable, false);
   }
+  for (const text of ['HTTP 403: API rate limit exceeded', 'HTTP 429']) assert.equal(classifyCloneError(text).type, 'RATE_LIMIT');
   assert.equal(classifyCloneError('a file named EOF.txt').type, 'UNKNOWN');
 });
 
@@ -50,6 +51,24 @@ test('exhausted clone keeps git transfer details even when only the last API err
   for (const line of [...git.split('\n'), eof]) assert.ok(details.includes(line), line);
   assert.match(details, /VPN/);
   assert.doesNotMatch(details, /gh auth login/);
+});
+
+test('a rejected transfer is retried and a subsequent permission failure stops the loop', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'clone-4335-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const logs = [];
+  let calls = 0;
+  const token = 'ghp_' + 'X'.repeat(36);
+  const clone = async () => {
+    if (++calls === 1) throw Object.assign(new Error(eof), { stdout: git });
+    return { code: 1, stderr: `HTTP 403: permission denied for ${token}` };
+  };
+  await cloneRepository('owner/repo', dir, {}, 'owner', 'repo', { clone, log: line => logs.push(line), exit: code => assert.equal(code, 1), sleep: async () => {} });
+  assert.equal(calls, 2);
+  const report = logs.join('\n');
+  assert.match(report, /Authentication or permission error/);
+  assert.match(report, /fatal: early EOF/);
+  assert.ok(!report.includes(token));
 });
 
 test('shared readers recover from EOF without replaying uncertain writes', async () => {

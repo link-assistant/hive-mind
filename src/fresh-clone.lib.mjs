@@ -10,6 +10,8 @@ export async function assertEmptyCloneTarget(directory) {
 }
 
 export async function emptyCloneTarget(directory) {
+  // Git sometimes removes the target itself on failure.
+  await mkdir(directory, { recursive: true });
   for (const entry of await readdir(directory)) await rm(join(directory, entry), { recursive: true, force: true });
 }
 
@@ -22,10 +24,6 @@ export async function retryFreshClone(directory, clone, options = {}) {
     noun: 'git',
     retryTruncatedReply: true,
     ...options,
-    beforeRetry: async () => {
-      // Git sometimes removes the target itself on failure.
-      await mkdir(directory, { recursive: true });
-      await emptyCloneTarget(directory);
-    },
+    beforeRetry: () => emptyCloneTarget(directory),
   });
 }

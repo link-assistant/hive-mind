@@ -37,19 +37,20 @@ export const classifyCloneError = errorOutput => {
     return { type: 'ANONYMOUS_RATE_LIMIT', retryable: true, description: 'GitHub is limiting unauthenticated downloads (this clone was not authenticated)' };
   }
 
+  // Rate limiting - retryable with backoff
+  if (output.includes('rate limit') || output.includes('too many requests') || /\b(?:error:|http) 429\b/.test(output)) {
+    return { type: 'RATE_LIMIT', retryable: true, description: 'Rate limit exceeded' };
+  }
+
   // Authentication/permission errors - not retryable
   if (/\b(?:error:|http) 40[13]\b/.test(output) || output.includes('authentication failed') || output.includes('permission denied')) {
     return { type: 'PERMISSION', retryable: false, description: 'Authentication or permission error' };
   }
   // Repository not found - not retryable
-  if (/\b(?:error:|http) 404\b/.test(output) || output.includes('not found') || output.includes('repository not found')) {
+  if (/\b(?:error:|http) 404\b/.test(output) || (output.includes('not found') && !output.includes('host not found'))) {
     return { type: 'NOT_FOUND', retryable: false, description: 'Repository not found' };
   }
 
-  // Rate limiting - retryable with backoff
-  if (output.includes('rate limit') || output.includes('too many requests') || output.includes('api rate limit exceeded')) {
-    return { type: 'RATE_LIMIT', retryable: true, description: 'Rate limit exceeded' };
-  }
   // A clone only reads from GitHub. Its caller clears the partial checkout
   // before retrying, including when gh received a truncated reply.
   const failure = describeTransientError(errorOutput, { truncatedReplyIsTransient: true });

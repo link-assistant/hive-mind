@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
-import { wrapUseWithRetry } from './use-with-retry.lib.mjs';
+import { readFile } from 'node:fs/promises';
+import { findPackageJSON } from 'node:module';
+import { fetchWithRetry } from './network-retry.lib.mjs';
+import { USE_M_PACKAGE_VERSIONS, wrapUseWithRetry } from './use-with-retry.lib.mjs';
 import { wrapUseWithSingleFlight } from './use-m-single-flight.lib.mjs';
 
 // Both URLs are immutable and use independent CDNs. A mutable `latest` URL
@@ -31,64 +34,76 @@ const readBootstrapResponse = async (response, url) => {
   throw new Error(`use-m bootstrap was not available at ${url}: ${code.slice(0, 120)}`);
 };
 
-const fetchUseMCodeFromUrl = async (url, fetcher = fetch) => readBootstrapResponse(await fetcher(url), url);
+const fetchBootstrap = (url, { fetcher = globalThis.fetch, sleepImpl, log, timeoutMs = 10_000 }) => fetchWithRetry(url, { signal: AbortSignal.timeout(timeoutMs) }, { fetchImpl: fetcher, sleepImpl, log, read: response => readBootstrapResponse(response, url) });
 
-export const fetchUseMCodeFromCdn = async ({ fetcher = fetch } = {}) => {
-  let primaryError;
+async function loadFromMirrors(options, load) {
   try {
-    return await fetchUseMCodeFromUrl(USE_M_BOOTSTRAP_URL, fetcher);
-  } catch (error) {
-    primaryError = error;
+    return await load(await (options.fetchUseMCode?.() ?? fetchBootstrap(USE_M_BOOTSTRAP_URL, options)));
+  } catch (primaryError) {
+    options.log?.(`use-m primary bootstrap failed, trying ${USE_M_BOOTSTRAP_FALLBACK_URL}`);
+    try {
+      return await load(await fetchBootstrap(USE_M_BOOTSTRAP_FALLBACK_URL, options));
+    } catch (fallbackError) {
+      throw new AggregateError([primaryError, fallbackError], 'Failed to load use-m bootstrap from primary and fallback URLs', { cause: fallbackError });
+    }
   }
+}
 
+export const fetchUseMCodeFromCdn = (options = {}) => loadFromMirrors(options, code => code);
+
+const installedPin = async (name, version) => {
   try {
-    return await fetchUseMCodeFromUrl(USE_M_BOOTSTRAP_FALLBACK_URL, fetcher);
-  } catch (fallbackError) {
-    throw new Error(`Failed to load use-m bootstrap from primary and fallback URLs: ${primaryError.message}; ${fallbackError.message}`, { cause: fallbackError });
+    const manifest = JSON.parse(await readFile(findPackageJSON(name, import.meta.url), 'utf8'));
+    return manifest.name === name && manifest.version === version;
+  } catch (error) {
+    if (error.code === 'ERR_MODULE_NOT_FOUND' || error.code === 'ENOENT') return false;
+    throw error;
   }
 };
 
-const defaultFetchUseMCode = () => fetchUseMCodeFromUrl(USE_M_BOOTSTRAP_URL);
-const fallbackFetchUseMCode = () => fetchUseMCodeFromUrl(USE_M_BOOTSTRAP_FALLBACK_URL);
-
-/**
- * Load the shared use-m bootstrap.
- *
- * @param {object} [options]
- * @param {() => Promise<string>} [options.fetchUseMCode]
- * @returns {Promise<Function>} The global use-m `use` function.
- */
-export const ensureUseM = async (options = {}) => {
-  const { fetchUseMCode = defaultFetchUseMCode, log = null } = options;
-  if (typeof globalThis.use === 'undefined') {
-    let rawUse;
+async function installedLoader() {
+  const version = USE_M_BOOTSTRAP_URL.split('@')[1].split('/')[0];
+  if (!(await installedPin('use-m', version))) return null;
+  const { makeUse, use } = await import('use-m');
+  const pins = new Map(Object.entries(USE_M_PACKAGE_VERSIONS).map(([name, pin]) => [`${name}@${pin}`, name]));
+  const local = await makeUse({ specifierResolver: specifier => import.meta.resolve(pins.get(specifier)) });
+  return async (specifier, ...args) => {
+    const name = pins.get(specifier);
+    // Keep use-m's builtin, explicit version and standalone install paths.
+    if (!name || !(await installedPin(name, USE_M_PACKAGE_VERSIONS[name]))) return use(specifier, ...args);
     try {
-      rawUse = (await eval(await fetchUseMCode())).use;
+      return await local(specifier, ...args);
     } catch (error) {
-      if (typeof log === 'function') log(`   use-m latest bootstrap failed (${error.message}); trying ${USE_M_BOOTSTRAP_FALLBACK_URL}`);
-      rawUse = (await eval(await fallbackFetchUseMCode())).use;
+      // The retry wrapper repairs global aliases by recursively deleting
+      // them. Never pass it a path inside the production dependency tree.
+      throw new Error(`Cannot load installed ${specifier}`, { cause: error });
     }
-    // Issue #2092: a truncated global `npm install -g <pkg>` makes use-m throw
-    // `Failed to import module from '<...>/command-stream-v-latest/src/$.mjs'.`
-    // Only a few call sites used useWithRetry explicitly; wrapping here means
-    // every `await use(...)` in the codebase recovers by deleting the corrupt
-    // install directory and re-fetching.
-    //
-    // Issue #2113: retrying alone is not enough. use-m runs one
-    // `npm install -g <alias>@npm:<pkg>@<version>` per `use()` call with no
-    // in-flight dedup, and 38 modules under src/ load command-stream through
-    // use(), 31 of them with a top-level
-    // `await use('command-stream')`. Node evaluates sibling top-level-await
-    // subgraphs concurrently, so a cold container fires dozens of simultaneous
-    // global installs of the *same* alias directory; they delete and re-extract
-    // each other's trees, producing the ENOTEMPTY and half-extracted-package
-    // failures recorded in the issue. Every retry re-enters the same race, so
-    // the single-flight layer wraps the retry layer: identical loads collapse
-    // into one install, and installs of the same alias are serialised within
-    // and across processes.
-    globalThis.use = wrapUseWithSingleFlight(wrapUseWithRetry(rawUse));
-  } else {
+  };
+}
+
+async function bootstrap(options) {
+  const local = options.fetchUseMCode || options.fetcher ? null : await installedLoader();
+  const rawUse =
+    local ??
+    (await loadFromMirrors(options, async code => {
+      const loader = (await eval(code))?.use;
+      if (typeof loader !== 'function') throw new Error('Invalid use-m bootstrap');
+      return loader;
+    }));
+  return wrapUseWithSingleFlight(wrapUseWithRetry(rawUse));
+}
+
+let pending;
+export async function ensureUseM(options = {}) {
+  if (typeof globalThis.use !== 'undefined') {
     globalThis.use = wrapUseWithSingleFlight(wrapUseWithRetry(globalThis.use));
+  } else {
+    pending ??= bootstrap(options);
+    try {
+      globalThis.use = await pending;
+    } finally {
+      pending = undefined;
+    }
   }
   return globalThis.use;
-};
+}

@@ -1,0 +1,38 @@
+// @hive-mind-test-suite default
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { USE_M_PACKAGE_VERSIONS } from '../src/use-with-retry.lib.mjs';
+import { USE_M_BOOTSTRAP_URL, USE_M_BOOTSTRAP_FALLBACK_URL } from '../src/use-m-bootstrap.lib.mjs';
+import manifest from '../package.json' with { type: 'json' };
+import lock from '../package-lock.json' with { type: 'json' };
+
+test('all loader pins are production dependencies', () => {
+  const version = manifest.dependencies['use-m'];
+  for (const url of [USE_M_BOOTSTRAP_URL, USE_M_BOOTSTRAP_FALLBACK_URL]) assert.ok(url.endsWith(`use-m@${version}/use.js`));
+  for (const [name, pin] of Object.entries({ ...USE_M_PACKAGE_VERSIONS, 'use-m': version })) {
+    assert.equal(manifest.dependencies[name], pin);
+    assert.equal(lock.packages[`node_modules/${name}`].version, pin);
+    assert.ok(!lock.packages[`node_modules/${name}`].dev);
+  }
+});
+
+test('real solve reaches help and URL validation offline', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'solve-offline-'));
+  t.after(() => rmSync(cwd, { force: true, recursive: true }));
+  const cli = fileURLToPath(new URL('../src/solve.mjs', import.meta.url));
+  // Block loader fetches on all supported Node releases, even when the
+  // permission model does not yet support network restrictions.
+  const deny = 'globalThis.fetch = () => { console.error("unexpected fetch"); process.exit(99) }';
+  const probe = (...args) => spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(deny)}`, cli, ...args], { cwd, env: { HOME: cwd, PATH: process.env.PATH, npm_config_offline: 'true', npm_config_prefix: cwd }, encoding: 'utf8', timeout: 30000 });
+  const help = probe('--help');
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout + help.stderr, /Usage: solve/);
+  const invalid = probe('not-an-issue-url', '--only-prepare-command', '--no-tool-update');
+  assert.equal(invalid.status, 1, invalid.stderr);
+  assert.match(invalid.stdout + invalid.stderr, /Invalid GitHub URL/);
+});

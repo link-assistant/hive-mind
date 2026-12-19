@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Import Sentry instrumentation first (must be before other imports)
 import './instrument.mjs';
-import { ensureUseM, fetchUseMCodeFromCdn } from './use-m-bootstrap.lib.mjs';
+import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 import { wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
 import { normalizeRouting } from './orchestrator/lib/options.mjs';
 const earlyArgs = process.argv.slice(2);
@@ -56,7 +56,6 @@ if (isRunningDirectly) {
     if (typeof globalThis.use === 'undefined') {
       try {
         await ensureUseM({
-          fetchUseMCode: () => withTimeout(fetchUseMCodeFromCdn(), 10000, 'fetching use-m library'),
           log: message => console.log(message),
         });
       } catch (error) {

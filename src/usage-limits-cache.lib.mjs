@@ -6,21 +6,7 @@ import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
-/**
- * Parse an HTTP Retry-After header (delta seconds or HTTP-date) into milliseconds.
- *
- * @param {string|null|undefined} retryAfter - Raw header value
- * @param {number} [now] - Current time in ms (for tests)
- * @returns {number|null} Milliseconds to wait, or null when absent/unparseable
- * @see https://github.com/link-assistant/hive-mind/issues/2571
- */
-export function parseRetryAfterMs(retryAfter, now = Date.now()) {
-  if (retryAfter === null || retryAfter === undefined || retryAfter === '') return null;
-  const seconds = Number(retryAfter);
-  if (!Number.isNaN(seconds)) return seconds > 0 ? Math.round(seconds * 1000) : null;
-  const at = Date.parse(retryAfter);
-  return Number.isNaN(at) || at <= now ? null : at - now;
-}
+export { parseRetryAfterMs } from './network-retry.lib.mjs';
 
 /**
  * File identity plus a bounded content digest: same-size rewrites can share

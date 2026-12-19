@@ -864,11 +864,7 @@ const runWatchLoop = async (params, watch) => {
         });
         let limitContinuation = null;
         if (!toolResult.success) {
-          // Issue #1356: Check for usage limit errors FIRST (most specific)
-          // When usage limit is reached, wait for limitResetTime + buffer + jitter,
-          // then resume the session using --resume <sessionId> with a "Continue" prompt.
-          // Issue #1570: Always post a GitHub comment to notify the user about the delay
-          // and when exactly execution will be resumed, so the user doesn't think the process is stuck.
+          // Handle usage limits first and post the expected resume time before waiting (#1356, #1570).
           while (isUsageLimitReached(toolResult)) {
             const resetTime = toolResult.limitResetTime;
             const note = preservationNote(await commitUncommittedChangesOnCriticalError({ tempDir, branchName: effectiveBranch, $, log, reason: 'usage limit reached' }));

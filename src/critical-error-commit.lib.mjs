@@ -23,7 +23,7 @@ import { open, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 import { isAiToolScratchFile } from './ai-tool-scratch.lib.mjs';
-import { wrapDollarWithGitRetry } from './git-retry.lib.mjs';
+import { isGitHubRetryWrapped, retryGitHubOperation } from './github-operation-retry.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 
 /** Directories that hold build output in the ecosystems Hive Mind works on. */
@@ -243,14 +243,14 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
   if (!tempDir || typeof $ !== 'function') {
     return { committed: false, pushed: false };
   }
-  const runGit = wrapDollarWithGitRetry($, { log });
-  const git = runGit({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS) });
+  const git = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS) });
   // Leave time for local history inspection and ref updates after a stalled transfer.
-  const remoteGit = runGit({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS - 30000) });
+  const remoteGit = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS - 30000) });
   // A thrown transport failure must take the same fallback as a rejected push.
   const network = async run => {
     try {
-      return await run();
+      // Recovery can run before the solver has loaded its retry wrapper and configuration.
+      return await (isGitHubRetryWrapped(remoteGit) ? run() : retryGitHubOperation(run, { noun: 'git', label: 'Work preservation', log }));
     } catch (error) {
       return { code: 1, stderr: error.message };
     }

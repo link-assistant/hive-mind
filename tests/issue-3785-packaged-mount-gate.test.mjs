@@ -145,7 +145,14 @@ if(args[0]==='run'){
   }else{
     const index=args.at(-2);
     if(${JSON.stringify(failed)} && index==='0')process.exitCode=7;
-    else setTimeout(()=>{for(const mount of mounts.filter(m=>!m.target.endsWith('/.hive-mind-auth')))fs.writeFileSync(mount.source+'/task-'+index,'persisted')},100);
+    else setTimeout(()=>{
+      // Run the same writer as the packaged image, using symlinks for the
+      // synthetic binds so this also exercises WAL writes and the host merge.
+      const cwd=fs.mkdtempSync(__dirname+'/probe-');
+      for(const mount of mounts)fs.symlinkSync(mount.source,cwd+'/'+require('node:path').basename(mount.target),'dir');
+      const probe=args.at(-3).replaceAll('/probe/','./');
+      require('node:child_process').execFileSync(process.execPath,['-e',probe,index,args.at(-1)],{cwd});
+    },100);
   }
 }else if(args[0]==='image')console.log('sha256:synthetic');
 `,

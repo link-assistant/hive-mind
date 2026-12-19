@@ -1,0 +1,23 @@
+{"code":-32603,"message":"failed to list thread history: thread-store internal error: failed to open thread history database: failed to open thread history DB at <fixture>/.codex/.hive-mind-sqlite/thread_history_1.sqlite: error returned from database: (code: 26) file is not a database"}
+[codex-sqlite] thread_history_1.sqlite [{"suffix":"","size":23}] file is not a database (SQLite 26)
+Codex thread history thread_history_1.sqlite is invalid (file is not a database (SQLite 26)). Quarantined the database and sidecars in <fixture>/.codex/.hive-mind-sqlite/.quarantine-KoxBzn. Codex will rebuild from available rollouts. History missing from rollouts may be lost.
+{"historyMode":"paginated","preview":"fixture"}
+{"historyMode":"paginated","preview":"fixture"}
+{"historyMode":"paginated","preview":"fixture"}
+[codex-sqlite] thread_history_1.sqlite [{"suffix":"","size":4096},{"suffix":"-wal","size":115392},{"suffix":"-shm","size":32768}] quick_check ok
+[codex-sqlite] thread_history_1.sqlite [{"suffix":"","size":106496},{"suffix":"-wal","size":0},{"suffix":"-shm","size":32768}] quick_check ok
+[codex-sqlite] one merged goals_1.sqlite
+[codex-sqlite] one merged logs_2.sqlite
+[codex-sqlite] one merged memories_1.sqlite
+[codex-sqlite] one merged queue_1.sqlite
+[codex-sqlite] one merged state_5.sqlite
+[codex-sqlite] one merged thread_history_1.sqlite
+[codex-sqlite] thread_history_1.sqlite [{"suffix":"","size":106496}] quick_check ok
+[codex-sqlite] thread_history_1.sqlite [{"suffix":"","size":106496},{"suffix":"-wal","size":0},{"suffix":"-shm","size":32768}] quick_check ok
+[codex-sqlite] two merged goals_1.sqlite
+[codex-sqlite] two merged logs_2.sqlite
+[codex-sqlite] two merged memories_1.sqlite
+[codex-sqlite] two merged queue_1.sqlite
+[codex-sqlite] two merged state_5.sqlite
+[codex-sqlite] two merged thread_history_1.sqlite
+{"historyMode":"paginated","preview":"fixture"}

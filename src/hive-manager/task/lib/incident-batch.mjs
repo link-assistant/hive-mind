@@ -1,3 +1,4 @@
+import { historyGuidance } from '../../../codex-state/failure.mjs';
 import { createHash } from 'node:crypto';
 import { attemptEvidence, failureKind, taskBackend, timestamp, validateTaskUuid } from './inspection.mjs';
 import { maxIncidents, normalizeSelection, positiveAttempt, recordedVersion, selectIncidents } from './incident-selection.mjs';
@@ -47,7 +48,7 @@ async function renderReport(entry, policy) {
   const { sanitizeForPublication } = await import('../../../token-sanitization.lib.mjs');
   const { id, attempt, backend, exitCode, startedAt, finishedAt, installedVersion, hostSignature, laterSucceeded, evidence, action, route } = entry;
   const signature = typeof evidence?.signature === 'string' && /^[a-z0-9-]{1,50}$/.test(evidence.signature) ? evidence.signature : undefined;
-  const classification = failureKind({ exitCode, oomKilled: entry.memoryExhausted === true });
+  const classification = historyGuidance(signature) || failureKind({ exitCode, oomKilled: entry.memoryExhausted === true });
   const reportMarker = marker(entry);
   const lines = [reportMarker, '## Task failure', '', `- Execution \`${id}\``, `- Attempt ${attempt}`, `- Backend \`${backend}\``, `- Exit code ${exitCode}`, `- ${classification}`, `- Started ${timestamp(startedAt)}`, `- Finished ${timestamp(finishedAt)}`];
   if (signature) lines.push(`- Failure signature \`${signature}\``);

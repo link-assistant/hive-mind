@@ -1,3 +1,4 @@
+import { historyGuidance } from '../../codex-state/failure.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -86,7 +87,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 - Attempt ${attempt.number}
 - Backend \`${backend}\`
 - Exit code ${attempt.exitCode}
-- ${failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
+- ${historyGuidance(evidence.signature) || failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - Started ${timestamp(attempt.startedAt)}
 - Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}${incidentContext(task, attempt, evidence)}
 

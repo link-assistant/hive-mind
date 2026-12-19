@@ -404,6 +404,8 @@ Playwright MCP（模型上下文协议）为 Claude Code、Codex、OpenCode、Ag
 
 #### 安装
 
+在 Hive Mind 镜像中手动恢复注册时，请在服务器参数末尾添加 `--executable-path /home/box/.local/bin/hive-mind-chromium`，以使用镜像中预装的 Chromium。
+
 ```bash
 # 推荐：使用内存安全设置安装（适用于服务器和 Docker）
 claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080

@@ -406,6 +406,8 @@ Playwright MCP (Model Context Protocol) Claude Code, Codex, OpenCode, Agent, Qwe
 
 #### इंस्टॉलेशन
 
+Hive Mind इमेज में मैन्युअल रूप से पंजीकरण बहाल करते समय सर्वर के आर्ग्युमेंट के अंत में `--executable-path /home/box/.local/bin/hive-mind-chromium` जोड़ें। इससे इमेज में पहले से इंस्टॉल किया गया Chromium इस्तेमाल होगा।
+
 ```bash
 # अनुशंसित: memory-safe सेटिंग्स के साथ इंस्टॉल करें (servers और Docker के लिए)
 claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080

@@ -346,13 +346,17 @@ COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
 # The MCP package exposes its own executable.
 RUN npm install -g @playwright/mcp@latest --no-fund
 
+# Resolve the browser with Box's pinned Playwright, independently of MCP's revision.
+RUN chromium="$(node -p "require('$(npm root -g)/@playwright/test').chromium.executablePath()")" && \
+    test -x "$chromium" && ln -s "$chromium" /home/box/.local/bin/hive-mind-chromium
+
 # Verify both the Playwright CLI fallback and the locally installed MCP package.
 RUN playwright --version && \
     npx --no-install @playwright/mcp --help | grep -q -- '--headless'
 
 # Configure Playwright MCP for Claude CLI — fail the build if registration fails (issue #1514)
 RUN if command -v claude &>/dev/null; then \
-      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080; \
+      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium; \
     fi
 
 # Issue #2190: keep the global Codex configuration minimal. Codex syncs the
@@ -378,7 +382,7 @@ RUN if command -v codex &>/dev/null; then \
 # Discard build-time arg0 helpers before Codex tries to rename lower-layer directories.
 RUN if command -v codex &>/dev/null; then \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux" && \
-      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 && \
+      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium && \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
@@ -396,6 +400,10 @@ RUN if command -v claude >/dev/null 2>&1; then \
       ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))' && \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
+
+# A connected MCP server can still fail on first navigation. Gate publication on a real page load.
+RUN --mount=type=bind,source=scripts/verify-playwright-mcp.mjs,target=/tmp/verify-playwright-mcp.mjs,readonly \
+    timeout -k 5s 90s node /tmp/verify-playwright-mcp.mjs && rm -rf -- "$HOME/.codex/tmp/arg0-linux"
 
 # --- Disable noisy/unused Claude Code features and tools (issue #1627, issue #1642) ---
 # Autonomous headless hive-mind runs never benefit from tools that wait for

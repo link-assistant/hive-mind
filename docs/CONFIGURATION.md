@@ -429,6 +429,8 @@ Playwright MCP (Model Context Protocol) provides browser automation capabilities
 
 #### Installation
 
+In Hive Mind images, append `--executable-path /home/box/.local/bin/hive-mind-chromium` to the server arguments when manually restoring a registration. This selects the Chromium build installed in the image.
+
 ```bash
 # Recommended: Install with memory-safe settings (for servers and Docker)
 claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080

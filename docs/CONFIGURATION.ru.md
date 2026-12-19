@@ -406,6 +406,8 @@ Playwright MCP (Model Context Protocol) предоставляет возмож�
 
 #### Установка
 
+В образах Hive Mind при ручном восстановлении регистрации добавьте к аргументам сервера `--executable-path /home/box/.local/bin/hive-mind-chromium`, чтобы использовать установленную в образе сборку Chromium.
+
 ```bash
 # Рекомендуется: Установка с настройками безопасности памяти (для серверов и Docker)
 claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080

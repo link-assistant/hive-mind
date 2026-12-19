@@ -196,7 +196,7 @@ COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
 ARG HIVE_MIND_NODE_VERSION=26.15.1
-ARG HIVE_MIND_BUN_VERSION=1.4.5
+ARG HIVE_MIND_BUN_VERSION=1.5.0
 # Node >= 25 no longer bundles corepack, and the inherited copy is skipped
 # by the scan below, so without this `command -v corepack` finds nothing and every git
 # hook that runs the package manager through corepack (lefthook with
@@ -384,7 +384,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.352
+ARG CLAUDE_CODE_VERSION=2.1.353
 ARG CODEX_CLI_VERSION=0.179.0
 ARG QWEN_CODE_VERSION=0.30.6
 ARG GEMINI_CLI_VERSION=0.74.1

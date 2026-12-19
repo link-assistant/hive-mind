@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.6
+
+### Patch Changes
+
+- 4833033: Preserve unpushed commits when a task fails, even with a clean working tree. Report the commit SHAs and where the work was saved in failure comments.
+
 ## 2.60.5
 
 ### Patch Changes

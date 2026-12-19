@@ -52,7 +52,7 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
   return work;
 }
 
-export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
+export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   const exists = () =>
     fs.lstat(root).catch(error => {
@@ -60,7 +60,8 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, wa
     });
   if (!(await exists())) return false;
   return withCodexStorage(sqlite, async () => {
-    if (!(await exists())) return false;
+    const fork = await exists();
+    if (!fork) return false;
     for (const directory of [baseline, work]) {
       if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
     }
@@ -80,18 +81,28 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, wa
       await fs.rm(staging, { recursive: true, force: true });
     }
     if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
-    else if (!retain) await fs.rm(root, { recursive: true, force: true });
+    else if (!retain) {
+      const remove = () => fs.rm(root, { recursive: true, force: true });
+      if (deferCleanup) {
+        deferCleanup(() =>
+          withCodexStorage(sqlite, async () => {
+            const current = await exists();
+            if (current?.ino === fork.ino && current.dev === fork.dev) await remove();
+          })
+        );
+      } else await remove();
+    }
     return true;
   });
 }
 
-export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, verbose }) {
+export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose }) {
   const { sqlite } = codexStatePaths(homeDir);
   try {
     // Snapshot resumes retain the original bind mount.
     let original = sessionId;
     for (;;) {
-      if (await mergeTaskDatabases({ sqlite, sessionId: original, retain, verbose })) return true;
+      if (await mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose })) return true;
       if (!/-resume-\d+$/u.test(original)) return false;
       original = original.replace(/-resume-\d+$/u, '');
     }

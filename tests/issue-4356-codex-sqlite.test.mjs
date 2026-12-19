@@ -103,6 +103,35 @@ test('direct and routed Docker mounts see independent WAL snapshots and merge be
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
 });
 
+test('a snapshot recovery keeps its SQLite mount until the last writer has merged and stopped', async t => {
+  const { applyDockerTaskContainerCompletionAction } = await import('../src/session-monitor.lib.mjs');
+  const { homeDir, sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('killed'));
+  execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES('before')");
+  const complete = async (containerName, killRecoveryContainerName, success = true) => {
+    const action = { applies: true, shouldRemove: true, containerName };
+    assert.ok(
+      await finishCodexTask({
+        homeDir,
+        sessionId: containerName,
+        deferCleanup: cleanup => {
+          action.removeCodexFork = cleanup;
+        },
+      })
+    );
+    await applyDockerTaskContainerCompletionAction(action, { sessionInfo: { killRecoveryContainerName }, removeDockerContainer: async () => ({ success }) });
+  };
+  await complete('killed', 'killed-resume-1');
+  execute(work, state, "INSERT INTO threads VALUES('after')");
+  await complete('killed-resume-1', undefined, false);
+  await fs.stat(work);
+  await complete('killed-resume-1');
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT count(*) AS total FROM threads').get().total, 2);
+});
+
 test('two first runs merge complete paginated projections and retain both sets of local numeric IDs', async t => {
   const { sqlite, task } = await fixture(t);
   for (const id of ['long', 'short']) {

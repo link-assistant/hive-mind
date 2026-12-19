@@ -569,7 +569,7 @@ function getLastKnownDockerContainerFilesystemSize(sessionInfo) {
   return Number.isFinite(sessionInfo?.containerFilesystemLastBytes) ? sessionInfo.containerFilesystemLastBytes : null;
 }
 export async function applyDockerTaskContainerCompletionAction(action, { verbose = false, removeDockerContainer = null, removeImages = removeSnapshotImages, sessionInfo = null } = {}) {
-  if (!action?.applies || !action.shouldRemove || !action.containerName) return;
+  if (!action?.applies || (!action.shouldRemove && !action.containerRemoved) || !action.containerName) return;
   // Issue #2889: a `docker start` recovery now runs in this container.
   if (sessionInfo?.killRecoveryContainerName === action.containerName) {
     if (verbose) console.log(`[VERBOSE] Keeping docker task container '${action.containerName}': its recovery runs in it`);
@@ -583,6 +583,9 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
         return runner.removeDockerContainer(containerName, removeVerbose, { force: false });
       });
     const result = action.containerRemoved ? { success: true } : await removeFn(action.containerName, verbose);
+    // Both docker start and a snapshot recovery reuse the original bind mount.
+    if (result?.success && !sessionInfo?.killRecoveryContainerName) await action.removeCodexFork?.();
+    if (!action.shouldRemove) return;
     if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { verbose });
     if (verbose) {
       if (result?.success) {
@@ -824,9 +827,15 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       });
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
-      if (dockerTaskContainerAction.applies && sessionInfo.sessionId && !launchUnobserved && (!sessionInfo.tool || sessionInfo.tool === 'codex')) {
+      if (dockerTaskContainerAction.applies && !launchUnobserved && (!sessionInfo.tool || sessionInfo.tool === 'codex')) {
         const { finishCodexTask } = await import('./codex-state/forks.mjs');
-        await finishCodexTask({ sessionId: sessionInfo.sessionId, retain: !dockerTaskContainerAction.shouldRemove && !dockerTaskContainerAction.containerRemoved, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
+        await finishCodexTask({
+          sessionId: dockerTaskContainerAction.containerName,
+          deferCleanup: cleanup => {
+            dockerTaskContainerAction.removeCodexFork = cleanup;
+          },
+          verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1',
+        });
       }
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.

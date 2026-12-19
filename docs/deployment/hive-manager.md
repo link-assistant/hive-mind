@@ -67,6 +67,8 @@ hive-manager deploy logs --follow --tail 60
 
 Use [solve orchestration](../ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
 
+To add a supervised X mentions client alongside Telegram, see the [experimental X bot](../X-BOT.md).
+
 Choose `--variant dind` for an instance with its own Docker daemon. It uses a privileged container and a dedicated `<name>-dind-data` Docker volume for nested Docker state. Plain deployments default to Screen isolation. To use the host Docker daemon, select `--docker-socket /var/run/docker.sock` instead. A host socket gives the instance control of the host daemon. The DinD variant can also use that option for host image passthrough while keeping its own nested daemon. See [Docker deployment options](../DOCKER.md) for isolation and storage details.
 
 The manager persists Git identity in `git/config` under the deployment state directory. If you are moving from a manual host-socket deployment with a saved `gitconfig` file in the same state directory, the manager uses it to seed `git/config` when it initializes the `git` directory. Later deployments keep the managed config.

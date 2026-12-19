@@ -56,7 +56,7 @@ export async function snapshot(file, destination) {
 
 async function invalidHistory(file, entries) {
   if (entries[0].suffix !== '') return 'orphaned sidecars';
-  if (!entries[0].size && entries.length === 1) return 'empty database';
+  if (!entries[0].size) return 'empty database';
   // Preserve even a corrupt WAL/SHM pair without asking SQLite to open it
   // when page one is already known to be invalid.
   if (entries[0].size) {
@@ -129,3 +129,34 @@ export async function repairHistory(sqlite, { warn = console.warn, verbose = fal
 }
 
 export const ensureCodexHistory = (sqlite, options) => withCodexStorage(sqlite, () => repairHistory(sqlite, options));
+
+// Offline operator action. Only a verified copy may displace the current
+// store, which remains recoverable even when restoring an older backup.
+export async function restoreHistory(sqlite, source, warn = console.warn) {
+  const name = path.basename(source);
+  const target = path.join(sqlite, name);
+  if (!historyName.test(name) || !path.isAbsolute(source) || source === target || (await fs.realpath(source)) !== source) throw new Error('Specify an absolute path to a separate thread history backup.');
+  return withCodexStorage(sqlite, async () => {
+    const stage = await fs.mkdtemp(path.join(sqlite, '.restore-'));
+    try {
+      const file = path.join(stage, name);
+      await snapshot(source, file);
+      const db = openDatabase(file);
+      try {
+        if (db.prepare('PRAGMA integrity_check(1)').get().integrity_check !== 'ok' || db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid Codex thread history backup.');
+        for (const table of ['thread_history_projection_state', 'thread_turns', 'thread_items']) db.prepare(`SELECT thread_id FROM ${table} LIMIT 0`).get();
+      } finally {
+        db.close();
+      }
+      const previous = await inspectSet(target);
+      if (previous.length) {
+        const directory = await quarantine(target, previous);
+        warn(`Quarantined previous history in ${directory}. Restoring a backup may lose newer history missing from rollouts.`);
+      }
+      await fs.link(file, target);
+      warn(`Restored verified Codex history backup ${name}.`);
+    } finally {
+      await fs.rm(stage, { recursive: true, force: true });
+    }
+  });
+}

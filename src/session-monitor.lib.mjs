@@ -823,9 +823,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       });
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
-      if (dockerTaskContainerAction.applies && sessionInfo.sessionId && !launchUnobserved) {
+      if (dockerTaskContainerAction.applies && sessionInfo.sessionId && !launchUnobserved && (!sessionInfo.tool || sessionInfo.tool === 'codex')) {
         const { finishCodexTask } = await import('./codex-state/forks.mjs');
-        await finishCodexTask({ sessionId: sessionInfo.sessionId, retain: !dockerTaskContainerAction.shouldRemove && !dockerTaskContainerAction.containerRemoved, verbose });
+        await finishCodexTask({ sessionId: sessionInfo.sessionId, retain: !dockerTaskContainerAction.shouldRemove && !dockerTaskContainerAction.containerRemoved, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.

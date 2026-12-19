@@ -60,22 +60,55 @@ function mergeTurnMetadata(db, hasBase) {
     ON CONFLICT(turn,ordinal,fact_index) DO UPDATE SET item_id=excluded.item_id,payload=excluded.payload`);
   if (hasBase) {
     db.exec(`DELETE FROM main.facts AS h WHERE EXISTS (
-      SELECT 1 FROM original.facts b WHERE b.turn=h.turn AND b.ordinal=h.ordinal AND b.fact_index=h.fact_index
+      SELECT 1 FROM original.facts b JOIN original.turns t ON b.turn=t.id
+      JOIN main.turns m USING(rollout,turn_id) WHERE m.id=h.turn AND b.ordinal=h.ordinal AND b.fact_index=h.fact_index
       AND b.item_id IS h.item_id AND b.payload IS h.payload
       AND NOT EXISTS (SELECT 1 FROM incoming.facts f WHERE f.turn=b.turn AND f.ordinal=b.ordinal AND f.fact_index=b.fact_index));
       DELETE FROM main.turns AS h WHERE EXISTS (
-      SELECT 1 FROM original.turns b WHERE b.id=h.id AND b.rollout=h.rollout AND b.turn_id=h.turn_id
+      SELECT 1 FROM original.turns b WHERE b.rollout=h.rollout AND b.turn_id=h.turn_id
+      AND b.position=h.position AND b.final_agent_ordinal IS h.final_agent_ordinal
+      AND NOT EXISTS (SELECT 1 FROM main.facts WHERE turn=h.id)
       AND NOT EXISTS (SELECT 1 FROM incoming.turns f WHERE f.id=b.id))`);
   }
+}
+
+// Two forks can allocate the same slot to different durable IDs. Keep
+// existing allocations, placing collisions after both sequences in order.
+function mergeOrderedRows(db, table, keys, fields, hasBase, queue) {
+  const partition = queue ? ['thread_id'] : ['session_id', 'kind'];
+  const slot = queue ? 'queue_order' : 'ordinal';
+  const delta = changed(table, fields, hasBase);
+  if (queue) {
+    // Remove all updated rows before reinsertion so swaps are possible.
+    db.exec(`DELETE FROM main.queued_items AS h WHERE EXISTS
+      (SELECT 1 FROM incoming.queued_items f WHERE h.id=f.id AND f.updated_at_ms>=h.updated_at_ms AND ${delta})`);
+  }
+  const same = match(partition, 'x', 'f');
+  const values = fields.map(field => {
+    if (field === slot) return 'COALESCE(reassigned,' + slot + ')';
+    if (!queue && field === 'initial_state') return 'CASE WHEN reassigned IS NULL THEN initial_state END';
+    return quote(field);
+  });
+  db.exec(`WITH additions AS (
+      SELECT f.*, EXISTS(SELECT 1 FROM main.${table} x WHERE ${same} AND x.${slot}=f.${slot}) AS taken
+      FROM incoming.${table} f WHERE ${delta} AND NOT EXISTS (SELECT 1 FROM main.${table} h WHERE ${match(keys, 'h', 'f')})
+    ), numbered AS (
+      SELECT f.*, CASE WHEN taken THEN
+        max((SELECT max(${slot}) FROM main.${table} x WHERE ${same}),
+            (SELECT max(${slot}) FROM incoming.${table} x WHERE ${same}))
+        + row_number() OVER (PARTITION BY ${partition.join(',')},taken ORDER BY ${slot}) END AS reassigned
+      FROM additions f)
+    INSERT INTO main.${table} SELECT ${values.join(',')} FROM numbered`);
 }
 
 function mergeTable(db, name, hasBase) {
   const table = quote(name);
   const info = columns(db, 'main', name);
-  const keys = info.filter(c => c.pk).map(c => c.name);
+  const keys = name === 'thread_attachments' ? ['thread_id', 'attachment_type', 'identity_key'] : info.filter(c => c.pk).map(c => c.name);
   if (!keys.length) throw new Error(`Missing primary key in Codex SQLite table ${name}.`);
   const fields = info.map(c => c.name);
   const values = fields.filter(field => !keys.includes(field));
+  if (name === '_sqlx_migrations' && hasBase) return;
   if (hasBase) {
     // Deletion requires an unchanged predecessor. A concurrent update wins.
     db.exec(`DELETE FROM main.${table} AS h WHERE EXISTS (SELECT 1 FROM original.${table} b
@@ -87,19 +120,23 @@ function mergeTable(db, name, hasBase) {
     db.exec(`INSERT INTO main.logs(${list}) SELECT ${list} FROM incoming.logs f WHERE ${changed(table, fields, hasBase)}`);
     return;
   }
+  if (name === 'queued_items' || name === 'session_model_ids') return mergeOrderedRows(db, table, keys, fields, hasBase, name === 'queued_items');
   if (values.length && name !== '_sqlx_migrations') {
     // Merge unrelated field edits. Conflicting edits use the newer stock
     // timestamp, or the last completed merge when no timestamp exists.
-    const time = ['updated_at_ms', 'updated_at'].find(col => values.includes(col));
-    const assign = values.map(quote).map(col => (hasBase ? `${col}=CASE WHEN f.${col} IS b.${col} THEN h.${col} ELSE f.${col} END` : `${col}=f.${col}`));
+    const time = ['updated_at_ms', 'updated_at', 'created_at'].find(col => values.includes(col));
+    const assign = values.map(quote).map(col => {
+      const keep = [];
+      if (hasBase) keep.push(`f.${col} IS b.${col}`);
+      if (time) keep.push(`(h.${time} > f.${time}${hasBase ? ` AND h.${col} IS NOT b.${col}` : ''})`);
+      return keep.length ? `${col}=CASE WHEN ${keep.join(' OR ')} THEN h.${col} ELSE f.${col} END` : `${col}=f.${col}`;
+    });
     db.exec(`UPDATE main.${table} AS h SET ${assign.join(',')}
       FROM incoming.${table} f ${hasBase ? `LEFT JOIN original.${table} b ON ${match(keys, 'b', 'f')}` : ''}
-      WHERE ${match(keys, 'h', 'f')} AND ${changed(table, fields, hasBase)}
-      ${time ? `AND (h.${time} IS NULL OR f.${time} >= h.${time})` : ''}`);
+      WHERE ${match(keys, 'h', 'f')} AND ${changed(table, fields, hasBase)}`);
   }
   db.exec(`INSERT INTO main.${table} SELECT f.* FROM incoming.${table} f
-    WHERE NOT EXISTS (SELECT 1 FROM main.${table} h WHERE ${match(keys, 'h', 'f')}) AND ${changed(table, fields, hasBase)}
-    ON CONFLICT DO NOTHING`);
+    WHERE NOT EXISTS (SELECT 1 FROM main.${table} h WHERE ${match(keys, 'h', 'f')}) AND ${changed(table, fields, hasBase)}`);
 }
 
 function applyChanges(db, name) {

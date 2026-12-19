@@ -8,7 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import os from 'node:os';
 import { codexStatePaths } from '../src/codex-state/shared.mjs';
-import { ensureCodexHistory } from '../src/codex-state/sqlite.mjs';
+import { createCodexStorageScope } from '../src/codex-state/scope.mjs';
+import { ensureCodexHistory, restoreHistory } from '../src/codex-state/sqlite.mjs';
 import { finishCodexTask, forkPaths, mergeTaskDatabases, prepareTaskDatabases, taskDatabaseDirectory } from '../src/codex-state/forks.mjs';
 import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
 
@@ -144,4 +145,64 @@ test('failed merge keeps both the host and the fork for repair', async t => {
   await assert.rejects(mergeTaskDatabases(task('incompatible')), /Incompatible/);
   await fs.stat(path.join(work, state));
   execute(sqlite, state, "INSERT INTO threads VALUES ('still-original')");
+});
+
+test('restore only verified snapshots and preserve the previous history', async t => {
+  const { homeDir, sqlite } = await fixture(t);
+  const target = path.join(sqlite, history);
+  const source = path.join(homeDir, history);
+  const warnings = [];
+  await fs.writeFile(target, 'previous');
+  execute(homeDir, history, 'CREATE TABLE thread_items(thread_id TEXT PRIMARY KEY)');
+  await assert.rejects(restoreHistory(sqlite, source), /no such table/);
+  assert.equal(await fs.readFile(target, 'utf8'), 'previous');
+  execute(homeDir, history, 'CREATE TABLE thread_turns(thread_id TEXT PRIMARY KEY); CREATE TABLE thread_history_projection_state(thread_id TEXT PRIMARY KEY)');
+  await restoreHistory(sqlite, source, line => warnings.push(line));
+  const quarantine = (await fs.readdir(sqlite)).find(name => name.startsWith('.quarantine-'));
+  assert.equal(await fs.readFile(path.join(sqlite, quarantine, history), 'utf8'), 'previous');
+  assert.match(warnings[0], /lose newer history/);
+  assert.deepEqual(await ensureCodexHistory(sqlite), []);
+});
+
+test('colliding queue and model IDs survive independently and stale fields do not mask unrelated edits', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    state,
+    `CREATE TABLE session_model_ids(session_id TEXT,kind TEXT,external_key TEXT,ordinal INTEGER,initial_state TEXT,
+      PRIMARY KEY(session_id,kind,external_key),UNIQUE(session_id,kind,ordinal),CHECK((ordinal=0)=(initial_state IS NOT NULL)));
+    CREATE TABLE threads(id TEXT PRIMARY KEY, title TEXT, label TEXT, updated_at_ms INTEGER);
+    INSERT INTO threads VALUES ('thread','initial','none',0)`
+  );
+  const queue = 'queue_1.sqlite';
+  execute(sqlite, queue, 'CREATE TABLE queued_items(id TEXT PRIMARY KEY,thread_id TEXT,queue_order INTEGER,updated_at_ms INTEGER,UNIQUE(thread_id,queue_order))');
+  for (const id of ['a', 'b']) {
+    const work = await prepareTaskDatabases(task(id));
+    execute(work, state, `INSERT INTO session_model_ids VALUES ('session','user','${id}',0,'initial')`);
+    execute(work, state, id === 'a' ? "UPDATE threads SET title='newer',updated_at_ms=3" : "UPDATE threads SET label='independent',updated_at_ms=2");
+    execute(work, queue, `INSERT INTO queued_items VALUES ('${id}','thread',1,1)`);
+  }
+  for (const id of ['a', 'b']) await mergeTaskDatabases(task(id));
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.deepEqual({ ...db.prepare('SELECT * FROM threads').get() }, { id: 'thread', title: 'newer', label: 'independent', updated_at_ms: 3 });
+  assert.equal(db.prepare('SELECT group_concat(external_key ORDER BY ordinal) AS ids FROM session_model_ids').get().ids, 'a,b');
+  db.prepare('ATTACH DATABASE ? AS queue').run(path.join(sqlite, queue));
+  assert.equal(db.prepare('SELECT group_concat(id ORDER BY queue_order) AS ids FROM queue.queued_items').get().ids, 'a,b');
+});
+
+test('local scopes merge on disposal, shared mode remains explicit and failed launches release only their fork', async t => {
+  const { sqlite, homeDir, task } = await fixture(t);
+  const scope = createCodexStorageScope({ createScope: () => 'local', dispose: () => {} }, { HOME: homeDir });
+  const { sqliteHome } = await scope.createScope({});
+  assert.notEqual(sqliteHome, sqlite);
+  execute(sqliteHome, state, 'CREATE TABLE threads(id TEXT PRIMARY KEY)');
+  await scope.dispose();
+  await scope.dispose();
+  await fs.stat(path.join(sqlite, state));
+  assert.equal(await prepareTaskDatabases({ ...task('shared'), env: { HIVE_MIND_CODEX_SQLITE_MODE: 'shared' } }), sqlite);
+  const prepared = await prepareDockerIsolationHostPaths({ homeDir, tool: 'codex', sessionId: 'cancelled', env: {} });
+  await prepared.discardUnlaunchedFork();
+  await assert.rejects(fs.stat(forkPaths(sqlite, 'cancelled').root), { code: 'ENOENT' });
+  await fs.stat(path.join(sqlite, state));
 });

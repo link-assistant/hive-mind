@@ -174,6 +174,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
   const created = [];
   const missingAuth = [];
   const brokenAuth = [];
+  let discardUnlaunchedFork;
   const normalizedTool = normalizeTool(tool);
   if (useRouter && normalizedTool !== 'codex') return { created, missingAuth };
   try {
@@ -231,9 +232,10 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
         }
       }
       await prepareCodexRolloutAliases(homeDir, codexHome);
-      await prepareTaskDatabases({ sqlite, sessionId, env });
+      const work = await prepareTaskDatabases({ sqlite, sessionId, env });
+      if (work !== sqlite) discardUnlaunchedFork = () => fsImpl.promises.rm(path.dirname(work), { recursive: true, force: true });
     }
-    return { created, missingAuth, ...(brokenAuth.length ? { brokenAuth } : {}), ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
+    return { created, missingAuth, ...(discardUnlaunchedFork ? { discardUnlaunchedFork } : {}), ...(brokenAuth.length ? { brokenAuth } : {}), ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
   } catch (error) {
     await cleanupPreparedDockerHostPaths(created, fsImpl);
     throw error;

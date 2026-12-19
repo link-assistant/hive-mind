@@ -17,9 +17,12 @@ printf 'invalid thread database' > "$sqlite/thread_history_1.sqlite"
 resume() {
   { printf '%s\n' '{"id":0,"method":"initialize","params":{"clientInfo":{"name":"hive_test","version":"1"}}}' '{"method":"initialized"}' '{"method":"thread/resume","id":1,"params":{"threadId":"'$id'"}}'
     sleep 2
-  } | env -i HOME="$root" CODEX_HOME="$root" PATH="$PATH" CODEX_SQLITE_HOME="$sqlite" OPENAI_BASE_URL=http://127.0.0.1:1/v1 "${CODEX_BIN:-codex}" app-server 2>"$root/stderr" | jq -c 'select(.id==1) | .error // {historyMode:.result.thread.historyMode, preview:.result.thread.preview}' | sed "s|$root|<fixture>|g"
+  } | env -i HOME="$root" CODEX_HOME="$root" PATH="$PATH" CODEX_SQLITE_HOME="$sqlite" OPENAI_BASE_URL=http://127.0.0.1:1/v1 "${CODEX_BIN:-codex}" app-server 2>"$root/stderr" | jq -ec --arg expected "${1:-healthy}" '
+      select(.id==1) | .error // {historyMode:.result.thread.historyMode, preview:.result.thread.preview}
+      | if $expected == "corrupt" then select(.code == -32603 and (.message | contains("(code: 26) file is not a database")))
+        else select(.historyMode == "paginated" and .preview == "fixture") end' | sed "s|$root|<fixture>|g"
 }
-resume
+resume corrupt
 HOME="$root" node src/codex-state/forks.mjs repair
 resume
 # Reopen the result in two independent task scopes and merge both snapshots.

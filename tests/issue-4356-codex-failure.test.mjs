@@ -1,4 +1,6 @@
-/** @hive-mind-test-suite default */
+/**
+ * @hive-mind-test-suite default
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildCodexProcessFailure } from '../src/codex.process-exit.lib.mjs';

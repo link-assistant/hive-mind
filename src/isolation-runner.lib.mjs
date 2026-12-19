@@ -499,6 +499,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       }
       for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
+      await preparedHostPaths?.discardUnlaunchedFork?.();
       await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
       await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
       // Authority errors name paths and the operator action, never credential contents.
@@ -515,6 +516,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
     }
   } catch (error) {
+    await preparedHostPaths?.discardUnlaunchedFork?.();
     await cleanupPreparedDockerHostPaths(preparedHostPaths?.created);
     await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });

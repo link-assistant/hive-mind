@@ -98,7 +98,7 @@
     "@secretlint/profiler": "^14.1.0",
     "@sentry/node": "^11.28.0",
     "@sentry/profiling-node": "^11.28.0",
-    "agent-commander": "^0.20.0",
+    "agent-commander": "^0.21.0",
     "command-stream": "4.0.1",
     "dayjs": "^1.11.23",
     "decimal.js-light": "^2.5.1",

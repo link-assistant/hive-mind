@@ -188,7 +188,7 @@ export const waitForFormalAiServerReady = async ({ baseUrl, probePath = '/api/op
   while (Date.now() < deadline) {
     if (!isAlive()) return { ready: false, error: 'formal-ai serve exited before it became ready' };
     try {
-      const response = await fetchImpl(`${baseUrl}${probePath}`);
+      const response = await fetchImpl(`${baseUrl}${probePath}`, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
       if (response.ok) return { ready: true, error: null };
       lastError = `HTTP ${response.status}`;
     } catch (error) {

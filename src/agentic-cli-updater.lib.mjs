@@ -25,6 +25,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2146
  */
 
+import { fetchJsonWithRetry, retryNetwork } from './network-retry.lib.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -278,8 +279,8 @@ async function readAntigravityPublishedVersion({ timeoutMs = DEFAULT_COMMAND_TIM
     const platform = process.platform === 'win32' ? 'windows' : process.platform;
     const linuxMusl = platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
     const manifest = `${platform}_${architecture}${linuxMusl ? '_musl' : ''}.json`;
-    const response = await fetchImpl(`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${manifest}`, { signal: AbortSignal.timeout(timeoutMs) });
-    return response.ok ? semver.valid((await response.json()).version) : null;
+    const { response, data } = await fetchJsonWithRetry(`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${manifest}`, { signal: AbortSignal.timeout(timeoutMs) }, { fetchImpl });
+    return response.ok ? semver.valid(data.version) : null;
   } catch {
     return null;
   }
@@ -287,7 +288,7 @@ async function readAntigravityPublishedVersion({ timeoutMs = DEFAULT_COMMAND_TIM
 
 async function readNpmPublishedVersion(target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
   try {
-    const result = await run('npm', ['view', target.package, 'version'], { encoding: 'utf8', timeout: timeoutMs });
+    const result = await retryNetwork(remaining => run('npm', ['view', target.package, 'version'], { encoding: 'utf8', timeout: remaining }), { timeoutMs });
     return parseCliVersion(result?.stdout);
   } catch {
     return null;
@@ -299,9 +300,9 @@ export const readLatestPublishedVersion = (target, options) => (target.installer
 
 /** Reinstall one CLI at the latest published version. */
 export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS, env = process.env } = {}) => {
-  if (target.installer === 'antigravity') return run(env.ANTIGRAVITY_PATH || target.binary, ['update'], { encoding: 'utf8', env, timeout: timeoutMs });
-  if (target.installer === 'self') return run(target.binary, target.updateArgs ?? ['update'], { encoding: 'utf8', timeout: timeoutMs });
-  return run('bun', ['install', '-g', `${target.package}@latest`], { encoding: 'utf8', timeout: timeoutMs });
+  if (target.installer === 'antigravity') return retryNetwork(remaining => run(env.ANTIGRAVITY_PATH || target.binary, ['update'], { encoding: 'utf8', env, timeout: remaining }), { timeoutMs });
+  if (target.installer === 'self') return retryNetwork(remaining => run(target.binary, target.updateArgs ?? ['update'], { encoding: 'utf8', timeout: remaining }), { timeoutMs });
+  return retryNetwork(remaining => run('bun', ['install', '-g', `${target.package}@latest`], { encoding: 'utf8', timeout: remaining }), { timeoutMs });
 };
 
 /**

@@ -71,8 +71,12 @@ for (const dockerfile of DOCKERFILES) {
   // image verification script, which sources nvm.sh too) on the old runtime.
   check(new RegExp(String.raw`nvm alias default "\$\{HIVE_MIND_NODE_VERSION\}"`).test(source), `${dockerfile}: repoints the nvm default alias at the pinned version`);
 
-  // Bun is installed over the inherited binary rather than beside it.
-  check(source.includes('bash -s "bun-v${HIVE_MIND_BUN_VERSION}"'), `${dockerfile}: installs the pinned Bun version`);
+  // A retried download must finish before the shell sees any installer code.
+  const bunInstall = source.split('\n').find(line => line.includes('bash /tmp/install-bun.sh')) ?? '';
+  const [download, install] = bunInstall.trim().split(' && ');
+  check(/^curl .*--retry [1-9]\d* .*--retry-all-errors/.test(download), `${dockerfile}: retries interrupted Bun downloads`);
+  check(download.split(/\s+/).slice(-3).join(' ') === 'https://bun.sh/install -o /tmp/install-bun.sh', `${dockerfile}: downloads the official Bun installer to a file`);
+  check(install === 'bash /tmp/install-bun.sh "bun-v${HIVE_MIND_BUN_VERSION}"', `${dockerfile}: installs the pinned Bun version after a successful download`);
 }
 
 const [firstDockerfile, ...otherDockerfiles] = DOCKERFILES;

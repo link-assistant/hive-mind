@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
 
 /**
  * Detect code changes for CI/CD pipeline
@@ -236,12 +237,11 @@ async function previousHeadWasTested(sha, baseSha) {
   };
 
   try {
-    const response = await fetch(endpoint, options);
+    const { response, data: body } = await fetchJsonWithRetry(endpoint, options);
     if (!response.ok) {
       console.log(`Run lookup for ${sha} answered HTTP ${response.status}; widening the comparison`);
       return false;
     }
-    const body = await response.json();
     const count = Number(body?.total_count);
     // The endpoint, never the token. Without this line a zero count and an
     // unasked question read the same in the log, which cost a round of CI to
@@ -255,9 +255,9 @@ async function previousHeadWasTested(sha, baseSha) {
     const candidates = body.workflow_runs.filter(run => run.event === 'pull_request' && run.head_sha === sha && Number.isSafeInteger(run.id));
     const results = await Promise.allSettled(
       candidates.map(async run => {
-        const jobsResponse = await fetch(`${actionsUrl}/runs/${run.id}/jobs?filter=latest&per_page=100`, options);
+        const { response: jobsResponse, data } = await fetchJsonWithRetry(`${actionsUrl}/runs/${run.id}/jobs?filter=latest&per_page=100`, options);
         if (!jobsResponse.ok) return false;
-        const { jobs } = await jobsResponse.json();
+        const { jobs } = data;
         return Array.isArray(jobs) && jobs.some(job => job.conclusion === 'success' && job.steps?.some(step => step.name === stepName && step.conclusion === 'success'));
       })
     );
@@ -306,7 +306,7 @@ async function lastGreenPushAncestor(afterSha) {
   const apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
   const endpoint = `${apiUrl}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=30`;
   try {
-    const response = await fetch(endpoint, {
+    const { response, data: body } = await fetchJsonWithRetry(endpoint, {
       headers: {
         accept: 'application/vnd.github+json',
         authorization: `Bearer ${process.env.GITHUB_TOKEN || process.env.GH_TOKEN}`,
@@ -317,7 +317,7 @@ async function lastGreenPushAncestor(afterSha) {
       console.log(`Last green head lookup answered HTTP ${response.status} (asked ${endpoint})`);
       return null;
     }
-    const runs = (await response.json())?.workflow_runs;
+    const runs = body?.workflow_runs;
     for (const run of Array.isArray(runs) ? runs : []) {
       const sha = run?.head_sha;
       if (isSha(sha) && ensureShaAvailable(sha, 'Last green') && isAncestor(sha, afterSha)) {

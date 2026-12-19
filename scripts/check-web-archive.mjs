@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
 
 /**
  * Check broken links against the Wayback Machine (web.archive.org)
@@ -134,7 +135,7 @@ async function checkWaybackMachine(url) {
   const timeoutId = globalThis.setTimeout(() => controller.abort(), 10000);
 
   try {
-    const response = await fetch(apiUrl, {
+    const { response, data } = await fetchJsonWithRetry(apiUrl, {
       headers: {
         'User-Agent': 'broken-link-checker/1.0 (GitHub Actions CI)',
       },
@@ -145,8 +146,6 @@ async function checkWaybackMachine(url) {
       console.warn(`  Wayback API returned ${response.status} for ${url}`);
       return { available: false, archiveUrl: null, timestamp: null };
     }
-
-    const data = await response.json();
 
     if (data.archived_snapshots?.closest?.available === true) {
       const snapshot = data.archived_snapshots.closest;

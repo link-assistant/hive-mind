@@ -22,7 +22,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 archive="$stage/$crate.crate"
 source_dir="$stage/$crate-$version"
-curl --fail --silent --show-error --location --retry 3 \
+curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 \
   "https://static.crates.io/crates/$crate/$crate-$version.crate" --output "$archive"
 printf '%s  %s\n' "$archive_sha" "$archive" | sha256sum --check
 tar -xzf "$archive" -C "$stage" --no-same-owner

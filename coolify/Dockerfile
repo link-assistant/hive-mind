@@ -215,7 +215,7 @@ RUN set -e && \
       echo "Removing superseded node $(basename "$version_dir")"; \
       rm -rf "$version_dir"; \
     done && \
-    curl -fsSL https://bun.sh/install | bash -s "bun-v${HIVE_MIND_BUN_VERSION}" && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://bun.sh/install -o /tmp/install-bun.sh && bash /tmp/install-bun.sh "bun-v${HIVE_MIND_BUN_VERSION}" && rm /tmp/install-bun.sh && \
     node --version && \
     npm --version && \
     "$BUN_INSTALL/bin/bun" --version
@@ -249,8 +249,8 @@ RUN mkdir -p /home/box/.local/bin && \
       aarch64) OPAM_ARCH="arm64" ;; \
       *)       OPAM_ARCH="$ARCH" ;; \
     esac && \
-    OPAM_TAG=$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
-    curl -fsSL "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
+    OPAM_TAG=$(curl -fsSIL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
     chmod +x /home/box/.local/bin/opam
 
 # --- AI-specific packages installation ---
@@ -290,7 +290,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bash /tmp/hive-mind-source/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
     bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
-    bun install --backend=copyfile -g gh-setup-git-identity@0.10.0 && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.10.1 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \
@@ -315,7 +315,7 @@ ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
     HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
 RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && \
-    curl -fsSL https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
     bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
     rm /tmp/claude-code-install.sh && \
     bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}" "@qwen-code/qwen-code@${QWEN_CODE_VERSION}" \
@@ -326,7 +326,7 @@ RUN --network=none --mount=type=bind,source=.,target=/tmp/hive-mind-source,reado
 
 # Google's native installer verifies its platform-specific release checksum.
 # The session parent must belong to box before Docker mounts its children.
-RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
+RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
     bash /tmp/install-antigravity.sh --dir /home/box/.local/bin && \
     rm /tmp/install-antigravity.sh && \
     install -d -m 0700 /home/box/.gemini/antigravity-cli && \

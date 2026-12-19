@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fetchWithRetry } from '../src/network-retry.lib.mjs';
 
 /**
  * Re-check links that lychee reported with a transient failure.
@@ -156,7 +157,7 @@ export async function existsViaGithubApi(url, fetchImpl = fetch) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'broken-link-recheck/1.0' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   try {
-    const response = await fetchImpl(apiUrl, { headers, signal: AbortSignal.timeout(30000) });
+    const response = await fetchWithRetry(apiUrl, { headers, signal: AbortSignal.timeout(30000) }, { fetchImpl });
     if (verbose) console.log(`  GitHub API ${apiUrl}: ${response.status}`);
     return response.ok;
   } catch (error) {

@@ -807,6 +807,24 @@ image_repository() {
   printf '%s' "$reference"
 }
 
+# Preserve live pull progress and the original exit status on exhaustion.
+pull_image_with_retry() {
+  local attempt status diagnostic
+  for attempt in 1 2 3; do
+    if diagnostic=$(docker pull "$1" 2>&1 >&3); then status=0; else status=$?; fi
+    if [[ $diagnostic ]]; then printf '%s\n' "$diagnostic" >&2; fi
+    if (( status == 0 || status >= 126 )); then return "$status"; fi
+    case "${diagnostic,,}" in
+      *unauthorized*|*denied*|*"manifest unknown"*|*"invalid reference"*|*x509:*) return "$status" ;;
+    esac
+    if (( attempt < 3 )); then
+      printf 'hive-manager: pull failed, retrying in %ss\n' "$attempt" >&2
+      sleep "$attempt"
+    fi
+  done
+  return "$status"
+} 3>&1
+
 # Issue #4144: Hive Mind reads HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG as a tag and
 # combines it with its own repository, so the manager passes the full reference
 # in HIVE_MIND_DOCKER_ISOLATION_IMAGE instead. By default tasks use the image of
@@ -828,7 +846,7 @@ pin_task_image() {
   [[ $candidate != "$image" ]] || return 0
   candidate_id=$(docker image inspect --format '{{.Id}}' "$candidate" 2>/dev/null) || candidate_id=''
   if [[ ! $candidate_id ]] && (( may_pull )); then
-    if docker pull "$candidate" >&2; then
+    if pull_image_with_retry "$candidate" >&2; then
       candidate_id=$(docker image inspect --format '{{.Id}}' "$candidate" 2>/dev/null) || candidate_id=''
       if [[ $candidate_id && $candidate_id != "$id" ]]; then
         # Do not keep an unrelated image that merely shares the release tag.
@@ -864,7 +882,7 @@ select_task_image() {
   fi
   [[ $task_image =~ ^[^[:space:]-][^[:space:]]*$ ]] || fail "Invalid task image: $task_image"
   if (( may_pull )) && [[ $task_image != "$image" ]]; then
-    docker pull "$task_image" >&2
+    pull_image_with_retry "$task_image" >&2
   fi
 }
 
@@ -1071,7 +1089,7 @@ apply_deployment() {
     # Check before pulling so a busy instance is refused without a download.
     if [[ $old_running == true ]]; then wait_for_idle "$old" early; fi
   fi
-  if (( pull_image )); then docker pull "$image"; fi
+  if (( pull_image )); then pull_image_with_retry "$image"; fi
   image_id=$(docker image inspect --format '{{.Id}}' "$image")
   local task_image='' task_image_id=''
   select_task_image "$pull_image"
@@ -2104,7 +2122,7 @@ proxy_deploy() {
       candidate_name=$proxy.candidate
       staged=$(proxy_find "$candidate_name") || return
       [[ ! $staged ]] || fail "Reserved proxy name exists: $candidate_name"
-      if (( pull_image )) && [[ ! ( $old && ! $owner && $action == apply ) ]]; then docker pull "$proxy_image"; fi
+      if (( pull_image )) && [[ ! ( $old && ! $owner && $action == apply ) ]]; then pull_image_with_retry "$proxy_image"; fi
       proxy_image_id=$(docker image inspect --format '{{.Id}}' "$proxy_image") || return
       candidate=$(docker create --name "$candidate_name" --pull never --label io.github.link-assistant.hive-manager.proxy="$name" \
         --restart unless-stopped --ulimit nofile=524288:524288 --env "WORKERS=$workers" \
@@ -2378,7 +2396,7 @@ deploy() {
       require docker
       case "$action" in
         prepare)
-          docker pull "$image"
+          pull_image_with_retry "$image"
           local task_image=''
           select_task_image 1
           if [[ $task_image ]]; then

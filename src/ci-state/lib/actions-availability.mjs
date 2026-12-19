@@ -1,3 +1,4 @@
+import { fetchWithRetry } from '../../network-retry.lib.mjs';
 /**
  * Is GitHub Actions enabled for a repository?
  *
@@ -60,9 +61,17 @@ const fetchStatus = async (fetchImpl, url, timeoutMs, { withBody = false } = {})
   if (typeof fetchImpl !== 'function') return { status: null, error: 'fetch unavailable' };
   try {
     const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
-    const response = await fetchImpl(url, { method: 'GET', redirect: 'follow', signal, headers: { 'User-Agent': 'hive-mind-ci-probe', Accept: 'text/html' } });
-    const body = withBody && response.status === 200 ? await response.text() : null;
-    return { status: response.status, body };
+    return await fetchWithRetry(
+      url,
+      { method: 'GET', redirect: 'follow', signal, headers: { 'User-Agent': 'hive-mind-ci-probe', Accept: 'text/html' } },
+      {
+        fetchImpl,
+        read: async response => {
+          const body = withBody && response.status === 200 ? await response.text() : null;
+          return { status: response.status, body };
+        },
+      }
+    );
   } catch (error) {
     return { status: null, error: error?.message || String(error) };
   }

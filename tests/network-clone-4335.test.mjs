@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default,pr-essential */
+// @hive-mind-test-suite default,pr-essential
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';

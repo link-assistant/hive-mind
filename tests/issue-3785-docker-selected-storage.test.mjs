@@ -75,7 +75,7 @@ test('a legacy SQLite override cannot place a Docker task database outside the c
   const options = { tool: 'codex', homeDir, env: { CODEX_SQLITE_HOME: '/synthetic/shared-sqlite', HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, existsSync: () => true, installGuard: async () => ({ installed: false }), sessionId: 'explicit-sqlite' };
   for (const useRouter of [false, true]) {
     const args = await buildDockerIsolationStartArgs('solve', [], { ...options, useRouter, ...(useRouter ? { routerToken: 'synthetic-router-token' } : {}) });
-    assert.ok(args.includes(`${homeDir}/.codex/.hive-mind-sqlite:/home/box/.codex/.hive-mind-sqlite`));
+    assert.ok(args.includes(`${homeDir}/.codex/.hive-mind-sqlite-forks/explicit-sqlite/work:/home/box/.codex/.hive-mind-sqlite`));
     assert.ok(!args.some(arg => arg.includes('/synthetic/shared-sqlite')));
     assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.codex/.hive-mind-sqlite'));
     assert.ok(args.includes('HIVE_MIND_ALLOW_STOCK_CODEX=0'));

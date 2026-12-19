@@ -3,7 +3,7 @@
 export function historyFailure(text) {
   for (const raw of text.split('\n')) {
     if (raw.length > 4096) continue;
-    const line = raw.replace(/^(?:[\dT:.\-]+Z )?(?:\[[\dT:.\-]+Z\] )?(?:\[(?:STDERR|ERROR)\] )?(?:❌ )?(?:Codex exited with exit code 1\. )?/u, '');
+    const line = raw.replace(/^(?:[\dT:.-]+Z )?(?:\[[\dT:.-]+Z\] )?(?:\[(?:STDERR|ERROR)\] )?(?:❌ )?(?:Codex exited with exit code 1\. )?/u, '');
     if (!/^(?:Error: thread\/(?:resume|start|read): |Codex thread history )/u.test(line) || !/thread history|thread_history_\d+\.sqlite/iu.test(line)) continue;
     if (line.includes('file is not a database')) return 'codex-thread-history-notadb';
     if (line.includes('database disk image is malformed')) return 'codex-thread-history-corrupt';

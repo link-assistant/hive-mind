@@ -40,6 +40,7 @@ import { drainTaskSessionData } from './router-session-drain.lib.mjs';
 import { buildRouterTaskWiringScript, getInternalRouterBaseUrl, resolveRouterBaseUrl, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_CREDENTIAL_MOUNTS, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_GH_CONFIG_MOUNT, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_LABEL, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from './router-isolation.lib.mjs';
 import { withStateLock } from './state-lock.lib.mjs';
 import { routerSidecarExtraArgs, verifyRouterSidecarStorage } from './router-storage-contract.lib.mjs';
+import { ensureCodexHistory } from './codex-state/sqlite.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from './codex-state/shared.mjs';
 import { CODEX_SESSION_DIRECTORIES } from './codex-sessions.lib.mjs';
 import { dockerCodexExecutionHome } from './codex-task-scope.lib.mjs';
@@ -148,6 +149,7 @@ export async function prepareRouterCodexMounts({ homeDir, env, exists = pathExis
   const target = codexStatePaths(TASK_CONTAINER_HOME);
   const mounts = [{ source: source.sqlite, target: target.sqlite, envVar: 'CODEX_SQLITE_HOME' }, { source: source.audit, target: target.audit, readOnly: true }, ...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(TASK_CONTAINER_HOME, '.codex', name), readOnly: true }))];
   for (const mount of mounts) await prepareStorageDirectory(mount.source);
+  await ensureCodexHistory(source.sqlite, { verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
   mounts.push(...CODEX_SESSION_DIRECTORIES.map(name => ({ source: path.join(codexHome, name), target: path.join(dockerCodexExecutionHome(TASK_CONTAINER_HOME), name), readOnly: true })));
   if (env.HIVE_MIND_ROUTER_CODEX_SUBSCRIPTION_AUTH !== '0') {
     await prepareCodexOperatorAuth(codexHome, source.auth);

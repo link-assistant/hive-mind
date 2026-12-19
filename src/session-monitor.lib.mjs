@@ -821,6 +821,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         containerRemoved: Boolean(statusResult?.unobservedExit || statusResult?.containerRemoved),
         dockerState: statusResult?.dockerState,
       });
+      // Merge before any recovery can start another writer. Retained
+      // containers keep their mount and an advanced merge baseline.
+      if (dockerTaskContainerAction.applies && sessionInfo.sessionId && !launchUnobserved) {
+        const { finishCodexTask } = await import('./codex-state/forks.mjs');
+        await finishCodexTask({ sessionId: sessionInfo.sessionId, retain: !dockerTaskContainerAction.shouldRemove && !dockerTaskContainerAction.containerRemoved, verbose });
+      }
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;

@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.60.7
+
+### Patch Changes
+
+- 8a33f65: Preserve git transfer diagnostics across interrupted clones, recognize GitHub EOF responses and retry transient network failures in solve, review and repository utilities.
+
 ## 2.60.6
 
 ### Patch Changes

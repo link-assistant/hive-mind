@@ -101,7 +101,9 @@ test('a token that may always bypass the rule deletes the branches', async () =>
 });
 
 test('other DELETE failures remain fatal', async () => {
-  const { result } = await scenario({ rules: [], deleteError: 'HTTP 503: unavailable' });
+  const { result, warnings } = await scenario({ rules: [], deleteError: 'HTTP 503: unavailable' });
+  assert.equal(warnings.length, 3);
+  for (const warning of warnings) assert.match(warning, /^::error title=Fixture cleanup failed::.*HTTP 503: unavailable/);
   assert.equal(result.errors.length, 3);
   assert.deepEqual(result.retainedBranches, []);
 });

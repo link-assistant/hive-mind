@@ -27,6 +27,8 @@ assert.match(job[1], /xargs -0 "\$RUNNER_TEMP\/shellcheck\/bin\/shellcheck" -S w
 assert.doesNotMatch(job[1], /^ *[^#\n ][^\n]*pipx run/mu, 'no pipx PATH notice');
 assert.match(job[1], /git ls-files -z '\*\.sh' '\.husky\/\*'/, 'shellcheck reads every tracked script and hook');
 
+assert.match(job[1], /git grep .*experiments.*-- \.github\/workflows \.github\/actions scripts/, 'CI shell probes in experiments are checked too');
+
 for (const event of ['push', 'pull_request']) {
   const block = workflow.match(new RegExp(`\\n {2}${event}:\\n([\\s\\S]*?)(?=\\n {2}[a-z_]+:)`));
   assert.ok(block, `workflows.yml has a ${event} trigger`);

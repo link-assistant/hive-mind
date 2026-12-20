@@ -1,0 +1,36 @@
+✔ the GitHub answer for a deletion rule is recognised, nothing else is (0.560709ms)
+✔ branches protected by a deletion rule are retained without a doomed DELETE and the run succeeds (1.150875ms)
+✔ a rule that cannot be detected beforehand is still classified from the DELETE answer (0.202583ms)
+✔ required branch deletion fails with instructions while a dry run can preview the same ruleset (0.788708ms)
+✔ an unreadable rules API falls back to attempting the DELETE (0.222333ms)
+✔ a token that may always bypass the rule deletes the branches (0.149875ms)
+✖ other DELETE failures remain fatal (0.700333ms)
+✔ organization rules count as binding without a readable bypass (0.12425ms)
+✔ the warning stays short when hundreds of branches are retained (0.177916ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 8
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 42.709292
+
+✖ failing tests:
+
+test at tests/cleanup-task-fixtures-ruleset-2625.test.mjs:103:1
+✖ other DELETE failures remain fatal (0.700333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 3
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1797727054762/tests/cleanup-task-fixtures-ruleset-2625.test.mjs:105:10)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

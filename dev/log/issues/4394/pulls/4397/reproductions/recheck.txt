@@ -1,0 +1,34 @@
+✔ syntax gate rejects empty inventories and nested errors, ignoring untracked output (144.923041ms)
+✔ size gate checks every workflow, counts an unterminated last line and ignores generated files (90.978333ms)
+✔ workflow helpers load without contacting dependency CDNs (26.813334ms)
+✔ each pipeline status gate covers every other job (89.30175ms)
+✔ an issue with an open PR at the end of the image pull skips Docker and GitHub mutations (84.793667ms)
+✔ a concurrent PR that the failed attempt did not create gets no finalization or outputs (102.1695ms)
+✔ only the PR created by solve is drafted and labelled, even on failure with another new PR (161.462833ms)
+✔ a successful process with a diagnostics-only PR receives no implementation credit (229.428125ms)
+✔ a draft diff on a moving base remains unverified (206.075666ms)
+✔ a process success with verified implementation paths can proceed to review (170.458792ms)
+✔ a PR reported by solve that predates the attempt is left alone (98.440667ms)
+✔ the attempt fails closed when the open-PR census is unavailable (64.850375ms)
+✔ the creation report must name a new open PR on the issue branch in the current repository (0.587334ms)
+✔ the health check treats occupancy as a policy skip and counts only launched attempts (0.228417ms)
+✔ the event decision and dry run do not check live occupancy (54.68475ms)
+✔ October 30 replay keeps the missing effect, exit 5, external 403 and Actions evidence (0.817125ms)
+✔ health groups the capability gap even when optional upload results differ (0.73225ms)
+✔ task and verification outcomes stay distinct from process and publication (0.225625ms)
+✔ a successful candidate can recover from intermediate compile and runtime errors (0.053542ms)
+✔ Formal AI #1485 deferral stays before effects and does not count as execution (0.210209ms)
+✔ only a same-source continuation with passing independent checks gets no-op acceptance (0.526125ms)
+✔ job lookup binds the numeric job to the current runner and run attempt (0.229084ms)
+✔ the direct Formal AI workflow entry point publishes a consumable draft record (71.071084ms)
+✔ artifact staging only sends recognized logs through the sanitizer (284.81375ms)
+✔ December 17 diagnostics retain the evidence-only stop without crediting implementation (0.31525ms)
+✔ a no-change exit retains the draft planner stop even if GitHub has no stable diff yet (0.287875ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1994.074167

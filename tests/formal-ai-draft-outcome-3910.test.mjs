@@ -235,6 +235,7 @@ test('December 17 diagnostics retain the evidence-only stop without crediting im
 
 test('a no-change exit retains the draft planner stop even if GitHub has no stable diff yet', () => {
   for (const [stop, terminalState] of [
+    ['ExternalEvidenceUnavailable', 'external_evidence_unavailable'],
     ['IncompleteSourceObservation', 'incomplete_source_observation'],
     ['UnresolvedReferences', 'unresolved_references'],
   ]) {

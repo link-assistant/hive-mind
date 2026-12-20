@@ -1,5 +1,13 @@
 # @link-assistant/hive-mind
 
+## 2.61.0
+
+### Minor Changes
+
+- 0ab0460: Add an optional experimental hive-x-bot interface that queues GitHub issues and pull requests through the orchestrator and replies once on completion.
+- 21e8f67: Support recorded Docker resume repair with start-command 1.0.3 and 1.0.4 and verify the image launcher before release.
+- 8f85d0c: Fix Telegram polling after transient connection errors when Telegraf passes an abort signal without `throwIfAborted()`. Stop retries if polling is cancelled during backoff.
+
 ## 2.60.7
 
 ### Patch Changes

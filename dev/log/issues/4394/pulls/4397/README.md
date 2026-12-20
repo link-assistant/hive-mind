@@ -87,3 +87,9 @@ sed 's@4350/pulls/4351@4394/pulls/4397@' experiments/issue-4350/compare.py | pyt
 - Run `node --test tests/issue-3785-image-gate-selection.test.mjs` and `node tests/workflow-shellcheck-4025.test.mjs`. The current probe set passes ShellCheck at warning severity.
 - Run `node --test --test-concurrency=1 tests/formal-ai-draft-{outcome-3910,4072}.test.mjs tests/ci-inventory-4350.test.mjs`. The [regression](reproductions/outcome-before.txt) originally lost the planner reason.
 - Run `node --test --test-concurrency=1 tests/cleanup-task-fixtures-{budget-4025,ruleset-2625}.test.mjs tests/telegram-dry-run-4394.test.mjs`. Compare [missing API error annotations](reproductions/cleanup-before.txt) with [cleanup results](reproductions/cleanup-after.txt). The full suite exercises the actual Telegram child processes.
+
+## Verification on the branch
+
+[Checks-only run 50561826283](https://github.com/link-assistant/hive-mind/actions/runs/50561826283) passed. The log shows an eligible detached resume in Coolify at line 55953, the execution smoke test at 59093, DinD at 92674 and standard at 96206. The two runtime inspections also passed. Run 50562622282 was superseded by the next push during test setup (lines 43175 and 45652). Both [push checks](https://github.com/link-assistant/hive-mind/actions/runs/50563187737) and [ready checks](https://github.com/link-assistant/hive-mind/actions/runs/50563189069) succeeded on 1d6ec8a68. The latter source job exercised all three Telegram suites, including the three expected invalid override exits.
+
+The selected-file count of 934 in that run included the imported dry-run helper as a standalone file. Comparing `node scripts/run-tests.mjs --list` before and after the repository's helper marker removed only tests/helpers/telegram-dry-run.mjs. The 933 remaining entries include the mock regression and all three real CLI suites.

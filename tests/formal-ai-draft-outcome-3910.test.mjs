@@ -232,3 +232,21 @@ test('December 17 diagnostics retain the evidence-only stop without crediting im
   assert.equal(makeDraftOutcome({ ...input, session: { terminalState: 'blocked' } }).solver.terminalState, 'blocked');
   assert.equal(makeDraftOutcome({ ...input, change: 'implementation_diff', process: processResult(0) }).solver.terminalState, null);
 });
+
+test('a no-change exit retains the draft planner stop even if GitHub has no stable diff yet', () => {
+  for (const [stop, terminalState] of [
+    ['IncompleteSourceObservation', 'incomplete_source_observation'],
+    ['UnresolvedReferences', 'unresolved_references'],
+  ]) {
+    const log = '[2026-12-20T00:12:14.977Z] [INFO]     "text": "Not completed: ' + target + '. The session stopped at `' + stop + '` and changed no repository file.\\n"\n⚠️  Finished without changes';
+    const input = { target, log, process: processResult(5), change: null, session: { terminalState: null } };
+    const outcome = makeDraftOutcome(input);
+    assert.deepEqual(outcome.solver, { terminalState, source: 'legacy-log' });
+    assert.equal(outcome.task.change, null);
+    assert.equal(outcome.task.acceptance, 'rejected');
+    assert.equal(outcome.primary.code, 'no_requested_implementation');
+    assert.equal(makeDraftOutcome({ ...input, target: target + '0' }).solver.terminalState, null);
+    assert.equal(makeDraftOutcome({ ...input, change: 'implementation_diff' }).solver.terminalState, null);
+    assert.equal(makeDraftOutcome({ ...input, process: processResult(0) }).solver.terminalState, null);
+  }
+});

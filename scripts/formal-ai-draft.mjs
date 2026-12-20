@@ -258,6 +258,7 @@ try {
   } else {
     console.log(`Draft pull request: ${serverUrl}/${repository}/pull/${pullRequest.number}`);
     setOutput(`head_branch=${pullRequest.headRefName}\npull_request_number=${pullRequest.number}\n`);
+    traceVerification(`pullRequest=${number} initialCount=${pullRequest.changedFiles} hasHead=${Boolean(pullRequest.headRefOid)} hasBase=${Boolean(pullRequest.baseRefOid)}`);
     if (pullRequest.headRefOid && pullRequest.baseRefOid && Number.isSafeInteger(pullRequest.changedFiles)) {
       try {
         const files = await gh(['api', `repos/${repository}/pulls/${number}/files?per_page=100`, '--paginate', '--jq', '.[] | .filename | @json']);
@@ -286,7 +287,7 @@ try {
 const { log, session } = await readDraftSessionLog(hostLogDir);
 const infrastructure = [125, 126, 127].includes(status) && !log ? { status: 'failed', stage: 'setup', code: 'docker_run_failed' } : {};
 const outcome = await record({ process: processResult, infrastructure, change, session, log });
-traceVerification(`solverExit=${status} evidenceSource=${outcome.solver.source} change=${change ?? 'unverified'} outcome=${outcome.primary.code}`);
+traceVerification(`solverExit=${status} measured=${session?.measured} noChanges=${session?.noChanges} evidenceSource=${outcome.solver.source} change=${change ?? 'unverified'} outcome=${outcome.primary.code}`);
 process.exitCode = status;
 if (!outcome.task.usefulChange && outcome.task.acceptance !== 'accepted') {
   const terminal = outcome.solver.terminalState;

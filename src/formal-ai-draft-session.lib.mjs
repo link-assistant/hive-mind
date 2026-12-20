@@ -18,3 +18,18 @@ export function parseDraftSessionReceipt(text) {
     return null;
   }
 }
+
+// Older Formal AI backends only print these stops in the agent's text field.
+// Call after verifying no changes. Never infer the task verdict from prose.
+export function draftPlannerStop(log, target) {
+  if (!log || !target) return null;
+  const prefix = '"text": "Not completed: ' + target + '. The session stopped at `';
+  let state = null;
+  for (const line of log.split('\n')) {
+    const message = line.replace(/^\[[^\]]*\] \[INFO\] /u, '').trimStart();
+    if (!message.startsWith(prefix)) continue;
+    const stop = /^(EvidenceCollected|IncompleteSourceObservation|UnresolvedReferences)` and changed no repository file\./u.exec(message.slice(prefix.length));
+    if (stop) state = stop[1].replace(/([a-z])([A-Z])/gu, '$1_$2').toLowerCase();
+  }
+  return state;
+}

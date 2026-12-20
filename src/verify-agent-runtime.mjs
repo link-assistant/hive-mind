@@ -21,7 +21,7 @@ const geminiRecipe = require('./native-gemini/recipe/manifest.json');
 export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath, env = {}, verifyImageVersions = false }) {
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
-    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.29.0'],
+    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.30.0'],
     [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.5'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
     [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.30.8'],

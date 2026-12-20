@@ -21,7 +21,7 @@ const read = relativePath => fs.readFileSync(path.join(repoRoot, relativePath), 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const expected = {
-  agent: '0.29.0',
+  agent: '0.30.0',
   box: '2.10.7',
   bun: '1.5.0',
   copilot: '1.0.129',

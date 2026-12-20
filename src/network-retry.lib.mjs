@@ -41,12 +41,19 @@ const trace = message => {
   if (process.env.HIVE_MIND_NETWORK_DEBUG === '1' || process.argv.includes('--verbose')) console.error(`[network] ${message}`);
 };
 
+// Telegraf's abort-controller shim exposes only the aborted flag and
+// polling treats AbortError as a clean shutdown (#4392).
+export function throwIfAborted(signal) {
+  if (typeof signal?.throwIfAborted === 'function') return signal.throwIfAborted();
+  if (signal?.aborted) throw signal.reason ?? new globalThis.DOMException('The operation was aborted', 'AbortError');
+}
+
 // Keep the caller's deadline across requests, body reads and backoff. Only
 // discard a response when we actually retry. Callers own final HTTP errors.
 export async function retryNetwork(request, { signal, timeoutMs, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry } = {}) {
   const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
   for (let attempt = 1; ; attempt++) {
-    signal?.throwIfAborted();
+    throwIfAborted(signal);
     let response;
     let failure;
     let retryAfter;

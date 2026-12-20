@@ -1,4 +1,4 @@
-import { isRetryableConnectionError } from './network-retry.lib.mjs';
+import { isRetryableConnectionError, throwIfAborted } from './network-retry.lib.mjs';
 /* eslint-disable no-await-in-loop -- the governor waits before each retry by design */
 /**
  * Telegram Bot API rate-limit telemetry for `/limits` (issues #2060 and #2070).
@@ -622,7 +622,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
             budget.remainingMs -= delay;
             if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms`);
             await sleep(delay);
-            rest[0]?.signal?.throwIfAborted();
+            throwIfAborted(rest[0]?.signal);
             continue;
           }
           // Issue #2571: failed calls (e.g. "message is not modified") still count

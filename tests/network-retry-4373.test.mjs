@@ -1,7 +1,8 @@
 // @hive-mind-test-suite default
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchWithRetry, fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
+import { fetchWithRetry, fetchJsonWithRetry, retryNetwork } from '../src/network-retry.lib.mjs';
+import { installTelegramRateLimitTracker, TelegramRateLimitTracker } from '../src/telegram-rate-limit.lib.mjs';
 import { ensureUseM, USE_M_BOOTSTRAP_URL, USE_M_BOOTSTRAP_FALLBACK_URL } from '../src/use-m-bootstrap.lib.mjs';
 
 const { Response } = globalThis;
@@ -111,8 +112,66 @@ test('preserve the final response, cancellation and permanent failures without r
   );
 });
 
+test('Telegram retries getUpdates with the Telegraf abort-controller shim (#4392)', async () => {
+  const controller = { signal: { aborted: false } };
+  const payload = { offset: 42, timeout: 50 };
+  const updates = [{ update_id: 42 }];
+  const delays = [];
+  let calls = 0;
+  const telegram = installTelegramRateLimitTracker(
+    {
+      callApi: async (method, params, options) => {
+        assert.equal(method, 'getUpdates');
+        assert.equal(params, payload);
+        assert.equal(options, controller);
+        if (++calls === 1) throw reset();
+        return updates;
+      },
+    },
+    { tracker: new TelegramRateLimitTracker(), sleep: async delay => delays.push(delay) }
+  );
+  assert.equal(await telegram.callApi('getUpdates', payload, controller), updates);
+  assert.deepEqual(delays, [250]);
+  assert.equal(calls, 2);
+});
+
+test('Telegram stops polling when the shim aborts during backoff', async () => {
+  const controller = { signal: { aborted: false } };
+  let calls = 0;
+  const telegram = installTelegramRateLimitTracker(
+    {
+      callApi: async () => {
+        calls++;
+        throw reset();
+      },
+    },
+    {
+      tracker: new TelegramRateLimitTracker(),
+      sleep: async () => {
+        controller.signal.aborted = true;
+      },
+    }
+  );
+  await assert.rejects(telegram.callApi('getUpdates', {}, controller), { name: 'AbortError' });
+  assert.equal(calls, 1);
+});
+
+test('network retries accept shim signals and preserve native abort reasons', async () => {
+  const signal = { aborted: false };
+  let calls = 0;
+  const request = async () => {
+    if (++calls === 1) throw reset();
+    return 'ok';
+  };
+  assert.equal(await retryNetwork(request, { signal, sleepImpl: noWait }), 'ok');
+  signal.aborted = true;
+  await assert.rejects(retryNetwork(request, { signal }), { name: 'AbortError' });
+  const reason = new Error('cancelled');
+  await assert.rejects(retryNetwork(request, { signal: AbortSignal.abort(reason) }), error => error === reason);
+  assert.equal(calls, 2);
+});
+
 test('Telegram retries safe reads through admission and avoids duplicate messages', async () => {
-  const { installTelegramRateLimitTracker, TelegramRateLimitTracker } = await import('../src/telegram-rate-limit.lib.mjs');
   let calls = 0;
   const telegram = installTelegramRateLimitTracker(
     {

@@ -31,6 +31,7 @@ const expected = {
   jscpdThreshold: 12,
   lintStaged: '17.7.0',
   node: '26.15.1',
+  opencode: '2.6.5',
   prettier: '3.10.3',
   qwenCode: '0.30.8',
   sentry: '11.28.0',
@@ -59,6 +60,7 @@ assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegE
 for (const file of [...regularDockerfiles, 'Dockerfile.dind']) {
   const source = read(file);
   assert.match(source, new RegExp(`^ARG COPILOT_CLI_VERSION=${escapeRegExp(expected.copilot)}$`, 'm'), `${file} should pin Copilot ${expected.copilot}`);
+  assert.match(source, new RegExp(`^ARG OPENCODE_VERSION=${escapeRegExp(expected.opencode)}$`, 'm'), `${file} should pin OpenCode ${expected.opencode}`);
   assert.match(source, new RegExp(`^ARG QWEN_CODE_VERSION=${escapeRegExp(expected.qwenCode)}$`, 'm'), `${file} should pin Qwen Code ${expected.qwenCode}`);
 }
 
@@ -71,6 +73,11 @@ for (const file of [...regularDockerfiles, 'Dockerfile.dind', 'Dockerfile.e2e'])
   assert.match(source, new RegExp(`^ARG START_COMMAND_VERSION=${escapeRegExp(expected.startCommand)}$`, 'm'), `${file} should pin start-command ${expected.startCommand}`);
   assert.ok(source.includes('"@link-assistant/agent@${AGENT_CLI_VERSION}"'));
   assert.ok(source.includes('"start-command@${START_COMMAND_VERSION}"'));
+}
+
+const runtime = read('src/verify-agent-runtime.mjs');
+for (const [name, version] of Object.entries({ AGENT_CLI: expected.agent, OPENCODE: expected.opencode, QWEN_CODE: expected.qwenCode })) {
+  assert.ok(runtime.includes(`env.HIVE_MIND_${name}_VERSION ?? '${version}'`), `Runtime fallback for ${name} must match image pin ${version}`);
 }
 
 const formalAiVersionSource = read('src/formal-ai-version.lib.mjs');

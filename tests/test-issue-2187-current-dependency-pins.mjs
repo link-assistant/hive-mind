@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repairStartVersions } from '../src/hive-manager/task/lib/record-repair.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relativePath => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
@@ -34,9 +35,11 @@ const expected = {
   qwenCode: '0.30.6',
   sentry: '11.28.0',
   sentryProfiler: '2.5.0',
-  startCommand: '1.0.3',
+  startCommand: '1.0.4',
   useM: '8.18.2',
 };
+
+assert.ok(repairStartVersions.includes(expected.startCommand), `Recorded-resume repair must support the image's start-command ${expected.startCommand}`);
 
 const regularDockerfiles = ['Dockerfile', 'coolify/Dockerfile'];
 for (const file of regularDockerfiles) {

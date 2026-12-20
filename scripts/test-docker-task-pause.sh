@@ -26,6 +26,8 @@ test "$(bun --version)" = "$bun_version"
 (cd "$test_prefix" && bun add --backend=copyfile --exact --ignore-scripts "start-command@$start_version")
 bash src/hive-manager/task/apply-start-command-fixes.sh "$test_prefix/node_modules/start-command"
 export PATH="$test_prefix/node_modules/.bin:$PATH"
+# Exercise the image's repair check even when PR Docker builds are disabled.
+bun experiments/issue-4271/start-command-list.mjs "$test_prefix/node_modules/start-command" "$PWD/src/hive-manager/task/repair-records.mjs"
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
 node experiments/issue-2530-pause-resume.mjs
 node experiments/issue-4200-docker-git-config.mjs

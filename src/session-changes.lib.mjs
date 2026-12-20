@@ -47,7 +47,7 @@
 import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs';
 
 import { isAiToolScratchPath, isSolverBookkeepingFile } from './ai-tool-scratch.lib.mjs';
-import { writeDraftSessionReceipt } from './formal-ai-draft-session.lib.mjs';
+import { draftPlannerStop, writeDraftSessionReceipt } from './formal-ai-draft-session.lib.mjs';
 import { isFormalAiModel } from './formal-ai-model.lib.mjs';
 import { ensurePullRequestIsReady, getInitialDraftState, markPullRequestLeftInDraft } from './pr-draft-state.lib.mjs';
 import { describeObservedToolCallLoop, getObservedToolCallLoopHistory } from './repeated-tool-call-breaker.lib.mjs';
@@ -274,7 +274,9 @@ export const buildFinishedWithoutChangesComment = ({ reason, keepsDraft = true }
 export const reportSessionWithoutChanges = async ({ owner, repo, prNumber, issueNumber = null, $, log = noopLog }) => {
   const outcome = await evaluateSessionChanges({ owner, repo, prNumber, issueNumber, $, log });
   if (process.env.HIVE_MIND_FORMAL_AI_DRAFT === '1' && baseline?.logFile) {
-    const terminalState = outcome.terminalState ?? (isFormalAiModel(baseline.model) ? extractFormalAiTerminalState(readRunLog()) : null);
+    const runLog = isFormalAiModel(baseline.model) ? readRunLog() : '';
+    const target = `https://github.com/${owner || baseline.owner}/${repo || baseline.repo}/issues/${issueNumber || baseline.issueNumber}`;
+    const terminalState = outcome.terminalState ?? extractFormalAiTerminalState(runLog) ?? (outcome.noChanges ? draftPlannerStop(runLog, target) : null);
     try {
       await writeDraftSessionReceipt(baseline.logFile, { ...outcome, terminalState });
     } catch (error) {

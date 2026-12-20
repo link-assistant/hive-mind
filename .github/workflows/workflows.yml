@@ -75,8 +75,8 @@ jobs:
 
   # actionlint only checks the shell inside `run:` blocks. The scripts those
   # blocks call (and the git hooks) went unchecked; four warnings and errors
-  # had accumulated there (issue #4025). experiments/, docs/case-studies/ and
-  # dev/ hold archived research scripts that are not run by CI or users.
+  # had accumulated there (issue #4025). Include experimental fixtures
+  # referenced by automation without linting archived reproductions.
   # Notes and style hints (-S warning) are left to the author.
   shellcheck:
     needs: [detect-pr]
@@ -99,6 +99,8 @@ jobs:
           "$RUNNER_TEMP/shellcheck/bin/shellcheck" --version
           git ls-files -z '*.sh' '.husky/*' ':!:experiments/**' ':!:docs/case-studies/**' ':!:dev/**' \
             | xargs -0 "$RUNNER_TEMP/shellcheck/bin/shellcheck" -S warning
+          git grep -hoE 'experiments/[a-zA-Z0-9_./-]+\.sh' -- .github/workflows .github/actions scripts \
+            | sort -u | xargs -d '\n' "$RUNNER_TEMP/shellcheck/bin/shellcheck" -S warning
 
   zizmor:
     needs: [detect-pr]

@@ -140,6 +140,7 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   const cutoff = now - maxAgeHours * 3600_000;
   const stale = date => new Date(date).getTime() < cutoff;
   const errors = [];
+  const report = (level, title, message) => warn(`::${level} title=${title}::${message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
   const retainedBranches = [];
   const startedAt = clock();
   const elapsed = () => `${Math.round((clock() - startedAt) / 1000)}s`;
@@ -169,7 +170,9 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
         retainedBranches.push(endpoint.slice(`repos/${repository}/git/refs/heads/`.length));
         return;
       }
-      errors.push(`${endpoint}: ${error.message}`);
+      const message = `${endpoint}: ${error.message}`;
+      errors.push(message);
+      report('error', 'Fixture cleanup failed', message);
     }
   };
 
@@ -247,7 +250,7 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
     const message = describeRetainedBranches(retainedBranches) + (blanket ? ` See https://github.com/${repository}/settings/rules/${blanket.id}.` : '');
     const required = requireBranchDeletion && !dryRun;
     if (required) errors.push(message);
-    warn(`::${required ? 'error' : 'warning'} title=Fixture branches retained::${message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
+    report(required ? 'error' : 'warning', 'Fixture branches retained', message);
     appendSummary(`${message}\n\n`);
   }
   if (incomplete) {

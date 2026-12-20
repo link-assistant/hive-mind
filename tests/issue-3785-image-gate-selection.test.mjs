@@ -37,6 +37,13 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/verify-dind-exec-defaults.sh', true],
     ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', true],
     ['coolify/start.sh', true],
+    ['Dockerfile', true],
+    ['Dockerfile.e2e', true],
+    ['Dockerfile.formal-ai', true],
+    ['experiments/issue-4271/start-command-list.mjs', true, { workflow: true }],
+    ['experiments/issue-4311-local-deploy.sh', true, { workflow: true }],
+    ['experiments/issue-1193-sidecars.sh', false, { workflow: true }],
+    ['experiments/issue-4289/start-command-terminal-evidence.mjs', false, { workflow: true }],
     // Issue #4029: helpers docker-pr-check mounts into the image under test.
     ['scripts/verify-capability-lifecycle.mjs', true],
     ['scripts/capability-lifecycle-state.lib.mjs', true],

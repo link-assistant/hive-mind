@@ -14,13 +14,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repairStartVersions } from '../src/hive-manager/task/lib/record-repair.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relativePath => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const expected = {
-  agent: '0.29.0',
+  agent: '0.30.0',
   box: '2.10.7',
   bun: '1.5.0',
   copilot: '1.0.129',
@@ -30,6 +31,7 @@ const expected = {
   jscpdThreshold: 12,
   lintStaged: '17.7.0',
   node: '26.15.1',
+  opencode: '2.6.5',
   prettier: '3.10.3',
   qwenCode: '0.30.8',
   sentry: '11.28.0',
@@ -37,6 +39,8 @@ const expected = {
   startCommand: '1.0.4',
   useM: '8.18.2',
 };
+
+assert.ok(repairStartVersions.includes(expected.startCommand), `Recorded-resume repair must support the image's start-command ${expected.startCommand}`);
 
 const regularDockerfiles = ['Dockerfile', 'coolify/Dockerfile'];
 for (const file of regularDockerfiles) {
@@ -56,6 +60,7 @@ assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegE
 for (const file of [...regularDockerfiles, 'Dockerfile.dind']) {
   const source = read(file);
   assert.match(source, new RegExp(`^ARG COPILOT_CLI_VERSION=${escapeRegExp(expected.copilot)}$`, 'm'), `${file} should pin Copilot ${expected.copilot}`);
+  assert.match(source, new RegExp(`^ARG OPENCODE_VERSION=${escapeRegExp(expected.opencode)}$`, 'm'), `${file} should pin OpenCode ${expected.opencode}`);
   assert.match(source, new RegExp(`^ARG QWEN_CODE_VERSION=${escapeRegExp(expected.qwenCode)}$`, 'm'), `${file} should pin Qwen Code ${expected.qwenCode}`);
 }
 
@@ -68,6 +73,11 @@ for (const file of [...regularDockerfiles, 'Dockerfile.dind', 'Dockerfile.e2e'])
   assert.match(source, new RegExp(`^ARG START_COMMAND_VERSION=${escapeRegExp(expected.startCommand)}$`, 'm'), `${file} should pin start-command ${expected.startCommand}`);
   assert.ok(source.includes('"@link-assistant/agent@${AGENT_CLI_VERSION}"'));
   assert.ok(source.includes('"start-command@${START_COMMAND_VERSION}"'));
+}
+
+const runtime = read('src/verify-agent-runtime.mjs');
+for (const [name, version] of Object.entries({ AGENT_CLI: expected.agent, OPENCODE: expected.opencode, QWEN_CODE: expected.qwenCode })) {
+  assert.ok(runtime.includes(`env.HIVE_MIND_${name}_VERSION ?? '${version}'`), `Runtime fallback for ${name} must match image pin ${version}`);
 }
 
 const formalAiVersionSource = read('src/formal-ai-version.lib.mjs');

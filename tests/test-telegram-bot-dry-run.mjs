@@ -1,103 +1,19 @@
 #!/usr/bin/env node
 // Test script to verify telegram-bot --dry-run mode for issue #487
-// Tests that the exact command from issue #487 now passes with --dry-run
+// Tests that the command structure from issue #487 now passes with --dry-run
 
-import { spawn } from 'child_process';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const projectRoot = join(__dirname, '..');
+import { runTest } from './helpers/telegram-dry-run.mjs';
 
 console.log('Testing telegram-bot --dry-run mode...\n');
 
-function runTest(testName, args, expectedSuccess) {
-  return new Promise(resolve => {
-    console.log(`\n--- Test: ${testName} ---`);
-    console.log('Command:', `hive-telegram-bot ${args.join(' ')}`);
-
-    const proc = spawn('node', [join(projectRoot, 'src/telegram-bot.mjs'), ...args], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 30000,
-    });
-
-    let stdout = '';
-    let stderr = '';
-
-    proc.stdout.on('data', data => {
-      stdout += data.toString();
-    });
-
-    proc.stderr.on('data', data => {
-      stderr += data.toString();
-    });
-
-    const timeout = setTimeout(() => {
-      proc.kill('SIGTERM');
-      console.log('⚠️  Test timed out (killed after 25s)');
-    }, 25000);
-
-    proc.on('close', code => {
-      clearTimeout(timeout);
-
-      const output = stdout + stderr;
-      const hasDryRunSuccess = output.includes('Dry-run mode: All validations passed');
-      const hasValidationFailure = output.includes('❌ Invalid') || output.includes('Unknown option:') || (output.includes('Error:') && !hasDryRunSuccess);
-
-      let passed = false;
-      let reason;
-
-      if (expectedSuccess) {
-        // Success if we got the dry-run success message and exit code 0 (or null from timeout but with success message)
-        if (hasDryRunSuccess && (code === 0 || code === null)) {
-          passed = true;
-          reason = 'Validation passed as expected';
-        } else if (code !== 0 && !hasDryRunSuccess) {
-          reason = `Exit code ${code} without dry-run success message`;
-        } else if (hasValidationFailure) {
-          reason = 'Has validation error (should not have)';
-        } else {
-          reason = `Unexpected result: code=${code}, hasDryRunSuccess=${hasDryRunSuccess}`;
-        }
-      } else {
-        // Failure expected - should have non-zero exit code OR validation error
-        if (code !== 0 || hasValidationFailure) {
-          passed = true;
-          reason = 'Has expected validation error';
-        } else {
-          reason = 'Should have validation error but does not';
-        }
-      }
-
-      console.log(`Exit code: ${code}`);
-      console.log(`Result: ${passed ? '✅ PASSED' : '❌ FAILED'} - ${reason}`);
-
-      if (!passed || process.env.VERBOSE) {
-        console.log('\n--- Output ---');
-        console.log(output);
-        console.log('--- End Output ---\n');
-      }
-
-      resolve({ passed, reason, testName, code, output });
-    });
-
-    proc.on('error', error => {
-      clearTimeout(timeout);
-      console.log(`❌ FAILED - Process error: ${error.message}`);
-      resolve({ passed: false, reason: error.message, testName, code: -1 });
-    });
-  });
-}
-
 async function main() {
   const tests = [
-    // Test 1: The exact command from issue #487
+    // Test 1: The command structure from issue #487
     {
-      name: 'Issue #487: Exact command with --dry-run',
+      name: 'Issue #487: Command structure with --dry-run',
       args: [
         '--token',
-        '8490528355:AAFPBDyYA8pPB1Uzl9eD7wbt9Gsj1LAaOEM',
+        '1234567890:' + 'X'.repeat(35),
         '--allowed-chats',
         '(-1002975819706 -1002861722681)',
         '--no-hive',
@@ -189,7 +105,7 @@ async function main() {
 
   const results = [];
   for (const test of tests) {
-    const result = await runTest(test.name, test.args, test.shouldPass);
+    const result = runTest(test, 30000);
     results.push(result);
   }
 

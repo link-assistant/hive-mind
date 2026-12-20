@@ -97,9 +97,10 @@ jobs:
           # lookup. Only the API token needs to be passed explicitly.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/detect-code-changes.mjs
-      # Issue #2625: freshness blocks pull requests only (#2264). On a push to
-      # main it warns, so a release published after a merge cannot skip the
-      # tests and the release of code that already passed the gate.
+      - name: Check image pins even on Dockerfile-only updates
+        if: steps.changes.outputs.docker == 'true'
+        run: node tests/test-issue-2187-current-dependency-pins.mjs
+      # Freshness blocks PRs but only warns on push to main (#2625, #2264).
       - name: Verify dependency freshness
         id: freshness
         if: steps.changes.outputs.run-checks == 'true'

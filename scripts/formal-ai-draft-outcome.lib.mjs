@@ -1,5 +1,6 @@
 /** Shared attempt record for Hive Mind drafts and their workflow callers. */
 import { isSolverBookkeepingFile } from '../src/ai-tool-scratch.lib.mjs';
+import { draftPlannerStop } from '../src/formal-ai-draft-session.lib.mjs';
 import { EXIT_CODE_SOLVE_NO_CHANGES } from '../src/solve.exit-codes.lib.mjs';
 
 export const OUTCOME_SCHEMA = 'hive-mind/formal-ai-draft-outcome/v1';
@@ -111,10 +112,10 @@ export function makeDraftOutcome({ target, attemptKind = 'first_attempt', proces
   const beforeEffects = prerequisites && processResult?.started === false && processResult.exitCode == null && processResult.signal == null && change === null && !session && !log;
   const reliableDiff = change === 'implementation_diff';
   const noDiff = change === 'diagnostics_only' || change === 'empty_diff';
-  // Formal AI 0.359.9 can emit only a prose stop in the agent's text field.
-  // Use it for diagnostics only after an independent diff ruled out an implementation.
-  const evidenceOnly = noDiff && target && log?.includes('"text": "Not completed: ' + target + '. The session stopped at `EvidenceCollected` and changed no repository file.');
-  const terminalState = session?.terminalState ?? legacy.terminalState ?? (evidenceOnly ? 'evidence_collected' : null);
+  // The PR file count can lag the log push. Keep the diff unverified, but
+  // retain the diagnostic when solve independently measured a no-change exit.
+  const stopped = !reliableDiff && processResult?.exitCode === EXIT_CODE_SOLVE_NO_CHANGES && (session?.noChanges || legacy.noChange);
+  const terminalState = session?.terminalState ?? legacy.terminalState ?? (noDiff || stopped ? draftPlannerStop(log, target) : null);
   const noChange = noDiff || ((session?.noChanges || legacy.noChange || processResult?.exitCode === EXIT_CODE_SOLVE_NO_CHANGES) && !reliableDiff);
   let code;
   if (beforeEffects) code = 'deferred_before_effects';

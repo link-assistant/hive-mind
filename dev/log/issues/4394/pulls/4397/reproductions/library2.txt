@@ -1,0 +1,10 @@
+✔ task inspection shares report summaries, attempt windows and bounded evidence with the CLI (673.267626ms)
+✔ repair uses the same eligible and ambiguous outcomes in JavaScript and Bash without writing the task store (3852.937085ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4571.486002

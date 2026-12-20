@@ -29,4 +29,5 @@ const { errors } = await cleanupStaleFixtures({
   verbose: process.env.CLEANUP_VERBOSE === 'true',
   appendSummary: text => summaryFile && appendFileSync(summaryFile, text),
 });
-if (errors.length) throw new Error(errors.join('\n'));
+// Each known failure already has an Actions annotation. Unexpected errors still throw.
+if (errors.length) process.exitCode = 1;

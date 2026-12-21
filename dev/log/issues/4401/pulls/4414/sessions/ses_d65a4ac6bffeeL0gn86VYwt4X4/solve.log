@@ -3675,3 +3675,34 @@ remote:
 [2026-12-21T20:47:42.796Z] [INFO]   📁 Log file too large for inline comment (453KB), using gh-upload-log
 [2026-12-21T20:47:42.797Z] [INFO]   📎 Uploading log using gh-upload-log...
 [2026-12-21T20:47:43.174Z] [INFO]   🔍 Repository visibility: public, log upload will be public
+[2026-12-21T20:47:44.732Z] [INFO]   🧼 Streamed sanitize: 466511 bytes in 1 block(s)
+[2026-12-21T20:47:44.734Z] [INFO]   ℹ️  The GitHub token is an installation token, which cannot create gists or read the authenticated user; publishing the log on the pull request branch instead of running gh-upload-log
+[2026-12-21T20:47:45.144Z] [INFO]   🧾 Preserving the complete sanitized log on the pull request branch
+[2026-12-21T20:47:45.145Z] [INFO] 🔍 Development log finalize: issue #4401, PR #4414, branch issue-4401-4b89de7f24e2, session ses_d65a4ac6bffeeL0gn86VYwt4X4, log slice from byte 0
+[2026-12-21T20:47:47.775Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4401/pulls/4414/sessions/ses_d65a4ac6bffeeL0gn86VYwt4X4 (log bytes 0-466511)
+[2026-12-21T20:47:47.776Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4401/pulls/4414
+[2026-12-21T20:47:47.858Z] [STDOUT] [issue-4401-4b89de7f24e2 e5cb06fee] Add development log for issue #4401 PR #4414
+ 2 files changed, 56 insertions(+), 6 deletions(-)
+[2026-12-21T20:47:47.859Z] [INFO] ✅ Development log committed
+[2026-12-21T20:47:50.008Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   d8523acae..e5cb06fee  issue-4401-4b89de7f24e2 -> issue-4401-4b89de7f24e2
+[2026-12-21T20:47:50.013Z] [INFO] ✅ Development log pushed
+[2026-12-21T20:47:50.068Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-21T20:47:50.900Z] [INFO]   ✅ Solution draft log uploaded to Pull Request as public Repository (comment id=7926085028)
+[2026-12-21T20:47:50.901Z] [INFO]   🔗 Log URL: https://github.com/link-assistant/hive-mind/blob/e5cb06fee05a845a78ed3423c7f1fd0bd8d7287a/dev/log/issues/4401/pulls/4414/sessions/ses_d65a4ac6bffeeL0gn86VYwt4X4/solve.log
+[2026-12-21T20:47:50.905Z] [INFO]   📊 Log size: 453KB
+[2026-12-21T20:47:50.958Z] [INFO] 📈 Resource usage (log upload end):
+[2026-12-21T20:47:50.958Z] [INFO]    CPU load: 1.09 1.94 1.19 (4 CPUs)
+[2026-12-21T20:47:50.958Z] [INFO]    Memory: 14.2 GB available / 15.6 GB total (1.4 GB used)
+[2026-12-21T20:47:50.958Z] [INFO]    Process RSS: 289 MB, V8 heap: 71 MB used of 4.1 GB limit (1.7%)
+[2026-12-21T20:47:50.958Z] [INFO]    Disk (/): 72.6 GB available / 144.3 GB total (49.7% used)
+[2026-12-21T20:47:50.958Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 2 MB
+[2026-12-21T20:47:50.958Z] [INFO]    Container memory (cgroup v2): 2.9 GB used of no limit of its own, peak 3.1 GB; processes killed by the OOM killer so far: 0
+[2026-12-21T20:47:50.958Z] [INFO] 📈 [RESOURCES] phase=log_upload_end ts=2026-12-21T20%3A47%3A50.906Z load1=1.09 load5=1.94 load15=1.19 cpuCount=4 memTotalBytes=16759283712 memAvailableBytes=15218282496 memUsedBytes=1541001216 processRssBytes=303288320 processHeapUsedBytes=74611008 processHeapTotalBytes=141561856 processExternalBytes=6011634 processHeapLimitBytes=4395630592 processHeapUsedPercent=1.697390316096881 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=77911855104 diskUsedBytes=76965556224 diskUsedPercent=49.68911806664508 mem=14.2%20GB%20available%20%2F%2015.6%20GB%20total heap=71%20MB%20used%20of%204.1%20GB%20limit%20(1.7%25) disk=72.6%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1582559 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3126280192 cgroupMemPeakBytes=3367182336 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-21T20:47:50.961Z] [INFO] 📍 URL: https://github.com/link-assistant/hive-mind/pull/4414
+[2026-12-21T20:47:50.962Z] [INFO] 📎 Solution draft log has been attached to the Pull Request
+[2026-12-21T20:47:50.963Z] [INFO]   ℹ️  PR #4414 stays a draft: this run finished without changes
+[2026-12-21T20:47:50.964Z] [INFO] 
+[2026-12-21T20:47:50.965Z] [WARNING] ⚠️  Finished without changes
+[2026-12-21T20:47:50.965Z] [INFO] 📁 Full log file: /home/box/logs/solve-2026-12-21T20-45-51-682Z.log
+[2026-12-21T20:47:50.969Z] [INFO] 🔍 Development log finalize: issue #4401, PR #4414, branch issue-4401-4b89de7f24e2, session ses_d65a4ac6bffeeL0gn86VYwt4X4, log slice from byte 0

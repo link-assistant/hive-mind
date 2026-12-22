@@ -1,5 +1,5 @@
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
-import { collectErrorText, describeTransientError } from './transient-errors.lib.mjs';
+import { collectErrorText, describeTransientError, isTlsInterruption } from './transient-errors.lib.mjs';
 
 // A clone can emit thousands of progress lines. Keep the first evidence and
 // the last failure, including diagnostics split between Git and gh.
@@ -21,7 +21,7 @@ export function setupDiagnostic(output) {
 // Manager reports retain only the terminal verdict and publish fixed labels.
 // Put the earliest known transport cause ahead of any resulting pack errors.
 function transferCause(detail) {
-  if (/gnutls_handshake|gnutls recv error|tls connection was non-properly terminated|tls handshake timeout/i.test(detail)) return ' [TLS interruption]';
+  if (isTlsInterruption(detail)) return ' [TLS interruption]';
   if (/early EOF/i.test(detail)) return ' [early EOF]';
   if (/invalid index-pack output/i.test(detail)) return ' [invalid index-pack output]';
   if (/incomplete clone/i.test(detail)) return ' [incomplete clone]';

@@ -15,7 +15,7 @@ import { stringifyErrorValue } from './error-text.lib.mjs';
 import { resolveClaudeModelForExecution } from './claude.model-utils.lib.mjs';
 import { assertAdmittedClaudeAuth } from './claude-canonical-auth.lib.mjs';
 import { assertRouterTaskAuthentication } from './router-auth-guard.lib.mjs';
-import { createRouterConnectionRunner } from './router-command-stream.lib.mjs';
+import { createRouterConnectionRunner, isConnectionProbeInterruption } from './router-command-stream.lib.mjs';
 import { buildClaudePromptCacheEnv } from './claude-prompt-cache.lib.mjs';
 import { detectSubscriptionError, formatSubscriptionErrorReport, SUBSCRIPTION_ERROR_KINDS } from './subscription-error.lib.mjs';
 
@@ -96,7 +96,7 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
         checkRouter();
         result = await runConnection`printf hi | claude --model ${mappedModel} -p --append-system-prompt ${withGeolocationPolicy('')}`;
       } catch (pipeError) {
-        if (pipeError.routerAuthViolation) throw pipeError;
+        if (pipeError.routerAuthViolation || (await isConnectionProbeInterruption(pipeError))) throw pipeError;
         if (await reportOrganizationHold(pipeError)) return false;
         await log(`⚠️  Pipe validation failed (${pipeError.code}), trying timeout approach...`);
         try {

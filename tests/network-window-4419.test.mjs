@@ -72,3 +72,31 @@ test('cancelled Git backoff never starts a second request', async () => {
   await assert.rejects(run('git', ['fetch', 'origin'], { signal: controller.signal }), { name: 'AbortError' });
   assert.equal(calls, 1);
 });
+
+test('CLI connection probes retry both command failure shapes and recheck admission on each attempt', async () => {
+  const { createRouterConnectionRunner } = await import('../src/router-command-stream.lib.mjs');
+  const attempts = [];
+  let generation = 0;
+  let interrupted = true;
+  const refusal = Object.assign(new Error('authentication refused'), { routerAuthViolation: true });
+  const $ =
+    ({ env }) =>
+    async () => {
+      attempts.push(env.generation);
+      if (!interrupted) throw refusal;
+      if (attempts.length === 1) return { code: 1, stderr: 'ECONNRESET' };
+      if (attempts.length === 2) throw new Error('gnutls_handshake() failed: The TLS connection was non-properly terminated.');
+      return { code: 0, stdout: 'Hi' };
+    };
+  const delays = [];
+  const run = createRouterConnectionRunner({ $, tool: 'claude', env: () => ({ generation: ++generation }), sleep: ms => delays.push(ms) });
+  assert.equal((await run`claude -p hi`).code, 0);
+  assert.deepEqual(attempts, [1, 2, 3]);
+  assert.deepEqual(delays, [2000, 4000]);
+  interrupted = false;
+  await assert.rejects(run`claude -p hi`, error => error === refusal);
+  assert.equal(attempts.length, 4);
+  const failure = { code: 1, stderr: 'Connection refused' };
+  const stop = createRouterConnectionRunner({ $: () => () => failure, tool: 'claude', env: () => ({}), networkRetryBudgetMs: 0, sleep: assert.fail });
+  assert.equal(await stop`claude -p hi`, failure);
+});

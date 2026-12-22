@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { networkRetryBudgetMs, networkMaxDelayMs } from './network-retry-window.lib.mjs';
-import { hasNetworkEof } from './transient-errors.lib.mjs';
+import { hasNetworkEof, isTlsInterruption } from './transient-errors.lib.mjs';
 import { retryLimits } from './config.lib.mjs';
 import { parseIntegerEnv } from './env-config.lib.mjs';
 import { resolveAvailableCodexFallback, resolveConfiguredCodexFallbackModel, resolveDefaultFallbackModel, resolveModelId } from './models/index.mjs';
@@ -179,7 +179,7 @@ export const classifyRetryableError = value => {
   // typically succeeds on retry. Covers Node libuv error codes and their textual
   // equivalents. ETIMEDOUT/"timed out" here is the connection/socket timeout
   // (distinct from the API-level "request timed out" handled above).
-  if (lower.includes('etimedout') || lower.includes('connection timed out') || lower.includes('econnrefused') || lower.includes('connection refused') || lower.includes('ehostunreach') || lower.includes('no route to host') || lower.includes('enetunreach') || lower.includes('network is unreachable') || lower.includes('epipe') || lower.includes('eai_fail')) {
+  if (lower.includes('etimedout') || lower.includes('connection timed out') || lower.includes('econnrefused') || lower.includes('connection refused') || lower.includes('ehostunreach') || lower.includes('no route to host') || lower.includes('enetunreach') || lower.includes('network is unreachable') || lower.includes('epipe') || lower.includes('eai_fail') || isTlsInterruption(lower)) {
     return { message, isRetryable: true, isCapacity: false, network: true, label: 'Transient network connection failure' };
   }
 

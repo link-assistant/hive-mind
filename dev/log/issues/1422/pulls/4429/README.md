@@ -66,3 +66,16 @@ The manager travels as a single shell program over SSH and can be piped into Bas
 node --test --test-concurrency=1 tests/issue-3785-native-codex-command.test.mjs tests/validate-changeset-stacked-pr-4248.test.mjs
 node experiments/issue-3785/probe-bun-native-package.mjs
 ```
+
+## Full test suite findings
+
+The [first complete PR suite](https://github.com/link-assistant/hive-mind/actions/runs/51090745261) ran 941 files and listed 12 failures at log lines 77813–77825. Running those 12 files sequentially after the corrections passed all 80 tests.
+
+| Log lines | Cause and correction |
+| --- | --- |
+| 49288, 56593 | The anonymous retry and terminal CI tests now inspect the implementation and the shared decision import at their moved paths. |
+| 51971, 58544–58595 | The installation-token VM resolves imports against the referring module. The PR description fixture also recognizes parent-relative dynamic imports. |
+| 53908, 55966 | The CONNECT check includes nested scripts. The Docker gate now inlines the storage dependency using its path relative to the installed validator, so the isolated task can run without the package filesystem. |
+| 54474, 54555, 57770, 77632 | Three native packaging suites and the stacked-PR suite needed the directory trees created by the updated fixtures. |
+| 62825–62834 | The new source location brings automation under the command-stream guard. GitHub release detection and draft creation convert subprocess output to text before applying a fallback. |
+| 62850 | The sanitizer test follows a launcher only if its entire body is a single side-effect import. It verifies the real review entry installs the interceptor. |

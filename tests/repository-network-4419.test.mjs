@@ -1,0 +1,228 @@
+// @hive-mind-test-suite default,pr-essential
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp, mkdir, writeFile, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { cloneRepository, classifyCloneError } from '../src/solve.repository.lib.mjs';
+import { retryGitHubOperation, retryGitHubOperationSync } from '../src/github-operation-retry.lib.mjs';
+import { buildPrePullRequestFailureComment, buildExistingPullRequestFailureComment } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
+import { classifyTaskFailure } from '../src/task-failure-signature.lib.mjs';
+import { retryNetwork } from '../src/network-retry.lib.mjs';
+import { commitUncommittedChangesOnCriticalError, describePreservedWork } from '../src/critical-error-commit.lib.mjs';
+
+const tls = 'gnutls_handshake() failed: The TLS connection was non-properly terminated.';
+const eof = 'fatal: early EOF';
+const index = 'fatal: invalid index-pack output';
+const quiet = () => {};
+const failed = stderr => ({ code: 128, stderr, stdout: '' });
+const git = (cwd, ...args) => promisify(execFile)('git', args, { cwd, timeout: 5000 });
+async function workspace(t) {
+  const root = await mkdtemp(join(tmpdir(), 'network-4419-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'target');
+  await mkdir(dir);
+  return dir;
+}
+
+test('late network recovery works for clone, Git fetch and HTTP reads', async t => {
+  const dir = await workspace(t);
+  const logs = [];
+  let calls = 0;
+  const clone = async () => {
+    assert.deepEqual(await readdir(dir), []);
+    if (++calls < 5) return failed([eof, tls, index, 'fatal: fetch-pack: invalid index-pack output'][calls - 1]);
+    await git(dir, 'init', '-q');
+    await git(dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'test');
+    return { code: 0 };
+  };
+  await cloneRepository('a/b', dir, { verbose: true }, 'a', 'b', { clone, log: line => logs.push(line), sleep: quiet, exit: () => assert.fail('stopped early') });
+  assert.equal(calls, 5);
+  assert.match(logs.join('\n'), /budget/i);
+  for (const stderr of [tls, eof, index, 'GnuTLS recv error (-110): The TLS connection was non-properly terminated.']) {
+    assert.equal(classifyCloneError(stderr).type, 'NETWORK');
+    for (const run of [retryGitHubOperation, retryGitHubOperationSync]) {
+      calls = 0;
+      const delays = [];
+      assert.equal((await run(() => (++calls < 12 ? failed(stderr) : { code: 0 }), { noun: 'git', label: 'git fetch', log: quiet, sleep: ms => delays.push(ms) })).code, 0);
+      assert.deepEqual(delays.slice(0, 3), [2000, 4000, 8000]);
+      assert.equal(Math.max(...delays), 300000);
+    }
+  }
+  calls = 0;
+  assert.equal(
+    await retryNetwork(
+      () => {
+        if (++calls < 7) throw new Error('ECONNRESET');
+        return 'ok';
+      },
+      { sleepImpl: quiet }
+    ),
+    'ok'
+  );
+});
+
+test('24h is a time budget including transfer time, with bounded sleeps and explicit limits', async () => {
+  const hour = 3600000;
+  for (const [options, expected] of [
+    [{}, 4],
+    [{ networkRetryBudgetMs: 9 * hour }, 2],
+    [{ networkRetryBudgetMs: 0 }, 1],
+    [{ maxAttempts: 2 }, 2],
+  ]) {
+    let calls = 0;
+    let now = 0;
+    const failure = failed(eof);
+    const result = await retryGitHubOperation(
+      () => {
+        calls++;
+        now += 6 * hour;
+        return failure;
+      },
+      {
+        noun: 'git',
+        now: () => now,
+        log: quiet,
+        sleep: ms => {
+          now += ms;
+        },
+        ...options,
+      }
+    );
+    assert.equal(result, failure);
+    assert.equal(calls, expected);
+  }
+  for (const stderr of ['fatal: unable to access repository: HTTP 403', 'fatal: unable to access repository: SSL certificate problem', 'fatal: no space left on device\nfatal: fetch-pack: invalid index-pack output']) {
+    let calls = 0;
+    await retryGitHubOperation(
+      () => {
+        calls++;
+        return failed(stderr);
+      },
+      { noun: 'git', sleep: quiet, log: quiet }
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test('failed attempts survive, with safe diagnostics in issue, PR and manager reports', async t => {
+  const dir = await workspace(t);
+  const logs = [];
+  const secret = 'ghp_' + 'a'.repeat(36);
+  let reason;
+  let calls = 0;
+  const clone = async () => {
+    assert.deepEqual(await readdir(dir), []);
+    await writeFile(join(dir, 'work'), String(++calls));
+    return { code: 1, stdout: calls === 1 ? 'Cloning into target...\n' + eof + '\nfatal: fetch-pack: invalid index-pack output' : '', stderr: tls + ' ' + secret };
+  };
+  await cloneRepository('a/b', dir, {}, 'a', 'b', {
+    clone,
+    log: line => logs.push(line),
+    sleep: quiet,
+    networkRetryBudgetMs: 5000,
+    exit: (code, message) => {
+      assert.equal(code, 1);
+      reason = message;
+    },
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(await readdir(dir), []);
+  const parent = join(dir, '..');
+  const saved = (await readdir(parent)).filter(name => name !== 'target');
+  assert.equal(saved.length, 2);
+  const contents = [];
+  for (const name of saved) {
+    const location = join(parent, name, 'checkout');
+    assert.ok(logs.join('\n').includes(location));
+    contents.push(await readFile(join(location, 'work'), 'utf8'));
+  }
+  assert.deepEqual(contents.sort(), ['1', '2']);
+  for (const build of [buildPrePullRequestFailureComment, buildExistingPullRequestFailureComment]) {
+    const body = build({ owner: 'a', repo: 'b', prNumber: 2, issueNumber: 1, reason, logAttachmentAttempted: true });
+    for (const pattern of [/early EOF/, /invalid index-pack output/, /gnutls_handshake/, /network/i, /partial/i]) assert.match(body, pattern);
+    assert.doesNotMatch(body, /delete|rename|archive/i);
+    assert.ok(!body.includes(secret));
+  }
+  assert.equal(classifyTaskFailure({ exitCode: 1 }, '❌ ' + reason), 'repository-network');
+});
+
+test('an empty target nested in another worktree is neither a checkout nor a recovery source', async t => {
+  const dir = await workspace(t);
+  await git(join(dir, '..'), 'init', '-q');
+  let reason;
+  await cloneRepository('a/b', dir, {}, 'a', 'b', {
+    clone: () => ({ code: 0 }),
+    exit: (_, message) => {
+      reason = message;
+    },
+    log: quiet,
+    sleep: quiet,
+    networkRetryBudgetMs: 0,
+  });
+  assert.match(reason, /incomplete clone/i);
+  const { $ } = await import('command-stream');
+  const result = await commitUncommittedChangesOnCriticalError({ tempDir: dir, branchName: 'pr', $, log: quiet });
+  assert.match(describePreservedWork(result), /unavailable|incomplete/i);
+  assert.doesNotMatch(describePreservedWork(result), /no uncommitted changes/i);
+});
+
+test('unborn working directories require a confirmed empty remote before initialization', async t => {
+  const { verifyExistingCheckout } = await import('../src/solve.repo-setup.lib.mjs');
+  const { $ } = await import('command-stream');
+  const dir = await workspace(t);
+  const remote = join(dir, '..', 'origin');
+  await git(dir, 'init', '-q');
+  await writeFile(join(dir, 'work'), 'keep me');
+  await git(dir, 'init', '-q', remote);
+  await git(dir, 'remote', 'add', 'origin', remote);
+  await verifyExistingCheckout(dir, $);
+  await git(remote, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'test');
+  await assert.rejects(verifyExistingCheckout(dir, $), /incomplete clone/i);
+  const result = await commitUncommittedChangesOnCriticalError({ tempDir: dir, branchName: 'pr', $, log: quiet });
+  assert.equal(result.unavailable, true);
+  assert.equal(await readFile(join(dir, 'work'), 'utf8'), 'keep me');
+  assert.equal((await git(dir, 'status', '--porcelain')).stdout.trim(), '?? work');
+});
+
+test('the exhausted fetch reason survives log upload and fallback notifications', async () => {
+  const { checkSetupFetch, RepositorySetupError } = await import('../src/repository-setup-failure.lib.mjs');
+  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/solve.pre-pr-failure-notifier.lib.mjs');
+  checkSetupFetch(failed("fatal: couldn't find remote ref main"), 'origin');
+  for (const stderr of [tls, eof, index]) {
+    let reason;
+    assert.throws(
+      () => checkSetupFetch(failed(stderr), 'upstream'),
+      error => {
+        reason = error.message;
+        return error instanceof RepositorySetupError;
+      }
+    );
+    for (const prNumber of [null, 2]) {
+      let fallback;
+      let upload;
+      await notifyIssueAboutPrePullRequestFailure({
+        code: 1,
+        reason,
+        globalState: { owner: 'a', repo: 'b', issueNumber: 1, prNumber },
+        shouldAttachLogs: true,
+        getLogFile: () => '/fake',
+        sanitizeLogContent: value => value,
+        attachLogToGitHub: args => {
+          upload = args;
+          return false;
+        },
+        postComment: args => {
+          fallback = args.body;
+          return 100;
+        },
+      });
+      assert.ok(upload.errorMessage.includes(stderr));
+      assert.ok(fallback.includes(stderr));
+      assert.match(fallback, /git fetch upstream/);
+      assert.match(upload.failureActionSection, /proxy/);
+    }
+  }
+});

@@ -358,7 +358,6 @@ global.issueNumber = issueNumber;
 if (isIssueTypeAwarePromptEnabled(argv) && issueNumber) argv.issueType = await fetchIssueType({ owner, repo, issueNumber, $, log });
 const workspaceInfo = argv.enableWorkspaces ? { owner, repo, issueNumber } : null;
 const { tempDir, workspaceTmpDir, needsClone } = await setupTempDirectory(argv, workspaceInfo);
-cleanupContext.tempDir = tempDir;
 cleanupContext.argv = argv;
 cleanupContext.owner = owner;
 cleanupContext.repo = repo;
@@ -370,7 +369,7 @@ let sessionId = null;
 let branchName = null;
 const finalizeDevelopmentLog = createDevelopmentLogFinalizer({
   collect: collectAndCommitDevelopmentLogArtifacts,
-  getParams: () => ({ enabled: !prepareOnly && isDevelopmentLogEnabled(argv), repositoryPath: tempDir, logFile: getLogFile(), issueNumber, prNumber, tool: argv.tool || 'claude', sessionId, branchName, rawCommand, $, log }), // prettier-ignore
+  getParams: () => ({ enabled: Boolean(cleanupContext.tempDir) && !prepareOnly && isDevelopmentLogEnabled(argv), repositoryPath: tempDir, logFile: getLogFile(), issueNumber, prNumber, tool: argv.tool || 'claude', sessionId, branchName, rawCommand, $, log }), // prettier-ignore
 });
 let phase = 'repository setup';
 try {
@@ -403,6 +402,7 @@ try {
     issueUrl,
     onCloneStatus: result => (cloneStatus = result), // issue #4063: a dirty fresh clone is reported to the AI, not fatal
   });
+  cleanupContext.tempDir = tempDir; // Only validated checkouts are eligible for cleanup and recovery.
   phase = 'branch setup';
   branchName = await createOrCheckoutBranch({
     isContinueMode,

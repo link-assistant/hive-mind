@@ -71,6 +71,8 @@ function solveFailureSignature(text) {
     if (signature === 'tool-sanitization' && (stoppedToolSession.test(line) || verdict === 'AI session failed (tool_failure)')) continue;
     signature = terminalSignatures.get(verdict);
     if (restartLimit.test(verdict)) signature = 'auto-restart-limit';
+    else if (verdict.startsWith('Repository setup failed - network error during ')) signature = 'repository-network';
+    else if (verdict.startsWith('Repository setup failed - clone')) signature = 'repository-clone';
     else if (emptyRepositoryFailure.test(verdict)) signature = 'repository-empty';
     else if (verdict === 'Error occurred') signature = executionError;
     else if (verdict === 'AI session failed (tool_failure)') signature = outputLimitReported ? 'codex-max-output-tokens' : 'tool-failure';

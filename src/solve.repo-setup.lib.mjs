@@ -5,6 +5,7 @@
 
 // Issue #1625: centralized markers + tracked posting for the "empty repo"
 // issue comment so it's excluded from --auto-attach-solution-summary's check.
+import { checkSetupFetch, repositoryFailure, RepositorySetupError } from './repository-setup-failure.lib.mjs';
 import { commandOutput } from './transient-errors.lib.mjs';
 import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTrackedComment } from './tool-comments.lib.mjs';
 import { QUIET_PROBE } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
@@ -32,6 +33,7 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
     // Set up upstream remote and sync fork if needed
     await setupUpstreamAndSync(tempDir, forkedRepo, upstreamRemote, owner, repo, argv);
   } else {
+    await verifyExistingCheckout(tempDir, $);
     await log('ℹ️  Skipping clone: Using existing repository in working directory');
     // Still need to ensure upstream remote is set up if using fork mode
     if (forkedRepo && upstreamRemote) {
@@ -187,9 +189,10 @@ export async function verifyDefaultBranchAndStatus({ tempDir, log, formatAligned
 
         // Re-fetch the origin to get the new commit
         const fetchResult = await $({ cwd: tempDir })`git fetch origin`;
+        checkSetupFetch(fetchResult, 'origin');
         if (fetchResult.code !== 0) {
           await log(`${formatAligned('❌', 'Fetch failed:', 'Could not fetch after initialization')}`, { level: 'error' });
-          throw new Error('Failed to fetch after empty repository initialization');
+          throw new RepositorySetupError(repositoryFailure('fetch after empty repository initialization', fetchResult));
         }
 
         // Determine default branch name from the remote
@@ -389,4 +392,19 @@ async function detectEmptyRepository(tempDir, $) {
   }
 
   return false;
+}
+
+// A .git entry alone might be an interrupted clone. Permit an unborn
+// branch only when the remote confirms it has no refs (ls-remote exit 2).
+export async function verifyExistingCheckout(tempDir, $) {
+  const git = $({ cwd: tempDir, ...QUIET_PROBE });
+  const prefix = await git`git rev-parse --show-prefix`;
+  if (prefix.code === 0 && !prefix.stdout?.toString().trim()) {
+    const head = await git`git rev-parse --verify HEAD^{commit}`;
+    if (head.code === 0) return;
+    const remote = await git`git ls-remote --exit-code origin`;
+    if (remote.code === 2) return;
+    if (remote.code !== 0) throw new RepositorySetupError(repositoryFailure('checking origin for an incomplete clone', remote));
+  }
+  throw new RepositorySetupError(repositoryFailure('clone validation', 'Incomplete clone in the working directory. Keep the existing files and use a fresh directory.', false));
 }

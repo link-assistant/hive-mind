@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Run, verify and clean one Hello World matrix row; artifacts survive cleanup. */
-import { retryFreshClone, emptyCloneTarget } from '../src/fresh-clone.lib.mjs';
+import { retryFreshClone, preservePartialClone } from '../src/fresh-clone.lib.mjs';
 import { spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -125,7 +125,7 @@ try {
     // act runs each workflow from a clone of the head branch; a staged workflow is copied into place first.
     const runAct = async entries => {
       workspace = await mkdtemp(join(tmpdir(), 'hive-e2e-act-'));
-      await retryFreshClone(workspace, () => gh(['repo', 'clone', repository, workspace, '--', '--branch', pullRequest.headRefName, '--single-branch', '--depth', '1'], { transientMaxAttempts: 1, beforeRateLimitRetry: () => emptyCloneTarget(workspace) }));
+      await retryFreshClone(workspace, () => gh(['repo', 'clone', repository, workspace, '--', '--branch', pullRequest.headRefName, '--single-branch', '--depth', '1'], { transientMaxAttempts: 1, beforeRateLimitRetry: () => preservePartialClone(workspace) }));
       const event = { action: 'synchronize', number: pullRequest.number, pull_request: await ghApi(`repos/${repository}/pulls/${pullRequest.number}`), repository: await ghApi(`repos/${repository}`) };
       const eventPath = join(hostLogDir, 'pull-request-event.json');
       writeFileSync(eventPath, JSON.stringify(event));

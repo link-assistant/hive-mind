@@ -83,7 +83,8 @@ const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
   const fs = await import('node:fs/promises');
   const os = await import('node:os');
 
-  const dir = await fs.mkdtemp(join(os.tmpdir(), 'hive-mind-2198-clone-'));
+  const root = await fs.mkdtemp(join(os.tmpdir(), 'hive-mind-2198-clone-'));
+  const dir = join(root, 'repo');
   await fs.mkdir(join(dir, 'nested', 'deeper'), { recursive: true });
   await fs.writeFile(join(dir, 'nested', 'file.txt'), 'x');
 
@@ -96,6 +97,7 @@ const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
   await fs.rm(dir, { recursive: true, force: true });
   await cleanPartialClone(dir); // must not throw on ENOENT
+  await fs.rm(root, { recursive: true, force: true });
 }
 
 // --- 5. validateCommandOverrides accepts and rejects the same as before -----

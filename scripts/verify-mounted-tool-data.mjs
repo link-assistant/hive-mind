@@ -1,5 +1,6 @@
 // Installed-package directory-mount gate. These are synthetic filesystem
 // writers, not native OAuth/history lifecycle or refresh-coordination tests.
+import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,8 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const entry = await fs.realpath(process.argv[2]);
-const installed = path.basename(path.dirname(entry)) === 'cli' ? path.dirname(path.dirname(entry)) : path.dirname(entry);
+const installed = await installedHiveSource(process.argv[2]);
 const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(installed, 'lib/docker/isolation/index.mjs')));
 const { SHARED_TOOL_DATA_ENV } = await import(pathToFileURL(path.join(installed, 'lib/agents/tools/runtime/data-mounts.mjs')));
 // Execute the installed validator itself inside the disposable child. The

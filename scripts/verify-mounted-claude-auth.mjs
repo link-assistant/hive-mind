@@ -6,10 +6,10 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-native-runtime.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
 
 const execute = promisify(execFile);
-const source = path.dirname(await fs.realpath(process.argv[2]));
+const source = await installedHiveSource(process.argv[2]);
 const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;
 assert.ok(image, 'Supply the daemon-local Node fixture image.');

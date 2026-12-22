@@ -7,11 +7,10 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-native-runtime.mjs';
+import { peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
 
 const execute = promisify(execFile);
-const entry = await fs.realpath(process.argv[2]);
-const source = path.basename(path.dirname(entry)) === 'cli' ? path.dirname(path.dirname(entry)) : path.dirname(entry);
+const source = await installedHiveSource(process.argv[2]);
 const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
 const { verifyNativeCodexCommand } = await import(pathToFileURL(path.join(source, 'lib/agents/native/native-codex-command.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;

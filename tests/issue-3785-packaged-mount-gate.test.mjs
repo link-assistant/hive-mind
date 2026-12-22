@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { installedHiveSource } from '../scripts/lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
@@ -176,3 +177,17 @@ if(args[0]==='run'){
     await assert.rejects(fs.lstat(path.join(home, '.codex/auth.json')), { code: 'ENOENT' });
   });
 }
+
+test('installed launchers under src and src/cli find the same package libraries', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-launcher-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const relative of ['hive.mjs', 'cli/hive.mjs']) {
+    const target = fileURLToPath(new URL('../src/' + relative, import.meta.url));
+    const launcher = path.join(root, 'hive');
+    await fs.symlink(target, launcher);
+    const source = await installedHiveSource(launcher);
+    assert.equal(source, fileURLToPath(new URL('../src', import.meta.url)));
+    await fs.access(path.join(source, 'lib/docker/isolation/index.mjs'));
+    await fs.unlink(launcher);
+  }
+});

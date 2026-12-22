@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-native-runtime.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
 const OAUTH_ORIGINS = new Set(['platform.claude.com:443', 'api.anthropic.com:443']);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -167,7 +167,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     });
   };
   const settle = pending => pending.catch(error => (Number.isInteger(error.code) ? error : Promise.reject(new Error('Bounded native Claude process failed to complete.'))));
-  const source = path.dirname(await fs.realpath(launcher));
+  const source = await installedHiveSource(launcher);
   const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
   const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await import(pathToFileURL(path.join(source, 'lib/agents/claude/auth/authority.mjs')));
   const { getClaudeUsageLimits } = await import(pathToFileURL(path.join(source, 'lib/limits/index.mjs')));

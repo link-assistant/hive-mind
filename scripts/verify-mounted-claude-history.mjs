@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-native-runtime.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
 
 export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), nativeBinary, legacy = false, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host' } = {}) {
   const exec = promisify(execFile);
@@ -24,7 +24,7 @@ export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new 
       }
     });
   };
-  const source = path.dirname(await fs.realpath(launcher));
+  const source = await installedHiveSource(launcher);
   const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
   const binary = await fs.realpath(nativeBinary || (await execute('sh', ['-c', 'command -v claude'], { env: { PATH: process.env.PATH }, maxBuffer: 4096, signal: AbortSignal.timeout(5000) })).stdout.trim());
   assert.match(network, /^(host|container:[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/u);

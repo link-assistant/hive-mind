@@ -36,13 +36,12 @@ const formalAiProviderModelAliases = {
 // (Issue #1221, Issue #1238, Issue #1329, Issue #1433, Issue #1620, Issue #1832, Issue #1875, Issue #2003, Issue #2096, Issue #2202, Issue #2290)
 export const claudeModels = {
   ...formalAiNativeModelAliases,
-  sonnet: 'claude-sonnet-5-5', // Sonnet 5.5 — Claude Code's `sonnet` alias on the Anthropic API (Issue #2771)
+  sonnet: 'claude-sonnet-5-6', // Sonnet 5.6 — Claude Code's `sonnet` alias on the Anthropic API (Issue #2771)
   // Compatibility mapping for metadata and validation. Execution preserves the
   // vendor-managed rolling alias so the default advances beyond this snapshot.
-  // Opus 5.5 ($4/$20) is both the latest and the cheapest Opus (Issue #2771).
   // Keep this in step with Claude Code's `opus` alias: it also seeds the default
   // fallback chain and the "Requested" line of the PR comment (Issue #2840).
-  opus: 'claude-opus-5-5', // Rolling default at execution time (Issue #2096, #2290, #2771, #2840)
+  opus: 'claude-opus-5-6', // Rolling default at execution time (Issue #2096, #2290, #2771, #2840)
   haiku: 'claude-haiku-5-5', // Haiku 5.5 — Claude Code's `haiku` alias; long-prompt pricing above 100K input (Issue #2771)
   'haiku-3-5': 'claude-3-5-haiku-20241022', // Haiku 3.5
   'haiku-3': 'claude-3-haiku-20240307', // Haiku 3
@@ -63,9 +62,11 @@ export const claudeModels = {
   'mythos-5': 'claude-mythos-5', // Mythos 5 short alias
   'claude-mythos-5': 'claude-mythos-5', // Mythos 5 full ID
   // Shorter version aliases (Issue #1221, Issue #1329 - PR comment feedback)
+  'sonnet-5-6': 'claude-sonnet-5-6',
   'sonnet-5-5': 'claude-sonnet-5-5', // Sonnet 5.5 short alias (Issue #2771)
   'sonnet-5': 'claude-sonnet-5', // Sonnet 5 short alias (Issue #2003)
   'sonnet-4-6': 'claude-sonnet-4-6', // Sonnet 4.6 short alias (Issue #1329)
+  'opus-5-6': 'claude-opus-5-6',
   'opus-5-5': 'claude-opus-5-5', // Opus 5.5 pinned alias (Issue #2290)
   'opus-5': 'claude-opus-5', // Opus 5 short alias (Issue #2096)
   'opus-4-8': 'claude-opus-4-8', // Opus 4.8 short alias (Issue #1832)
@@ -76,10 +77,12 @@ export const claudeModels = {
   'haiku-5-5': 'claude-haiku-5-5', // Haiku 5.5 short alias (Issue #2771)
   'haiku-4-5': 'claude-haiku-4-5-20251001', // Haiku 4.5 short alias
   // Version aliases for backward compatibility (Issue #1221, Issue #1329, Issue #1620, Issue #1832, Issue #2096)
+  'claude-opus-5-6': 'claude-opus-5-6',
   'claude-opus-5-5': 'claude-opus-5-5', // Opus 5.5 (Issue #2290)
   'claude-opus-5': 'claude-opus-5', // Opus 5 (Issue #2096)
   'claude-opus-4-8': 'claude-opus-4-8', // Opus 4.8 (Issue #1832)
   'claude-opus-4-7': 'claude-opus-4-7', // Opus 4.7 (backward compatibility)
+  'claude-sonnet-5-6': 'claude-sonnet-5-6',
   'claude-sonnet-5-5': 'claude-sonnet-5-5', // Sonnet 5.5 (Issue #2771)
   'claude-sonnet-5': 'claude-sonnet-5', // Sonnet 5 (Issue #2003)
   'claude-sonnet-4-6': 'claude-sonnet-4-6', // Sonnet 4.6 (Issue #1329)
@@ -376,6 +379,7 @@ export const MODELS_SUPPORTING_1M_CONTEXT = [
   'claude-opus-4-7', // Opus 4.7 (Issue #1620)
   'claude-opus-4-6',
   'claude-opus-4-5-20251101',
+  'claude-sonnet-5-6',
   'claude-sonnet-5-5', // Sonnet 5.5 — native 1M context (Issue #2771)
   'claude-haiku-5-5', // Haiku 5.5 — native 1M context, long-prompt pricing above 100K (Issue #2771)
   'claude-sonnet-5', // Sonnet 5 — 1M context (Issue #2003)
@@ -383,14 +387,17 @@ export const MODELS_SUPPORTING_1M_CONTEXT = [
   'claude-sonnet-4-5-20250929',
   'claude-sonnet-4-5',
   'claude-opus-5', // Opus 5 — 1M context (Issue #2096)
+  'claude-opus-5-6',
   'claude-opus-5-5', // Opus 5.5 — 1M context (Issue #2290)
-  'sonnet', // Now maps to Sonnet 5.5 (Issue #2003, #2771)
+  'sonnet', // Now maps to Sonnet 5.6 (Issue #2003, #2771)
+  'sonnet-5-6',
   'sonnet-5-5', // Short alias (Issue #2771)
   'haiku-5-5', // Short alias (Issue #2771)
   'sonnet-5', // Short alias (Issue #2003)
   'sonnet-4-6', // Short alias (Issue #1329)
-  'opus', // Now maps to Opus 5.5 (Issue #2096, #2771)
+  'opus', // Now maps to Opus 5.6 (Issue #2096, #2771)
   'opus-5', // Short alias (Issue #2096)
+  'opus-5-6',
   'opus-5-5', // Pinned Opus 5.5 alias (Issue #2290)
   'opus-4-8', // Short alias (Issue #1832)
   'opus-4-7', // Short alias (Issue #1620)
@@ -425,6 +432,7 @@ export const CLAUDE_MODELS = {
   'claude-mythos-5-1': 'claude-mythos-5-1', // Mythos 5.1 full ID (Issue #2202)
   'claude-fable-5': 'claude-fable-5', // Fable 5 full ID (Issue #1875)
   'claude-mythos-5': 'claude-mythos-5', // Mythos 5 full ID (Issue #1875)
+  'claude-opus-5-6': 'claude-opus-5-6',
   'claude-opus-5-5': 'claude-opus-5-5', // Opus 5.5 full ID (Issue #2290)
   'claude-opus-5': 'claude-opus-5', // Opus 5 full ID (Issue #2096)
   'claude-opus-4-8': 'claude-opus-4-8', // Opus 4.8 full ID (Issue #1832)

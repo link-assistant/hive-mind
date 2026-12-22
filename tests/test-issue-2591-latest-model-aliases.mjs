@@ -117,8 +117,8 @@ await test('a model missing from a confirmed Codex catalogue is rejected before 
 });
 
 await test('Claude rolling aliases match Claude Code 2.1.296', async () => {
-  assert.equal(claudeModels.opus, 'claude-opus-5-5');
-  assert.equal(claudeModels.sonnet, 'claude-sonnet-5-5');
+  assert.equal(claudeModels.opus, 'claude-opus-5-6');
+  assert.equal(claudeModels.sonnet, 'claude-sonnet-5-6');
   assert.equal(claudeModels.fable, 'claude-fable-5-2');
   assert.equal(claudeModels.best, claudeModels.opus);
   // Direct runs still hand the rolling alias to Claude Code.

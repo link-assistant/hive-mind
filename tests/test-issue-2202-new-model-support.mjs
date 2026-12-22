@@ -308,8 +308,8 @@ console.log('\n=== 9. Backward Compatibility ===');
 const preservedClaudeAliases = {
   // Bare aliases follow Claude Code's own aliases (Issue #2771); the pinned
   // 5.0 / 4.5 snapshots stay reachable through their versioned aliases.
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
+  opus: 'claude-opus-5-6',
+  sonnet: 'claude-sonnet-5-6',
   haiku: 'claude-haiku-5-5',
   'opus-5': 'claude-opus-5',
   'sonnet-5': 'claude-sonnet-5',

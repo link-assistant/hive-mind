@@ -41,12 +41,11 @@ export function buildToolKillWarningComment({ tool = 'claude', sessionId = null,
  * done nothing is retried, and a scheduled attempt is recorded as cancelled;
  * `workDone: true` tells the caller to finish instead of reporting a failure.
  */
-export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv = {}, runIteration, env = process.env, $ = null, owner = null, repo = null, prNumber = null, log = async () => {}, postComment = postTrackedComment, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), random, now = Date.now, setIntervalFn = setInterval, clearIntervalFn = clearInterval, isWorkDone = null, tempDir = null, getLogFile = () => null, attachLog = null } = {}) {
+export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv = {}, runIteration, env = process.env, $ = null, owner = null, repo = null, prNumber = null, log = async () => {}, postComment = postTrackedComment, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), random, now = Date.now, setIntervalFn = setInterval, clearIntervalFn = clearInterval, isWorkDone = null, tempDir = null, getLogFile = () => null, logStart = 0, attachLog = null } = {}) {
   let result = toolResult;
   let used = attemptsUsed;
   let resumed = false;
   let commentId = null;
-  let logStart = 0;
   let restart = null;
   const workDone = async () => {
     if (typeof isWorkDone !== 'function') return false;

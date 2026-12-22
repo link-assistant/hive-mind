@@ -61,6 +61,7 @@ const { recordLoopToolFailure } = await import('./automation-failure.lib.mjs');
 
 // Issue #1574: Interruptible sleep so CTRL+C is never blocked by a lingering timer
 const { interruptibleSleep, parkIfShuttingDown } = await import('./interruptible-sleep.lib.mjs');
+import { captureAttemptLog } from './recovery/attempt-log.mjs';
 import { resumeAfterToolKill } from './solve.tool-kill-resume.lib.mjs'; // Issue #2408
 // Issue #2119: one auto-restart budget shared with solve.auto-merge.lib.mjs, so
 // a limit of 5 means 5 AI sessions in total rather than 5 per subsystem, and
@@ -464,11 +465,12 @@ export const watchForFeedback = async params => {
 
         // Execute tool using shared utility
         const runIteration = ({ argv: iterationArgv, feedbackLines }) => executeToolIteration({ issueUrl, owner, repo, issueNumber, prNumber, branchName: prBranch || branchName, tempDir, mergeStateStatus, feedbackLines, argv: iterationArgv });
+        const logStart = argv.attachLogs || argv['attach-logs'] ? (await captureAttemptLog(getLogFile()))?.end : 0;
         let toolResult = await runIteration({ argv: restartArgv, feedbackLines: restartFeedbackLines });
         // Issue #2408: a tool killed by SIGKILL (exit 137, OOM) resumes its own session in-process.
         // Issue #2498: once the pull request is merged nothing is recovered; the next pass sees the merge and finishes.
         let toolKillWorkDone = false;
-        if (!toolResult.success) ({ toolResult, attemptsUsed: toolKillResumeCount, workDone: toolKillWorkDone } = await resumeAfterToolKill({ tempDir, getLogFile, attachLog: options => attachLogToGitHub({ $, log, sanitizeLogContent, ...options }), toolResult, attemptsUsed: toolKillResumeCount, argv, runIteration, $, owner, repo, prNumber, log, isWorkDone: () => checkPRMerged(owner, repo, prNumber) }));
+        if (!toolResult.success) ({ toolResult, attemptsUsed: toolKillResumeCount, workDone: toolKillWorkDone } = await resumeAfterToolKill({ tempDir, getLogFile, logStart, attachLog: options => attachLogToGitHub({ $, log, sanitizeLogContent, ...options }), toolResult, attemptsUsed: toolKillResumeCount, argv, runIteration, $, owner, repo, prNumber, log, isWorkDone: () => checkPRMerged(owner, repo, prNumber) }));
         if (toolKillWorkDone) continue;
 
         if (toolResult.sessionId && (argv.resumeOnAutoRestart || argv['resume-on-auto-restart'])) {

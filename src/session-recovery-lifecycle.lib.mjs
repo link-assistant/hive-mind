@@ -58,7 +58,7 @@ export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = n
 }
 
 /** Best-effort reporting never changes a task's execution or outcome. */
-export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult = null, running = true, exitCode = null, nextSession = null, executionUuid = null, phase = null, attempt = null, delayMs = null, reason = null, pullRequestUrl = null, lookupPullRequest = null, options = {}, verbose = false, persist = () => {}, logEvent = () => {} } = {}) {
+export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult = null, running = true, exitCode = null, nextSession = null, executionUuid = null, phase = null, stage = null, attempt = null, delayMs = null, reason = null, pullRequestUrl = null, lookupPullRequest = null, options = {}, verbose = false, persist = () => {}, logEvent = () => {} } = {}) {
   try {
     const now = options.recoveryNow ? options.recoveryNow() : Date.now();
     const at = new Date(now).toISOString();
@@ -91,9 +91,12 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       persist();
       return null;
     }
-    const report = { ...state, phase: nextPhase, outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null, nextSession };
+    const report = { ...state, phase: nextPhase, ...(stage ? { stage } : {}), outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null, nextSession };
     const restart = toolEvent?.restart || sessionInfo.recoveryContext?.restart;
     const text = [restart, formatRecoveryLifecycle(report), reason === sessionInfo.recoveryContext?.note ? null : sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics].filter(Boolean).join('\n\n');
+    // A failed launch has no process exit. Never let a notification outage
+    // cause the prior session's exit code to replace this terminal event.
+    if (!running) Object.assign(state, { phase: nextPhase, outerTerminal: true, exitCode: report.exitCode, reason });
     logEvent('session_recovery_lifecycle', report);
     if (logPath) await fs.appendFile(logPath, `\n${recoveryLogLine({ ...report, kind: 'container' })}\n`).catch(error => console.warn(`[session-recovery] Could not append lifecycle report: ${error?.message || error}`));
     let pr = pullRequestUrl || sessionInfo.resolvedPullRequestUrl || (sessionInfo.urlContext?.type === 'pull' ? sessionInfo.urlContext.normalized || sessionInfo.url : null);
@@ -156,7 +159,7 @@ export function recoveryLifecycleCallback({ previousExitCode, previousCause, dia
     if (event.phase === 'waiting' && event.delayMs != null) {
       // Close the old attempt before waiting replaces its identity and PR card.
       // A refused start can retry under the same budget slot.
-      if (sessionInfo.killRecoveryResumed && !sessionInfo.recoveryLifecycle?.outerTerminal) {
+      if ((sessionInfo.killRecoveryResumed || sessionInfo.recoveryLifecycle?.kind === 'tool') && !sessionInfo.recoveryLifecycle?.outerTerminal) {
         await reportRecoveryLifecycle({ ...context, phase: 'superseded', running: false, exitCode: previousExitCode, reason: [previousCause, 'Scheduling recovery attempt ' + event.attempt].filter(Boolean).join('. ') });
         sessionInfo.recoveryLifecycle = null;
       }

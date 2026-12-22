@@ -54,7 +54,7 @@ test('the incident signatures distinguish a main OOM, a generic SIGKILL and the 
 test('only a successful log publication from this attempt suppresses the warning log', async t => {
   const dir = await temporary(t);
   const logPath = join(dir, 'session.log');
-  const log = '[2026-12-21T18:26:42Z] [INFO]   ✅ Solution draft log uploaded to Pull Request as comment (id=123)\n';
+  const log = 'x'.repeat(65495) + '\n[2026-12-21T18:26:42Z] [INFO]   ✅ Solution draft log uploaded to Pull Request as comment (id=123)\n' + 'large tail\n'.repeat(7000);
   await fs.writeFile(logPath, log + '❌ Failed to upload log to Pull Request\n');
   const uploads = [];
   const sessionInfo = { args: ['--attach-logs'], logPath, recoveryLifecycle: { commentUrl: 'posted' } };
@@ -70,7 +70,8 @@ test('only a successful log publication from this attempt suppresses the warning
 
 test('in-process SIGKILL recovery stops after five attempts, keeping one restart and one log per handoff', { timeout: 10000 }, async t => {
   const logFile = join(await temporary(t), 'session.log');
-  await fs.writeFile(logFile, 'run0');
+  const earlier = '✅ Solution draft log uploaded to Pull Request as comment (id=123)\n';
+  await fs.writeFile(logFile, earlier + 'run0');
   const cards = new Map(),
     logs = [],
     events = [];
@@ -85,6 +86,7 @@ test('in-process SIGKILL recovery stops after five attempts, keeping one restart
     repo: 'r',
     prNumber: 42,
     getLogFile: () => logFile,
+    logStart: Buffer.byteLength(earlier),
     log: async line => events.push(line),
     postComment: async ({ body, commentId }) => {
       const id = commentId || cards.size + 1;
@@ -138,7 +140,7 @@ test('a refused launch records the prior kill and a distinct failure with no inv
     sessionInfo,
     sessionName: 'prior',
     plan: { shouldResume: true, attempt: 2, maxAttempts: 5, command: { args: [] } },
-    onLifecycle: recoveryLifecycleCallback({ sessionInfo, sessionName: 'prior', previousExitCode: 137, logEvent: (_, event) => events.push(event) }),
+    onLifecycle: recoveryLifecycleCallback({ sessionInfo, sessionName: 'prior', previousExitCode: 137, pullRequestUrl: 'https://github.com/o/r/pull/42', options: { runCommand: async () => ({ code: 1, stderr: 'Unavailable' }) }, logEvent: (_, event) => events.push(event) }),
     runner: { generateSessionId: () => 'next', executeWithIsolation: async () => ({ success: false, error: 'Launch rejected' }) },
     resolveFreshCommand: async () => null,
     sleep: async () => {},
@@ -153,4 +155,6 @@ test('a refused launch records the prior kill and a distinct failure with no inv
     ]
   );
   assert.equal(sessionInfo.recoveryContext.restart, undefined);
+  assert.equal(sessionInfo.recoveryLifecycle.outerTerminal, true);
+  assert.equal(sessionInfo.recoveryLifecycle.exitCode, null);
 });

@@ -1150,8 +1150,9 @@ export const defaultFallbackModels = {
     // Claude Mythos 5.1 (invite only) falls back to the generally available
     // Mythos-class model, which the `fable` alias now resolves to (Issue #2202).
     'claude-mythos-5-1': 'fable',
-    // Opus 5.5 is the current pinned Opus ID. The bare `opus` default is kept
+    // Pinned versions keep their fallback. The bare `opus` default is kept
     // rolling for direct Claude Code runs (Issue #2290).
+    'claude-opus-5-6': 'opus-5',
     'claude-opus-5-5': 'opus-5',
     // Claude Opus 5 falls back to the prior Opus generation (Issue #2096).
     'claude-opus-5': 'opus-4-8',
@@ -1160,6 +1161,7 @@ export const defaultFallbackModels = {
     // Claude Sonnet 5 falls back to the prior Sonnet generation (Issue #2003).
     'claude-sonnet-5': 'sonnet-4-6',
     // Sonnet 5.5 and Haiku 5.5 step down one generation (Issue #2771).
+    'claude-sonnet-5-6': 'sonnet-5',
     'claude-sonnet-5-5': 'sonnet-5',
     'claude-haiku-5-5': 'haiku-4-5',
   },

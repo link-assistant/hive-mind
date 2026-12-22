@@ -142,7 +142,7 @@ test('grok models still work correctly (regression test)', () => {
 test('Premium models still work correctly (regression test)', () => {
   const sonnetResult = validateModelName('sonnet', 'agent');
   assert(sonnetResult.valid, 'sonnet should still be valid');
-  assert.strictEqual(sonnetResult.mappedModel, 'anthropic/claude-sonnet-5-5', 'sonnet should map to the newest Sonnet (issue #2591)');
+  assert.strictEqual(sonnetResult.mappedModel, 'anthropic/claude-sonnet-5-6', 'sonnet should map to the newest Sonnet (issue #2591)');
 
   const haikuResult = validateModelName('haiku', 'agent');
   assert(haikuResult.valid, 'haiku should still be valid');

@@ -115,8 +115,8 @@ test('Claude model names stay plain by default and gain [1m] only where required
 });
 
 test('aliases resolve to the latest and cheapest Claude models; older ones stay available', () => {
-  assert.equal(claudeModels.opus, 'claude-opus-5-5');
-  assert.equal(claudeModels.sonnet, 'claude-sonnet-5-5');
+  assert.equal(claudeModels.opus, 'claude-opus-5-6');
+  assert.equal(claudeModels.sonnet, 'claude-sonnet-5-6');
   assert.equal(claudeModels.haiku, 'claude-haiku-5-5');
   assert.equal(mapModelToId('opus-4-6'), 'claude-opus-4-6');
   assert.equal(mapModelToId('opus-5'), 'claude-opus-5');

@@ -200,13 +200,13 @@ console.log('\n=== 8. Backward Compatibility Tests ===');
 test('opus alias still works after adding opusplan', () => {
   const result = validateModelName('opus', 'claude');
   assert(result.valid, `opus should still be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5', 'opus should map to claude-opus-5-5 (Issue #2771, #2840; was claude-opus-4-6 under Issue #1433)');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6', 'opus should map to claude-opus-5-6 (Issue #2771, #2840; was claude-opus-4-6 under Issue #1433)');
 });
 
 test('sonnet alias still works after adding opusplan', () => {
   const result = validateModelName('sonnet', 'claude');
   assert(result.valid, `sonnet should still be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-5', 'sonnet should map to claude-sonnet-5-5 (Issue #2003, #2771)');
+  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6 (Issue #2003, #2771)');
 });
 
 test('haiku alias still works after adding opusplan', () => {
@@ -218,7 +218,7 @@ test('haiku alias still works after adding opusplan', () => {
 test('opus[1m] still works after adding opusplan', () => {
   const result = validateModelName('opus[1m]', 'claude');
   assert(result.valid, `opus[1m] should still be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5[1m]', 'opus[1m] should map to the current opus alias with the 1M suffix (Issue #2771)');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'opus[1m] should map to the current opus alias with the 1M suffix (Issue #2771)');
 });
 
 // ============================================================

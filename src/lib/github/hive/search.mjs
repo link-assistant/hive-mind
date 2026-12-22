@@ -11,4 +11,11 @@ export function openIssuesCommand(scope, owner, repo, label) {
   return issueSearchCommand(`${qualifier}:${owner} is:open`);
 }
 
-export const issueSearchCommand = query => `gh search issues ${query} --json url,title,number,createdAt,repository`;
+const issueSearchCommand = query => `gh search issues ${query} --json url,title,number,createdAt,repository`;
+
+export function labeledIssuesSearch(scope, owner, label) {
+  const qualifier = scope === 'organization' ? 'org' : 'user';
+  const filter = label.includes(' ') ? `"${label}"` : label;
+  const searchQuery = `${qualifier}:${owner} is:issue is:open label:${filter}`;
+  return { searchQuery, searchCmd: issueSearchCommand(`'${searchQuery}'`) };
+}

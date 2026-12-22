@@ -361,6 +361,6 @@ test('E2E real GitHub resources are opt-in while default captured regressions an
   assert.match(workflow, /^ {2}schedule:/m);
   assert.match(workflow, / {4}needs: prepare\n {4}if: needs\.prepare\.outputs\.should_run == 'true'/);
   assert.doesNotMatch(workflow, /continue-on-error:\s*true/);
-  const runner = readFileSync('scripts/e2e-hello-world.mjs', 'utf8');
+  const runner = readFileSync('src/lib/github/automation/commands/e2e-hello-world.mjs', 'utf8');
   assert.ok(runner.includes('if (cleanup.errors.length || cleanup.retainedBranches.length) evidence.passed = false;'));
 });

@@ -356,7 +356,7 @@ export const runEnsureAllSubIssuesAddressed = async ({ issueUrl, owner, repo, is
  */
 export const checkClosingReferencesBeforeMerge = async ({ owner, repo, issueNumber, prNumber, argv = {} }) => {
   const { closedIssueMergePolicy } = await import('./closed-issue.mjs');
-  const { checkIssueCompletionBeforeMerge } = await import('../../issues/completion.mjs');
+  const { checkIssueCompletionBeforeMerge } = await import('../issues/completion.mjs');
   const { issueClosingOptions } = await import('../issues/post-merge-issue-closing.mjs');
   const { isRequirementsReportEnabled } = await import('../../prompts/issue-completion.mjs');
   const { allowCrossRepositoryClosing } = issueClosingOptions(argv);

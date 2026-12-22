@@ -62,7 +62,7 @@ test('other labelling errors are not hidden', async () => {
 
 test('the workflow script labels through the helper', async () => {
   const { readFileSync } = await import('node:fs');
-  const script = readFileSync(new URL('../scripts/formal-ai-draft.mjs', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../src/lib/github/automation/commands/formal-ai-draft.mjs', import.meta.url), 'utf8');
   assert.match(script, /await labelDraftPullRequest\(\{ gh, repository, number: pullRequest\.number \}\);/);
   assert.doesNotMatch(script, /await gh\(labelPullRequestArgs/);
 });

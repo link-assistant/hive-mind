@@ -159,6 +159,6 @@ test('the matrix workflow builds and checks the shipped version from prepare', (
   assert.match(workflow, /FORMAL_AI_VERSION: \$\{\{ needs\.prepare\.outputs\.formal_ai_tag \}\}/);
   assert.match(workflow, /E2E_FORMAL_AI_TAG: \$\{\{ needs\.prepare\.outputs\.formal_ai_tag \}\}/);
   assert.match(workflow, /GITHUB_STEP_SUMMARY|shipped Formal AI/i);
-  const schedule = readFileSync('scripts/e2e-matrix-schedule.mjs', 'utf8');
+  const schedule = readFileSync('src/lib/github/automation/commands/e2e-matrix-schedule.mjs', 'utf8');
   assert.match(schedule, /readShippedFormalAiVersion/);
 });

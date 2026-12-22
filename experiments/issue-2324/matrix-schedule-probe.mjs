@@ -34,8 +34,8 @@ const exportsFor = {
   'node:fs/promises': { mkdtemp: async () => '/tmp/matrix-metadata-fixture', rm: async () => {} },
   'node:os': { tmpdir: () => '/tmp' },
   'node:path': { join },
-  '../src/lib/github/automation/e2e-hello-world.mjs': { E2E_MATRIX },
-  '../src/lib/github/automation/fixtures/e2e-matrix-harness.mjs': {
+  '../e2e-hello-world.mjs': { E2E_MATRIX },
+  '../fixtures/e2e-matrix-harness.mjs': {
     ...harness,
     readShippedFormalAiVersion: () => shipped,
     fetchLatestCrateVersion: async () => {
@@ -43,7 +43,7 @@ const exportsFor = {
       return crates;
     },
   },
-  '../src/lib/github/automation/actions.mjs': {
+  '../actions.mjs': {
     ghJson: async args => {
       requests.push(args);
       if (args[0] === 'release') {
@@ -69,7 +69,7 @@ if (scenario.startsWith('workflow_run-')) {
   files.set('/tmp/event.json', JSON.stringify({ workflow_run: { id: 37983302098, name: 'Checks and release', conclusion: scenario.slice('workflow_run-'.length), head_branch: 'main' } }));
 }
 const context = vm.createContext({ process: { env }, console: { log: line => logs.push(line) } });
-const script = new vm.SourceTextModule(readFileSync(new URL('../../scripts/e2e-matrix-schedule.mjs', import.meta.url), 'utf8'), { context });
+const script = new vm.SourceTextModule(readFileSync(new URL('../../src/lib/github/automation/commands/e2e-matrix-schedule.mjs', import.meta.url), 'utf8'), { context });
 await script.link(
   specifier =>
     new vm.SyntheticModule(

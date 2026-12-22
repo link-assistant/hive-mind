@@ -10,7 +10,7 @@ import { promptText, localizePromptConstant } from '../prompts/prompt-text.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { wrapRunnerWithTransientRetry } from '../github/operation-retry.mjs';
-import { checkIssueCompletionBeforeMerge } from '../issues/completion.mjs';
+import { checkIssueCompletionBeforeMerge } from '../github/issues/completion.mjs';
 import { ISSUE_COMPLETION_GOAL, isRequirementsReportEnabled } from '../prompts/issue-completion.mjs';
 import { normalizeEnsureSubIssuesLimit } from '../github/solve/ensure-sub-issues.detect.mjs';
 

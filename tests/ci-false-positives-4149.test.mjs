@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyGitHubCommand, ghApiMethod, retryGitHubOperation } from '../src/lib/github/operation-retry.mjs';
 import { execGhWithRetry, ghWithRateLimitRetry, isReadOnlyGhCommand, wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
 import { describeTransientError, isTransientNetworkError, isTruncatedGitHubReply } from '../src/lib/runtime/errors/transient-errors.mjs';
-import { MAX_CONSECUTIVE_POLL_FAILURES, recordPollFailure } from '../scripts/lib/formal-ai-draft-checks.mjs';
+import { MAX_CONSECUTIVE_POLL_FAILURES, recordPollFailure } from '../src/lib/github/automation/formal-ai-draft-checks.mjs';
 import { ALLOWED_CHECK_WORKFLOWS, dispatchRequestBody, dispatchedRunUrl, findDispatchedRun, missingRunWarning } from '../src/lib/github/automation/dispatch-checks.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -141,7 +141,7 @@ test('F1: report-checks tolerates a few failed polls and then gives up', () => {
   for (let poll = 1; poll < MAX_CONSECUTIVE_POLL_FAILURES; poll++) failures = recordPollFailure(failures, error);
   assert.equal(failures, MAX_CONSECUTIVE_POLL_FAILURES - 1);
   assert.throws(() => recordPollFailure(failures, error), error);
-  const script = read('scripts/formal-ai-draft-checks.mjs');
+  const script = read('src/lib/github/automation/commands/formal-ai-draft-checks.mjs');
   assert.match(script, /recordPollFailure\(failedPolls, error\)/);
   assert.match(script, /failedPolls = 0;/, 'a successful poll resets the count');
 });
@@ -169,7 +169,7 @@ test('F2: the fallback lookup matches the workflow, commit, event and time', () 
 
 test('F2: a run that is not listed yet is a warning, not a failed job', () => {
   assert.match(missingRunWarning('release.yml', 'abc'), /^::warning /);
-  const script = read('scripts/dispatch-checks.mjs');
+  const script = read('src/lib/github/automation/commands/dispatch-checks.mjs');
   assert.doesNotMatch(script, /throw new Error\(`Dispatched/, 'the old false positive');
   assert.doesNotMatch(script, /'run', 'list'/, 'the lagging filtered listing is not used');
   assert.match(script, /actions\/workflows\/\$\{workflow\}\/dispatches`, \{ method: 'POST'/);

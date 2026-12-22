@@ -29,7 +29,7 @@ import { summarizeCheckStates } from '../../../ci-state/lib/states.mjs';
 // Issue #2182: draft detection and merge-failure classification live in one
 // pure module shared by every merge call site.
 import { classifyMergeError, evaluatePullRequestMergeability } from './merge-error-classification.mjs';
-import { checkIssueCompletionBeforeMerge } from '../../issues/completion.mjs';
+import { checkIssueCompletionBeforeMerge } from '../issues/completion.mjs';
 import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
 // Issues #3354/#3357: the one post-merge closing implementation for every merge path.
 import { closeIssuesAfterMerge, formatIssueClosingReport, issueClosingOptions, unclosedIssueKeys } from '../issues/post-merge-issue-closing.mjs';

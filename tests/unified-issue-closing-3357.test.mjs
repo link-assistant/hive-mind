@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
 import { runCloseLinkedIssues } from '../src/lib/github/issues/close-linked-issues.mjs';
-import { fetchRequirementSources } from '../src/lib/issues/completion.mjs';
+import { fetchRequirementSources } from '../src/lib/github/issues/completion.mjs';
 import { createRequirementsReportTemplate, formatRequirementsReport } from '../src/lib/github/issues/issue-requirements.mjs';
 import { sweepMergedPullRequests } from '../src/lib/github/pulls/merged-pr-sweeper.mjs';
 

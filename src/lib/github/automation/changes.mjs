@@ -99,6 +99,7 @@ export async function previousHeadWasTested(sha, baseSha) {
  * change that has not yet passed in the range.
  *
  * @param {string} afterSha - The pushed head
+ * @param {Function} isUsable - Checks local availability and ancestry of a successful run
  * @returns {Promise<string|null>}
  */
 export async function lastGreenPushAncestor(afterSha, isUsable) {

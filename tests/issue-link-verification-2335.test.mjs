@@ -16,7 +16,7 @@ import { prepareRepositoryModeIssue } from '../src/lib/github/repositories/repos
 import { parseRequiredClosingReferences, REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING } from '../src/lib/github/repositories/repository-mode.mjs';
 import { resolvePrimaryIssueNumber } from '../src/lib/github/linking.mjs';
 import { MergeQueueProcessor } from '../src/lib/telegram/merge/queue.mjs';
-import { fetchRequirementSources } from '../src/lib/issues/completion.mjs';
+import { fetchRequirementSources } from '../src/lib/github/issues/completion.mjs';
 import { createRequirementsReportTemplate, formatRequirementsReport } from '../src/lib/github/issues/issue-requirements.mjs';
 import { closeIntendedIssuesAfterMerge } from '../src/lib/github/issues/post-merge-issue-closing.mjs';
 

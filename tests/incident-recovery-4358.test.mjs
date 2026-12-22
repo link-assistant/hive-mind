@@ -19,7 +19,7 @@ async function fixture(t) {
 test('reclaim a dead publisher, renew its replacement and respect a changed owner', { timeout: 5000 }, async t => {
   const dir = await fixture(t);
   const lockPath = join(dir, 'incident.lock');
-  const moduleUrl = new URL('../src/hive-manager/task/lib/incident-publication.mjs', import.meta.url);
+  const moduleUrl = new URL('../src/lib/github/manager/incident-publication.mjs', import.meta.url);
   const child = spawnSync(process.execPath, ['--input-type=module', '--eval', `import { withIncidentLock } from '${moduleUrl.href}'; await withIncidentLock('incident', () => process.kill(process.pid, 'SIGKILL'));`], { env: { ...process.env, HIVE_MIND_STATE_DIR: dir, HIVE_MIND_STATE_LOCK_MODE: 'pid' }, timeout: 3000 });
   assert.equal(child.signal, 'SIGKILL', child.stderr?.toString());
   const owner = join(lockPath, 'owner.json');

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { draftRunLinks, stageDraftEvidence } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
-import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../scripts/lib/formal-ai-draft-health.mjs';
+import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
 import { draftChangeEvidence, FINAL_OUTCOME_ANNOTATION, makeDraftOutcome, OUTCOME_ANNOTATION, OUTCOME_FILE, parseDraftOutcome, withActionsEvidence } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
 import { DRAFT_FAILURE_ANNOTATION_TITLE } from '../src/lib/github/automation/formal-ai-draft.mjs';
 

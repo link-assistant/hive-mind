@@ -223,7 +223,7 @@ test('the workflow serialises runs and passes the budget and verbose switches', 
   const timeout = Number(workflow.match(/\n {4}timeout-minutes: (\d+)/)[1]);
   assert.ok(budget <= timeout - 4, `budget ${budget}m leaves time for setup and the repository cleanup within ${timeout}m`);
   assert.match(workflow, /CLEANUP_VERBOSE: \$\{\{ vars\.CLEANUP_VERBOSE \|\| 'false' \}\}/);
-  const script = readFileSync(new URL('../scripts/cleanup-task-fixtures.mjs', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../src/lib/github/automation/commands/cleanup-task-fixtures.mjs', import.meta.url), 'utf8');
   assert.match(script, /graphql: \(query, variables\) => ghApi\('graphql', \{ method: 'POST', body: \{ query, variables \} \}\)/);
   assert.match(script, /verbose: process\.env\.CLEANUP_VERBOSE === 'true'/);
 });

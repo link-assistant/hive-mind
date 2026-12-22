@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { checkIssueCompletionBeforeMerge, fetchRequirementSources } from '../src/lib/issues/completion.mjs';
+import { checkIssueCompletionBeforeMerge, fetchRequirementSources } from '../src/lib/github/issues/completion.mjs';
 import { REQUIREMENTS_START, REQUIREMENTS_END, createRequirementsReportTemplate, evaluateRequirementsReport, extractExplicitRequirements, formatRequirementsReport, parseRequirementsReport, preserveRequirementsReport, requirementFeedback, requirementSourceDigest } from '../src/lib/github/issues/issue-requirements.mjs';
 import { runIssueCompletionUntilVerified } from '../src/lib/solve/issue-completion.mjs';
 import { buildAutoMergeBlockedComment } from '../src/lib/automation/automation-stop-reporting.mjs';

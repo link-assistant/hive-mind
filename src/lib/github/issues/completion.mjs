@@ -2,10 +2,10 @@
  * Completion evidence boundary for issue-scoped merges (issue #2406), layered
  * on the unchanged issue link checks (issue #2335). All reads fail closed.
  */
-import { checkIssueLinksBeforeMerge, ghJson, ghPaginated, issueKey, runLinkGh } from '../github/issues/issue-link-verification.mjs';
-import { closedIssueBlocker } from '../github/solve/closed-issue.mjs';
-import { isRequirementsReportEnabled } from '../prompts/issue-completion.mjs';
-import { buildRequirementsBlocker, evaluateRequirementsReport, extractExplicitRequirements, requirementFeedback, requirementSourceDigest } from '../github/issues/issue-requirements.mjs';
+import { checkIssueLinksBeforeMerge, ghJson, ghPaginated, issueKey, runLinkGh } from './issue-link-verification.mjs';
+import { closedIssueBlocker } from '../solve/closed-issue.mjs';
+import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
+import { buildRequirementsBlocker, evaluateRequirementsReport, extractExplicitRequirements, requirementFeedback, requirementSourceDigest } from './issue-requirements.mjs';
 
 /**
  * For each required issue: its explicit acceptance criteria and a digest of

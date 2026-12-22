@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { findRepeatedFailure, normalizeErrorKey, trackingIssueSearchPhrase } from '../scripts/lib/formal-ai-draft-health.mjs';
+import { findRepeatedFailure, normalizeErrorKey, trackingIssueSearchPhrase } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
 
 const unavailable = version => `[DRAFT_IMAGE_UNAVAILABLE] Could not pull konard/hive-mind:${version} after 1 attempt: Error response from daemon: manifest for konard/hive-mind:${version} not found: manifest unknown: manifest unknown`;
 // Run ids and versions copied from the real draft runs (newest first), see dev/log/issues/4055/pulls/4056.

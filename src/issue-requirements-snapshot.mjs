@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Print a fresh requirements report template (issue #2406) without inventing completion evidence. */
-import { fetchRequirementsSnapshot } from './lib/issues/completion.mjs';
+import { fetchRequirementsSnapshot } from './lib/github/issues/completion.mjs';
 import { createRequirementsReportTemplate, formatRequirementsReport } from './lib/github/issues/issue-requirements.mjs';
 
 const [repository, issueNumber, prNumber] = process.argv.slice(2);

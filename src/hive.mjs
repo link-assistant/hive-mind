@@ -46,7 +46,7 @@ import { logReclaimableSpace } from './lib/resources/reclaimable-space.mjs';
 import { resolveDockerImageReclaimMode } from './lib/docker/image-reclaim.mjs';
 import { HiveRunReport, HIVE_EXISTING_PRS_HINT } from './lib/hive/run-outcome.mjs';
 import { EXIT_CODE_SOLVE_NO_CHANGES } from './lib/solve/exit-codes.mjs';
-import { lookupOwnerType, openIssuesCommand, issueSearchCommand } from './lib/github/hive/search.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { lookupOwnerType, openIssuesCommand, labeledIssuesSearch } from './lib/github/hive/search.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const isRunningDirectly = isDirectExecution(process.argv[1], import.meta.url);
 if (isRunningDirectly) {
   console.log('🐝 Hive Mind - AI-powered issue solver');
@@ -930,22 +930,7 @@ if (isRunningDirectly) {
             }
           } else {
             // For organizations and users, use search (may not work with new repos)
-            let baseQuery;
-            if (scope === 'organization') {
-              baseQuery = `org:${owner} is:issue is:open`;
-            } else {
-              baseQuery = `user:${owner} is:issue is:open`;
-            }
-            // Handle label with potential spaces
-            let searchQuery;
-            let searchCmd;
-            if (argv.monitorTag.includes(' ')) {
-              searchQuery = `${baseQuery} label:"${argv.monitorTag}"`;
-              searchCmd = issueSearchCommand(`'${searchQuery}'`);
-            } else {
-              searchQuery = `${baseQuery} label:${argv.monitorTag}`;
-              searchCmd = issueSearchCommand(`'${searchQuery}'`);
-            }
+            const { searchCmd, searchQuery } = labeledIssuesSearch(scope, owner, argv.monitorTag);
             await log('   🔎 Fetching labeled issues with pagination and rate limiting...');
             await log(`   🔎 Search query: ${searchQuery}`, { verbose: true });
             await log(`   🔎 Command: ${searchCmd}`, { verbose: true });

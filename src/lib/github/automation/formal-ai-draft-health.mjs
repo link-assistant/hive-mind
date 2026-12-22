@@ -1,6 +1,6 @@
 /** Pure health decision for the scheduled Formal AI draft check (issues #2323, #2324). */
-import { decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE } from '../../src/lib/github/automation/formal-ai-draft.mjs';
-import { FINAL_OUTCOME_ANNOTATION, OUTCOME_ANNOTATION, parseDraftOutcome } from '../../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
+import { decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE } from './formal-ai-draft.mjs';
+import { FINAL_OUTCOME_ANNOTATION, OUTCOME_ANNOTATION, parseDraftOutcome } from './release/formal-ai-draft-outcome.mjs';
 
 export const DRAFT_STEP = 'Open the Formal AI draft';
 

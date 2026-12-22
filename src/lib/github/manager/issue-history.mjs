@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { incidentGitHub } from '../../../lib/github/manager/incident.mjs';
+import { incidentGitHub } from './incident.mjs';
 
 export async function githubIssueJson(args) {
   return incidentGitHub(['api', '--hostname', 'github.com', '--method', 'GET', ...args], { read: true });
@@ -132,4 +132,11 @@ export async function reviewClosedRoute(destination, knownIssue, version) {
   let state = 'closed-issue-needs-version-review';
   if (Number.isFinite(closedAt) && Number.isFinite(releasedAt)) state = closedAt > releasedAt ? 'closed-after-installed-release' : 'possible-regression';
   return { state, relatedIssue, installedVersion: version, closedAt: Number.isFinite(closedAt) ? new Date(closedAt).toISOString() : null, releasedAt: Number.isFinite(releasedAt) ? new Date(releasedAt).toISOString() : null };
+}
+
+export async function requireDestination({ destination, visibility }) {
+  const repo = await githubIssueJson([`repos/${destination}`]);
+  if (repo.full_name?.toLowerCase() !== destination || repo.visibility !== visibility) {
+    throw new Error('The GitHub repository or its visibility differs from the approved publication policy.');
+  }
 }

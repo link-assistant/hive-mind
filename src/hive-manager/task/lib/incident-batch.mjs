@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { attemptEvidence, failureKind, taskBackend, timestamp, validateTaskUuid } from './inspection.mjs';
 import { maxIncidents, normalizeSelection, positiveAttempt, recordedVersion, selectIncidents } from './incident-selection.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './incident-routes.mjs';
-import { batchPublicationState, postIncident, readSinglePublication } from './incident-publication.mjs';
-import { findReport, githubIssueJson, indexLegacyLedger, matchLedgerReport, readIssue, reportUrl, reviewClosedRoute } from './issue-history.mjs';
+import { batchPublicationState, postIncident, readSinglePublication } from '../../../lib/github/manager/incident-publication.mjs';
+import { findReport, requireDestination, indexLegacyLedger, matchLedgerReport, readIssue, reportUrl, reviewClosedRoute } from '../../../lib/github/manager/issue-history.mjs';
 
 const actions = ['comment', 'create-issue', 'regression-issue'];
 const schema = 1;
@@ -21,13 +21,6 @@ function normalizePolicy(policy) {
   }
   if (!Array.isArray(routes) || routes.length > maxIncidents) throw new Error(`Supply at most ${maxIncidents} incident routes.`);
   return { destination: destination.toLowerCase(), visibility, allow, routes: validateIncidentRoutes(routes), includeLogEvidence };
-}
-
-async function requireDestination({ destination, visibility }) {
-  const repo = await githubIssueJson([`repos/${destination}`]);
-  if (repo.full_name?.toLowerCase() !== destination || repo.visibility !== visibility) {
-    throw new Error('The GitHub repository or its visibility differs from the approved publication policy.');
-  }
 }
 
 function marker(entry) {

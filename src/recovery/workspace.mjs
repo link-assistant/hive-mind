@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFile, lstat, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import fs, { copyFile, lstat, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -16,6 +17,7 @@ const missing = error => {
 // Never infer that a lock is abandoned just from its age or an empty file.
 async function assertIdle(lock) {
   if (process.platform !== 'linux') throw new Error('Cannot verify index.lock ownership without Linux procfs');
+  let restricted = false;
   for (const pid of await readdir('/proc')) {
     if (!/^\d+$/.test(pid)) continue;
     const base = join('/proc', pid);
@@ -23,14 +25,20 @@ async function assertIdle(lock) {
     if (!status || /^State:\s+Z/m.test(status)) continue;
     const command = /^Name:\s+(.*)$/m.exec(status)?.[1] || '';
     if (/^(?:git(?:-|$)|scalar$)/.test(command.trim())) throw new Error(`Another Git process is active (PID ${pid})`);
-    const processInfo = await stat(base).catch(missing);
+    const processInfo = await fs.stat(base).catch(missing);
     if (processInfo?.uid !== lock.uid) continue;
     const descriptors = join(base, 'fd');
-    for (const fd of (await readdir(descriptors).catch(missing)) || []) {
-      const file = await stat(join(descriptors, fd)).catch(missing);
-      if (file?.dev === lock.dev && file.ino === lock.ino) throw new Error(`Another process holds index.lock (PID ${pid})`);
+    try {
+      for (const fd of (await readdir(descriptors).catch(missing)) || []) {
+        const file = await fs.stat(join(descriptors, fd)).catch(missing);
+        if (file?.dev === lock.dev && file.ino === lock.ino) throw new Error(`Another process holds index.lock (PID ${pid})`);
+      }
+    } catch (error) {
+      if (error.code !== 'EACCES' && error.code !== 'EPERM') throw error;
+      restricted = true;
     }
   }
+  return restricted;
 }
 
 async function clearAbandonedLock(index, log) {
@@ -40,15 +48,20 @@ async function clearAbandonedLock(index, log) {
   await log(`Checking ${path} (inode ${lock.ino}, ${lock.size} bytes, modified ${lock.mtime.toISOString()})`, { verbose: true });
   try {
     if (!lock.isFile() || lock.nlink !== 1 || lock.uid !== process.getuid?.()) throw new Error('Unexpected lock type or owner');
-    await assertIdle(lock);
+    const restricted = await assertIdle(lock);
     await delay(250);
-    await assertIdle(lock);
+    const needsLease = (await assertIdle(lock)) || restricted;
     const current = await lstat(path).catch(missing);
     if (!current) return;
     if (current.dev !== lock.dev || current.ino !== lock.ino || current.ctimeMs !== lock.ctimeMs || current.size !== lock.size) throw new Error('The lock changed during inspection');
     // Keep even an interrupted index write available for manual recovery.
     const backup = index + '.interrupted-' + randomUUID();
-    await rename(path, backup);
+    if (needsLease) {
+      // Some runners restrict /proc/PID/fd even for the same UID. Never
+      // assume an unreadable handle is unrelated. Ask the kernel instead.
+      await log('Restricted process descriptors. Verifying exclusive access to index.lock with a Linux file lease.', { verbose: true });
+      await run('python3', ['-I', '-S', fileURLToPath(new URL('./quarantine.py', import.meta.url)), path, backup, String(lock.dev), String(lock.ino)]);
+    } else await rename(path, backup);
     await log(`⚠️ Moved stale Git index.lock to ${backup}.`);
   } catch (error) {
     throw new Error(`Recovery blocked by ${path}. ${error.message}. Check for an active Git writer before resuming.`, { cause: error });

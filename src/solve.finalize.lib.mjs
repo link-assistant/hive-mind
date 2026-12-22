@@ -33,7 +33,7 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
   await runFinalizationStep('session change check', async () => {
     withoutChanges = await reevaluateRunWithoutChanges({ log });
   });
-  await runFinalizationStep('temporary directory cleanup', () => cleanupTempDirectory(tempDir, argv, limitReached));
+  if (tempDir) await runFinalizationStep('temporary directory cleanup', () => cleanupTempDirectory(tempDir, argv, limitReached));
   // Issue #3282: offload a Formal AI image unused past its window without waiting for the bot.
   await runFinalizationStep('Formal AI idle cleanup', async () => {
     const idleDuties = formalAiIdleDuties ?? (await import('./formal-ai-maintenance.lib.mjs')).runFormalAiIdleDuties;

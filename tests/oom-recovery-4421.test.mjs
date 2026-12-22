@@ -44,6 +44,34 @@ test('recovery respects a live index writer, foreign lock types and a linked wor
   assert.ok((await fs.lstat(lock)).isSymbolicLink());
 });
 
+test('restricted procfs requires exclusive kernel access before moving a lock', { timeout: 10000 }, async t => {
+  const dir = await temporary(t);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const lock = join(dir, '.git/index.lock');
+  const handle = await fs.open(lock, 'wx');
+  const stat = fs.stat;
+  t.mock.method(fs, 'stat', async (path, ...args) => {
+    if (path.startsWith(`/proc/${process.pid}/fd/`)) throw Object.assign(new Error('restricted'), { code: 'EACCES' });
+    return stat(path, ...args);
+  });
+  try {
+    await assert.rejects(prepareRecoveryWorkspace(dir), /Another process holds index.lock/);
+    await fs.access(lock);
+  } finally {
+    await handle.close();
+  }
+  await prepareRecoveryWorkspace(dir);
+  await assert.rejects(fs.access(lock), { code: 'ENOENT' });
+});
+
+test('finalization skips workspace cleanup after a blocked recovery preflight', async () => {
+  const { finalizeSolveProcess } = await import('../src/solve.finalize.lib.mjs');
+  const noop = () => {};
+  let cleaned = false;
+  await finalizeSolveProcess({ tempDir: null, argv: { autoCleanup: true }, log: noop, closeSentry: noop, logActiveHandles: noop, getLogFile: noop, safeExit: noop, formalAiIdleDuties: noop, cleanupTempDirectory: () => (cleaned = true) });
+  assert.equal(cleaned, false);
+});
+
 test('the incident signatures distinguish a main OOM, a generic SIGKILL and the fourth checkout failure', () => {
   const text = "2026-12-21T18:26:42.445658055Z fatal: Unable to create '/tmp/repo/.git/index.lock': File exists.";
   assert.equal(classifyTaskFailure({ exitCode: 1 }, text), 'git-index-lock');

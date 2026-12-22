@@ -930,7 +930,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   };
   // Only this loop may retry a broken transfer. A rate limit may also
   // interrupt a checkout, so its independent wait uses the same safeguard.
-  const clone = options.clone ?? wrapDollarWithGhRetry($.raw, { transientMaxAttempts: 1, beforeRateLimitRetry: preserve });
+  const clone = options.clone ?? wrapDollarWithGhRetry($.raw, { log, transientMaxAttempts: 1, beforeRateLimitRetry: preserve });
   const window = createNetworkRetryWindow(options);
   const details = [];
   await log(`\n${formatAligned('📥', 'Cloning repository:', repoToClone)}`);

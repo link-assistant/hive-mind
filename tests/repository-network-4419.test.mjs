@@ -257,3 +257,42 @@ test('a missing destination after a false success is retried and an occupied tar
   assert.equal(calls, 2);
   assert.equal(await readFile(join(dir, 'work'), 'utf8'), 'keep me');
 });
+
+test('the real command tag retries a failed gh clone before accepting a local Git checkout', { skip: process.platform === 'win32', timeout: 10000 }, async t => {
+  const dir = await workspace(t);
+  const bin = join(dir, '..', 'bin');
+  const remote = join(dir, '..', 'origin');
+  await mkdir(bin);
+  await git(dir, 'init', '-q', remote);
+  await git(remote, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'local remote');
+  // github-retry-ok: a fake gh simulates the first interrupted transfer.
+  // network-retry-ok: this only copies the local test repository.
+  await writeFile(
+    join(bin, 'gh'),
+    `#!/bin/sh
+set -eu
+[ "$1 $2" = "repo clone" ] || exit 2
+if [ ! -f "$0.tried" ]; then
+  touch "$0.tried"
+  echo partial > "$4/interrupted"
+  echo 'fatal: early EOF' >&2
+  exit 128
+fi
+exec git clone -q "$3" "$4"
+`,
+    { mode: 0o700 }
+  );
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  process.env.PATH = bin + ':' + path;
+  const delays = [];
+  const logs = [];
+  await cloneRepository(remote, dir, {}, 'a', 'b', { sleep: ms => delays.push(ms), log: line => logs.push(line), exit: (_, reason) => assert.fail(reason), networkRetryBudgetMs: 5000 });
+  assert.deepEqual(delays, [2000]);
+  assert.doesNotMatch(logs.join('\n'), /giving up/);
+  assert.equal((await git(dir, 'rev-parse', 'HEAD')).stdout, (await git(remote, 'rev-parse', 'HEAD')).stdout);
+  const partial = (await readdir(join(dir, '..'))).find(name => name.startsWith('target.partial-'));
+  assert.equal(await readFile(join(dir, '..', partial, 'checkout', 'interrupted'), 'utf8'), 'partial\n');
+});

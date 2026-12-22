@@ -401,6 +401,8 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
       },
     },
     log: (message, { kind, threw, diagnostics } = {}) => {
+      // A caller which disabled inner retries (e.g. clone) owns the terminal verdict.
+      if (kind === 'transient-exhausted' && options.transientMaxAttempts === 1) return;
       if (kind !== 'not-retrying') return log(message);
       // A thrown non-retryable error is about to abort the caller, so say why.
       // A resolved non-zero exit is routinely an expected answer (a 404 probe),

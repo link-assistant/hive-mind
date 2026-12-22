@@ -43,7 +43,7 @@ variant_archive=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.ar
 variant_alias=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))[0].alias' "$package_stage/variants/variants.json")
 # Place the variant where the registry install would: next to the main package
 # in Bun's global node_modules. Extraction writes independent (nlink 1) files.
-hive_root=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
+hive_root=$(dirname "$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")")
 global_modules=$(dirname "$(dirname "$hive_root")")
 test "$(basename "$global_modules")" = node_modules
 variant_root="$global_modules/$variant_alias"

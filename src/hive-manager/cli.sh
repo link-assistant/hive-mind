@@ -209,7 +209,7 @@ package_source() {
     esac
   done
   source_dir=${entry%/*}
-  if [[ $entry == */hive-manager/cli.sh ]]; then
+  if [[ $entry == */hive-manager/cli.sh || $entry == */cli/hive.mjs ]]; then
     source_dir=${source_dir%/*}
   fi
   [[ -f $source_dir/../package.json && -f $source_dir/hive.mjs ]] || return 1
@@ -1165,7 +1165,8 @@ apply_deployment() {
   docker run --pull never --rm --network none --user box --entrypoint bash "$image_id" -c '
     set -e
     hive_source=$(readlink -f "$(command -v hive)")
-    verifier=${hive_source%/*}/verify-agent-runtime.mjs
+    hive_source=${hive_source%/*}
+    verifier=${hive_source%/cli}/verify-agent-runtime.mjs
     if [[ -f $verifier ]]; then exec node "$verifier"; fi
     exec hive --version
   '
@@ -1361,7 +1362,8 @@ doctor() {
       set -e
       hive_source=$(readlink -f "$(command -v hive)")
       hive --version
-      verifier=${hive_source%/*}/verify-agent-runtime.mjs
+      hive_source=${hive_source%/*}
+      verifier=${hive_source%/cli}/verify-agent-runtime.mjs
       if [[ -f $verifier ]]; then
         flags=()
         if [[ -S /var/run/docker.sock ]] || grep -q " /home/box/.hive-mind " /proc/self/mountinfo 2>/dev/null; then

@@ -21,7 +21,7 @@ fi
 exec "$command" debug models`;
 const refreshCli = `
 import { pathToFileURL } from 'node:url';
-const { ensureAgenticCliFreshness } = await import(new URL('./lib/agents/cli/agentic-cli-freshness.mjs', pathToFileURL(process.argv[1])));
+const { ensureAgenticCliFreshness } = await import(new URL('../lib/agents/cli/agentic-cli-freshness.mjs', pathToFileURL(process.argv[1])));
 const result = await ensureAgenticCliFreshness({ tools: ['codex'], force: true });
 if (result.status !== 'checked' || result.failed.length) process.exit(1);
 `;

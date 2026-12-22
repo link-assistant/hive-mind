@@ -110,7 +110,7 @@ try {
         throw error;
       });
       process.stdout.write(`${variant}: ${dataResult.stdout}`);
-      const stockCodexResult = await docker(['exec', name, 'bash', '-lc', 'export HIVE_MOUNT_TEST_HIVE_SOURCE="$(dirname "$(readlink -f "$(command -v hive)")")"; node --max-old-space-size=128 /verify-stock-codex.mjs codex --image-wrapper'], 120_000);
+      const stockCodexResult = await docker(['exec', name, 'bash', '-lc', 'export HIVE_MOUNT_TEST_HIVE_SOURCE="$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")"; node --max-old-space-size=128 /verify-stock-codex.mjs codex --image-wrapper'], 120_000);
       process.stdout.write(`${variant}: ${stockCodexResult.stdout}`);
       if (process.env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') {
         const codexAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-codex-auth.mjs "$(command -v hive)"'], 120_000);
@@ -133,7 +133,7 @@ try {
       process.stdout.write(`${variant}: ${refreshResult.stdout}`);
       const geminiCommand = `set -euo pipefail
         launcher=$(command -v hive)
-        hive_source=$(dirname "$(readlink -f "$launcher")")
+        hive_source=$(dirname "$(dirname "$(readlink -f "$launcher")")")
         native_root=$(node --max-old-space-size=128 --input-type=module -e 'import {pathToFileURL} from "node:url";const {verifyNativeGeminiCommand}=await import(pathToFileURL(process.argv[1]+"/lib/agents/native/native-gemini-command.mjs"));process.stdout.write((await verifyNativeGeminiCommand()).root)' "$hive_source")
         python3 /verify-gemini-storage-fixture/verify-gemini-tls-proxy.py
         python3 /verify-gemini-storage-fixture/probe-gemini-native-cli.py "$native_root" --history --docker-storage --docker-launcher "$launcher" --docker-network "$HIVE_MOUNT_TEST_NETWORK" --diagnostics /mount-fixture/gemini-native-storage.log`;

@@ -11,7 +11,7 @@ import { peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-nativ
 
 const execute = promisify(execFile);
 const entry = await fs.realpath(process.argv[2]);
-const source = path.dirname(entry);
+const source = path.basename(path.dirname(entry)) === 'cli' ? path.dirname(path.dirname(entry)) : path.dirname(entry);
 const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
 const { verifyNativeCodexCommand } = await import(pathToFileURL(path.join(source, 'lib/agents/native/native-codex-command.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;

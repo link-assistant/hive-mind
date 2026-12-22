@@ -511,7 +511,7 @@ export function buildRouterTaskWiringScript({ routerIp = null, caCertificate = n
   }
   if (normalizeTool(tool) === 'codex') {
     const quote = value => "'" + value.replaceAll("'", "'\"'\"'") + "'";
-    lines.push('hive_source=$(dirname "$(readlink -f "$(command -v hive)")")', `node "$hive_source/codex-state/router-config.mjs" ${quote(homeDir)} ${quote(buildRouterCodexConfig({ baseUrl, dialect }))}`);
+    lines.push('hive_source=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")', `node "$hive_source/codex-state/router-config.mjs" ${quote(homeDir)} ${quote(buildRouterCodexConfig({ baseUrl, dialect }))}`);
   }
   return lines.join('\n');
 }

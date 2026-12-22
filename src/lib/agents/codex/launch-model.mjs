@@ -21,7 +21,10 @@ fi
 exec "$command" debug models`;
 const refreshCli = `
 import { pathToFileURL } from 'node:url';
-const { ensureAgenticCliFreshness } = await import(new URL('../lib/agents/cli/agentic-cli-freshness.mjs', pathToFileURL(process.argv[1])));
+// Older images install solve directly in src, newer ones in src/cli.
+const launcher = pathToFileURL(process.argv[1]);
+const source = new URL(launcher.pathname.endsWith('/cli/solve.mjs') ? '../' : './', launcher);
+const { ensureAgenticCliFreshness } = await import(new URL('lib/agents/cli/agentic-cli-freshness.mjs', source));
 const result = await ensureAgenticCliFreshness({ tools: ['codex'], force: true });
 if (result.status !== 'checked' || result.failed.length) process.exit(1);
 `;

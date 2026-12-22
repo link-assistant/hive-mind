@@ -171,8 +171,9 @@ test('the retry paths recover instead of merely waiting', async () => {
   const repository = await readFile(join(repoRoot, 'src/lib/github/repositories/repository.mjs'), 'utf8');
   assert.match(repository, /ANONYMOUS_RATE_LIMIT'\) \{\s*\n\s*await ensureAuthenticatedGitTransport\(\{ \$, log, repair: true/, 'the clone retry upgrades the transport before retrying');
 
-  const lib = await readFile(join(repoRoot, 'src/lib.mjs'), 'utf8');
-  assert.ok(lib.includes("description.category === 'github-anonymous-rate-limit'"), 'gitCmdRetry recovers the same way');
+  const retry = await readFile(join(repoRoot, 'src/lib/github/command-retry.mjs'), 'utf8');
+  assert.ok(retry.includes("description.category === 'github-anonymous-rate-limit'"), 'gitCmdRetry recognizes the same failure');
+  assert.ok(retry.includes('await ensureAuthenticatedGitTransport({ log: logFn, repair: true'), 'gitCmdRetry repairs the transport before retrying');
 });
 
 // --- the header must never reach a log ---------------------------------------

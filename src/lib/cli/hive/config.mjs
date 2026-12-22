@@ -82,7 +82,7 @@ export const createYargsConfig = yargsInstance => {
         description: 'GitHub, GitLab or Bitbucket repository, organization or user URL to monitor (or GitHub repo URL when using --youtrack-mode)',
       });
     })
-    .usage('Usage: $0 <github-url> [options]')
+    .usage('Usage: $0 <url> [options]')
     .fail((msg, err) => {
       // Custom fail handler to suppress yargs' automatic error output to stderr
       // We handle errors in the calling code's try-catch block

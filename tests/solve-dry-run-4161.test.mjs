@@ -133,6 +133,8 @@ test('unsafe merge rejects a repository URL before issue discovery (#4323)', { t
 
 for (const [provider, url] of [
   ['gitlab', 'https://gitlab.com/fixture/group/repo/-/issues/16'],
+  ['gitlab-merge', 'https://gitlab.com/fixture/group/repo/-/merge_requests/17'],
+  ['bitbucket-issue', 'https://bitbucket.org/fixture/repo/issues/16/test-issue'],
   ['bitbucket', 'https://bitbucket.org/fixture/repo/pull-requests/17'],
 ]) {
   test(`solve prepares a ${provider} checkout from a direct link`, { timeout: 35000 }, async () => {

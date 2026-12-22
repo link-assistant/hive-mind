@@ -50,11 +50,11 @@ export const SOLVE_OPTION_DEFINITIONS = {
   },
   'only-prepare-command': {
     type: 'boolean',
-    description: 'Prepare and print the AI command without running it or writing to GitHub',
+    description: 'Prepare and print the AI command without running it or publishing changes',
   },
   'dry-run': {
     type: 'boolean',
-    description: 'Prepare and print the AI command without running it or writing to GitHub (alias for --only-prepare-command)',
+    description: 'Prepare and print the AI command without running it or publishing changes (alias for --only-prepare-command)',
     alias: 'n',
   },
   'skip-tool-connection-check': {

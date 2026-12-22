@@ -93,7 +93,7 @@ runTest('hive.mjs --help', () => {
   const output = normalizeOutput(execCommand(`"$HIVE_PATH" --help 2>&1`, 10000));
 
   // Should show help
-  if (!output.includes('Usage: hive.mjs <github-url> [options]')) {
+  if (!output.includes('Usage: hive.mjs <url> [options]')) {
     throw new Error('--help should show proper usage information');
   }
 
@@ -111,7 +111,7 @@ runTest('hive.mjs -h', () => {
   const output = normalizeOutput(execCommand(`"$HIVE_PATH" -h 2>&1`, 10000));
 
   // Should show help
-  if (!output.includes('Usage: hive.mjs <github-url> [options]')) {
+  if (!output.includes('Usage: hive.mjs <url> [options]')) {
     throw new Error('-h should show proper usage information');
   }
 

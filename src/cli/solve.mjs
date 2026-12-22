@@ -159,7 +159,7 @@ if (!issueUrl) {
   await log('Usage: solve.mjs <issue-url> [options]', { level: 'error' });
   await log('Error: Missing required github issue or pull request URL', { level: 'error' });
   await log('Run "solve.mjs --help" for more information', { level: 'error' });
-  await safeExit(1, 'Missing required GitHub URL');
+  await safeExit(1, 'Missing required repository, issue or review URL');
 }
 // Issue #2212: repository mode. When a repository URL is given instead of an
 // issue/pull request URL, collect every open issue of that repository, create a
@@ -198,7 +198,7 @@ if (argv.unsafeForcedAutoMerge === true) {
   await safeExit(result.code, result.message, { skipPreExit: true });
 }
 if (!urlValidation.isValid) {
-  await safeExit(1, 'Invalid GitHub URL');
+  await safeExit(1, `Invalid ${hosting.displayName} URL`);
 }
 const { isIssueUrl, isPrUrl, normalizedUrl, owner, repo, number: urlNumber } = urlValidation;
 issueUrl = normalizedUrl || issueUrl;
@@ -326,7 +326,7 @@ if (!prepareOnly && !hasWriteAccess) {
 const entityCheck = await (await import('../lib/github/entity-validation.mjs')).validateGitHubEntityExistence({ owner, repo, number: urlNumber, type: isIssueUrl ? 'issue' : isPrUrl ? 'pull' : undefined, baseBranch: argv.baseBranch, verbose: argv.verbose, autoAcceptInvite: !!autoAcceptInvite });
 if (!entityCheck.valid) {
   await log(`\n❌ ${entityCheck.error}\n`, { level: 'error' });
-  await safeExit(1, `GitHub entity not found (${entityCheck.level})`);
+  await safeExit(1, `${hosting.displayName} entity not found (${entityCheck.level})`);
 }
 // Detect repository visibility once and reuse for downstream decisions (auto-cleanup default + Issue #1716 private-repo fork bypass)
 const { detectRepositoryVisibility } = githubLib;
@@ -1198,7 +1198,7 @@ try {
   // After watch mode completes (either user watch or temporary) Push any committed changes if this was a temporary watch mode
   if (temporaryWatchMode) {
     await log('');
-    await log('📤 Pushing committed changes to GitHub...');
+    await log(`📤 Pushing committed changes to ${hosting.displayName}...`);
     await log('');
     try {
       const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;

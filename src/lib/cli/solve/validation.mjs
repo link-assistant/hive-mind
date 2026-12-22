@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 // Validation module for solve command
@@ -72,14 +73,16 @@ export const validateGitHubUrl = issueUrl => {
   const parsedUrl = parseGitHubUrl(issueUrl);
 
   if (!parsedUrl.valid) {
-    console.error('Error: Invalid GitHub URL format');
+    console.error('Error: Invalid issue or review URL format');
     if (parsedUrl.error) console.error(`  ${parsedUrl.error}`);
     if (parsedUrl.inputHint) console.error(`\n${parsedUrl.inputHint}`);
     if (parsedUrl.suggestion) console.error(`\n💡 Did you mean ${parsedUrl.suggestion}?`);
-    console.error('\n  Please provide a valid GitHub issue or pull request URL');
+    console.error('\n  Please provide a GitHub, GitLab or Bitbucket issue, pull request or merge request URL');
     console.error('  Examples:');
     console.error('    https://github.com/owner/repo/issues/123 (issue)');
     console.error('    https://github.com/owner/repo/pull/456 (pull request)');
+    console.error('    https://gitlab.com/group/project/-/merge_requests/456 (merge request)');
+    console.error('    https://bitbucket.org/workspace/project/issues/123 (issue)');
     console.error('  You can also use:');
     console.error('    http://github.com/owner/repo/issues/123 (will be converted to https)');
     console.error('    github.com/owner/repo/issues/123 (will add https://)');
@@ -102,14 +105,16 @@ export const validateGitHubUrl = issueUrl => {
   const isPrUrl = parsedUrl.type === 'pull';
 
   if (!isIssueUrl && !isPrUrl) {
-    console.error('Error: Invalid GitHub URL for solve command');
+    console.error('Error: Invalid issue or review URL for solve command');
     console.error(`  URL type '${parsedUrl.type}' is not supported`);
     if (parsedUrl.inputHint) console.error(`\n${parsedUrl.inputHint}`);
     if (parsedUrl.suggestion) console.error(`\n💡 Did you mean ${parsedUrl.suggestion}?`);
-    console.error('  Please provide a valid GitHub issue or pull request URL');
+    console.error('  Please provide a GitHub, GitLab or Bitbucket issue, pull request or merge request URL');
     console.error('  Examples:');
     console.error('    https://github.com/owner/repo/issues/123 (issue)');
     console.error('    https://github.com/owner/repo/pull/456 (pull request)');
+    console.error('    https://gitlab.com/group/project/-/merge_requests/456 (merge request)');
+    console.error('    https://bitbucket.org/workspace/project/issues/123 (issue)');
     return { isValid: false, isIssueUrl: null, isPrUrl: null };
   }
 
@@ -205,7 +210,7 @@ export const initializeLogFile = async (logDir = null) => {
 // Validate GitHub URL requirement
 export const validateUrlRequirement = async issueUrl => {
   if (!issueUrl) {
-    await log('❌ GitHub issue URL is required', { level: 'error' });
+    await log('❌ A repository, issue or review URL is required', { level: 'error' });
     await log('   Usage: solve <github-issue-url> [options]', { level: 'error' });
     return false;
   }
@@ -407,7 +412,7 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
     await log('⏩ Skipping tool connection validation (dry-run mode or skip-tool-connection-check enabled)', {
       verbose: true,
     });
-    await log('⏩ Skipping GitHub authentication check (dry-run mode or skip-tool-connection-check enabled)', {
+    await log(`⏩ Skipping ${currentHost().displayName} authentication check (dry-run mode or skip-tool-connection-check enabled)`, {
       verbose: true,
     });
   }

@@ -190,13 +190,15 @@ if (isRunningDirectly) {
     if (githubUrl) {
       const parsedUrl = parseGitHubUrl(githubUrl);
       if (!parsedUrl.valid) {
-        console.error('Error: Invalid GitHub URL format');
+        console.error('Error: Invalid repository or account URL format');
         if (parsedUrl.error) console.error(`  ${parsedUrl.error}`);
         if (parsedUrl.inputHint || parsedUrl.suggestion) console.error([parsedUrl.inputHint, parsedUrl.suggestion && `💡 Did you mean ${parsedUrl.suggestion}?`].filter(Boolean).join('\n'));
-        console.error('\nExpected: https://github.com/owner or https://github.com/owner/repo');
+        console.error('\nExpected a GitHub, GitLab or Bitbucket account or repository URL');
         console.error('You can use any of these formats:');
         console.error('  - https://github.com/owner');
         console.error('  - https://github.com/owner/repo');
+        console.error('  - https://gitlab.com/group/subgroup/project');
+        console.error('  - https://bitbucket.org/workspace/project');
         console.error('  - http://github.com/owner (will be converted to https)');
         console.error('  - github.com/owner (will add https://)');
         console.error('  - owner (will be converted to https://github.com/owner)');
@@ -215,10 +217,10 @@ if (isRunningDirectly) {
       if (parsedUrl.type === 'issues_list' || parsedUrl.type === 'pulls_list') Object.assign(parsedUrl, { type: 'repo', normalized: buildUrl({ ...parsedUrl, type: 'repo' }) });
       // Check if it's a valid type for hive (user or repo)
       if (parsedUrl.type !== 'user' && parsedUrl.type !== 'repo') {
-        console.error('Error: Invalid GitHub URL for monitoring');
+        console.error('Error: Invalid repository or account URL for monitoring');
         console.error(`  URL type '${parsedUrl.type}' is not supported`);
         if (parsedUrl.inputHint || parsedUrl.suggestion) console.error([parsedUrl.inputHint, parsedUrl.suggestion && `💡 Did you mean ${parsedUrl.suggestion}?`].filter(Boolean).join('\n'));
-        console.error('Expected: https://github.com/owner or https://github.com/owner/repo');
+        console.error('Expected a GitHub, GitLab or Bitbucket account or repository URL');
         await safeExit(1, 'Error occurred');
       }
       // Use the normalized URL
@@ -288,7 +290,7 @@ if (isRunningDirectly) {
     installGlobalExitHandlers();
     // Validate GitHub URL requirement
     if (!githubUrl) {
-      await log('❌ GitHub URL is required', { level: 'error' });
+      await log('❌ A repository or account URL is required', { level: 'error' });
       await log('   Usage: hive <github-url> [options]', { level: 'error' });
       await log(`   📁 Full log file: ${absoluteLogPath}`, { level: 'error' });
       await safeExit(1, 'Error occurred');
@@ -378,7 +380,7 @@ if (isRunningDirectly) {
     // Helper function to check GitHub permissions - moved to lib/github/index.mjs
     // Check GitHub permissions early in the process (skip in dry-run mode or when explicitly requested)
     if (argv.dryRun || argv.skipToolConnectionCheck || argv.toolConnectionCheck === false) {
-      await log('⏩ Skipping GitHub permissions check (dry-run mode or skip-tool-connection-check enabled)', {
+      await log(`⏩ Skipping ${currentHost().displayName} permissions check (dry-run mode or skip-tool-connection-check enabled)`, {
         verbose: true,
       });
     } else {
@@ -472,7 +474,7 @@ if (isRunningDirectly) {
       await log(`   📍 Source: YouTrack - ${youTrackConfig.url}`);
       await log(`   📋 Project: ${youTrackConfig.projectCode}`);
       await log(`   📌 Stage: "${youTrackConfig.stage}"`);
-      await log(`   📍 GitHub Target: ${scope.charAt(0).toUpperCase() + scope.slice(1)} - ${owner}${repo ? `/${repo}` : ''}`);
+      await log(`   📍 ${currentHost().displayName} Target: ${scope.charAt(0).toUpperCase() + scope.slice(1)} - ${owner}${repo ? `/${repo}` : ''}`);
     } else {
       await log(`   📍 Target: ${scope.charAt(0).toUpperCase() + scope.slice(1)} - ${owner}${repo ? `/${repo}` : ''}`);
       if (argv.projectMode) {
@@ -826,7 +828,7 @@ if (isRunningDirectly) {
       if (argv.youtrackMode) {
         await log(`\n🔍 Fetching issues from YouTrack project ${youTrackConfig.projectCode} (stage: "${youTrackConfig.stage}")...`);
       } else if (argv.projectMode) {
-        await log(`\n🔍 Fetching issues from GitHub Project #${argv.projectNumber} (status: "${argv.projectStatus}")...`);
+        await log(`\n🔍 Fetching issues from ${currentHost().displayName} project #${argv.projectNumber} (status: "${argv.projectStatus}")...`);
       } else if (argv.allIssues) {
         await log('\n🔍 Fetching ALL open issues...');
       } else {

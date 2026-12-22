@@ -399,7 +399,7 @@ zh
   telegram
     task
       control
-        usage "用法：/{{command}} <会话 ID 或 GitHub URL>，也可以回复任务消息。"
+        usage "用法：/{{command}} <会话 ID 或 GitHub、GitLab 或 Bitbucket URL>，也可以回复任务消息。"
         list "你的 Docker 任务"
         empty "没有匹配的 Docker 任务。"
         unauthorized "此任务在当前聊天或话题中不可用。"
@@ -465,7 +465,7 @@ zh
         waiting
           success "{{tasks}} 成功完成后开始；如果该任务失败，则不会开始。"
           finish "{{tasks}} 完成后开始，无论结果如何。"
-          blockers "等待其 GitHub 阻塞项 {{tasks}}：{{description}}"
+          blockers "等待其 阻塞项 {{tasks}}：{{description}}"
         released "▶️ 等待的任务已完成（{{tasks}}）；任务已入队。"
         dependency
           failed "等待的任务未成功：{{task}}"
@@ -475,8 +475,8 @@ zh
         usage """
           ❌ 请指明要等待的任务。
 
-          回复该任务的消息：`/after <github-url>`
-          或指明任务：`/after <uuid|github-url> <github-url> [选项]`
+          回复该任务的消息：`/after <url>`
+          或指明任务：`/after <uuid|url> <url> [选项]`
 
           `/after` 仅在等待的任务成功后启动新任务；`/enqueue` 无论结果如何都会启动。未提供新链接时，将再次运行等待任务的链接。
         """
@@ -508,7 +508,7 @@ zh
           help """
             示例：`/solve https://github.com/owner/repo/issues/123`
 
-            也可以回复包含 GitHub 链接的消息并发送 `/solve`
+            也可以回复包含 GitHub、GitLab 或 Bitbucket 链接的消息并发送 `/solve`
           """
     hive
       only
@@ -524,9 +524,9 @@ zh
         link
           in
             reply """
-              ❌ 被回复的消息中未找到 GitHub issue/PR 链接。
+              ❌ 被回复的消息中未找到 GitHub、GitLab 或 Bitbucket issue/PR 链接。
 
-              示例：使用 `/solve` 回复包含 GitHub issue 链接的消息
+              示例：使用 `/solve` 回复包含 GitHub、GitLab 或 Bitbucket issue 链接的消息
 
               或带选项：`/solve --model opus`
             """
@@ -599,7 +599,7 @@ zh
         """
       must
         be
-          type "URL 必须是 GitHub {{allowedTypes}}（不是 {{type}}）"
+          type "URL 必须是 GitHub、GitLab 或 Bitbucket {{allowedTypes}}（不是 {{type}}）"
       recovered """
         ℹ️ 开始前已修复链接。
 
@@ -653,41 +653,41 @@ zh
       available
         commands "📝 *可用命令：*"
       solve
-        enabled "*/solve*（别名：*/do*、*/continue*、*/claude*、*/codex*、*/opencode*、*/agent*、*/gemini*、*/qwen*）- 解决 GitHub issue"
-        usage "用法：`/solve <github-url> [options]`"
+        enabled "*/solve*（别名：*/do*、*/continue*、*/claude*、*/codex*、*/opencode*、*/agent*、*/gemini*、*/qwen*）- 解决 GitHub、GitLab 或 Bitbucket issue"
+        usage "用法：`/solve <url> [options]`"
         example "示例：`/solve https://github.com/owner/repo/issues/123 --model sonnet`"
         alias
-          detail "工具别名会添加 `--tool <tool>`：`/codex <github-url>` 等同于 `/solve <github-url> --tool codex`"
-        reply "也可以回复包含 GitHub 链接的消息：`/solve`。若包含多个 issue/PR 链接，每个链接都会作为单独的任务启动。"
-        after "*/after* `<任务> <github-url>` - 在另一个任务成功后启动任务；如果该任务失败，则不启动。*/enqueue* 无论结果如何都会启动。等待的任务可以是会话 UUID、链接或被回复的消息；未提供新链接时，将再次运行其链接。"
+          detail "工具别名会添加 `--tool <tool>`：`/codex <url>` 等同于 `/solve <url> --tool codex`"
+        reply "也可以回复包含 GitHub、GitLab 或 Bitbucket 链接的消息：`/solve`。若包含多个 issue/PR 链接，每个链接都会作为单独的任务启动。"
+        after "*/after* `<任务> <url>` - 在另一个任务成功后启动任务；如果该任务失败，则不启动。*/enqueue* 无论结果如何都会启动。等待的任务可以是会话 UUID、链接或被回复的消息；未提供新链接时，将再次运行其链接。"
         respect
-          blockers "`--respect-blockers`（实验性）- 当 issue 的 GitHub 阻塞项和未关闭的子 issue 已入队时等待它们；若有一项既未入队也未运行，则拒绝启动。多个链接默认如此（`--no-respect-blockers` 可关闭）。"
+          blockers "`--respect-blockers`（实验性）- 当 issue 的 阻塞项和未关闭的子 issue 已入队时等待它们；若有一项既未入队也未运行，则拒绝启动。多个链接默认如此（`--no-respect-blockers` 可关闭）。"
         disabled "*/solve*（别名：*/do*、*/continue*、*/claude*、*/codex*、*/opencode*、*/agent*、*/gemini*、*/qwen*）- ❌ 已禁用"
         queue "`/queue` - 显示 solve 队列状态"
       locked
         options "🔒 锁定选项：`{{options}}`"
       task
-        enabled "*/task* - 根据文本或 CI/CD 上下文创建 GitHub issue"
-        usage "用法：`/task <github-repository-url>` 后接 issue 文本，或 `/task --ci-cd <github-repository-url>`"
+        enabled "*/task* - 根据文本或 CI/CD 上下文创建 GitHub、GitLab 或 Bitbucket issue"
+        usage "用法：`/task <repository-url>` 后接 issue 文本，或 `/task --ci-cd <repository-url>`"
         example "示例：`/task --ci-cd https://github.com/owner/repo` 只创建 CI/CD 修复 issue"
         disabled "*/task* / */split* - ❌ 已禁用"
       split
-        enabled "*/split* - 将 GitHub issue 拆分为更小的 issue"
-        usage "用法：`/split <github-issue-url> [options]` 或 `/task --split <github-issue-url>`"
+        enabled "*/split* - 将 GitHub、GitLab 或 Bitbucket issue 拆分为更小的 issue"
+        usage "用法：`/split <issue-url> [options]` 或 `/task --split <issue-url>`"
         example "示例：`/split https://github.com/owner/repo/issues/123 --split-count 2`"
       fix
         enabled "*/fix* - 为仓库创建 CI/CD 修复 issue 并解决它"
-        usage "用法：`/fix <github-repository-url> [options]`"
+        usage "用法：`/fix <repository-url> [options]`"
         example "示例：`/fix https://github.com/owner/repo --model sonnet`"
         disabled "*/fix* - ❌ 已禁用"
       organize
         enabled "*/organize* - 使用现有议题类型和标签分类所有开放议题"
-        usage "用法：`/organize <github-repository-url> [--dry-run] [--tool <tool>] [--model <model>]`；可在新行添加说明"
+        usage "用法：`/organize <repository-url> [--dry-run] [--tool <tool>] [--model <model>]`；可在新行添加说明"
         example "示例：`/organize https://github.com/owner/repo --dry-run`"
         disabled "*/organize* - ❌ 已禁用"
       hive
         enabled "*/hive* - 运行 hive 命令"
-        usage "用法：`/hive <github-url> [options]`"
+        usage "用法：`/hive <url> [options]`"
         example "示例：`/hive https://github.com/owner/repo`"
         disabled "*/hive* - ❌ 已禁用"
       models "*/models* - 列出可用模型，合并本次安装自带的模型与所有实时来源的模型。用法：`/models [--tool claude|codex|...] [--details] [--refresh] [--all]`"
@@ -699,7 +699,7 @@ zh
         invites "`/accept_invites` - 接受所有待处理的 GitHub 邀请"
       merge
         label "*/merge* - 合并队列（实验性）"
-        usage "用法：`/merge <github-repo-url>`"
+        usage "用法：`/merge <repo-url>`"
         description "按顺序合并所有带有 'ready' 标签的 PR。"
       subscribe "*/subscribe* / */unsubscribe* - 🔔 私聊转发 /solve 完成通知（实验性）"
       help "*/help* - 显示此帮助消息"
@@ -757,13 +757,13 @@ zh
         mean "💡 你是指 `{{suggestion}}`？"
     missing
       github
-        url "缺少 GitHub URL。用法：/{{commandName}} <github-url> [options]"
+        url "缺少 GitHub、GitLab 或 Bitbucket URL。用法：/{{commandName}} <url> [options]"
     first
       arg
         must
           be
             github
-              url "第一个参数必须是 GitHub URL"
+              url "第一个参数必须是 GitHub、GitLab 或 Bitbucket URL"
     repository
       no
         open

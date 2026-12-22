@@ -57,6 +57,7 @@ await test('/help has translated strings for every supported Telegram locale', (
   for (const [locale, text] of Object.entries(expected)) {
     const message = buildHelp(locale);
     assert.ok(message.includes(text), `expected ${locale} help to include ${text}`);
+    assert.ok(message.includes('GitLab') && message.includes('Bitbucket'), `expected all supported hosts in ${locale} help`);
     assert.ok(!message.includes('telegram.'), `expected ${locale} help to resolve all translation keys`);
   }
 });

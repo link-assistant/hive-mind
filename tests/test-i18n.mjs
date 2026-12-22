@@ -103,7 +103,7 @@ await test('Multiline translations use quoted multiline strings', async () => {
   const source = await readFile(new URL('../locales/en.lino', import.meta.url), 'utf8');
   assert.match(source, /\n {12}reply """/, 'expected multiline source to use triple quotes');
   const msg = t('telegram.no_github_link_in_reply');
-  assert.ok(msg.includes('Example: Reply to a message containing a GitHub issue link with `/solve`'));
+  assert.ok(msg.includes('Example: Reply to a message containing a GitHub, GitLab or Bitbucket issue link with `/solve`'));
   assert.ok(msg.includes('\n\nOr with options: `/solve --model opus`'));
 });
 
@@ -119,14 +119,14 @@ await test('Locale catalogues use deeper lino nesting without breaking existing 
   assert.strictEqual(t('error'), 'Error');
   assert.strictEqual(t('error.invalid_github_url'), 'Error: Invalid GitHub URL format');
   assert.strictEqual(t('telegram.help_title'), '🤖 *SwarmMindBot Help*');
-  assert.strictEqual(t('telegram.help.solve.alias.detail'), 'Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`');
-  assert.strictEqual(t('telegram.help.solve.alias_detail'), 'Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`');
+  assert.strictEqual(t('telegram.help.solve.alias.detail'), 'Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`');
+  assert.strictEqual(t('telegram.help.solve.alias_detail'), 'Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`');
 });
 
 await test('Loaded translations expose upstream compatibility aliases', async () => {
   const translations = await loadTranslations('en');
   assert.strictEqual(translations.error, 'Error');
-  assert.strictEqual(translations['telegram.help_solve_alias_detail'], 'Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`');
+  assert.strictEqual(translations['telegram.help_solve_alias_detail'], 'Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`');
 });
 
 await test('Per-call locale override', async () => {

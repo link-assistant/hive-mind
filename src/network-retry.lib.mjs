@@ -1,7 +1,7 @@
 // Keep this module usable before CLI dependencies have been installed.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
-import { NETWORK_TRANSIENT_PATTERNS, collectErrorText, hasNetworkEof } from './transient-errors.lib.mjs';
+import { NETWORK_TRANSIENT_PATTERNS, collectErrorText, hasNetworkEof, isTlsInterruption } from './transient-errors.lib.mjs';
 
 /**
  * Parse an HTTP Retry-After header (delta seconds or HTTP-date) into milliseconds.
@@ -32,7 +32,7 @@ export function isRetryableConnectionError(error, readOnly = true) {
   if (error.name === 'TimeoutError' || cause.code === 'UND_ERR_SOCKET' || /^UND_ERR_(BODY|HEADERS)_TIMEOUT$/.test(cause.code)) return true;
   if (cause instanceof AggregateError && cause.errors.some(item => isRetryableConnectionError(item))) return true;
   const detail = collectErrorText(error);
-  if (hasNetworkEof(detail)) return true;
+  if (hasNetworkEof(detail) || isTlsInterruption(detail)) return true;
   const text = [detail, cause.code].join(' ').toLowerCase();
   if (/\b(?:http(?: status)?|status code:?) (?:408|425|429|50[0234])\b|tls handshake timeout|temporary failure in name resolution|no such host|unexpected eof|too many requests|bad gateway|service unavailable|gateway timeout|failed to fetch|connection timed out/.test(text)) return true;
   return NETWORK_TRANSIENT_PATTERNS.some(pattern => text.includes(pattern)) || /disconnected before secure tls|network error|network request failed/.test(text) || (!error.cause && error.message === 'fetch failed');
@@ -78,8 +78,15 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
     }
     if (!failure && response.body?.cancel) await Promise.resolve(response.body.cancel()).catch(() => {});
     log?.(`${failure ? 'Transport error' : 'HTTP ' + response.status}, retry ${attempt} in ${delay} ms`);
-    await sleepImpl(delay, undefined, { signal });
-    throwIfAborted(signal);
+    try {
+      await sleepImpl(delay, undefined, { signal });
+      throwIfAborted(signal);
+    } catch (error) {
+      // A caller deadline can end the wait between attempts. Keep the last
+      // connection error for diagnostics, while honoring explicit cancellation.
+      if (failure && signal?.aborted && signal.reason?.name === 'TimeoutError') throw failure;
+      throw error;
+    }
     if (failure && (window.expired() || Date.now() >= deadline)) throw failure;
     if (canRetry && !(await canRetry())) throw new Error('Request credentials changed during retry');
   }

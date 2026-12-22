@@ -135,3 +135,13 @@ test('Telegram startup does not restart an exhausted network retry window', asyn
   await assert.rejects(launchBotWithRetry(bot, {}, { networkRetryBudgetMs: 0, baseDelayMs: 1 }), error => error === reset);
   assert.equal(calls, 1);
 });
+
+test('a caller deadline during HTTP backoff preserves the transport cause', async () => {
+  const controller = new AbortController();
+  const failure = new Error('getaddrinfo EAI_AGAIN');
+  const fail = async () => {
+    throw failure;
+  };
+  const expire = () => controller.abort(new globalThis.DOMException('deadline', 'TimeoutError'));
+  await assert.rejects(retryNetwork(fail, { log: expire, signal: controller.signal }), error => error === failure);
+});

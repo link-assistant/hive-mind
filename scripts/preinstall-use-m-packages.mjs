@@ -39,7 +39,7 @@ export const aliasForPackage = (packageName, version = USE_M_PACKAGE_VERSIONS[pa
 
 function npmFailureKind(error) {
   const { text, category } = describeTransientError(error);
-  if (category === 'network') return 'network';
+  if (category === 'network' || category === 'git-transport') return 'network';
   if (/ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|429|503/i.test(text)) return 'temporary';
   return null;
 }

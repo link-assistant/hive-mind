@@ -146,7 +146,7 @@ test('failed attempts survive, with safe diagnostics in issue, PR and manager re
     assert.doesNotMatch(body, /delete|rename|archive/i);
     assert.ok(!body.includes(secret));
   }
-  assert.equal(classifyTaskFailure({ exitCode: 1 }, '❌ ' + reason), 'repository-network');
+  assert.equal(classifyTaskFailure({ exitCode: 1 }, '❌ ' + reason), 'repository-tls');
 });
 
 test('an empty target nested in another worktree is neither a checkout nor a recovery source', async t => {
@@ -191,7 +191,11 @@ test('the exhausted fetch reason survives log upload and fallback notifications'
   const { checkSetupFetch, RepositorySetupError } = await import('../src/repository-setup-failure.lib.mjs');
   const { notifyIssueAboutPrePullRequestFailure } = await import('../src/solve.pre-pr-failure-notifier.lib.mjs');
   checkSetupFetch(failed("fatal: couldn't find remote ref main"), 'origin');
-  for (const stderr of [tls, eof, index]) {
+  for (const [stderr, signature] of [
+    [tls, 'repository-tls'],
+    [eof, 'repository-early-eof'],
+    [index, 'repository-invalid-index-pack'],
+  ]) {
     let reason;
     assert.throws(
       () => checkSetupFetch(failed(stderr), 'upstream'),
@@ -200,6 +204,7 @@ test('the exhausted fetch reason survives log upload and fallback notifications'
         return error instanceof RepositorySetupError;
       }
     );
+    assert.equal(classifyTaskFailure({ exitCode: 1 }, '[2026-12-20T18:35:29.000Z] [ERROR] ❌ ' + reason), signature);
     for (const prNumber of [null, 2]) {
       let fallback;
       let upload;
@@ -225,4 +230,30 @@ test('the exhausted fetch reason survives log upload and fallback notifications'
       assert.match(upload.failureActionSection, /proxy/);
     }
   }
+});
+
+test('a missing destination after a false success is retried and an occupied target stays untouched', async t => {
+  const dir = await workspace(t);
+  let calls = 0;
+  let reason;
+  const options = {
+    clone: async () => {
+      calls++;
+      await rm(dir, { recursive: true });
+      return { code: 0 };
+    },
+    log: quiet,
+    sleep: quiet,
+    networkRetryBudgetMs: 3000,
+    exit: (_, message) => {
+      reason = message;
+    },
+  };
+  await cloneRepository('a/b', dir, {}, 'a', 'b', options);
+  assert.equal(calls, 2);
+  assert.match(reason, /incomplete clone/i);
+  await writeFile(join(dir, 'work'), 'keep me');
+  await assert.rejects(cloneRepository('a/b', dir, {}, 'a', 'b', options), /non-empty directory/);
+  assert.equal(calls, 2);
+  assert.equal(await readFile(join(dir, 'work'), 'utf8'), 'keep me');
 });

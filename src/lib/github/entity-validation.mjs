@@ -7,7 +7,9 @@ import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/1552
  */
 if (typeof globalThis.use === 'undefined') await ensureUseM();
-const { $ } = await use('command-stream');
+import { wrapDollarWithGhRetry } from './rate-limit.mjs';
+const { $: rawDollar } = await use('command-stream');
+const $ = wrapDollarWithGhRetry(rawDollar);
 import { ghCmdRetry } from '../../lib.mjs';
 import { ghPrView, ghIssueView } from './index.mjs';
 import { QUIET_PROBE } from '../runtime/quiet-probe.mjs';

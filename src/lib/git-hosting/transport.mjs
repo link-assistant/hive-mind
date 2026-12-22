@@ -33,7 +33,7 @@ export class Transport {
     this.apiOnly = apiOnly;
   }
 
-  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal } = {}) {
+  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal, redirects = 0 } = {}) {
     const { name, api, cliTool, hostname } = this.host;
     const graphql = name === 'gitlab' && endpoint === 'graphql';
     const url = new URL(endpoint, api);
@@ -62,7 +62,15 @@ export class Transport {
     if (token) headers.Authorization = apiUser ? `Basic ${Buffer.from(`${apiUser}:${token}`).toString('base64')}` : `Bearer ${token}`;
     if (input !== undefined) headers['Content-Type'] = 'application/json';
     this.trace?.(`${diagnostic} via REST`);
-    const response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    const response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: name === 'bitbucket' && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    // Bitbucket's diff and diffstat endpoints redirect to a revision pair.
+    // Re-enter through the origin check before sending any credentials.
+    if (name === 'bitbucket' && method === 'GET' && [301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      await response.body?.cancel();
+      if (!location || redirects >= 3) throw new Error('Invalid Bitbucket redirect');
+      return this.request(new URL(location, url).href, { raw, headersOnly, signal, redirects: redirects + 1 });
+    }
     if (!response.ok) {
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
       throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });

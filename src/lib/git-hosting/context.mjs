@@ -9,7 +9,7 @@ export const currentTarget = () => requests.getStore() ?? cliTarget ?? { provide
 export const currentHost = () => hosts[currentTarget().provider || 'github'];
 export const withTarget = (target, fn) => requests.run(typeof target === 'string' ? (parseCloudUrl(target) ?? { provider: 'github' }) : (target ?? currentTarget()), fn);
 export function selectCliTarget(input) {
-  const parsed = parseCloudUrl(input);
+  const parsed = input?.valid ? input : parseCloudUrl(input);
   if (parsed && !parsed.valid) throw new Error(parsed.error);
   cliTarget = parsed;
   return currentHost();

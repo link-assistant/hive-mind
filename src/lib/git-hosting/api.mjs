@@ -3,7 +3,7 @@ import { attachChild, hierarchy } from './hierarchy.mjs';
 // Preserve the distinction between issue discussions, PR conversations and
 // inline reviews. Never infer the type by trying the same ID in both trackers.
 import { repository, restEntity, user } from './records.mjs';
-import { runs, statuses } from './checks.mjs';
+import { runs, statuses, workflowRun } from './checks.mjs';
 import { validPath } from './hosts.mjs';
 import { pullRequestClosesIssue } from '../github/linking.mjs';
 const encode = encodeURIComponent;
@@ -84,10 +84,10 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
   if (action === 'commits') return (await p.client.list(route + '/commits')).map(commit => ({ ...commit, sha: commit.id || commit.hash }));
   if (action === 'merge') return p.mergePullRequest({ ...target, method: body.merge_method, sha: body.sha });
   if (action === 'labels') {
-    const row = await p.getEntity(target);
-    if (method === 'GET') return row.labels;
-    const labels = method === 'DELETE' ? row.labels.map(l => l.name).filter(name => name !== detail) : [...new Set([...row.labels.map(l => l.name), ...body.labels])];
-    return (await (kind === 'pulls' ? p.savePull({ ...target, labels }) : p.saveIssue({ ...target, labels }))).labels;
+    const existing = await p.labels(target);
+    if (method === 'GET') return existing;
+    const labels = method === 'DELETE' ? existing.map(l => l.name).filter(name => name !== detail) : [...new Set([...existing.map(l => l.name), ...body.labels])];
+    return p.setLabels(target, labels);
   }
   if (action === 'timeline') {
     const candidates = await p.listPullRequests({ ...target, state: 'all' });
@@ -105,9 +105,14 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
   if (p.name === 'github') {
     if (endpoint === 'graphql') {
       const { query, ...variables } = body;
-      return p.client.request(endpoint, { method: 'POST', body: { query, variables } });
+      return p.client.request(endpoint, { method: 'POST', body: { query, variables: body.variables ?? variables } });
     }
     if (paginate && method === 'GET' && !endpoint.includes('/actions/') && !endpoint.includes('check-runs')) return p.client.list(endpoint);
+    if (paginate && method === 'GET' && /\/(?:runs|check-runs|jobs)\b/.test(endpoint)) {
+      const key = endpoint.includes('check-runs') ? 'check_runs' : endpoint.includes('/jobs') ? 'jobs' : 'workflow_runs';
+      const list = await p.client.list(endpoint, { key });
+      return { [key]: list, total_count: list.length };
+    }
     return p.client.request(endpoint, { method, body: method === 'GET' ? undefined : body });
   }
   const { pathname, searchParams: query } = new URL(endpoint, 'https://api.invalid/');
@@ -161,13 +166,23 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
     return language ? { [language]: 100 } : {};
   }
   if (kind === 'actions' && key === 'runs') {
-    const items = await runs(p, target, { sha: query.get('head_sha'), branch: query.get('branch') });
+    if (action && tail[3] === 'jobs') {
+      const list = await p.client.list(root + '/pipelines/' + encode(action) + (p.gl ? '/jobs' : '/steps'));
+      return { total_count: list.length, jobs: list.map(workflowRun) };
+    }
+    const items = (await runs(p, target, { sha: query.get('head_sha'), branch: query.get('branch') })).filter(row => !query.has('status') || row.status === query.get('status') || row.conclusion === query.get('status'));
     return { total_count: items.length, workflow_runs: items };
   }
   if (kind === 'commits') {
+    const normalize = data => ({ ...data, sha: data.id || data.hash, commit: { message: data.message, committer: { date: data.committed_date || data.date } } });
+    if (!key) {
+      const ref = query.get('sha');
+      const path = p.gl ? 'repository/commits' + (ref ? '?ref_name=' + encode(ref) : '') : 'commits' + (ref ? '/' + encode(ref) : '');
+      return (await p.client.list(root + '/' + path, { limit: paginate ? undefined : Number(query.get('per_page')) || 30 })).map(normalize);
+    }
     if (!action) {
       const data = await p.client.request(`${root}/${p.gl ? 'repository/commits' : 'commit'}/${encode(key)}`);
-      return { ...data, sha: data.id || data.hash, commit: { message: data.message, committer: { date: data.committed_date || data.date } } };
+      return normalize(data);
     }
     const items = await statuses(p, target, key);
     if (action === 'check-runs') return { total_count: items.length, check_runs: items };

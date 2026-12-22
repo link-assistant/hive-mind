@@ -123,6 +123,30 @@ export class GitHostingProvider {
     const data = await this.client.request(`${this.path(target)}/${this.gl ? 'fork' : 'forks'}`, { method: 'POST', body });
     return repository(data, data.full_name || data.path_with_namespace);
   }
+  // Bitbucket Cloud has no PR labels. Keep the label set on a single
+  // account-owned comment. An arbitrary participant must never be able to
+  // authorize /merge by posting the same text or choosing a component name.
+  async accountLabels(target, names, account) {
+    const { uuid } = account || (await this.getCurrentUser());
+    if (!uuid) throw new Error('Bitbucket account identity required for labels');
+    const prefix = 'Hive Mind labels: ';
+    const note = (await this.comments(target)).filter(row => row.user?.uuid === uuid && row.body.startsWith(prefix)).sort((a, b) => b.id - a.id)[0];
+    const current = note ? JSON.parse(note.body.slice(prefix.length)) : [];
+    if (!Array.isArray(current) || !current.every(name => typeof name === 'string')) throw new Error('Invalid Bitbucket label comment');
+    if (names && JSON.stringify(names) !== JSON.stringify(current)) {
+      await this.addComment({ ...target, commentId: note?.id, body: prefix + JSON.stringify(names) });
+    }
+    return (names || current).map(name => ({ name }));
+  }
+  async labels(target) {
+    return this.bb ? this.accountLabels(target) : (await this.getEntity(target)).labels;
+  }
+  async setLabels(target, labels) {
+    if (this.bb) return this.accountLabels(target, labels);
+    const path = this.gl ? this.route(target) : this.route({ ...target, type: 'issue' }) + '/labels';
+    const result = await this.client.request(path, { method: 'PUT', body: { labels: this.gl ? labels.join(',') : labels } });
+    return this.gl ? result.labels.map(name => ({ name })) : result;
+  }
   async getEntity(target) {
     const data = await this.client.request(this.route(target));
     if (this.gl && target.type === 'pull' && data.source_project_id && data.source_project_id !== data.target_project_id) data.sourceProject = await this.client.request(`projects/${data.source_project_id}`);
@@ -136,6 +160,10 @@ export class GitHostingProvider {
   }
   async listEntities(target) {
     const { state = 'open', head, label, labels, limit, type } = target;
+    const requested = [label || labels || '']
+      .flat()
+      .flatMap(name => name.split(','))
+      .filter(Boolean);
     const query = new globalThis.URLSearchParams();
     if (this.bb) {
       if (type === 'pull') {
@@ -148,11 +176,23 @@ export class GitHostingProvider {
       if (head) query.set(this.gl ? 'source_branch' : 'head', head);
     }
     const url = `${this.route({ ...target, number: null })}?${query}`;
-    const list = await this.client.list(url, { limit: head || label || state === 'merged' ? undefined : limit });
-    return list
-      .map(row => entity(row, { ...target, provider: this.name }))
-      .filter(row => (!head || row.headRefName === head.split(':').at(-1)) && (state === 'all' || row.state === state.toUpperCase()) && (!this.bb || !label || row.kind === label || row.component?.name === label || row.labels.some(item => item.name === label)))
-      .slice(0, limit);
+    const list = await this.client.list(url, { limit: head || requested.length || state === 'merged' ? undefined : limit });
+    const results = [];
+    const account = this.bb && requested.length ? await this.getCurrentUser() : null;
+    for (const data of list) {
+      // GitHub's repository issue list also returns PRs.
+      if (type === 'issue' && data.pull_request) continue;
+      const row = entity(data, { ...target, provider: this.name });
+      if (head && row.headRefName !== head.split(':').at(-1)) continue;
+      if (state !== 'all' && row.state !== state.toUpperCase()) continue;
+      if (account) {
+        row.labels = await this.accountLabels({ ...target, number: row.number }, undefined, account);
+        if (!requested.every(name => row.labels.some(item => item.name === name) || (name !== 'ready' && (row.component?.name === name || row.kind === name)))) continue;
+      }
+      results.push(row);
+      if (results.length === limit) break;
+    }
+    return results;
   }
   listIssues(target) {
     return this.listEntities({ ...target, type: 'issue' });
@@ -184,7 +224,9 @@ export class GitHostingProvider {
   }
   async save(target, body) {
     const method = target.number ? (this.name === 'github' ? 'PATCH' : 'PUT') : 'POST';
-    return entity(await this.client.request(this.route(target), { method, body }), { ...target, provider: this.name });
+    const result = entity(await this.client.request(this.route(target), { method, body }), { ...target, provider: this.name });
+    if (target.labels && (this.bb || (!this.gl && target.type === 'pull'))) result.labels = await this.setLabels({ ...target, number: result.number }, target.labels);
+    return result;
   }
   saveIssue(target) {
     const { title, body, state, labels } = target;

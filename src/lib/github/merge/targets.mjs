@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { issueUrlFor } from '../../git-hosting/context.mjs';
 import { buildUrl } from '../../git-hosting/hosts.mjs';
 /**
  * GitHub merge target helpers for `/merge`.
@@ -31,7 +32,7 @@ const SUPPORTED_REPOSITORY_TYPES = new Set(['repo', 'issues_list', 'pulls_list']
 const SUPPORTED_TARGET_TYPES = new Set([...SUPPORTED_REPOSITORY_TYPES, 'issue', 'pull']);
 
 function buildIssueUrl(owner, repo, issueNumber) {
-  return `https://github.com/${owner}/${repo}/issues/${issueNumber}`;
+  return issueUrlFor(owner, repo, issueNumber);
 }
 
 /**

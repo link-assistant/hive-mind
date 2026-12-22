@@ -41,7 +41,7 @@ export function parseCloudUrl(original) {
     const tail = parts.splice(index);
     if (gitlab) tail.shift();
     const [kind, id, slug] = tail;
-    if (kind === 'issues') type = id ? 'issue' : 'issues_list';
+    if (kind === 'issues' || (gitlab && kind === 'work_items')) type = id ? 'issue' : 'issues_list';
     else if (kind === (gitlab ? 'merge_requests' : 'pull-requests')) type = id ? 'pull' : 'pulls_list';
     else return invalid;
     // Bitbucket issue permalinks can carry the issue title after the ID.

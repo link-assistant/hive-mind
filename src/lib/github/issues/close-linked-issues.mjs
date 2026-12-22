@@ -1,3 +1,5 @@
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { withTarget } from '../../git-hosting/context.mjs';
 /**
  * `close-linked-issues` (issue #3356): close what merged pull requests intend
  * to close, by hand or from a workflow, with the same logic as the merge paths
@@ -44,6 +46,8 @@ const OPTIONS = {
 };
 
 export const parsePullRequestUrl = url => {
+  const parsed = parseCloudUrl(url);
+  if (parsed?.valid && parsed.type === 'pull') return { owner: parsed.owner, repo: parsed.repo, prNumber: parsed.number };
   const match = String(url).match(/^(?:https?:\/\/github\.com\/)?([^/\s]+)\/([^/\s]+)\/pull\/(\d+)(?:[/?#].*)?$/);
   if (!match) throw new Error(`Not a pull request URL: ${url}`);
   return { owner: match[1], repo: match[2], prNumber: Number(match[3]) };
@@ -87,17 +91,22 @@ export async function runCloseLinkedIssues(argv, { run = runLinkGh, print = cons
     const ref = parsePullRequestUrl(url);
     const key = `${ref.owner}/${ref.repo}#${ref.prNumber}`;
     try {
-      const snapshot = await fetchMergedPullRequestSnapshot({ ...ref, run, allowCrossRepositoryClosing: options.allowCrossRepositoryClosing });
-      // Run on the merge event (the example workflow), GitHub may still be closing the issues itself: wait what is left of its time (#3356).
-      results.push({ key, result: await closeIntendedIssuesAfterMerge(snapshot, { mode, run, wait: !dryRun, waitFromMerge: true, now, sleep, closeParents: options.closeCompletedParents }) });
+      await withTarget(url, async () => {
+        const snapshot = await fetchMergedPullRequestSnapshot({ ...ref, run, allowCrossRepositoryClosing: options.allowCrossRepositoryClosing });
+        // Run on the merge event (the example workflow), GitHub may still be closing the issues itself: wait what is left of its time (#3356).
+        results.push({ key, result: await closeIntendedIssuesAfterMerge(snapshot, { mode, run, wait: !dryRun, waitFromMerge: true, now, sleep, closeParents: options.closeCompletedParents }) });
+      });
     } catch (error) {
       results.push({ key, result: null, error: error.message });
     }
   }
   if (values.since && !values.pr?.length) {
-    const scope = sweepScope(values.repo ? { owner: values.repo.split('/')[0], repo: values.repo.split('/')[1] } : { owner: values.owner });
+    const input = values.repo || values.owner;
+    const parsed = parseCloudUrl(input);
+    if (parsed && (!parsed.valid || (values.repo && parsed.type !== 'repo'))) throw new Error('Expected a repository or namespace');
+    const scope = sweepScope(parsed ? { owner: values.repo ? parsed.owner : [parsed.owner, parsed.repo].filter(Boolean).join('/'), repo: values.repo ? parsed.repo : null } : values.repo ? { owner: values.repo.split('/')[0], repo: values.repo.split('/')[1] } : { owner: values.owner });
     const since = new Date(values.since).toISOString();
-    const swept = await sweepMergedPullRequests({ scopes: [scope], state: { enabledAt: since, checked: {} }, since, now, windowMs: Math.max(0, now - Date.parse(since)), graceMs: 0, options, run });
+    const swept = await withTarget(input, () => sweepMergedPullRequests({ scopes: [scope], state: { enabledAt: since, checked: {} }, since, now, windowMs: Math.max(0, now - Date.parse(since)), graceMs: 0, options, run }));
     results.push(...swept.results, ...swept.errors.map(entry => ({ key: entry.key || entry.scope, result: null, error: entry.error })));
   }
   let failed = false;

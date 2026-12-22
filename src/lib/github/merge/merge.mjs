@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * GitHub Merge Queue Library
@@ -174,6 +175,7 @@ export async function checkLabelPermissions(owner, repo, verbose = false) {
  * @returns {Promise<{success: boolean, created: boolean, error: string|null}>}
  */
 export async function ensureReadyLabel(owner, repo, verbose = false) {
+  if (currentHost().name === 'bitbucket') return { success: true, created: false }; // Account-scoped comment labels.
   // Check if label already exists
   const { exists } = await checkReadyLabelExists(owner, repo, verbose);
   if (exists) {

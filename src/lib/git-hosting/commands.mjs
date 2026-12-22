@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { api, project, pullFiles, reviews } from './api.mjs';
-import { runs, statuses } from './checks.mjs';
+import { runs, statuses, mergeability } from './checks.mjs';
 import { pullRequestClosesIssue } from '../github/linking.mjs';
 import { execute } from './transport.mjs';
 
 const aliases = { '-R': 'repo', '-X': 'method', '-f': 'raw-field', '-F': 'field', '-H': 'header', '-q': 'jq', '-L': 'limit', '-s': 'state', '-t': 'title', '-b': 'body', '-B': 'base', '-l': 'label', '-a': 'assignee', '-d': 'draft', '-D': 'description' };
-const flags = new Set(['paginate', 'slurp', 'silent', 'public', 'private', 'draft', 'undo', 'delete-branch', 'squash', 'merge', 'rebase', 'yes', 'comments', 'name-only', 'patch', 'include', 'verbose', 'force', 'admin', 'clone', 'remote', 'web', 'show-token', 'json-output']);
+const flags = new Set(['paginate', 'slurp', 'silent', 'public', 'private', 'draft', 'undo', 'delete-branch', 'squash', 'merge', 'rebase', 'yes', 'comments', 'name-only', 'patch', 'include', 'verbose', 'force', 'admin', 'clone', 'remote', 'web', 'show-token', 'json-output', 'approve', 'request-changes', 'comment-only']);
 async function readInput(path) {
   if (path !== '-') return readFile(path, 'utf8');
   let result = '';
@@ -25,7 +25,7 @@ async function options(argv) {
     }
     const [option] = arg.split('=');
     const key = aliases[option] || option.slice(2);
-    const value = option !== arg ? arg.slice(option.length + 1) : flags.has(key) ? true : argv[++i];
+    const value = key === 'comment' && values[1] === 'review' ? true : option !== arg ? arg.slice(option.length + 1) : flags.has(key) ? true : argv[++i];
     if (value === undefined) throw new Error(`Missing value for ${option}`);
     if (key === 'raw-field' || key === 'field') {
       const at = value.indexOf('=');
@@ -85,6 +85,8 @@ async function run(p, defaultRepo, values, o, fields) {
   if (action === 'view') {
     const row = await p.getEntity(target);
     const keys = o.json?.split(',') || [];
+    if (p.bb && row.state === 'OPEN' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key))) Object.assign(row, await mergeability(p, target));
+    if (p.bb && keys.includes('labels')) row.labels = await p.labels(target);
     if (keys.includes('comments') || o.comments) row.comments = await p.comments(target);
     if (keys.includes('files')) row.files = (await pullFiles(p, target)).map(file => ({ ...file, path: file.filename }));
     if (keys.includes('reviews')) row.reviews = await reviews(p, target);
@@ -92,6 +94,26 @@ async function run(p, defaultRepo, values, o, fields) {
     const mergeId = row.merge_commit_sha || row.merge_commit?.hash;
     row.mergeCommit = mergeId ? { oid: mergeId } : null;
     return row;
+  }
+  if (action === 'checkout' && kind === 'pr') {
+    const row = await p.getPullRequest(target);
+    const ref = p.gl ? 'merge-requests/' + row.number + '/head' : p.bb ? 'pull-requests/' + row.number + '/from' : 'pull/' + row.number + '/head';
+    const { gitCmdRetry } = await import('../../lib.mjs');
+    await gitCmdRetry(() => execute('git', ['fetch', 'origin', 'refs/' + ref]), { label: 'fetch review ref' });
+    return execute('git', ['checkout', '--detach', 'FETCH_HEAD']);
+  }
+  if (action === 'review' && kind === 'pr') {
+    const route = p.route(target);
+    if (p.name === 'github') return p.client.request(route + '/reviews', { method: 'POST', body: { event: o.approve ? 'APPROVE' : o['request-changes'] ? 'REQUEST_CHANGES' : 'COMMENT', body: o.body } });
+    if (o.body) await p.addComment({ ...target, body: o.body });
+    if (o['request-changes'] && p.gl) {
+      const query = 'mutation($path:ID!,$iid:String!){mergeRequestRequestChanges(input:{projectPath:$path,iid:$iid}){errors mergeRequest{id}}}';
+      const data = await p.client.request('graphql', { method: 'POST', body: { query, variables: { path: target.owner + '/' + target.repo, iid: String(target.number) } } });
+      if (!data.data?.mergeRequestRequestChanges?.mergeRequest) throw new Error('GitLab rejected change request');
+      return '';
+    }
+    if (o.approve || o['request-changes']) return p.client.request(route + (o.approve ? '/approve' : '/request-changes'), { method: 'POST' });
+    return '';
   }
   if (action === 'comment') return (await p.addComment({ ...target, body: o.body })).url || '';
   if (action === 'checks') {
@@ -109,8 +131,12 @@ async function run(p, defaultRepo, values, o, fields) {
     const state = action === 'close' ? 'closed' : action === 'reopen' ? 'open' : undefined;
     let labels = o.labels;
     if (o['add-label'] || o['remove-label']) {
-      const current = (await p.getEntity(target)).labels.map(item => item.name);
-      labels = [...new Set([...current, ...(o['add-label']?.split(',') || [])])].filter(name => name !== o['remove-label']);
+      const current = (await p.labels(target)).map(item => item.name);
+      labels = [...new Set([...current, ...(o['add-label']?.split(',') || [])])].filter(name => !(o['remove-label']?.split(',') || []).includes(name));
+    }
+    if (action === 'edit' && labels && o.title === undefined && o.body === undefined && !o.base && !o.head) {
+      await p.setLabels(target, labels);
+      return p.buildUrl(target);
     }
     const change = { ...target, kind: p.bb ? o.type : undefined, title: o.title, body: o.body, base: o.base, head: o.head, draft: o.draft, labels, state };
     if (o.comment) await p.addComment({ ...target, body: o.comment });

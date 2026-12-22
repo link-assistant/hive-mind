@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { selectCliTarget } from '../../git-hosting/context.mjs';
+import { getProvider, parseUrl } from '../../git-hosting/index.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 // Use use-m to dynamically import modules for cross-runtime compatibility
@@ -175,15 +177,16 @@ let owner = null;
 let repo = null;
 
 // Parse URL format: https://github.com/owner or https://github.com/owner/repo
-const urlMatch = githubUrl.match(/^https:\/\/github\.com\/([^/]+)(\/([^/]+))?$/);
-if (!urlMatch) {
+const urlMatch = parseUrl(githubUrl);
+if (!urlMatch.valid || !['repo', 'user', 'organization'].includes(urlMatch.type)) {
   await log('Error: Invalid GitHub URL format', { level: 'error' });
   await log('Expected: https://github.com/owner or https://github.com/owner/repo', { level: 'error' });
   process.exit(1);
 }
 
-owner = urlMatch[1];
-repo = urlMatch[3] || null;
+const host = selectCliTarget(githubUrl);
+owner = urlMatch.owner;
+repo = urlMatch.repo || null;
 
 // Determine scope
 if (!repo) {
@@ -381,10 +384,9 @@ async function reviewer(reviewerId) {
 async function hasApprovals(prUrl) {
   try {
     // Extract owner, repo, and PR number from URL
-    const urlMatch = prUrl.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
-    if (!urlMatch) return false;
-
-    const [, prOwner, prRepo, prNumber] = urlMatch;
+    const parsed = parseUrl(prUrl);
+    if (!parsed.valid || parsed.type !== 'pull' || (parsed.provider || 'github') !== host.name) return false;
+    const { owner: prOwner, repo: prRepo, number: prNumber } = parsed;
 
     // Check for reviews using GitHub API (#1756: retry on transient 5xx + rate-limit)
     const cmd = `gh api repos/${prOwner}/${prRepo}/pulls/${prNumber}/reviews --paginate --jq '[.[] | select(.state == "APPROVED")] | length'`;
@@ -419,7 +421,11 @@ async function fetchPullRequests() {
   try {
     let prs = [];
 
-    if (argv.allPrs) {
+    if (host.name !== 'github') {
+      const p = getProvider();
+      const projects = repo ? [{ owner: { login: owner }, name: repo }] : await p.listProjects(owner);
+      for (const project of projects) prs.push(...(await p.listPullRequests({ owner: project.owner.login, repo: project.name, label: argv.allPrs ? undefined : argv.reviewLabel })));
+    } else if (argv.allPrs) {
       // Fetch all open PRs without label filter
       let searchCmd;
       if (scope === 'repository') {

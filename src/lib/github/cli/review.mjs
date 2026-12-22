@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { selectCliTarget } from '../../git-hosting/context.mjs';
+import { parseUrl } from '../../git-hosting/urls.mjs';
 import { SHARE_GEOLOCATION_OPTION } from '../../prompts/geolocation-policy.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -171,9 +173,9 @@ await fs.writeFile(logFilePath, `# Review.mjs Log - ${new Date().toISOString()}\
 await log(`📁 Log file: ${logFilePath}`);
 await log('   (All output will be logged here)\n');
 
-// Validate GitHub PR URL format
-if (!prUrl.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/)) {
-  await log('Error: Please provide a valid GitHub pull request URL (e.g., https://github.com/owner/repo/pull/123)', {
+const target = parseUrl(prUrl);
+if (!target.valid || target.type !== 'pull') {
+  await log('Error: Please provide a valid pull request or merge request URL (e.g., https://github.com/owner/repo/pull/123)', {
     level: 'error',
   });
   process.exit(1);
@@ -184,10 +186,8 @@ if (!prUrl.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/)) {
 const claudePath = argv.executeToolWithBun ? 'bunx claude' : process.env.CLAUDE_PATH || 'claude';
 
 // Extract repository and PR number from URL
-const urlParts = prUrl.split('/');
-const owner = urlParts[3];
-const repo = urlParts[4];
-const prNumber = urlParts[6];
+const host = selectCliTarget(target);
+const { owner, repo, number: prNumber } = target;
 
 // Create or find temporary directory for cloning the repository
 let tempDir;
@@ -232,7 +232,7 @@ try {
   // description and every changed file - it is written to a file for the AI
   // tool and summarised in words below, so echoing it into the log only grew
   // the log that is later attached to the pull request.
-  const prDetailsResult = await $(QUIET_PROBE)`gh pr view ${prUrl} --json title,body,headRefName,baseRefName,author,number,state,files`;
+  const prDetailsResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh pr view ${prUrl} --json title,body,headRefName,baseRefName,author,number,state,files`;
 
   if (prDetailsResult.code !== 0) {
     await log('Error: Failed to get PR details', { level: 'error' });
@@ -254,12 +254,12 @@ try {
   // only consulted after a 401, and github.com answers 200), so without this the
   // clone is anonymous and can be refused by GitHub's unauthenticated-download limiter.
   await ensureAuthenticatedGitTransport({ $, log, reason: 'review clone' });
-  await log(`\nCloning repository ${owner}/${repo} using gh tool...\n`);
+  await log(`\nCloning repository ${owner}/${repo} using ${host.displayName}...\n`);
   const { cloneRepository } = await import('../repositories/repository.mjs');
   await cloneRepository(`${owner}/${repo}`, tempDir, argv, owner, repo);
 
   // Set up git authentication using gh
-  const authSetupResult = await $`cd ${tempDir} && gh auth setup-git 2>&1`;
+  const authSetupResult = host.name === 'github' ? await $({ cwd: tempDir, signal: AbortSignal.timeout(30_000) })`gh auth setup-git 2>&1` : { code: 0 };
   if (authSetupResult.code !== 0) {
     await log('Note: gh auth setup-git had issues, continuing anyway\n');
   }
@@ -282,7 +282,7 @@ try {
   // size is reported in words; mirroring it copied a whole pull-request diff
   // into the session log, which is exactly the growth that ended one run with
   // an out-of-memory abort.
-  const diffResult = await $(QUIET_PROBE)`gh pr diff ${prUrl}`;
+  const diffResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh pr diff ${prUrl}`;
 
   if (diffResult.code !== 0) {
     await log('Error: Failed to get PR diff', { level: 'error' });
@@ -365,7 +365,9 @@ try {
 
       try {
         // Get reviews for the PR
-        const reviewsResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate --jq '.[] | select(.user.login == "'$(gh api user --jq .login)'") | {state, submitted_at}'`;
+        const me = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh api user --jq .login`;
+        const filter = '.[] | select(.user.login == ' + JSON.stringify(me.stdout.toString().trim()) + ') | {state, submitted_at}';
+        const reviewsResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate --jq ${filter}`;
 
         if (reviewsResult.code === 0 && reviewsResult.stdout.toString().trim()) {
           await log(`✅ Review has been submitted to PR #${prNumber}`);

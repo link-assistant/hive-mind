@@ -267,3 +267,64 @@ test('organizer limits writes to labels or Bitbucket component and kind', async 
     await client.updateIssue(13, { addLabels: [{ name: 'bug', id: 1 }], removeLabels: [], type: repositoryUrl === bb ? { to: 'task' } : null }, { labels: [] });
   }
 });
+
+test('Bitbucket ready labels must belong to the authenticated account', async () => {
+  const notes = [{ id: 2, user: { uuid: 'other' }, content: { raw: 'Hive Mind labels: ["ready"]' } }];
+  const p = getProvider('bitbucket', {
+    fetch: async (url, { method, body }) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('/user')) return response({ uuid: 'self' });
+      if (path.endsWith('/pullrequests')) return response({ values: [{ id: 13, state: 'OPEN', description: 'Hive Mind labels: ["ready"]' }] });
+      assert.match(path, /pullrequests\/13\/comments(?:\/3)?$/);
+      if (method === 'GET') return response({ values: notes });
+      assert.equal(method, notes.length === 1 ? 'POST' : 'PUT');
+      notes[1] = { ...JSON.parse(body), id: 3, user: { uuid: 'self' } };
+      return response(notes[1]);
+    },
+  });
+  const list = () => p.listPullRequests({ owner: 'team', repo: 'project', label: 'ready' });
+  assert.equal((await list()).length, 0);
+  await dispatch(p, ['pr', 'edit', '13', '--add-label', 'ready'], 'team/project');
+  assert.equal((await list())[0].number, 13);
+  await dispatch(p, ['pr', 'edit', '13', '--remove-label', 'ready'], 'team/project');
+  assert.equal((await list()).length, 0);
+});
+
+test('Bitbucket merge checks require a successful Git check and respect blocking policies', async () => {
+  let values = [];
+  const p = getProvider('bitbucket', { fetch: async url => response(url.endsWith('/checks') ? { values } : { state: 'OPEN', id: 13 }) });
+  const status = async () => JSON.parse(await dispatch(p, ['pr', 'view', '13', '--json', 'mergeStateStatus'], 'team/project')).mergeStateStatus;
+  assert.equal(await status(), 'UNKNOWN');
+  values = [{ type: 'git_mergeability_check', status: 'PASSED' }];
+  assert.equal(await status(), 'CLEAN');
+  values.push({ blocking: true, status: 'FAILED' });
+  assert.equal(await status(), 'BLOCKED');
+});
+
+test('Bitbucket diff redirects are confined to the API origin', async () => {
+  let location = 'https://api.bitbucket.org/2.0/repositories/team/project/diff/abc..def';
+  const p = getProvider('bitbucket', {
+    fetch: async url => {
+      if (url.endsWith('/diff')) return new globalThis.Response(null, { status: 302, headers: { location } });
+      assert.match(url, /\/diff\/abc\.\.def$/);
+      return new globalThis.Response('diff contents');
+    },
+  });
+  const diff = () => dispatch(p, ['pr', 'diff', '13'], 'team/project');
+  assert.equal(await diff(), 'diff contents');
+  location = 'https://example.net/';
+  await assert.rejects(diff(), /foreign/);
+});
+
+test('GitLab review requests use the local MR number and project namespace', async () => {
+  assert.equal(parseUrl(gl + '/-/work_items/13').canonical, issue);
+  const p = getProvider('gitlab', {
+    run: missing,
+    fetch: async (url, { body }) => {
+      assert.equal(url, 'https://gitlab.com/api/graphql');
+      assert.deepEqual(JSON.parse(body).variables, { path: 'team/tools/project', iid: '13' });
+      return response({ data: { mergeRequestRequestChanges: { mergeRequest: { id: 'gid://gitlab/MergeRequest/123' }, errors: [] } } });
+    },
+  });
+  await dispatch(p, ['pr', 'review', '13', '--request-changes'], 'team/tools/project');
+});

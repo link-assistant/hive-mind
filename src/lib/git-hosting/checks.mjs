@@ -7,7 +7,7 @@ export function workflowRun(data) {
   const branch = data.ref || data.target?.ref_name;
   const status = (data.status || data.state?.result?.name || data.state?.name || '').toLowerCase();
   const conclusion = { success: 'success', successful: 'success', failed: 'failure', error: 'failure', stopped: 'cancelled', canceled: 'cancelled', cancelled: 'cancelled', skipped: 'skipped', expired: 'timed_out' }[status] || null;
-  const id = data.id ?? data.build_number;
+  const id = data.id ?? data.uuid ?? data.build_number;
   const url = web(data);
   const name = data.name || data.target?.selector?.pattern || 'Pipeline';
   return { id, databaseId: id, name, workflowName: name, workflow_id: name, html_url: url, url, head_sha: sha, headSha: sha, head_branch: branch, headBranch: branch, status: conclusion ? 'completed' : status === 'running' || status === 'in_progress' ? 'in_progress' : 'queued', conclusion, created_at: data.created_at || data.created_on, createdAt: data.created_at || data.created_on, updated_at: data.updated_at || data.completed_on };
@@ -21,8 +21,17 @@ export async function runs(provider, target, { sha, branch, limit } = {}) {
   const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });
   return data.map(workflowRun).filter(run => (!sha || run.head_sha === sha) && (!branch || run.head_branch === branch));
 }
+export async function mergeability(provider, target) {
+  const { values } = await provider.client.request(provider.route(target) + '/mergeability/checks');
+  const git = values.find(row => row.type === 'git_mergeability_check');
+  if (git?.reason === 'conflicts') return { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
+  if (values.some(row => row.blocking)) return { mergeable: 'UNKNOWN', mergeStateStatus: 'BLOCKED' };
+  if (git?.status !== 'PASSED' || values.some(row => row.required && row.status !== 'PASSED')) return { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
+  return { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' };
+}
 export async function statuses(provider, target, sha) {
   const base = provider.path(target);
+  if (provider.name === 'github') return provider.client.list(`${base}/commits/${encode(sha)}/statuses`);
   const route = provider.gl ? `repository/commits/${encode(sha)}/statuses` : `commit/${encode(sha)}/statuses`;
   const data = await provider.client.list(`${base}/${route}`);
   return data.map(entry => {

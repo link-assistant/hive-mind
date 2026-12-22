@@ -1,3 +1,5 @@
+import { withTarget } from '../../git-hosting/context.mjs';
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 /**
  * Telegram /merge command implementation
  *
@@ -39,8 +41,9 @@ const activeMergeOperations = new Map();
  * @param {string} repo - Repository name
  * @returns {string} Repository key
  */
-function getRepoKey(owner, repo) {
-  return `${owner}/${repo}`.toLowerCase();
+function getRepoKey(owner, repo, url) {
+  const host = parseCloudUrl(url)?.hostname;
+  return `${host ? host + '/' : ''}${owner}/${repo}`.toLowerCase();
 }
 
 /**
@@ -308,7 +311,7 @@ export function registerMergeCommand(bot, options) {
     const target = targetResult.target;
     const targetUrl = targetResult.targetUrl || target.url;
     const { owner, repo } = target;
-    const repoKey = getRepoKey(owner, repo);
+    const repoKey = getRepoKey(owner, repo, target.url);
     VERBOSE && console.log(`[VERBOSE] /merge: Processing ${target.mode} target ${targetUrl} in ${owner}/${repo}`);
 
     // Check if a merge operation is already running for this repository (per-repository concurrency)
@@ -330,14 +333,14 @@ export function registerMergeCommand(bot, options) {
 
     try {
       // Check permissions
-      const permCheck = await checkLabelPermissions(owner, repo, VERBOSE);
+      const permCheck = await withTarget(target.url, () => checkLabelPermissions(owner, repo, VERBOSE));
       if (!permCheck.canManageLabels) {
         await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `No permission to manage repository ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease ensure you have write access to this repository\\.`, { parse_mode: 'MarkdownV2' });
         return;
       }
 
       // Ensure ready label exists
-      const labelResult = await ensureReadyLabel(owner, repo, VERBOSE);
+      const labelResult = await withTarget(target.url, () => ensureReadyLabel(owner, repo, VERBOSE));
       if (!labelResult.success) {
         await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `Failed to setup 'ready' label: ${escapeMarkdownV2(labelResult.error)}`, {
           parse_mode: 'MarkdownV2',
@@ -564,8 +567,8 @@ export function registerMergeCommand(bot, options) {
  * @param {string} repo - Repository name
  * @returns {Object|null} Operation object or null
  */
-export function getActiveMergeOperation(owner, repo) {
-  const repoKey = getRepoKey(owner, repo);
+export function getActiveMergeOperation(owner, repo, url) {
+  const repoKey = getRepoKey(owner, repo, url);
   return activeMergeOperations.get(repoKey) || null;
 }
 

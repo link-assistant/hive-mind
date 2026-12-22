@@ -1,5 +1,13 @@
 # @link-assistant/hive-mind
 
+## 2.62.0
+
+### Minor Changes
+
+- c7ca648: Allow automatic merges for completed and duplicate issues by default. Hold merges for issues closed as not planned. Each reason has its own setting. A ready pull request held solely because the issue is closed now finishes successfully and stays available for review.
+- 24a704a: Preserve interrupted Git work and distinguish live index writers from abandoned locks on recovery. Report each OOM restart and its outcome separately, attach missing attempt logs when enabled, and allow five automatic recoveries by default.
+- a698de2: Retry interrupted transfers for up to 24 hours by default. Keep incomplete checkouts separate from recovery, and include sanitized Git errors in failure notifications. Set `HIVE_MIND_NETWORK_RETRY_BUDGET_MS` to change the wait or disable network retries with zero.
+
 ## 2.61.0
 
 ### Minor Changes

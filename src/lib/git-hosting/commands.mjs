@@ -61,7 +61,7 @@ async function run(p, defaultRepo, values, o, fields) {
     if (method === 'GET' && Object.keys(fields).length) endpoint += (action.includes('?') ? '&' : '?') + new globalThis.URLSearchParams(fields);
     return api(p, endpoint, { method, body, paginate: o.paginate, defaultRepo, fields: o.jq });
   }
-  if (kind === 'auth' && action === 'status') return (await p.getCurrentUser()).login;
+  if (kind === 'auth' && action === 'status') return (await p.verifyAuth())?.login ?? 'GitHub App installation';
   if (kind === 'gist' && action === 'create') return (await p.createGist({ filePath: id, description: o.description, isPublic: !!o.public })).url;
   if (kind === 'project' && action === 'item-list' && p.name === 'github') return { items: await p.projectItems(o.owner, Number(id)) };
   if (kind === 'search' && ['issues', 'prs'].includes(action) && p.name === 'github') {

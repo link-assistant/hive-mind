@@ -1,7 +1,8 @@
 import { retryFreshClone } from '../git/fresh-clone.mjs';
 import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { Transport, execute } from './transport.mjs';
+import { isInstallationToken } from '../github/repositories/write-access.mjs';
+import { Transport, credentials, execute } from './transport.mjs';
 import { buildUrl, validPath } from './hosts.mjs';
 import { parseUrl } from './urls.mjs';
 import { comment, entity, repository, user, web } from './records.mjs';
@@ -64,9 +65,17 @@ export class GitHostingProvider {
   async getCurrentUser() {
     return user(await this.client.request('user'));
   }
+  async verifyAuth() {
+    // An installation has repository permissions but no user profile.
+    if (this.name === 'github' && isInstallationToken(credentials(this.name, this.client.env).token ?? '')) {
+      await this.client.request('installation/repositories?per_page=1');
+      return null;
+    }
+    return this.getCurrentUser();
+  }
   async checkAuth() {
     try {
-      return { authenticated: true, user: await this.getCurrentUser() };
+      return { authenticated: true, user: await this.verifyAuth() };
     } catch (error) {
       return { authenticated: false, error: error.message };
     }

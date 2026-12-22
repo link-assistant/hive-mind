@@ -77,7 +77,7 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
   } catch (error) {
     if (missingFeature(error) && credentials('github', toolEnv).token) {
       const { getProvider } = await import('../../git-hosting/index.mjs');
-      await getProvider('github', { env: toolEnv, apiOnly: true }).getCurrentUser();
+      await getProvider('github', { env: toolEnv, apiOnly: true }).verifyAuth();
       return;
     }
     // Only presence is reported: values read from the environment stay out of

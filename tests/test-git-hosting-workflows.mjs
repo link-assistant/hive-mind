@@ -769,3 +769,17 @@ test('Killed sessions update only comments on the original issue or review', asy
   assert.equal(attached.uploaded, true);
   assert.equal(currentHost().name, 'github');
 });
+
+test('GitHub installation tokens can authenticate without gh or access to a user profile', async () => {
+  const installation = getProvider('github', {
+    run: missing,
+    env: { GITHUB_TOKEN: 'ghs_fixture' },
+    fetch: async (url, init) => {
+      assert.equal(url, 'https://api.github.com/installation/repositories?per_page=1');
+      assert.equal(init.headers.Authorization, 'Bearer ghs_fixture');
+      return response({ total_count: 0, repositories: [] });
+    },
+  });
+  assert.match(await dispatch(installation, ['auth', 'status']), /installation/i);
+  assert.equal((await installation.checkAuth()).authenticated, true);
+});

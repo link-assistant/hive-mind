@@ -5,11 +5,11 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, symlink, link, stat } from 'no
 import path from 'node:path';
 import os from 'node:os';
 import { test } from 'node:test';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
 import { verifyAgentRuntimeBaseline as verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
 import { createHash } from 'node:crypto';
-import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../src/codex-stock-skills.lib.mjs';
-import { assertCodexStockSkillDiscovery } from '../src/codex-stock-catalog.lib.mjs';
+import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../src/lib/codex/stock/skills.mjs';
+import { assertCodexStockSkillDiscovery } from '../src/lib/codex/stock/catalog.mjs';
 import { auditConfig, auditPublishedCodex } from '../src/hive-manager/audit-config.mjs';
 
 async function fixture(t) {

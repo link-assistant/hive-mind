@@ -1,6 +1,6 @@
 // Run the exact upload-path sanitizer (sanitizeLogFileToFileBounded, worker
 // for large logs) over a file and print the error/cause chain if blocked.
-import { sanitizeLogFileToFileBounded } from '../src/log-sanitize-worker.lib.mjs';
+import { sanitizeLogFileToFileBounded } from '../src/lib/logging/sanitize-worker.mjs';
 const src = process.argv[2];
 const t0 = Date.now();
 try {

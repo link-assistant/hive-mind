@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from '../src/telegram-private-configuration.lib.mjs';
+import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from '../src/lib/telegram/private-configuration.mjs';
 const secret = ['ghp_', 'Zx9Qw7Er5Ty3Ui1Op0As', '2Df4Gh6Jk8Lz0Xc2Vb4N'].join('');
 
 test('inline Telegram configuration and token options leave OS argv after execve (#2647)', { timeout: 15000 }, () => {

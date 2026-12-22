@@ -5,9 +5,9 @@
  *
  * Usage: node experiments/render-telegram-limits-screenshot.mjs > /tmp/telegram-limits.html
  */
-import { TelegramRateLimitTracker } from '../src/telegram-rate-limit.lib.mjs';
-import { formatTelegramLimitsSection } from '../src/telegram-limits-section.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { TelegramRateLimitTracker } from '../src/lib/telegram/rate-limit.mjs';
+import { formatTelegramLimitsSection } from '../src/lib/telegram/limits-section.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 

@@ -12,7 +12,7 @@
  * These tests use buildBudgetStatsString and accumulateModelUsage to verify correct behavior.
  */
 
-import { buildBudgetStatsString, accumulateModelUsage, createEmptySubSessionUsage } from '../src/claude.budget-stats.lib.mjs';
+import { buildBudgetStatsString, accumulateModelUsage, createEmptySubSessionUsage } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 // Test framework
 let testsPassed = 0;

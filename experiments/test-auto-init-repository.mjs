@@ -50,32 +50,32 @@ async function testAutoInitRepository() {
   // Test 3: Verify implementation in source files
   log('\n=== Test 3: Implementation Verification ===');
 
-  // Check solve.config.lib.mjs
-  const configContent = readFileSync(join(srcDir, 'solve.config.lib.mjs'), 'utf-8');
+  // Check lib/solve/config.mjs
+  const configContent = readFileSync(join(srcDir, 'lib/solve/config.mjs'), 'utf-8');
   if (configContent.includes("'auto-init-repository'")) {
-    log('  ✅ Option defined in solve.config.lib.mjs');
+    log('  ✅ Option defined in lib/solve/config.mjs');
   } else {
-    log('  ❌ Option NOT found in solve.config.lib.mjs');
+    log('  ❌ Option NOT found in lib/solve/config.mjs');
   }
 
-  // Check option-suggestions.lib.mjs
-  const suggestionsContent = readFileSync(join(srcDir, 'option-suggestions.lib.mjs'), 'utf-8');
+  // Check lib/cli/option-suggestions.mjs
+  const suggestionsContent = readFileSync(join(srcDir, 'lib/cli/option-suggestions.mjs'), 'utf-8');
   if (suggestionsContent.includes("'auto-init-repository'")) {
     log('  ✅ Option in KNOWN_OPTION_NAMES');
   } else {
     log('  ❌ Option NOT in KNOWN_OPTION_NAMES');
   }
 
-  // Check solve.repository.lib.mjs export
-  const repoContent = readFileSync(join(srcDir, 'solve.repository.lib.mjs'), 'utf-8');
+  // Check lib/github/repositories/repository.mjs export
+  const repoContent = readFileSync(join(srcDir, 'lib/github/repositories/repository.mjs'), 'utf-8');
   if (repoContent.includes('export const tryInitializeEmptyRepository')) {
     log('  ✅ tryInitializeEmptyRepository is exported');
   } else {
     log('  ❌ tryInitializeEmptyRepository is NOT exported');
   }
 
-  // Check solve.repo-setup.lib.mjs
-  const repoSetupContent = readFileSync(join(srcDir, 'solve.repo-setup.lib.mjs'), 'utf-8');
+  // Check lib/github/repositories/repo-setup.mjs
+  const repoSetupContent = readFileSync(join(srcDir, 'lib/github/repositories/repo-setup.mjs'), 'utf-8');
   if (repoSetupContent.includes('detectEmptyRepository') && repoSetupContent.includes('autoInitRepository')) {
     log('  ✅ Empty repo detection and auto-init flow implemented');
   } else {
@@ -90,8 +90,8 @@ async function testAutoInitRepository() {
     log('  ❌ solve.mjs may not pass all required parameters');
   }
 
-  // Check solve.branch-errors.lib.mjs
-  const branchErrorsContent = readFileSync(join(srcDir, 'solve.branch-errors.lib.mjs'), 'utf-8');
+  // Check lib/github/repositories/branch-errors.mjs
+  const branchErrorsContent = readFileSync(join(srcDir, 'lib/github/repositories/branch-errors.mjs'), 'utf-8');
   if (branchErrorsContent.includes('--auto-init-repository') && branchErrorsContent.includes('is not a commit')) {
     log('  ✅ Branch error handler detects empty repo pattern and suggests --auto-init-repository');
   } else {
@@ -109,7 +109,7 @@ async function testAutoInitRepository() {
   log('The --auto-init-repository feature:');
   log('1. ✅ Adds new CLI option --auto-init-repository (default: false)');
   log('2. ✅ Detects empty repositories via git rev-parse HEAD and git branch -r');
-  log('3. ✅ Reuses existing tryInitializeEmptyRepository() from solve.repository.lib.mjs');
+  log('3. ✅ Reuses existing tryInitializeEmptyRepository() from lib/github/repositories/repository.mjs');
   log('4. ✅ Re-fetches and continues after successful initialization');
   log('5. ✅ Provides clear error messages when auto-init is disabled or fails');
   log('6. ✅ Improves branch creation error messages for empty repo cases');

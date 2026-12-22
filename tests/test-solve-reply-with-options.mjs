@@ -11,9 +11,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1325
  */
 
-const { parseGitHubUrl } = await import('../src/github.lib.mjs');
-const { cleanNonPrintableChars } = await import('../src/telegram-markdown.lib.mjs');
-const { extractGitHubUrl: _extractGitHubUrl } = await import('../src/telegram-message-filters.lib.mjs');
+const { parseGitHubUrl } = await import('../src/lib/github/index.mjs');
+const { cleanNonPrintableChars } = await import('../src/lib/telegram/messages/telegram-markdown.mjs');
+const { extractGitHubUrl: _extractGitHubUrl } = await import('../src/lib/telegram/messages/telegram-message-filters.mjs');
 
 /** Bind extractGitHubUrl with its required dependencies */
 const extractGitHubUrl = text => _extractGitHubUrl(text, { parseGitHubUrl, cleanNonPrintableChars });

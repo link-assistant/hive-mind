@@ -2,7 +2,7 @@
 // Issue #2615: simulate hive on the calculator snapshot assuming every started issue is merged
 // before the next polling iteration, and print the waves of parallel work.
 import { readFileSync } from 'node:fs';
-import { normalizeIssueRelations, planIssueQueue } from '../src/hive.issue-relations.lib.mjs';
+import { normalizeIssueRelations, planIssueQueue } from '../src/lib/github/hive/issue-relations.mjs';
 
 const snapshot = JSON.parse(readFileSync(new URL('../docs/case-studies/issue-2615/data/calculator-open-issues-relations.json', import.meta.url), 'utf8'));
 const base = 'https://github.com/link-assistant/calculator/issues/';

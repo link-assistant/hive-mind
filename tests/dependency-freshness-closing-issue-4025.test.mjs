@@ -14,7 +14,7 @@
 
 import assert from 'node:assert/strict';
 
-import { checkDependencyRecords, issuesClosedBy } from '../scripts/dependency-freshness.lib.mjs';
+import { checkDependencyRecords, issuesClosedBy } from '../src/lib/github/automation/dependency-freshness.mjs';
 
 const repo = 'link-assistant/hive-mind';
 const url = number => `https://github.com/${repo}/issues/${number}`;

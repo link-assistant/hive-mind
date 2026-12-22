@@ -10,8 +10,8 @@
  * returning urlNumber as "9#issuecomment-123" instead of "9".
  */
 
-const { parseGitHubUrl } = await import('../src/github.lib.mjs');
-const { validateGitHubUrl, parseUrlComponents } = await import('../src/solve.validation.lib.mjs');
+const { parseGitHubUrl } = await import('../src/lib/github/index.mjs');
+const { validateGitHubUrl, parseUrlComponents } = await import('../src/lib/solve/validation.mjs');
 
 console.log('===========================================');
 console.log('Unit Tests: URL Hash Fragment Handling');

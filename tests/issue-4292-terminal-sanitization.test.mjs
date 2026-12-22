@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const privateMap = JSON.stringify({ kind: 'sensitive-data-restore-map', contents: 'synthetic refused payload' });
 const placeholder = '[OUTPUT WITHHELD: sanitization failed (ERR_PRIVATE_MAP)]';
@@ -57,7 +57,7 @@ for (const explicit of [false, true]) {
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const logPath = join(dir, 'terminal.log');
     const lib = new URL('../src/lib.mjs', import.meta.url).href;
-    const publication = new URL('../src/token-sanitization.lib.mjs', import.meta.url).href;
+    const publication = new URL('../src/lib/logging/sanitize/token-sanitization.mjs', import.meta.url).href;
     const result = spawnSync(
       process.execPath,
       [

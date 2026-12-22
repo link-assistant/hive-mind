@@ -47,8 +47,8 @@ function runTest(name, testFn) {
   }
 }
 
-const autoPrContent = readFileSync(`${srcDir}/solve.auto-pr.lib.mjs`, 'utf8');
-const diagnosticContent = readFileSync(`${srcDir}/solve.auto-pr-fork-diagnostic.lib.mjs`, 'utf8');
+const autoPrContent = readFileSync(`${srcDir}/lib/github/pulls/auto-pr.mjs`, 'utf8');
+const diagnosticContent = readFileSync(`${srcDir}/lib/github/pulls/auto-pr-fork-diagnostic.mjs`, 'utf8');
 
 // Helper: find the start of every `gh pr create` command line (initial +
 // assignee fallback rebuild, both fork and non-fork branches).
@@ -95,7 +95,7 @@ runTest('non-fork branch uses --head ${branchName} --repo ${owner}/${repo}', () 
 // Test 5: the fix references Issue #1774 for traceability
 runTest('fix references Issue #1774 for traceability', () => {
   if (!autoPrContent.includes('Issue #1774')) {
-    throw new Error('No Issue #1774 reference found in solve.auto-pr.lib.mjs');
+    throw new Error('No Issue #1774 reference found in lib/github/pulls/auto-pr.mjs');
   }
 });
 

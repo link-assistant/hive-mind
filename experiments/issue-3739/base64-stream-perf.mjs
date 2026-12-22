@@ -1,7 +1,7 @@
 // Finite resource-light reproduction of #3747; no source data is printed.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { createCredentialStreamSanitizer } from '../../src/credential-sanitization-core.lib.mjs';
+import { createCredentialStreamSanitizer } from '../../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 // Include the production log's 627,364-character payload and the issue's
 // 1 MB case, keeping the inputs finite and free of random credential matches.
 const images = [150000, 470523, 750000].map(bytes => JSON.stringify({ type: 'image', data: Buffer.alloc(bytes, 147).toString('base64') }) + '\n');

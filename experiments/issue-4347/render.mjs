@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 async function render(root) {
-  const { buildKillCompletionSections } = await import(pathToFileURL(resolve(root, 'src/session-monitor.kill-sections.lib.mjs')));
+  const { buildKillCompletionSections } = await import(pathToFileURL(resolve(root, 'src/lib/sessions/monitor/kill-sections.mjs')));
   const result = await buildKillCompletionSections({
     sessionName: 'survived',
     sessionInfo: { oomEventObservedAt: '2026-12-17T14:55:14.960Z', logPath: '/fixture/4347.log' },

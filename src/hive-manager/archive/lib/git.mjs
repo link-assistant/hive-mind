@@ -1,12 +1,13 @@
+import { readArchiveMetadata } from '../../../lib/github/manager/archive.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { ghWithRateLimitRetry } from '../../../github-rate-limit.lib.mjs';
+import { ghWithRateLimitRetry } from '../../../lib/github/rate-limit.mjs';
 
-import { retryFreshClone } from '../../../fresh-clone.lib.mjs';
-import { wrapRunnerWithTransientRetry } from '../../../github-operation-retry.lib.mjs';
+import { retryFreshClone } from '../../../lib/git/fresh-clone.mjs';
+import { wrapRunnerWithTransientRetry } from '../../../lib/github/operation-retry.mjs';
 
 const run = promisify(execFile);
 const runGit = wrapRunnerWithTransientRetry(run);
@@ -21,7 +22,7 @@ export async function archiveRepo(repository) {
   try {
     return await ghWithRateLimitRetry(
       async () => {
-        const { stdout } = await run('gh', ['api', '--hostname', 'github.com', `repos/${repository}`, '--jq', '{full_name, visibility, default_branch}'], { timeout: 15_000, maxBuffer: 4096 });
+        const { stdout } = await readArchiveMetadata(run, repository);
         const result = JSON.parse(stdout);
         if (result.full_name?.toLowerCase() !== repository || !result.default_branch || !['private', 'internal', 'public'].includes(result.visibility)) throw new Error();
         return result;

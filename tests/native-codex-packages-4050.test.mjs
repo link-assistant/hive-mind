@@ -172,7 +172,7 @@ test('the runtime admits only the variant whose version pins the main package', 
 test('a missing variant refuses; debug output names the phase and code, never a path', { timeout: 10000, skip: !supported }, async t => {
   const f = await packagingFixture(t);
   await fs.rm(f.variant, { recursive: true });
-  const script = `const api = await import(${JSON.stringify(new URL(`file://${f.root}/src/native-codex-runtime.lib.mjs`).href)}); await api.installNativeCodexRuntime({ destination: ${JSON.stringify(f.destination)} }).catch(error => { console.log(error.message); process.exitCode = 3; });`;
+  const script = `const api = await import(${JSON.stringify(new URL(`file://${f.root}/src/lib/native/native-codex-runtime.mjs`).href)}); await api.installNativeCodexRuntime({ destination: ${JSON.stringify(f.destination)} }).catch(error => { console.log(error.message); process.exitCode = 3; });`;
   const run = debug => spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, HIVE_MIND_NATIVE_CODEX_DEBUG: debug }, timeout: 10000 });
   const silent = run('');
   assert.equal(silent.status, 3);

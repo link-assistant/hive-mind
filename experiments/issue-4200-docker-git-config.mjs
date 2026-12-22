@@ -11,7 +11,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/isolation-runner.lib.mjs';
+import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/lib/docker/isolation/index.mjs';
 
 const run = promisify(execFile);
 const docker = async args => (await run('docker', args)).stdout.trim();

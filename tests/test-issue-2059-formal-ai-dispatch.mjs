@@ -14,15 +14,15 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { executeAgentCommand } from '../src/agent.lib.mjs';
-import { executeClaudeCommand } from '../src/claude.lib.mjs';
-import { executeCodexCommand } from '../src/codex.lib.mjs';
-import { executeGeminiCommand } from '../src/gemini.lib.mjs';
-import { buildDockerIsolationStartArgs, resolveFormalAiIsolationEnv } from '../src/isolation-runner.lib.mjs';
+import { executeAgentCommand } from '../src/lib/tools/agent.mjs';
+import { executeClaudeCommand } from '../src/lib/tools/claude.mjs';
+import { executeCodexCommand } from '../src/lib/tools/codex.mjs';
+import { executeGeminiCommand } from '../src/lib/tools/gemini.mjs';
+import { buildDockerIsolationStartArgs, resolveFormalAiIsolationEnv } from '../src/lib/docker/isolation/index.mjs';
 import { getValidModelsForTool, isModelCompatibleWithTool, mapModelForTool, primaryModelNames, validateModelName } from '../src/models/index.mjs';
-import { parseFormalAiVersion, readFormalAiVersion, resolveFormalAiToolExecution, validateFormalAiToolConnection } from '../src/formal-ai.lib.mjs';
-import { executeOpenCodeCommand } from '../src/opencode.lib.mjs';
-import { executeQwenCommand } from '../src/qwen.lib.mjs';
+import { parseFormalAiVersion, readFormalAiVersion, resolveFormalAiToolExecution, validateFormalAiToolConnection } from '../src/lib/formal-ai/index.mjs';
+import { executeOpenCodeCommand } from '../src/lib/tools/opencode.mjs';
+import { executeQwenCommand } from '../src/lib/tools/qwen.mjs';
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 

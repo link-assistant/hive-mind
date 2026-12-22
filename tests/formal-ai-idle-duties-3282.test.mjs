@@ -15,9 +15,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { runFormalAiIdleDuties } from '../src/formal-ai-maintenance.lib.mjs';
-import { resolveFormalAiSidecarStatePath } from '../src/formal-ai-sidecar.lib.mjs';
-import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
+import { runFormalAiIdleDuties } from '../src/lib/formal-ai/maintenance.mjs';
+import { resolveFormalAiSidecarStatePath } from '../src/lib/formal-ai/sidecar.mjs';
+import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 const tempEnv = () => ({ HIVE_MIND_STATE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-idle-')), HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-idle-home-')) });
@@ -41,7 +41,7 @@ test('a host that ran Formal AI stops and unloads it, but never updates images o
       throw new Error('docker is not used by the stubbed steps');
     },
     runTick: async options => {
-      const { runFormalAiMaintenanceTick } = await import('../src/formal-ai-maintenance.lib.mjs');
+      const { runFormalAiMaintenanceTick } = await import('../src/lib/formal-ai/maintenance.mjs');
       return runFormalAiMaintenanceTick({ ...options, stopIdle: async () => (calls.push('stop-idle'), { leaseCount: 0, stopped: true }), unloadIdle: async () => (calls.push('unload-idle'), { status: 'unloaded' }) });
     },
   });

@@ -103,7 +103,7 @@ On the deployment host, check the final container and run the actual DooD resolv
 docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
 docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
 import { mkdir } from 'node:fs/promises';
-import { resolveDockerIsolationMountSources } from './docker-mount-namespace.lib.mjs';
+import { resolveDockerIsolationMountSources } from './lib/docker/mount-namespace.mjs';
 const source = '/home/box/.hive-mind/state/solve-locks';
 await mkdir(source, { recursive: true, mode: 0o700 });
 console.log(await resolveDockerIsolationMountSources({

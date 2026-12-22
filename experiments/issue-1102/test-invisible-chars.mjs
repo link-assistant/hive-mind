@@ -34,7 +34,7 @@ console.log('URL with ZWS:', urlWithZWS);
 console.log('URL length:', urlWithZWS.length);
 
 // Build error message with this problematic URL
-import { parseGitHubUrl } from '../../src/github.lib.mjs';
+import { parseGitHubUrl } from '../../src/lib/github/index.mjs';
 
 const parsed = parseGitHubUrl(urlWithZWS);
 console.log('\nParsed result:', JSON.stringify(parsed, null, 2));

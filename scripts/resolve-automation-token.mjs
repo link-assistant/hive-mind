@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
-import { credentialSummary, probeRepositoryCapabilities, selectAutomationToken } from './automation-token.lib.mjs';
+import { credentialSummary, probeRepositoryCapabilities, selectAutomationToken } from '../src/lib/github/automation/automation-token.mjs';
 
 const selection = selectAutomationToken({ appToken: process.env.RESOLVED_APP_TOKEN, token: process.env.AUTOMATION_TOKEN, defaultToken: process.env.DEFAULT_TOKEN });
 if (!selection.token) throw new Error('The runner did not provide github.token');

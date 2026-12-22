@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execSync } from 'node:child_process';
-import { commitUncommittedChangesOnCriticalError } from '../src/critical-error-commit.lib.mjs';
+import { commitUncommittedChangesOnCriticalError } from '../src/lib/git/critical-error-commit.mjs';
 
 const remote = await mkdtemp(join(tmpdir(), 'exp-2315-remote-'));
 const dir = await mkdtemp(join(tmpdir(), 'exp-2315-'));

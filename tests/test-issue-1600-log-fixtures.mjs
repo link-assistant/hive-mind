@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseCodexExecJsonOutput } from '../src/codex.lib.mjs';
-import { parseAgentTokenUsage } from '../src/agent.lib.mjs';
-import { parseOpenCodeTokenUsage } from '../src/opencode.lib.mjs';
-import { buildCostInfoString } from '../src/github-cost-info.lib.mjs';
-import { buildAgentBudgetStats, buildBudgetStatsString, mergeResultModelUsage } from '../src/claude.budget-stats.lib.mjs';
+import { parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
+import { parseAgentTokenUsage } from '../src/lib/tools/agent.mjs';
+import { parseOpenCodeTokenUsage } from '../src/lib/tools/opencode.mjs';
+import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
+import { buildAgentBudgetStats, buildBudgetStatsString, mergeResultModelUsage } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 let passed = 0;
 let failed = 0;

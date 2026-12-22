@@ -14,7 +14,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseGhUploadLogOutput } from '../src/log-upload.lib.mjs';
+import { parseGhUploadLogOutput } from '../src/lib/github/logs/log-upload.mjs';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -85,7 +85,7 @@ test('keeps legacy dedicated repository output compatible', () => {
 });
 
 test('attachLogToGitHub no longer contains a truncated-log fallback', () => {
-  const githubLibSource = readFileSync(new URL('../src/github.lib.mjs', import.meta.url), 'utf8');
+  const githubLibSource = readFileSync(new URL('../src/lib/github/index.mjs', import.meta.url), 'utf8');
 
   assert.equal(githubLibSource.includes('Falling back to truncated comment'), false);
   assert.equal(githubLibSource.includes('Log was truncated'), false);

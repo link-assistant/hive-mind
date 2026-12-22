@@ -14,8 +14,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pruneKeptWorkspaceCaches } from '../src/workspace-cache-prune.lib.mjs';
-import { CACHEDIR_TAG_SIGNATURE } from '../src/kill-recovery-snapshot-cleanup.lib.mjs';
+import { pruneKeptWorkspaceCaches } from '../src/lib/workspace/workspace-cache-prune.mjs';
+import { CACHEDIR_TAG_SIGNATURE } from '../src/lib/sessions/kill-recovery-snapshot-cleanup.mjs';
 
 const CONTAINER = { HIVE_MIND_PARENT_SESSION_ID: 'session-2293' };
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
@@ -90,7 +90,7 @@ test('outside a task container, or kept for a resume, nothing is checked or prun
 });
 
 test('the kept-workspace step passes the run state to the prune, and a failing prune is not fatal', async () => {
-  const { cleanupKeptWorkspaceCaches } = await import('../src/solve.cleanup.lib.mjs');
+  const { cleanupKeptWorkspaceCaches } = await import('../src/lib/solve/cleanup.mjs');
   await cleanupKeptWorkspaceCaches('/nowhere', {}, false, {
     prune: async () => {
       throw new Error('boom');

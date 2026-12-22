@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Fails when an open Dependabot pull request keeps newer updates from being proposed (issue #4055). */
-import { ghList } from './github-actions.lib.mjs';
-import { DEPENDABOT_LOGIN, findStuckDependabotPullRequests, formatStuckReport } from './dependabot-health.lib.mjs';
+import { ghList } from '../src/lib/github/automation/actions.mjs';
+import { DEPENDABOT_LOGIN, findStuckDependabotPullRequests, formatStuckReport } from '../src/lib/github/automation/dependabot-health.mjs';
 
 const repository = process.env.GITHUB_REPOSITORY;
 const pulls = await ghList(`repos/${repository}/pulls?state=open&per_page=100`);

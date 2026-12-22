@@ -1,5 +1,5 @@
-// Issue #4143: does src/lino.lib.mjs (links-notation formatLinks) round-trip the values the parser misreads?
-import { lino } from '../../src/lino.lib.mjs';
+// Issue #4143: does src/lib/config/lino.mjs (links-notation formatLinks) round-trip the values the parser misreads?
+import { lino } from '../../src/lib/config/lino.mjs';
 const cases = [['#x', 'y'], ['', ''], ['a:b'], ['12:30'], ['--model', 'opus'], ['"', "'"]];
 for (const values of cases) {
   const text = lino.format(values);

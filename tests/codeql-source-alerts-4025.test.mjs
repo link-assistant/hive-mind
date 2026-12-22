@@ -8,13 +8,13 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildUserMention } from '../src/buildUserMention.lib.mjs';
-import { escapeMarkdownV2 } from '../src/telegram-merge-command.lib.mjs';
-import { escapeMarkdown } from '../src/telegram-accept-invitations.lib.mjs';
-import { parseSpecifier } from '../src/use-m-single-flight.lib.mjs';
-import { parseHumanBytes } from '../src/system-cleanup-estimates.lib.mjs';
-import { parseGhUploadLogOutput } from '../src/log-upload.lib.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
+import { buildUserMention } from '../src/lib/telegram/buildUserMention.mjs';
+import { escapeMarkdownV2 } from '../src/lib/telegram/merge/command.mjs';
+import { escapeMarkdown } from '../src/lib/github/auth/telegram-accept-invitations.mjs';
+import { parseSpecifier } from '../src/lib/runtime/modules/use-m-single-flight.mjs';
+import { parseHumanBytes } from '../src/lib/resources/system-cleanup-estimates.mjs';
+import { parseGhUploadLogOutput } from '../src/lib/github/logs/log-upload.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
 
 let passed = 0;
 const check = (name, fn) => {

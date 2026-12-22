@@ -2,7 +2,7 @@
 // only _ * ` [ (any other backslash is literal); inside entities nothing is escaped and the
 // entity ends at its first closing character. Shows that inputs containing backslashes render
 // exactly as typed, so escapeLegacyMarkdown must not double backslashes.
-import { formatInputLocationMarkdown } from '../src/input-diagnostics.lib.mjs';
+import { formatInputLocationMarkdown } from '../src/lib/runtime/errors/input-diagnostics.mjs';
 
 const renderLegacy = text => {
   let out = '';

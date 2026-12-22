@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test script for verifying the agent tool default model fix (issue #865)
 
-import { initializeConfig, parseArguments } from '../src/solve.config.lib.mjs';
+import { initializeConfig, parseArguments } from '../src/lib/solve/config.mjs';
 
 // Initialize use
 if (typeof globalThis.use === 'undefined') {

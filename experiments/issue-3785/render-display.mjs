@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { writeFile, rm } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import * as after from '../../src/limits.lib.mjs';
+import * as after from '../../src/lib/limits/index.mjs';
 
 const baselinePath = resolve('experiments/issue-3785/baseline.tmp.mjs');
-const source = execFileSync('git', ['show', '43ea0960:src/limits.lib.mjs'], { encoding: 'utf8' }).replaceAll("from './", "from '../../src/");
+const source = execFileSync('git', ['show', '43ea0960:src/lib/limits/index.mjs'], { encoding: 'utf8' }).replaceAll("from './", "from '../../src/");
 await writeFile(baselinePath, source);
 try {
   const before = await import(pathToFileURL(baselinePath));

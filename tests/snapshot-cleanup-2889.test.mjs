@@ -10,12 +10,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { resumeKilledSessionInPlace } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
-import { createSnapshotQueue } from '../src/kill-recovery-snapshot-guard.lib.mjs';
-import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction } from '../src/session-monitor.lib.mjs';
-import { CACHEDIR_TAG_SIGNATURE, buildSnapshotCachePruneScript, describeDockerTaskLaunch, parseSnapshotCachePruneOutput, pruneStoppedContainerCaches, removeReplacedResumeOriginal, removeSnapshotImages, snapshotImagesForContainer } from '../src/kill-recovery-snapshot-cleanup.lib.mjs';
+import { resumeKilledSessionInPlace } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
+import { createSnapshotQueue } from '../src/lib/sessions/kill-recovery-snapshot-guard.mjs';
+import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction } from '../src/lib/sessions/monitor/index.mjs';
+import { CACHEDIR_TAG_SIGNATURE, buildSnapshotCachePruneScript, describeDockerTaskLaunch, parseSnapshotCachePruneOutput, pruneStoppedContainerCaches, removeReplacedResumeOriginal, removeSnapshotImages, snapshotImagesForContainer } from '../src/lib/sessions/kill-recovery-snapshot-cleanup.mjs';
 
 const GIB = 1024 ** 3;
 const URL = 'https://github.com/link-assistant/router/issues/727';

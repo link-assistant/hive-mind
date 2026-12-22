@@ -13,8 +13,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { auditAgentConfig, CODEX_CURATED_SYNC_PATHS, CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
+import { auditAgentConfig, CODEX_CURATED_SYNC_PATHS, CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const claudeBaseline = { syncClaudeAiSkills: false, syncClaudeAiPlugins: false, disableClaudeAiConnectors: true, env: { CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } };
@@ -174,7 +174,7 @@ test('plugin discovery re-enables the loader only inside the private task scope'
 test('every launch without selected plugins disables the loader and hosted connectors, and every image pins both', async () => {
   assert.deepEqual([...CODEX_PLUGIN_SYNC_DISABLE_ARGS], ['-c', 'features.plugins=false']);
   assert.deepEqual([...CODEX_HOSTED_APPS_DISABLE_ARGS], ['-c', 'features.apps=false']);
-  const launcher = await fs.readFile(path.join(repoRoot, 'src/codex.lib.mjs'), 'utf8');
+  const launcher = await fs.readFile(path.join(repoRoot, 'src/lib/tools/codex.mjs'), 'utf8');
   assert.match(launcher, /if \(!\(capabilityPreflight\?\.plugins\?\.length > 0\)\) \{\s*for \(const arg of \[\.\.\.CODEX_PLUGIN_SYNC_DISABLE_ARGS, \.\.\.CODEX_HOSTED_APPS_DISABLE_ARGS\]\)/u);
   for (const file of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
     const text = await fs.readFile(path.join(repoRoot, file), 'utf8');

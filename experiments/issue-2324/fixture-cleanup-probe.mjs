@@ -1,6 +1,6 @@
 // Reproduce CI's deletion-rule response through the production fixture cleanup.
 // No GitHub calls or resource mutations; the input and work are finite.
-import { cleanupBranchFixture } from '../../scripts/task-fixture.lib.mjs';
+import { cleanupBranchFixture } from '../../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const result = await cleanupBranchFixture(
   { repository: 'fixture/task', pullRequestNumber: 2, issueNumber: 1, branches: ['e2e/integration/run/base', 'issue-1-solver'] },

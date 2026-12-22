@@ -20,9 +20,9 @@
 
 import assert from 'node:assert/strict';
 
-import { createToolCallLoopGuard } from '../src/tool-call-loop-guard.lib.mjs';
-import { createRepeatedToolCallBreaker, describeObservedToolCallLoop, getObservedToolCallLoopHistory, OBSERVED_LOOP_MIN_CALLS, resetRepeatedToolCallState, takeObservedToolCallLoop } from '../src/repeated-tool-call-breaker.lib.mjs';
-import { classifySessionResult } from '../src/session-result.lib.mjs';
+import { createToolCallLoopGuard } from '../src/lib/tools/runtime/call-loop-guard.mjs';
+import { createRepeatedToolCallBreaker, describeObservedToolCallLoop, getObservedToolCallLoopHistory, OBSERVED_LOOP_MIN_CALLS, resetRepeatedToolCallState, takeObservedToolCallLoop } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
+import { classifySessionResult } from '../src/lib/sessions/result.mjs';
 
 const ISSUE_URL = 'https://github.com/konard/test-hello-world-019fb330-fa49-7c9d-a664-b7ea33bb698a/issues/1';
 const COMMAND = `/bin/bash -lc "gh issue view '${ISSUE_URL}' --json title --jq .title"`;

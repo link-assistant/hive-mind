@@ -21,7 +21,7 @@ console.log('='.repeat(70));
 
 // Test 1: Verify handleAutoPrCreation accepts prNumber parameter
 console.log('\nTest 1: Check handleAutoPrCreation signature');
-const autoPrLibPath = join(__dirname, '..', 'src', 'solve.auto-pr.lib.mjs');
+const autoPrLibPath = join(__dirname, '..', 'src', 'lib/github/pulls/auto-pr.mjs');
 const autoPrLibContent = await fs.readFile(autoPrLibPath, 'utf8');
 
 if (autoPrLibContent.includes('prNumber,')) {

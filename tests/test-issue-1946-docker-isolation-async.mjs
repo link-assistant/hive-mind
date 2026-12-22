@@ -13,8 +13,8 @@
  */
 
 import assert from 'assert/strict';
-import { formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
+import { formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
 
 let passed = 0;
 let failed = 0;

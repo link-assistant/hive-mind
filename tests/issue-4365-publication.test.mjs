@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default,pr-essential */
-import { recordThinking } from '../src/effective-thinking.lib.mjs';
-import { resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
-import { attachLogToGitHub } from '../src/github.lib.mjs';
+import { recordThinking } from '../src/lib/agents/effective-thinking.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { attachLogToGitHub } from '../src/lib/github/index.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

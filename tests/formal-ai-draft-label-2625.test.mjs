@@ -16,7 +16,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createDraftLabelArgs, FORMAL_AI_DRAFT_LABEL, labelDraftPullRequest, labelPullRequestArgs } from '../scripts/formal-ai-draft.lib.mjs';
+import { createDraftLabelArgs, FORMAL_AI_DRAFT_LABEL, labelDraftPullRequest, labelPullRequestArgs } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const fakeGh = ({ labelExists }) => {
   const calls = [];

@@ -1,8 +1,8 @@
 // Prints the compaction settings hive-mind applies per tool with the default
 // --sub-session-size (150k), with `default` (tool's own threshold) and with 500k.
-import { parseSubSessionSize } from '../../src/sub-session-size.lib.mjs';
-import { resolvePricingTier, buildGeminiFamilyCompactionSettings, buildCodexPricingTierConfigArgs, applyClaudePricingTierToEnv } from '../../src/pricing-tier.lib.mjs';
-import { getClaudeEnv } from '../../src/config.lib.mjs';
+import { parseSubSessionSize } from '../../src/lib/tasks/sub-session-size.mjs';
+import { resolvePricingTier, buildGeminiFamilyCompactionSettings, buildCodexPricingTierConfigArgs, applyClaudePricingTierToEnv } from '../../src/lib/models/pricing-tier.mjs';
+import { getClaudeEnv } from '../../src/lib/config/config.mjs';
 
 const cases = [
   ['claude', 'opus', 'claude-opus-5-5'],

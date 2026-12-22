@@ -9,9 +9,9 @@
  * 3. makeSpecialCharsVisible and cleanNonPrintableChars work for diagnostic logging
  */
 
-import { buildUserMention } from '../src/buildUserMention.lib.mjs';
-import { escapeMarkdown, cleanNonPrintableChars, makeSpecialCharsVisible } from '../src/telegram-markdown.lib.mjs';
-import { parseTelegramLegacyMarkdown } from '../src/telegram-markdown-validator.lib.mjs';
+import { buildUserMention } from '../src/lib/telegram/buildUserMention.mjs';
+import { escapeMarkdown, cleanNonPrintableChars, makeSpecialCharsVisible } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { parseTelegramLegacyMarkdown } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 
 /** Assert that Telegram's legacy-Markdown parser accepts `text` and renders `expectedRendered`. */
 function assertRenders(text, expectedRendered, testName) {

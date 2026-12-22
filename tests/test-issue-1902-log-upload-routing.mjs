@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildGhUploadLogArgs } from '../src/log-upload.lib.mjs';
+import { buildGhUploadLogArgs } from '../src/lib/github/logs/log-upload.mjs';
 
 test('issue #1902: default log uploads rely on gh-upload-log auto mode defaults', () => {
   const args = buildGhUploadLogArgs({

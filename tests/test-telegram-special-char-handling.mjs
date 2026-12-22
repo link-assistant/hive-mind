@@ -8,7 +8,7 @@
  * Related to Issue #1070 - Make error messages more user-friendly
  */
 
-import { cleanNonPrintableChars, makeSpecialCharsVisible } from '../src/telegram-markdown.lib.mjs';
+import { cleanNonPrintableChars, makeSpecialCharsVisible } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: Telegram Special Character Handling (Issue #1070)');

@@ -17,7 +17,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { collectReclaimableSpace, formatReclaimableSpaceLines } from '../src/reclaimable-space.lib.mjs';
+import { collectReclaimableSpace, formatReclaimableSpaceLines } from '../src/lib/resources/reclaimable-space.mjs';
 
 // `--demo` stages a throwaway host (an idle workspace, an orphaned snapshot
 // store, a superseded node version and a stubbed docker daemon) so the report

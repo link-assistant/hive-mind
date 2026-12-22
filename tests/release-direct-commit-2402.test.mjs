@@ -27,8 +27,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
-import { CommandFailedError } from '../scripts/run-command.lib.mjs';
-import { assertReleaseMetadataOnly, isBlockedByRepositoryRule, isNonFastForward, versionAndCommit } from '../scripts/version-and-commit.lib.mjs';
+import { CommandFailedError } from '../scripts/lib/run-command.mjs';
+import { assertReleaseMetadataOnly, isBlockedByRepositoryRule, isNonFastForward, versionAndCommit } from '../scripts/lib/version-and-commit.mjs';
 
 const RULE_VIOLATION = {
   code: 1,

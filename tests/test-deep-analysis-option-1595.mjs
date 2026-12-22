@@ -4,16 +4,16 @@
  */
 
 import assert from 'node:assert/strict';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { buildUserPrompt as buildAgentUserPrompt } from '../src/agent.prompts.lib.mjs';
-import { buildUserPrompt as buildClaudeUserPrompt } from '../src/claude.prompts.lib.mjs';
-import { buildUserPrompt as buildCodexUserPrompt } from '../src/codex.prompts.lib.mjs';
-import { buildUserPrompt as buildGeminiUserPrompt } from '../src/gemini.prompts.lib.mjs';
-import { buildUserPrompt as buildOpenCodeUserPrompt } from '../src/opencode.prompts.lib.mjs';
-import { buildUserPrompt as buildQwenUserPrompt } from '../src/qwen.prompts.lib.mjs';
-import { buildDeepAnalysisPrompt, buildIssueResearchPrompt, isDeepAnalysisEnabled } from '../src/deep-analysis.lib.mjs';
-import { isIssueTypeAwarePromptEnabled } from '../src/development-log.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { buildUserPrompt as buildAgentUserPrompt } from '../src/lib/prompts/agent.mjs';
+import { buildUserPrompt as buildClaudeUserPrompt } from '../src/lib/prompts/claude.mjs';
+import { buildUserPrompt as buildCodexUserPrompt } from '../src/lib/prompts/codex.mjs';
+import { buildUserPrompt as buildGeminiUserPrompt } from '../src/lib/prompts/gemini.mjs';
+import { buildUserPrompt as buildOpenCodeUserPrompt } from '../src/lib/prompts/opencode.mjs';
+import { buildUserPrompt as buildQwenUserPrompt } from '../src/lib/prompts/qwen.mjs';
+import { buildDeepAnalysisPrompt, buildIssueResearchPrompt, isDeepAnalysisEnabled } from '../src/lib/prompts/deep-analysis.mjs';
+import { isIssueTypeAwarePromptEnabled } from '../src/lib/github/logs/development-log.mjs';
 
 const option = SOLVE_OPTION_DEFINITIONS['deep-analysis'];
 assert.ok(option, '--deep-analysis should be defined');

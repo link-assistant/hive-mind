@@ -2,7 +2,7 @@
 /**
  * Queue Config Unit Tests
  *
- * Tests for the centralized queue-config.lib.mjs module.
+ * Tests for the centralized lib/queue/config.mjs module.
  * Verifies that QUEUE_CONFIG and DISPLAY_THRESHOLDS are consistent.
  * Tests configurable threshold strategies (reject, enqueue, dequeue-one-at-a-time).
  *
@@ -14,7 +14,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, THRESHOLD_STRATEGIES, thresholdToPercent, parseQueueConfig, getStrategy, isRejectStrategy, isEnqueueStrategy, isOneAtATimeStrategy } from '../src/queue-config.lib.mjs';
+import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, THRESHOLD_STRATEGIES, thresholdToPercent, parseQueueConfig, getStrategy, isRejectStrategy, isEnqueueStrategy, isOneAtATimeStrategy } from '../src/lib/queue/config.mjs';
 
 // Test utilities
 let testsPassed = 0;

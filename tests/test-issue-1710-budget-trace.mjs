@@ -21,7 +21,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { dumpBudgetTrace } from '../src/claude.budget-stats.lib.mjs';
+import { dumpBudgetTrace } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

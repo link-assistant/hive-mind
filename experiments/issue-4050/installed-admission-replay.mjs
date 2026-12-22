@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 const installed = await fs.realpath(process.argv[2]);
 const output = path.resolve(process.argv[3]);
 await fs.mkdir(output, { mode: 0o700 });
-const { installNativeCodexRuntime, verifyNativeCodexRuntime } = await import(pathToFileURL(path.join(installed, 'src/native-codex-runtime.lib.mjs')));
+const { installNativeCodexRuntime, verifyNativeCodexRuntime } = await import(pathToFileURL(path.join(installed, 'src/lib/native/native-codex-runtime.mjs')));
 const ready = await installNativeCodexRuntime({ destination: path.join(output, 'runtime') });
 const again = await verifyNativeCodexRuntime(path.join(output, 'runtime'));
 console.log(JSON.stringify({ version: ready.version, sameEntrypoint: again.entrypoint === ready.entrypoint }));

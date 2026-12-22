@@ -18,12 +18,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildE2eSolveArgv, checkBodyFinalized, checkDiffShape, E2E_MATRIX, escapeTableCell, evaluateE2eRun, formatE2eReport, logPrintsHelloWorld, parseIssue, parseIssueUrl, selectPullRequest, summariseChecks } from '../scripts/e2e-hello-world.lib.mjs';
-import { fixtureBranch } from '../scripts/task-fixture.lib.mjs';
-import { AUTOMATION_STOPPED_MARKER } from '../src/tool-comments.lib.mjs';
-import { createYargsConfig } from '../src/solve.config.lib.mjs';
-import { resolveYargsFactory } from '../src/yargs-factory.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { buildE2eSolveArgv, checkBodyFinalized, checkDiffShape, E2E_MATRIX, escapeTableCell, evaluateE2eRun, formatE2eReport, logPrintsHelloWorld, parseIssue, parseIssueUrl, selectPullRequest, summariseChecks } from '../src/lib/github/automation/e2e-hello-world.mjs';
+import { fixtureBranch } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
+import { AUTOMATION_STOPPED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
+import { createYargsConfig } from '../src/lib/solve/config.mjs';
+import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const ISSUE_URL = 'https://github.com/konard/test-hello-world-019fb330-fa49-7c9d-a664-b7ea33bb698a/issues/1';
 const CLEAN_FILES = ['Main.kt', 'tests/verify-output.sh', '.github/workflows/run.yml'];
@@ -233,7 +233,7 @@ test('E2E actual act raw-output framing is decoded without accepting diagnostic 
 });
 
 test('E2E generated evidence exemption binds exact session blobs and rejects foreign or copied authority', async () => {
-  const { collectGeneratedEvidence } = await import('../scripts/e2e-generated-evidence.lib.mjs');
+  const { collectGeneratedEvidence } = await import('../src/lib/github/automation/fixtures/e2e-generated-evidence.mjs');
   const issueNumber = 4010,
     pullRequest = { number: 4012, headRefName: 'issue-4010-test', headRefOid: 'a'.repeat(40) },
     tool = 'agent',
@@ -280,7 +280,7 @@ test('E2E generated evidence exemption binds exact session blobs and rejects for
 });
 
 test('E2E actual PR4012 metadata uses a canonical string issue id and explicit null tool', async () => {
-  const { collectGeneratedEvidence } = await import('../scripts/e2e-generated-evidence.lib.mjs');
+  const { collectGeneratedEvidence } = await import('../src/lib/github/automation/fixtures/e2e-generated-evidence.mjs');
   // Captured from source333/run41776642750, immutable PR4012 head0a20517c.
   // Original snapshot SHA2569ece98d5; metadata592B/session84B. Data provenance
   // admits a four-file diff exemption only, never model or source authority.

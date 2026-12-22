@@ -15,7 +15,7 @@
 
 import assert from 'node:assert/strict';
 
-import { RESOURCE_PHASE_SOLVE_START, detectExecutionContext, formatExecutionContextForLog, recordResourceSnapshot } from '../src/solve.resource-diagnostics.lib.mjs';
+import { RESOURCE_PHASE_SOLVE_START, detectExecutionContext, formatExecutionContextForLog, recordResourceSnapshot } from '../src/lib/solve/resource-diagnostics.mjs';
 
 let passed = 0;
 let failed = 0;

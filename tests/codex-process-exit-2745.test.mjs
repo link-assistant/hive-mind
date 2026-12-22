@@ -18,9 +18,9 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { executeCodexCommand } = await import('../src/codex.lib.mjs');
+const { executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
 const { formatToolExecutionFailure } = await import('../src/lib.mjs');
-const { isToolProcessKilled } = await import('../src/solve.tool-kill-resume.lib.mjs');
+const { isToolProcessKilled } = await import('../src/lib/solve/tool-kill-resume.mjs');
 
 const memory = oomKills => ({ version: 2, path: '/sys/fs/cgroup', limitBytes: 3135373312, currentBytes: 635551744, peakBytes: 3135520768, oomEvents: 216, oomKills });
 const started = [{ type: 'thread.started', thread_id: 'session-2745' }, { type: 'turn.started' }];

@@ -2,7 +2,7 @@
 /**
  * Useless Tools Disable Tests
  *
- * Tests for src/useless-tools.lib.mjs — the block-list of Claude Code
+ * Tests for src/lib/prompts/useless-tools.mjs — the block-list of Claude Code
  * built-in tools and MCP servers that have no value (and may be harmful)
  * in autonomous headless hive-mind runs.
  *
@@ -16,7 +16,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { USELESS_CLAUDE_BUILTIN_TOOLS, USELESS_MCP_SERVER_NAME_PREFIXES, USELESS_MCP_TOOL_NAME_PREFIXES, buildDisallowedToolsList, buildFilteredMcpConfig, ensureDisallowedToolsInSettings, filterMcpServersObject, isUselessMcpServerName } from '../src/useless-tools.lib.mjs';
+import { USELESS_CLAUDE_BUILTIN_TOOLS, USELESS_MCP_SERVER_NAME_PREFIXES, USELESS_MCP_TOOL_NAME_PREFIXES, buildDisallowedToolsList, buildFilteredMcpConfig, ensureDisallowedToolsInSettings, filterMcpServersObject, isUselessMcpServerName } from '../src/lib/prompts/useless-tools.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -238,22 +238,22 @@ async function runTests() {
   // Integration checks with the rest of the project
   // ============================================================================
 
-  await asyncTest('solve.config.lib.mjs exposes --useless-tools-disabled option', async () => {
-    const content = await fs.readFile(path.join(process.cwd(), 'src/solve.config.lib.mjs'), 'utf-8');
+  await asyncTest('lib/solve/config.mjs exposes --useless-tools-disabled option', async () => {
+    const content = await fs.readFile(path.join(process.cwd(), 'src/lib/solve/config.mjs'), 'utf-8');
     assert.ok(content.includes("'useless-tools-disabled'"), 'solve.config should define useless-tools-disabled');
     assert.ok(content.includes('default: true'), 'option should default to true');
   });
 
-  await asyncTest('claude.lib.mjs wires up --disallowedTools via useless-tools helpers', async () => {
-    const content = await fs.readFile(path.join(process.cwd(), 'src/claude.lib.mjs'), 'utf-8');
+  await asyncTest('lib/tools/claude.mjs wires up --disallowedTools via useless-tools helpers', async () => {
+    const content = await fs.readFile(path.join(process.cwd(), 'src/lib/tools/claude.mjs'), 'utf-8');
     assert.ok(content.includes('resolveClaudeSessionToolFlags'), 'claude.lib should call resolveClaudeSessionToolFlags');
     assert.ok(content.includes('--disallowedTools'), 'claude.lib should inject --disallowedTools');
     assert.ok(content.includes('--strict-mcp-config'), 'claude.lib should inject --strict-mcp-config');
-    assert.ok(content.includes("from './useless-tools.lib.mjs'") || content.includes('from "./useless-tools.lib.mjs"'), 'claude.lib should import from useless-tools.lib.mjs');
+    assert.ok(content.includes("from '../prompts/useless-tools.mjs'") || content.includes('from "../prompts/useless-tools.mjs"'), 'claude.lib should import from lib/prompts/useless-tools.mjs');
   });
 
   await asyncTest('resolveClaudeSessionToolFlags returns disallowed list by default', async () => {
-    const { resolveClaudeSessionToolFlags } = await import('../src/useless-tools.lib.mjs');
+    const { resolveClaudeSessionToolFlags } = await import('../src/lib/prompts/useless-tools.mjs');
     const fakeHome = await fs.mkdtemp(path.join(os.tmpdir(), 'useless-tools-resolve-'));
     await fs.writeFile(path.join(fakeHome, '.claude.json'), JSON.stringify({ mcpServers: { playwright: { command: 'npx' } } }));
     const originalHome = process.env.HOME;
@@ -270,7 +270,7 @@ async function runTests() {
   });
 
   await asyncTest('resolveClaudeSessionToolFlags returns empty list when disabled', async () => {
-    const { resolveClaudeSessionToolFlags } = await import('../src/useless-tools.lib.mjs');
+    const { resolveClaudeSessionToolFlags } = await import('../src/lib/prompts/useless-tools.mjs');
     const { mcpConfigPath, disallowedToolsList } = await resolveClaudeSessionToolFlags({ argv: { uselessToolsDisabled: false }, log: null });
     assert.equal(mcpConfigPath, null, 'when fully disabled, no mcp config is produced');
     assert.deepEqual(disallowedToolsList, [], 'no disallowed tools when opted out');
@@ -280,7 +280,7 @@ async function runTests() {
     const content = await fs.readFile(path.join(process.cwd(), 'Dockerfile'), 'utf-8');
     assert.ok(content.includes('configure-claude --settings-path /home/box/.claude/settings.json'), 'Dockerfile should invoke the published configure-claude bin');
     assert.ok(content.includes('configure-claude --settings-path /home/box/.claude/settings.json --verify'), 'Dockerfile should verify the configure-claude baseline');
-    assert.ok(!content.includes('useless-tools.lib.mjs'), 'Dockerfile should not copy source libs for configuration');
+    assert.ok(!content.includes('lib/prompts/useless-tools.mjs'), 'Dockerfile should not copy source libs for configuration');
     assert.ok(content.includes('issue #1627'), 'Dockerfile should reference issue #1627');
   });
 
@@ -288,7 +288,7 @@ async function runTests() {
     const content = await fs.readFile(path.join(process.cwd(), 'coolify/Dockerfile'), 'utf-8');
     assert.ok(content.includes('configure-claude --settings-path /home/box/.claude/settings.json'), 'coolify/Dockerfile should invoke the published configure-claude bin');
     assert.ok(content.includes('configure-claude --settings-path /home/box/.claude/settings.json --verify'), 'coolify/Dockerfile should verify the configure-claude baseline');
-    assert.ok(!content.includes('useless-tools.lib.mjs'), 'coolify/Dockerfile should not copy source libs for configuration');
+    assert.ok(!content.includes('lib/prompts/useless-tools.mjs'), 'coolify/Dockerfile should not copy source libs for configuration');
     assert.ok(content.includes('issue #1627'), 'coolify/Dockerfile should reference issue #1627');
   });
 

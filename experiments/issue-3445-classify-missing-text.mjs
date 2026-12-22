@@ -1,7 +1,7 @@
 // Classify why published release notes miss text from their CHANGELOG.md section (issue #3445).
 // Usage: node experiments/issue-3445-classify-missing-text.mjs <releases.json> [CHANGELOG.md]
 import { readFileSync } from 'node:fs';
-import { buildReleaseDescription, extractChangelogSection, findFormattingDefects, hasGeneratedFooter } from '../scripts/format-release-notes.lib.mjs';
+import { buildReleaseDescription, extractChangelogSection, findFormattingDefects, hasGeneratedFooter } from '../src/lib/github/automation/release/format-release-notes.mjs';
 const releases = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const changelog = readFileSync(process.argv[3] || 'CHANGELOG.md', 'utf8');
 const causes = {};

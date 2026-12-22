@@ -17,7 +17,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execSync } from 'child_process';
-import { deployPlaywrightSkill, parsePlaywrightSkillPathFromHelp, playwrightSkillDirsUnderNpmRoot, PLAYWRIGHT_SKILL_DIRS, PLAYWRIGHT_SKILL_LINKED_DIRS, PLAYWRIGHT_SKILL_PRIMARY_DIR, resolvePlaywrightMode, resolvePlaywrightSkillSource } from '../src/playwright-skill.lib.mjs';
+import { deployPlaywrightSkill, parsePlaywrightSkillPathFromHelp, playwrightSkillDirsUnderNpmRoot, PLAYWRIGHT_SKILL_DIRS, PLAYWRIGHT_SKILL_LINKED_DIRS, PLAYWRIGHT_SKILL_PRIMARY_DIR, resolvePlaywrightMode, resolvePlaywrightSkillSource } from '../src/lib/playwright/skill.mjs';
 
 let passed = 0;
 let failed = 0;

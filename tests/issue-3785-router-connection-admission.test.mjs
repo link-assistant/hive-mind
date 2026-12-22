@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
 
 let nativeCommand;
 const dollar = (strings, ...values) => {
@@ -20,9 +20,9 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { validateClaudeConnection } = await import('../src/claude.connection.lib.mjs');
-const { validateCodexConnection } = await import('../src/codex.lib.mjs');
-const { createUncaughtExceptionHandler, createUnhandledRejectionHandler, handleMainExecutionError } = await import('../src/solve.error-handlers.lib.mjs');
+const { validateClaudeConnection } = await import('../src/lib/claude/runtime/connection.mjs');
+const { validateCodexConnection } = await import('../src/lib/tools/codex.mjs');
+const { createUncaughtExceptionHandler, createUnhandledRejectionHandler, handleMainExecutionError } = await import('../src/lib/github/solve/error-handlers.mjs');
 
 for (const throwsOnFailure of [false, true]) {
   test(`Claude's connection probe reports a provider hold without retrying (throws=${throwsOnFailure})`, { timeout: 10_000 }, async () => {

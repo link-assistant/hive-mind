@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { findRepeatedFailure, formatRepeatedFailureReport, normalizeErrorKey, REPEATED_FAILURE_THRESHOLD, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from '../scripts/formal-ai-draft-health.lib.mjs';
-import { DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_FAILURE_ANNOTATION_TITLE } from '../scripts/formal-ai-draft.lib.mjs';
+import { findRepeatedFailure, formatRepeatedFailureReport, normalizeErrorKey, REPEATED_FAILURE_THRESHOLD, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from '../scripts/lib/formal-ai-draft-health.mjs';
+import { DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_FAILURE_ANNOTATION_TITLE } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const E_G = suffix => `Agent reported error: Error: File not found: /tmp/gh-issue-solver-${suffix}/e.g`;
 let nextId = 1;

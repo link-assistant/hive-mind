@@ -5,10 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
-import { createSnapshotQueue, evaluateSnapshotDiskHeadroom, formatSnapshotDiskWait, SNAPSHOT_DISK_RESERVE_BYTES } from '../src/kill-recovery-snapshot-guard.lib.mjs';
+import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
+import { createSnapshotQueue, evaluateSnapshotDiskHeadroom, formatSnapshotDiskWait, SNAPSHOT_DISK_RESERVE_BYTES } from '../src/lib/sessions/kill-recovery-snapshot-guard.mjs';
 
 const GIB = 1024 ** 3;
 const URL = 'https://github.com/link-assistant/router/issues/724';

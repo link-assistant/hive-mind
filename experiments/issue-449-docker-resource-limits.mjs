@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { applyDockerContainerResourceLimits } from '../src/container-resource-limits.lib.mjs';
+import { applyDockerContainerResourceLimits } from '../src/lib/docker/container-resource-limits.mjs';
 
 const run = promisify(execFile);
 const containerName = `hive-mind-issue-449-${process.pid}`;

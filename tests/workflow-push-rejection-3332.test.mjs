@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { isToolGeneratedComment } from '../src/tool-comments.lib.mjs';
-import { buildWorkflowPushRejectedComment, detectWorkflowPushRejection, detectWorkflowPushRejections, reportWorkflowPushRejection } from '../src/workflow-push-rejection.lib.mjs';
+import { isToolGeneratedComment } from '../src/lib/github/comments/tool-comments.mjs';
+import { buildWorkflowPushRejectedComment, detectWorkflowPushRejection, detectWorkflowPushRejections, reportWorkflowPushRejection } from '../src/lib/github/ci/workflow-push-rejection.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 // run 38616580354, agent / nemotron-3-super-free, solve.log (as JSON-escaped tool output)
@@ -68,10 +68,10 @@ test('solve posts the notice only when the workflow is still missing from the pu
 });
 
 test('verifyResults and the e2e harness share the detector', () => {
-  const results = fs.readFileSync(path.join(repositoryRoot, 'src', 'solve.results.lib.mjs'), 'utf8');
+  const results = fs.readFileSync(path.join(repositoryRoot, 'src', 'lib/github/solve/results.mjs'), 'utf8');
   assert.match(results, /await reportWorkflowPushRejection\(\{ owner, repo, prNumber: pr\.number, logText, \$, log \}\)/);
-  const harness = fs.readFileSync(path.join(repositoryRoot, 'scripts', 'e2e-matrix-harness.lib.mjs'), 'utf8');
-  assert.match(harness, /import \{ detectWorkflowPushRejection \} from '\.\.\/src\/workflow-push-rejection\.lib\.mjs'/);
+  const harness = fs.readFileSync(path.join(repositoryRoot, 'src/lib/github/automation/fixtures/e2e-matrix-harness.mjs'), 'utf8');
+  assert.match(harness, /import \{ detectWorkflowPushRejection \} from '\.\.\/\.\.\/ci\/workflow-push-rejection\.mjs'/);
   const e2e = fs.readFileSync(path.join(repositoryRoot, 'scripts', 'e2e-hello-world.mjs'), 'utf8');
   assert.match(e2e, /detectWorkflowPushRejection\(solveLog, \{ files: pullRequest \? files : null \}\)/);
 });

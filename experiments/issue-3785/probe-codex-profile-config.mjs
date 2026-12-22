@@ -8,7 +8,7 @@ import path from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
 import { promisify } from 'node:util';
-import { runAgentConfigAudit } from '../../src/agent-config-audit.lib.mjs';
+import { runAgentConfigAudit } from '../../src/lib/agents/config/audit.mjs';
 
 const execute = promisify(execFile);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-3785-native-profile-'));

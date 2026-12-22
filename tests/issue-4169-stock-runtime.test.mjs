@@ -7,8 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { readCodexStockManifest } from '../src/codex-runtime-probe.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { readCodexStockManifest } from '../src/lib/codex/runtime-probe.mjs';
 
 const skill = 'create-statusline/SKILL.md';
 const settingsSkill = 'match-settings-to-the-task/SKILL.md';

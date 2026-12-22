@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts', 'validate-changeset.mjs');
 // The script imports the retry helper and its dependencies relative to itself.
-const scriptLibs = ['github-operation-retry.lib.mjs', 'transient-errors.lib.mjs', 'network-retry-window.lib.mjs', 'env-config.lib.mjs'];
+const scriptLibs = ['lib/github/operation-retry.mjs', 'lib/runtime/errors/transient-errors.mjs', 'lib/network/retry-window.mjs', 'lib/config/env-config.mjs'];
 
 async function stackedRepository(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-changeset-stacked-'));

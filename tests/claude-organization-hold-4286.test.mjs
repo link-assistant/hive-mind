@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { replay, SESSION_ID } from '../experiments/issue-3759/replay.mjs';
-import { detectSubscriptionError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, formatSubscriptionFailureActions, SUBSCRIPTION_BLOCKED_MARKER } from '../src/subscription-error.lib.mjs';
-import { formatSubscriptionBlockedSection, parseSubscriptionBlockFromLog } from '../src/subscription-block-telegram.lib.mjs';
-import { buildExistingPullRequestFailureComment } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
+import { detectSubscriptionError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, formatSubscriptionFailureActions, SUBSCRIPTION_BLOCKED_MARKER } from '../src/lib/limits/subscription-error.mjs';
+import { formatSubscriptionBlockedSection, parseSubscriptionBlockFromLog } from '../src/lib/telegram/subscription-block-telegram.mjs';
+import { buildExistingPullRequestFailureComment } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
 
 const REFERENCE = 'TS-01a25ca9-8f78-7329-8ef3-dece5dc679b7';
 const APPEAL_URL = 'https://console.anthropic.com/appeal';

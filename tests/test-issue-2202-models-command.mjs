@@ -24,16 +24,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { describeFreshnessResult, ensureAgenticCliFreshness, parseTaskRef, resolveFreshnessTools } from '../src/agentic-cli-freshness.lib.mjs';
-import { listAgenticCliUpdateTargets } from '../src/agentic-cli-updater.lib.mjs';
-import { buildSolveArgs, partitionFixArgs } from '../src/fix.ci-cd.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { parseTaskArguments } from '../src/task.config.lib.mjs';
-import { parseHiveModelsArgs, runHiveModels } from '../src/hive-models.lib.mjs';
-import { MODEL_CATALOGUE_TOOLS } from '../src/model-catalogue.lib.mjs';
-import { describeCatalogueSources, formatAge, formatModelCatalogueTelegram, formatModelCatalogueText, formatModelSpec, formatTokenCount, groupHeading } from '../src/model-catalogue-render.lib.mjs';
-import { parseModelsCommandArgs, registerModelsCommand } from '../src/telegram-models-command.lib.mjs';
+import { describeFreshnessResult, ensureAgenticCliFreshness, parseTaskRef, resolveFreshnessTools } from '../src/lib/agents/cli/agentic-cli-freshness.mjs';
+import { listAgenticCliUpdateTargets } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+import { buildSolveArgs, partitionFixArgs } from '../src/lib/fix/ci-cd.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { parseTaskArguments } from '../src/lib/tasks/config.mjs';
+import { parseHiveModelsArgs, runHiveModels } from '../src/lib/hive/models.mjs';
+import { MODEL_CATALOGUE_TOOLS } from '../src/lib/models/catalogue.mjs';
+import { describeCatalogueSources, formatAge, formatModelCatalogueTelegram, formatModelCatalogueText, formatModelSpec, formatTokenCount, groupHeading } from '../src/lib/models/catalogue-render.mjs';
+import { parseModelsCommandArgs, registerModelsCommand } from '../src/lib/telegram/commands/telegram-models-command.mjs';
 
 let passed = 0;
 let failed = 0;

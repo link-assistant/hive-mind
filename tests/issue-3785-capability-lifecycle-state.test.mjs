@@ -14,8 +14,8 @@ import path from 'node:path';
 import tls from 'node:tls';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
-import { assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from '../scripts/capability-lifecycle-state.lib.mjs';
-import { isAccountCapabilitySyncRequest, startSyntheticVendorProvider, SYNTHETIC_ORG_UUID } from '../scripts/capability-lifecycle-provider.lib.mjs';
+import { assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from '../scripts/lib/capability-lifecycle-state.mjs';
+import { isAccountCapabilitySyncRequest, startSyntheticVendorProvider, SYNTHETIC_ORG_UUID } from '../scripts/lib/capability-lifecycle-provider.mjs';
 
 const baselineSettings = { syncClaudeAiSkills: false, syncClaudeAiPlugins: false, disableClaudeAiConnectors: true, env: { CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } };
 const baselineCodex = '[features]\nremote_plugin = false\nplugins = false\napps = false\n\n[mcp_servers.playwright]\ncommand = "npx"\nargs = ["--no-install", "@playwright/mcp@latest"]\n';

@@ -13,8 +13,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { findCredentialResiduals, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { findCredentialResiduals, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 let passed = 0;
 let failed = 0;

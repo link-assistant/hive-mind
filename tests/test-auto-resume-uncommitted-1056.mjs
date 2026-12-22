@@ -3,7 +3,7 @@
 /**
  * Test suite for --auto-resume-on-uncommitted-changes (issue #1056)
  *
- * Verifies the decision helpers in src/auto-resume-uncommitted.lib.mjs:
+ * Verifies the decision helpers in src/lib/automation/auto-resume-uncommitted.mjs:
  *   - threshold parsing from camelCase + dash-cased argv
  *   - feature-flag detection
  *   - worst-utilisation picker across multi-model token usage
@@ -12,9 +12,9 @@
  * @hive-mind-test-suite default
  */
 
-import { DEFAULT_MAX_CONTEXT_USAGE_PERCENT, decideAutoResumeOnUncommittedChanges, getAutoResumeMaxContextUsage, isAutoResumeOnUncommittedChangesEnabled, pickWorstContextUtilisation } from '../src/auto-resume-uncommitted.lib.mjs';
+import { DEFAULT_MAX_CONTEXT_USAGE_PERCENT, decideAutoResumeOnUncommittedChanges, getAutoResumeMaxContextUsage, isAutoResumeOnUncommittedChangesEnabled, pickWorstContextUtilisation } from '../src/lib/automation/auto-resume-uncommitted.mjs';
 import { readFileSync } from 'node:fs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -276,7 +276,7 @@ runTest('decide: multi-model picks worst utilisation', () => {
 });
 
 runTest('watch loop wires the safe decision into the resumed minimal-prompt path', () => {
-  const source = readFileSync(new URL('../src/solve.watch.lib.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/lib/github/solve/watch.mjs', import.meta.url), 'utf8');
   assertTrue(source.includes('decideAutoResumeOnUncommittedChanges({ argv, sessionId: latestSessionId, tokenUsage })'), 'watch loop evaluates token usage before resume');
   assertTrue(source.includes('resume: resumeSessionId'), 'approved session ID is passed to the tool');
   assertTrue(source.includes("autoResumeDecision?.reason === 'context_too_full'"), 'context threshold produces an explicit fresh-session fallback');

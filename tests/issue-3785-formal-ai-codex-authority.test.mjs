@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { configureFormalAiClientHome, seedFormalAiClientHome } from '../src/formal-ai-runtime.lib.mjs';
+import { configureFormalAiClientHome, seedFormalAiClientHome } from '../src/lib/formal-ai/runtime.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'formal-ai-codex-authority-'));

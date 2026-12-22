@@ -10,10 +10,10 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { installHandlerWatchdog } from '../src/telegram-handler-watchdog.lib.mjs';
-import { createKeyClaims, createSerialLane, detachHandler, getBackgroundTaskStats, runInBackground } from '../src/telegram-background-task.lib.mjs';
-import { createUpdateErrorHandler, isTelegrafHandlerTimeoutError } from '../src/telegram-update-error.lib.mjs';
-import { createHeartbeat } from '../src/bot-lifecycle.lib.mjs';
+import { installHandlerWatchdog } from '../src/lib/telegram/messages/telegram-handler-watchdog.mjs';
+import { createKeyClaims, createSerialLane, detachHandler, getBackgroundTaskStats, runInBackground } from '../src/lib/telegram/background-task.mjs';
+import { createUpdateErrorHandler, isTelegrafHandlerTimeoutError } from '../src/lib/telegram/update-error.mjs';
+import { createHeartbeat } from '../src/lib/telegram/state/lifecycle.mjs';
 
 function recordingLogger() {
   const lines = { warn: [], error: [], log: [] };

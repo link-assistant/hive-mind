@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict';
 
-import { RESOURCE_MARKER_PREFIX, RESOURCE_PHASE_AFTER_AGENT, RESOURCE_PHASE_AFTER_CLONE, RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker, captureResourceSnapshot, formatResourceSnapshotForLog, parseResourceMarkers, selectBestDiskResourceMarker, summarizeResourceSnapshot } from '../src/solve.resource-diagnostics.lib.mjs';
+import { RESOURCE_MARKER_PREFIX, RESOURCE_PHASE_AFTER_AGENT, RESOURCE_PHASE_AFTER_CLONE, RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker, captureResourceSnapshot, formatResourceSnapshotForLog, parseResourceMarkers, selectBestDiskResourceMarker, summarizeResourceSnapshot } from '../src/lib/solve/resource-diagnostics.mjs';
 
 let passed = 0;
 let failed = 0;

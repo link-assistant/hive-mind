@@ -12,7 +12,7 @@ globalThis.use = async name => {
   if (n === 'getenv') return (k, f) => process.env[k] ?? f;
   return import(n);
 };
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dump-3282-'));
 let t;
 const S = 'aaaa';

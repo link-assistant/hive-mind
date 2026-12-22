@@ -23,7 +23,7 @@ console.log('Testing auto-restart comment format...\n');
 
 // Test 1: Comment with uncommitted files
 console.log('Test 1: Comment with uncommitted files');
-const uncommittedFiles1 = ` M src/solve.watch.lib.mjs
+const uncommittedFiles1 = ` M src/lib/github/solve/watch.mjs
  M experiments/test-auto-restart.sh
 ?? experiments/new-test.mjs`;
 

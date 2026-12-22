@@ -15,10 +15,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { attachLogToGitHub, getLastLogAttachOutcome } from '../src/github.lib.mjs';
-import { buildAutomationStopComment, isStopAlreadyReportedByFailureComment, reportAutomationStop, SESSION_FAILURE_STOP_REASONS, STOP_REASONS } from '../src/automation-stop-reporting.lib.mjs';
-import { AUTOMATION_STOPPED_MARKER, LOG_UPLOAD_FAILED_MARKER, SOLUTION_DRAFT_FAILED_MARKER } from '../src/tool-comments.lib.mjs';
-import { forgetLogUploadFailureReports } from '../src/log-upload-failure.lib.mjs';
+import { attachLogToGitHub, getLastLogAttachOutcome } from '../src/lib/github/index.mjs';
+import { buildAutomationStopComment, isStopAlreadyReportedByFailureComment, reportAutomationStop, SESSION_FAILURE_STOP_REASONS, STOP_REASONS } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { AUTOMATION_STOPPED_MARKER, LOG_UPLOAD_FAILED_MARKER, SOLUTION_DRAFT_FAILED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
+import { forgetLogUploadFailureReports } from '../src/lib/github/logs/log-upload-failure.mjs';
 
 const CODEX_ERROR = 'CODEX execution failed: Codex emitted error event: Incomplete response returned, reason: max_output_tokens';
 const TARGET = { owner: 'konard', repo: 'voice-simulator', targetNumber: 146 };
@@ -41,7 +41,7 @@ const createFakeGh = () => {
   return { $, posts };
 };
 
-/** What the auto-restart loop does after a failed session (src/solve.auto-merge.lib.mjs). */
+/** What the auto-restart loop does after a failed session (src/lib/github/merge/auto-merge.mjs). */
 const failSession = async ({ $, logFile, attachLogs = true, reason = 'tool_failure', logs = [] }) => {
   const log = async message => logs.push(String(message));
   let logAttached = null;
@@ -147,7 +147,7 @@ test('only session-failure stops are suppressed by a failure comment', () => {
 });
 
 test('both auto-restart session-failure stops pass whether the failure comment reached the pull request', async () => {
-  const source = await fs.readFile(new URL('../src/solve.auto-merge.lib.mjs', import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');
   const calls = [...source.matchAll(/reportAutomationStop\(\{[\s\S]*?\}\);/g)].map(match => match[0]).filter(call => /reason: 'tool_failure/.test(call));
   assert.equal(calls.length, 2);
   for (const call of calls) assert.match(call, /failureReported/, call.slice(0, 160));

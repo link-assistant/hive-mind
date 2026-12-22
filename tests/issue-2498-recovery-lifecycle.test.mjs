@@ -7,11 +7,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount } from '../src/session-monitor.lib.mjs';
-import { readSessionExitFromLog } from '../src/isolation-runner.parsers.lib.mjs';
-import { buildKillRecoveryNotice } from '../src/session-kill-recovery.lib.mjs';
-import { resumeAfterToolKill } from '../src/solve.tool-kill-resume.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount } from '../src/lib/sessions/monitor/index.mjs';
+import { readSessionExitFromLog } from '../src/lib/docker/isolation/parsers.mjs';
+import { buildKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
+import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
 
 const pr = 'https://github.com/link-assistant/hive-mind/pull/2499';
 
@@ -67,7 +67,7 @@ for (const [status, oom] of [
 }
 
 test('launch acceptance and terminal failure share the replacement identity on Telegram and the PR', async () => {
-  const { recoveryLifecycleCallback } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const { recoveryLifecycleCallback } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const h = harness(null);
   const old = { ...h.info, executionUuid: 'old-log', recoveryContext: { diagnostics: 'Claude exited 137. The solve wrapper exited 1.' } };
   const shared = { bot: h.bot, options: h.options, pullRequestUrl: pr };
@@ -123,9 +123,9 @@ test('in-process recovery posts the eventual failure and logs the entire attempt
 });
 
 test('a same-log resume reads only the current footer and current stop evidence', async () => {
-  const { scopeRecoveryFooter } = await import('../src/session-recovery-footer.lib.mjs');
-  const { readLogTextBounded } = await import('../src/log-bounded-read.lib.mjs');
-  const { detectDeliberateSolveStop } = await import('../src/session-kill-attribution.lib.mjs');
+  const { scopeRecoveryFooter } = await import('../src/lib/sessions/recovery-footer.mjs');
+  const { readLogTextBounded } = await import('../src/lib/logging/bounded-read.mjs');
+  const { detectDeliberateSolveStop } = await import('../src/lib/sessions/kill/attribution.mjs');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'recovery-scope-2498-'));
   const log = path.join(dir, 'execution.log');
   const old = 'User requested stop\n' + 'x'.repeat(4000) + '\n==========\nFinished: 2026-01-01 00:00:00.000\nExit Code: 137\n';
@@ -146,7 +146,7 @@ test('a same-log resume reads only the current footer and current stop evidence'
 });
 
 test('recovery heartbeats distinguish real output from quiet runs and edit one durable comment', async () => {
-  const { reportRecoveryLifecycle, RECOVERY_HEARTBEAT_MS, recoveryLogLine } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const { reportRecoveryLifecycle, RECOVERY_HEARTBEAT_MS, recoveryLogLine } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'recovery-heartbeat-2498-'));
   const log = path.join(dir, 'execution.log');
   await fs.writeFile(log, '');
@@ -193,7 +193,7 @@ test('recovery heartbeats distinguish real output from quiet runs and edit one d
 });
 
 test('a tool outcome and its enclosing run outcome are both reported, even when their phase matches', async () => {
-  const { reportRecoveryLifecycle, recoveryLogLine, RECOVERY_HEARTBEAT_MS } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const { reportRecoveryLifecycle, recoveryLogLine, RECOVERY_HEARTBEAT_MS } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'recovery-outcome-2498-'));
   const log = path.join(dir, 'execution.log');
   await fs.writeFile(log, '2026-12-21T18:26:40.506996429Z ' + recoveryLogLine({ kind: 'tool', phase: 'failed', attempt: 1, exitCode: 1, reason: 'authentication failed' }));
@@ -223,7 +223,7 @@ test('a tool outcome and its enclosing run outcome are both reported, even when 
 });
 
 test('in-process status edits use the tracked comment and remain recognized as automation', async () => {
-  const { postTrackedComment, isToolGeneratedComment, RECOVERY_LIFECYCLE_MARKER } = await import('../src/tool-comments.lib.mjs');
+  const { postTrackedComment, isToolGeneratedComment, RECOVERY_LIFECYCLE_MARKER } = await import('../src/lib/github/comments/tool-comments.mjs');
   let payload, values;
   const result = await postTrackedComment({
     $:
@@ -245,7 +245,7 @@ test('in-process status edits use the tracked comment and remain recognized as a
 });
 
 test('failed publications retry next tick instead of silencing recovery status', async () => {
-  const { reportRecoveryLifecycle } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const h = harness(null);
   let calls = 0;
   h.options.runCommand = async () => (++calls === 1 ? { code: 1, stderr: 'temporary API failure' } : { code: 0, stdout: `${pr}#issuecomment-123` });
@@ -294,7 +294,7 @@ for (const throws of [false, true]) {
 }
 
 test('fresh recovery clears completion caches, preserves limits and cannot inherit a dead log', async () => {
-  const { startKillRecoverySession } = await import('../src/session-kill-resume.lib.mjs');
+  const { startKillRecoverySession } = await import('../src/lib/sessions/kill/resume.mjs');
   let tracked;
   const phases = [];
   const result = await startKillRecoverySession({
@@ -324,8 +324,8 @@ test('fresh recovery clears completion caches, preserves limits and cannot inher
 });
 
 test('a recovery whose terminal exit is unavailable is reported as unknown, never successful', async () => {
-  const { reportRecoveryLifecycle } = await import('../src/session-recovery-lifecycle.lib.mjs');
-  const { formatSessionCompletionMessage } = await import('../src/work-session-formatting.lib.mjs');
+  const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
+  const { formatSessionCompletionMessage } = await import('../src/lib/logging/work-session-formatting.mjs');
   const h = harness(null);
   const body = await reportRecoveryLifecycle({ sessionName: 'replacement', sessionInfo: h.info, options: h.options, running: false });
   assert.match(body, /outcome unknown/i);
@@ -333,7 +333,7 @@ test('a recovery whose terminal exit is unavailable is reported as unknown, neve
   assert.doesNotMatch(completion, /finished successfully/i);
   assert.match(completion, /unknown|could not be confirmed/i);
   await initI18n('en');
-  const { setSessionLogger, setSessionStore } = await import('../src/session-monitor.lib.mjs');
+  const { setSessionLogger, setSessionStore } = await import('../src/lib/sessions/monitor/index.mjs');
   const completed = [],
     removed = [];
   resetSessionMonitorForTests();

@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import * as changes from '../src/pull-request-changes.lib.mjs';
-import { ensureIssueLinkInPullRequestBody } from '../src/pr-issue-linking.lib.mjs';
-import { repairRequiredIssueLinks } from '../src/pr-issue-link-repair.lib.mjs';
-import { preserveRequirementsReport } from '../src/issue-requirements.lib.mjs';
-import { createProgressMonitor, normalizeDisplayMode } from '../src/solve.progress-monitoring.lib.mjs';
+import * as changes from '../src/lib/github/pulls/pull-request-changes.mjs';
+import { ensureIssueLinkInPullRequestBody } from '../src/lib/github/pulls/pr-issue-linking.mjs';
+import { repairRequiredIssueLinks } from '../src/lib/github/pulls/pr-issue-link-repair.mjs';
+import { preserveRequirementsReport } from '../src/lib/github/issues/issue-requirements.mjs';
+import { createProgressMonitor, normalizeDisplayMode } from '../src/lib/github/solve/progress-monitoring.mjs';
 
 const read = file => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -43,7 +43,7 @@ function fixture(body) {
 // boundaries, avoiding CLI bootstrap, network access, and process exit handlers.
 async function complete(body, restart = false, argv = {}) {
   const f = fixture(body);
-  const source = read(restart ? 'solve.restart-shared.lib.mjs' : 'solve.results.lib.mjs');
+  const source = read(restart ? 'lib/github/solve/restart-shared.mjs' : 'lib/github/solve/results.mjs');
   const start = source.indexOf(restart ? '      // Repair links even when' : '        let prTitleHasPlaceholder = false;');
   const end = source.indexOf(restart ? '\n    }\n  }\n};' : '        // Upload log file to PR if requested', start);
   assert.ok(start >= 0 && end > start, 'production finalization block is present');
@@ -120,7 +120,7 @@ test('with auto-restart on a non-updated description, the placeholder is left fo
 });
 
 test('completion has no post-agent Changes regeneration left', () => {
-  for (const file of ['solve.results.lib.mjs', 'solve.restart-shared.lib.mjs', 'pull-request-changes.lib.mjs']) {
+  for (const file of ['lib/github/solve/results.mjs', 'lib/github/solve/restart-shared.mjs', 'lib/github/pulls/pull-request-changes.mjs']) {
     assert.doesNotMatch(read(file), /refreshPullRequestChangesSection|replaceChangesSection/, file);
   }
 });

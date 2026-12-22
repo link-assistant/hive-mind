@@ -20,13 +20,13 @@ globalThis.fetch = async (url, options) => {
   return { status, text: async () => tabs };
 };
 if (process.env.FAKE_DRIVER === 'waitForCI') {
-  const { waitForCI } = await import('../../src/github-merge-ci-wait.lib.mjs');
+  const { waitForCI } = await import('../../src/lib/github/merge/ci-wait.mjs');
   let polls = 0;
   const startedAt = Date.now();
   const result = await waitForCI('G-Ivan-A', 'mango_ba_prompts', 520, { timeout: 3_000, pollInterval: 50, onStatusUpdate: async () => polls++ }, false);
   console.log(`RESULT ${JSON.stringify({ ...result, polls, elapsedMs: Date.now() - startedAt, pagesRequested })}`);
   process.exit(0);
 }
-const { getMergeBlockers } = await import('../../src/solve.auto-merge-helpers.lib.mjs');
+const { getMergeBlockers } = await import('../../src/lib/github/merge/auto-merge-helpers.mjs');
 const result = await getMergeBlockers('G-Ivan-A', 'mango_ba_prompts', 520, false, 1, null);
 console.log(`RESULT ${JSON.stringify({ blockers: result.blockers, ciStatus: result.ciStatus?.status, outOfBandRuns: (result.outOfBandRuns || []).map(run => `${run.name}:${run.event}:${run.status}`), pagesRequested })}`);

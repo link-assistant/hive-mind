@@ -36,11 +36,11 @@
 
 import assert from 'assert/strict';
 
-import { parseStartCommandExecutionUuid } from '../src/isolation-runner.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, setSessionLogger, setSessionStore, trackSession } from '../src/session-monitor.lib.mjs';
+import { parseStartCommandExecutionUuid } from '../src/lib/docker/isolation/index.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
+import { monitorSessions, resetSessionMonitorForTests, setSessionLogger, setSessionStore, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;
 let failed = 0;

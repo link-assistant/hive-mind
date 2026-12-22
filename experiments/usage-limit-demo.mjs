@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Demonstrates usage-limit formatting without calling external APIs.
 
-import { formatUsageLimitMessage } from '../src/usage-limit.lib.mjs';
+import { formatUsageLimitMessage } from '../src/lib/limits/usage-limit.mjs';
 
 const samples = [
   {

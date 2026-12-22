@@ -2,7 +2,7 @@
 // Integration test for start-screen command
 
 import { execSync } from 'child_process';
-import { parseGitHubUrl } from '../src/github.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/index.mjs';
 
 console.log('Testing start-screen integration...\n');
 

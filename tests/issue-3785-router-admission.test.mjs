@@ -1,10 +1,10 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
-import { acquireRouterForTask, attachRouterTaskContainer } from '../src/router-task-isolation.lib.mjs';
-import { wireRouterTaskContainer } from '../src/router-sidecar.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
+import { acquireRouterForTask, attachRouterTaskContainer } from '../src/lib/router/task-isolation.mjs';
+import { wireRouterTaskContainer } from '../src/lib/router/sidecar.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../src/lib/router/routes.mjs';
 
 for (const selected of [{ useRouter: true, env: {} }, { env: { HIVE_MIND_USE_ROUTER: '1' } }]) {
   test(`selected Router without a task token rejects before inspecting vendor mounts: ${JSON.stringify(selected)}`, async () => {

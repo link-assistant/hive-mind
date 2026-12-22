@@ -18,11 +18,11 @@ import { join } from 'node:path';
 const ref = process.argv[2] || 'origin/main';
 const dir = mkdtempSync(join(tmpdir(), 'issue-2175-'));
 try {
-  // The pre-fix library imports ./run-command.lib.mjs, so keep them together.
-  cpSync('scripts/run-command.lib.mjs', join(dir, 'run-command.lib.mjs'));
-  writeFileSync(join(dir, 'version-and-commit.lib.mjs'), execFileSync('git', ['show', `${ref}:scripts/version-and-commit.lib.mjs`]));
+  // The pre-fix library imports ./lib/run-command.mjs, so keep them together.
+  cpSync('scripts/lib/run-command.mjs', join(dir, 'lib/run-command.mjs'));
+  writeFileSync(join(dir, 'lib/version-and-commit.mjs'), execFileSync('git', ['show', `${ref}:scripts/lib/version-and-commit.mjs`]));
 
-  const { versionAndCommit, isNonFastForward } = await import(join(dir, 'version-and-commit.lib.mjs'));
+  const { versionAndCommit, isNonFastForward } = await import(join(dir, 'lib/version-and-commit.mjs'));
 
   const RULE_VIOLATION = {
     code: 1,

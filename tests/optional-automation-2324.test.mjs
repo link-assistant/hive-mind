@@ -37,10 +37,10 @@ test('stale cleanup also removes the task head after its pull request was closed
   );
 });
 
-import { decideDraft } from '../scripts/formal-ai-draft.lib.mjs';
-import { buildE2eSolveArgv } from '../scripts/e2e-hello-world.lib.mjs';
-import { buildFormalAiSidecarRunArgs } from '../src/formal-ai-sidecar.lib.mjs';
-import * as freshness from '../scripts/dependency-freshness.lib.mjs';
+import { decideDraft } from '../src/lib/github/automation/formal-ai-draft.mjs';
+import { buildE2eSolveArgv } from '../src/lib/github/automation/e2e-hello-world.mjs';
+import { buildFormalAiSidecarRunArgs } from '../src/lib/formal-ai/sidecar.mjs';
+import * as freshness from '../src/lib/github/automation/dependency-freshness.mjs';
 
 test('a human issue is attempted in every credential layer', () => {
   for (const layer of ['default', 'token', 'app']) {
@@ -128,9 +128,9 @@ test('manual checks default safely and e2e PRs do not run the host CI', () => {
   assert.match(release, /instant-release:[\s\S]*github\.ref == 'refs\/heads\/main'/);
 });
 
-import { selectAutomationToken, probeRepositoryCapabilities } from '../scripts/automation-token.lib.mjs';
-import { createBranchFixture, cleanupBranchFixture } from '../scripts/task-fixture.lib.mjs';
-import { verifyGeneratedWorkflow } from '../scripts/e2e-workflow.lib.mjs';
+import { selectAutomationToken, probeRepositoryCapabilities } from '../src/lib/github/automation/automation-token.mjs';
+import { createBranchFixture, cleanupBranchFixture } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
+import { verifyGeneratedWorkflow } from '../src/lib/github/automation/fixtures/e2e-workflow.mjs';
 
 test('credentials prefer the app, then one token, then the default', () => {
   assert.deepEqual(selectAutomationToken({ appToken: 'a', token: 'b', defaultToken: 'c' }), { token: 'a', layer: 'app', triggersWorkflows: true });

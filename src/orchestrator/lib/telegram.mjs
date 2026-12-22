@@ -1,4 +1,4 @@
-import { escapeMarkdown } from '../../telegram-markdown.lib.mjs';
+import { escapeMarkdown } from '../../lib/telegram/messages/telegram-markdown.mjs';
 import { routing } from './options.mjs';
 import { connect, submit } from './client.mjs';
 

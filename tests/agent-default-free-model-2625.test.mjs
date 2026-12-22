@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { AGENT_PROVIDER_MODEL_OVERLAYS, getAgentModelOverlayEnv, mergeAgentModelOverlayConfigContent } from '../src/agent-model-overlay.lib.mjs';
+import { AGENT_PROVIDER_MODEL_OVERLAYS, getAgentModelOverlayEnv, mergeAgentModelOverlayConfigContent } from '../src/lib/agents/model-overlay.mjs';
 import { defaultModels } from '../src/models/catalog.mjs';
 import { mapModelForTool, validateModelName } from '../src/models/index.mjs';
 
@@ -74,7 +74,7 @@ test('models Agent already knows need no overlay', () => {
 });
 
 test('the task run hands the overlay to Agent', () => {
-  const agentLib = source('src/agent.lib.mjs');
+  const agentLib = source('src/lib/tools/agent.mjs');
   assert.match(agentLib, /const validationEnv = \{ \.\.\.process\.env, \.\.\.getAgentModelOverlayEnv\(\{ mappedModel \}\), \.\.\.buildGeolocationEnv\(\) \};/);
   assert.match(agentLib, /createRouterConnectionRunner\(\{ \$, tool: 'agent', useRouter: options\.useRouter, log, env: \(\) => validationEnv \}\)/);
   assert.match(agentLib, /runValidation`printf %s \$\{promptText\('prompt\.templates\.connection\.greeting'/);

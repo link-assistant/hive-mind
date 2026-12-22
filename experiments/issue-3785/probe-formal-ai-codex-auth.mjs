@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 const command = process.argv[2];
 assert.ok(path.isAbsolute(command));
 const moduleRoot = process.argv[3] || fileURLToPath(new URL('../../', import.meta.url));
-const { seedFormalAiClientHome, configureFormalAiClientHome } = await import(pathToFileURL(path.join(moduleRoot, 'src/formal-ai-runtime.lib.mjs')));
+const { seedFormalAiClientHome, configureFormalAiClientHome } = await import(pathToFileURL(path.join(moduleRoot, 'src/lib/formal-ai/runtime.mjs')));
 const execute = promisify(execFile);
 function stopGroup(child) {
   if (child.pid === undefined) return;

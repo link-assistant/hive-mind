@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { useWithRetry } from '../../src/use-with-retry.lib.mjs';
+import { useWithRetry } from '../../src/lib/runtime/modules/use-with-retry.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'hive-mind-issue-2113-'));
 const aliasDir = join(root, 'command-stream-v-latest');

@@ -2,7 +2,7 @@
 
 // Test script to validate the updated configuration module works correctly
 
-import { timeouts, autoContinue, githubLimits, systemLimits, retryLimits, filePaths, textProcessing, display, sentry, externalUrls, modelConfig, version, validateConfig, getAllConfigurations } from '../src/config.lib.mjs';
+import { timeouts, autoContinue, githubLimits, systemLimits, retryLimits, filePaths, textProcessing, display, sentry, externalUrls, modelConfig, version, validateConfig, getAllConfigurations } from '../src/lib/config/config.mjs';
 
 console.log('Testing updated configuration module with getenv and camelCase...\n');
 

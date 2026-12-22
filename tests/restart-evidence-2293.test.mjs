@@ -16,9 +16,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { buildCiEvidence, buildCommentEvidence, buildIssueEditEvidence, ciFailureOutputSignature, ciFailureSignature, collectRestartEvidence, createCiFailureRepeatTracker, DEFAULT_CI_FAILURE_REPEAT_STOP, formatReasonWithEvidence, normalizeCheckOutput } from '../src/restart-evidence.lib.mjs';
-import { buildAutomationStopComment } from '../src/automation-stop-reporting.lib.mjs';
-import { buildAutoRestartComment } from '../src/auto-restart-exhaustion.lib.mjs';
+import { buildCiEvidence, buildCommentEvidence, buildIssueEditEvidence, ciFailureOutputSignature, ciFailureSignature, collectRestartEvidence, createCiFailureRepeatTracker, DEFAULT_CI_FAILURE_REPEAT_STOP, formatReasonWithEvidence, normalizeCheckOutput } from '../src/lib/sessions/restart-evidence.mjs';
+import { buildAutomationStopComment } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { buildAutoRestartComment } from '../src/lib/automation/auto-restart-exhaustion.mjs';
 
 const RUN_URL = 'https://github.com/link-foundation/meta-language/actions/runs/1795/job/1';
 const ciBlocker = (names = ['Full Requirements Aggregate'], description = null) => ({
@@ -94,11 +94,11 @@ test('comments, issue edits and CI failures are collected together, capped for t
 });
 
 test('wiring: the blocker keeps run URLs and the auto-restart loop logs and posts the evidence', () => {
-  const helpers = readFileSync(new URL('../src/solve.auto-merge-helpers.lib.mjs', import.meta.url), 'utf8');
+  const helpers = readFileSync(new URL('../src/lib/github/merge/auto-merge-helpers.mjs', import.meta.url), 'utf8');
   assert.match(helpers, /checks: actionableFailedChecks\.map\(c => \(\{ name: c\.name, conclusion: c\.conclusion \|\| null, html_url: c\.html_url \|\| null, description: c\.description \|\| null \}\)\)/);
   // `details` stays the plain check names: detectPreExistingCiFailures matches on them.
   assert.match(helpers, /details: actionableFailedChecks\.map\(c => c\.name\),/);
-  const loop = readFileSync(new URL('../src/solve.auto-merge.lib.mjs', import.meta.url), 'utf8');
+  const loop = readFileSync(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');
   assert.match(loop, /collectRestartEvidence\(\{/);
   assert.match(loop, /createCiFailureRepeatTracker\(\{/);
   assert.match(loop, /formatAligned\('', 'Evidence:', line, 2\)/);
@@ -149,11 +149,11 @@ test('the stop is a terminal failure: named checks on the PR, draft kept, work p
     'the failing check line ends with its run URL'
   );
   assert.match(comment, /HIVE_MIND_CI_FAILURE_REPEAT_STOP/);
-  const loop = readFileSync(new URL('../src/solve.auto-merge.lib.mjs', import.meta.url), 'utf8');
+  const loop = readFileSync(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');
   assert.match(loop, /createCiFailureRepeatTracker\(\{ stopAfter: ciFailureRepeat\.stopAfter \}\)/);
   assert.match(loop, /if \(restartEvidence\.stop\) \{\n\s+const stop = await failOnRepeatedCiFailure\(/);
-  const progress = readFileSync(new URL('../src/session-progress.lib.mjs', import.meta.url), 'utf8');
+  const progress = readFileSync(new URL('../src/lib/sessions/progress.mjs', import.meta.url), 'utf8');
   assert.match(progress, /export const failOnRepeatedCiFailure = [^;]*stopWithoutProgress\(/);
-  const finalize = readFileSync(new URL('../src/solve.finalize.lib.mjs', import.meta.url), 'utf8');
+  const finalize = readFileSync(new URL('../src/lib/solve/finalize.mjs', import.meta.url), 'utf8');
   assert.match(finalize, /safeExit\(1, repeatedCi \? 'Same CI failure repeated' : 'No progress between sessions'\)/);
 });

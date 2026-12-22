@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { ensureUseM } from './src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from './src/lib/runtime/modules/use-m-bootstrap.mjs';
 // Use use-m to dynamically import modules for cross-runtime compatibility
 const use = await ensureUseM();
 
 // Use command-stream for consistent $ behavior across runtimes
 const { $ } = await use('command-stream');
-const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('./src/cli-arguments.lib.mjs');
+const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('./src/lib/cli/arguments.mjs');
 
 // Configure command line arguments - prompt as positional argument
 const createDoYargsConfig = yargsInstance =>

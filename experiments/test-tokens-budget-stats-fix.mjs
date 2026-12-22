@@ -5,7 +5,7 @@
  * with --tokens-budget-stats flag
  */
 
-import { lino } from '../src/lino.lib.mjs';
+import { lino } from '../src/lib/config/lino.mjs';
 
 console.log('🧪 Testing Issue #944 Fix: parseStringValues() vs parse()\n');
 

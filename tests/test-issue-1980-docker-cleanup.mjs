@@ -12,8 +12,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup } from '../src/cleanup.lib.mjs';
-import { parseDockerPsJsonLines } from '../src/cleanup.os.lib.mjs';
+import { DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup } from '../src/lib/cleanup/index.mjs';
+import { parseDockerPsJsonLines } from '../src/lib/cleanup/os.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -192,11 +192,11 @@ test('docker container summary includes session and cleanup context', () => {
 });
 
 test('findStartCommandBinary suppresses command-stream stdout mirroring', () => {
-  // The function moved to src/start-command-cli.lib.mjs in issue #2189 (the
+  // The function moved to src/lib/cli/start-command-cli.mjs in issue #2189 (the
   // resume wrappers need the `$` loader without importing the runner and
-  // creating a cycle); isolation-runner.lib.mjs re-exports it. The guarantee
+  // creating a cycle); lib/docker/isolation/index.mjs re-exports it. The guarantee
   // being pinned is unchanged: the probe must not mirror `which $` to stdout.
-  const source = readFileSync(new URL('../src/start-command-cli.lib.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/lib/cli/start-command-cli.mjs', import.meta.url), 'utf8');
   assert.match(source, /await\s+\$\(\{\s*mirror:\s*false\s*\}\)`which \$`/);
 });
 

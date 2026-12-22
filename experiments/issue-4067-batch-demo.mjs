@@ -8,13 +8,13 @@
  * Run: node experiments/issue-4067-batch-demo.mjs
  */
 
-import { parseGitHubUrl } from '../src/github.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { mentionsGitHubHost } from '../src/telegram-message-filters.lib.mjs';
-import { cleanNonPrintableChars } from '../src/telegram-markdown.lib.mjs';
-import { parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
-import { describeInvalidBatchLink, pickSolveBatchDelayMs, planSolveTargets, runSolveBatch } from '../src/telegram-solve-batch.lib.mjs';
-import { validateTelegramGitHubUrl } from '../src/telegram-url-validation.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/index.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { mentionsGitHubHost } from '../src/lib/telegram/messages/telegram-message-filters.mjs';
+import { cleanNonPrintableChars } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
+import { describeInvalidBatchLink, pickSolveBatchDelayMs, planSolveTargets, runSolveBatch } from '../src/lib/telegram/solve/batch.mjs';
+import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
 
 await initI18n('en');
 

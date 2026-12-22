@@ -1,7 +1,7 @@
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { forEachLogBlock } from '../../../log-sanitize-stream.lib.mjs';
-import { sanitizeForPublication } from '../../../token-sanitization.lib.mjs';
+import { forEachLogBlock } from '../../../lib/logging/sanitize-stream.mjs';
+import { sanitizeForPublication } from '../../../lib/logging/sanitize/token-sanitization.mjs';
 import { ArchiveLimitError, numberedPart, transcriptPartBytes } from './limits.mjs';
 import { redactArchiveIdentity } from './privacy.mjs';
 

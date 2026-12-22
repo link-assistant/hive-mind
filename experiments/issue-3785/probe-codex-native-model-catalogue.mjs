@@ -14,8 +14,8 @@ const development = process.argv.includes('--unpackaged-development');
 const installed = process.argv[3]?.startsWith('--') ? undefined : process.argv[3];
 assert.ok(path.isAbsolute(binary));
 const moduleRoot = installed || fileURLToPath(new URL('../../', import.meta.url));
-const { fetchCodexCliCatalogue } = await import(pathToFileURL(path.join(moduleRoot, 'src/model-catalogue-fetch.lib.mjs')));
-const { verifyNativeCodexCommand } = await import(pathToFileURL(path.join(moduleRoot, 'src/native-codex-command.lib.mjs')));
+const { fetchCodexCliCatalogue } = await import(pathToFileURL(path.join(moduleRoot, 'src/lib/models/catalogue-fetch.mjs')));
+const { verifyNativeCodexCommand } = await import(pathToFileURL(path.join(moduleRoot, 'src/lib/native/native-codex-command.mjs')));
 const command = development ? binary : (await verifyNativeCodexCommand({ command: binary })).entrypoint;
 const execute = promisify(execFile);
 function stopGroup(child) {

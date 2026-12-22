@@ -17,7 +17,7 @@
  * command can be inspected — and diffed in review — without a container, a
  * token or a model.
  *
- * Every decision this file makes lives in `scripts/formal-ai-draft.lib.mjs`;
+ * Every decision this file makes lives in `src/lib/github/automation/formal-ai-draft.mjs`;
  * this file only wires the real event payload, Docker and `gh` into it.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2233
@@ -30,14 +30,14 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { parseIntegerEnv } from '../src/env-config.lib.mjs';
-import { EXIT_CODE_SOLVE_NO_CHANGES } from '../src/solve.exit-codes.lib.mjs';
-import { buildDockerArgv, buildGitIdentityEnv, buildRunContextEnv, buildSolveArgv, createdDraftPullRequestNumber, decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE, FORMAL_AI_BINARY_CONTAINER_PATH, formatDecisionOutputs, formatWorkflowAnnotation, isAttemptPullRequest, isIssuePullRequestHead, keepPullRequestAsDraftArgs, labelDraftPullRequest, readIssueEvent } from './formal-ai-draft.lib.mjs';
-import { pullDraftImage, resolveDraftImages } from './formal-ai-draft-image.lib.mjs';
-import { binaryDigest, draftRunLinks, publishDraftOutcome, readDraftSessionLog, saveDraftOutcome } from './formal-ai-draft-evidence.lib.mjs';
-import { draftChangeEvidence, makeDraftOutcome } from './formal-ai-draft-outcome.lib.mjs';
-import { gh, ghJson, ghList } from './github-actions.lib.mjs';
-import { isVerbose } from './run-command.lib.mjs';
+import { parseIntegerEnv } from '../src/lib/config/env-config.mjs';
+import { EXIT_CODE_SOLVE_NO_CHANGES } from '../src/lib/solve/exit-codes.mjs';
+import { buildDockerArgv, buildGitIdentityEnv, buildRunContextEnv, buildSolveArgv, createdDraftPullRequestNumber, decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE, FORMAL_AI_BINARY_CONTAINER_PATH, formatDecisionOutputs, formatWorkflowAnnotation, isAttemptPullRequest, isIssuePullRequestHead, keepPullRequestAsDraftArgs, labelDraftPullRequest, readIssueEvent } from '../src/lib/github/automation/formal-ai-draft.mjs';
+import { pullDraftImage, resolveDraftImages } from './lib/formal-ai-draft-image.mjs';
+import { binaryDigest, draftRunLinks, publishDraftOutcome, readDraftSessionLog, saveDraftOutcome } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
+import { draftChangeEvidence, makeDraftOutcome } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
+import { gh, ghJson, ghList } from '../src/lib/github/automation/actions.mjs';
+import { isVerbose } from './lib/run-command.mjs';
 
 const flags = new Set(process.argv.slice(2));
 const decideOnly = flags.has('--decide');

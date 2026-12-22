@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { assertApprovedPlaywrightRegistration } from '../src/agent-mcp-baseline.lib.mjs';
-import { IMAGE_CHROMIUM, playwrightMcpOptions } from '../src/playwright-mcp-options.lib.mjs';
+import { assertApprovedPlaywrightRegistration } from '../src/lib/agents/mcp-baseline.mjs';
+import { IMAGE_CHROMIUM, playwrightMcpOptions } from '../src/lib/playwright/mcp-options.mjs';
 
 const root = process.cwd();
 
@@ -28,7 +28,7 @@ for (const file of dockerfiles) {
   assert.ok(!content.includes('skipping baseline'), `${file} must not skip its baseline check`);
   assert.ok(!content.includes('/workspace/.hive-mind-bake'), `${file} should not copy repo source into a bake directory`);
   assert.ok(!content.includes('scripts/configure-claude-quiet-defaults.mjs'), `${file} should not invoke the old repo-local wrapper script`);
-  assert.ok(!content.includes('src/claude-quiet-config.lib.mjs'), `${file} should rely on the published package instead of copying source libs`);
+  assert.ok(!content.includes('src/lib/claude/quiet-config.mjs'), `${file} should rely on the published package instead of copying source libs`);
   assert.doesNotMatch(content, /npm install -g[^\n]*--force\b/, `${file} should keep npm install protections enabled`);
 
   const runInstructions = content.split(/^RUN /m).slice(1);

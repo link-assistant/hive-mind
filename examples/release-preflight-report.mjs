@@ -19,7 +19,7 @@
  * expected otherwise. Nothing is ever stored in a registry by this script.
  */
 
-import { buildTargets, renderSummary, runPreflight } from '../scripts/preflight-credentials.lib.mjs';
+import { buildTargets, renderSummary, runPreflight } from '../scripts/lib/preflight-credentials.mjs';
 
 const references = process.argv.slice(2);
 const env = references.length > 0 ? { ...process.env, PREFLIGHT_PUSH_TARGETS: references.join(' '), PREFLIGHT_PULL_TARGETS: references.join(' ') } : process.env;

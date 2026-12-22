@@ -5,11 +5,11 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-const libFiles = ['solve.branch-errors.lib.mjs', 'solve.claude-execution.lib.mjs', 'solve.error-handlers.lib.mjs', 'solve.execution.lib.mjs', 'solve.feedback.lib.mjs', 'solve.repository.lib.mjs', 'solve.results.lib.mjs', 'solve.validation.lib.mjs', 'solve.watch.lib.mjs'];
+const libFiles = ['lib/github/repositories/branch-errors.mjs', 'solve.claude-execution.lib.mjs', 'lib/github/solve/error-handlers.mjs', 'lib/github/solve/execution.mjs', 'lib/github/solve/feedback.mjs', 'lib/github/repositories/repository.mjs', 'lib/github/solve/results.mjs', 'lib/solve/validation.mjs', 'lib/github/solve/watch.mjs'];
 
 const sentryImport = `
 // Import Sentry integration
-const sentryLib = await import('./sentry.lib.mjs');
+const sentryLib = await import('./lib/telemetry/sentry.mjs');
 const { reportError } = sentryLib;
 `;
 

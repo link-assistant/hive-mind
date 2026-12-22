@@ -10,7 +10,7 @@
  * checks look at `/tmp` and the home data dir, so gigabytes of superseded
  * toolchains were invisible.
  *
- * `toolchain-inventory.lib.mjs` answers "which installed toolchain versions are
+ * `lib/tools/runtime/chain-inventory.mjs` answers "which installed toolchain versions are
  * superseded, and how much do they cost" from the filesystem alone — no
  * `rustc --version`, no `nvm ls`, nothing to execute. It never removes
  * anything: it reports, and for Rust channels it recommends
@@ -29,7 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { assert as check, printSummary, getFailCount } from './test-helpers.mjs';
-import { collectToolchainInventory, compareToolchainVersions, formatToolchainInventoryLines, parseRustToolchainVersion } from '../src/toolchain-inventory.lib.mjs';
+import { collectToolchainInventory, compareToolchainVersions, formatToolchainInventoryLines, parseRustToolchainVersion } from '../src/lib/tools/runtime/chain-inventory.mjs';
 
 const write = (filePath, contents) => {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });

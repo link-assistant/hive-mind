@@ -17,10 +17,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { extractClaudeEventModelIds, getLatestObservedModelFor, getObservedModelIds, recordObservedModel, resetObservedModels } from '../src/observed-models.lib.mjs';
+import { extractClaudeEventModelIds, getLatestObservedModelFor, getObservedModelIds, recordObservedModel, resetObservedModels } from '../src/lib/models/observed-models.mjs';
 import { getModelInfoForComment, resolveDefaultFallbackModel, resolveModelId } from '../src/models/index.mjs';
-import { maybeSwitchToFallbackModel, resolveConfiguredFallbackModel } from '../src/tool-retry.lib.mjs';
-import { attachLogToGitHub } from '../src/github.lib.mjs';
+import { maybeSwitchToFallbackModel, resolveConfiguredFallbackModel } from '../src/lib/tools/runtime/retry.mjs';
+import { attachLogToGitHub } from '../src/lib/github/index.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -48,7 +48,7 @@ const STREAM = [
   { type: 'assistant', parent_tool_use_id: null, message: { model: 'claude-opus-5-5', usage: { input_tokens: 5, output_tokens: 7 } } },
 ];
 
-/** Feed the stream as claude.lib.mjs does, for one requested model. */
+/** Feed the stream as lib/tools/claude.mjs does, for one requested model. */
 const replay = (events, requestedModel) => {
   for (const data of events) for (const observed of extractClaudeEventModelIds(data)) recordObservedModel({ ...observed, requestedModel });
 };

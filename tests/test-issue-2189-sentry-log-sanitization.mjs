@@ -25,7 +25,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { sanitizeSentryLog, sanitizeSentryValue } from '../src/instrument.sanitize.lib.mjs';
+import { sanitizeSentryLog, sanitizeSentryValue } from '../src/lib/telemetry/instrument.sanitize.mjs';
 
 console.log('=== Issue #2189 — Sentry structured logs are sanitized ===\n');
 

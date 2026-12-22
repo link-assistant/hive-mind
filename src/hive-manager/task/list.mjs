@@ -2,8 +2,8 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { quoteLinoScalar } from '../../bot-state-lino.lib.mjs';
-import { readLaunchFailedEvents } from '../../session-store.lib.mjs';
+import { quoteLinoScalar } from '../../lib/telegram/state/state-lino.mjs';
+import { readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
 
 const execFileAsync = promisify(execFile);
 

@@ -3,7 +3,7 @@
 
 globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 
-import { calculateSessionTokens } from '../src/claude.lib.mjs';
+import { calculateSessionTokens } from '../src/lib/tools/claude.mjs';
 
 async function testGrandTotalCost() {
   console.log('Testing grand total cost calculation for issue #658...\n');

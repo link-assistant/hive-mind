@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
-import { fetchModelsDevApi as fetchSharedModelsDevApi, lookupModelInfo } from '../model-info.lib.mjs';
+import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
+import { fetchModelsDevApi as fetchSharedModelsDevApi, lookupModelInfo } from '../lib/models/info.mjs';
 
 /**
  * Unified models module for hive-mind
@@ -9,7 +9,7 @@ import { fetchModelsDevApi as fetchSharedModelsDevApi, lookupModelInfo } from '.
  * Consolidates the former:
  * - model-mapping.lib.mjs (model data, maps, tool-model functions)
  * - model-validation.lib.mjs (validation, fuzzy matching, 1M context)
- * - model-info.lib.mjs (display names, models.dev API, PR comment helpers)
+ * - lib/models/info.mjs (display names, models.dev API, PR comment helpers)
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1473
  */
@@ -24,9 +24,9 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 import { log } from '../lib.mjs';
-import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../antigravity-runtime.lib.mjs';
-import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../formal-ai-model.lib.mjs';
-import { isRouterEnabled } from '../router-isolation.lib.mjs';
+import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../lib/antigravity/runtime.mjs';
+import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../lib/formal-ai/model.mjs';
+import { isRouterEnabled } from '../lib/router/isolation.mjs';
 import { getConfiguredCodexProvider } from './codex-provider.mjs';
 import { isPreferredCodexModel, resolveProviderAlias, selectCodexDefault, selectConfiguredCodexDefault, selectConfiguredCodexFallback, validateConfiguredCodexModel } from './codex-selection.mjs';
 
@@ -37,7 +37,7 @@ const execFileAsync = promisify(execFile);
 // Defined in a leaf module so callers that only need the identity check (the
 // Formal AI sidecar lifecycle, issue #2146) do not have to import this catalogue
 // and its `use-m` bootstrap. Re-exported here so the public surface is unchanged.
-export { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID, canonicalFormalAiModel, isFormalAiModel } from '../formal-ai-model.lib.mjs';
+export { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID, canonicalFormalAiModel, isFormalAiModel } from '../lib/formal-ai/model.mjs';
 export { selectLatestCodexSolModel } from './codex-selection.mjs';
 
 // The bundled catalogue itself lives in ./catalog.mjs (issue #2202); everything
@@ -152,7 +152,7 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   const eligible = eligibleCodexIds(availableCodexModels, options);
   let selected = selectCodexDefault(eligible, options.useRouter ? null : options.configuredModel);
   if (!options.useRouter && !options.configuredModel && !isPreferredCodexModel(selected)) {
-    const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
+    const { readConfiguredProviderModel } = await import('../lib/tools/runtime/provider-projection.mjs');
     const pin = await readConfiguredProviderModel('codex', { ...options, includeStandalonePin: true });
     if (pin) selected = selectCodexDefault(eligible, pin);
   }
@@ -678,7 +678,7 @@ const discoverRuntimeModels = async (toolName, options) => {
 
   if (options.useRouter || options.loadCatalogue) {
     try {
-      const getCatalogue = options.getCatalogue ?? (await import('../model-catalogue.lib.mjs')).getMergedModelCatalogue;
+      const getCatalogue = options.getCatalogue ?? (await import('../lib/models/catalogue.mjs')).getMergedModelCatalogue;
       const sourceIds = options.useRouter ? ['router'] : directLiveSources[toolName];
       const merged = await getCatalogue({ tool: toolName, ...(sourceIds && { sourceIds }), ...(options.catalogueOptions ?? {}), ...(options.useRouter && { sourceIds }) });
       if (options.useRouter && merged?.catalogue) {
@@ -727,7 +727,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
 
   let configuredModel = options.configuredModel;
   if (!options.useRouter && configuredModel === undefined && options.deferCodexAvailability) {
-    const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
+    const { readConfiguredProviderModel } = await import('../lib/tools/runtime/provider-projection.mjs');
     configuredModel = await readConfiguredProviderModel(toolName, options);
   }
   if (toolName === 'codex' && typeof model === 'string' && model.toLowerCase() === 'default') {

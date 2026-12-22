@@ -14,11 +14,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { checkIssueLinksBeforeMerge } from '../src/issue-link-verification.lib.mjs';
-import { repairRequiredIssueLinks } from '../src/pr-issue-link-repair.lib.mjs';
-import { extractClosingIssueReferences, extractNegatedClosingReferences, extractOpenIssueMentions, extractPartialIssueMentions } from '../src/github-linking.lib.mjs';
-import { selectIntendedIssues } from '../src/post-merge-issue-closing.lib.mjs';
-import { REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING } from '../src/solve.repository-mode.lib.mjs';
+import { checkIssueLinksBeforeMerge } from '../src/lib/github/issues/issue-link-verification.mjs';
+import { repairRequiredIssueLinks } from '../src/lib/github/pulls/pr-issue-link-repair.mjs';
+import { extractClosingIssueReferences, extractNegatedClosingReferences, extractOpenIssueMentions, extractPartialIssueMentions } from '../src/lib/github/linking.mjs';
+import { selectIntendedIssues } from '../src/lib/github/issues/post-merge-issue-closing.mjs';
+import { REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING } from '../src/lib/github/repositories/repository-mode.mjs';
 
 const json = value => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
 const sorted = set => [...set].sort((a, b) => a - b);

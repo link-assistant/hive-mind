@@ -16,15 +16,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 
-import { applyCodexCapabilityEnv, buildPluginCachePath, readMaterializedPluginSkills, runCodexCapabilityPreflight, setTomlTableBoolean, verifyCodexCapabilityExecutionCatalog } from '../src/codex-capability-preflight.lib.mjs';
-import { executeCodexCommand } from '../src/codex.lib.mjs';
-import { getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
-import { buildGeolocationEnv } from '../src/geolocation-policy.lib.mjs';
+import { applyCodexCapabilityEnv, buildPluginCachePath, readMaterializedPluginSkills, runCodexCapabilityPreflight, setTomlTableBoolean, verifyCodexCapabilityExecutionCatalog } from '../src/lib/codex/capability-preflight.mjs';
+import { executeCodexCommand } from '../src/lib/tools/codex.mjs';
+import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/index.mjs';
+import { buildGeolocationEnv } from '../src/lib/prompts/geolocation-policy.mjs';
 
 const VERSION = '5.1.3';
 const SKILLS = ['brainstorming', 'dispatching-parallel-agents', 'executing-plans', 'finishing-a-development-branch', 'receiving-code-review', 'requesting-code-review', 'subagent-driven-development', 'systematic-debugging', 'test-driven-development', 'using-git-worktrees', 'using-superpowers', 'verification-before-completion', 'writing-plans', 'writing-skills'];
 // Production builds the Codex base environment with the geolocation policy
-// (issue #4023), so the fixture mirrors `codexBaseEnv` in src/codex.lib.mjs.
+// (issue #4023), so the fixture mirrors `codexBaseEnv` in src/lib/tools/codex.mjs.
 const CODEX_BASE_ENV = { PATH: '/bin', RUST_LOG: 'codex_core_plugins=trace,codex_core_skills=trace', HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...buildGeolocationEnv({}) };
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');

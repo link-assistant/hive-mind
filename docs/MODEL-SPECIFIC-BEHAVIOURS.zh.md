@@ -6,11 +6,11 @@
 
 | 行为           | 位置                                                                                                                                  | 为什么不能通用                                                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 端点与凭据接线 | `formal-ai.lib.mjs`、`formal-ai-sidecar.lib.mjs`、`solve.validation.lib.mjs`、`agent.lib.mjs`（agent 最低版本）                       | Formal AI 由 `formal-ai serve` 提供，而不是由工具的供应商提供：每个工具都必须指向该端点，供应商登录无法修复认证失败。                                                        |
-| 工具兼容性     | `models/index.mjs`、`formal-ai-model.lib.mjs`                                                                                         | Formal AI 是任何工具都能运行的同一个模型；供应商模型只能在各自的工具中运行。                                                                                                 |
-| 版本与来源行   | `session-runtime-provenance.lib.mjs`                                                                                                  | 会话日志像记录工具版本一样记录 Formal AI 后端版本，以便把失败归因到具体版本。                                                                                                |
-| 署名 trailer   | `formal-ai-attribution.lib.mjs`                                                                                                       | `--attribution auto` 会为 Formal AI 运行开启 Formal AI 提交 trailer 和证据（[#2230](https://github.com/link-assistant/hive-mind/issues/2230)）。                             |
-| 定价数据       | `formal-ai-pricing.lib.mjs`、`agent.lib.mjs`、`codex.lib.mjs`、`gemini.lib.mjs`、`qwen.lib.mjs`、`anthropic-cost-accumulator.lib.mjs` | Formal AI 免费。工具报告的费用是供应商为一个并未运行的模型给出的价格，因此会被忽略。公开估算只显示一次（[#2318](https://github.com/link-assistant/hive-mind/issues/2318)）。 |
+| 端点与凭据接线 | `lib/formal-ai/index.mjs`、`lib/formal-ai/sidecar.mjs`、`lib/solve/validation.mjs`、`lib/tools/agent.mjs`（agent 最低版本）                       | Formal AI 由 `formal-ai serve` 提供，而不是由工具的供应商提供：每个工具都必须指向该端点，供应商登录无法修复认证失败。                                                        |
+| 工具兼容性     | `models/index.mjs`、`lib/formal-ai/model.mjs`                                                                                         | Formal AI 是任何工具都能运行的同一个模型；供应商模型只能在各自的工具中运行。                                                                                                 |
+| 版本与来源行   | `lib/sessions/runtime-provenance.mjs`                                                                                                  | 会话日志像记录工具版本一样记录 Formal AI 后端版本，以便把失败归因到具体版本。                                                                                                |
+| 署名 trailer   | `lib/formal-ai/attribution.mjs`                                                                                                       | `--attribution auto` 会为 Formal AI 运行开启 Formal AI 提交 trailer 和证据（[#2230](https://github.com/link-assistant/hive-mind/issues/2230)）。                             |
+| 定价数据       | `lib/formal-ai/pricing.mjs`、`lib/tools/agent.mjs`、`lib/tools/codex.mjs`、`lib/tools/gemini.mjs`、`lib/tools/qwen.mjs`、`lib/claude/pricing/cost-accumulator.mjs` | Formal AI 免费。工具报告的费用是供应商为一个并未运行的模型给出的价格，因此会被忽略。公开估算只显示一次（[#2318](https://github.com/link-assistant/hive-mind/issues/2318)）。 |
 
 ## 已移除的分歧
 
@@ -32,6 +32,6 @@
 - 正文包含代理完成的描述；
 - 没有 `🛑 Automation stopped` 评论。
 
-这些断言位于 `scripts/e2e-hello-world.lib.mjs`，并由 `tests/e2e-hello-world-matrix-2319.test.mjs` 进行单元测试。
+这些断言位于 `src/lib/github/automation/e2e-hello-world.mjs`，并由 `tests/e2e-hello-world-matrix-2319.test.mjs` 进行单元测试。
 
 该 workflow 需要密钥 `E2E_GITHUB_TOKEN`，它必须是测试用户的令牌，并且能够创建仓库。运行后请用 `cleanup-test-repos.yml` 删除创建的仓库。

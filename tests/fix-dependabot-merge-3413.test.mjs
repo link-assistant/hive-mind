@@ -11,12 +11,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { buildDependabotPullRequestsSection, buildMergeArgs, chooseMergeMethod, isDependabotAuthor, listOpenDependabotPullRequests, mergeDependabotPullRequests, shouldRetryWithAdmin, summarizeChecks, summarizeDependabotPullRequests } from '../src/fix.dependabot-merge.lib.mjs';
-import { partitionFixArgs, FIX_OWNED_BOOLEAN_FLAGS, buildSolveArgs } from '../src/fix.args.lib.mjs';
-import { buildUpdateDependenciesIssueBody } from '../src/fix.update-dependencies.lib.mjs';
-import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/fix.update-dependencies-issue.lib.mjs';
-import { FIX_OWN_OPTIONS } from '../src/telegram-fix-command.lib.mjs';
-import { registerTaskCommands, resolveMergeDependabotPrs } from '../src/telegram-task-command.lib.mjs';
+import { buildDependabotPullRequestsSection, buildMergeArgs, chooseMergeMethod, isDependabotAuthor, listOpenDependabotPullRequests, mergeDependabotPullRequests, shouldRetryWithAdmin, summarizeChecks, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
+import { partitionFixArgs, FIX_OWNED_BOOLEAN_FLAGS, buildSolveArgs } from '../src/lib/fix/args.mjs';
+import { buildUpdateDependenciesIssueBody } from '../src/lib/fix/update-dependencies.mjs';
+import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/lib/fix/update-dependencies-issue.mjs';
+import { FIX_OWN_OPTIONS } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
+import { registerTaskCommands, resolveMergeDependabotPrs } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 
 const repository = { owner: 'link-foundation', repo: 'links-notation', fullName: 'link-foundation/links-notation', url: 'https://github.com/link-foundation/links-notation' };
 const dependabotAuthor = { is_bot: true, login: 'app/dependabot' };

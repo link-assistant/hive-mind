@@ -11,8 +11,8 @@
  * - Issue #1250 fix: streaming accumulation handles concatenated JSON
  */
 
-import { parseAgentTokenUsage, createAgentTokenUsage, accumulateAgentStepFinishUsage } from '../src/agent.lib.mjs';
-import { buildCostInfoString } from '../src/github-cost-info.lib.mjs';
+import { parseAgentTokenUsage, createAgentTokenUsage, accumulateAgentStepFinishUsage } from '../src/lib/tools/agent.mjs';
+import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
 
 // Test framework
 let testsPassed = 0;
@@ -537,7 +537,7 @@ runTest('Regression: mixed stdout/stderr streaming accumulation', () => {
   // Simulate stderr tokens (same format, different source)
   const stderrEvents = [{ type: 'step_finish', part: { cost: 0, tokens: { input: 300, output: 150 } } }];
 
-  // Process all events (both streams call the same accumulator in agent.lib.mjs)
+  // Process all events (both streams call the same accumulator in lib/tools/agent.mjs)
   for (const event of [...stdoutEvents, ...stderrEvents]) {
     accumulate(event);
   }

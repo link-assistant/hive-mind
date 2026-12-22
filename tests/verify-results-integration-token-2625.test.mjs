@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { isCommentByCurrentIdentity, isIntegrationForbidden } from '../src/github-identity.lib.mjs';
+import { isCommentByCurrentIdentity, isIntegrationForbidden } from '../src/lib/github/auth/identity.mjs';
 
 const stderr = '{"message":"Resource not accessible by integration","status":"403"}gh: Resource not accessible by integration (HTTP 403)';
 assert.equal(isIntegrationForbidden(stderr), true);
@@ -26,7 +26,7 @@ assert.equal(isCommentByCurrentIdentity(botComment, 'konard'), false);
 assert.equal(isCommentByCurrentIdentity(botComment, null), true);
 assert.equal(isCommentByCurrentIdentity(humanComment, null), false);
 
-const source = await readFile(new URL('../src/solve.results.lib.mjs', import.meta.url), 'utf8');
+const source = await readFile(new URL('../src/lib/github/solve/results.mjs', import.meta.url), 'utf8');
 // The reason must be part of the message, never log()'s options argument.
 assert.doesNotMatch(source, /log\('\\n⚠️ {2}Could not verify results:',/);
 assert.match(source, /Could not verify results: \$\{searchError\.message\}/);

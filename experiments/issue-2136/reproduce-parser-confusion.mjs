@@ -8,7 +8,7 @@
 //
 // Run: node experiments/issue-2136/reproduce-parser-confusion.mjs
 
-import { parseCodexExecJsonOutput, getCodexCompletionHealth } from '../../src/codex.lib.mjs';
+import { parseCodexExecJsonOutput, getCodexCompletionHealth } from '../../src/lib/tools/codex.mjs';
 
 // docs/case-studies/issue-2136/raw/solve-run-ad0c801a-….log.gz lines 1023, 1060, 26634
 const CODEX_STDOUT = ['{"type":"thread.started","thread_id":"019fc725-cf6e-7242-a952-dd819e406a63"}', '{"type":"turn.started"}', '{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"PR: https://github.com/link-assistant/formal-ai/pull/913"}}', '{"type":"turn.completed","usage":{"input_tokens":41451312,"cached_input_tokens":40803072,"output_tokens":52128}}'].join('\n');

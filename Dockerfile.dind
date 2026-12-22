@@ -349,7 +349,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # resource limits — including ones set later with `docker update` — when
 # `--resume <id> -- <cmd>` commits it and starts the `-resume-N` container, so a
 # resource-limited OOM recovery can stay in the same execution UUID and log
-# (see src/session-kill-resume.in-place.lib.mjs). Its new `--on-kill-resume`
+# (see src/lib/sessions/kill/resume.in-place.mjs). Its new `--on-kill-resume`
 # is not used yet. 0.35.1 fixes start#178: it no longer treats the sticky
 # `OOMKilled` flag as a kill when the main process exits 0-127 on its own
 # (see docs/case-studies/issue-2408). 0.35.2 fixes start#180: the sticky

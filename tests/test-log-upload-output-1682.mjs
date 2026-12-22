@@ -10,8 +10,8 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseGhUploadLogOutput } from '../src/log-upload.lib.mjs';
-import { selectLogUploadUrl } from '../src/github.lib.mjs';
+import { parseGhUploadLogOutput } from '../src/lib/github/logs/log-upload.mjs';
+import { selectLogUploadUrl } from '../src/lib/github/index.mjs';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -60,7 +60,7 @@ test('keeps private repository uploads on a stable repository page URL', () => {
 
 test('failure-log terminal status is not rendered with a green check mark', () => {
   const solveSource = readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
-  const githubSource = readFileSync(new URL('../src/github.lib.mjs', import.meta.url), 'utf8');
+  const githubSource = readFileSync(new URL('../src/lib/github/index.mjs', import.meta.url), 'utf8');
 
   assert.equal(solveSource.includes('✅ Failure logs uploaded'), false);
   assert.equal(githubSource.includes('✅ Failure log'), false);

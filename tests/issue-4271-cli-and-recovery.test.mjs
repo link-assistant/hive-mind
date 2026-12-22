@@ -7,13 +7,13 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { resolveCleanupLogPaths } from '../src/cleanup.lib.mjs';
-import { classifyTaskFailure } from '../src/task-failure-signature.lib.mjs';
-import { runHiveModels } from '../src/hive-models.lib.mjs';
-import { mergeArgsWithOverrides } from '../src/args-overrides.lib.mjs';
-import { createSessionStore, readLaunchFailedEvents } from '../src/session-store.lib.mjs';
+import { resolveCleanupLogPaths } from '../src/lib/cleanup/index.mjs';
+import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
+import { runHiveModels } from '../src/lib/hive/models.mjs';
+import { mergeArgsWithOverrides } from '../src/lib/cli/args-overrides.mjs';
+import { createSessionStore, readLaunchFailedEvents } from '../src/lib/sessions/store.mjs';
 import { groupTaskFailures, groupTaskFailuresBySignature, inspectTasks } from '../src/hive-manager/task/lib/inspection.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(new URL('..', import.meta.url).pathname);

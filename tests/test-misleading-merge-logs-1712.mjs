@@ -65,27 +65,27 @@ console.log('===================================================================
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
-const ghMergeSrc = readFileSync(join(repoRoot, 'src', 'github-merge.lib.mjs'), 'utf8');
-const autoMergeHelpersSrc = readFileSync(join(repoRoot, 'src', 'solve.auto-merge-helpers.lib.mjs'), 'utf8');
+const ghMergeSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/merge.mjs'), 'utf8');
+const autoMergeHelpersSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/auto-merge-helpers.mjs'), 'utf8');
 
 // ===== Wording sanity checks =====
 
 console.log('Group 1: Wording sanity checks');
 
-test('src/github-merge.lib.mjs no longer contains the misleading phrase "has no CI checks yet"', () => {
-  assert(!ghMergeSrc.includes('has no CI checks yet'), 'Found the literal phrase "has no CI checks yet" in src/github-merge.lib.mjs — this is the wording that misled the user; replace with "has no check-runs ... registered yet"');
+test('src/lib/github/merge/merge.mjs no longer contains the misleading phrase "has no CI checks yet"', () => {
+  assert(!ghMergeSrc.includes('has no CI checks yet'), 'Found the literal phrase "has no CI checks yet" in src/lib/github/merge/merge.mjs — this is the wording that misled the user; replace with "has no check-runs ... registered yet"');
 });
 
-test('src/solve.auto-merge-helpers.lib.mjs no longer contains the misleading phrase "has no CI check-runs yet, but"', () => {
-  assert(!autoMergeHelpersSrc.includes('has no CI check-runs yet, but'), 'Found the misleading phrase in src/solve.auto-merge-helpers.lib.mjs');
+test('src/lib/github/merge/auto-merge-helpers.mjs no longer contains the misleading phrase "has no CI check-runs yet, but"', () => {
+  assert(!autoMergeHelpersSrc.includes('has no CI check-runs yet, but'), 'Found the misleading phrase in src/lib/github/merge/auto-merge-helpers.mjs');
 });
 
-test('src/github-merge.lib.mjs verbose run listing includes html_url interpolation', () => {
+test('src/lib/github/merge/merge.mjs verbose run listing includes html_url interpolation', () => {
   // The verbose listing must show the URL so the user can open it.
   assert(/\$\{run\.html_url\}/.test(ghMergeSrc), 'getWorkflowRunsForSha verbose listing should interpolate ${run.html_url}');
 });
 
-test('src/github-merge.lib.mjs normalized check entries carry html_url field', () => {
+test('src/lib/github/merge/merge.mjs normalized check entries carry html_url field', () => {
   // The pending/queued/cancelled checks must surface html_url to the blocker code.
   assert(/html_url:\s*check\.html_url\s*\|\|\s*check\.details_url/.test(ghMergeSrc), 'normalized check_run entries should fall back to details_url when html_url is missing');
 });
@@ -100,7 +100,7 @@ test('src/github-merge.lib.mjs normalized check entries carry html_url field', (
 
 console.log('\nGroup 2: Behavioural simulation of blocker enrichment');
 
-// Mirrors the no_checks + workflowRuns.length > 0 branch in src/solve.auto-merge-helpers.lib.mjs
+// Mirrors the no_checks + workflowRuns.length > 0 branch in src/lib/github/merge/auto-merge-helpers.mjs
 const formatRunLine = run => {
   const status = run.conclusion ? `${run.status}/${run.conclusion}` : run.status;
   return `${run.name} [${status}] — ${run.html_url}`;
@@ -114,7 +114,7 @@ function buildNoChecksBlocker(workflowRuns, sha, owner = 'link-foundation', repo
   };
 }
 
-// Mirrors the pending branch in src/solve.auto-merge-helpers.lib.mjs
+// Mirrors the pending branch in src/lib/github/merge/auto-merge-helpers.mjs
 function buildPendingBlocker(pendingChecks) {
   return {
     type: 'ci_pending',
@@ -127,7 +127,7 @@ function buildPendingBlocker(pendingChecks) {
   };
 }
 
-// Mirrors the cancelled branch in src/solve.auto-merge-helpers.lib.mjs
+// Mirrors the cancelled branch in src/lib/github/merge/auto-merge-helpers.mjs
 function buildCancelledBlocker(cancelledChecks, sha) {
   return {
     type: 'ci_cancelled',
@@ -248,7 +248,7 @@ test('no_checks branch: in_progress runs do NOT trigger noCiTriggered (race cond
 
 // ===== User-facing waiting message =====
 //
-// `solve.auto-merge.lib.mjs` joins blocker.details with ', ' to produce the
+// `lib/github/merge/auto-merge.mjs` joins blocker.details with ', ' to produce the
 // "⏳ Waiting for CI: ..." line. Verify the joined output reads cleanly with URLs.
 
 console.log('\nGroup 4: User-facing waiting message format');
@@ -299,7 +299,7 @@ test('joined details work cleanly for multiple runs', () => {
 
 console.log('\nGroup 5: Cross-commit active workflow runs (#1712 follow-up)');
 
-// Mirrors getActivePRWorkflowRuns from src/github-merge-repo-actions.lib.mjs
+// Mirrors getActivePRWorkflowRuns from src/lib/github/merge/repo-actions.mjs
 function buildActivePRWorkflowRuns(commitsWithRuns, headSha) {
   const ACTIVE_STATUSES = new Set(['in_progress', 'pending', 'queued', 'waiting', 'requested']);
   const groups = [];
@@ -375,7 +375,7 @@ test('no_checks branch: per-run lines are NOT printed twice in the same code pat
   // specifically check the no_checks branch by looking for a loop over `workflowRuns` that
   // emits per-run verbose lines.
   const noChecksRangeMatch = autoMergeHelpersSrc.match(/workflow_run and check_runs APIs[\s\S]*?type:\s*'ci_pending'/);
-  assert(noChecksRangeMatch, 'expected to find the no_checks "race condition" branch in solve.auto-merge-helpers.lib.mjs');
+  assert(noChecksRangeMatch, 'expected to find the no_checks "race condition" branch in lib/github/merge/auto-merge-helpers.mjs');
   const noChecksBranchSrc = noChecksRangeMatch[0];
   const dupeRunIteration = /for\s*\(\s*const\s+run\s+of\s+workflowRuns\s*\)[\s\S]{0,200}\[VERBOSE\] \/merge:\s+-/.test(noChecksBranchSrc);
   assert(!dupeRunIteration, "no_checks 'race condition' branch must not iterate workflowRuns to emit per-run [VERBOSE] /merge:   - ... lines (getWorkflowRunsForSha already prints them)");
@@ -390,7 +390,7 @@ test('verbose lines reference commit URL, not just short SHA', () => {
 console.log('\nGroup 7: Status explanations included in verbose log');
 
 test('explainStatus helper produces a hint for in_progress, queued, pending', () => {
-  // Replay the helper from src/solve.auto-merge-helpers.lib.mjs.
+  // Replay the helper from src/lib/github/merge/auto-merge-helpers.mjs.
   const STATUS_HINTS = {
     in_progress: 'currently executing',
     queued: 'waiting for a runner',
@@ -419,7 +419,7 @@ test('source file declares STATUS_HINTS / CONCLUSION_HINTS for inline explanatio
 console.log('\nGroup 8: User-facing message renders multi-line for >1 details');
 
 test('renderBlocker logic puts each detail on its own line when there are multiple', () => {
-  // Simulate the renderBlocker callable used in solve.auto-merge.lib.mjs.
+  // Simulate the renderBlocker callable used in lib/github/merge/auto-merge.mjs.
   // It must produce one line for header + one line per detail when details.length > 1.
   const details = ['Build [in_progress] — https://example.com/1', 'Test [queued] — https://example.com/2'];
   const blocker = { details, message: 'Waiting on 2 runs' };

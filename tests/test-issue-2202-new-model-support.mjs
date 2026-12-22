@@ -10,8 +10,8 @@
 import assert from 'assert';
 
 const { CLAUDE_MODELS, CODEX_MODELS, MODELS_SUPPORTING_1M_CONTEXT, validateModelName, supports1mContext, getAvailableModelNames, claudeModels, codexModels, defaultModels, defaultFallbackModels, resolveDefaultFallbackModel, resolveModelId, mapModelForTool, getModelMapForTool, primaryModelNames } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/claude.lib.mjs');
-const { isFable5, isMythos5, isFable5OrMythos5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel } = await import('../src/config.lib.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/tools/claude.mjs');
+const { isFable5, isMythos5, isFable5OrMythos5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing new model support (Issue #2202)\n');
 
@@ -63,7 +63,7 @@ test('claude-fable-5-1 resolves in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['claude-fable-5-1'], 'claude-fable-5-1');
 });
 
-test('fable-5-1 resolves in availableModels (claude.lib.mjs)', () => {
+test('fable-5-1 resolves in availableModels (lib/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['fable-5-1'], 'claude-fable-5-1');
 });
 

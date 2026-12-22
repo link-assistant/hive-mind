@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 const libPath = path.join(repoRoot, 'src', 'lib.mjs');
-const useMBootstrapPath = pathToFileURL(path.join(repoRoot, 'src', 'use-m-bootstrap.lib.mjs')).href;
+const useMBootstrapPath = pathToFileURL(path.join(repoRoot, 'src', 'lib/runtime/modules/use-m-bootstrap.mjs')).href;
 
 const runBrokenPipeCase = streamName => {
   const childScript = `

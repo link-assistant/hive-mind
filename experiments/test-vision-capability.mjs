@@ -12,7 +12,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 // Import the vision capability check function
-const { checkModelVisionCapability, fetchModelInfo, mapModelToId } = await import('../src/claude.lib.mjs');
+const { checkModelVisionCapability, fetchModelInfo, mapModelToId } = await import('../src/lib/tools/claude.mjs');
 
 console.log('Testing vision capability detection using models.dev API\n');
 console.log('='.repeat(60) + '\n');

@@ -57,9 +57,9 @@ async function testEmptyRepoFork() {
   log('\nTest completed!');
 
   // Test that the actual solve command would handle this correctly
-  log('\n=== Verifying implementation in solve.repository.lib.mjs ===');
+  log('\n=== Verifying implementation in lib/github/repositories/repository.mjs ===');
 
-  const filePath = path.join(process.cwd(), 'src', 'solve.repository.lib.mjs');
+  const filePath = path.join(process.cwd(), 'src', 'lib/github/repositories/repository.mjs');
   try {
     const content = await fs.readFile(filePath, 'utf-8');
 

@@ -53,8 +53,8 @@ test('size gate checks every workflow, counts an unterminated last line and igno
 test('workflow helpers load without contacting dependency CDNs', () => {
   const script = `
     globalThis.fetch = () => { throw new Error('offline'); };
-    await import('./scripts/formal-ai-draft-evidence.lib.mjs');
-    await import('./scripts/github-actions.lib.mjs');
+    await import('./src/lib/github/automation/release/formal-ai-draft-evidence.mjs');
+    await import('./src/lib/github/automation/actions.mjs');
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);

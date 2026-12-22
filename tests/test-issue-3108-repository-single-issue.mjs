@@ -17,10 +17,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { selectSingleIssueTarget } from '../src/solve.repository-mode.lib.mjs';
-import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
-import { checkRepositoryModeWork, preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue, replyIfRepositoryHasNoWork } from '../src/telegram-solve-repository-preflight.lib.mjs';
-import { parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
+import { selectSingleIssueTarget } from '../src/lib/github/repositories/repository-mode.mjs';
+import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { checkRepositoryModeWork, preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue, replyIfRepositoryHasNoWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
+import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'lino-objects-codec';

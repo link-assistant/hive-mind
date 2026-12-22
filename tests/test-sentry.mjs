@@ -52,9 +52,9 @@ runTest('instrument.mjs file exists', () => {
   return fs.existsSync(instrumentPath);
 });
 
-// Test 2: Check if sentry.lib.mjs exists
-runTest('sentry.lib.mjs file exists', () => {
-  const sentryLibPath = join(projectRoot, 'src', 'sentry.lib.mjs');
+// Test 2: Check if lib/telemetry/sentry.mjs exists
+runTest('lib/telemetry/sentry.mjs file exists', () => {
+  const sentryLibPath = join(projectRoot, 'src', 'lib/telemetry/sentry.mjs');
   return fs.existsSync(sentryLibPath);
 });
 
@@ -119,11 +119,11 @@ runTest('instrument.mjs has correct imports', () => {
 // Test 7: Check if DSN is configured
 runTest('Sentry DSN is configured', () => {
   const instrumentPath = join(projectRoot, 'src', 'instrument.mjs');
-  const configPath = join(projectRoot, 'src', 'config.lib.mjs');
+  const configPath = join(projectRoot, 'src', 'lib/config/config.mjs');
   const instrumentContent = fs.readFileSync(instrumentPath, 'utf8');
   const configContent = fs.readFileSync(configPath, 'utf8');
 
-  // DSN should be in config.lib.mjs and referenced in instrument.mjs
+  // DSN should be in lib/config/config.mjs and referenced in instrument.mjs
   return instrumentContent.includes('dsn:') && configContent.includes('https://77b711f23c84cbf74366df82090dc389@o4510072519983104.ingest.us.sentry.io/4510072523325440');
 });
 
@@ -167,9 +167,9 @@ runTest('Sentry has privacy protections', () => {
   return content.includes('sendDefaultPii: false') && content.includes('beforeSend');
 });
 
-// Test 13: Verify export functions in sentry.lib.mjs
-runTest('sentry.lib.mjs exports required functions', () => {
-  const sentryLibPath = join(projectRoot, 'src', 'sentry.lib.mjs');
+// Test 13: Verify export functions in lib/telemetry/sentry.mjs
+runTest('lib/telemetry/sentry.mjs exports required functions', () => {
+  const sentryLibPath = join(projectRoot, 'src', 'lib/telemetry/sentry.mjs');
   const content = fs.readFileSync(sentryLibPath, 'utf8');
 
   const requiredExports = ['export const initializeSentry', 'export const withSentry', 'export const reportError', 'export const flushSentry', 'export const closeSentry'];

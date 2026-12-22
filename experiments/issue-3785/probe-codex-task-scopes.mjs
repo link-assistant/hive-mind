@@ -8,7 +8,7 @@ import path from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
 import { promisify } from 'node:util';
-import { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from '../../src/codex-capability-preflight.lib.mjs';
+import { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from '../../src/lib/codex/capability-preflight.mjs';
 
 const execute = promisify(execFile);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-3785-task-scopes-'));

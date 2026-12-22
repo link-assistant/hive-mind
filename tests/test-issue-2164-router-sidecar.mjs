@@ -13,12 +13,12 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
-import { acquireRouterSidecar, attachRouterToNetwork, buildRouterSidecarRunArgs, decodeRouterTokenId, getRouterCredentialMounts, issueRouterTaskToken, isRouterSidecarEnabled, readRouterCaCertificate, readRouterNetworkIp, registerRouterProvider, releaseRouterSidecar, resolveRouterSidecarImage, resolveRouterTokenSecret, wireRouterTaskContainer } from '../src/router-sidecar.lib.mjs';
-import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask } from '../src/router-task-isolation.lib.mjs';
-import { runRouterMaintenanceTick, startRouterMaintenance, stopIdleRouterSidecar } from '../src/router-maintenance.lib.mjs';
-import { FORMAL_AI_SIDECAR_NETWORK_NAME } from '../src/formal-ai-sidecar.lib.mjs';
-import { ROUTER_STORAGE_INSPECT_FORMAT } from '../src/router-storage-contract.lib.mjs';
-import { buildRouterFormalAiProviderArgs, getInternalRouterBaseUrl, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_FORMAL_AI_MODEL, ROUTER_FORMAL_AI_PROVIDER_NAME, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/router-isolation.lib.mjs';
+import { acquireRouterSidecar, attachRouterToNetwork, buildRouterSidecarRunArgs, decodeRouterTokenId, getRouterCredentialMounts, issueRouterTaskToken, isRouterSidecarEnabled, readRouterCaCertificate, readRouterNetworkIp, registerRouterProvider, releaseRouterSidecar, resolveRouterSidecarImage, resolveRouterTokenSecret, wireRouterTaskContainer } from '../src/lib/router/sidecar.mjs';
+import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask } from '../src/lib/router/task-isolation.mjs';
+import { runRouterMaintenanceTick, startRouterMaintenance, stopIdleRouterSidecar } from '../src/lib/router/maintenance.mjs';
+import { FORMAL_AI_SIDECAR_NETWORK_NAME } from '../src/lib/formal-ai/sidecar.mjs';
+import { ROUTER_STORAGE_INSPECT_FORMAT } from '../src/lib/router/storage-contract.mjs';
+import { buildRouterFormalAiProviderArgs, getInternalRouterBaseUrl, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_FORMAL_AI_MODEL, ROUTER_FORMAL_AI_PROVIDER_NAME, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/lib/router/isolation.mjs';
 
 let passed = 0;
 let failed = 0;

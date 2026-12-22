@@ -1,6 +1,6 @@
 // Replays the Rust --tool codex log through the shared guard (issue #2316).
 import { readFileSync } from 'node:fs';
-import { createToolCallLoopGuard } from '../src/tool-call-loop-guard.lib.mjs';
+import { createToolCallLoopGuard } from '../src/lib/tools/runtime/call-loop-guard.mjs';
 const lines = readFileSync(new URL('../docs/case-studies/issue-2320/logs/rust-codex.log', import.meta.url), 'utf8').split('\n');
 let stopped = 0;
 const guard = createToolCallLoopGuard({

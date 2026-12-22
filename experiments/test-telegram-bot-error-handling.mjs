@@ -24,7 +24,7 @@ console.log('\nTest 1: Checking Sentry integration imports...');
 try {
   const fileContent = await readFile(join(__dirname, '../src/telegram-bot.mjs'), 'utf-8');
 
-  const hasSentryImport = fileContent.includes("await import('./sentry.lib.mjs')");
+  const hasSentryImport = fileContent.includes("await import('./lib/telemetry/sentry.mjs')");
   const hasReportError = fileContent.includes('reportError');
   const hasInitializeSentry = fileContent.includes('initializeSentry');
   const hasAddBreadcrumb = fileContent.includes('addBreadcrumb');

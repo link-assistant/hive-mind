@@ -3,7 +3,7 @@
 // Test script to verify Sonnet 4.5 model mapping works correctly
 
 // Import the mapModelToId function
-import { mapModelToId } from '../src/claude.lib.mjs';
+import { mapModelToId } from '../src/lib/tools/claude.mjs';
 
 console.log('Testing Sonnet 4.5 model mapping...\n');
 

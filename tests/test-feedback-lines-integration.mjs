@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { gh, ghApi } from '../scripts/github-actions.lib.mjs';
-import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../scripts/task-fixture.lib.mjs';
+import { gh, ghApi } from '../src/lib/github/automation/actions.mjs';
+import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const execute = promisify(execFile);
 let repository = process.env.GITHUB_REPOSITORY || 'link-assistant/hive-mind';

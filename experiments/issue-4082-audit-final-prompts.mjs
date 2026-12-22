@@ -27,7 +27,7 @@ const markdown = [
   [/^\s*\|.*\|\s*$/m, 'table'],
 ];
 for (const tool of tools) {
-  const mod = await import(`../src/${tool}.prompts.lib.mjs`);
+  const mod = await import(`../src/lib/prompts/${tool}.mjs`);
   const argv = { ...params.argv, tool };
   for (const [kind, build] of [
     ['user', mod.buildUserPrompt],

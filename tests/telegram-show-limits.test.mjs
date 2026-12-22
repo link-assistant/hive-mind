@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit tests for src/telegram-show-limits.lib.mjs (issue #594).
+ * Unit tests for src/lib/telegram/show-limits.mjs (issue #594).
  *
  * Covers: extractShowLimitsFlag, pickLimitsToolKey, captureLimitsSnapshot,
  * formatLimitsSnapshotBlock, formatLimitsDeltaBlock, appendInfoSection,
@@ -10,8 +10,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
-import { extractShowLimitsFlag, pickLimitsToolKey, captureLimitsSnapshot, formatLimitsSnapshotBlock, formatLimitsDeltaBlock, appendInfoSection, handleShowLimitsFlag, captureStartSnapshotAndAppend, SHOW_LIMITS_FLAG_NAME, NO_SHOW_LIMITS_FLAG_NAME } from '../src/telegram-show-limits.lib.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { extractShowLimitsFlag, pickLimitsToolKey, captureLimitsSnapshot, formatLimitsSnapshotBlock, formatLimitsDeltaBlock, appendInfoSection, handleShowLimitsFlag, captureStartSnapshotAndAppend, SHOW_LIMITS_FLAG_NAME, NO_SHOW_LIMITS_FLAG_NAME } from '../src/lib/telegram/show-limits.mjs';
 
 await preloadAllLocales();
 

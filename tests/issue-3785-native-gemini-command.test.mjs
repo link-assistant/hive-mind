@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { installNativeGeminiCommand, verifyNativeGeminiCommand } from '../src/native-gemini-command.lib.mjs';
+import { installNativeGeminiCommand, verifyNativeGeminiCommand } from '../src/lib/native/native-gemini-command.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-gemini-command-'));

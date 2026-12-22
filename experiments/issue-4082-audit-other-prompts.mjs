@@ -1,8 +1,8 @@
 /* global console */
 // PR #4083 feedback: audit the non-solve prompts (organize, task split, task plan)
 // for single-line prompts and markdown syntax.
-import { ORGANIZE_SYSTEM_PROMPT, buildOrganizationPrompts } from '../src/organize.prompts.lib.mjs';
-import { buildTaskSplitPrompt, buildTaskSplitSystemPrompt } from '../src/task.split.lib.mjs';
+import { ORGANIZE_SYSTEM_PROMPT, buildOrganizationPrompts } from '../src/lib/prompts/organize.mjs';
+import { buildTaskSplitPrompt, buildTaskSplitSystemPrompt } from '../src/lib/github/task/split.mjs';
 
 const issue = { owner: 'o', repo: 'r', number: 1, url: 'https://github.com/o/r/issues/1', title: 'T', body: 'Body' };
 const org = buildOrganizationPrompts({ repository: { fullName: 'o/r', url: 'https://github.com/o/r' }, issueTypes: [{ name: 'Bug' }], labels: [{ name: 'bug' }], issues: [{ number: 1, title: 'T', body: 'B', labels: [] }] });

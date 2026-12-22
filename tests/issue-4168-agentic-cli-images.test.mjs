@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
-import { updateNativeClaude } from '../src/agentic-cli-install.lib.mjs';
+import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+import { updateNativeClaude } from '../src/lib/agents/cli/agentic-cli-install.mjs';
 import { promises as io } from 'node:fs';
-import { buildStartCommandArgs } from '../src/isolation-runner.lib.mjs';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { CodexStockBaselineError } from '../src/codex-stock-skills.lib.mjs';
+import { buildStartCommandArgs } from '../src/lib/docker/isolation/index.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { CodexStockBaselineError } from '../src/lib/codex/stock/skills.mjs';
 
 const execFileAsync = promisify(execFile);
 const agenticIds = ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen', 'copilot'];

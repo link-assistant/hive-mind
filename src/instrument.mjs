@@ -1,6 +1,6 @@
 // Lazy-load config only when needed to avoid loading use-m at module initialization
 // This prevents network fetches that can hang during --help or --version
-import { sanitizeSentryLog, sanitizeSentryValue } from './instrument.sanitize.lib.mjs';
+import { sanitizeSentryLog, sanitizeSentryValue } from './lib/telemetry/instrument.sanitize.mjs';
 
 // Check if Sentry should be disabled
 const shouldDisableSentry = () => {
@@ -26,7 +26,7 @@ const shouldDisableSentry = () => {
   }
 
   // Disable Sentry for dry-run mode to avoid unnecessary network calls that might fail
-  // This prevents config.lib.mjs from loading use-m from CDN in testing scenarios
+  // This prevents lib/config/config.mjs from loading use-m from CDN in testing scenarios
   if (process.argv.includes('--dry-run')) {
     return true;
   }
@@ -50,7 +50,7 @@ if (!shouldDisableSentry()) {
   try {
     // Dynamically import config only when Sentry is actually being initialized
     // This avoids loading use-m before command-line arguments are processed
-    const { sentry, version } = await import('./config.lib.mjs');
+    const { sentry, version } = await import('./lib/config/config.mjs');
 
     // Dynamically import Sentry packages only when needed
     const sentryModule = await import('@sentry/node');

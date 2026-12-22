@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { DRAFT_STEP, evaluateDraftHealth, findRepeatedFailure, isExecutedAttempt } from '../scripts/formal-ai-draft-health.lib.mjs';
-import { DRAFT_DECISION_CODES, createdDraftPullRequestNumber, isAttemptPullRequest } from '../scripts/formal-ai-draft.lib.mjs';
-import { parseDraftOutcome } from '../scripts/formal-ai-draft-outcome.lib.mjs';
+import { DRAFT_STEP, evaluateDraftHealth, findRepeatedFailure, isExecutedAttempt } from '../scripts/lib/formal-ai-draft-health.mjs';
+import { DRAFT_DECISION_CODES, createdDraftPullRequestNumber, isAttemptPullRequest } from '../src/lib/github/automation/formal-ai-draft.mjs';
+import { parseDraftOutcome } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
 
 const script = fileURLToPath(new URL('../scripts/formal-ai-draft.mjs', import.meta.url));
 const repository = 'link-assistant/hive-mind';

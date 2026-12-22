@@ -8,7 +8,7 @@
 
 import assert from 'assert/strict';
 import { telegramRouting } from '../src/orchestrator/lib/telegram.mjs';
-import { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg, FIX_COMMAND_NAMES, getFixCommandNameFromText, getFixToolFromArgs, registerFixCommand } from '../src/telegram-fix-command.lib.mjs';
+import { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg, FIX_COMMAND_NAMES, getFixCommandNameFromText, getFixToolFromArgs, registerFixCommand } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 
 let passed = 0;
 let failed = 0;

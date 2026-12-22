@@ -7,15 +7,15 @@
 console.log('🧪 Testing Qwen integration...\n');
 
 try {
-  // Test qwen.lib.mjs imports
-  console.log('1. Testing qwen.lib.mjs imports...');
-  const qwenLib = await import('../src/qwen.lib.mjs');
+  // Test lib/tools/qwen.mjs imports
+  console.log('1. Testing lib/tools/qwen.mjs imports...');
+  const qwenLib = await import('../src/lib/tools/qwen.mjs');
   const { mapModelToId, validateQwenConnection, handleQwenRuntimeSwitch, executeQwen, executeQwenCommand, checkForUncommittedChanges } = qwenLib;
 
   if (!mapModelToId || !validateQwenConnection || !executeQwen || !executeQwenCommand || !checkForUncommittedChanges) {
-    throw new Error('Missing required exports from qwen.lib.mjs');
+    throw new Error('Missing required exports from lib/tools/qwen.mjs');
   }
-  console.log('   ✅ qwen.lib.mjs exports validated');
+  console.log('   ✅ lib/tools/qwen.mjs exports validated');
 
   // Test model mapping
   console.log('\n2. Testing model mapping...');
@@ -35,15 +35,15 @@ try {
   }
   console.log('   ✅ Model mapping works correctly');
 
-  // Test qwen.prompts.lib.mjs imports
-  console.log('\n3. Testing qwen.prompts.lib.mjs imports...');
-  const qwenPrompts = await import('../src/qwen.prompts.lib.mjs');
+  // Test lib/prompts/qwen.mjs imports
+  console.log('\n3. Testing lib/prompts/qwen.mjs imports...');
+  const qwenPrompts = await import('../src/lib/prompts/qwen.mjs');
   const { buildUserPrompt, buildSystemPrompt } = qwenPrompts;
 
   if (!buildUserPrompt || !buildSystemPrompt) {
-    throw new Error('Missing required exports from qwen.prompts.lib.mjs');
+    throw new Error('Missing required exports from lib/prompts/qwen.mjs');
   }
-  console.log('   ✅ qwen.prompts.lib.mjs exports validated');
+  console.log('   ✅ lib/prompts/qwen.mjs exports validated');
 
   // Test prompt building
   console.log('\n4. Testing prompt building...');
@@ -83,9 +83,9 @@ try {
   console.log(`   User prompt length: ${userPrompt.length} chars`);
   console.log(`   System prompt length: ${systemPrompt.length} chars`);
 
-  // Test config.lib.mjs timeout
-  console.log('\n5. Testing config.lib.mjs qwen timeout...');
-  const config = await import('../src/config.lib.mjs');
+  // Test lib/config/config.mjs timeout
+  console.log('\n5. Testing lib/config/config.mjs qwen timeout...');
+  const config = await import('../src/lib/config/config.mjs');
   const { timeouts } = config;
 
   if (!timeouts.qwenCli) {
@@ -101,9 +101,9 @@ try {
 
   console.log('\n✅ All tests passed!');
   console.log('\n📋 Summary:');
-  console.log('   • qwen.lib.mjs - OK');
-  console.log('   • qwen.prompts.lib.mjs - OK');
-  console.log('   • config.lib.mjs - OK');
+  console.log('   • lib/tools/qwen.mjs - OK');
+  console.log('   • lib/prompts/qwen.mjs - OK');
+  console.log('   • lib/config/config.mjs - OK');
   console.log('   • Model mapping - OK');
   console.log('   • Prompt building - OK');
   console.log('\n🎉 Qwen integration is ready to use!');

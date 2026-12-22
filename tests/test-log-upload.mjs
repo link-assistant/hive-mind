@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Tests for log-upload.lib.mjs
+ * Tests for lib/github/logs/log-upload.mjs
  *
  * These tests verify the log upload functionality works correctly:
  * - No empty string arguments are passed to gh-upload-log (Issue #1088)
@@ -13,7 +13,7 @@
  */
 
 import { isIntegrationEnabled } from './integration-guard.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 // Use use-m to dynamically import modules for cross-runtime compatibility
 const use = await ensureUseM();
@@ -79,7 +79,7 @@ const assertFalse = (condition, message) => {
   }
 };
 
-console.log('🧪 Running log-upload.lib.mjs tests...\n');
+console.log('🧪 Running lib/github/logs/log-upload.mjs tests...\n');
 
 // =============================================================================
 // Test 1: Command argument building - no empty strings
@@ -263,7 +263,7 @@ console.log('\n📋 Test 7: Issue #1096 - argument parsing (integration)');
       await fs.writeFile(testFile, 'Test content for issue 1096 regression test\n');
 
       // Test using the actual module with command-stream
-      const logUploadModule = await import('../src/log-upload.lib.mjs');
+      const logUploadModule = await import('../src/lib/github/logs/log-upload.mjs');
       const { uploadLogWithGhUploadLog } = logUploadModule;
 
       // Run the upload (verbose=true to get detailed output)
@@ -357,7 +357,7 @@ console.log('\n📋 Test 9: Issue #1173 - Large file handling logic');
   // - Instead, they should be uploaded via gh-upload-log
   // - The useLargeFileMode flag should trigger gh-upload-log path
 
-  const fileMaxSize = 25 * 1024 * 1024; // 25MB (from config.lib.mjs)
+  const fileMaxSize = 25 * 1024 * 1024; // 25MB (from lib/config/config.mjs)
 
   // Test scenarios for file size handling
   const testCases = [

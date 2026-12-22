@@ -29,12 +29,12 @@ let modules;
 
 try {
   modules = {
-    claude: await import('../src/claude.prompts.lib.mjs'),
-    agent: await import('../src/agent.prompts.lib.mjs'),
-    codex: await import('../src/codex.prompts.lib.mjs'),
-    gemini: await import('../src/gemini.prompts.lib.mjs'),
-    opencode: await import('../src/opencode.prompts.lib.mjs'),
-    qwen: await import('../src/qwen.prompts.lib.mjs'),
+    claude: await import('../src/lib/prompts/claude.mjs'),
+    agent: await import('../src/lib/prompts/agent.mjs'),
+    codex: await import('../src/lib/prompts/codex.mjs'),
+    gemini: await import('../src/lib/prompts/gemini.mjs'),
+    opencode: await import('../src/lib/prompts/opencode.mjs'),
+    qwen: await import('../src/lib/prompts/qwen.mjs'),
   };
 } catch (e) {
   console.error(`Failed to import prompt modules: ${e.message}`);
@@ -100,8 +100,8 @@ test('Fork mode with empty argv → uses original repo', () => {
 console.log('\n📋 Source code verification\n');
 
 for (const name of Object.keys(modules)) {
-  test(`${name}.prompts.lib.mjs: extracts forkedRepo and computes screenshotRepoPath`, () => {
-    const content = readFileSync(join(__dirname, `../src/${name}.prompts.lib.mjs`), 'utf-8');
+  test(`lib/prompts/${name}.mjs: extracts forkedRepo and computes screenshotRepoPath`, () => {
+    const content = readFileSync(join(__dirname, `../src/lib/prompts/${name}.mjs`), 'utf-8');
     assert.ok(content.includes('forkedRepo'), 'Should destructure forkedRepo from params');
     assert.ok(content.includes('screenshotRepoPath'), 'Should compute screenshotRepoPath');
     assert.ok(content.includes('argv?.fork && forkedRepo ? forkedRepo'), 'Should conditionally use forkedRepo when fork mode is active');

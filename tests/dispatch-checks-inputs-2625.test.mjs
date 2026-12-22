@@ -41,7 +41,7 @@ const dispatchInputs = workflow => {
 };
 
 const dispatchedWorkflows = () => {
-  const allowed = read('scripts/dispatch-checks.lib.mjs').match(/ALLOWED_CHECK_WORKFLOWS = Object\.freeze\(\[([^\]]+)\]\)/)[1];
+  const allowed = read('src/lib/github/automation/dispatch-checks.mjs').match(/ALLOWED_CHECK_WORKFLOWS = Object\.freeze\(\[([^\]]+)\]\)/)[1];
   return [...allowed.matchAll(/'([^']+)'/g)].map(match => match[1]);
 };
 
@@ -57,7 +57,7 @@ test('the dispatch-checks action defaults only to workflows the script allows', 
 
 test('the dispatch passes mode=checks and nothing else', () => {
   // Issue #4149: dispatched through the REST endpoint, which returns the run.
-  assert.match(read('scripts/dispatch-checks.lib.mjs'), /\(\{ ref, inputs: \{ mode: 'checks' \}, return_run_details: true \}\)/);
+  assert.match(read('src/lib/github/automation/dispatch-checks.mjs'), /\(\{ ref, inputs: \{ mode: 'checks' \}, return_run_details: true \}\)/);
 });
 
 for (const workflow of dispatchedWorkflows()) {

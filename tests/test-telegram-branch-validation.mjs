@@ -5,7 +5,7 @@
  * Tests that validateBranchInArgs() correctly parses and validates branch flags from args arrays
  */
 
-import { validateBranchInArgs } from '../src/solve.branch.lib.mjs';
+import { validateBranchInArgs } from '../src/lib/github/repositories/branch.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

@@ -1,5 +1,5 @@
 // Debug helper: why does the cross-repository check fail closed? (#3276)
-import { checkIssueLinksBeforeMerge } from '../src/issue-link-verification.lib.mjs';
+import { checkIssueLinksBeforeMerge } from '../src/lib/github/issues/issue-link-verification.mjs';
 const json = value => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
 const responses = {
   'repos/link-assistant/agent/pulls/326': { body: 'Fixes #322\nFixes #7\nFixes other/project#7', head: { sha: 'a'.repeat(40), ref: 'issue-322-x' }, base: { ref: 'main' } },

@@ -5,13 +5,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkGitHubTerminalState } from '../src/github-terminal-state.lib.mjs';
-import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
-import { getLastSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/solve-progress.lib.mjs';
-import { buildCiStopExtraSection } from '../src/ci-stop-telegram.lib.mjs';
-import { buildArgsFromParsedArgv } from '../src/cli-option-forwarding.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { parseArguments, SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
+import { checkGitHubTerminalState } from '../src/lib/github/terminal-state.mjs';
+import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { getLastSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/lib/solve/progress.mjs';
+import { buildCiStopExtraSection } from '../src/lib/telegram/ci-stop-telegram.mjs';
+import { buildArgsFromParsedArgv } from '../src/lib/cli/option-forwarding.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { parseArguments, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
 
 const noop = () => {};
 const params = { owner: 'o', repo: 'ui', issueNumber: 337, prNumber: 341 };
@@ -132,7 +132,7 @@ esac
     { mode: 0o755 }
   );
   process.env.PATH = `${dir}:${oldPath}`;
-  const { attemptAutoMerge, watchUntilMergeable } = await import('../src/solve.auto-merge.lib.mjs');
+  const { attemptAutoMerge, watchUntilMergeable } = await import('../src/lib/github/merge/auto-merge.mjs');
   const issue = reason => JSON.stringify({ number: 337, state: 'closed', state_reason: reason, body: '', title: 'Follow-up' });
   const run = async (before, after, options = {}, merge = attemptAutoMerge) => {
     for (const name of ['posts', 'calls', 'merged', 'probed']) rmSync(file(name), { force: true });

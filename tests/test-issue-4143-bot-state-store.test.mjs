@@ -14,10 +14,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { assert, asyncTest, printSummary, getFailCount, skip } from './test-helpers.mjs';
-import { formatLinoTree, formatVerifiedLinoTree, normalizeStringTree, parseLinoTree, quoteLinoScalar, stringTreesEqual } from '../src/bot-state-lino.lib.mjs';
-import { MAX_LINE_DEPTH, createLinksStore, decodeDoublets, encodeDoublets, resolveClinkCommand, toLinkName } from '../src/bot-state-links.lib.mjs';
-import { createBotStateStore, stateToStringTree, stringTreeToState } from '../src/bot-state-store.lib.mjs';
-import { currentLockOwner, isLockOwnerDead, resolveStateLockMode, withStateLock } from '../src/state-lock.lib.mjs';
+import { formatLinoTree, formatVerifiedLinoTree, normalizeStringTree, parseLinoTree, quoteLinoScalar, stringTreesEqual } from '../src/lib/telegram/state/state-lino.mjs';
+import { MAX_LINE_DEPTH, createLinksStore, decodeDoublets, encodeDoublets, resolveClinkCommand, toLinkName } from '../src/lib/telegram/state/state-links.mjs';
+import { createBotStateStore, stateToStringTree, stringTreeToState } from '../src/lib/telegram/state/state-store.mjs';
+import { currentLockOwner, isLockOwnerDead, resolveStateLockMode, withStateLock } from '../src/lib/runtime/state-lock.mjs';
 
 // Trees compare after normalization: empty objects and arrays are not stored.
 const same = (a, b) => stringTreesEqual(normalizeStringTree(a) ?? {}, normalizeStringTree(b) ?? {});

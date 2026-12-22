@@ -18,8 +18,8 @@ import { after, test } from 'node:test';
 
 import { $ } from 'command-stream';
 
-import { commitUncommittedChangesOnCriticalError } from '../src/critical-error-commit.lib.mjs';
-import { restoreRecoveryBranchWork, withRestoredRecoveryBranchWork } from '../src/recovery-branch-restore.lib.mjs';
+import { commitUncommittedChangesOnCriticalError } from '../src/lib/git/critical-error-commit.mjs';
+import { restoreRecoveryBranchWork, withRestoredRecoveryBranchWork } from '../src/lib/recovery/recovery-branch-restore.mjs';
 
 const quiet$ = options => $({ ...options, mirror: false });
 const silentLog = async () => {};
@@ -140,7 +140,7 @@ test('no recovery branch: nothing happens', async () => {
 
 test('solve.mjs restores on continue runs and names the recovery branch in the failure comment', () => {
   const source = readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
-  assert.match(source, /if \(isContinueMode\) feedbackLines = await \(await import\('\.\/recovery-branch-restore\.lib\.mjs'\)\)\.withRestoredRecoveryBranchWork\(feedbackLines, \{ tempDir, branchName, \$, log \}\);/);
+  assert.match(source, /if \(isContinueMode\) feedbackLines = await \(await import\('\.\/lib\/recovery\/recovery-branch-restore\.mjs'\)\)\.withRestoredRecoveryBranchWork\(feedbackLines, \{ tempDir, branchName, \$, log \}\);/);
   assert.ok(source.indexOf('withRestoredRecoveryBranchWork(') < source.indexOf('await checkUncommittedChanges('), 'restored before the uncommitted-changes check');
   assert.match(source, /global\.failurePreservationNote = preservationNote\(preservedWork\)/);
   assert.match(source, /errorMessage: limitReached \? undefined : \[.*, global\.failurePreservationNote\]\.filter\(Boolean\)/);

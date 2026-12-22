@@ -19,10 +19,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { checkDiffShape, evaluateE2eRun, formatE2eReport } from '../scripts/e2e-hello-world.lib.mjs';
-import { compareFormalAiSources, detectWorkflowPushRejection, FORMAL_AI_KNOWN_ISSUES, FORMAL_AI_RELEASES_ISSUE, readShippedFormalAiVersion, resolveShippedFormalAiVersion, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult, WORKFLOW_PUSH_REJECTED } from '../scripts/e2e-matrix-harness.lib.mjs';
-import { helloWorldIssue } from '../scripts/hello-world-task.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { checkDiffShape, evaluateE2eRun, formatE2eReport } from '../src/lib/github/automation/e2e-hello-world.mjs';
+import { compareFormalAiSources, detectWorkflowPushRejection, FORMAL_AI_KNOWN_ISSUES, FORMAL_AI_RELEASES_ISSUE, readShippedFormalAiVersion, resolveShippedFormalAiVersion, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult, WORKFLOW_PUSH_REJECTED } from '../src/lib/github/automation/fixtures/e2e-matrix-harness.mjs';
+import { helloWorldIssue } from '../src/lib/github/automation/fixtures/hello-world-task.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 
 const ISSUE_URL = 'https://github.com/link-assistant/hive-mind/issues/3308';
 // Run 38616580354, `agent / nemotron-3-super-free`, artifact solve.log.

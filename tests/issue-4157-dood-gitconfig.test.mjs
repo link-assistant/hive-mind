@@ -9,10 +9,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../src/docker-mount-namespace.lib.mjs';
-import { planDockerGitConfig } from '../src/isolation-runner.git-config.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
-import { getDockerIsolationAuthMounts } from '../src/isolation-runner.mounts.lib.mjs';
+import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../src/lib/docker/mount-namespace.mjs';
+import { planDockerGitConfig } from '../src/lib/docker/isolation/git-config.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
+import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/mounts.mjs';
 
 const execute = promisify(execFile);
 const home = '/home/box';

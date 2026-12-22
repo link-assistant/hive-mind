@@ -9,7 +9,7 @@
  * Usage: node experiments/test-agent-pricing.mjs
  */
 
-import { parseAgentTokenUsage, calculateAgentPricing } from '../src/agent.lib.mjs';
+import { parseAgentTokenUsage, calculateAgentPricing } from '../src/lib/tools/agent.mjs';
 
 // Sample agent output from PR #864 log (simplified for testing)
 const sampleAgentOutput = `

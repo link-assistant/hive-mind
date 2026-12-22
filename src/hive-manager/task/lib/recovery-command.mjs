@@ -1,7 +1,7 @@
-import { parseGitHubUrl } from '../../../github-url-parser.lib.mjs';
-import { buildResumeCommand, selectLastSessionId } from '../../../session-resume.lib.mjs';
-import { buildShellCommand } from '../../../shell-command.lib.mjs';
-import { applySolveToolAlias, SOLVE_COMMAND_NAMES, TOOL_SOLVE_COMMAND_ALIASES } from '../../../telegram-solve-command.lib.mjs';
+import { parseGitHubUrl } from '../../../lib/github/urls/url-parser.mjs';
+import { buildResumeCommand, selectLastSessionId } from '../../../lib/sessions/resume.mjs';
+import { buildShellCommand } from '../../../lib/runtime/shell-command.mjs';
+import { applySolveToolAlias, SOLVE_COMMAND_NAMES, TOOL_SOLVE_COMMAND_ALIASES } from '../../../lib/telegram/solve/command.mjs';
 import { readAttemptEvidence } from './evidence.mjs';
 
 export function issueTarget(url) {

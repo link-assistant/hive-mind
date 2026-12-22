@@ -27,9 +27,9 @@
 
 import assert from 'node:assert/strict';
 
-import { createCredentialStreamSanitizer, sanitizeCredentialText, findCredentialResiduals, maskToken } from '../src/credential-sanitization-core.lib.mjs';
-import { base64AlignmentFragments, encodedRepresentations, findEncodedKnownTokenRuns, printableRatio, sanitizeEncodedCredentials } from '../src/encoded-credential-detection.lib.mjs';
-import { containsKnownToken, sanitizeCommentBody, sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
+import { createCredentialStreamSanitizer, sanitizeCredentialText, findCredentialResiduals, maskToken } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { base64AlignmentFragments, encodedRepresentations, findEncodedKnownTokenRuns, printableRatio, sanitizeEncodedCredentials } from '../src/lib/logging/sanitize/encoded-credential-detection.mjs';
+import { containsKnownToken, sanitizeCommentBody, sanitizeForPublication, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 // A 40-character `gho_` token, matching the real format without being one.
 const SYNTHETIC_GHO = `gho_${'S'}YNTHETIC${'0'.repeat(4)}NotARealToken${'1'.repeat(10)}`;

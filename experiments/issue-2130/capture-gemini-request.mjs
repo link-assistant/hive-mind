@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { prepareFormalAiRuntime } from '../../src/formal-ai-runtime.lib.mjs';
+import { prepareFormalAiRuntime } from '../../src/lib/formal-ai/runtime.mjs';
 
 const PROMPT = process.env.HIVE_E2E_PROMPT || 'Write a hello world program in Python.';
 const CAPTURE = process.env.HIVE_CAPTURE_FILE || '/tmp/gemini-capture.txt';

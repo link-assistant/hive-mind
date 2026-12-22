@@ -23,11 +23,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { classifyGitHubCommand, ghApiMethod, retryGitHubOperation } from '../src/github-operation-retry.lib.mjs';
-import { execGhWithRetry, ghWithRateLimitRetry, isReadOnlyGhCommand, wrapDollarWithGhRetry } from '../src/github-rate-limit.lib.mjs';
-import { describeTransientError, isTransientNetworkError, isTruncatedGitHubReply } from '../src/transient-errors.lib.mjs';
-import { MAX_CONSECUTIVE_POLL_FAILURES, recordPollFailure } from '../scripts/formal-ai-draft-checks.lib.mjs';
-import { ALLOWED_CHECK_WORKFLOWS, dispatchRequestBody, dispatchedRunUrl, findDispatchedRun, missingRunWarning } from '../scripts/dispatch-checks.lib.mjs';
+import { classifyGitHubCommand, ghApiMethod, retryGitHubOperation } from '../src/lib/github/operation-retry.mjs';
+import { execGhWithRetry, ghWithRateLimitRetry, isReadOnlyGhCommand, wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
+import { describeTransientError, isTransientNetworkError, isTruncatedGitHubReply } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { MAX_CONSECUTIVE_POLL_FAILURES, recordPollFailure } from '../scripts/lib/formal-ai-draft-checks.mjs';
+import { ALLOWED_CHECK_WORKFLOWS, dispatchRequestBody, dispatchedRunUrl, findDispatchedRun, missingRunWarning } from '../src/lib/github/automation/dispatch-checks.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(join(repoRoot, path), 'utf8');
@@ -130,7 +130,7 @@ test('F1: execGhWithRetry decides from the command it runs', async () => {
 });
 
 test('F1: every gh wrapper and script helper forwards the read-only flag', () => {
-  for (const path of ['scripts/github-actions.lib.mjs', 'scripts/github-retry.mjs', 'scripts/repair-release-notes.mjs', 'src/github-rate-limit.lib.mjs', 'src/github-operation-retry.lib.mjs']) {
+  for (const path of ['src/lib/github/automation/actions.mjs', 'scripts/github-retry.mjs', 'src/lib/github/cli/repair-release-notes.mjs', 'src/lib/github/rate-limit.mjs', 'src/lib/github/operation-retry.mjs']) {
     assert.match(read(path), /retryTruncatedReply/, `${path} decides whether a truncated reply is retried`);
   }
 });

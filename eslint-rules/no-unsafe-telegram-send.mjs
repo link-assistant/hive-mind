@@ -11,7 +11,7 @@
  *   the `/stop` confirmation in issue #2166 vanished exactly this way.
  *
  * The project therefore funnels every formatted send through
- * `src/telegram-safe-reply.lib.mjs`, which
+ * `src/lib/telegram/messages/telegram-safe-reply.mjs`, which
  *   1. validates the text with a port of TDLib's `parse_markdown()` *before*
  *      the API call ("check early"),
  *   2. logs every attempt / success / rejection so failures are investigable,
@@ -28,7 +28,7 @@
  *   - `safeReply(ctx, text, options)` — for handler replies
  *   - `safeEditMessageText(telegram, chatId, messageId, undefined, text, options)`
  *   - `safeSendMessage(telegram, chatId, text, options)` — for bot-initiated sends
- *   both from `src/telegram-safe-reply.lib.mjs`.
+ *   both from `src/lib/telegram/messages/telegram-safe-reply.mjs`.
  *
  * The safe-send implementation itself is exempt (it is the funnel), as is the
  * per-update installer that re-installs it on every `ctx.telegram`.
@@ -42,7 +42,7 @@ const ALWAYS_FORMATTED_METHODS = new Set(['replyWithMarkdown', 'replyWithMarkdow
 
 // Files that *are* the funnel (or install it) and therefore must call the raw
 // Telegram methods.
-const EXEMPT_FILES = new Set(['telegram-safe-reply.lib.mjs', 'telegram-context-safety.lib.mjs', 'telegram-markdown-validator.lib.mjs']);
+const EXEMPT_FILES = new Set(['telegram-safe-reply.mjs', 'telegram-context-safety.mjs', 'telegram-markdown-validator.mjs']);
 
 const basename = filename =>
   String(filename || '')
@@ -74,8 +74,8 @@ export default {
       recommended: true,
     },
     messages: {
-      unsafeSend: 'Raw `{{method}}(…, { parse_mode })` bypasses the safe Telegram send funnel: a malformed entity becomes an unhandled 400 and the user sees nothing. Use safeReply/safeSendMessage/safeEditMessageText from src/telegram-safe-reply.lib.mjs (issue #2166).',
-      unsafeFormattedHelper: 'Raw `{{method}}()` always sends formatted text and bypasses the safe Telegram send funnel. Use safeReply from src/telegram-safe-reply.lib.mjs (issue #2166).',
+      unsafeSend: 'Raw `{{method}}(…, { parse_mode })` bypasses the safe Telegram send funnel: a malformed entity becomes an unhandled 400 and the user sees nothing. Use safeReply/safeSendMessage/safeEditMessageText from src/lib/telegram/messages/telegram-safe-reply.mjs (issue #2166).',
+      unsafeFormattedHelper: 'Raw `{{method}}()` always sends formatted text and bypasses the safe Telegram send funnel. Use safeReply from src/lib/telegram/messages/telegram-safe-reply.mjs (issue #2166).',
     },
     schema: [],
   },

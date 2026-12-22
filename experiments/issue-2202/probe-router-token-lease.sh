@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The per-task token lease, run against each image given, with the exact argv
-# `src/router-sidecar.lib.mjs` uses.
+# `src/lib/router/sidecar.mjs` uses.
 #
 # Why this exists: router 0.125.4 lists "deny generic or administrative tokens
 # access to consumer subscriptions unless an exact operator-approved

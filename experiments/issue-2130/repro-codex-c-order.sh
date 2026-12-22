@@ -4,7 +4,7 @@
 #
 # `formal-ai with codex` supplies the provider block as GLOBAL `-c` overrides,
 # before the `exec` subcommand (see codex-shim-capture.txt). Hive Mind appends
-# its own `-c` overrides AFTER `exec` (src/codex.lib.mjs:870). This script runs
+# its own `-c` overrides AFTER `exec` (src/lib/tools/codex.mjs:870). This script runs
 # the same prompt three ways, changing only where the `-c` overrides sit, and
 # records which provider each session actually came up with.
 #

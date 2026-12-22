@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
-import { installTelegramCommandRouting } from '../src/telegram-command-routing.lib.mjs';
+import { installTelegramCommandRouting } from '../src/lib/telegram/messages/telegram-command-routing.mjs';
 
 const chat = { id: -100123, type: 'supergroup' };
 const self = { id: 1, is_bot: true, username: 'project_agent_bot' };

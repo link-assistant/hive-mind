@@ -8,7 +8,7 @@ node examples/collect-logs.mjs --out ./audit           # 把它们收集到 ./au
 node examples/collect-logs.mjs --out ./audit --session <uuid>   # 另加该会话的控制台日志
 ```
 
-脚本会在收集结果旁写下 `INDEX.md`，记录哪些内容被收入、哪些被跳过，以及每个位置存放什么。它遍历的清单就是 `src/router-logs.lib.mjs` 中的 `describeSystemLogLocations()`——与本页所记录的是同一份，放在代码里正是为了让两者不会各说各话。
+脚本会在收集结果旁写下 `INDEX.md`，记录哪些内容被收入、哪些被跳过，以及每个位置存放什么。它遍历的清单就是 `src/lib/router/logs.mjs` 中的 `describeSystemLogLocations()`——与本页所记录的是同一份，放在代码里正是为了让两者不会各说各话。
 
 ## 各个位置
 
@@ -49,7 +49,7 @@ docker run --rm --entrypoint cp \
   ghcr.io/link-assistant/router:0.109.0 -a /data/router/. /export/
 ```
 
-`src/router-logs.lib.mjs` 中的 `collectRouterLogs()` 先尝试前者，失败则回退到后者。请留意回退命令中的两处安全细节，手动执行时同样值得保留：数据卷以**只读**方式挂载，因此收集证据绝不会损坏证据；`--user` 则让导出的文件无需 root 即可读取。
+`src/lib/router/logs.mjs` 中的 `collectRouterLogs()` 先尝试前者，失败则回退到后者。请留意回退命令中的两处安全细节，手动执行时同样值得保留：数据卷以**只读**方式挂载，因此收集证据绝不会损坏证据；`--user` 则让导出的文件无需 root 即可读取。
 
 ## 找到你要的那次运行
 

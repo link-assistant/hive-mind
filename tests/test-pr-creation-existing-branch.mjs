@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import assert from 'assert';
-import { buildPushRejectionExplanation } from '../src/solve.branch-divergence.lib.mjs';
+import { buildPushRejectionExplanation } from '../src/lib/github/repositories/branch-divergence.mjs';
 
 // Test configuration
 const TEST_ISSUE = process.env.TEST_ISSUE || '1';

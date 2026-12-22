@@ -2,7 +2,7 @@
 /**
  * Version Information Library Unit Tests
  *
- * Tests for the version-info.lib.mjs module, including:
+ * Tests for the lib/version/info.mjs module, including:
  * - VERSION_COMMANDS coverage for all expected software categories
  * - formatVersionMessage() output formatting for all sections
  * - getVersionInfo() structure and behavior
@@ -13,7 +13,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { getVersionInfo as gatherVersionInfo, formatVersionMessage } from '../src/version-info.lib.mjs';
+import { getVersionInfo as gatherVersionInfo, formatVersionMessage } from '../src/lib/version/info.mjs';
 import { test, asyncTest, printSummary, getFailCount } from './test-helpers.mjs';
 
 // These assertions validate report structure, independent of installed tools.

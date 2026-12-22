@@ -23,10 +23,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { countPromptLines, extractFrameText, formatPromptLogBlock, logFinalPrompts } from '../src/prompt-log.lib.mjs';
-import { createBidirectionalHandler, utils as bidirectionalUtils } from '../src/bidirectional-interactive.lib.mjs';
-import { runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
-import { buildOrganizationPrompts, chunkOrganizationIssues } from '../src/organize.prompts.lib.mjs';
+import { countPromptLines, extractFrameText, formatPromptLogBlock, logFinalPrompts } from '../src/lib/logging/prompt-log.mjs';
+import { createBidirectionalHandler, utils as bidirectionalUtils } from '../src/lib/github/comments/bidirectional-interactive.mjs';
+import { runOrganizationClassifier } from '../src/lib/organize/ai.mjs';
+import { buildOrganizationPrompts, chunkOrganizationIssues } from '../src/lib/prompts/organize.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = file => readFileSync(join(root, file), 'utf8');
@@ -115,26 +115,26 @@ test('the organize classifier logs the exact prompts each tool receives', async 
 
 test('every AI tool call site prints its final prompts without a verbose gate', () => {
   const callSites = {
-    'src/claude.lib.mjs': 1,
-    'src/codex.lib.mjs': 1,
-    'src/agent.lib.mjs': 1,
-    'src/opencode.lib.mjs': 1,
-    'src/gemini.lib.mjs': 1,
-    'src/qwen.lib.mjs': 1,
-    'src/agent-commander.lib.mjs': 1,
+    'src/lib/tools/claude.mjs': 1,
+    'src/lib/tools/codex.mjs': 1,
+    'src/lib/tools/agent.mjs': 1,
+    'src/lib/tools/opencode.mjs': 1,
+    'src/lib/tools/gemini.mjs': 1,
+    'src/lib/tools/qwen.mjs': 1,
+    'src/lib/tools/agent-commander.mjs': 1,
     'src/task.mjs': 1,
-    'src/organize.ai.lib.mjs': 1,
-    'src/bidirectional-interactive.lib.mjs': 1,
+    'src/lib/organize/ai.mjs': 1,
+    'src/lib/github/comments/bidirectional-interactive.mjs': 1,
   };
   for (const [file, minimum] of Object.entries(callSites)) {
     const text = source(file);
-    assert.match(text, /import \{[^}]*logFinalPrompts[^}]*\} from '\.\/prompt-log\.lib\.mjs'/, `${file} imports logFinalPrompts`);
+    assert.match(text, /import \{[^}]*logFinalPrompts[^}]*\} from '(?:\.\.?\/)+(?:lib\/)?logging\/prompt-log\.mjs'/, `${file} imports logFinalPrompts`);
     const calls = text.match(/await logFinalPrompts\(\{[\s\S]*?\}\);/g) || [];
     assert.ok(calls.length >= minimum, `${file} calls logFinalPrompts`);
     for (const call of calls) assert.doesNotMatch(call, /verbose/, `${file}: prompt logging must not be verbose-only`);
     assert.doesNotMatch(text, /if \(argv\.dryRun\) \{\s*await log\('\\n📋 User prompt content:'/, `${file}: the old dry-run-only dump is gone`);
   }
-  assert.equal((source('src/bidirectional-interactive.lib.mjs').match(/await logLiveFrame\(/g) || []).length, 3, 'stream, queue flush and feedback frames are all printed');
+  assert.equal((source('src/lib/github/comments/bidirectional-interactive.mjs').match(/await logLiveFrame\(/g) || []).length, 3, 'stream, queue flush and feedback frames are all printed');
 });
 
 test('solve prompts of every tool are multi-line plain text without markdown', async () => {
@@ -160,7 +160,7 @@ test('solve prompts of every tool are multi-line plain text without markdown', a
     [/^\s*\|.*\|\s*$/m, 'table'],
   ];
   for (const tool of ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen']) {
-    const prompts = await import(`../src/${tool}.prompts.lib.mjs`);
+    const prompts = await import(`../src/lib/prompts/${tool}.mjs`);
     const argv = { tool, model: 'test-model', verbose: false };
     for (const [kind, build] of [
       ['user', prompts.buildUserPrompt],

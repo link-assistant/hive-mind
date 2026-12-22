@@ -18,8 +18,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { getProgressBar, calculateTimePassedPercentage, formatUsageMessage, formatCodexLimitsSection, formatRetryAfterMessage, getCodexSubscriptionInfo, mapCodexRateLimitWindows, DISPLAY_THRESHOLDS } from '../src/limits.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { getProgressBar, calculateTimePassedPercentage, formatUsageMessage, formatCodexLimitsSection, formatRetryAfterMessage, getCodexSubscriptionInfo, mapCodexRateLimitWindows, DISPLAY_THRESHOLDS } from '../src/lib/limits/index.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 

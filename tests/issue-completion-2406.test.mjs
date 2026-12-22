@@ -9,10 +9,10 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { checkIssueCompletionBeforeMerge, fetchRequirementSources } from '../src/issue-completion.lib.mjs';
-import { REQUIREMENTS_START, REQUIREMENTS_END, createRequirementsReportTemplate, evaluateRequirementsReport, extractExplicitRequirements, formatRequirementsReport, parseRequirementsReport, preserveRequirementsReport, requirementFeedback, requirementSourceDigest } from '../src/issue-requirements.lib.mjs';
-import { runIssueCompletionUntilVerified } from '../src/solve.issue-completion.lib.mjs';
-import { buildAutoMergeBlockedComment } from '../src/automation-stop-reporting.lib.mjs';
+import { checkIssueCompletionBeforeMerge, fetchRequirementSources } from '../src/lib/issues/completion.mjs';
+import { REQUIREMENTS_START, REQUIREMENTS_END, createRequirementsReportTemplate, evaluateRequirementsReport, extractExplicitRequirements, formatRequirementsReport, parseRequirementsReport, preserveRequirementsReport, requirementFeedback, requirementSourceDigest } from '../src/lib/github/issues/issue-requirements.mjs';
+import { runIssueCompletionUntilVerified } from '../src/lib/solve/issue-completion.mjs';
+import { buildAutoMergeBlockedComment } from '../src/lib/automation/automation-stop-reporting.mjs';
 
 const headSha = 'a'.repeat(40);
 const repository = { owner: 'link-assistant', repo: 'agent' };
@@ -177,7 +177,7 @@ test('the report parser, extractor and digest are strict and deterministic', () 
 });
 
 test("hive-mind's own status comments posted after the report do not make it stale", async () => {
-  const { trackToolCommentId, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { trackToolCommentId, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   const digest = feedback => requirementSourceDigest({ body: 'issue', feedback });
   const before = digest([{ id: 1, body: 'Please also add docs.' }]);
   // Posted by solve.mjs once CI is green, after the agent wrote its report.
@@ -209,7 +209,7 @@ test('a stalled git pull cannot hang the completion restart loop', async () => {
   const { mkdtempSync, writeFileSync, chmodSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { syncCompletionBranch } = await import('../src/solve.issue-completion.lib.mjs');
+  const { syncCompletionBranch } = await import('../src/lib/solve/issue-completion.mjs');
   const bin = mkdtempSync(join(tmpdir(), 'stalled-git-'));
   writeFileSync(join(bin, 'git'), '#!/bin/sh\nsleep 30\n');
   chmodSync(join(bin, 'git'), 0o755);
@@ -272,7 +272,7 @@ test('with --requirements-report, completion retries stop when verified and are 
 });
 
 test('the requirements report is experimental and off by default (issue #3469)', async () => {
-  const { isRequirementsReportEnabled } = await import('../src/issue-completion.prompts.lib.mjs');
+  const { isRequirementsReportEnabled } = await import('../src/lib/prompts/issue-completion.mjs');
   assert.equal(isRequirementsReportEnabled({}, {}), false);
   assert.equal(isRequirementsReportEnabled({ requirementsReport: true }, {}), true);
   assert.equal(isRequirementsReportEnabled({ requirementsReport: false }, { HIVE_MIND_REQUIREMENTS_REPORT: 'true' }), false, 'the flag wins over the environment');
@@ -291,7 +291,7 @@ test('the requirements report is experimental and off by default (issue #3469)',
   const params = { ...context, issueUrl: 'u', branchName: 'b', tempDir: '/tmp/x', argv: {} };
   assert.equal(await runIssueCompletionUntilVerified(params, { check: async () => assert.fail('no check'), execute: async () => assert.fail('no restart'), sync: async () => assert.fail('no sync') }), null);
   // The solve option exists, is marked experimental and has no default, so the environment can enable it.
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/solve.config.lib.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
   assert.match(SOLVE_OPTION_DEFINITIONS['requirements-report'].description, /^\[EXPERIMENTAL\].*Disabled by default/);
   assert.equal(SOLVE_OPTION_DEFINITIONS['requirements-report'].default, undefined);
 });
@@ -306,10 +306,10 @@ test('the blocked-merge comment does not call an incomplete pull request ready',
 
 test('every merge path uses the completion check and pins the merged commit', async () => {
   const read = name => readFile(new URL(`../src/${name}`, import.meta.url), 'utf8');
-  const merge = await read('github-merge.lib.mjs');
+  const merge = await read('lib/github/merge/merge.mjs');
   assert.match(merge, /checkIssueCompletionBeforeMerge\(/);
   assert.match(merge, /--match-head-commit \$\{/);
-  assert.match(await read('solve.ensure-sub-issues.lib.mjs'), /checkIssueCompletionBeforeMerge\(/);
+  assert.match(await read('lib/github/solve/ensure-sub-issues.mjs'), /checkIssueCompletionBeforeMerge\(/);
   const solve = await read('solve.mjs');
   const loop = solve.indexOf('runIssueCompletionUntilVerified(');
   assert.ok(loop > solve.indexOf('await runEnsureAllSubIssuesAddressed('), 'completion retries run after the closing references are repaired');
@@ -328,7 +328,7 @@ test('the shared merge boundary refuses an unreported pull request and merges a 
     const invoke = async (switchEnv = { HIVE_MIND_REQUIREMENTS_REPORT: 'true' }) => {
       await writeFile(fixtureFile, JSON.stringify(Object.fromEntries(f.responses)));
       await writeFile(callsFile, '');
-      const moduleUrl = new URL('../src/github-merge.lib.mjs', import.meta.url).href;
+      const moduleUrl = new URL('../src/lib/github/merge/merge.mjs', import.meta.url).href;
       const code = `import { mergePullRequest } from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify(await mergePullRequest('link-assistant', 'agent', 326, {issueNumber:322})));`;
       const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, HIVE_MIND_REQUIREMENTS_REPORT: '', ...switchEnv, PATH: `${directory}:${process.env.PATH}`, ISSUE_2335_GH_FIXTURE: fixtureFile, ISSUE_2335_GH_CALLS: callsFile }, maxBuffer: 1024 * 1024 });
       const calls = (await readFile(callsFile, 'utf8'))

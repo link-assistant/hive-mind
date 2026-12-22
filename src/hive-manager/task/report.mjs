@@ -7,12 +7,12 @@ import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { writeManagerJson } from '../lib/terminal.mjs';
 import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
-import { withIncidentDeadline } from './lib/incident-github.mjs';
+import { withIncidentDeadline } from '../../lib/github/manager/incident.mjs';
 import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from './lib/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from './lib/issue-history.mjs';
-import { createSessionStore, resolveBotStateDir } from '../../session-store.lib.mjs';
-import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
+import { createSessionStore, resolveBotStateDir } from '../../lib/sessions/store.mjs';
+import { sanitizeForPublication } from '../../lib/logging/sanitize/token-sanitization.mjs';
 import { listTrackedTasks } from './list.mjs';
 
 export { latestAttempt, taskAttempts } from './lib/inspection.mjs';

@@ -5,8 +5,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractLinkedPullRequestsForIssue } from '../src/github.batch.lib.mjs';
-import { selectSessionPullRequest, lookupSessionPullRequestUrl, findSessionPullRequestUrlInText } from '../src/session-own-pr.lib.mjs';
+import { extractLinkedPullRequestsForIssue } from '../src/lib/github/batch.mjs';
+import { selectSessionPullRequest, lookupSessionPullRequestUrl, findSessionPullRequestUrlInText } from '../src/lib/github/pulls/session-own-pr.mjs';
 
 const ROUTER = 'https://github.com/link-assistant/router';
 const PLAN = { number: 721, url: `${ROUTER}/pull/721`, headRefName: 'issue-720-99e7abc4e6c1', state: 'OPEN' };
@@ -71,7 +71,7 @@ test('/merge pairs a ready sub-issue with its own PR, not the older parent plan 
   const { mkdtemp, writeFile, chmod, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { fetchReadyIssuesWithPRs } = await import('../src/github-merge.lib.mjs');
+  const { fetchReadyIssuesWithPRs } = await import('../src/lib/github/merge/merge.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'merge-2891-'));
   const plan = { number: 721, title: 'Plan for #720', url: 'https://github.com/link-assistant/router/pull/721', createdAt: '2026-10-01T00:00:00Z', headRefName: 'issue-720-99e7abc4e6c1' };
   const own = { number: 749, title: 'Fix #724', url: 'https://github.com/link-assistant/router/pull/749', createdAt: '2026-10-05T00:00:00Z', headRefName: 'issue-724-878028a21e67' };

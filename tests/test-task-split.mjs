@@ -6,9 +6,9 @@
 
 import assert from 'assert/strict';
 import path from 'path';
-import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
-import { buildStartAgentArgs, getBundledStartAgentCandidate, resolveStartAgentCommand } from '../src/task.agent-command.lib.mjs';
-import { appendOrReplaceParentSplitSection, buildAddSubIssueApiArgs, buildIssueRestIdApiArgs, buildTaskSplitPrompt, extractTaskSplitJson, formatChildIssueBody, normalizeSplitTasks, parseTaskIssueUrl, TASK_SPLIT_MARKER_START } from '../src/task.split.lib.mjs';
+import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { buildStartAgentArgs, getBundledStartAgentCandidate, resolveStartAgentCommand } from '../src/lib/tasks/agent-command.mjs';
+import { appendOrReplaceParentSplitSection, buildAddSubIssueApiArgs, buildIssueRestIdApiArgs, buildTaskSplitPrompt, extractTaskSplitJson, formatChildIssueBody, normalizeSplitTasks, parseTaskIssueUrl, TASK_SPLIT_MARKER_START } from '../src/lib/github/task/split.mjs';
 
 let passed = 0;
 let failed = 0;

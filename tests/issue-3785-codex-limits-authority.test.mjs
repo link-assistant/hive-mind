@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { readCodexAuth, resolveLimitsCredentialPaths, getCodexUsageLimits, getCachedCodexLimits, getCachedCodexSubscription, resetLimitCache } from '../src/limits.lib.mjs';
-import { formatTelegramLimitsMessage } from '../src/telegram-limits-command.lib.mjs';
-import { readCanonicalCodexAuth } from '../src/codex-canonical-auth.lib.mjs';
+import { readCodexAuth, resolveLimitsCredentialPaths, getCodexUsageLimits, getCachedCodexLimits, getCachedCodexSubscription, resetLimitCache } from '../src/lib/limits/index.mjs';
+import { formatTelegramLimitsMessage } from '../src/lib/telegram/commands/telegram-limits-command.mjs';
+import { readCanonicalCodexAuth } from '../src/lib/codex/canonical-auth.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-limits-authority-'));

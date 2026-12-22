@@ -29,11 +29,11 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { CHECKOUT_NORMALIZATION_HEADER, classifyStatusEntries, parsePorcelainZ, resolveCheckoutArtifacts, toAttributesPattern } from '../src/checkout-normalization.lib.mjs';
-import { DEFAULT_UNCOMMITTED_CHANGES_AFTER_CLONE_MODE, UNCOMMITTED_CHANGES_AFTER_CLONE_MODES, buildCloneStatusFeedback, handleUncommittedChangesAfterClone, resolveCloneStatusPolicy } from '../src/clone-status.lib.mjs';
-import { checkUncommittedChanges } from '../src/solve.preparation.lib.mjs';
-import { verifyDefaultBranchAndStatus } from '../src/solve.repo-setup.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { CHECKOUT_NORMALIZATION_HEADER, classifyStatusEntries, parsePorcelainZ, resolveCheckoutArtifacts, toAttributesPattern } from '../src/lib/git/checkout-normalization.mjs';
+import { DEFAULT_UNCOMMITTED_CHANGES_AFTER_CLONE_MODE, UNCOMMITTED_CHANGES_AFTER_CLONE_MODES, buildCloneStatusFeedback, handleUncommittedChangesAfterClone, resolveCloneStatusPolicy } from '../src/lib/git/clone-status.mjs';
+import { checkUncommittedChanges } from '../src/lib/github/solve/preparation.mjs';
+import { verifyDefaultBranchAndStatus } from '../src/lib/github/repositories/repo-setup.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { $: $raw } = await use('command-stream');
@@ -360,7 +360,7 @@ try {
     const notice = buildCloneStatusFeedback({ statusLines: [' M mvnw.cmd'], neutralized: ['mvnw.cmd'] });
     const params = { issueUrl: 'https://github.com/o/r/issues/1', issueNumber: 1, prNumber: 2, prUrl: 'https://github.com/o/r/pull/2', branchName: 'issue-1', tempDir: '/tmp/work', owner: 'o', repo: 'r', argv: {}, cloneStatusLines: notice };
     for (const tool of ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']) {
-      const prompts = await import(`../src/${tool}.prompts.lib.mjs`);
+      const prompts = await import(`../src/lib/prompts/${tool}.mjs`);
       for (const isContinueMode of [false, true]) {
         const user = prompts.buildUserPrompt({ ...params, isContinueMode });
         assert.ok(user.includes(notice.join('\n').trim()), `${tool} ${isContinueMode ? 'continued' : 'new'} session prompt`);

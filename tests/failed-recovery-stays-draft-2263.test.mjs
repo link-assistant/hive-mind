@@ -24,9 +24,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/claude.stream-events.lib.mjs';
-import { commitUncommittedChangesOnCriticalError } from '../src/critical-error-commit.lib.mjs';
-import { ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure, getPullRequestLeftInDraft, resetWorkingSessionDrafts } from '../src/pr-draft-state.lib.mjs';
+import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/claude/runtime/stream-events.mjs';
+import { commitUncommittedChangesOnCriticalError } from '../src/lib/git/critical-error-commit.mjs';
+import { ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure, getPullRequestLeftInDraft, resetWorkingSessionDrafts } from '../src/lib/github/pulls/pr-draft-state.mjs';
 
 const exec = promisify(execCallback);
 const quote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -97,7 +97,7 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
 const streamEvents = [
   {
     type: 'user',
@@ -269,14 +269,14 @@ const repoRoot = path.join(path.dirname(new URL(import.meta.url).pathname), '..'
 const solveSource = await readFile(path.join(repoRoot, 'src', 'solve.mjs'), 'utf8');
 const failureBranch = solveSource.slice(solveSource.indexOf('if ((!success || errorDuringExecution)'), solveSource.indexOf('// Clean up .playwright-mcp/'));
 assert.ok(failureBranch.indexOf('ensurePullRequestStaysDraftAfterFailure') < failureBranch.indexOf('commitUncommittedChangesOnCriticalError'), 'failure veto is recorded before recovery auto-commit');
-const progressSource = await readFile(path.join(repoRoot, 'src', 'session-progress.lib.mjs'), 'utf8');
+const progressSource = await readFile(path.join(repoRoot, 'src', 'lib/sessions/progress.mjs'), 'utf8');
 // Issue #2293: the no-progress and repeated-CI-failure stops share stopWithoutProgress.
 const progressFailureBranch = progressSource.slice(progressSource.indexOf('const stopWithoutProgress'));
 assert.ok(progressFailureBranch.indexOf('ensurePullRequestStaysDraftAfterFailure') < progressFailureBranch.indexOf('await report(preserved)'), 'no-progress restores draft before posting its terminal comment');
 assert.match(progressSource, /export const failOnNoProgressBetweenSessions = [^;]*stopWithoutProgress\(/, 'the no-progress stop goes through the shared path');
-const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 assert.match(autoMergeSource, /readinessVeto\?\.kind === 'failure'/, 'the monitor refuses to publish readiness after terminal failure');
-const autoMergeAttemptSource = await readFile(path.join(repoRoot, 'src', 'solve.auto-merge-attempt.lib.mjs'), 'utf8');
+const autoMergeAttemptSource = await readFile(path.join(repoRoot, 'src', 'lib/github/merge/auto-merge-attempt.mjs'), 'utf8');
 assert.match(autoMergeAttemptSource, /readinessVeto\?\.kind === 'failure'/, 'one-shot auto-merge refuses to override terminal failure');
 
 console.log('PASS: issue #2263 failed recovery remains draft and obeys repository ignore policy');

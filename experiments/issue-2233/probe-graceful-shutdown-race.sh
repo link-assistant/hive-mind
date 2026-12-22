@@ -6,7 +6,7 @@
 # ---------------
 # The assertion failed once during a full-suite run on the #2233 branch. The
 # branch adds only two new files under scripts/ and nothing under src/, and the
-# test loads exactly one repository file (src/exit-handler.lib.mjs), so it
+# test loads exactly one repository file (src/lib/runtime/exit-handler.mjs), so it
 # cannot be a regression from the branch. This probe demonstrates the actual
 # cause, which is a race inside the test:
 #

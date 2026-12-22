@@ -113,7 +113,7 @@ if(args[0]==='run'){
       assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-refresh.mjs,readonly')));
       assert.ok(
-        launch.some(arg => arg.endsWith('target=/mounted-native-runtime.lib.mjs,readonly')),
+        launch.some(arg => arg.endsWith('target=/lib/mounted-native-runtime.mjs,readonly')),
         'the native probes require their exact runtime-copy helper inside each image'
       );
     }

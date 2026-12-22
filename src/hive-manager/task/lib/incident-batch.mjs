@@ -1,4 +1,4 @@
-import { memoryFailure } from '../../../task-failure-signature.lib.mjs';
+import { memoryFailure } from '../../../lib/tasks/failure-signature.mjs';
 import { historyGuidance } from '../../../codex-state/failure.mjs';
 import { createHash } from 'node:crypto';
 import { attemptEvidence, failureKind, taskBackend, timestamp, validateTaskUuid } from './inspection.mjs';
@@ -46,7 +46,7 @@ function logSummary(evidence) {
 }
 
 async function renderReport(entry, policy) {
-  const { sanitizeForPublication } = await import('../../../token-sanitization.lib.mjs');
+  const { sanitizeForPublication } = await import('../../../lib/logging/sanitize/token-sanitization.mjs');
   const { id, attempt, backend, exitCode, startedAt, finishedAt, installedVersion, hostSignature, laterSucceeded, evidence, action, route } = entry;
   const signature = typeof evidence?.signature === 'string' && /^[a-z0-9-]{1,50}$/.test(evidence.signature) ? evidence.signature : undefined;
   const classification = historyGuidance(signature) || failureKind({ exitCode, oomKilled: entry.memoryExhausted === true });

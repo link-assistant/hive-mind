@@ -10,9 +10,9 @@
 
 import assert from 'node:assert/strict';
 
-import { parseCliArgumentsWithLino } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig as createSolveYargsConfig } from '../src/solve.config.lib.mjs';
-import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
+import { parseCliArgumentsWithLino } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/leaderstat/wb-part2/issues/169';
 

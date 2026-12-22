@@ -40,10 +40,10 @@ try {
   console.log(`   ❌ Error reading solve.mjs: ${error.message}`);
 }
 
-// Test 2: Check if github.lib.mjs has proper gist handling
-console.log('\n2. Checking github.lib.mjs for proper gist handling...');
+// Test 2: Check if lib/github/index.mjs has proper gist handling
+console.log('\n2. Checking lib/github/index.mjs for proper gist handling...');
 try {
-  const githubLibContent = await fs.readFile('./github.lib.mjs', 'utf8');
+  const githubLibContent = await fs.readFile('./lib/github/index.mjs', 'utf8');
 
   // Check GitHub comment limit constant
   if (githubLibContent.includes('GITHUB_COMMENT_LIMIT = 65536')) {
@@ -73,7 +73,7 @@ try {
     console.log('   ❌ Missing success or failure log formats');
   }
 } catch (error) {
-  console.log(`   ❌ Error reading github.lib.mjs: ${error.message}`);
+  console.log(`   ❌ Error reading lib/github/index.mjs: ${error.message}`);
 }
 
 console.log('\n🧪 Test complete!\n');

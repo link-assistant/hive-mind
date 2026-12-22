@@ -15,7 +15,7 @@
 // Upstream: anthropics/claude-code#48837, #51107, #54287, #60133.
 
 import assert from 'assert';
-import { classifyRetryableError } from '../src/tool-retry.lib.mjs';
+import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
 
 console.log('Testing socket/connection error retry classification (Issue #1881)\n');
 

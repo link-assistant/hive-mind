@@ -1,11 +1,11 @@
 /** Offline reproduction using the exact pre-fix process counter from main. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { getLimitCache } from '../../src/limits.lib.mjs';
-import { SolveQueue } from '../../src/telegram-solve-queue.lib.mjs';
-import { classifyToolProcesses } from '../../src/queue-work.lib.mjs';
+import { getLimitCache } from '../../src/lib/limits/index.mjs';
+import { SolveQueue } from '../../src/lib/telegram/solve/queue.mjs';
+import { classifyToolProcesses } from '../../src/lib/queue/work.mjs';
 
-const source = execFileSync('git', ['show', 'b92e0596b:src/telegram-solve-queue.helpers.lib.mjs'], { encoding: 'utf8' });
+const source = execFileSync('git', ['show', 'b92e0596b:src/lib/telegram/solve/queue.helpers.mjs'], { encoding: 'utf8' });
 const original = source.slice(source.indexOf('export async function getRunningProcesses('), source.indexOf('/**\n * Count running claude processes.')).replace('export ', '');
 // The actual old counter consumes synthetic pgrep output; no provider requests,
 // subprocesses representing vendors, credentials or service termination.

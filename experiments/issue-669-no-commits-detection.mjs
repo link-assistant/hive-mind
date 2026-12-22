@@ -61,7 +61,7 @@ console.log('  3. Suggests resolution options');
 console.log('  4. Prevents confusing GitHub GraphQL errors');
 console.log('');
 
-console.log('The fix adds this to solve.auto-pr.lib.mjs:');
+console.log('The fix adds this to lib/github/pulls/auto-pr.mjs:');
 console.log('');
 console.log('```javascript');
 console.log('// Fetch latest state of target branch');

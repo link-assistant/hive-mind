@@ -12,8 +12,8 @@
 
 import assert from 'node:assert/strict';
 import Decimal from 'decimal.js-light';
-import { buildBudgetStatsString } from '../src/claude.budget-stats.lib.mjs';
-import { calculateModelCost } from '../src/claude.lib.mjs';
+import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { calculateModelCost } from '../src/lib/tools/claude.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

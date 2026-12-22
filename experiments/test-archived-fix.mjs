@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test script to verify archived repository filtering fix
 
-import { batchCheckArchivedRepositories } from '../src/github.batch.lib.mjs';
+import { batchCheckArchivedRepositories } from '../src/lib/github/batch.mjs';
 
 // Test the archived repository checking
 async function testArchivedCheck() {

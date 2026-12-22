@@ -1,9 +1,9 @@
 // @hive-mind-test-suite default
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchWithRetry, fetchJsonWithRetry, retryNetwork } from '../src/network-retry.lib.mjs';
-import { installTelegramRateLimitTracker, TelegramRateLimitTracker } from '../src/telegram-rate-limit.lib.mjs';
-import { ensureUseM, USE_M_BOOTSTRAP_URL, USE_M_BOOTSTRAP_FALLBACK_URL } from '../src/use-m-bootstrap.lib.mjs';
+import { fetchWithRetry, fetchJsonWithRetry, retryNetwork } from '../src/lib/network/retry.mjs';
+import { installTelegramRateLimitTracker, TelegramRateLimitTracker } from '../src/lib/telegram/rate-limit.mjs';
+import { ensureUseM, USE_M_BOOTSTRAP_URL, USE_M_BOOTSTRAP_FALLBACK_URL } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const { Response } = globalThis;
 const reset = () => new TypeError('fetch failed', { cause: Object.assign(new Error('Client network socket disconnected before secure TLS connection was established'), { code: 'ECONNRESET' }) });
@@ -189,7 +189,7 @@ test('Telegram retries safe reads through admission and avoids duplicate message
 });
 
 test('a Docker registry failure can recover within the pull deadline', async () => {
-  const { pullDockerImage } = await import('../src/docker-pull-detached.lib.mjs');
+  const { pullDockerImage } = await import('../src/lib/docker/pull-detached.mjs');
   const budgets = [];
   const result = await pullDockerImage(['pull', 'example'], {
     timeoutMs: 5000,

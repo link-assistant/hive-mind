@@ -12,9 +12,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { resolveCiRunUrl, isEphemeralContainer } from '../src/ci-run-url.lib.mjs';
-import { buildLogUploadFailureComment, describeLogFileLocation, formatLogLocationConsoleLines } from '../src/log-upload-failure.lib.mjs';
-import { createDevelopmentLogFinalizer, getActiveDevelopmentLogRepositoryPath, setActiveDevelopmentLogFinalizer } from '../src/development-log.finalize.lib.mjs';
+import { resolveCiRunUrl, isEphemeralContainer } from '../src/lib/github/ci/ci-run-url.mjs';
+import { buildLogUploadFailureComment, describeLogFileLocation, formatLogLocationConsoleLines } from '../src/lib/github/logs/log-upload-failure.mjs';
+import { createDevelopmentLogFinalizer, getActiveDevelopmentLogRepositoryPath, setActiveDevelopmentLogFinalizer } from '../src/lib/github/logs/development-log.finalize.mjs';
 
 const LOG_FILE = '/home/box/logs/solve-2026-10-14T05-22-42-000Z.log';
 const ACTIONS_ENV = { GITHUB_ACTIONS: 'true', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'link-assistant/hive-mind', GITHUB_RUN_ID: '38515996193' };

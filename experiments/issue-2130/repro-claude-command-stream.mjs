@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Reproduce issue #2130: prompt delivered via command-stream `stdin` option to
-// `formal-ai with claude` (Hive Mind's src/claude.lib.mjs:693 execution path).
+// `formal-ai with claude` (Hive Mind's src/lib/tools/claude.mjs:693 execution path).
 import { $ } from 'command-stream';
 
 const tempDir = process.cwd();

@@ -41,7 +41,7 @@ The Hive Mind application supports extensive configuration through environment v
 
 ## Environment Variables
 
-All environment variables are managed through the `src/config.lib.mjs` module which uses `getenv` for robust handling. The configuration uses camelCase property names for consistency with JavaScript conventions.
+All environment variables are managed through the `src/lib/config/config.mjs` module which uses `getenv` for robust handling. The configuration uses camelCase property names for consistency with JavaScript conventions.
 
 ### 1. Timeout Configurations
 
@@ -913,7 +913,7 @@ hive https://github.com/owner/repo
 ### Developer Usage
 
 ```javascript
-import { timeouts, githubLimits, sentry } from './config.lib.mjs';
+import { timeouts, githubLimits, sentry } from './lib/config/config.mjs';
 
 // Use configuration values
 const timeout = timeouts.claudeCli;

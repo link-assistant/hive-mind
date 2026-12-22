@@ -11,8 +11,8 @@
  * CLEANUP_REQUIRE_BRANCH_DELETION=true  fail if rulesets retain stale branches
  */
 import { appendFileSync } from 'node:fs';
-import { ghApi, ghList } from './github-actions.lib.mjs';
-import { cleanupStaleFixtures } from './cleanup-task-fixtures.lib.mjs';
+import { ghApi, ghList } from '../src/lib/github/automation/actions.mjs';
+import { cleanupStaleFixtures } from '../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 const repository = process.env.GITHUB_REPOSITORY;
 if (!repository) throw new Error('GITHUB_REPOSITORY is required');
 const summaryFile = process.env.GITHUB_STEP_SUMMARY;

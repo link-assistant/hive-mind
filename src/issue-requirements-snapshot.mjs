@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Print a fresh requirements report template (issue #2406) without inventing completion evidence. */
-import { fetchRequirementsSnapshot } from './issue-completion.lib.mjs';
-import { createRequirementsReportTemplate, formatRequirementsReport } from './issue-requirements.lib.mjs';
+import { fetchRequirementsSnapshot } from './lib/issues/completion.mjs';
+import { createRequirementsReportTemplate, formatRequirementsReport } from './lib/github/issues/issue-requirements.mjs';
 
 const [repository, issueNumber, prNumber] = process.argv.slice(2);
 if (!/^[\w.-]+\/[\w.-]+$/.test(repository || '') || !/^[1-9]\d*$/.test(issueNumber || '') || !/^[1-9]\d*$/.test(prNumber || '')) {

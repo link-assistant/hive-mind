@@ -4,7 +4,7 @@
  */
 
 import { isENOSPC } from '../src/lib.mjs';
-import { classifyCloneError } from '../src/solve.repository.lib.mjs';
+import { classifyCloneError } from '../src/lib/github/repositories/repository.mjs';
 
 let passed = 0;
 let failed = 0;

@@ -28,10 +28,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1692
  */
 
-import { createYargsConfig as createSolveYargsConfig } from '../src/solve.config.lib.mjs';
-import { resolveYargsFactory } from '../src/yargs-factory.lib.mjs';
-import { parseArgsWithYargs } from '../src/telegram-solve-command.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
+import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const yargsModule = await use('yargs@17.7.2');
@@ -62,7 +62,7 @@ console.log('Issue #1714: --auto-accept-invite hint suppression after default fl
 console.log('================================================================================\n');
 
 // Standin for the repo-404 branch of validateGitHubEntityExistence, mirroring
-// src/github-entity-validation.lib.mjs. Only the bullet-list logic matters here.
+// src/lib/github/entity-validation.mjs. Only the bullet-list logic matters here.
 function buildRepoNotAccessibleMessage({ owner, repo, autoAcceptInvite }) {
   const bullets = ['• Repository may be private — ensure the bot has been granted access', '• The repository name is spelled correctly', '• The repository has not been deleted, transferred, or never existed'];
   if (!autoAcceptInvite) {

@@ -12,9 +12,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { extractBranchIssueNumber, extractForeignIssueNumbers, resolvePrimaryIssueNumber, resolvePullRequestIssueNumber } from '../src/github-linking.lib.mjs';
-import { checkIssueLinksBeforeMerge, probeIssueExists, resolvePullRequestPrimaryIssue } from '../src/issue-link-verification.lib.mjs';
-import { resolveSolveMode } from '../src/solve.mode.lib.mjs';
+import { extractBranchIssueNumber, extractForeignIssueNumbers, resolvePrimaryIssueNumber, resolvePullRequestIssueNumber } from '../src/lib/github/linking.mjs';
+import { checkIssueLinksBeforeMerge, probeIssueExists, resolvePullRequestPrimaryIssue } from '../src/lib/github/issues/issue-link-verification.mjs';
+import { resolveSolveMode } from '../src/lib/solve/mode.mjs';
 
 const repository = { owner: 'link-foundation', repo: 'command-stream' };
 const branch = 'issue-320-b2913f5b1c99';

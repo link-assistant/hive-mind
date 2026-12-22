@@ -1,7 +1,7 @@
 // Issue #2771 / PR #2772 review: which --speed spellings does the solve CLI accept?
 // Usage: node experiments/issue-2771/speed-alias-parse.mjs [values...]
-import { parseArguments } from '../../src/solve.config.lib.mjs';
-import { normalizeSpeed } from '../../src/pricing-tier.lib.mjs';
+import { parseArguments } from '../../src/lib/solve/config.mjs';
+import { normalizeSpeed } from '../../src/lib/models/pricing-tier.mjs';
 
 const values = process.argv.slice(2).length ? process.argv.slice(2) : ['standard', 'flex', 'batch', 'slow', 'priority', 'fast', 'ultrafast'];
 for (const value of values) {

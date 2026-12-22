@@ -14,12 +14,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 import { maskToken } from '../src/lib.mjs';
-import { createCredentialStreamSanitizer, sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
-import { collectAndCommitDevelopmentLogArtifacts, writeDevelopmentLogArtifacts } from '../src/development-log.lib.mjs';
-import { installTelegramFormattingFallback } from '../src/telegram-safe-reply.lib.mjs';
-import { uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
+import { createCredentialStreamSanitizer, sanitizeForPublication, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { collectAndCommitDevelopmentLogArtifacts, writeDevelopmentLogArtifacts } from '../src/lib/github/logs/development-log.mjs';
+import { installTelegramFormattingFallback } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
+import { uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
 
 const assertSanitized = (output, secrets) => {
   for (const secret of secrets) {

@@ -18,7 +18,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { extractSessionIds, selectLastSessionId, readLastSessionIdFromLog, findLatestSessionLogId, stripResumeFlag, buildResumeCommand, planKilledSessionResume, formatResumeSection } from '../src/session-resume.lib.mjs';
+import { extractSessionIds, selectLastSessionId, readLastSessionIdFromLog, findLatestSessionLogId, stripResumeFlag, buildResumeCommand, planKilledSessionResume, formatResumeSection } from '../src/lib/sessions/resume.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: killed-session resume planning');

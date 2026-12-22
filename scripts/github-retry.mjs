@@ -25,7 +25,7 @@ import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { classifyGitHubCommand, retryGitHubOperation } from '../src/github-operation-retry.lib.mjs';
+import { classifyGitHubCommand, retryGitHubOperation } from '../src/lib/github/operation-retry.mjs';
 
 const runOnce = (command, args) =>
   new Promise(resolve => {

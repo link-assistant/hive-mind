@@ -13,7 +13,7 @@
  *   node experiments/test-budget-stats-subsessions.mjs
  */
 
-import { buildBudgetStatsString } from '../src/claude.budget-stats.lib.mjs';
+import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 console.log('🧪 Token Budget Statistics - Sub-Session Tracking Demo\n');
 console.log('This experiment demonstrates how budget stats display when');

@@ -23,12 +23,12 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ensureIssueLinkBeforeMerge, ISSUE_LINK_UNVERIFIED_REASON } from '../src/pr-issue-link-merge-gate.lib.mjs';
+import { ensureIssueLinkBeforeMerge, ISSUE_LINK_UNVERIFIED_REASON } from '../src/lib/github/pulls/pr-issue-link-merge-gate.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { ensurePullRequestIssueLink } = await import('../src/solve.results.lib.mjs');
-const { buildAutoMergeBlockedComment } = await import('../src/automation-stop-reporting.lib.mjs');
-const { attachLogAfterAutoMergeBlocked } = await import('../src/attach-logs-guarantee.lib.mjs');
+const { ensurePullRequestIssueLink } = await import('../src/lib/github/solve/results.mjs');
+const { buildAutoMergeBlockedComment } = await import('../src/lib/automation/automation-stop-reporting.mjs');
+const { attachLogAfterAutoMergeBlocked } = await import('../src/lib/logging/attach-logs-guarantee.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -133,7 +133,7 @@ await test('the "held back" comment tells the user to fix the description, not t
 });
 
 await test('both auto-merge paths run the gate right before merging', async () => {
-  for (const file of ['solve.auto-merge.lib.mjs', 'solve.auto-merge-attempt.lib.mjs']) {
+  for (const file of ['lib/github/merge/auto-merge.mjs', 'lib/github/merge/auto-merge-attempt.mjs']) {
     const source = await readFile(join(repoRoot, 'src', file), 'utf8');
     const gate = source.indexOf('await ensureIssueLinkBeforeMerge({ owner, repo, issueNumber, prNumber, argv, log })');
     const merge = source.indexOf('mergePullRequest(owner, repo, prNumber', gate);

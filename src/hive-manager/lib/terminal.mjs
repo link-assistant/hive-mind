@@ -1,6 +1,6 @@
 import { setupStdioLogInterceptor } from '../../lib.mjs';
 
-import { sanitizeTerminalText } from '../../credential-sanitization-core.lib.mjs';
+import { sanitizeTerminalText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const write = process.stdout.write.bind(process.stdout);
 setupStdioLogInterceptor();

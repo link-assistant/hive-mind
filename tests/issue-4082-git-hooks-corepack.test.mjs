@@ -19,8 +19,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildGitHooksPreflightLines, detectGitHookProblems, findGitHookConfigs, isOnPath, runGitHooksPreflight } from '../src/git-hooks-preflight.lib.mjs';
-import { parseDockerDependencyPins } from '../scripts/dependency-freshness.lib.mjs';
+import { buildGitHooksPreflightLines, detectGitHookProblems, findGitHookConfigs, isOnPath, runGitHooksPreflight } from '../src/lib/git/hooks-preflight.mjs';
+import { parseDockerDependencyPins } from '../src/lib/github/automation/dependency-freshness.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -112,7 +112,7 @@ test('case 7: the probe runs from solve and logs what it found', async () => {
     assert.match(logs.join('\n'), /Git hooks: package\.json pins/);
   });
   const solveSource = readFileSync(join(root, 'src', 'solve.mjs'), 'utf8');
-  assert.match(solveSource, /const cloneStatusLines = \[\.\.\.\(cloneStatus\?\.promptLines \|\| \[\]\), \.\.\.\(await \(await import\('\.\/git-hooks-preflight\.lib\.mjs'\)\)\.runGitHooksPreflight\(\{ tempDir, log \}\)\)\.promptLines\];/);
+  assert.match(solveSource, /const cloneStatusLines = \[\.\.\.\(cloneStatus\?\.promptLines \|\| \[\]\), \.\.\.\(await \(await import\('\.\/lib\/git\/hooks-preflight\.mjs'\)\)\.runGitHooksPreflight\(\{ tempDir, log \}\)\)\.promptLines\];/);
 });
 
 test('case 7: isOnPath finds executables only', () => {

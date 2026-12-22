@@ -54,7 +54,7 @@ const asyncTest = async (name, fn) => {
 section('Testing Progress Monitoring Module Utilities');
 
 // Test 1: Import progress monitoring module
-const progressModule = await import('../src/solve.progress-monitoring.lib.mjs');
+const progressModule = await import('../src/lib/github/solve/progress-monitoring.mjs');
 test('Progress monitoring module exports createProgressMonitor', () => {
   assert(typeof progressModule.createProgressMonitor === 'function');
 });
@@ -211,9 +211,9 @@ test('normalizeDisplayMode returns "comment" for unknown values (fallback)', () 
 
 section('\nTesting CLI Configuration');
 
-// Test 6: Check solve.config.lib.mjs
-const solveConfig = await import('../src/solve.config.lib.mjs');
-test('solve.config.lib.mjs exports createYargsConfig', () => {
+// Test 6: Check lib/solve/config.mjs
+const solveConfig = await import('../src/lib/solve/config.mjs');
+test('lib/solve/config.mjs exports createYargsConfig', () => {
   assert(typeof solveConfig.createYargsConfig === 'function');
 });
 
@@ -275,9 +275,9 @@ test('working-session-live-progress description mentions comment and pr modes', 
   assert(desc.includes('pr'), 'Should mention pr mode');
 });
 
-// Test 8: Check hive.config.lib.mjs
-const hiveConfig = await import('../src/hive.config.lib.mjs');
-test('hive.config.lib.mjs exports createYargsConfig', () => {
+// Test 8: Check lib/hive/config.mjs
+const hiveConfig = await import('../src/lib/hive/config.mjs');
+test('lib/hive/config.mjs exports createYargsConfig', () => {
   assert(typeof hiveConfig.createYargsConfig === 'function');
 });
 
@@ -343,23 +343,23 @@ test('getSolvePassthroughOptionNames includes working-session-live-progress', ()
 
 section('\nTesting Claude Integration');
 
-// Test 11: Check claude.lib.mjs integration
+// Test 11: Check lib/tools/claude.mjs integration
 import { readFile } from 'fs/promises';
-const claudeSource = await readFile('./src/claude.lib.mjs', 'utf-8');
+const claudeSource = await readFile('./src/lib/tools/claude.mjs', 'utf-8');
 
-test('claude.lib.mjs imports initProgressMonitoring from progress module', () => {
-  assert(claudeSource.includes("import { initProgressMonitoring } from './solve.progress-monitoring.lib.mjs'"));
+test('lib/tools/claude.mjs imports initProgressMonitoring from progress module', () => {
+  assert(claudeSource.includes("import { initProgressMonitoring } from '../github/solve/progress-monitoring.mjs'"));
 });
 
-test('claude.lib.mjs initializes progressMonitor via initProgressMonitoring', () => {
+test('lib/tools/claude.mjs initializes progressMonitor via initProgressMonitoring', () => {
   assert(claudeSource.includes('initProgressMonitoring(argv'));
 });
 
-test('claude.lib.mjs calls processStreamEvent for progress monitoring', () => {
+test('lib/tools/claude.mjs calls processStreamEvent for progress monitoring', () => {
   assert(claudeSource.includes('progressMonitor.processStreamEvent(data'));
 });
 
-test('claude.lib.mjs progress monitoring works without --interactive-mode', () => {
+test('lib/tools/claude.mjs progress monitoring works without --interactive-mode', () => {
   assert(claudeSource.includes('works with or without --interactive-mode'));
 });
 

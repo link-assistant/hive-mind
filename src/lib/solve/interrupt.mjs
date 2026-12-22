@@ -1,0 +1,128 @@
+/**
+ * Interrupt wrapper factory for CTRL+C handling in solve sessions.
+ *
+ * On SIGINT, auto-commits uncommitted changes, restores the pull request draft state and
+ * uploads session logs if --attach-logs is enabled.
+ */
+
+import { markMonitoringEnded } from '../github/comments/tool-comments.mjs';
+import { describeSolveProgressForDiagnostics, getLastSolveProgress } from './progress.mjs';
+import { prepareInterruptedLogUpload } from '../github/logs/log-upload-snapshot.mjs';
+
+/**
+ * Creates an interrupt wrapper function that auto-commits and uploads logs on CTRL+C.
+ * @param {object} deps - Dependencies
+ * @param {object} deps.cleanupContext - Mutable context object with tempDir, argv, branchName, prNumber, owner, repo
+ * @param {Function} deps.checkForUncommittedChanges - Tool-specific function to check and commit changes
+ * @param {boolean} deps.shouldAttachLogs - Whether --attach-logs is enabled
+ * @param {Function} deps.attachLogToGitHub - Function to upload log to GitHub PR
+ * @param {Function} deps.getLogFile - Function that returns the current log file path
+ * @param {Function} deps.sanitizeLogContent - Function to sanitize log content before upload
+ * @param {object} deps.$ - Shell command runner
+ * @param {Function} deps.log - Logging function
+ * @returns {Function} Async interrupt wrapper
+ */
+export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChanges, shouldAttachLogs, attachLogToGitHub, getLogFile, sanitizeLogContent, $, log, getLastProgress = getLastSolveProgress, prepareUpload = prepareInterruptedLogUpload }) => {
+  return async (signal = 'interrupt signal') => {
+    markMonitoringEnded();
+    const ctx = cleanupContext;
+    if (!ctx.tempDir || !ctx.argv) return;
+
+    // Issue #2052: the interrupt handler races the isolation backend's grace
+    // period — `docker stop` sends SIGTERM, waits ~10s, then SIGKILL. Auto-commit
+    // is fast, but attaching a multi-MB log to a Gist/PR can take several seconds
+    // and may be cut off by SIGKILL, which is exactly "no log uploaded on stop".
+    // These verbose timing traces make the race measurable on the next iteration
+    // (they are silent unless --verbose is set).
+    const verbose = ctx.argv.verbose || false;
+    const startedAt = Date.now();
+    const trace = async message => {
+      if (verbose) await log(`[interrupt] +${Date.now() - startedAt}ms ${message}`, { verbose: true });
+    };
+    await trace('handler entered');
+
+    await log(`\n⚠️  Session interrupted (${signal})`);
+    // Issue #4091: name what was interrupted. `/stop` arrives as this CTRL+C; the
+    // shutdown flag is already set, so the watch loop parks before its next
+    // GitHub call and the in-flight check is abandoned, not awaited.
+    const lastPhase = describeSolveProgressForDiagnostics(getLastProgress());
+    if (lastPhase) await log(`🛑 Interrupted (${signal}) during ${lastPhase}`);
+
+    // Always auto-commit uncommitted changes on CTRL+C to preserve work
+    if (ctx.branchName) {
+      await trace('auto-commit: start');
+      try {
+        await checkForUncommittedChanges(
+          ctx.tempDir,
+          ctx.owner,
+          ctx.repo,
+          ctx.branchName,
+          $,
+          log,
+          true, // always autoCommit on CTRL+C to preserve work
+          false // no autoRestart
+        );
+        await trace('auto-commit: done');
+      } catch (commitError) {
+        await log(`⚠️  Could not auto-commit changes on interrupt: ${commitError.message}`, {
+          level: 'warning',
+        });
+      }
+    }
+
+    // Issue #2182: CTRL+C ends the working session, so the pull request must go back to
+    // "ready for review" exactly like a normal session end. This runs before the log upload
+    // on purpose: it is two fast gh calls, while attaching a multi-MB log can be cut off by
+    // the isolation backend's SIGKILL (#2052). A pull request left in draft can never be
+    // merged by --auto-merge, so restoring it is the more important of the two.
+    try {
+      const { restorePullRequestsLeftInDraft } = await import('../github/pulls/pr-draft-state.mjs');
+      await trace('draft-restore: start');
+      await restorePullRequestsLeftInDraft({ $, log, reason: `session interrupted (${signal})` });
+      await trace('draft-restore: done');
+    } catch (restoreError) {
+      await log(`⚠️  Could not restore pull request draft state on interrupt: ${restoreError.message}`, {
+        level: 'warning',
+      });
+    }
+
+    // Upload logs if --attach-logs is enabled and we have a PR
+    if (shouldAttachLogs && ctx.prNumber && ctx.owner && ctx.repo) {
+      await log('📎 Uploading interrupted session logs to Pull Request...');
+      await trace('log-upload: start');
+      try {
+        // Issue #4091: start-command SIGKILLs ~10 s after CTRL+C. Upload only the
+        // part not uploaded yet, capped, so the upload fits in that window.
+        let upload = { logFile: getLogFile(), tail: false };
+        try {
+          upload = await prepareUpload({ logFile: getLogFile() });
+          if (upload.tail) await log(`📎 Uploading ${upload.description}`);
+        } catch (tailError) {
+          await log(`⚠️  Could not prepare the log tail, uploading the whole log: ${tailError.message}`, { level: 'warning' });
+        }
+        await attachLogToGitHub({
+          logFile: upload.logFile,
+          ...(upload.tail ? { customTitle: '🤖 Interrupted session log (tail since the last upload)' } : {}),
+          targetType: 'pr',
+          targetNumber: ctx.prNumber,
+          owner: ctx.owner,
+          repo: ctx.repo,
+          $,
+          log,
+          sanitizeLogContent,
+          verbose: ctx.argv.verbose || false,
+          errorMessage: `Session interrupted (${signal})${lastPhase ? ` — stopped by operator during ${lastPhase}` : ''}${upload.tail ? `. This comment holds ${upload.description}.` : ''}`,
+          // Issue #1225: Pass model and tool info for PR comments
+          argv: ctx.argv,
+          requestedModel: ctx.argv.model,
+          tool: ctx.argv.tool || 'claude',
+        });
+        await trace('log-upload: done');
+      } catch (uploadError) {
+        await log(`⚠️  Could not upload logs on interrupt: ${uploadError.message}`, {
+          level: 'warning',
+        });
+      }
+    }
+  };
+};

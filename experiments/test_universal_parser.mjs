@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Test script for the universal GitHub URL parser
-import { parseGitHubUrl, normalizeGitHubUrl, isGitHubUrlType } from '../src/github.lib.mjs';
+import { parseGitHubUrl, normalizeGitHubUrl, isGitHubUrlType } from '../src/lib/github/index.mjs';
 
 console.log('===========================================');
 console.log('Testing Universal GitHub URL Parser');

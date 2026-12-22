@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-import { findStuckDependabotPullRequests, formatStuckReport } from '../scripts/dependabot-health.lib.mjs';
+import { findStuckDependabotPullRequests, formatStuckReport } from '../src/lib/github/automation/dependabot-health.mjs';
 
 const banner = '[//]: # (dependabot-start)\n⚠️  **Dependabot is rebasing this PR** ⚠️ \n\n[//]: # (dependabot-end)\n\n';
 const now = Date.parse('2026-11-13T19:00:00Z');

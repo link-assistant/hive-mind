@@ -11,9 +11,9 @@
 import assert from 'assert';
 
 const { CLAUDE_MODELS, MODELS_SUPPORTING_1M_CONTEXT, validateModelName, supports1mContext, getAvailableModelNames, claudeModels, defaultModels, resolveDefaultFallbackModel, primaryModelNames } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/claude.lib.mjs');
-const { isOpus5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel, claudeCode, getClaudeEnv, getThinkingLevelToTokens } = await import('../src/config.lib.mjs');
-const { canonicalTier } = await import('../src/solve.escalate.lib.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/tools/claude.mjs');
+const { isOpus5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel, claudeCode, getClaudeEnv, getThinkingLevelToTokens } = await import('../src/lib/config/config.mjs');
+const { canonicalTier } = await import('../src/lib/github/solve/escalate.mjs');
 
 console.log('Testing Claude Opus 5 Model Support (Issue #2096)\n');
 
@@ -45,7 +45,7 @@ test('CLAUDE_MODELS.opus maps to claude-opus-5-6', () => {
   assert.strictEqual(CLAUDE_MODELS['opus'], 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 
-test('availableModels.opus (claude.lib.mjs) maps to claude-opus-5', () => {
+test('availableModels.opus (lib/tools/claude.mjs) maps to claude-opus-5', () => {
   assert.strictEqual(availableModels['opus'], 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 

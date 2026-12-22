@@ -2,7 +2,7 @@
 // konard/medical-neural-network-ml#25 (issue #3863), using the diffs and the
 // base files saved in docs/case-studies/issue-3863/raw.
 import { readFile } from 'node:fs/promises';
-import { evaluateSupersession, parseUnifiedDiff } from '../src/fix.dependabot-superseded.lib.mjs';
+import { evaluateSupersession, parseUnifiedDiff } from '../src/lib/github/fix/dependabot-superseded.mjs';
 
 const raw = new URL('../docs/case-studies/issue-3863/raw/', import.meta.url);
 const base = {

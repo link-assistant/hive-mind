@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 /** Run, verify and clean one Hello World matrix row; artifacts survive cleanup. */
-import { retryFreshClone, preservePartialClone } from '../src/fresh-clone.lib.mjs';
+import { retryFreshClone, preservePartialClone } from '../src/lib/git/fresh-clone.mjs';
 import { spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { buildDockerArgv } from './formal-ai-draft.lib.mjs';
-import { buildE2eSolveArgv, evaluateE2eRun, formatE2eReport, parseIssue, parseIssueUrl, selectPullRequest } from './e2e-hello-world.lib.mjs';
-import { helloWorldReadme, helloWorldIssue } from './hello-world-task.lib.mjs';
-import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from './task-fixture.lib.mjs';
-import { verifyGeneratedWorkflow } from './e2e-workflow.lib.mjs';
-import { detectWorkflowPushRejection, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult } from './e2e-matrix-harness.lib.mjs';
-import { gh, ghApi, ghJson, ghList } from './github-actions.lib.mjs';
-import { collectGeneratedEvidence } from './e2e-generated-evidence.lib.mjs';
-import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
+import { buildDockerArgv } from '../src/lib/github/automation/formal-ai-draft.mjs';
+import { buildE2eSolveArgv, evaluateE2eRun, formatE2eReport, parseIssue, parseIssueUrl, selectPullRequest } from '../src/lib/github/automation/e2e-hello-world.mjs';
+import { helloWorldReadme, helloWorldIssue } from '../src/lib/github/automation/fixtures/hello-world-task.mjs';
+import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
+import { verifyGeneratedWorkflow } from '../src/lib/github/automation/fixtures/e2e-workflow.mjs';
+import { detectWorkflowPushRejection, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult } from '../src/lib/github/automation/fixtures/e2e-matrix-harness.mjs';
+import { gh, ghApi, ghJson, ghList } from '../src/lib/github/automation/actions.mjs';
+import { collectGeneratedEvidence } from '../src/lib/github/automation/fixtures/e2e-generated-evidence.mjs';
+import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/lib/agents/model-overlay.mjs';
 import { agentModels } from '../src/models/catalog.mjs';
 
 const env = process.env;

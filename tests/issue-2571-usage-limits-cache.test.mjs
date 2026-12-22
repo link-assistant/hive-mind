@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { getCachedClaudeLimits, getCachedCodexLimits, parseRetryAfterMs, resetLimitCache, CACHE_TTL } from '../src/limits.lib.mjs';
+import { getCachedClaudeLimits, getCachedCodexLimits, parseRetryAfterMs, resetLimitCache, CACHE_TTL } from '../src/lib/limits/index.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'issue-2571-limits-'));
 const credentialsPath = join(dir, '.credentials.json');
@@ -96,7 +96,7 @@ test('other failures (network, 5xx) are not cached', async () => {
 
 test('the real fetchers classify their failures', async () => {
   resetLimitCache();
-  const { getClaudeUsageLimits, getCodexUsageLimits } = await import('../src/limits.lib.mjs');
+  const { getClaudeUsageLimits, getCodexUsageLimits } = await import('../src/lib/limits/index.mjs');
   assert.equal((await getClaudeUsageLimits(false, join(dir, 'missing.json'))).failureKind, 'auth');
   assert.equal((await getCodexUsageLimits(false, join(dir, 'missing.json'))).failureKind, 'auth');
 });

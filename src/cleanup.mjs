@@ -36,13 +36,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fsp } from 'node:fs';
 
-import { isConfirmationYes, readConfirmationLine } from './confirmation.lib.mjs';
-import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup, resolveCleanupLogPaths } from './cleanup.lib.mjs';
-import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainers, removeDockerContainer } from './cleanup.os.lib.mjs';
-import { formatProcessDebugReport } from './process-debug.lib.mjs';
-import { classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from './agent-snapshot-store.lib.mjs';
+import { isConfirmationYes, readConfirmationLine } from './lib/tasks/confirmation.mjs';
+import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup, resolveCleanupLogPaths } from './lib/cleanup/index.mjs';
+import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainers, removeDockerContainer } from './lib/cleanup/os.mjs';
+import { formatProcessDebugReport } from './lib/runtime/process-debug.mjs';
+import { classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from './lib/agents/snapshot-store.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
-import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from './lib/logging/sanitize/credential-sanitization-core.mjs';
 
 setupStdioLogInterceptor();
 
@@ -93,7 +93,7 @@ function parseDockerIsolationMode() {
 // Early --version / --help handling (no heavy imports).
 // ---------------------------------------------------------------------------
 if (hasFlag('--version')) {
-  const { getVersion } = await import('./version.lib.mjs');
+  const { getVersion } = await import('./lib/version/index.mjs');
   try {
     console.log(await getVersion());
   } catch {
@@ -526,7 +526,7 @@ async function main() {
 
 main().catch(async error => {
   // Issue #2092: keep the cause chain so use-m load failures stay diagnosable.
-  const { formatFatalError } = await import('./error-formatting.lib.mjs');
+  const { formatFatalError } = await import('./lib/runtime/errors/error-formatting.mjs');
   await log(formatFatalError(error), { level: 'error' });
   process.exit(1);
 });

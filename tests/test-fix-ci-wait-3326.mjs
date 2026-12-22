@@ -8,11 +8,11 @@
  */
 
 import assert from 'assert/strict';
-import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/fix.args.lib.mjs';
-import { buildCiWaitResultComment, commentCiWaitResult, selectPendingRuns, waitForDefaultBranchCi } from '../src/fix.ci-wait.lib.mjs';
-import { FIX_PROGRESS_MARKER, fixProgressLogLine, formatDurationShort, formatFixProgressMessage, formatFixProgressStatus, parseFixProgressEvent, reportFixProgress } from '../src/fix-progress.lib.mjs';
-import { formatExecutingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { FIX_OWN_OPTIONS, validateFixCommandOptions } from '../src/telegram-fix-command.lib.mjs';
+import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/lib/fix/args.mjs';
+import { buildCiWaitResultComment, commentCiWaitResult, selectPendingRuns, waitForDefaultBranchCi } from '../src/lib/github/fix/ci-wait.mjs';
+import { FIX_PROGRESS_MARKER, fixProgressLogLine, formatDurationShort, formatFixProgressMessage, formatFixProgressStatus, parseFixProgressEvent, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { formatExecutingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { FIX_OWN_OPTIONS, validateFixCommandOptions } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 import { readFile } from 'node:fs/promises';
 
 let passed = 0;
@@ -234,7 +234,7 @@ await test('formatFixProgressStatus shows a separate, simple waiting-for-CI/CD s
 });
 
 await test('formatFixProgressStatus is localized (ru)', async () => {
-  const { loadTranslations } = await import('../src/i18n.lib.mjs');
+  const { loadTranslations } = await import('../src/lib/i18n/i18n.mjs');
   await loadTranslations('ru');
   const waiting = formatFixProgressStatus({ phase: 'waiting-for-ci', branch: 'main', pending: [], waitedMs: 0, timeoutMs: 60_000 }, { locale: 'ru' });
   assert.doesNotMatch(waiting, /Waiting for CI\/CD/);
@@ -329,8 +329,8 @@ await test('reportFixProgress shows Executing when the solving marker scrolled o
 });
 
 await test('session monitor calls reportFixProgress for running sessions', async () => {
-  const source = await readFile(new URL('../src/session-monitor.lib.mjs', import.meta.url), 'utf8');
-  assert.match(source, /import \{ reportFixProgress \} from '\.\/fix-progress\.lib\.mjs'/);
+  const source = await readFile(new URL('../src/lib/sessions/monitor/index.mjs', import.meta.url), 'utf8');
+  assert.match(source, /import \{ reportFixProgress \} from '\.\.\/\.\.\/fix\/progress\.mjs'/);
   assert.match(source, /if \(stillRunning && sessionInfo\?\.command === 'fix'[^\n]*reportFixProgress\)\(\{ bot, sessionName, sessionInfo, statusResult/);
 });
 

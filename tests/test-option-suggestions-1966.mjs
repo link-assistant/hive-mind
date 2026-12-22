@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 
-import { getLinoYargsFactory, parseCliArgumentsWithLino } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/hive.config.lib.mjs';
-import { enhanceErrorMessage, findSimilarOptions } from '../src/option-suggestions.lib.mjs';
-import { createYargsConfig as createSolveYargsConfig } from '../src/solve.config.lib.mjs';
-import { parseArgsWithYargs } from '../src/telegram-solve-command.lib.mjs';
+import { getLinoYargsFactory, parseCliArgumentsWithLino } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
+import { enhanceErrorMessage, findSimilarOptions } from '../src/lib/cli/option-suggestions.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
 
 const yargsFactory = getLinoYargsFactory();
 

@@ -2,7 +2,7 @@
 /** Issue #2323 R6: green draft runs whose model step never ran must not hide inactivity. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DRAFT_STEP, eligibleIssues, evaluateDraftHealth, isExecutedAttempt } from '../scripts/formal-ai-draft-health.lib.mjs';
+import { DRAFT_STEP, eligibleIssues, evaluateDraftHealth, isExecutedAttempt } from '../scripts/lib/formal-ai-draft-health.mjs';
 
 const since = '2026-09-26T00:00:00Z';
 const issue = (number, overrides = {}) => ({ number, created_at: '2026-09-27T00:00:00Z', user: { type: 'User', login: 'human' }, labels: [], ...overrides });

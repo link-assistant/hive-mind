@@ -49,18 +49,18 @@ import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { startSyntheticVendorProvider } from './capability-lifecycle-provider.lib.mjs';
-import { assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from './capability-lifecycle-state.lib.mjs';
+import { startSyntheticVendorProvider } from './lib/capability-lifecycle-provider.mjs';
+import { assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from './lib/capability-lifecycle-state.mjs';
 
 const execFileAsync = promisify(execFile);
 const launcher = process.argv[2] || fileURLToPath(new URL('../src/hive.mjs', import.meta.url));
 const source = path.dirname(await fs.realpath(launcher));
 const lib = name => import(pathToFileURL(path.join(source, name)));
 const { parse: parseToml } = await import(pathToFileURL(createRequire(path.join(source, 'anchor.js')).resolve('smol-toml')));
-const { runAgentConfigAudit, auditAgentConfig, AGENT_CONFIG_MINIMAL_ENV, CODEX_REMOTE_PLUGIN_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_HOSTED_APPS_DISABLE_ARGS } = await lib('agent-config-audit.lib.mjs');
-const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await lib('claude-cloud-policy.lib.mjs');
-const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await lib('claude-auth-authority.lib.mjs');
-const { runCodexCapabilityPreflight, applyCodexCapabilityEnv } = await lib('codex-capability-preflight.lib.mjs');
+const { runAgentConfigAudit, auditAgentConfig, AGENT_CONFIG_MINIMAL_ENV, CODEX_REMOTE_PLUGIN_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_HOSTED_APPS_DISABLE_ARGS } = await lib('lib/agents/config/audit.mjs');
+const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await lib('lib/claude/cloud-policy.mjs');
+const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await lib('lib/claude/auth/authority.mjs');
+const { runCodexCapabilityPreflight, applyCodexCapabilityEnv } = await lib('lib/codex/capability-preflight.mjs');
 
 const skip = new Set(
   String(process.env.HIVE_LIFECYCLE_SKIP || '')
@@ -347,7 +347,7 @@ try {
     const program = `const { updateAgenticClisWhenIdle } = await import(process.argv[1]);
       const result = await updateAgenticClisWhenIdle({ force: true, only: ['claude', 'codex'], getActiveTasksImpl: async () => [] });
       process.stdout.write(JSON.stringify({ status: result.status, updated: result.updated.map(({ id, from, to }) => ({ id, from, to })), upToDate: result.upToDate.map(({ id, version }) => ({ id, version })), failed: result.failed.map(({ id, error }) => ({ id, error: String(error).slice(0, 160) })) }));`;
-    const child = await execFileAsync(process.execPath, ['--input-type=module', '-e', program, pathToFileURL(path.join(source, 'agentic-cli-updater.lib.mjs')).href], { cwd: work, env: updaterEnv, maxBuffer: 4 * 1024 * 1024, timeout: 900_000 });
+    const child = await execFileAsync(process.execPath, ['--input-type=module', '-e', program, pathToFileURL(path.join(source, 'lib/agents/cli/agentic-cli-updater.mjs')).href], { cwd: work, env: updaterEnv, maxBuffer: 4 * 1024 * 1024, timeout: 900_000 });
     const updated = JSON.parse(child.stdout);
     assert.equal(updated.status, 'checked', `P3: updater status ${updated.status}`);
     assert.deepEqual(updated.failed, [], `P3: updater failures ${JSON.stringify(updated.failed)}`);
@@ -396,7 +396,7 @@ try {
   // ------------------------------------------------ P6 Router restart
   if (skip.has('router')) say('⏭️  P6 Router restart: SKIPPED by HIVE_LIFECYCLE_SKIP');
   else {
-    routerLib = await lib('router-sidecar.lib.mjs');
+    routerLib = await lib('lib/router/sidecar.mjs');
     const existing = await execFileAsync('docker', ['container', 'inspect', 'hive-mind-router']).then(
       () => true,
       () => false

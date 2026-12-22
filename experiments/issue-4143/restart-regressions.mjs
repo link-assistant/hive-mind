@@ -8,9 +8,9 @@ import { pathToFileURL } from 'node:url';
 
 const checkout = process.argv[2] || process.cwd();
 const load = file => import(pathToFileURL(path.join(checkout, 'src', file)));
-const { restoreQueuedTasks } = await load('bot-instance-state.lib.mjs');
-const { formatVerifiedLinoTree, parseLinoTree } = await load('bot-state-lino.lib.mjs');
-const { SolveQueue } = await load('telegram-solve-queue.lib.mjs');
+const { restoreQueuedTasks } = await load('lib/telegram/state/instance-state.mjs');
+const { formatVerifiedLinoTree, parseLinoTree } = await load('lib/telegram/state/state-lino.mjs');
+const { SolveQueue } = await load('lib/telegram/solve/queue.mjs');
 
 const url = 'https://github.com/example/project/issues/1';
 const task = { source: 'queue', status: 'queued', url, args: [url] };

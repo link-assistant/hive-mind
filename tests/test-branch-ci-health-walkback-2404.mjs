@@ -13,7 +13,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { evaluateBranchCIHealth, firstParentChain, BRANCH_CI_LOOKBACK_COMMITS } from '../src/github-branch-ci-health.lib.mjs';
+import { evaluateBranchCIHealth, firstParentChain, BRANCH_CI_LOOKBACK_COMMITS } from '../src/lib/github/ci/branch-ci-health.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

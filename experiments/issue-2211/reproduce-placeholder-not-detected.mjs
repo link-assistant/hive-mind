@@ -20,7 +20,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { __measureDiffForTests as measureDiff } from '../../src/pull-request-changes.lib.mjs';
+import { __measureDiffForTests as measureDiff } from '../../src/lib/github/pulls/pull-request-changes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(here, '..', '..', 'docs', 'case-studies', 'issue-2211', 'data', 'audio-decomposer');

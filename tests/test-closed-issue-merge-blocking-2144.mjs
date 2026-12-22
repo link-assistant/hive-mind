@@ -22,9 +22,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { checkGitHubTerminalState } from '../src/github-terminal-state.lib.mjs';
-import { AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER, STOP_REASONS, buildAutoMergeBlockedComment, buildAutomationStopComment, describeStopReason, reportAutomationStop } from '../src/automation-stop-reporting.lib.mjs';
-import { TOOL_GENERATED_COMMENT_MARKERS } from '../src/tool-comments.lib.mjs';
+import { checkGitHubTerminalState } from '../src/lib/github/terminal-state.mjs';
+import { AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER, STOP_REASONS, buildAutoMergeBlockedComment, buildAutomationStopComment, describeStopReason, reportAutomationStop } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { TOOL_GENERATED_COMMENT_MARKERS } from '../src/lib/github/comments/tool-comments.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -305,8 +305,8 @@ await test('reportAutomationStop does nothing without a comment target', async (
 // ---------------------------------------------------------------------------
 
 await test('Auto-restart-until-mergeable reports every stop reason on GitHub', async () => {
-  const src = readSrc('solve.auto-merge.lib.mjs');
-  assert(src.includes("await import('./automation-stop-reporting.lib.mjs')"), 'the loop must load the stop reporter');
+  const src = readSrc('lib/github/merge/auto-merge.mjs');
+  assert(src.includes("await import('../../automation/automation-stop-reporting.mjs')"), 'the loop must load the stop reporter');
 
   for (const reason of ['usage_limit_reset_unknown', 'auto_resume_limit_reached', 'tool_failure_after_resume', 'tool_failure', 'terminal_github_entity_error']) {
     assert(src.includes(reason), `the loop should handle ${reason}`);
@@ -319,7 +319,7 @@ await test('Auto-restart-until-mergeable reports every stop reason on GitHub', a
 });
 
 await test('The one-shot auto-merge attempt gates the merge on issue blockers', async () => {
-  const src = readSrc('solve.auto-merge-attempt.lib.mjs');
+  const src = readSrc('lib/github/merge/auto-merge-attempt.mjs');
   assert(src.includes('const issueMergeBlockers = terminalState.mergeBlockers'), 'blockers must be captured from the terminal state check');
 
   // Issue #2306: the issue blockers are joined with the closing-references gate.
@@ -332,7 +332,7 @@ await test('The one-shot auto-merge attempt gates the merge on issue blockers', 
 });
 
 await test('Watch mode reports why it stopped', async () => {
-  const src = readSrc('solve.watch.lib.mjs');
+  const src = readSrc('lib/github/solve/watch.mjs');
   assert(src.includes('reportAutomationStop'), 'watch mode must publish its stop reason');
   assert(src.includes('mergeBlockers'), 'watch mode must treat issue states as non-terminal blockers');
 });

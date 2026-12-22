@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { startDetachedDockerPull } from '../src/docker-pull-detached.lib.mjs';
-import { TASK_IMAGE_PULL_TIMEOUT_MS } from '../src/task-image-refresh.lib.mjs';
-import { waitForPackagedDockerDaemon } from './docker-pr-daemon-ready.lib.mjs';
-import { resolveRouterSidecarImage } from '../src/router-isolation.lib.mjs';
+import { startDetachedDockerPull } from '../src/lib/docker/pull-detached.mjs';
+import { TASK_IMAGE_PULL_TIMEOUT_MS } from '../src/lib/tasks/image-refresh.mjs';
+import { waitForPackagedDockerDaemon } from './lib/docker-pr-daemon-ready.mjs';
+import { resolveRouterSidecarImage } from '../src/lib/router/isolation.mjs';
 
 const execute = promisify(execFile);
 const docker = (args, budget = 60_000) => execute('docker', args, { maxBuffer: 1024 * 1024, signal: AbortSignal.timeout(budget) });
@@ -36,9 +36,9 @@ const stockCodexScript = fileURLToPath(new URL('../experiments/issue-4248/stock-
 const claudeAuthScript = fileURLToPath(new URL('./verify-mounted-claude-auth.mjs', import.meta.url));
 const claudeHistoryScript = fileURLToPath(new URL('./verify-mounted-claude-history.mjs', import.meta.url));
 const claudeRefreshScript = fileURLToPath(new URL('./verify-mounted-claude-refresh.mjs', import.meta.url));
-const nativeRuntimeHelper = fileURLToPath(new URL('./mounted-native-runtime.lib.mjs', import.meta.url));
+const nativeRuntimeHelper = fileURLToPath(new URL('./lib/mounted-native-runtime.mjs', import.meta.url));
 // Issue #3785 (PR review): installed-tool capability lifecycle gate.
-const lifecycleScripts = ['verify-capability-lifecycle.mjs', 'capability-lifecycle-provider.lib.mjs', 'capability-lifecycle-state.lib.mjs'].map(name => [fileURLToPath(new URL(`./${name}`, import.meta.url)), `/${name}`]);
+const lifecycleScripts = ['verify-capability-lifecycle.mjs', 'lib/capability-lifecycle-provider.mjs', 'lib/capability-lifecycle-state.mjs'].map(name => [fileURLToPath(new URL(`./${name}`, import.meta.url)), `/${name}`]);
 const routerImage = resolveRouterSidecarImage(process.env);
 // The host daemon resolves Router bind sources on the host, so the lifecycle
 // fixture lives at the same absolute path on both sides.
@@ -77,7 +77,7 @@ try {
       args.push('--mount', `type=bind,source=${claudeAuthScript},target=/verify-mounted-claude-auth.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeHistoryScript},target=/verify-mounted-claude-history.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeRefreshScript},target=/verify-mounted-claude-refresh.mjs,readonly`);
-      args.push('--mount', `type=bind,source=${nativeRuntimeHelper},target=/mounted-native-runtime.lib.mjs,readonly`);
+      args.push('--mount', `type=bind,source=${nativeRuntimeHelper},target=/lib/mounted-native-runtime.mjs,readonly`);
       args.push('--mount', `type=bind,source=${geminiFixture},target=/verify-gemini-storage-fixture,readonly`);
       for (const [source, target] of lifecycleScripts) args.push('--mount', `type=bind,source=${source},target=${target},readonly`);
       if (variant === 'host') args.push('--mount', `type=bind,source=${lifecycleFixture},target=${lifecycleFixture}`);
@@ -134,7 +134,7 @@ try {
       const geminiCommand = `set -euo pipefail
         launcher=$(command -v hive)
         hive_source=$(dirname "$(readlink -f "$launcher")")
-        native_root=$(node --max-old-space-size=128 --input-type=module -e 'import {pathToFileURL} from "node:url";const {verifyNativeGeminiCommand}=await import(pathToFileURL(process.argv[1]+"/native-gemini-command.lib.mjs"));process.stdout.write((await verifyNativeGeminiCommand()).root)' "$hive_source")
+        native_root=$(node --max-old-space-size=128 --input-type=module -e 'import {pathToFileURL} from "node:url";const {verifyNativeGeminiCommand}=await import(pathToFileURL(process.argv[1]+"/lib/native/native-gemini-command.mjs"));process.stdout.write((await verifyNativeGeminiCommand()).root)' "$hive_source")
         python3 /verify-gemini-storage-fixture/verify-gemini-tls-proxy.py
         python3 /verify-gemini-storage-fixture/probe-gemini-native-cli.py "$native_root" --history --docker-storage --docker-launcher "$launcher" --docker-network "$HIVE_MOUNT_TEST_NETWORK" --diagnostics /mount-fixture/gemini-native-storage.log`;
       const geminiResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_GEMINI_IMAGE=${geminiImage}`, '--env', `HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`, '--env', 'TMPDIR=/mount-fixture', '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'HIVE_MOUNT_TEST_DIAGNOSTICS=1', name, 'bash', '-lc', geminiCommand], 360_000).catch(async error => {

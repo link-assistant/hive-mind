@@ -11,10 +11,10 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifySessionOutcome } from '../src/work-session-formatting.lib.mjs';
-import { buildDockerTaskContainerCompletionAction } from '../src/session-monitor.lib.mjs';
-import { SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { classifySessionOutcome } from '../src/lib/logging/work-session-formatting.mjs';
+import { buildDockerTaskContainerCompletionAction } from '../src/lib/sessions/monitor/index.mjs';
+import { SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 

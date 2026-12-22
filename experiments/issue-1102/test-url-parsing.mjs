@@ -1,7 +1,7 @@
 // Test URL parsing for issue #1102
 // This script tests the parseGitHubUrl function with the problematic URLs
 
-import { parseGitHubUrl } from '../../src/github.lib.mjs';
+import { parseGitHubUrl } from '../../src/lib/github/index.mjs';
 
 const testUrls = ['https://github.com/VisageDvachevsky/StoryGraph', 'https://github.com/VisageDvachevsky/StoryGraph/issues', 'https://github.com/VisageDvachevsky/StoryGraph/issues/1'];
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { PARENT_STATUS_MARKER, closeCompletedParents, evaluateParentCompletion } from '../src/close-completed-parents.lib.mjs';
+import { PARENT_STATUS_MARKER, closeCompletedParents, evaluateParentCompletion } from '../src/lib/github/issues/close-completed-parents.mjs';
 
 const closed = (at, reason = 'completed') => ({ state: 'closed', state_reason: reason, closed_at: at });
 

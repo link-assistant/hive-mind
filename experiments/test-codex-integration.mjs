@@ -11,7 +11,7 @@ globalThis.use = use;
 const { $ } = await use('command-stream');
 
 // Import codex validation function
-const codexLib = await import('../src/codex.lib.mjs');
+const codexLib = await import('../src/lib/tools/codex.mjs');
 const { validateCodexConnection, mapModelToId } = codexLib;
 
 console.log('🧪 Testing Codex Integration\n');
@@ -61,7 +61,7 @@ console.log('');
 // Test 4: Check configuration
 console.log('Test 4: Configuration check');
 try {
-  const config = await import('../src/config.lib.mjs');
+  const config = await import('../src/lib/config/config.mjs');
   const { timeouts } = config;
   console.log(`  ✓ Codex CLI timeout: ${timeouts.codexCli}ms`);
 } catch (error) {

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { dockerCodexExecutionHome, prepareCodexRolloutAliases } from '../codex-task-scope.lib.mjs';
+import { dockerCodexExecutionHome, prepareCodexRolloutAliases } from '../lib/codex/task-scope.mjs';
 import { codexStatePaths } from './shared.mjs';
 
 /** Rebase stock Codex's thread index while all writers are stopped. */

@@ -6,15 +6,15 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { parse } from 'smol-toml';
-import { runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
-import { DEFAULT_PLAYWRIGHT_MCP, applyRepositoryPlaywrightPromptPolicy, readRepositoryCodexConfig } from '../src/codex-repository-config.lib.mjs';
+import { runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
+import { DEFAULT_PLAYWRIGHT_MCP, applyRepositoryPlaywrightPromptPolicy, readRepositoryCodexConfig } from '../src/lib/codex/repository-config.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from '../src/codex-state/shared.mjs';
 import { mergeRouterCodexConfig } from '../src/codex-state/router-config.mjs';
-import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
-import { resolveRouterTaskRoute } from '../src/router-isolation.lib.mjs';
-import { isRouterCodexApiKeyDeployment, prepareRouterCodexMounts } from '../src/router-sidecar.lib.mjs';
-import { seedFormalAiClientHome } from '../src/formal-ai-runtime.lib.mjs';
-import { withSharedAuthRefreshLock } from '../src/shared-auth-refresh-lock.lib.mjs';
+import { prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
+import { resolveRouterTaskRoute } from '../src/lib/router/isolation.mjs';
+import { isRouterCodexApiKeyDeployment, prepareRouterCodexMounts } from '../src/lib/router/sidecar.mjs';
+import { seedFormalAiClientHome } from '../src/lib/formal-ai/runtime.mjs';
+import { withSharedAuthRefreshLock } from '../src/lib/auth/shared-auth-refresh-lock.mjs';
 
 const readConfig = async home => parse(await fs.readFile(path.join(home, 'config.toml'), 'utf8'));
 

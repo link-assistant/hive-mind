@@ -1,6 +1,6 @@
 // @hive-mind-test-suite default
 import test from 'node:test';
-import { utils } from '../src/interactive-mode.lib.mjs';
+import { utils } from '../src/lib/github/comments/interactive-mode.mjs';
 
 test('execFileAsync passes input to child stdin (Issue #1532)', async () => {
   // This test verifies the root cause fix for issue #1532:

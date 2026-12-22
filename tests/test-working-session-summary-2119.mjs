@@ -29,7 +29,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildNoChangesNotice, redactWorkspacePaths, WORKSPACE_PATH_PLACEHOLDER } from '../src/working-session-summary.lib.mjs';
+import { buildNoChangesNotice, redactWorkspacePaths, WORKSPACE_PATH_PLACEHOLDER } from '../src/lib/sessions/working-session-summary.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -68,8 +68,8 @@ assert.equal(buildNoChangesNotice(null), '', 'a summary attached to an issue rat
 
 // --- the comment builder must use both ---------------------------------------
 
-const resultsSource = await readFile(path.join(repoRoot, 'src', 'solve.results.lib.mjs'), 'utf8');
-assert.ok(resultsSource.includes("await import('./working-session-summary.lib.mjs')"), 'solve.results.lib.mjs imports the helpers');
+const resultsSource = await readFile(path.join(repoRoot, 'src', 'lib/github/solve/results.mjs'), 'utf8');
+assert.ok(resultsSource.includes("await import('../../sessions/working-session-summary.mjs')"), 'lib/github/solve/results.mjs imports the helpers');
 // Issue #2247 (H8) wrapped the formatted body in `capWorkingSessionSummary`
 // so an oversized summary is folded; the redaction and the fencing this
 // asserts still happen first, and the capped body is what is posted.

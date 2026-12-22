@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Unit tests for interactive-mode.lib.mjs
+ * Unit tests for lib/github/comments/interactive-mode.mjs
  *
  * Tests the interactive mode library with proper mocking
  * to avoid actual GitHub API calls.
@@ -11,7 +11,7 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 // Import the module under test
-const interactiveModeLib = await import(join(__dirname, '..', 'src', 'interactive-mode.lib.mjs'));
+const interactiveModeLib = await import(join(__dirname, '..', 'src', 'lib/github/comments/interactive-mode.mjs'));
 const { createInteractiveHandler, isInteractiveModeSupported, validateInteractiveModeConfig, utils } = interactiveModeLib;
 let testsPassed = 0;
 let testsFailed = 0;
@@ -1300,7 +1300,7 @@ await runTest('Task comment queue tracking: taskId propagated through queue', as
 });
 // Summary
 console.log('\n' + '='.repeat(50));
-console.log(`Test Results for interactive-mode.lib.mjs:`);
+console.log(`Test Results for lib/github/comments/interactive-mode.mjs:`);
 console.log(`  ✅ Passed: ${testsPassed}`);
 console.log(`  ❌ Failed: ${testsFailed}`);
 console.log('='.repeat(50));

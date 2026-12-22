@@ -37,10 +37,10 @@ console.log('\n\ud83e\uddea Test Suite 1: Process group kill on stream timeout (
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
 
   // Test: killProcessTree helper exists
-  assert(claudeLibContent.includes('const killProcessTree'), 'killProcessTree helper function exists in claude.lib.mjs', 'Expected a killProcessTree helper for process group killing');
+  assert(claudeLibContent.includes('const killProcessTree'), 'killProcessTree helper function exists in lib/tools/claude.mjs', 'Expected a killProcessTree helper for process group killing');
 
   // Test: Process group kill uses negative PID
   assert(claudeLibContent.includes('process.kill(-pid'), 'killProcessTree sends signal to negative PID (process group)', 'Expected process.kill(-pid, signal) for process group kill');
@@ -52,7 +52,7 @@ console.log('\u2500'.repeat(60));
   assert(forceExitSection.includes("killProcessTree('SIGKILL')"), 'forceExitOnTimeout uses killProcessTree for SIGKILL follow-up', "Expected killProcessTree('SIGKILL') in the 5-second follow-up timeout");
 
   // Test: Issue #1516 comment present
-  assert(claudeLibContent.includes('Issue #1516'), 'claude.lib.mjs references Issue #1516 in comments');
+  assert(claudeLibContent.includes('Issue #1516'), 'lib/tools/claude.mjs references Issue #1516 in comments');
 
   // Test: killProcessTree has fallback to execCommand.kill
   assert(claudeLibContent.includes('execCommand.kill(signal)'), 'killProcessTree falls back to execCommand.kill when process group kill fails', 'Expected fallback: execCommand.kill(signal)');
@@ -106,7 +106,7 @@ console.log('\n\ud83e\uddea Test Suite 3: drainHandles reports surviving child p
 console.log('\u2500'.repeat(60));
 
 {
-  const exitHandlerContent = await readFile(join(__dirname, '..', 'src', 'exit-handler.lib.mjs'), 'utf-8');
+  const exitHandlerContent = await readFile(join(__dirname, '..', 'src', 'lib/runtime/exit-handler.mjs'), 'utf-8');
 
   // Find the section that handles ChildProcess in drainHandles
   const childProcessSection = exitHandlerContent.substring(exitHandlerContent.indexOf('// 3.'), exitHandlerContent.indexOf('// 4.'));
@@ -124,7 +124,7 @@ console.log('\u2500'.repeat(60));
   assert(childProcessSection.includes('handle.unref()'), 'drainHandles still calls .unref() so Node.js can exit', 'Expected handle.unref() to still be called');
 
   // Test: Issue #1516 comment present
-  assert(exitHandlerContent.includes('Issue #1516'), 'exit-handler.lib.mjs references Issue #1516 in comments');
+  assert(exitHandlerContent.includes('Issue #1516'), 'lib/runtime/exit-handler.mjs references Issue #1516 in comments');
 
   // Test: Comment explains WHY we don't kill (root cause investigation)
   assert(childProcessSection.includes('root cause'), 'Comment explains that we report errors to investigate root causes', 'Expected comment about root cause investigation');

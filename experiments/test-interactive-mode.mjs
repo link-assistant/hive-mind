@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Test script for interactive-mode.lib.mjs
+ * Test script for lib/github/comments/interactive-mode.mjs
  *
  * This script tests the output formatting of the interactive mode handlers
  * without actually posting to GitHub. It simulates the JSON events and
  * prints the formatted markdown output.
  */
 
-import { createInteractiveHandler, utils } from '../src/interactive-mode.lib.mjs';
+import { createInteractiveHandler, utils } from '../src/lib/github/comments/interactive-mode.mjs';
 
 // Mock $ function that just logs the command
 const mock$ = (strings, ...values) => {
@@ -128,7 +128,7 @@ const testEvents = [
           id: 'toolu_02DEF456',
           name: 'Read',
           input: {
-            file_path: '/tmp/gh-issue-solver/src/solve.config.lib.mjs',
+            file_path: '/tmp/gh-issue-solver/src/lib/solve/config.mjs',
             offset: 100,
             limit: 50,
           },
@@ -156,7 +156,7 @@ const testEvents = [
           id: 'toolu_03GHI789',
           name: 'Edit',
           input: {
-            file_path: '/tmp/gh-issue-solver/src/interactive-mode.lib.mjs',
+            file_path: '/tmp/gh-issue-solver/src/lib/github/comments/interactive-mode.mjs',
             old_string: 'const oldCode = true;',
             new_string: 'const newCode = false;\n// Updated code',
           },

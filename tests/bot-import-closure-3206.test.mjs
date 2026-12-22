@@ -52,7 +52,7 @@ test('a specifier that resolves to no file is skipped', () => {
 test('the real bot entry pulls in the modules it loads', () => {
   const rootDir = fileURLToPath(new URL('..', import.meta.url));
   const closure = computeImportClosure(fileURLToPath(new URL('../src/telegram-bot.mjs', import.meta.url)), { rootDir });
-  for (const file of ['src/telegram-bot.mjs', 'src/bot-logger.lib.mjs', 'src/session-store.lib.mjs', 'src/telegram-background-task.lib.mjs']) {
+  for (const file of ['src/telegram-bot.mjs', 'src/lib/telegram/state/logger.mjs', 'src/lib/sessions/store.mjs', 'src/lib/telegram/background-task.mjs']) {
     assert.ok(closure.includes(file), `${file} should be in the bot import closure`);
   }
   assert.ok(!closure.some(file => file.startsWith('tests/')), 'tests are not loaded by the bot');

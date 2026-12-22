@@ -26,8 +26,8 @@ import { readFileSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attachLogToGitHub } from '../src/github.lib.mjs';
-import { attachFinalLogIfMissing } from '../src/attach-logs-guarantee.lib.mjs';
+import { attachLogToGitHub } from '../src/lib/github/index.mjs';
+import { attachFinalLogIfMissing } from '../src/lib/logging/attach-logs-guarantee.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -92,16 +92,16 @@ await test('attachLogToGitHub does NOT set global.logAttachedToGitHub when there
 // Wiring: attachLogToGitHub records success on both upload paths.
 // ---------------------------------------------------------------------------
 
-const githubSrc = readFileSync(join(repoRoot, 'src', 'github.lib.mjs'), 'utf8');
+const githubSrc = readFileSync(join(repoRoot, 'src', 'lib/github/index.mjs'), 'utf8');
 const solveSrc = readFileSync(join(repoRoot, 'src', 'solve.mjs'), 'utf8');
-const errorHandlersSrc = readFileSync(join(repoRoot, 'src', 'solve.error-handlers.lib.mjs'), 'utf8');
+const errorHandlersSrc = readFileSync(join(repoRoot, 'src', 'lib/github/solve/error-handlers.mjs'), 'utf8');
 
 await test('attachLogToGitHub marks the global flag on a successful upload (both branches)', () => {
   const occurrences = githubSrc.split('global.logAttachedToGitHub = true').length - 1;
   assert(occurrences >= 2, `expected the success flag to be set on both upload branches, found ${occurrences}`);
 });
 
-const guaranteeSrc = readFileSync(join(repoRoot, 'src', 'attach-logs-guarantee.lib.mjs'), 'utf8');
+const guaranteeSrc = readFileSync(join(repoRoot, 'src', 'lib/logging/attach-logs-guarantee.mjs'), 'utf8');
 
 await test('attach-logs-guarantee guard requires --attach-logs, a PR, and nothing attached yet', () => {
   assert(guaranteeSrc.includes('!shouldAttachLogs || !prNumber || globalState.logAttachedToGitHub'), 'helper guard must require shouldAttachLogs && prNumber && !logAttachedToGitHub');

@@ -27,8 +27,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { NO_PROGRESS_STOP_REASON, buildNoProgressDetails, buildSessionFingerprint, captureSessionOutcome, getLastSessionProgress, getRecordedSessions, normalizeSessionMessage, recordSessionOutcome, resetSessionProgress } from '../src/session-progress.lib.mjs';
-import { STOP_REASONS, buildAutomationStopComment, describeStopReason } from '../src/automation-stop-reporting.lib.mjs';
+import { NO_PROGRESS_STOP_REASON, buildNoProgressDetails, buildSessionFingerprint, captureSessionOutcome, getLastSessionProgress, getRecordedSessions, normalizeSessionMessage, recordSessionOutcome, resetSessionProgress } from '../src/lib/sessions/progress.mjs';
+import { STOP_REASONS, buildAutomationStopComment, describeStopReason } from '../src/lib/automation/automation-stop-reporting.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -200,8 +200,8 @@ assert.equal(described.canComment, true, 'the pull request is still there, so th
 
 const read = async relativePath => readFile(join(repoRoot, relativePath), 'utf8');
 
-const restartShared = await read('src/solve.restart-shared.lib.mjs');
-assert.ok(restartShared.includes("'./session-progress.lib.mjs'"), 'the shared restart chokepoint records every restart session');
+const restartShared = await read('src/lib/github/solve/restart-shared.mjs');
+assert.ok(restartShared.includes("'../../sessions/progress.mjs'"), 'the shared restart chokepoint records every restart session');
 assert.ok(restartShared.includes('const sessionProgress = await captureSessionOutcome({ tempDir, toolResult, $, log'), 'it fingerprints the session it just ran');
 
 const solveMain = await read('src/solve.mjs');
@@ -209,15 +209,15 @@ assert.ok(/captureSessionOutcome\(\{ tempDir, toolResult, \$, log, logFile: getL
 
 // Both loops ask the same question through the same helper, which reads the
 // verdict and the unspent budget itself.
-const sessionProgressSource = await read('src/session-progress.lib.mjs');
+const sessionProgressSource = await read('src/lib/sessions/progress.mjs');
 assert.ok(sessionProgressSource.includes('export const stopWhenSessionRepeated'), 'the guard the restart loops share');
 assert.ok(sessionProgressSource.includes('const verdict = getLastSessionProgress();'), 'it reads the verdict of the session that just ran');
 assert.ok(sessionProgressSource.includes('if (!verdict?.repeated) return null;'), 'and lets a session that differed from the last one through');
 assert.ok(sessionProgressSource.includes('remainingIterations: getRemainingAutoRestartIterations()'), 'and reports the budget left unused');
 
 for (const [file, mode] of [
-  ['src/solve.watch.lib.mjs', 'watch'],
-  ['src/solve.auto-merge.lib.mjs', 'auto-restart-until-mergeable'],
+  ['src/lib/github/solve/watch.mjs', 'watch'],
+  ['src/lib/github/merge/auto-merge.mjs', 'auto-restart-until-mergeable'],
 ]) {
   const source = await read(file);
   assert.ok(source.includes('stopWhenSessionRepeated({'), `${file} stops on a repeated session`);
@@ -226,7 +226,7 @@ for (const [file, mode] of [
   assert.ok(source.indexOf('stopWhenSessionRepeated({') < source.indexOf('consumeAutoRestartIteration();', source.indexOf('stopWhenSessionRepeated({')), `${file} stops before claiming another iteration`);
 }
 
-const finalize = await read('src/solve.finalize.lib.mjs');
+const finalize = await read('src/lib/solve/finalize.mjs');
 assert.ok(finalize.includes('hasNoProgressFailure()'), 'the run exits non-zero: the task is unfinished');
 assert.ok(/safeExit\(1, [^)]*'No progress between sessions'\)/.test(finalize)); // #2293 shares the exit with the repeated-CI stop
 

@@ -2,7 +2,7 @@
 /* global console, process */
 // Issue #4221: check the freshness gate's built-in engines-range parser.
 // Usage: node experiments/issue-4221/node-range.mjs
-import { satisfiesNodeRange } from '../../scripts/dependency-freshness.lib.mjs';
+import { satisfiesNodeRange } from '../../src/lib/github/automation/dependency-freshness.mjs';
 
 const cases = [
   ['24.0.0', '^22.22.2 || ^24.15.0 || >=26.0.0', false],

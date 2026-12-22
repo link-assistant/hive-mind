@@ -516,7 +516,7 @@ jobs:
         id: check_changesets
         # Also detects the self-healing case: no changesets, but package.json's
         # version is not on npm yet (a previous run bumped and failed to
-        # publish). See scripts/check-release-needed.lib.mjs, issue #2175.
+        # publish). See src/lib/github/automation/check-release-needed.mjs, issue #2175.
         # And the version on npm whose GitHub release is missing (issue #2923).
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}

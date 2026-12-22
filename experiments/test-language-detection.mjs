@@ -4,7 +4,7 @@
  * Tests the i18n module with various text samples
  */
 
-import { detectIssueLanguageFromText } from '../src/auto-language.lib.mjs';
+import { detectIssueLanguageFromText } from '../src/lib/i18n/auto-language.mjs';
 
 function detectLanguage(text) {
   return detectIssueLanguageFromText(text).language;

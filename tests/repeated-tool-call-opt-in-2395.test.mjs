@@ -27,9 +27,9 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createRepeatedToolCallBreaker, getRepeatedToolCallLimit, isPollingToolInput, isRepeatedToolCallDetectionEnabled, REPEATED_TOOL_CALL_LIMIT_DEFAULT, resolveRepeatedToolCallLimit } from '../src/repeated-tool-call-breaker.lib.mjs';
-import { createToolCallLoopGuard, resetRepeatedToolCallState, takeRepeatedToolCallVerdict } from '../src/tool-call-loop-guard.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
+import { createRepeatedToolCallBreaker, getRepeatedToolCallLimit, isPollingToolInput, isRepeatedToolCallDetectionEnabled, REPEATED_TOOL_CALL_LIMIT_DEFAULT, resolveRepeatedToolCallLimit } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
+import { createToolCallLoopGuard, resetRepeatedToolCallState, takeRepeatedToolCallVerdict } from '../src/lib/tools/runtime/call-loop-guard.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -174,15 +174,15 @@ await test('with detection off, failure reports still name the dominant failing 
 
 await test('every adapter resolves the limit from argv (opt-in), not from a hard-coded default', async () => {
   for (const adapter of ['codex', 'agent', 'opencode', 'gemini', 'qwen']) {
-    const source = await readFile(join(repoRoot, 'src', `${adapter}.lib.mjs`), 'utf8');
+    const source = await readFile(join(repoRoot, 'src', `lib/tools/${adapter}.mjs`), 'utf8');
     assert.match(source, /createToolCallLoopGuard\(\{ log, limit: resolveRepeatedToolCallLimit\(\{ argv \}\)/, adapter);
   }
-  const claude = await readFile(join(repoRoot, 'src', 'claude.lib.mjs'), 'utf8');
+  const claude = await readFile(join(repoRoot, 'src', 'lib/tools/claude.mjs'), 'utf8');
   assert.match(claude, /createRepeatedToolCallBreaker\(\{ limit: resolveRepeatedToolCallLimit\(\{ argv \}\) \}\)/);
 });
 
 await test('the auto-merge loop continues with feedback after an opted-in breaker stop instead of reporting a tool failure', async () => {
-  const source = await readFile(join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+  const source = await readFile(join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
   const feedbackBranch = source.indexOf('if (isRestartWithFeedback(toolResult)) {');
   const failureBranch = source.indexOf('// Any other failure (not usage limit): stop the auto-restart loop');
   assert.ok(feedbackBranch > 0, 'restartWithFeedback is handled');
@@ -194,7 +194,7 @@ await test('the auto-merge loop continues with feedback after an opted-in breake
 });
 
 await test('a breaker stop in the auto-merge loop attaches the full log of the stopped session and never throws', async () => {
-  const { isRestartWithFeedback, reportSessionStoppedForFeedback } = await import('../src/solve.auto-merge-session-stop.lib.mjs');
+  const { isRestartWithFeedback, reportSessionStoppedForFeedback } = await import('../src/lib/github/merge/auto-merge-session-stop.mjs');
   const stopped = { success: false, restartWithFeedback: true, stopReason: 'repeated_tool_call', sessionId: 's-1' };
   assert.equal(isRestartWithFeedback(stopped), true);
   assert.equal(isRestartWithFeedback({ success: false }), false);
@@ -234,7 +234,7 @@ await test('a breaker stop in the auto-merge loop attaches the full log of the s
 });
 
 await test('the 🔁 comment documents that the breaker is opt-in and ignores CI polling', async () => {
-  const { buildRepeatedToolCallComment } = await import('../src/session-result.lib.mjs');
+  const { buildRepeatedToolCallComment } = await import('../src/lib/sessions/result.mjs');
   const body = buildRepeatedToolCallComment({ verdict: { reason: 'x' }, restarting: true });
   assert.match(body, /--detect-repeated-tool-calls/);
   assert.match(body, /default 10/);

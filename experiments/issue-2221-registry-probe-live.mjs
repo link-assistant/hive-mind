@@ -29,7 +29,7 @@
  * cancelled immediately anyway.
  */
 
-import { probeAnonymousPull, probeRegistryWrite, registryEndpoints, request } from '../scripts/registry-probe.lib.mjs';
+import { probeAnonymousPull, probeRegistryWrite, registryEndpoints, request } from '../scripts/lib/registry-probe.mjs';
 
 const PUSH_TARGETS = [
   { registry: 'ghcr.io', repository: 'link-assistant/hive-mind' },

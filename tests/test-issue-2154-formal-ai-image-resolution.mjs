@@ -35,11 +35,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { classifyDockerRegistryError, ensureFormalAiSidecarImage, resolveFormalAiSidecarImageCandidates } from '../src/formal-ai-image.lib.mjs';
-import { acquireFormalAiSidecarForTask } from '../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_SIDECAR_CONTAINER_NAME, acquireFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { classifyDockerRegistryError, ensureFormalAiSidecarImage, resolveFormalAiSidecarImageCandidates } from '../src/lib/formal-ai/image.mjs';
+import { acquireFormalAiSidecarForTask } from '../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_SIDECAR_CONTAINER_NAME, acquireFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const PUBLISHED_IMAGE = `ghcr.io/link-assistant/formal-ai:${FORMAL_AI_BOOTSTRAP_VERSION}`;

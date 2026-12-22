@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { computeReleaseBoundary, findResidualCredentialBlock } from '../src/log-sanitize-stream.lib.mjs';
-import { verifyDevelopmentLogFile } from '../src/development-log.lib.mjs';
+import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { computeReleaseBoundary, findResidualCredentialBlock } from '../src/lib/logging/sanitize-stream.mjs';
+import { verifyDevelopmentLogFile } from '../src/lib/github/logs/development-log.mjs';
 
 const secret = ['ghp_', 'Zx9Qw7Er5Ty3Ui1Op0As', '2Df4Gh6Jk8Lz0Xc2Vb4N'].join('');
 const sanitize = text => sanitizeCredentialText(text, { includeEnvironmentCredentials: false });

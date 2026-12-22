@@ -31,14 +31,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { FORMAL_AI_IMAGE_REPOSITORY } from '../src/formal-ai-image.lib.mjs';
-import { formatDockerSize, parseDockerSize } from '../src/formal-ai-image-store.lib.mjs';
-import { runFormalAiMaintenanceTick, stopIdleFormalAiSidecar } from '../src/formal-ai-maintenance.lib.mjs';
-import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, FORMAL_AI_SIDECAR_SCRATCH_PATHS, acquireFormalAiSidecar, buildFormalAiSidecarRunArgs, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { unloadIdleFormalAiSidecar } from '../src/formal-ai-unload.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
-import { DEFAULT_FORMAL_AI_UNLOAD_AFTER_MS, describeFormalAiUsage, formatFormalAiDuration, isFormalAiPrefetchEnabled, parseFormalAiDurationMs, resolveFormalAiUnloadAfterMs, resolveFormalAiUpdateCheckIntervalMs } from '../src/formal-ai-usage.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY } from '../src/lib/formal-ai/image.mjs';
+import { formatDockerSize, parseDockerSize } from '../src/lib/formal-ai/image-store.mjs';
+import { runFormalAiMaintenanceTick, stopIdleFormalAiSidecar } from '../src/lib/formal-ai/maintenance.mjs';
+import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, FORMAL_AI_SIDECAR_SCRATCH_PATHS, acquireFormalAiSidecar, buildFormalAiSidecarRunArgs, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { unloadIdleFormalAiSidecar } from '../src/lib/formal-ai/unload.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
+import { DEFAULT_FORMAL_AI_UNLOAD_AFTER_MS, describeFormalAiUsage, formatFormalAiDuration, isFormalAiPrefetchEnabled, parseFormalAiDurationMs, resolveFormalAiUnloadAfterMs, resolveFormalAiUpdateCheckIntervalMs } from '../src/lib/formal-ai/usage.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator, manifestDigestOf } from './formal-ai-docker-simulator.mjs';
 
 const LATEST = `${FORMAL_AI_IMAGE_REPOSITORY}:latest`;

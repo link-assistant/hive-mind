@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { link, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { incidentGitHub, withIncidentDeadline } from './incident-github.mjs';
-import { resolveBotStateDir } from '../../../session-store.lib.mjs';
-import { withStateLock } from '../../../state-lock.lib.mjs';
+import { incidentGitHub, withIncidentDeadline } from '../../../lib/github/manager/incident.mjs';
+import { resolveBotStateDir } from '../../../lib/sessions/store.mjs';
+import { withStateLock } from '../../../lib/runtime/state-lock.mjs';
 import { reportUrl } from './issue-history.mjs';
 
 export function withIncidentLock(name, operation) {

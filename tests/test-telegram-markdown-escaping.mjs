@@ -12,7 +12,7 @@
 
 // Test the shipped escaper, not a copy (issue #4025). The copy here escaped
 // only `_` and `*`; the real one also escapes the other legacy entity openers.
-import { escapeMarkdown } from '../src/telegram-markdown.lib.mjs';
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 // Test cases
 const testCases = [

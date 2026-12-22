@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Test suite for lenv-reader.lib.mjs
+ * Test suite for lib/config/lenv-reader.mjs
  * Tests LINO-based environment configuration reading
  */
 
@@ -13,7 +13,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Import the lenv-reader library
-const lenvReaderModule = await import('../src/lenv-reader.lib.mjs');
+const lenvReaderModule = await import('../src/lib/config/lenv-reader.mjs');
 const { LenvReader, lenvReader, loadLenvConfig } = lenvReaderModule;
 
 let testsPassed = 0;
@@ -606,7 +606,7 @@ TELEGRAM_SOLVE_OVERRIDES:
 await Promise.all(pendingTests);
 
 console.log('\n' + '='.repeat(50));
-console.log(`Test Results for lenv-reader.lib.mjs:`);
+console.log(`Test Results for lib/config/lenv-reader.mjs:`);
 console.log(`  ✅ Passed: ${testsPassed}`);
 console.log(`  ❌ Failed: ${testsFailed}`);
 console.log('='.repeat(50));

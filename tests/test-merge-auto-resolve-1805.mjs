@@ -11,8 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { MergeStatus, MergeItemStatus, MergeQueueProcessor, MERGE_CONFLICT_SKIP_REASON } from '../src/telegram-merge-queue.lib.mjs';
-import { parseMergeArgs } from '../src/telegram-merge-command.lib.mjs';
+import { MergeStatus, MergeItemStatus, MergeQueueProcessor, MERGE_CONFLICT_SKIP_REASON } from '../src/lib/telegram/merge/queue.mjs';
+import { parseMergeArgs } from '../src/lib/telegram/merge/command.mjs';
 
 // Issue #2404: runAutoResolve() now verifies the target branch first — keep these unit tests offline.
 const GREEN_BRANCH = {

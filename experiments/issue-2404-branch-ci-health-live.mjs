@@ -7,7 +7,7 @@
  * Passing a SHA (e.g. 6702efe, the run-less 2.33.4 release bump that sat on top of the
  * failed cb3bb2d) replays what /merge saw at that point in time.
  */
-import { checkBranchCIHealth } from '../src/github-merge-ci.lib.mjs';
+import { checkBranchCIHealth } from '../src/lib/github/merge/ci.mjs';
 
 const [slug = 'link-assistant/hive-mind', ref = 'main'] = process.argv.slice(2);
 const [owner, repo] = slug.split('/');

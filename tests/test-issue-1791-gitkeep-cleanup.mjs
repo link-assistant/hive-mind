@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 
-const { cleanupClaudeFile } = await import('../src/solve.results.lib.mjs');
+const { cleanupClaudeFile } = await import('../src/lib/github/solve/results.mjs');
 
 const BRANCH_NAME = 'issue-1791-test';
 

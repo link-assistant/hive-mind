@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'issue-2549-baseline-'));
 const baseline = '03dcb2e6';
-const restored = ['pull-request-changes.lib.mjs', 'solve.results.lib.mjs', 'solve.restart-shared.lib.mjs', 'pr-issue-linking.lib.mjs', 'pr-issue-link-repair.lib.mjs', 'solve.progress-monitoring.lib.mjs', 'solve.config.lib.mjs'];
+const restored = ['lib/github/pulls/pull-request-changes.mjs', 'lib/github/solve/results.mjs', 'lib/github/solve/restart-shared.mjs', 'lib/github/pulls/pr-issue-linking.mjs', 'lib/github/pulls/pr-issue-link-repair.mjs', 'lib/github/solve/progress-monitoring.mjs', 'lib/solve/config.mjs'];
 try {
   mkdirSync(join(directory, 'src'));
   mkdirSync(join(directory, 'tests'));

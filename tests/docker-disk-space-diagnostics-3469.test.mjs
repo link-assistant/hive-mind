@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { checkDockerDiskSpace, parseDfAvailableKb } from '../src/isolation-runner.lib.mjs';
+import { checkDockerDiskSpace, parseDfAvailableKb } from '../src/lib/docker/isolation/index.mjs';
 
 const fakeDollar = answers => async () => () => async strings => {
   const command = strings.join('');

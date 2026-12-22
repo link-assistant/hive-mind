@@ -13,11 +13,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { CI_CD_ISSUE_TITLE } from '../src/fix.ci-cd.lib.mjs';
-import { createCiCdIssue } from '../src/fix.ci-cd-issue.lib.mjs';
-import { createOrReuseTaskIssue, findOpenIssueWithTitle } from '../src/task.issue-creation.lib.mjs';
-import { appendOrReplaceParentSplitSection, parseParentSplitSection } from '../src/task.split.lib.mjs';
-import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker } from '../src/tool-comments.lib.mjs';
+import { CI_CD_ISSUE_TITLE } from '../src/lib/fix/ci-cd.mjs';
+import { createCiCdIssue } from '../src/lib/fix/ci-cd-issue.mjs';
+import { createOrReuseTaskIssue, findOpenIssueWithTitle } from '../src/lib/github/task/issue-creation.mjs';
+import { appendOrReplaceParentSplitSection, parseParentSplitSection } from '../src/lib/github/task/split.mjs';
+import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker } from '../src/lib/github/comments/tool-comments.mjs';
 
 const repository = { owner: 'acme', repo: 'widgets', fullName: 'acme/widgets', url: 'https://github.com/acme/widgets' };
 const ok = value => ({ code: 0, stdout: typeof value === 'string' ? value : JSON.stringify(value), stderr: '' });

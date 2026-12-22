@@ -2,8 +2,8 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { draftRunLinks, loadDraftOutcome, publishDraftOutcome, stageDraftEvidence } from './formal-ai-draft-evidence.lib.mjs';
-import { makeDraftOutcome, withActionsEvidence } from './formal-ai-draft-outcome.lib.mjs';
+import { draftRunLinks, loadDraftOutcome, publishDraftOutcome, stageDraftEvidence } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
+import { makeDraftOutcome, withActionsEvidence } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
 
 const env = process.env;
 const logDir = env.FORMAL_AI_DRAFT_LOG_DIR || join(env.RUNNER_TEMP || '/tmp', 'formal-ai-draft-logs');

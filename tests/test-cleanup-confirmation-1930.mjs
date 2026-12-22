@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { isConfirmationYes, normalizeConfirmationInput } from '../src/confirmation.lib.mjs';
+import { isConfirmationYes, normalizeConfirmationInput } from '../src/lib/tasks/confirmation.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

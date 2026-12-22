@@ -15,7 +15,7 @@ import { spawnSync } from 'child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { createOrCheckoutBranch } from '../src/solve.branch.lib.mjs';
+import { createOrCheckoutBranch } from '../src/lib/github/repositories/branch.mjs';
 
 function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;

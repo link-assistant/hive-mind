@@ -9,9 +9,9 @@
 
 import assert from 'node:assert/strict';
 
-import { applyDockerContainerResourceLimits, buildDockerUpdateArgs, detectContainerDiskLimitBreach, normalizeContainerResourceLimits, resolveContainerResourceLimits, selectContainerResourceLimitsForBackend } from '../src/container-resource-limits.lib.mjs';
-import { buildStartCommandArgs, finalizeDockerContainerStartGate } from '../src/isolation-runner.lib.mjs';
-import { initializeTelegramContainerResourceLimits, resolveTelegramContainerResourceLimits } from '../src/telegram-container-resource-limits.lib.mjs';
+import { applyDockerContainerResourceLimits, buildDockerUpdateArgs, detectContainerDiskLimitBreach, normalizeContainerResourceLimits, resolveContainerResourceLimits, selectContainerResourceLimitsForBackend } from '../src/lib/docker/container-resource-limits.mjs';
+import { buildStartCommandArgs, finalizeDockerContainerStartGate } from '../src/lib/docker/isolation/index.mjs';
+import { initializeTelegramContainerResourceLimits, resolveTelegramContainerResourceLimits } from '../src/lib/telegram/container-resource-limits.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -182,7 +182,7 @@ await test('disk quota detects only measurements above the configured limit', ()
 });
 
 await test('resource limits fail closed on non-Docker isolation backends', async () => {
-  const { executeWithIsolation } = await import('../src/isolation-runner.lib.mjs');
+  const { executeWithIsolation } = await import('../src/lib/docker/isolation/index.mjs');
   const result = await executeWithIsolation('solve', ['https://github.com/o/r/issues/1'], {
     backend: 'screen',
     sessionId: 'issue-449-non-docker',

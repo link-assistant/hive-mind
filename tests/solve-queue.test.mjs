@@ -2,7 +2,7 @@
 /**
  * Solve Queue Unit Tests
  *
- * Comprehensive test suite for the telegram-solve-queue.lib.mjs module.
+ * Comprehensive test suite for the lib/telegram/solve/queue.mjs module.
  * Tests queue behavior, throttling logic, and edge cases.
  *
  * Run with: node tests/solve-queue.test.mjs
@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SolveQueue, QUEUE_CONFIG, QueueItemStatus, resetSolveQueue, getRunningClaudeProcesses } from '../src/telegram-solve-queue.lib.mjs';
-import { resetLimitCache, getLimitCache, getCachedCodexLimits, CACHE_TTL } from '../src/limits.lib.mjs';
+import { SolveQueue, QUEUE_CONFIG, QueueItemStatus, resetSolveQueue, getRunningClaudeProcesses } from '../src/lib/telegram/solve/queue.mjs';
+import { resetLimitCache, getLimitCache, getCachedCodexLimits, CACHE_TTL } from '../src/lib/limits/index.mjs';
 
 // Isolate native usage readers from operator credentials and external accounts.
 const fixtureHome = mkdtempSync(join(tmpdir(), 'hive-queue-usage-'));

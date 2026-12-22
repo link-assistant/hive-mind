@@ -228,6 +228,6 @@ claude-code --timeout 120000 "sudo apt-get update && sudo apt-get install -y som
 
 ## Status
 
-**Workaround Implemented**: We've added detection for silent failures in our codebase (see src/claude.lib.mjs)
+**Workaround Implemented**: We've added detection for silent failures in our codebase (see src/lib/tools/claude.mjs)
 
 **Upstream Fix Needed**: This issue should be reported to the Claude Code CLI team for proper handling of kill errors and timeout scenarios.

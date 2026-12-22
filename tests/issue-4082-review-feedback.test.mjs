@@ -19,9 +19,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { checkForNonBotComments, reviewsAsFeedbackComments } from '../src/solve.auto-merge-helpers.lib.mjs';
-import { detectAndCountFeedback, selectOutstandingChangeRequests } from '../src/solve.feedback.lib.mjs';
-import { RESOLVE_REVIEW_THREAD_COMMAND, buildUnresolvedReviewThreadLines, createReviewThreadTracker, fetchReviewThreads, fetchUnresolvedReviewThreads, formatThreadsForComment, selectUnresolvedReviewThreads } from '../src/review-threads.lib.mjs';
+import { checkForNonBotComments, reviewsAsFeedbackComments } from '../src/lib/github/merge/auto-merge-helpers.mjs';
+import { detectAndCountFeedback, selectOutstandingChangeRequests } from '../src/lib/github/solve/feedback.mjs';
+import { RESOLVE_REVIEW_THREAD_COMMAND, buildUnresolvedReviewThreadLines, createReviewThreadTracker, fetchReviewThreads, fetchUnresolvedReviewThreads, formatThreadsForComment, selectUnresolvedReviewThreads } from '../src/lib/github/reviews/review-threads.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'example';

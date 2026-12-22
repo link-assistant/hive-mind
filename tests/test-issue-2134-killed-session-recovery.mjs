@@ -26,15 +26,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { resolveOomKilledState, getOomEventObservedAt } from '../src/session-monitor.oom.lib.mjs';
-import { describeKillCause, parseOomVictims, formatKillResumeSection, KILL_CAUSE_OUT_OF_MEMORY, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL } from '../src/session-kill-diagnostics.lib.mjs';
-import { planKillRecovery, recoverKilledSession, KILL_RESUME_ATTEMPTS_FIELD } from '../src/session-kill-resume.lib.mjs';
-import { resolveOnSessionKillPolicy, resolveSessionKillResumeAttempts, shouldResumeKilledSession, ON_SESSION_KILL_RESUME, ON_SESSION_KILL_REPORT } from '../src/session-kill-policy.lib.mjs';
-import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSessionLog, parsePullRequestUrl } from '../src/session-kill-recovery.lib.mjs';
-import { argsIncludeAttachLogs, argvFromSessionArgs, buildKillCompletionSections } from '../src/session-monitor.kill-sections.lib.mjs';
-import { isPlausibleSessionId } from '../src/session-resume.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { resolveOomKilledState, getOomEventObservedAt } from '../src/lib/sessions/monitor/oom.mjs';
+import { describeKillCause, parseOomVictims, formatKillResumeSection, KILL_CAUSE_OUT_OF_MEMORY, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { planKillRecovery, recoverKilledSession, KILL_RESUME_ATTEMPTS_FIELD } from '../src/lib/sessions/kill/resume.mjs';
+import { resolveOnSessionKillPolicy, resolveSessionKillResumeAttempts, shouldResumeKilledSession, ON_SESSION_KILL_RESUME, ON_SESSION_KILL_REPORT } from '../src/lib/sessions/kill/policy.mjs';
+import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSessionLog, parsePullRequestUrl } from '../src/lib/sessions/kill/recovery.mjs';
+import { argsIncludeAttachLogs, argvFromSessionArgs, buildKillCompletionSections } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { isPlausibleSessionId } from '../src/lib/sessions/resume.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2134: killed work sessions are verified, diagnosed and reported');

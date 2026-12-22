@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ghIssueView, ghPrView, parseGitHubUrl } from '../../src/github.lib.mjs';
+import { ghIssueView, ghPrView, parseGitHubUrl } from '../../src/lib/github/index.mjs';
 
 test('GitHub views keep arguments, raw output and failure semantics', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'hive-view-'));

@@ -40,7 +40,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { getPullRequestChangeStats } from '../src/pull-request-changes.lib.mjs';
+import { getPullRequestChangeStats } from '../src/lib/github/pulls/pull-request-changes.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const caseData = path.join(repoRoot, 'docs', 'case-studies', 'issue-2211', 'data');
@@ -121,12 +121,12 @@ assert.ok(cleanupPos > 0 && verifyPos > 0 && watchPos > 0, 'solve.mjs still has 
 assert.ok(cleanupPos > verifyPos, 'issue #1516: the placeholder is reverted after the AI has reported its results');
 assert.ok(cleanupPos < watchPos, 'issue #2211: the placeholder is reverted BEFORE the auto-merge watch loop can merge it');
 
-const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 assert.ok(autoMergeSource.includes('changeStats.placeholderSections > 0'), 'the watch loop notices a placeholder that survived into its diff');
 assert.ok(autoMergeSource.includes('revertPlaceholderBeforeMerge('), 'the watch loop reverts it instead of merging it');
 
-const guardsSource = await readFile(path.join(repoRoot, 'src', 'solve.auto-merge-guards.lib.mjs'), 'utf8');
-assert.ok(guardsSource.includes("await import('./solve.results.lib.mjs')"), 'the guard runs the same cleanup solve.mjs runs');
+const guardsSource = await readFile(path.join(repoRoot, 'src', 'lib/github/merge/auto-merge-guards.mjs'), 'utf8');
+assert.ok(guardsSource.includes("await import('../solve/results.mjs')"), 'the guard runs the same cleanup solve.mjs runs');
 assert.ok(/revertPlaceholderBeforeMerge = async/.test(guardsSource), 'the guard is exported from the watch-loop guard rails');
 
 console.log('PASS: issue #2211 the solver placeholder is detected in every shape and reverted before the merge');

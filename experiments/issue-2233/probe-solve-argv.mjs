@@ -3,7 +3,7 @@
 /**
  * Issue #2233 — does the draft command survive solve's own parser?
  *
- * The workflow builds a solve command line in `scripts/formal-ai-draft.lib.mjs`.
+ * The workflow builds a solve command line in `src/lib/github/automation/formal-ai-draft.mjs`.
  * A typo there fails 90 minutes into a container run, in a log nobody reads. So
  * this probe feeds the built argv to solve's real yargs configuration and prints
  * what came out, including how the issue URL binds.
@@ -23,10 +23,10 @@
  * is not a path.
  */
 
-import { buildSolveArgv, DRAFT_SOLVE_FLAGS, FORBIDDEN_DRAFT_SOLVE_FLAGS } from '../../scripts/formal-ai-draft.lib.mjs';
-import { createYargsConfig } from '../../src/solve.config.lib.mjs';
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
-import { resolveYargsFactory } from '../../src/yargs-factory.lib.mjs';
+import { buildSolveArgv, DRAFT_SOLVE_FLAGS, FORBIDDEN_DRAFT_SOLVE_FLAGS } from '../../src/lib/github/automation/formal-ai-draft.mjs';
+import { createYargsConfig } from '../../src/lib/solve/config.mjs';
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
+import { resolveYargsFactory } from '../../src/lib/cli/yargs-factory.mjs';
 
 const issueUrl = process.argv[2] || 'https://github.com/link-assistant/hive-mind/issues/2233';
 const logDir = process.argv[3] || '/home/box/logs';

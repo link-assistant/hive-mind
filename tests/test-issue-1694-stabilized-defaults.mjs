@@ -16,10 +16,10 @@
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/hive.config.lib.mjs';
-import { resolveYargsFactory } from '../src/yargs-factory.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
+import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const yargsModule = await use('yargs@17.7.2');

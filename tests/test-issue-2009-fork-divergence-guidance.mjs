@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { FORK_DIVERGENCE_RESOLUTION_OPTION, buildForkDivergenceBlockedReason, buildForkDivergenceFailureActionSection } from '../src/solve.branch-divergence.lib.mjs';
-import { notifyIssueAboutPrePullRequestFailure } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { resetTrackedToolCommentIds } from '../src/tool-comments.lib.mjs';
+import { FORK_DIVERGENCE_RESOLUTION_OPTION, buildForkDivergenceBlockedReason, buildForkDivergenceFailureActionSection } from '../src/lib/github/repositories/branch-divergence.mjs';
+import { notifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 async function test(name, fn) {
   try {

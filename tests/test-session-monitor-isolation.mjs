@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Tests for session-monitor.lib.mjs isolation mode support
+ * Tests for lib/sessions/monitor/index.mjs isolation mode support
  *
  * Tests that session monitor correctly handles both screen-based
  * and isolation-based session tracking.
@@ -8,10 +8,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/380
  */
 
-import { trackSession, getActiveSessionCount, getSessionStats, checkScreenSessionExists } from '../src/session-monitor.lib.mjs';
+import { trackSession, getActiveSessionCount, getSessionStats, checkScreenSessionExists } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
-console.log('Testing session-monitor.lib.mjs (isolation support)');
+console.log('Testing lib/sessions/monitor/index.mjs (isolation support)');
 console.log('='.repeat(60));
 
 // Test trackSession with isolation metadata

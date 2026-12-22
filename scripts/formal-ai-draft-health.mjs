@@ -3,9 +3,9 @@
  * An enabled workflow is healthy only if eligible issues receive real attempts,
  * and those attempts do not keep failing the same way.
  */
-import { ghApi, ghList } from './github-actions.lib.mjs';
-import { DRAFT_STEP, eligibleIssues, evaluateDraftHealth, findRepeatedFailure, formatRepeatedFailureReport, isExecutedAttempt, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from './formal-ai-draft-health.lib.mjs';
-import { DRAFT_DECISION_CODES } from './formal-ai-draft.lib.mjs';
+import { ghApi, ghList } from '../src/lib/github/automation/actions.mjs';
+import { DRAFT_STEP, eligibleIssues, evaluateDraftHealth, findRepeatedFailure, formatRepeatedFailureReport, isExecutedAttempt, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from './lib/formal-ai-draft-health.mjs';
+import { DRAFT_DECISION_CODES } from '../src/lib/github/automation/formal-ai-draft.mjs';
 const repository = process.env.GITHUB_REPOSITORY;
 const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
 const issues = await ghList(`repos/${repository}/issues?state=all&since=${since}&per_page=100`);

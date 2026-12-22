@@ -5,8 +5,8 @@ import { execFileSync } from 'child_process';
 import { mkdtemp, rm, writeFile, readFile, access } from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { cleanupAgentsMdAsClaudeMd, prepareAgentsMdAsClaudeMd } from '../src/agents-md-claude-support.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
+import { cleanupAgentsMdAsClaudeMd, prepareAgentsMdAsClaudeMd } from '../src/lib/agents/agents-md-claude-support.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
 
 const shellQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 

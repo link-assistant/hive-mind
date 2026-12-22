@@ -13,8 +13,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createCodexStderrLog } from '../src/codex-stderr-log.lib.mjs';
-import { redactTelemetryIdentity, redactTelemetryIdentityWithCount } from '../src/telemetry-identity-redaction.lib.mjs';
+import { createCodexStderrLog } from '../src/lib/codex/stderr-log.mjs';
+import { redactTelemetryIdentity, redactTelemetryIdentityWithCount } from '../src/lib/telemetry/telemetry-identity-redaction.mjs';
 
 const EMAIL = 'operator@example.invalid';
 const ACCOUNT = '00000000-1111-2222-3333-444444444444';
@@ -63,7 +63,7 @@ test('runs of one kept line collapse into a count, and identity is redacted in k
 });
 
 test('sanitizeLogContent redacts account identifiers before a log is published', async () => {
-  const { sanitizeLogContent } = await import('../src/token-sanitization.lib.mjs');
+  const { sanitizeLogContent } = await import('../src/lib/logging/sanitize/token-sanitization.mjs');
   const published = await sanitizeLogContent(`[STDERR] SyntaxError${TRAILER}`, { skipActiveTokensOutputSanitization: true, warnOnMismatch: false });
   assert.ok(!published.includes(EMAIL), 'email redacted');
   assert.ok(!published.includes(ACCOUNT), 'account id redacted');

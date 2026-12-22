@@ -36,7 +36,7 @@ globalThis.use = async name => {
   return await import(packageName);
 };
 
-const { ensureConnectedPlaywrightMcpServer, getPlaywrightMcpListTimeoutSeconds, PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT } = await import('../src/playwright-mcp.lib.mjs');
+const { ensureConnectedPlaywrightMcpServer, getPlaywrightMcpListTimeoutSeconds, PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT } = await import('../src/lib/playwright/mcp.mjs');
 
 // A timed-out `claude mcp list` is reported by `timeout` as a non-zero exit
 // (124) and command-stream surfaces a null result when it rejects. Reproduce

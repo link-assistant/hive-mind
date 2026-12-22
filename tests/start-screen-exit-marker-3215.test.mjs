@@ -16,9 +16,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildScreenExitMarkerSuffix, getNonIsolationSessionProgress, getScreenExitMarkerPath, parseScreenExitMarkerPath, prepareScreenExitMarker, readScreenExitMarker, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS, NON_ISOLATION_SESSION_TIMEOUT_MS } from '../src/start-screen-exit-marker.lib.mjs';
-import { hasActiveSessionForUrl, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
+import { buildScreenExitMarkerSuffix, getNonIsolationSessionProgress, getScreenExitMarkerPath, parseScreenExitMarkerPath, prepareScreenExitMarker, readScreenExitMarker, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS, NON_ISOLATION_SESSION_TIMEOUT_MS } from '../src/lib/cli/start-screen-exit-marker.mjs';
+import { hasActiveSessionForUrl, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const makeTmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hive-mind-3215-exit-'));

@@ -119,7 +119,7 @@ test('still returns genuine error text', () => {
 console.log('\n📋 formatToolExecutionFailure end-to-end (the reported bug)\n');
 
 test('the reported shape no longer produces "CLAUDE execution failed with }"', () => {
-  // Shape returned by claude.lib.mjs when interrupted mid-stream before the fix.
+  // Shape returned by lib/tools/claude.mjs when interrupted mid-stream before the fix.
   const toolResult = { success: false, errorInfo: { message: '}', exitCode: 130 } };
   const result = formatToolExecutionFailure({ tool: 'claude', toolResult });
   assert.equal(result, 'CLAUDE execution failed');
@@ -127,7 +127,7 @@ test('the reported shape no longer produces "CLAUDE execution failed with }"', (
 });
 
 test('an interrupt labeled by buildToolErrorMessage reads cleanly', () => {
-  // Shape produced by claude.lib.mjs AFTER the fix for an interrupt.
+  // Shape produced by lib/tools/claude.mjs AFTER the fix for an interrupt.
   const toolResult = { success: false, errorInfo: { message: 'Claude command interrupted (CTRL+C)', exitCode: 130 } };
   assert.equal(formatToolExecutionFailure({ tool: 'claude', toolResult }), 'CLAUDE execution failed with Claude command interrupted (CTRL+C)');
 });

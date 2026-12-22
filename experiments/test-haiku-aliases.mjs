@@ -4,7 +4,7 @@
  * Test script to verify the new haiku model aliases work correctly
  */
 
-import { availableModels, mapModelToId } from '../src/claude.lib.mjs';
+import { availableModels, mapModelToId } from '../src/lib/tools/claude.mjs';
 
 console.log('Testing new haiku model aliases...\n');
 

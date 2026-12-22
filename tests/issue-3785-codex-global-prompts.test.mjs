@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
 
 // These keys are consumed by the pinned native ConfigToml, beyond the already
 // covered developer_instructions and model_instructions_file registrations.

@@ -1,7 +1,7 @@
 /**
  * @hive-mind-test-suite default
  *
- * `handleBillingLimitBlocker` was lifted out of `solve.auto-merge.lib.mjs`
+ * `handleBillingLimitBlocker` was lifted out of `lib/github/merge/auto-merge.mjs`
  * while fixing issue #2247: the #2247 changes brought that file back over the
  * 1350-line early-warning threshold `scripts/check-file-line-limits.sh` emits,
  * which `tests/extracted-modules-2198.test.mjs` asserts against.
@@ -18,7 +18,7 @@
 
 import assert from 'node:assert/strict';
 
-import { buildBillingLimitComment, handleBillingLimitBlocker, nextBillingBackoffSeconds } from '../src/billing-limit-stop.lib.mjs';
+import { buildBillingLimitComment, handleBillingLimitBlocker, nextBillingBackoffSeconds } from '../src/lib/automation/billing-limit-stop.mjs';
 
 const blocker = { type: 'billing_limit', details: ['build', 'test'], allJobsAffected: true, billingMessage: 'The job was not started because spending limit is reached' };
 const formatAligned = (icon, label, value) => `${icon} ${label} ${value}`;

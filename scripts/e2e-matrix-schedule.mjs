@@ -3,9 +3,9 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gh, ghJson } from './github-actions.lib.mjs';
-import { E2E_MATRIX } from './e2e-hello-world.lib.mjs';
-import { compareFormalAiSources, fetchLatestCrateVersion, formatFormalAiSourcesSummary, normalizeFormalAiVersion, readShippedFormalAiVersion } from './e2e-matrix-harness.lib.mjs';
+import { gh, ghJson } from '../src/lib/github/automation/actions.mjs';
+import { E2E_MATRIX } from '../src/lib/github/automation/e2e-hello-world.mjs';
+import { compareFormalAiSources, fetchLatestCrateVersion, formatFormalAiSourcesSummary, normalizeFormalAiVersion, readShippedFormalAiVersion } from '../src/lib/github/automation/fixtures/e2e-matrix-harness.mjs';
 
 const repository = process.env.GITHUB_REPOSITORY;
 const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};

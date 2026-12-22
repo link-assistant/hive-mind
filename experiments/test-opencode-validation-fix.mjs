@@ -12,7 +12,7 @@ console.log('Testing OpenCode validation fix...\n');
 
 // Test 1: Verify config has opencodeCli timeout
 console.log('Test 1: Verify config has opencodeCli timeout');
-const config = await import('../src/config.lib.mjs');
+const config = await import('../src/lib/config/config.mjs');
 console.log('  timeouts.opencodeCli:', config.timeouts.opencodeCli);
 if (config.timeouts.opencodeCli && !isNaN(config.timeouts.opencodeCli)) {
   console.log('  ✅ PASS: opencodeCli timeout is defined and not NaN');
@@ -34,7 +34,7 @@ if (timeoutInSeconds && !isNaN(timeoutInSeconds) && timeoutInSeconds > 0) {
 
 // Test 3: Verify model mapping includes grok-code-fast-1
 console.log('\nTest 3: Verify model mapping');
-const opencodeLib = await import('../src/opencode.lib.mjs');
+const opencodeLib = await import('../src/lib/tools/opencode.mjs');
 const mappedModel = opencodeLib.mapModelToId('grok-code-fast-1');
 console.log('  Mapped model for grok-code-fast-1:', mappedModel);
 if (mappedModel === 'opencode/grok-code') {

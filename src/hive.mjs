@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Import Sentry instrumentation first (must be before other imports)
 import './instrument.mjs';
-import { ensureUseM } from './use-m-bootstrap.lib.mjs';
-import { wrapDollarWithGhRetry, execGhWithRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
+import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
+import { wrapDollarWithGhRetry, execGhWithRetry } from './lib/github/rate-limit.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
 import { normalizeRouting } from './orchestrator/lib/options.mjs';
 const earlyArgs = process.argv.slice(2);
 if (earlyArgs.includes('--version')) {
-  const { getVersion } = await import('./version.lib.mjs');
+  const { getVersion } = await import('./lib/version/index.mjs');
   try {
     const version = await getVersion();
     console.log(version);
@@ -19,11 +19,11 @@ if (earlyArgs.includes('--version')) {
 if (earlyArgs.includes('--help') || earlyArgs.includes('-h')) {
   try {
     // Load minimal modules needed for help
-    const { getLinoYargsFactory, hideBin, normalizeCliArgs } = await import('./cli-arguments.lib.mjs');
+    const { getLinoYargsFactory, hideBin, normalizeCliArgs } = await import('./lib/cli/arguments.mjs');
     const yargs = getLinoYargsFactory();
     const rawArgs = normalizeRouting(normalizeCliArgs(hideBin(process.argv)));
     // Reuse createYargsConfig from shared module to avoid duplication
-    const { createYargsConfig } = await import('./hive.config.lib.mjs');
+    const { createYargsConfig } = await import('./lib/hive/config.mjs');
     const helpYargs = createYargsConfig(yargs(rawArgs)).version(false);
     helpYargs.showHelp();
     process.exit(0);
@@ -35,18 +35,18 @@ if (earlyArgs.includes('--help') || earlyArgs.includes('-h')) {
     process.exit(1);
   }
 }
-export { createYargsConfig } from './hive.config.lib.mjs';
-import { attachChildExitHandlers } from './child-exit.lib.mjs';
-import { SUBSCRIPTION_BLOCKED_MARKER } from './subscription-error.lib.mjs'; // Issue #2161
-import { isDirectExecution, withTimeout } from './hive.bootstrap.lib.mjs';
-import { createShutdownManager } from './hive.shutdown.lib.mjs';
+export { createYargsConfig } from './lib/hive/config.mjs';
+import { attachChildExitHandlers } from './lib/runtime/child-exit.mjs';
+import { SUBSCRIPTION_BLOCKED_MARKER } from './lib/limits/subscription-error.mjs'; // Issue #2161
+import { isDirectExecution, withTimeout } from './lib/hive/bootstrap.mjs';
+import { createShutdownManager } from './lib/hive/shutdown.mjs';
 // Issue #2160: keep dequeuing safe when the host disk fills up mid-run.
-import { EXIT_CODE_INSUFFICIENT_DISK_SPACE, ensureDiskSpaceForWorker, extractSolverWorkspacePaths } from './disk-guard.lib.mjs';
-import { logReclaimableSpace } from './reclaimable-space.lib.mjs';
-import { resolveDockerImageReclaimMode } from './docker-image-reclaim.lib.mjs';
-import { HiveRunReport, HIVE_EXISTING_PRS_HINT } from './hive.run-outcome.lib.mjs';
-import { EXIT_CODE_SOLVE_NO_CHANGES } from './solve.exit-codes.lib.mjs';
-import { quietProbe } from './quiet-probe.lib.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { EXIT_CODE_INSUFFICIENT_DISK_SPACE, ensureDiskSpaceForWorker, extractSolverWorkspacePaths } from './lib/resources/disk-guard.mjs';
+import { logReclaimableSpace } from './lib/resources/reclaimable-space.mjs';
+import { resolveDockerImageReclaimMode } from './lib/docker/image-reclaim.mjs';
+import { HiveRunReport, HIVE_EXISTING_PRS_HINT } from './lib/hive/run-outcome.mjs';
+import { EXIT_CODE_SOLVE_NO_CHANGES } from './lib/solve/exit-codes.mjs';
+import { lookupOwnerType, openIssuesCommand, issueSearchCommand } from './lib/github/hive/search.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 const isRunningDirectly = isDirectExecution(process.argv[1], import.meta.url);
 if (isRunningDirectly) {
   console.log('🐝 Hive Mind - AI-powered issue solver');
@@ -73,41 +73,41 @@ if (isRunningDirectly) {
     );
     // Issue #3552: every `gh`/network `git` issued through this `$` is retried.
     const $ = wrapDollarWithGhRetry(rawDollar$);
-    const { parseCliArgumentsWithLino, hideBin, normalizeCliArgs } = await import('./cli-arguments.lib.mjs');
+    const { parseCliArgumentsWithLino, hideBin, normalizeCliArgs } = await import('./lib/cli/arguments.mjs');
     const path = (await withTimeout(use('path'), 30000, 'loading path')).default;
     const fs = (await withTimeout(use('fs'), 30000, 'loading fs')).promises;
     // Import shared library functions
     const lib = await import('./lib.mjs');
     const { log, setLogFile, getAbsoluteLogPath, formatTimestamp, cleanErrorMessage, cleanupTempDirectories, setupVerboseLogInterceptor, setupStdioLogInterceptor } = lib;
-    const yargsConfigLib = await import('./hive.config.lib.mjs');
+    const yargsConfigLib = await import('./lib/hive/config.mjs');
     const { createYargsConfig } = yargsConfigLib;
-    const claudeLib = await import('./claude.lib.mjs');
+    const claudeLib = await import('./lib/tools/claude.mjs');
     const { validateClaudeConnection } = claudeLib;
     // Import model validation library
     const modelValidation = await import('./models/index.mjs');
     const { isFormalAiModel, validateAndExitOnInvalidClaudeSubAgentModel, validateAndExitOnInvalidModel, defaultModels } = modelValidation;
-    const githubLib = await import('./github.lib.mjs');
+    const githubLib = await import('./lib/github/index.mjs');
     const { checkGitHubPermissions, fetchAllIssuesWithPagination, fetchProjectIssues, isRateLimitError, batchCheckPullRequestsForIssues, parseGitHubUrl, batchCheckArchivedRepositories } = githubLib;
     // Import YouTrack-related functions
-    const youTrackLib = await import('./youtrack/youtrack.lib.mjs');
+    const youTrackLib = await import('./youtrack/index.mjs');
     const { validateYouTrackConfig, testYouTrackConnection, createYouTrackConfigFromEnv } = youTrackLib;
-    const youTrackSync = await import('./youtrack/youtrack-sync.mjs');
+    const youTrackSync = await import('./lib/github/issues/youtrack-sync.mjs');
     const { syncYouTrackToGitHub, formatIssuesForHive } = youTrackSync;
     // Issue #2194: recovery diagnostics for URLs that had to be repaired before parsing.
-    const { formatUrlRepairs, hasNotableRepair, revealHiddenCharacters } = await import('./github-url-recovery.lib.mjs');
+    const { formatUrlRepairs, hasNotableRepair, revealHiddenCharacters } = await import('./lib/github/urls/url-recovery.mjs');
     const memCheck = await import('./memory-check.mjs');
     const { checkSystem } = memCheck;
-    const exitHandler = await import('./exit-handler.lib.mjs');
+    const exitHandler = await import('./lib/runtime/exit-handler.mjs');
     const { initializeExitHandler, installGlobalExitHandlers, safeExit, delegateSignalHandling } = exitHandler;
-    const sentryLib = await import('./sentry.lib.mjs');
+    const sentryLib = await import('./lib/telemetry/sentry.mjs');
     const { initializeSentry, withSentry, addBreadcrumb, reportError } = sentryLib;
-    const graphqlLib = await import('./github.graphql.lib.mjs');
+    const graphqlLib = await import('./lib/github/graphql.mjs');
     const { tryFetchIssuesWithGraphQL } = graphqlLib;
-    const solutionDraftsLib = await import('./list-solution-drafts.lib.mjs');
+    const solutionDraftsLib = await import('./lib/github/pulls/list-solution-drafts.mjs');
     const { listSolutionDrafts } = solutionDraftsLib;
-    const recheckLib = await import('./hive.recheck.lib.mjs');
+    const recheckLib = await import('./lib/github/hive/recheck.mjs');
     const { recheckIssueConditions } = recheckLib;
-    const toolConnectionValidationLib = await import('./tool-connection-validation.lib.mjs');
+    const toolConnectionValidationLib = await import('./lib/tools/runtime/connection-validation.mjs');
     const { validateToolConnection } = toolConnectionValidationLib;
     const commandName = process.argv[1] ? process.argv[1].split('/').pop() : '';
     const isLocalScript = commandName.endsWith('.mjs');
@@ -115,10 +115,10 @@ if (isRunningDirectly) {
     // Repository-by-repository fallback lives in its own module so hive.mjs stays
     // under the 1350-line early-warning threshold (issue #2175, warning from #1593).
     // Issue #2615: queue + sub-issue/dependency relations gate, kept out of hive.mjs for line limits.
-    const { IssueQueue } = await import('./hive.issue-queue.lib.mjs');
-    const { createIssueRelationsGate, createIssueRelationsFetcher, createGhGraphQLRunner } = await import('./hive.issue-relations.lib.mjs');
-    const { githubLimits } = await import('./config.lib.mjs');
-    const repositoryFallbackLib = await import('./hive.repository-fallback.lib.mjs');
+    const { IssueQueue } = await import('./lib/hive/issue-queue.mjs');
+    const { createIssueRelationsGate, createIssueRelationsFetcher, createGhGraphQLRunner } = await import('./lib/github/hive/issue-relations.mjs');
+    const { githubLimits } = await import('./lib/config/config.mjs');
+    const repositoryFallbackLib = await import('./lib/github/hive/repository-fallback.mjs');
     const runReport = new HiveRunReport();
     const fetchIssuesFromRepositories = repositoryFallbackLib.createRepositoryIssueFetcher({ log, cleanErrorMessage, tryFetchIssuesWithGraphQL, execGhWithRetry, fetchAllIssuesWithPagination, reportError, onFetchError: error => runReport.recordError(error) });
     // Configure command line arguments - GitHub URL as positional argument
@@ -178,7 +178,7 @@ if (isRunningDirectly) {
     let githubUrl = argv['github-url'];
     // Set global verbose mode
     global.verboseMode = argv.verbose;
-    const { initI18n } = await import('./i18n.lib.mjs');
+    const { initI18n } = await import('./lib/i18n/i18n.mjs');
     await initI18n({ language: argv.language, uiLanguage: argv.uiLanguage, workLanguage: argv.workLanguage });
     setupVerboseLogInterceptor(); // Issue #1466: capture [VERBOSE] output in log files
     setupStdioLogInterceptor(); // Issue #1549: capture ALL terminal output in log file
@@ -330,7 +330,7 @@ if (isRunningDirectly) {
     }
     const modelExplicitlyProvided = rawArgs.some(arg => /^(?:--model|-m|--worker-model)(?:=|$)/u.test(arg));
     const tool = argv.tool || 'claude';
-    const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
+    const { readConfiguredProviderModel } = await import('./lib/tools/runtime/provider-projection.mjs');
     const configuredModel = await readConfiguredProviderModel(tool, { useRouter: argv.useRouter === true });
     // --plan flag expansion: shortcut for --plan-model opus --worker-model sonnet (Issue #1223)
     if (argv.tool === 'antigravity' && argv.plan) {
@@ -368,7 +368,7 @@ if (isRunningDirectly) {
       await validateAndExitOnInvalidClaudeSubAgentModel(argv.subAgentModel, tool, safeExit);
     }
     if (antigravity) {
-      const { needsAntigravityXhighForwarding } = await import('./antigravity-runtime.lib.mjs');
+      const { needsAntigravityXhighForwarding } = await import('./lib/antigravity/runtime.mjs');
       if ([argv.model, argv.planModel, argv.fallbackModel].some(model => needsAntigravityXhighForwarding(model, modelOptions))) argv.think = 'xhigh';
     }
     // Handle -s (--skip-issues-with-prs) and --auto-continue interaction
@@ -389,7 +389,7 @@ if (isRunningDirectly) {
         argv.autoContinue = false;
       }
     }
-    // Helper function to check GitHub permissions - moved to github.lib.mjs
+    // Helper function to check GitHub permissions - moved to lib/github/index.mjs
     // Check GitHub permissions early in the process (skip in dry-run mode or when explicitly requested)
     if (argv.dryRun || argv.skipToolConnectionCheck || argv.toolConnectionCheck === false) {
       await log('⏩ Skipping GitHub permissions check (dry-run mode or skip-tool-connection-check enabled)', {
@@ -461,7 +461,7 @@ if (isRunningDirectly) {
         await log('   ℹ️  Assuming user scope (dry-run mode, skipping API detection)', { verbose: true });
       } else {
         try {
-          const typeResult = await quietProbe($)`gh api users/${owner} --jq .type`;
+          const typeResult = await lookupOwnerType($, owner);
           const accountType = typeResult.stdout.toString().trim();
           scope = accountType === 'Organization' ? 'organization' : 'user';
         } catch (e) {
@@ -478,8 +478,8 @@ if (isRunningDirectly) {
       scope = 'repository';
     }
     // Issue #3356: every 5 minutes, close what merges done outside Hive Mind (GitHub UI, auto-merge) left open.
-    (await import('./post-merge-issue-closing.lib.mjs')).applyIssueClosingEnvironment(argv);
-    const { startMergedPullRequestSweeper, sweepScope } = await import('./merged-pr-sweeper.lib.mjs');
+    (await import('./lib/github/issues/post-merge-issue-closing.mjs')).applyIssueClosingEnvironment(argv);
+    const { startMergedPullRequestSweeper, sweepScope } = await import('./lib/github/pulls/merged-pr-sweeper.mjs');
     if (!argv.dryRun && owner) startMergedPullRequestSweeper({ scopes: [sweepScope({ owner, repo })], logger: log });
     await log('🎯 Monitoring Configuration:');
     if (argv.youtrackMode) {
@@ -530,7 +530,7 @@ if (isRunningDirectly) {
     if (argv.autoCleanup) await log('   🧹 Auto-cleanup: ENABLED (will clean /tmp/* /var/tmp/* on success)');
     if (argv.interactiveMode) await log('   🔌 Interactive Mode: ENABLED');
     await log('');
-    // Producer/Consumer queue (hive.issue-queue.lib.mjs) and the issue #2615 relations gate:
+    // Producer/Consumer queue (lib/hive/issue-queue.mjs) and the issue #2615 relations gate:
     // only issues with no open blockers / sub-issues are queued, critical path first.
     const issueQueue = new IssueQueue();
     const relationsGate = createIssueRelationsGate({ enabled: argv.respectIssueRelations !== false, fetchIssueRelations: createIssueRelationsFetcher({ log, execGraphQL: createGhGraphQLRunner({ execGhWithRetry, maxBuffer: githubLimits.bufferMaxSize }) }), log, cleanErrorMessage });
@@ -651,14 +651,14 @@ if (isRunningDirectly) {
             // Auto-forward all solve-passthrough options from hive argv to solve.
             // New options added to SOLVE_OPTION_DEFINITIONS are automatically forwarded.
             // See: https://github.com/link-assistant/hive-mind/issues/1209
-            const { getSolvePassthroughOptionNames } = await import('./hive.config.lib.mjs');
-            const { SOLVE_OPTION_DEFINITIONS } = await import('./solve.config.lib.mjs');
+            const { getSolvePassthroughOptionNames } = await import('./lib/hive/config.mjs');
+            const { SOLVE_OPTION_DEFINITIONS } = await import('./lib/solve/config.mjs');
             const args = [issueUrl, '--model', argv.model];
             // Special handling for options with different semantics in hive vs solve
             // Validate branch name before forwarding (issue #1482: reject URLs used as branch names)
             const branchValue = argv.baseBranch || argv.targetBranch;
             if (branchValue) {
-              const { validateBranchName } = await import('./solve.branch.lib.mjs');
+              const { validateBranchName } = await import('./lib/github/repositories/branch.mjs');
               const branchValidation = validateBranchName(branchValue);
               if (!branchValidation.valid) {
                 throw new Error(`Invalid branch name for --base-branch/--target-branch: ${branchValidation.reason}`);
@@ -670,7 +670,7 @@ if (isRunningDirectly) {
             if (argv.autoCleanup) args.push('--auto-cleanup');
             const SKIP_AUTO_FORWARD = new Set(['use-orchestrator', 'model', 'worker-model', 'base-branch', 'skip-tool-connection-check', 'tool-connection-check', 'skip-tool-check', 'skip-claude-check', 'tool-check', 'dry-run', 'auto-cleanup']);
             // Issue #3190: shared, definition-driven serializer (also guards issue #1718's `false` string defaults)
-            const { buildArgsFromParsedArgv } = await import('./cli-option-forwarding.lib.mjs');
+            const { buildArgsFromParsedArgv } = await import('./lib/cli/option-forwarding.mjs');
             args.push(...buildArgsFromParsedArgv({ argv, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: getSolvePassthroughOptionNames(), skip: SKIP_AUTO_FORWARD }));
             // Log the actual command being executed so users can investigate/reproduce
             await log(`   📋 Command: ${solveCommand} ${args.join(' ')}`);
@@ -833,7 +833,7 @@ if (isRunningDirectly) {
     }
     // Function to check if an issue has open pull requests
     // Note: hasOpenPullRequests function has been replaced by batchCheckPullRequestsForIssues
-    // in github.lib.mjs for better performance and reduced API calls
+    // in lib/github/index.mjs for better performance and reduced API calls
     // Function to fetch issues from GitHub
     async function fetchIssues() {
       runReport.beginDiscovery();
@@ -873,15 +873,7 @@ if (isRunningDirectly) {
           issues = await fetchProjectIssues(argv.projectNumber, argv.projectOwner, argv.projectStatus);
         } else if (argv.allIssues) {
           // Fetch all open issues without label filter using pagination
-          let searchCmd;
-          if (scope === 'repository') {
-            searchCmd = `gh issue list --repo ${owner}/${repo} --state open --json url,title,number,createdAt`;
-          } else if (scope === 'organization') {
-            searchCmd = `gh search issues org:${owner} is:open --json url,title,number,createdAt,repository`;
-          } else {
-            // User scope
-            searchCmd = `gh search issues user:${owner} is:open --json url,title,number,createdAt,repository`;
-          }
+          const searchCmd = openIssuesCommand(scope, owner, repo);
           await log('   🔎 Fetching all issues with pagination and rate limiting...');
           await log(`   🔎 Command: ${searchCmd}`, { verbose: true });
           try {
@@ -920,7 +912,7 @@ if (isRunningDirectly) {
           // execSync is used within fetchAllIssuesWithPagination
           // For repositories, use gh issue list which works better with new repos
           if (scope === 'repository') {
-            const listCmd = `gh issue list --repo ${owner}/${repo} --state open --label "${argv.monitorTag}" --json url,title,number,createdAt`;
+            const listCmd = openIssuesCommand(scope, owner, repo, argv.monitorTag);
             await log('   🔎 Fetching labeled issues with pagination and rate limiting...');
             await log(`   🔎 Command: ${listCmd}`, { verbose: true });
             try {
@@ -949,10 +941,10 @@ if (isRunningDirectly) {
             let searchCmd;
             if (argv.monitorTag.includes(' ')) {
               searchQuery = `${baseQuery} label:"${argv.monitorTag}"`;
-              searchCmd = `gh search issues '${searchQuery}' --json url,title,number,createdAt,repository`;
+              searchCmd = issueSearchCommand(`'${searchQuery}'`);
             } else {
               searchQuery = `${baseQuery} label:${argv.monitorTag}`;
-              searchCmd = `gh search issues '${searchQuery}' --json url,title,number,createdAt,repository`;
+              searchCmd = issueSearchCommand(`'${searchQuery}'`);
             }
             await log('   🔎 Fetching labeled issues with pagination and rate limiting...');
             await log(`   🔎 Search query: ${searchQuery}`, { verbose: true });
@@ -1174,7 +1166,7 @@ if (isRunningDirectly) {
         issueQueue.workers.push(worker(i));
       }
       // Issue #3282: stop an unleased Formal AI sidecar and offload its unused image without the bot.
-      const { runFormalAiIdleDuties, startFormalAiMaintenance } = await import('./formal-ai-maintenance.lib.mjs');
+      const { runFormalAiIdleDuties, startFormalAiMaintenance } = await import('./lib/formal-ai/maintenance.mjs');
       const formalAiIdleMaintenance = startFormalAiMaintenance({ log, verbose: argv.verbose, runTick: runFormalAiIdleDuties });
       // Main monitoring loop
       let iteration = 0;
@@ -1264,7 +1256,7 @@ if (isRunningDirectly) {
         await safeExit(1, 'Tool subscription/access unavailable');
       }
     }
-    // Issue #1823: Graceful-shutdown + force-kill logic lives in hive.shutdown.lib.mjs.
+    // Issue #1823: Graceful-shutdown + force-kill logic lives in lib/hive/shutdown.mjs.
     // gracefulShutdown waits (uncapped) for in-flight solve workers to finish on the first
     // interrupt; on a second interrupt it force-kills their detached process groups.
     const { gracefulShutdown } = createShutdownManager({
@@ -1286,13 +1278,13 @@ if (isRunningDirectly) {
     delegateSignalHandling(true);
     process.on('SIGINT', () => gracefulShutdown('interrupt'));
     process.on('SIGTERM', () => gracefulShutdown('termination'));
-    // Pre-flight checks live in hive.startup-checks.lib.mjs so hive.mjs stays under
+    // Pre-flight checks live in lib/hive/startup-checks.mjs so hive.mjs stays under
     // the 1350-line early-warning threshold (issue #2175, warning from #1593).
-    const startupChecksLib = await import('./hive.startup-checks.lib.mjs');
+    const startupChecksLib = await import('./lib/hive/startup-checks.mjs');
     // Enforce the audited global surfaces before connection probes or workers.
     // A dry run inspects without repairing state or admitting a worker.
     if (!dispatch) {
-      const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
+      const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./lib/agents/config/audit.mjs');
       await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
     }
     if (!dispatch) await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE });

@@ -29,7 +29,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2212
  */
 
-import { buildTelegramInfoBlock } from '../src/telegram-ui-messages.lib.mjs';
+import { buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 
 const REPO_URL = 'https://github.com/link-assistant/hive-mind';
 // What a regressed handler could put in the block instead: it kept the issue

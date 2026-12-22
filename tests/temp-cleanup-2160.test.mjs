@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { listCleanableTempEntries } from '../src/disk-guard.lib.mjs';
+import { listCleanableTempEntries } from '../src/lib/resources/disk-guard.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(here, '..');

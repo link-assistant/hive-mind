@@ -6,7 +6,7 @@
 // reset moment).
 //
 // Root cause (regression from PR #1924):
-//   claude.lib.mjs unconditionally set `isRateLimitError = true` whenever the
+//   lib/tools/claude.mjs unconditionally set `isRateLimitError = true` whenever the
 //   Claude CLI result reported `api_error_status === 429`. But real account usage
 //   limits ALSO arrive with api_error_status === 429 and a result like:
 //     "You've hit your session limit · resets 4pm (UTC)"
@@ -18,14 +18,14 @@
 //   https://gist.github.com/konard/afbe979c6f349153b1399f54758c2584
 //
 // The fix:
-//   1. claude.lib.mjs only sets isRateLimitError for a structured 429 when the
+//   1. lib/tools/claude.mjs only sets isRateLimitError for a structured 429 when the
 //      message is NOT a usage limit (`!isUsageLimitError(lastMessage)`).
-//   2. usage-limit.lib.mjs detects the "hit your session limit" / "hit your weekly
+//   2. lib/limits/usage-limit.mjs detects the "hit your session limit" / "hit your weekly
 //      limit" phrasing (and still extracts the reset time + timezone).
 
 import assert from 'assert';
-import { isUsageLimitError, detectUsageLimit, extractResetTime, extractTimezone } from '../src/usage-limit.lib.mjs';
-import { classifyRetryableError } from '../src/tool-retry.lib.mjs';
+import { isUsageLimitError, detectUsageLimit, extractResetTime, extractTimezone } from '../src/lib/limits/usage-limit.mjs';
+import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
 
 console.log('Testing session-limit (429) usage-limit classification (Issue #1935)\n');
 
@@ -130,12 +130,12 @@ test('transient 429 IS retryable', () => {
 });
 
 // ============================================================
-// Section 5: The exact claude.lib.mjs guard logic (regression simulation)
+// Section 5: The exact lib/tools/claude.mjs guard logic (regression simulation)
 // ============================================================
-// Mirror the decision claude.lib.mjs makes for a structured 429 result event:
+// Mirror the decision lib/tools/claude.mjs makes for a structured 429 result event:
 //   isRateLimitError = (api_error_status === 429) && !isUsageLimitError(message)
 // This is the precise line that regressed in #1924.
-console.log('\n=== 5. claude.lib.mjs 429 guard simulation ===');
+console.log('\n=== 5. lib/tools/claude.mjs 429 guard simulation ===');
 
 const decideRateLimit = (apiErrorStatus, message) => apiErrorStatus === 429 && !isUsageLimitError(message);
 

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as manager from '../src/hive-manager/index.mjs';
 import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
 
 const attempts = JSON.parse(await readFile(new URL('../docs/case-studies/issue-4052/attempts.json', import.meta.url), 'utf8'));
 const followUpAttempts = JSON.parse(await readFile(new URL('../docs/case-studies/issue-4136/attempts.json', import.meta.url), 'utf8'));

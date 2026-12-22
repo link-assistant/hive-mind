@@ -99,7 +99,7 @@ for (const username of usernames) {
 // would interpret it as an italic entity start. The italic entity would be:
 // _user](https://t.me/some_  <- tries to find closing _ but fails or gets confused
 //
-// This is EXACTLY the bug that was "fixed" in buildUserMention.lib.mjs!
+// This is EXACTLY the bug that was "fixed" in lib/telegram/buildUserMention.mjs!
 // But the reviewer is asking: was the USER's display name the actual problem?
 //
 // Wait - but the original code ALREADY had escapeMarkdown for URLs.

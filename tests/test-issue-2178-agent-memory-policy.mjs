@@ -23,10 +23,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { AGENT_MEMORY_POLICY_TOOLS, CLAUDE_AUTO_MODE_DISABLE_PERMISSIONS, CLAUDE_MEMORY_DISABLE_ENV, CLAUDE_MEMORY_DISABLE_SETTINGS, CODEX_MEMORY_DISABLE_FEATURES, GEMINI_FAMILY_MEMORY_DISABLE_SETTINGS, GEMINI_FAMILY_MEMORY_DISABLE_SETTINGS_BY_TOOL, GEMINI_FAMILY_MEMORY_TOOL, QWEN_MEMORY_DISABLE_SETTINGS, TOOLS_WITHOUT_MEMORY_FEATURE, buildCodexMemoryDisableConfigArgs, describeAgentMemoryPolicy, ensureGeminiFamilyMemoryDisabled, isAgentMemoryDisabled, resolveGeminiFamilySettingsPath } from '../src/agent-memory-policy.lib.mjs';
-import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_PERMISSIONS, REQUIRED_CLAUDE_QUIET_SETTINGS, ensureClaudeQuietConfig } from '../src/claude-quiet-config.lib.mjs';
-import { getClaudeEnv } from '../src/config.lib.mjs';
-import { TASK_TOOL_CHOICES } from '../src/task.config.lib.mjs';
+import { AGENT_MEMORY_POLICY_TOOLS, CLAUDE_AUTO_MODE_DISABLE_PERMISSIONS, CLAUDE_MEMORY_DISABLE_ENV, CLAUDE_MEMORY_DISABLE_SETTINGS, CODEX_MEMORY_DISABLE_FEATURES, GEMINI_FAMILY_MEMORY_DISABLE_SETTINGS, GEMINI_FAMILY_MEMORY_DISABLE_SETTINGS_BY_TOOL, GEMINI_FAMILY_MEMORY_TOOL, QWEN_MEMORY_DISABLE_SETTINGS, TOOLS_WITHOUT_MEMORY_FEATURE, buildCodexMemoryDisableConfigArgs, describeAgentMemoryPolicy, ensureGeminiFamilyMemoryDisabled, isAgentMemoryDisabled, resolveGeminiFamilySettingsPath } from '../src/lib/agents/memory-policy.mjs';
+import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_PERMISSIONS, REQUIRED_CLAUDE_QUIET_SETTINGS, ensureClaudeQuietConfig } from '../src/lib/claude/quiet-config.mjs';
+import { getClaudeEnv } from '../src/lib/config/config.mjs';
+import { TASK_TOOL_CHOICES } from '../src/lib/tasks/config.mjs';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const readSource = name => fs.readFile(path.join(repoRoot, name), 'utf-8');
@@ -141,13 +141,13 @@ check('--no-agent-memory-disabled leaves the Codex command line untouched', () =
 });
 
 await checkAsync('codex.lib appends the memory overrides to the exec command', async () => {
-  const source = await readSource('src/codex.lib.mjs');
+  const source = await readSource('src/lib/tools/codex.mjs');
   assert.ok(source.includes('buildCodexMemoryDisableConfigArgs(isAgentMemoryDisabled(argv))'), 'codex.lib must build the memory overrides from argv, not unconditionally');
   assert.ok(/const memoryDisableArgs[\s\S]{0,240}codexArgs \+= ` \$\{shellQuote\(arg\)\}`/.test(source), 'codex.lib must append the memory overrides onto codexArgs');
 });
 
 await checkAsync('agent-commander passes the same overrides on the --use-agent-commander path', async () => {
-  const source = await readSource('src/agent-commander.lib.mjs');
+  const source = await readSource('src/lib/tools/agent-commander.mjs');
   assert.ok(source.includes('buildCodexMemoryDisableConfigArgs(isAgentMemoryDisabled(argv))'), 'the agent-commander codex path must disable memory too');
   assert.ok(source.includes('Object.assign(extraEnv, CLAUDE_MEMORY_DISABLE_ENV)'), 'agent-commander spawns claude itself, so it must export the memory env');
 });
@@ -304,7 +304,7 @@ await checkAsync('malformed JSON is replaced rather than crashing the run', asyn
 
 await checkAsync('gemini and qwen apply the policy before launching the CLI', async () => {
   for (const tool of ['gemini', 'qwen']) {
-    const source = await readSource(`src/${tool}.lib.mjs`);
+    const source = await readSource(`src/lib/tools/${tool}.mjs`);
     assert.ok(source.includes(`ensureGeminiFamilyMemoryDisabled({ tool: '${tool}', log })`), `${tool}.lib must apply the policy`);
     assert.ok(source.includes('if (isAgentMemoryDisabled(argv))'), `${tool}.lib must respect --no-agent-memory-disabled`);
   }
@@ -323,7 +323,7 @@ check('the policy is on unless explicitly turned off', () => {
 });
 
 await checkAsync('solve exposes --agent-memory-disabled, defaulting to true', async () => {
-  const source = await readSource('src/solve.config.lib.mjs');
+  const source = await readSource('src/lib/solve/config.mjs');
   assert.ok(source.includes("'agent-memory-disabled': {"), 'solve.config must define the option');
   const block = source.slice(source.indexOf("'agent-memory-disabled': {"), source.indexOf("'agent-memory-disabled': {") + 1200);
   assert.match(block, /default: true/, 'the option must default to true');

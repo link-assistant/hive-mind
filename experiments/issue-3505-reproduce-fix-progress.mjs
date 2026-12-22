@@ -3,9 +3,9 @@
 // Telegram edit with the TDLib legacy-Markdown parser port.
 //
 // Usage: node experiments/issue-3505-reproduce-fix-progress.mjs
-import { fixProgressLogLine, reportFixProgress } from '../src/fix-progress.lib.mjs';
-import { formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { validateTelegramText } from '../src/telegram-markdown-validator.lib.mjs';
+import { fixProgressLogLine, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 
 const infoBlock = 'Requested by: [@drakonard](https://t.me/drakonard)\nRepository: https://github.com/konard/voice-simulator\n\n🛠 Options: --ci-cd --think high\n\n🔒 Solve overrides: --attach-logs --verbose --no-tool-check --disable-report-issue --isolation docker';
 const sessionName = '02d3489a-72e4-4d94-ab68-dc1164bcf041';

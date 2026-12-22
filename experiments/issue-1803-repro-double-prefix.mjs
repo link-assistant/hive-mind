@@ -2,7 +2,7 @@
 /**
  * Reproduction for issue #1803: --auto-fork mode does not work.
  *
- * Root cause: in solve.repository.lib.mjs setupRepository(), when continuing
+ * Root cause: in lib/github/repositories/repository.mjs setupRepository(), when continuing
  * a fork PR, the existing-fork-lookup path builds an "expected fork name" by
  * applying the --prefix-fork-name-with-owner-name option to forkRepoName.
  * forkRepoName already comes from the PR's headRepository.name (which is the

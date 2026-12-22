@@ -14,9 +14,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2166
  */
 
-import { canonicalizeGitHubUrl, parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { buildFixCommandArgs, validateFixCommandOptions } from '../src/telegram-fix-command.lib.mjs';
+import { canonicalizeGitHubUrl, parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { buildFixCommandArgs, validateFixCommandOptions } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 
 let passed = 0;
 let failed = 0;

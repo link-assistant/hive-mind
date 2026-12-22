@@ -4,7 +4,7 @@
  * This simulates the actual event flow that Claude CLI produces.
  */
 
-import { createInteractiveHandler } from '../src/interactive-mode.lib.mjs';
+import { createInteractiveHandler } from '../src/lib/github/comments/interactive-mode.mjs';
 
 // Mock the command-stream $ function
 const createdComments = [];

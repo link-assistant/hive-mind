@@ -8,7 +8,7 @@
  * Usage: node experiments/issue-2212-repository-mode.mjs
  */
 
-import { resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
+import { resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
 
 const openIssues = [
   { number: 5, id: 105, title: 'Oldest bug', html_url: 'https://github.com/o/r/issues/5', created_at: '2024-01-01T00:00:00Z' },

@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { moveLogFileToLogDir } from '../src/solve.log-dir.lib.mjs';
+import { moveLogFileToLogDir } from '../src/lib/solve/log-dir.mjs';
 
 const fixture = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'solve-log-dir-'));

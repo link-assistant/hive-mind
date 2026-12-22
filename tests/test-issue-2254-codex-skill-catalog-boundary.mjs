@@ -13,7 +13,7 @@ import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import os from 'node:os';
 import path from 'node:path';
 
-import { CodexCapabilityPreflightError, applyCodexCapabilityEnv, buildCodexCapabilityStatePath, buildPluginCachePath, runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from '../src/codex-capability-preflight.lib.mjs';
+import { CodexCapabilityPreflightError, applyCodexCapabilityEnv, buildCodexCapabilityStatePath, buildPluginCachePath, runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from '../src/lib/codex/capability-preflight.mjs';
 
 const SYSTEM_VERSION = 'system-fixture-v1';
 const PLUGIN_VERSION = '1.2.3';

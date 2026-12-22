@@ -2,7 +2,7 @@
 // Issue #4063: run the after-clone handling (the same call solve makes) against a real repository clone.
 // Usage: node experiments/issue-4063-real-clone-check.mjs <clone-dir> [warn-ai|warn-user|warn-ai-and-user|ignore|fail]
 import { execFileSync } from 'node:child_process';
-import { handleUncommittedChangesAfterClone } from '../src/clone-status.lib.mjs';
+import { handleUncommittedChangesAfterClone } from '../src/lib/git/clone-status.mjs';
 
 const [cwd, mode] = process.argv.slice(2);
 if (!cwd) throw new Error('usage: issue-4063-real-clone-check.mjs <clone-dir> [mode]');

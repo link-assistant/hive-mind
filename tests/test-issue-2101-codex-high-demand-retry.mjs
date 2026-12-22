@@ -9,8 +9,8 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { criticalErrorRecovery } from '../src/config.lib.mjs';
-import { classifyRetryableError } from '../src/tool-retry.lib.mjs';
+import { criticalErrorRecovery } from '../src/lib/config/config.mjs';
+import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
 
 const incidentMessages = ["Falling back from WebSockets to HTTPS transport. We're currently experiencing high demand, which may cause temporary errors.", "We're currently experiencing high demand, which may cause temporary errors.", 'Falling back from WebSockets to HTTPS transport. unexpected status 503 Service Unavailable: {"error":"Too many concurrent requests","detail":{"code":"throttled","source":"concurrency_limit"}}'];
 

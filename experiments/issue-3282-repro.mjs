@@ -11,7 +11,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = process.argv[2] || resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const { repairRequiredIssueLinks } = await import(pathToFileURL(resolve(root, 'src', 'pr-issue-link-repair.lib.mjs')).href);
+const { repairRequiredIssueLinks } = await import(pathToFileURL(resolve(root, 'src', 'lib/github/pulls/pr-issue-link-repair.mjs')).href);
 
 const issues = {
   1: { body: 'Tracking umbrella: solve its sub-issues one by one.', created_at: '2026-10-01T00:00:00Z', state: 'open' },

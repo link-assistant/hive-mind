@@ -18,8 +18,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { buildRouterSidecarRunArgs, resolveRouterUpstreamNetwork, ROUTER_SIDECAR_BIND_COMMAND } from '../../src/router-sidecar.lib.mjs';
-import { resolveRouterSidecarImage, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT } from '../../src/router-isolation.lib.mjs';
+import { buildRouterSidecarRunArgs, resolveRouterUpstreamNetwork, ROUTER_SIDECAR_BIND_COMMAND } from '../../src/lib/router/sidecar.mjs';
+import { resolveRouterSidecarImage, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT } from '../../src/lib/router/isolation.mjs';
 
 const execFileAsync = promisify(execFile);
 const suffix = `probe-2190-${process.pid}`;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Test script for GitHub Projects v2 integration
-import { fetchProjectIssues } from '../github.lib.mjs';
+import { fetchProjectIssues } from '../lib/github/index.mjs';
 import { log, setLogFile } from '../lib.mjs';
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');

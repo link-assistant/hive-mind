@@ -5,7 +5,7 @@
  * Tests the batchCheckArchivedRepositories function
  */
 
-import { batchCheckArchivedRepositories } from '../src/github.lib.mjs';
+import { batchCheckArchivedRepositories } from '../src/lib/github/index.mjs';
 
 console.log('🧪 Testing batchCheckArchivedRepositories function...\n');
 

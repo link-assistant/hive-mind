@@ -3,7 +3,7 @@
 globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 const { $ } = await use('command-stream');
 
-import { getRootRepository, checkExistingForkOfRoot } from '../src/solve.repository.lib.mjs';
+import { getRootRepository, checkExistingForkOfRoot } from '../src/lib/github/repositories/repository.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

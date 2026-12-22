@@ -13,14 +13,14 @@ contents are too large and cannot be saved
 
 ### File Size Limits in Codebase
 
-From `src/config.lib.mjs`:
+From `src/lib/config/config.mjs`:
 
 - `commentMaxSize`: 65,536 bytes (64KB) - GitHub comment size limit
 - `fileMaxSize`: 26,214,400 bytes (25MB) - Current gist size limit
 - `issueBodyMaxSize`: 60,000 bytes (60KB)
 - `attachmentMaxSize`: 10,485,760 bytes (10MB)
 
-### Current Workflow (from `src/github.lib.mjs`)
+### Current Workflow (from `src/lib/github/index.mjs`)
 
 1. If log fits in comment (< 64KB): Post inline in comment
 2. If log > 64KB but < 25MB: Create GitHub Gist and link to it
@@ -174,8 +174,8 @@ For text logs:
 
 ## Code Changes Required
 
-1. `src/github.lib.mjs` - Update `attachLogToGitHub()` function
-2. `src/config.lib.mjs` - Add new config for compression options
+1. `src/lib/github/index.mjs` - Update `attachLogToGitHub()` function
+2. `src/lib/config/config.mjs` - Add new config for compression options
 3. Add compression utility functions
 4. Add git-based gist upload function
 5. Update error handling and fallback logic

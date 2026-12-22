@@ -15,8 +15,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { extractClosingIssueReferences, extractDeclaredClosingReferences } from '../src/github-linking.lib.mjs';
-import { checkIssueLinksBeforeMerge } from '../src/issue-link-verification.lib.mjs';
+import { extractClosingIssueReferences, extractDeclaredClosingReferences } from '../src/lib/github/linking.mjs';
+import { checkIssueLinksBeforeMerge } from '../src/lib/github/issues/issue-link-verification.mjs';
 
 const UPSTREAM = 'https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/236';
 const KEY = 'link-foundation/js-ai-driven-development-pipeline-template#236';

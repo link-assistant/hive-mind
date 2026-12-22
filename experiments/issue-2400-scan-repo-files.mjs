@@ -10,8 +10,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const [root = '.', ...rest] = process.argv.slice(2);
 const raw = rest.includes('--raw');

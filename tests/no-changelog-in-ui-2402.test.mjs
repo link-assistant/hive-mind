@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 // Files whose string literals are user-facing help, usage or option text.
-const HELP_SOURCES = ['src/solve.config.lib.mjs', 'src/task.config.lib.mjs', 'src/hive.config.lib.mjs', 'src/telegram.config.lib.mjs', 'src/task.mjs', 'src/review.mjs', 'src/reviewers-hive.mjs', 'src/memory-check.mjs', 'src/start-screen.mjs', 'src/cleanup.mjs', 'src/hive-screens.lib.mjs', 'src/hive-models.lib.mjs', 'src/configure-claude.lib.mjs', 'src/telegram-tokens-command.lib.mjs'];
+const HELP_SOURCES = ['src/lib/solve/config.mjs', 'src/lib/tasks/config.mjs', 'src/lib/hive/config.mjs', 'src/lib/telegram/config.mjs', 'src/task.mjs', 'src/lib/github/cli/review.mjs', 'src/lib/github/cli/reviewers-hive.mjs', 'src/memory-check.mjs', 'src/start-screen.mjs', 'src/cleanup.mjs', 'src/lib/hive/screens.mjs', 'src/lib/hive/models.mjs', 'src/lib/claude/configure-claude.mjs', 'src/lib/telegram/commands/telegram-tokens-command.mjs'];
 
 const LOCALE_DIR = 'locales';
 
@@ -112,7 +112,7 @@ function findViolations(file, chunks) {
 // --- Text the tool publishes on GitHub --------------------------------------
 
 {
-  const published = ['src/automation-stop-reporting.lib.mjs', 'src/session-kill-recovery.lib.mjs', 'src/live-input-capabilities.lib.mjs', 'src/solve.repository-mode.lib.mjs'];
+  const published = ['src/lib/automation/automation-stop-reporting.mjs', 'src/lib/sessions/kill/recovery.mjs', 'src/lib/tools/runtime/live-input-capabilities.mjs', 'src/lib/github/repositories/repository-mode.mjs'];
   const violations = [];
   for (const file of published) {
     violations.push(...findViolations(file, stringLiterals(readFileSync(file, 'utf8'))));

@@ -10,13 +10,13 @@ import path from 'node:path';
 
 const repoRoot = path.join(import.meta.dirname, '..');
 
-const IMPORT_LINE = "import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from './ai-tool-scratch.lib.mjs';\n";
+const IMPORT_LINE = "import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from './lib/agents/ai-tool-scratch.mjs';\n";
 const ENSURE_CALL = `  // Issue #2119: AI tools leave scratch state (.formal-ai/, .playwright-mcp/) in
   // the workspace. Ignoring it here keeps it out of both this check and 'git add -A'.
   await ensureAiToolScratchIgnored(tempDir, log);
 `;
 
-const files = ['qwen.lib.mjs', 'agent.lib.mjs', 'gemini.lib.mjs', 'opencode.lib.mjs', 'claude.lib.mjs', 'codex.lib.mjs', 'agent-commander.lib.mjs'];
+const files = ['lib/tools/qwen.mjs', 'lib/tools/agent.mjs', 'lib/tools/gemini.mjs', 'lib/tools/opencode.mjs', 'lib/tools/claude.mjs', 'lib/tools/codex.mjs', 'lib/tools/agent-commander.mjs'];
 
 const anchorLog = "  await log('\\n🔍 Checking for uncommitted changes...');\n";
 const oldStatus = '      const statusOutput = gitStatusResult.stdout.toString().trim();\n';
@@ -26,7 +26,7 @@ for (const file of files) {
   const filePath = path.join(repoRoot, 'src', file);
   let source = await readFile(filePath, 'utf8');
 
-  if (source.includes('./ai-tool-scratch.lib.mjs')) {
+  if (source.includes('./lib/agents/ai-tool-scratch.mjs')) {
     console.log(`skip (already wired): ${file}`);
     continue;
   }

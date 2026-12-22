@@ -19,7 +19,7 @@ test('running image verification requires a working Docker client', async () => 
 });
 
 test('missing packaged client fails before daemon retries without exposing exec output', async () => {
-  const { waitForPackagedDockerDaemon } = await import('../scripts/docker-pr-daemon-ready.lib.mjs');
+  const { waitForPackagedDockerDaemon } = await import('../scripts/lib/docker-pr-daemon-ready.mjs');
   const commands = [];
   await assert.rejects(
     waitForPackagedDockerDaemon({
@@ -36,7 +36,7 @@ test('missing packaged client fails before daemon retries without exposing exec 
 });
 
 test('a packaged client is checked before waiting for a starting daemon', { timeout: 1000 }, async () => {
-  const { waitForPackagedDockerDaemon } = await import('../scripts/docker-pr-daemon-ready.lib.mjs');
+  const { waitForPackagedDockerDaemon } = await import('../scripts/lib/docker-pr-daemon-ready.mjs');
   const commands = [];
   let attempts = 0;
   await waitForPackagedDockerDaemon({

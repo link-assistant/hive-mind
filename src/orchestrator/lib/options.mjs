@@ -1,4 +1,4 @@
-import { normalizeCliArgs } from '../../argument-normalization.lib.mjs';
+import { normalizeCliArgs } from '../../lib/cli/argument-normalization.mjs';
 
 export const endpointOption = { type: 'string', description: 'Queue solves via an orchestrator at HOST:PORT, or start a local sidecar when no address is given' };
 export const modeOption = { type: 'string', choices: ['paced', 'bulk', 'cli'], description: 'Run Hive through the orchestrator with paced or bulk submission, or as a separate CLI' };

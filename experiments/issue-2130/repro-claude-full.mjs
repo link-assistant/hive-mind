@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Issue #2130: reproduce the exact argument list Hive Mind executes for
-// `--tool claude --model formal-ai` (src/claude.lib.mjs, non-resume path).
+// `--tool claude --model formal-ai` (src/lib/tools/claude.mjs, non-resume path).
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 

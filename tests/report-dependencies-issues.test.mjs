@@ -5,14 +5,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { resolveFixDependencyReporting } from '../src/fix.report-dependencies.lib.mjs';
-import { buildSolveArgs, FIX_MODE_UPDATE_ALL_DEPENDENCIES, partitionFixArgs } from '../src/fix.args.lib.mjs';
-import { buildUpdateDependenciesIssueBody } from '../src/fix.update-dependencies.lib.mjs';
-import { createUpdateDependenciesIssue } from '../src/fix.update-dependencies-issue.lib.mjs';
-import { registerTaskCommands } from '../src/telegram-task-command.lib.mjs';
+import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { resolveFixDependencyReporting } from '../src/lib/fix/report-dependencies.mjs';
+import { buildSolveArgs, FIX_MODE_UPDATE_ALL_DEPENDENCIES, partitionFixArgs } from '../src/lib/fix/args.mjs';
+import { buildUpdateDependenciesIssueBody } from '../src/lib/fix/update-dependencies.mjs';
+import { createUpdateDependenciesIssue } from '../src/lib/fix/update-dependencies-issue.mjs';
+import { registerTaskCommands } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 
 const reportHeading = 'Dependency issue reporting (--report-dependencies-issues).';
 const reportText = /Report to each dependency[’']s upstream/;
@@ -84,7 +84,7 @@ test('issue creation applies default reporting and opt-out without a prepared dr
 
 for (const tool of ['claude', 'codex', 'opencode', 'agent', 'qwen', 'gemini']) {
   test(`${tool}: default, opt-in, opt-out, and deep-analysis combinations`, { timeout: 5000 }, async () => {
-    const { buildSystemPrompt } = await import(`../src/${tool}.prompts.lib.mjs`);
+    const { buildSystemPrompt } = await import(`../src/lib/prompts/${tool}.mjs`);
     const build = argv => buildSystemPrompt({ owner: 'owner', repo: 'repo', issueNumber: 1, branchName: 'issue-1', argv });
     assert.ok(!build({}).includes(reportHeading), 'off for ordinary tasks');
     for (const argv of [{ updateAllDependencies: true }, { updateAllDependencies: true, deepAnalysis: true }, { reportDependenciesIssues: true }, parse(['--report-dependencies-issues']), parse(['--update-all-dependencies'])]) {

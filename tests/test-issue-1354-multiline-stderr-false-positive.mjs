@@ -18,7 +18,7 @@
  * - Issue #477:  Emoji-prefixed warnings excluded from error detection
  */
 
-import { isStderrError } from '../src/claude.lib.mjs';
+import { isStderrError } from '../src/lib/tools/claude.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -37,7 +37,7 @@ function test(description, actual, expected) {
 
 /**
  * Simulates the fixed stderr processing: split chunk by newline, check each line.
- * This mirrors the fix in claude.lib.mjs at the chunk.type === 'stderr' handler.
+ * This mirrors the fix in lib/tools/claude.mjs at the chunk.type === 'stderr' handler.
  *
  * @param {string} chunk - The full stderr chunk (may contain multiple lines)
  * @returns {string[]} Array of lines classified as errors
@@ -67,7 +67,7 @@ const twoWarnLines = bashToolWarn + '\n' + bashToolWarn;
 test('isStderrError on single warn-line — correctly returns false (existing #1337 fix)', isStderrError(bashToolWarn), false);
 
 // The root cause: isStderrError on the multi-line chunk (old behavior: true, after fix: false)
-// With the fix (line-by-line splitting in claude.lib.mjs), the multi-line chunk is never
+// With the fix (line-by-line splitting in lib/tools/claude.mjs), the multi-line chunk is never
 // passed to isStderrError directly — each line is checked individually.
 // We verify the per-line behavior here:
 test('isStderrError on multi-line warn chunk — each line individually returns false', getStderrErrors(twoWarnLines).length, 0);

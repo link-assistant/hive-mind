@@ -3,17 +3,17 @@
 
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { parseCliArgumentsWithLino } from './cli-arguments.lib.mjs';
+import { parseCliArgumentsWithLino } from './lib/cli/arguments.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
 
 setupStdioLogInterceptor();
 
 const execAsync = promisify(exec);
 
-// Import the shared parseGitHubUrl function from github.lib.mjs
+// Import the shared parseGitHubUrl function from lib/github/index.mjs
 // This ensures consistent URL validation across all commands (hive, solve, start-screen)
-const { parseGitHubUrl } = await import('./github.lib.mjs');
-const { getScreenExitMarkerPath, buildScreenExitMarkerSuffix, prepareScreenExitMarker, SCREEN_EXIT_MARKER_OUTPUT_LABEL } = await import('./start-screen-exit-marker.lib.mjs');
+const { parseGitHubUrl } = await import('./lib/github/index.mjs');
+const { getScreenExitMarkerPath, buildScreenExitMarkerSuffix, prepareScreenExitMarker, SCREEN_EXIT_MARKER_OUTPUT_LABEL } = await import('./lib/cli/start-screen-exit-marker.mjs');
 
 const START_SCREEN_USAGE = ['Usage: start-screen [--auto-terminate] <solve|hive> <github-url> [additional-args...]', '', 'Options:', '  --auto-terminate    Session terminates after command completes', '                      By default, session stays alive for review and reattachment', '', 'Examples:', '  start-screen solve https://github.com/user/repo/issues/123 --dry-run', '  start-screen --auto-terminate solve https://github.com/user/repo/issues/456', '  start-screen hive https://github.com/user/repo --flag value'];
 

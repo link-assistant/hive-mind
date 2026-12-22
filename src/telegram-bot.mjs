@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from './telegram-private-configuration.lib.mjs';
+import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from './lib/telegram/private-configuration.mjs';
 moveTelegramSecretsOffArgv();
 import { normalizeRouting } from './orchestrator/lib/options.mjs';
 import { telegramRouting } from './orchestrator/lib/telegram.mjs';
 
-import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
 import { maskToken, setupStdioLogInterceptor } from './lib.mjs';
 
 setupStdioLogInterceptor();
 // Early exit for --version (issue #1318: avoid dotenvx MISSING_ENV_FILE warnings)
 if (process.argv.includes('--version')) {
-  const v = await import('./version.lib.mjs').then(m => m.getVersion()).catch(() => 'unknown');
+  const v = await import('./lib/version/index.mjs').then(m => m.getVersion()).catch(() => 'unknown');
   console.log(v);
   process.exit(v === 'unknown' ? 1 : 0);
 }
@@ -18,9 +18,9 @@ if (process.argv.includes('--version')) {
 if (typeof use === 'undefined') {
   await ensureUseM();
 }
-import { lino } from './lino.lib.mjs';
-const { loadLenvConfig } = await import('./lenv-reader.lib.mjs');
-const { getLinoYargsFactory, getenv, hideBin } = await import('./cli-arguments.lib.mjs');
+import { lino } from './lib/config/lino.mjs';
+const { loadLenvConfig } = await import('./lib/config/lenv-reader.mjs');
+const { getLinoYargsFactory, getenv, hideBin } = await import('./lib/cli/arguments.mjs');
 
 const dotenvxModule = await use('@dotenvx/dotenvx');
 const dotenvx = dotenvxModule.default || dotenvxModule;
@@ -29,13 +29,13 @@ dotenvx.config({ quiet: true, ignore: ['MISSING_ENV_FILE'] });
 await loadLenvConfig({ override: true, quiet: true });
 
 const yargs = getLinoYargsFactory();
-const { createYargsConfig: createTelegramYargsConfig } = await import('./telegram.config.lib.mjs');
-const { createYargsConfig: createSolveYargsConfig, detectMalformedFlags } = await import('./solve.config.lib.mjs');
-const { createYargsConfig: createHiveYargsConfig } = await import('./hive.config.lib.mjs');
-const { validateBranchInArgs } = await import('./solve.branch.lib.mjs');
-const { extractIsolationFromArgs, isValidPerCommandIsolation } = await import('./telegram-isolation.lib.mjs');
-const { mergeArgsWithOverrides } = await import('./args-overrides.lib.mjs'); // issue #2085
-const { validateCommandOverrides } = await import('./telegram-overrides-validation.lib.mjs'); // issue #2198
+const { createYargsConfig: createTelegramYargsConfig } = await import('./lib/telegram/config.mjs');
+const { createYargsConfig: createSolveYargsConfig, detectMalformedFlags } = await import('./lib/solve/config.mjs');
+const { createYargsConfig: createHiveYargsConfig } = await import('./lib/hive/config.mjs');
+const { validateBranchInArgs } = await import('./lib/github/repositories/branch.mjs');
+const { extractIsolationFromArgs, isValidPerCommandIsolation } = await import('./lib/telegram/isolation.mjs');
+const { mergeArgsWithOverrides } = await import('./lib/cli/args-overrides.mjs'); // issue #2085
+const { validateCommandOverrides } = await import('./lib/telegram/overrides-validation.mjs'); // issue #2198
 // Configuration priority: token option > inline LINO > explicit file > .lenv > .env.
 const config = await loadTelegramConfiguration({
   parse: () => createTelegramYargsConfig(yargs(normalizeRouting(hideBin(process.argv)))).parse(),
@@ -49,13 +49,13 @@ const SHOW_LIMITS_ENABLED = config.showLimits === true;
 const SOLVE_RESPECT_BLOCKERS = config.solveRespectBlockers === true; // #4069: experimental, off by default
 const BATCH_RESPECT_BLOCKERS = config.batchRespectBlockers !== false; // #4069: on by default
 // Issues #3354 to #3359: the merge queue, the merged-PR sweeper and solve children follow these switches.
-const { applyIssueClosingEnvironment } = await import('./post-merge-issue-closing.lib.mjs');
-const { startMergedPullRequestSweeper, sweepScope } = await import('./merged-pr-sweeper.lib.mjs');
+const { applyIssueClosingEnvironment } = await import('./lib/github/issues/post-merge-issue-closing.mjs');
+const { startMergedPullRequestSweeper, sweepScope } = await import('./lib/github/pulls/merged-pr-sweeper.mjs');
 applyIssueClosingEnvironment(config);
 if (config.stateDir) process.env.HIVE_MIND_STATE_DIR = config.stateDir; // #4143
 // The operator commands only touch the state directory, so no token is needed.
 if (config.status || config.drain || config.resumeIntake || config.waitForIdle || config.stateMigrate !== undefined) {
-  const { runInstanceStateCommand } = await import('./bot-instance-status.lib.mjs');
+  const { runInstanceStateCommand } = await import('./lib/telegram/state/instance-status.mjs');
   const code = await runInstanceStateCommand(config).catch(error => {
     console.error(`[bot-state] ${error.message}`);
     return 1;
@@ -71,9 +71,9 @@ if (!BOT_TOKEN) {
 // Root configuration must pass the same audited-surface policy as its workers.
 // Parser-only dry runs do not inspect or mutate operator state.
 if (!config.dryRun) {
-  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
+  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./lib/agents/config/audit.mjs');
   await runAgentConfigAudit({ env: process.env, autoRepair: isAgentConfigAutoRepairEnabled(), requireClean: true, log: async message => console.log(message), verbose: VERBOSE });
-  const { rememberInstalledCodexStock } = await import('./agentic-cli-updater.lib.mjs');
+  const { rememberInstalledCodexStock } = await import('./lib/agents/cli/agentic-cli-updater.mjs');
   await rememberInstalledCodexStock();
 }
 
@@ -106,7 +106,7 @@ const organizeEnabled = config.organize;
 const authEnabled = config.auth;
 // Isolation mode (experimental): uses `$` from start-command with specified backend
 const ISOLATION_BACKEND = (config.isolation || getenv('TELEGRAM_ISOLATION', '')).trim().toLowerCase();
-const { initializeTelegramContainerResourceLimits, initializeTelegramDockerCpuPenalty } = await import('./telegram-container-resource-limits.lib.mjs');
+const { initializeTelegramContainerResourceLimits, initializeTelegramDockerCpuPenalty } = await import('./lib/telegram/container-resource-limits.mjs');
 const CONTAINER_RESOURCE_LIMITS = initializeTelegramContainerResourceLimits(config, ISOLATION_BACKEND);
 const CONTAINER_CPU_PENALTY = initializeTelegramDockerCpuPenalty(config, ISOLATION_BACKEND);
 let isolationRunner = null;
@@ -120,7 +120,7 @@ if (ISOLATION_BACKEND) {
   // executed, so avoid loading start-command/command-stream and their optional
   // native dependencies on parser-only runs.
   if (!config.dryRun) {
-    isolationRunner = await import('./isolation-runner.lib.mjs');
+    isolationRunner = await import('./lib/docker/isolation/index.mjs');
   }
   // For docker isolation, run a startup preflight so a missing/un-passed-through
   // image surfaces as a loud, actionable warning instead of a surprise multi-GB
@@ -148,7 +148,7 @@ if (ISOLATION_BACKEND) {
 // Validate solve/hive overrides early, using each command's own yargs config, so
 // a bad flag is rejected at startup instead of when the first session spawns
 // (issue #1209). The shared implementation lives in
-// telegram-overrides-validation.lib.mjs (issue #2198).
+// lib/telegram/overrides-validation.mjs (issue #2198).
 for (const { enabled, label, flag, overrides, createYargsConfig, dummyUrl } of [
   { enabled: solveEnabled, label: 'Solve', flag: 'solve-overrides', overrides: solveOverrides, createYargsConfig: createSolveYargsConfig, dummyUrl: 'https://github.com/test/test/issues/1' },
   { enabled: hiveEnabled, label: 'Hive', flag: 'hive-overrides', overrides: hiveOverrides, createYargsConfig: createHiveYargsConfig, dummyUrl: 'https://github.com/test/test' },
@@ -196,54 +196,54 @@ if (config.dryRun) {
 // === HEAVY DEPENDENCIES LOADED BELOW (skipped in dry-run mode) ===
 // These imports are after dry-run check to speed up config validation. Telegraf can take 3-8s to load on cold start (issue #801).
 
-const { buildUserMention } = await import('./buildUserMention.lib.mjs');
-const { reportError, initializeSentry, addBreadcrumb } = await import('./sentry.lib.mjs');
-const { parseGitHubUrl, validateGitHubEntityExistence } = await import('./github.lib.mjs');
+const { buildUserMention } = await import('./lib/telegram/buildUserMention.mjs');
+const { reportError, initializeSentry, addBreadcrumb } = await import('./lib/telemetry/sentry.mjs');
+const { parseGitHubUrl, validateGitHubEntityExistence } = await import('./lib/github/index.mjs');
 const { buildModelOptionDescription } = await import('./models/index.mjs');
-const { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } = await import('./telegram-command-args.lib.mjs');
-const { resolveIsolation, createIsolationAwareQueueCallback } = await import('./telegram-isolation.lib.mjs');
-const limitsLib = await import('./limits.lib.mjs');
+const { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } = await import('./lib/telegram/messages/telegram-command-args.mjs');
+const { resolveIsolation, createIsolationAwareQueueCallback } = await import('./lib/telegram/isolation.mjs');
+const limitsLib = await import('./lib/limits/index.mjs');
 const { getAllCachedLimits } = limitsLib;
-const { formatTelegramLimitsMessage } = await import('./telegram-limits-command.lib.mjs');
-const { handleShowLimitsFlag, captureStartSnapshotAndAppend } = await import('./telegram-show-limits.lib.mjs'); // #594
-const { getVersionInfo, formatVersionMessage } = await import('./version-info.lib.mjs');
-const { getVersion } = await import('./version.lib.mjs');
-const { escapeMarkdown, escapeMarkdownKeepingCodeSpans, escapeMarkdownV2, cleanNonPrintableChars } = await import('./telegram-markdown.lib.mjs');
-const { revealHiddenCharacters } = await import('./github-url-recovery.lib.mjs'); // #2194
+const { formatTelegramLimitsMessage } = await import('./lib/telegram/commands/telegram-limits-command.mjs');
+const { handleShowLimitsFlag, captureStartSnapshotAndAppend } = await import('./lib/telegram/show-limits.mjs'); // #594
+const { getVersionInfo, formatVersionMessage } = await import('./lib/version/info.mjs');
+const { getVersion } = await import('./lib/version/index.mjs');
+const { escapeMarkdown, escapeMarkdownKeepingCodeSpans, escapeMarkdownV2, cleanNonPrintableChars } = await import('./lib/telegram/messages/telegram-markdown.mjs');
+const { revealHiddenCharacters } = await import('./lib/github/urls/url-recovery.mjs'); // #2194
 
-const { getSolveQueue, createQueueExecuteCallback } = await import('./telegram-solve-queue.lib.mjs');
-const { AFTER_COMMAND_NAMES, getDependencyCommandMode, isAwaitedTaskUrl, parseDependencyCommand, planSolveLaunchWait, resolveDependencyLaunch } = await import('./telegram-after-command.lib.mjs'); // #4069
-const { createDefaultRelationsFetcher, extractRespectBlockersFlag, planBlockerWait, prepareBatchBlockers } = await import('./telegram-solve-blockers.lib.mjs'); // #4069
+const { getSolveQueue, createQueueExecuteCallback } = await import('./lib/telegram/solve/queue.mjs');
+const { AFTER_COMMAND_NAMES, getDependencyCommandMode, isAwaitedTaskUrl, parseDependencyCommand, planSolveLaunchWait, resolveDependencyLaunch } = await import('./lib/telegram/messages/telegram-after-command.mjs'); // #4069
+const { createDefaultRelationsFetcher, extractRespectBlockersFlag, planBlockerWait, prepareBatchBlockers } = await import('./lib/telegram/solve/blockers.mjs'); // #4069
 const fetchIssueRelations = createDefaultRelationsFetcher({ log: async line => VERBOSE && console.log(`[VERBOSE] ${line}`) });
-const { applySolveToolAlias, getFirstParsedPositionalArg, getSolveCommandNameFromText, getSolveToolAliasFromText, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs, SOLVE_COMMAND_NAMES } = await import('./telegram-solve-command.lib.mjs');
-const { preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue } = await import('./telegram-solve-repository-preflight.lib.mjs');
-const { repositoryModeSelectionFromArgv } = await import('./solve.repository-mode.lib.mjs');
-const { validateTelegramGitHubUrl } = await import('./telegram-url-validation.lib.mjs');
-const { describeInvalidBatchLink, planSolveTargets, runSolveBatch, SOLVE_REJECT_SCOPE } = await import('./telegram-solve-batch.lib.mjs'); // #4067
-const { executeStartScreen: executeStartScreenCommand, buildExecuteAndUpdateMessage } = await import('./telegram-command-execution.lib.mjs');
-const chatStopModule = await import('./telegram-start-stop-command.lib.mjs');
+const { applySolveToolAlias, getFirstParsedPositionalArg, getSolveCommandNameFromText, getSolveToolAliasFromText, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs, SOLVE_COMMAND_NAMES } = await import('./lib/telegram/solve/command.mjs');
+const { preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue } = await import('./lib/telegram/solve/repository-preflight.mjs');
+const { repositoryModeSelectionFromArgv } = await import('./lib/github/repositories/repository-mode.mjs');
+const { validateTelegramGitHubUrl } = await import('./lib/telegram/url-validation.mjs');
+const { describeInvalidBatchLink, planSolveTargets, runSolveBatch, SOLVE_REJECT_SCOPE } = await import('./lib/telegram/solve/batch.mjs'); // #4067
+const { executeStartScreen: executeStartScreenCommand, buildExecuteAndUpdateMessage } = await import('./lib/telegram/messages/telegram-command-execution.mjs');
+const chatStopModule = await import('./lib/telegram/commands/telegram-start-stop-command.mjs');
 const { DEFAULT_STOP_REASON } = chatStopModule;
 // Issue #4143: publish tasks and intake into the durable state; a draining instance rejects new tasks in every chat.
-const instanceState = config.dryRun ? null : (await import('./bot-instance-state.lib.mjs')).createBotInstanceState({ verbose: VERBOSE, version: await getVersion().catch(() => null) });
+const instanceState = config.dryRun ? null : (await import('./lib/telegram/state/instance-state.mjs')).createBotInstanceState({ verbose: VERBOSE, version: await getVersion().catch(() => null) });
 const { isChatStopped, getChatStopInfo, getStoppedChatRejectMessage } = instanceState ? instanceState.wrapChatStop(chatStopModule) : chatStopModule;
-const { isOldMessage: _isOldMessage, isGroupChat: _isGroupChat, isChatAuthorized: _isChatAuthorized, isForwarded: _isForwarded, isForwardedOrReply: _isForwardedOrReply, extractCommandFromText, mentionsGitHubHost } = await import('./telegram-message-filters.lib.mjs');
-const { safeEditMessageText, safeReply, safeSendMessage } = await import('./telegram-safe-reply.lib.mjs');
-const { createUpdateErrorHandler } = await import('./telegram-update-error.lib.mjs');
-const { createKeyClaims, createSerialLane, detachHandler, getBackgroundTaskStats } = await import('./telegram-background-task.lib.mjs');
-const { DEFAULT_HANDLER_WARN_THRESHOLD_MS, installHandlerWatchdog } = await import('./telegram-handler-watchdog.lib.mjs');
+const { isOldMessage: _isOldMessage, isGroupChat: _isGroupChat, isChatAuthorized: _isChatAuthorized, isForwarded: _isForwarded, isForwardedOrReply: _isForwardedOrReply, extractCommandFromText, mentionsGitHubHost } = await import('./lib/telegram/messages/telegram-message-filters.mjs');
+const { safeEditMessageText, safeReply, safeSendMessage } = await import('./lib/telegram/messages/telegram-safe-reply.mjs');
+const { createUpdateErrorHandler } = await import('./lib/telegram/update-error.mjs');
+const { createKeyClaims, createSerialLane, detachHandler, getBackgroundTaskStats } = await import('./lib/telegram/background-task.mjs');
+const { DEFAULT_HANDLER_WARN_THRESHOLD_MS, installHandlerWatchdog } = await import('./lib/telegram/messages/telegram-handler-watchdog.mjs');
 const TELEGRAM_HANDLER_TIMEOUT_MS = 60_000;
-const { installTelegramContextSafety } = await import('./telegram-context-safety.lib.mjs');
-const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import('./telegram-command-routing.lib.mjs');
-const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('./telegram-terminal-watch-command.lib.mjs');
-const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('./telegram-bot-launcher.lib.mjs');
-const { addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('./session-monitor.lib.mjs');
-const { createBotLogger } = await import('./bot-logger.lib.mjs');
-const { createSessionStore, resolveBotStateDir } = await import('./session-store.lib.mjs');
-const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('./bot-lifecycle.lib.mjs');
-const { formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage } = await import('./work-session-formatting.lib.mjs');
-const { buildTelegramHelpMessage, buildTelegramInfoBlock, buildSolveQueuedMessage, buildSolveWaitingForTasksMessage } = await import('./telegram-ui-messages.lib.mjs');
-const { startFormalAiMaintenance } = await import('./formal-ai-maintenance.lib.mjs');
-const { startRouterMaintenance } = await import('./router-maintenance.lib.mjs');
+const { installTelegramContextSafety } = await import('./lib/telegram/messages/telegram-context-safety.mjs');
+const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import('./lib/telegram/messages/telegram-command-routing.mjs');
+const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('./lib/telegram/commands/telegram-terminal-watch-command.mjs');
+const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('./lib/telegram/bot-launcher.mjs');
+const { addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('./lib/sessions/monitor/index.mjs');
+const { createBotLogger } = await import('./lib/telegram/state/logger.mjs');
+const { createSessionStore, resolveBotStateDir } = await import('./lib/sessions/store.mjs');
+const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('./lib/telegram/state/lifecycle.mjs');
+const { formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage } = await import('./lib/logging/work-session-formatting.mjs');
+const { buildTelegramHelpMessage, buildTelegramInfoBlock, buildSolveQueuedMessage, buildSolveWaitingForTasksMessage } = await import('./lib/telegram/messages/telegram-ui-messages.mjs');
+const { startFormalAiMaintenance } = await import('./lib/formal-ai/maintenance.mjs');
+const { startRouterMaintenance } = await import('./lib/router/maintenance.mjs');
 // Initialize Sentry for error tracking
 await initializeSentry({
   debug: VERBOSE,
@@ -252,13 +252,13 @@ await initializeSentry({
 
 // Initialize i18n: pre-load every supported locale so per-user translations
 // can resolve synchronously from the cache when handling Telegram updates.
-const { initI18n, t, preloadAllLocales, resolveLocaleFromTelegramCtx } = await import('./i18n.lib.mjs');
+const { initI18n, t, preloadAllLocales, resolveLocaleFromTelegramCtx } = await import('./lib/i18n/i18n.mjs');
 await initI18n();
 await preloadAllLocales();
 const telegrafModule = await use('telegraf');
 const { Telegraf } = telegrafModule;
 // Handlers return quickly: slow command work runs in the background (see
-// telegram-background-task.lib.mjs). The timeout only stops one stuck update
+// lib/telegram/background-task.mjs). The timeout only stops one stuck update
 // from holding the polling loop; the handler itself keeps running.
 const bot = new Telegraf(BOT_TOKEN, { handlerTimeout: TELEGRAM_HANDLER_TIMEOUT_MS });
 const handlerWatchdog = installHandlerWatchdog(bot, { thresholdMs: DEFAULT_HANDLER_WARN_THRESHOLD_MS });
@@ -288,7 +288,7 @@ setSessionLogger(botLogger);
 setSessionStore(sessionStore);
 botLogger.event('bot_starting', { pid: process.pid, ppid: process.ppid, botStartTime: BOT_START_TIME, startTimeIso: new Date(BOT_START_TIME * 1000).toISOString(), logFile: botLogger.filePath, sessionSnapshot: sessionStore.snapshotPath });
 
-// Wrapper functions binding filter logic to bot state (actual logic in telegram-message-filters.lib.mjs, issue #1207)
+// Wrapper functions binding filter logic to bot state (actual logic in lib/telegram/messages/telegram-message-filters.mjs, issue #1207)
 function isChatAuthorized(chatId) {
   return _isChatAuthorized(chatId, allowedChats);
 }
@@ -470,34 +470,34 @@ bot.command(
   })
 );
 
-const { registerLanguageCommand } = await import('./telegram-language-command.lib.mjs');
+const { registerLanguageCommand } = await import('./lib/telegram/commands/telegram-language-command.mjs');
 registerLanguageCommand(bot, { VERBOSE, isOldMessage, isForwardedOrReply });
-const { registerAcceptInvitesCommand } = await import('./telegram-accept-invitations.lib.mjs');
+const { registerAcceptInvitesCommand } = await import('./lib/github/auth/telegram-accept-invitations.mjs');
 // Issue #2166 (R7): every command module gets the same send helpers, so no
 // command can drift back to a raw, unvalidated, unlogged `ctx.reply`.
 const sharedCommandOpts = { VERBOSE, isOldMessage, isForwarded, isForwardedOrReply, isGroupChat: _isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, isChatStopped, getStoppedChatRejectMessage, safeReply, safeEditMessageText, detachHandler: detach };
 registerAcceptInvitesCommand(bot, { ...sharedCommandOpts, detachHandler: handler => detach(handler, { lane: inviteLane }) });
-const { registerMergeCommand } = await import('./telegram-merge-command.lib.mjs');
+const { registerMergeCommand } = await import('./lib/telegram/merge/command.mjs');
 const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, delegation, detachHandler: handler => detach(handler, { lane: mergeLane }) });
-const { registerSolveQueueCommand } = await import('./telegram-solve-queue-command.lib.mjs');
+const { registerSolveQueueCommand } = await import('./lib/telegram/solve/queue-command.mjs');
 const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
 // Issue #2202 (R5): /models lists the merged model catalogue per tool.
-const { registerModelsCommand } = await import('./telegram-models-command.lib.mjs');
+const { registerModelsCommand } = await import('./lib/telegram/commands/telegram-models-command.mjs');
 const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpts, safeReply, detachHandler: handler => detach(handler, { lane: modelsLane }) });
-const { registerSubscribeCommands } = await import('./telegram-subscribers.lib.mjs'); // #1688
+const { registerSubscribeCommands } = await import('./lib/telegram/subscribers.mjs'); // #1688
 registerSubscribeCommands(bot, sharedCommandOpts);
-const { registerTaskCommands } = await import('./telegram-task-command.lib.mjs');
+const { registerTaskCommands } = await import('./lib/telegram/commands/telegram-task-command.mjs');
 const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, taskEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx });
-const { registerFixCommand } = await import('./telegram-fix-command.lib.mjs');
+const { registerFixCommand } = await import('./lib/telegram/commands/telegram-fix-command.mjs');
 const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, delegation, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
-const { registerOrganizeCommand } = await import('./telegram-organize-command.lib.mjs');
+const { registerOrganizeCommand } = await import('./lib/telegram/commands/telegram-organize-command.mjs');
 const { handleOrganizeCommand, ORGANIZE_COMMAND_NAMES } = registerOrganizeCommand(bot, {
   ...sharedCommandOpts,
   organizeEnabled,
   safeReply,
   safeEditMessageText: (ctx, message, text) => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text, { verbose: VERBOSE }),
 });
-const { registerAuthCommand } = await import('./telegram-auth-command.lib.mjs');
+const { registerAuthCommand } = await import('./lib/telegram/commands/telegram-auth-command.mjs');
 const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, allowedChats, authEnabled, safeReply, detachHandler: handler => detach(handler, { lane: authLane }) });
 
 // Named handler for /solve command - extracted for reuse by text-based fallback (issue #1207)
@@ -701,7 +701,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   // disables the pre-check while the default path still accepts pending invites for the target repo/org.
   if (parsedSolveArgs?.autoAcceptInvite && validation.parsed.owner && validation.parsed.repo) {
     try {
-      await (await import('./solve.accept-invite.lib.mjs')).autoAcceptInviteForRepo(validation.parsed.owner, validation.parsed.repo, async () => {}, false);
+      await (await import('./lib/github/repositories/accept-invite.mjs')).autoAcceptInviteForRepo(validation.parsed.owner, validation.parsed.repo, async () => {}, false);
     } catch (e) {
       VERBOSE && console.log(`[VERBOSE] Auto-accept invite pre-check failed: ${e.message}`);
     }
@@ -971,10 +971,10 @@ async function handleHiveCommand(ctx) {
 const detachedHiveCommand = detach(handleHiveCommand);
 bot.command(/^hive$/i, detachedHiveCommand);
 
-const { registerTopCommand } = await import('./telegram-top-command.lib.mjs');
-const { registerStartStopCommands } = await import('./telegram-start-stop-command.lib.mjs');
-const { registerPauseResumeCommands } = await import('./telegram-pause-resume-command.lib.mjs');
-const { registerLogCommand } = await import('./telegram-log-command.lib.mjs');
+const { registerTopCommand } = await import('./lib/telegram/commands/telegram-top-command.mjs');
+const { registerStartStopCommands } = await import('./lib/telegram/commands/telegram-start-stop-command.mjs');
+const { registerPauseResumeCommands } = await import('./lib/telegram/commands/telegram-pause-resume-command.mjs');
+const { registerLogCommand } = await import('./lib/telegram/commands/telegram-log-command.mjs');
 registerTopCommand(bot, sharedCommandOpts);
 const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, getSolveQueue, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
 const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: url => launchingUrls.claim(url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase()) });
@@ -983,14 +983,14 @@ await registerTerminalWatchCommand(bot, sharedCommandOpts);
 // Issue #1745: hidden /tokens command for chat owners (private DMs only,
 // undocumented, masked output). Lets operators audit which local tokens are
 // live in the bot's environment so they can search for accidental leaks.
-const { registerTokensCommand } = await import('./telegram-tokens-command.lib.mjs');
+const { registerTokensCommand } = await import('./lib/telegram/commands/telegram-tokens-command.mjs');
 registerTokensCommand(bot, { ...sharedCommandOpts, allowedChats });
 
 // Issue #1745: register the leak-warning DM hook. The interactive bridge
 // fires reportInteractiveLeak() whenever it has to mask a known-local token
 // in an outbound PR comment. We DM every operator (chat creator) of every
 // allowlisted chat so at least one of them sees it quickly.
-const { registerLeakNotifier } = await import('./telegram-leak-notifier.lib.mjs');
+const { registerLeakNotifier } = await import('./lib/telegram/leak-notifier.mjs');
 registerLeakNotifier(async ({ owner, repo, prNumber, tokenHits = [] }) => {
   if (!allowedChats || allowedChats.length === 0) return;
   const where = prNumber ? `${owner}/${repo}#${prNumber}` : `${owner}/${repo}`;
@@ -1108,7 +1108,7 @@ bot.on('message', async (ctx, next) => {
   await handler(ctx);
 });
 // Errors thrown while handling an update (and by background command jobs)
-// are logged, reported and answered in telegram-update-error.lib.mjs.
+// are logged, reported and answered in lib/telegram/update-error.mjs.
 bot.catch(handleUpdateError);
 // Track shutdown state to prevent startup messages after shutdown
 let isShuttingDown = false;
@@ -1182,7 +1182,7 @@ function startRouterMaintenanceOnce() {
 
 // Issue #1927 (requirements #3/#4): a periodic timestamped heartbeat so the "last
 // time the bot was alive" is always discoverable from the log. The heartbeat
-// logic lives in bot-lifecycle.lib.mjs so it can be unit tested.
+// logic lives in lib/telegram/state/lifecycle.mjs so it can be unit tested.
 const heartbeat = createHeartbeat({ logger: botLogger, getActiveSessionCount, getHandlerStats: () => ({ ...handlerWatchdog.getStats(), background: getBackgroundTaskStats(), launchingUrls: launchingUrls.size }) });
 async function onBotLaunched() {
   if (isShuttingDown || launchAnnouncementShown) return;
@@ -1210,8 +1210,8 @@ async function onBotLaunched() {
   if (isShuttingDown) return;
 
   // Issue #4143: restore subscribers and the queued tasks of the previous instance, then publish the state.
-  const stateLib = await import('./bot-instance-state.lib.mjs');
-  const subscribersLib = await import('./telegram-subscribers.lib.mjs');
+  const stateLib = await import('./lib/telegram/state/instance-state.mjs');
+  const subscribersLib = await import('./lib/telegram/subscribers.mjs');
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
   await queue.hydrateRecentFailures().catch(() => {});
@@ -1270,7 +1270,7 @@ const stopSolveQueue = () => {
 // Issue #1927: record the shutdown (with a timestamp) so the log shows the bot
 // stopped cleanly — the ABSENCE of this line before the next startup is how a
 // later analysis tells an orderly stop apart from a hard kill. The handler lives
-// in bot-lifecycle.lib.mjs; the timer/flag mutations stay here via the closures
+// in lib/telegram/state/lifecycle.mjs; the timer/flag mutations stay here via the closures
 // (issue #1240: still abort the retry loop on the way out).
 const handleShutdownSignal = createShutdownHandler({
   logger: botLogger,

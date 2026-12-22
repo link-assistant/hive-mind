@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { $ } from 'command-stream';
-import { commitUncommittedChangesOnCriticalError, describePreservedWork } from '../src/critical-error-commit.lib.mjs';
+import { commitUncommittedChangesOnCriticalError, describePreservedWork } from '../src/lib/git/critical-error-commit.mjs';
 
 const git = (cwd, c) => execSync(`git ${c}`, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const q$ = o => $({ ...o, mirror: false });

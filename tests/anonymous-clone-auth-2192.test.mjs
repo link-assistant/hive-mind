@@ -20,10 +20,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, describeTransientError, isAnonymousDownloadLimit, isTransientNetworkError } from '../src/transient-errors.lib.mjs';
-import { GIT_AUTH_TRANSPORT_DISABLE, GIT_AUTH_TRANSPORT_MARKER, buildAuthorizationHeader, buildGitAuthConfigEnv, ensureAuthenticatedGitTransport, gitAuthConfigKey, hasGitAuthConfig, isGitAuthTransportDisabled, readGitConfigCount, resolveGitHubToken } from '../src/git-auth-transport.lib.mjs';
-import { classifyCloneError } from '../src/solve.repository.lib.mjs';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, describeTransientError, isAnonymousDownloadLimit, isTransientNetworkError } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { GIT_AUTH_TRANSPORT_DISABLE, GIT_AUTH_TRANSPORT_MARKER, buildAuthorizationHeader, buildGitAuthConfigEnv, ensureAuthenticatedGitTransport, gitAuthConfigKey, hasGitAuthConfig, isGitAuthTransportDisabled, readGitConfigCount, resolveGitHubToken } from '../src/lib/github/repositories/git-auth-transport.mjs';
+import { classifyCloneError } from '../src/lib/github/repositories/repository.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -155,20 +155,20 @@ test('an explicit env token wins over gh auth token, and gh is used otherwise', 
 // --- wiring: every git network entry point authenticates first --------------
 
 test('the clone paths authenticate before the first git network call', async () => {
-  const repoSetup = await readFile(join(repoRoot, 'src/solve.repo-setup.lib.mjs'), 'utf8');
+  const repoSetup = await readFile(join(repoRoot, 'src/lib/github/repositories/repo-setup.mjs'), 'utf8');
   const ensureIndex = repoSetup.indexOf('await ensureAuthenticatedGitTransport(');
   const cloneIndex = repoSetup.indexOf('await cloneRepository(');
   assert.ok(ensureIndex !== -1 && cloneIndex !== -1, 'both calls exist');
   assert.ok(ensureIndex < cloneIndex, 'authentication happens before the clone, not after it');
 
-  for (const file of ['src/review.mjs', 'create-test-repo.mjs']) {
+  for (const file of ['src/lib/github/cli/review.mjs', 'src/lib/github/cli/create-test-repo.mjs']) {
     const source = await readFile(join(repoRoot, file), 'utf8');
     assert.ok(source.includes('ensureAuthenticatedGitTransport'), `${file} authenticates its clone`);
   }
 });
 
 test('the retry paths recover instead of merely waiting', async () => {
-  const repository = await readFile(join(repoRoot, 'src/solve.repository.lib.mjs'), 'utf8');
+  const repository = await readFile(join(repoRoot, 'src/lib/github/repositories/repository.mjs'), 'utf8');
   assert.match(repository, /ANONYMOUS_RATE_LIMIT'\) \{\s*\n\s*await ensureAuthenticatedGitTransport\(\{ \$, log, repair: true/, 'the clone retry upgrades the transport before retrying');
 
   const lib = await readFile(join(repoRoot, 'src/lib.mjs'), 'utf8');

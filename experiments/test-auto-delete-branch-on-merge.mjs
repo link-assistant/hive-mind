@@ -17,8 +17,8 @@ console.log('   When --watch mode is active and --auto-delete-branch-on-merge is
 console.log('   the branch will be automatically deleted after the PR is merged.\n');
 
 console.log('🔍 Implementation locations:');
-console.log('   1. Config option: src/solve.config.lib.mjs');
-console.log('   2. Branch deletion: src/solve.watch.lib.mjs');
+console.log('   1. Config option: src/lib/solve/config.mjs');
+console.log('   2. Branch deletion: src/lib/github/solve/watch.mjs');
 console.log('   3. Documentation: README.md\n');
 
 console.log('✅ Implementation details:');

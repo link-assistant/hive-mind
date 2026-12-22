@@ -8,9 +8,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildResumeCommand, formatResumeSection } from '../src/session-resume.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
+import { buildResumeCommand, formatResumeSection } from '../src/lib/sessions/resume.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
 
 const URL = 'https://github.com/link-assistant/hive-mind/issues/2630';
 const SESSION = 'e6c1dd3f-3acd-475d-8df4-f45b75879a8b';

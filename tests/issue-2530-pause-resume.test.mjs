@@ -7,16 +7,16 @@ import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import * as monitor from '../src/session-monitor.lib.mjs';
-import { createSessionStore, getProtectedTaskContainerNames } from '../src/session-store.lib.mjs';
-import { buildPausedTaskCommand } from '../src/session-pause.lib.mjs';
-import { parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
-import { planDockerIsolationCleanup } from '../src/cleanup.lib.mjs';
-import { mergeToolWork } from '../src/queue-work.lib.mjs';
-import { collectExecutingItems, formatQueueToolSection } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { registerPauseResumeCommands } from '../src/telegram-pause-resume-command.lib.mjs';
-import { reportDockerPause } from '../src/telegram-task-pause-display.lib.mjs';
-import { loadTranslations, t } from '../src/i18n.lib.mjs';
+import * as monitor from '../src/lib/sessions/monitor/index.mjs';
+import { createSessionStore, getProtectedTaskContainerNames } from '../src/lib/sessions/store.mjs';
+import { buildPausedTaskCommand } from '../src/lib/sessions/pause.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
+import { planDockerIsolationCleanup } from '../src/lib/cleanup/index.mjs';
+import { mergeToolWork } from '../src/lib/queue/work.mjs';
+import { collectExecutingItems, formatQueueToolSection } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { registerPauseResumeCommands } from '../src/lib/telegram/commands/telegram-pause-resume-command.mjs';
+import { reportDockerPause } from '../src/lib/telegram/task-pause-display.mjs';
+import { loadTranslations, t } from '../src/lib/i18n/i18n.mjs';
 
 const SESSION = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const EXECUTION = '11111111-2222-4333-8444-555555555555';
@@ -363,7 +363,7 @@ test('a retained task occupies a queue slot while its resume is pending', async 
 });
 
 test('stopping a solve preserves the workspace during signal cleanup with auto-cleanup enabled', async t => {
-  const { cleanupTempDirectory } = await import('../src/solve.cleanup.lib.mjs');
+  const { cleanupTempDirectory } = await import('../src/lib/solve/cleanup.mjs');
   const dir = await temporary(t);
   const clone = join(dir, 'clone');
   const marker = join(dir, 'retain');

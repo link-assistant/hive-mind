@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from '../src/claude-cloud-policy.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from '../src/lib/claude/cloud-policy.mjs';
 
 const baseline = { ...CLAUDE_CLOUD_DISABLE_SETTINGS, env: CLAUDE_CLOUD_DISABLE_ENV };
 

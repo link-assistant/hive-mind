@@ -10,8 +10,8 @@
  * - Context window fix: peakContextUsage=0 does not show misleading context%
  */
 
-import { buildBudgetStatsString, buildAgentBudgetStats } from '../src/claude.budget-stats.lib.mjs';
-import { parseAgentTokenUsage } from '../src/agent.lib.mjs';
+import { buildBudgetStatsString, buildAgentBudgetStats } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { parseAgentTokenUsage } from '../src/lib/tools/agent.mjs';
 
 // Test framework
 let testsPassed = 0;

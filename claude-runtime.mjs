@@ -15,8 +15,8 @@
 // Issue #2113: bootstrap through the shared helper so this utility inherits the
 // same corrupt/incomplete-alias recovery as the rest of the codebase instead of
 // crashing on a partially installed global package.
-import { ensureUseM } from './src/use-m-bootstrap.lib.mjs';
-import { USE_M_PACKAGE_VERSIONS } from './src/use-with-retry.lib.mjs';
+import { ensureUseM } from './src/lib/runtime/modules/use-m-bootstrap.mjs';
+import { USE_M_PACKAGE_VERSIONS } from './src/lib/runtime/modules/use-with-retry.mjs';
 
 const use = await ensureUseM();
 
@@ -26,7 +26,7 @@ const yargs = yargsModule.default || yargsModule;
 const { hideBin } = await use(`yargs@${USE_M_PACKAGE_VERSIONS.yargs}/helpers`);
 
 // Import Claude library functions
-const claudeLib = await import('./src/claude.lib.mjs');
+const claudeLib = await import('./src/lib/tools/claude.mjs');
 const { handleClaudeRuntimeSwitch } = claudeLib;
 
 // Configure command line arguments

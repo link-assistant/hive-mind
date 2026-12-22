@@ -10,8 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const runtimeUrl = new URL('../src/formal-ai-runtime.lib.mjs', import.meta.url).href;
-const exitUrl = new URL('../src/exit-handler.lib.mjs', import.meta.url).href;
+const runtimeUrl = new URL('../src/lib/formal-ai/runtime.mjs', import.meta.url).href;
+const exitUrl = new URL('../src/lib/runtime/exit-handler.mjs', import.meta.url).href;
 
 for (const code of [0, 1]) {
   test(`safeExit(${code}) awaits owned servers and removes client homes before exit`, { timeout: 15_000 }, async () => {

@@ -18,7 +18,7 @@
  * anything.
  *
  * The fix has to survive the *rest* of the shutdown sequence, which is why the
- * decision is recorded in pr-draft-state.lib.mjs rather than at the call site:
+ * decision is recorded in lib/github/pulls/pr-draft-state.mjs rather than at the call site:
  * solve.mjs calls endWorkSession() after verifyResults(), and endWorkSession()
  * converts to ready unconditionally (issue #2182's invariant). A gate that only
  * lived in verifyResults() would be undone a few hundred lines later.
@@ -32,8 +32,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { clearPullRequestLeftInDraft, ensurePullRequestIsDraft, ensurePullRequestIsReady, getOutstandingWorkingSessionDrafts, getPullRequestLeftInDraft, resetWorkingSessionDrafts, restorePullRequestsLeftInDraft } from '../src/pr-draft-state.lib.mjs';
-import { NO_CHANGES_PRODUCED_MARKER, TOOL_GENERATED_COMMENT_MARKERS } from '../src/tool-comments.lib.mjs';
+import { clearPullRequestLeftInDraft, ensurePullRequestIsDraft, ensurePullRequestIsReady, getOutstandingWorkingSessionDrafts, getPullRequestLeftInDraft, resetWorkingSessionDrafts, restorePullRequestsLeftInDraft } from '../src/lib/github/pulls/pr-draft-state.mjs';
+import { NO_CHANGES_PRODUCED_MARKER, TOOL_GENERATED_COMMENT_MARKERS } from '../src/lib/github/comments/tool-comments.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const readSrc = name => readFileSync(join(__dirname, '..', 'src', name), 'utf8');
@@ -153,7 +153,7 @@ const readyCalls = $ => $.commands.filter(command => command.includes('gh pr rea
 // --- The call site the reproduction runs went through ---------------------
 
 {
-  const results = readSrc('solve.results.lib.mjs');
+  const results = readSrc('lib/github/solve/results.mjs');
   assert.match(results, /reason: 'solution draft verified', requireChanges: true/, 'verifyResults() must measure the diff before claiming the draft is verified');
   assert.match(results, /readyResult\.reason === 'no_changes'/, 'the empty-diff branch must publish the reason');
   assert.ok(results.includes('postNoChangesProducedComment'), 'a draft with no explanation reads like a crashed run');

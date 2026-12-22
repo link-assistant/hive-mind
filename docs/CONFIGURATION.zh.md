@@ -40,7 +40,7 @@ Hive Mind 应用程序支持通过环境变量和命令行选项进行广泛配�
 
 ## 环境变量
 
-所有环境变量均通过 `src/config.lib.mjs` 模块管理，该模块使用 `getenv` 进行可靠处理。配置使用驼峰命名的属性名，以与 JavaScript 约定保持一致。
+所有环境变量均通过 `src/lib/config/config.mjs` 模块管理，该模块使用 `getenv` 进行可靠处理。配置使用驼峰命名的属性名，以与 JavaScript 约定保持一致。
 
 ### 1. 超时配置
 
@@ -863,7 +863,7 @@ hive https://github.com/owner/repo
 ### 开发者用法
 
 ```javascript
-import { timeouts, githubLimits, sentry } from './config.lib.mjs';
+import { timeouts, githubLimits, sentry } from './lib/config/config.mjs';
 
 // 使用配置值
 const timeout = timeouts.claudeCli;

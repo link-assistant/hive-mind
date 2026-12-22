@@ -9,7 +9,7 @@
 
 import assert from 'assert';
 
-// Simulate the retry logic from solve.auto-pr.lib.mjs (lines 1204-1260)
+// Simulate the retry logic from lib/github/pulls/auto-pr.mjs (lines 1204-1260)
 // This is a unit test that validates the retry behavior without actual GitHub API calls
 
 let testsPassed = 0;

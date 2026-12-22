@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { buildAutomationStopComment, STOP_REASONS } from '../src/automation-stop-reporting.lib.mjs';
+import { buildAutomationStopComment, STOP_REASONS } from '../src/lib/automation/automation-stop-reporting.mjs';
 
 const ATTACHED = /Review the attached working session log/;
 
@@ -35,7 +35,7 @@ test('reasons without a log step are unchanged by logAttached', () => {
 });
 
 test('every tool_failure stop passes the result of its log upload', async () => {
-  for (const file of ['src/solve.auto-merge.lib.mjs', 'src/solve.watch.lib.mjs']) {
+  for (const file of ['src/lib/github/merge/auto-merge.mjs', 'src/lib/github/solve/watch.mjs']) {
     const source = await fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8');
     const calls = [...source.matchAll(/reportAutomationStop\(\{[\s\S]*?\}\);/g)].map(match => match[0]).filter(call => /reason: 'tool_failure/.test(call));
     assert.ok(calls.length > 0, file);
@@ -44,7 +44,7 @@ test('every tool_failure stop passes the result of its log upload', async () => 
 });
 
 test('the watch loop attaches the failure log before its API-error stop comment', async () => {
-  const source = await fs.readFile(new URL('../src/solve.watch.lib.mjs', import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL('../src/lib/github/solve/watch.mjs', import.meta.url), 'utf8');
   const attach = source.indexOf('const logAttached = await attachFailureLog();');
   const stop = source.indexOf("reason: 'tool_failure'");
   assert.ok(attach > 0 && attach < stop);

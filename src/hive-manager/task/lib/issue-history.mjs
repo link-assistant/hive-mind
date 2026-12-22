@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { incidentGitHub } from './incident-github.mjs';
+import { incidentGitHub } from '../../../lib/github/manager/incident.mjs';
 
 export async function githubIssueJson(args) {
   return incidentGitHub(['api', '--hostname', 'github.com', '--method', 'GET', ...args], { read: true });

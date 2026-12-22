@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fetchCodexCliCatalogue } from '../src/model-catalogue-fetch.lib.mjs';
-import { buildDefaultCatalogueFetchers, loadModelCatalogue } from '../src/model-catalogue.lib.mjs';
-import { resolveRuntimeCodexReasoningEffort } from '../src/codex.reasoning.lib.mjs';
+import { fetchCodexCliCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
+import { buildDefaultCatalogueFetchers, loadModelCatalogue } from '../src/lib/models/catalogue.mjs';
+import { resolveRuntimeCodexReasoningEffort } from '../src/lib/codex/runtime/reasoning.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-catalogue-admission-'));
@@ -105,7 +105,7 @@ test('native execution resolves effort metadata inside its capability scope', { 
       else process.env[key] = before;
     });
   }
-  const { executeCodexCommand } = await import('../src/codex.lib.mjs');
+  const { executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
   const commands = [];
   const dollar =
     options =>

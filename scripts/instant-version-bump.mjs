@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 /**
  * Instant version bump script for manual releases
@@ -14,7 +14,7 @@ import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
  */
 
 import { readFileSync, writeFileSync } from 'fs';
-import { formatChangelogListItem } from './format-release-notes.lib.mjs';
+import { formatChangelogListItem } from '../src/lib/github/automation/release/format-release-notes.mjs';
 
 // Load use-m dynamically
 const use = await ensureUseM();

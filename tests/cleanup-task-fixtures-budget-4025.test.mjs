@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { cleanupStaleFixtures, findBlanketDeletionRuleset, isBranchDeletionForbidden, listFixtureBranchDates } from '../scripts/cleanup-task-fixtures.lib.mjs';
+import { cleanupStaleFixtures, findBlanketDeletionRuleset, isBranchDeletionForbidden, listFixtureBranchDates } from '../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 
 const repository = 'o/r';
 const OLD = '2000-01-01T00:00:00Z';

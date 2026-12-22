@@ -1,5 +1,5 @@
 // Exercise the real cleanup logic with GitHub API responses and no network.
-import { cleanupStaleFixtures } from '../../scripts/cleanup-task-fixtures.lib.mjs';
+import { cleanupStaleFixtures } from '../../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 const repository = 'fixture/task';
 const base = 'e2e/hello-world/1/agent-formal-ai';
 const head = 'issue-1-fixture';

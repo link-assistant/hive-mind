@@ -7,15 +7,15 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { buildSystemPrompt as buildAgentSystemPrompt, buildUserPrompt as buildAgentUserPrompt } from '../src/agent.prompts.lib.mjs';
-import { buildSystemPrompt as buildClaudeSystemPrompt, buildUserPrompt as buildClaudeUserPrompt } from '../src/claude.prompts.lib.mjs';
-import { buildSystemPrompt as buildCodexSystemPrompt, buildUserPrompt as buildCodexUserPrompt } from '../src/codex.prompts.lib.mjs';
-import { buildSystemPrompt as buildGeminiSystemPrompt, buildUserPrompt as buildGeminiUserPrompt } from '../src/gemini.prompts.lib.mjs';
-import { buildSystemPrompt as buildOpenCodeSystemPrompt, buildUserPrompt as buildOpenCodeUserPrompt } from '../src/opencode.prompts.lib.mjs';
-import { buildSystemPrompt as buildQwenSystemPrompt, buildUserPrompt as buildQwenUserPrompt } from '../src/qwen.prompts.lib.mjs';
-import { createDevelopmentLogFinalizer } from '../src/development-log.finalize.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { buildSystemPrompt as buildAgentSystemPrompt, buildUserPrompt as buildAgentUserPrompt } from '../src/lib/prompts/agent.mjs';
+import { buildSystemPrompt as buildClaudeSystemPrompt, buildUserPrompt as buildClaudeUserPrompt } from '../src/lib/prompts/claude.mjs';
+import { buildSystemPrompt as buildCodexSystemPrompt, buildUserPrompt as buildCodexUserPrompt } from '../src/lib/prompts/codex.mjs';
+import { buildSystemPrompt as buildGeminiSystemPrompt, buildUserPrompt as buildGeminiUserPrompt } from '../src/lib/prompts/gemini.mjs';
+import { buildSystemPrompt as buildOpenCodeSystemPrompt, buildUserPrompt as buildOpenCodeUserPrompt } from '../src/lib/prompts/opencode.mjs';
+import { buildSystemPrompt as buildQwenSystemPrompt, buildUserPrompt as buildQwenUserPrompt } from '../src/lib/prompts/qwen.mjs';
+import { createDevelopmentLogFinalizer } from '../src/lib/github/logs/development-log.finalize.mjs';
 
 const option = SOLVE_OPTION_DEFINITIONS['development-log'];
 assert.ok(option, '--development-log should be defined');
@@ -38,7 +38,7 @@ assert.equal(await finalizeDevelopmentLog(), 'completed-session');
 assert.equal(await finalizeDevelopmentLog(), 'completed-session');
 assert.equal(finalizerCalls, 1, 'success and error paths must share one development-log finalization');
 
-const developmentLog = await import('../src/development-log.lib.mjs');
+const developmentLog = await import('../src/lib/github/logs/development-log.mjs');
 const { buildDevelopmentLogDirectory, buildCaseStudyDirectory, buildDevelopmentLogPrompt, writeDevelopmentLogArtifacts, collectAndCommitDevelopmentLogArtifacts, isBugIssueType, fetchIssueType } = developmentLog;
 
 assert.equal(buildDevelopmentLogDirectory({ issueNumber: 1596, prNumber: 1996 }), './dev/log/issues/1596/pulls/1996');

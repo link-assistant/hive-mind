@@ -1,7 +1,7 @@
-import { readExitMarkers } from '../../../child-exit.lib.mjs';
+import { readExitMarkers } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { classifyTaskFailure, hasCodexUpdateFailure } from '../../../task-failure-signature.lib.mjs';
+import { classifyTaskFailure, hasCodexUpdateFailure } from '../../../lib/tasks/failure-signature.mjs';
 
 const evidenceBytes = 4 * 1024 * 1024;
 

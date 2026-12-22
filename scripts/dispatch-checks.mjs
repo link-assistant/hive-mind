@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ghApi } from './github-actions.lib.mjs';
-import { ALLOWED_CHECK_WORKFLOWS, LOOKUP_ATTEMPTS, LOOKUP_INTERVAL_MS, dispatchRequestBody, dispatchedRunUrl, findDispatchedRun, missingRunWarning } from './dispatch-checks.lib.mjs';
+import { ghApi } from '../src/lib/github/automation/actions.mjs';
+import { ALLOWED_CHECK_WORKFLOWS, LOOKUP_ATTEMPTS, LOOKUP_INTERVAL_MS, dispatchRequestBody, dispatchedRunUrl, findDispatchedRun, missingRunWarning } from '../src/lib/github/automation/dispatch-checks.mjs';
 
 if (process.env.TRIGGERS_WORKFLOWS === 'true') process.exit(0);
 const ref = process.env.CHECKS_REF;

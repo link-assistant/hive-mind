@@ -57,7 +57,7 @@ process.exit(result.status ?? 1);
   await writeFile(path.join(home, '.codex/config.toml'), '[features]\nremote_plugin = false\n');
   // Match the image's explicit policy, including settings that prevent a
   // pristine home from rehydrating account-synced capabilities at startup.
-  const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await import(pathToFileURL(path.join(path.dirname(installed), 'claude-cloud-policy.lib.mjs')));
+  const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await import(pathToFileURL(path.join(path.dirname(installed), 'lib/claude/cloud-policy.mjs')));
   await mkdir(path.join(home, '.claude'));
   await writeFile(path.join(home, '.claude/settings.json'), JSON.stringify({ ...CLAUDE_CLOUD_DISABLE_SETTINGS, env: CLAUDE_CLOUD_DISABLE_ENV }) + '\n');
   await verifyAgentRuntime({ homeDir: home, codexCommand: proxy, geminiCommand: path.join(root, 'bun/bin/gemini') });

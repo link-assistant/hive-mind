@@ -15,9 +15,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { detectSubscriptionError, formatSubscriptionErrorSummary, SUBSCRIPTION_ERROR_KINDS } from '../src/subscription-error.lib.mjs';
+import { detectSubscriptionError, formatSubscriptionErrorSummary, SUBSCRIPTION_ERROR_KINDS } from '../src/lib/limits/subscription-error.mjs';
 import { extractToolErrorCore, formatToolExecutionFailure } from '../src/lib.mjs';
-import { isUsageLimitError } from '../src/usage-limit.lib.mjs';
+import { isUsageLimitError } from '../src/lib/limits/usage-limit.mjs';
 
 let passed = 0;
 let failed = 0;

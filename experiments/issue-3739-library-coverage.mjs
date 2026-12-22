@@ -1,6 +1,6 @@
 // Coverage probe: does @link-foundation/sensitive-data-sanitizer (credentialsOnly)
 // remove every credential that each Hive Mind rule in
-// src/credential-sanitization-core.lib.mjs was written for?
+// src/lib/logging/sanitize/credential-sanitization-core.mjs was written for?
 // Each entry: [rule, input, secret]. Synthetic values are assembled at runtime.
 import { createSyncSanitizer } from '@link-foundation/sensitive-data-sanitizer';
 const lib = createSyncSanitizer({ credentialsOnly: true, transformation: { mode: 'hive-mask' } });

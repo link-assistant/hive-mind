@@ -2,7 +2,7 @@
 // Issue #3469: turn the top-level `const ... = await import('./target')` lines that the
 // TDZ scan reported into static imports (same bindings, no Node 26 TDZ).
 // Usage: node experiments/static-imports-3469.mjs <scan.log>
-// The log holds lines like `TDZ solve.watch.lib.mjs -> github.lib.mjs: ReferenceError ...`.
+// The log holds lines like `TDZ lib/github/solve/watch.mjs -> lib/github/index.mjs: ReferenceError ...`.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 const src = resolve('src');

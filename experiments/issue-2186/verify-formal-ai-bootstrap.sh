@@ -3,7 +3,7 @@
 # Issue #2186 — evidence that Formal AI 0.345.0 is a safe bootstrap pin.
 #
 # The images build Formal AI with `cargo install formal-ai --locked` on a stock
-# `rust:*-slim-bookworm` builder, and `src/formal-ai-version.lib.mjs` refuses any
+# `rust:*-slim-bookworm` builder, and `src/lib/formal-ai/version.mjs` refuses any
 # image below the persisted-memory contract of 0.336.0. Moving the bootstrap pin
 # from 0.339.1 to 0.345.0 therefore has to answer two questions from the crate
 # itself rather than from a changelog:

@@ -8,7 +8,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { isAuthoritativeCleanMergeState, reconcileStaleCIBlockers } from '../src/solve.auto-merge-helpers.lib.mjs';
+import { isAuthoritativeCleanMergeState, reconcileStaleCIBlockers } from '../src/lib/github/merge/auto-merge-helpers.mjs';
 
 const staleRerunIncident = {
   mergeable: true,

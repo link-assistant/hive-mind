@@ -10,7 +10,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1081
  */
 
-import { isChatStopped, getChatStopInfo, setChatStopped, getStoppedChats, getStoppedChatRejectMessage, DEFAULT_STOP_REASON } from '../src/telegram-start-stop-command.lib.mjs';
+import { isChatStopped, getChatStopInfo, setChatStopped, getStoppedChats, getStoppedChatRejectMessage, DEFAULT_STOP_REASON } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
 
 console.log('🧪 Testing /start and /stop command module\n');
 

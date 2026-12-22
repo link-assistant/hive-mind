@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { classifyAgentSnapshotStores, describeAgentSnapshotReason, measureAgentSnapshotUsage, reclaimAgentSnapshotStores } from '../src/agent-snapshot-store.lib.mjs';
+import { classifyAgentSnapshotStores, describeAgentSnapshotReason, measureAgentSnapshotUsage, reclaimAgentSnapshotStores } from '../src/lib/agents/snapshot-store.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-snapshot-demo-'));
 const dataHome = path.join(root, '.local', 'share', 'link-assistant-agent');

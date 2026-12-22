@@ -4,8 +4,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildCodexMemoryBudgetPrompt, findCodexStderrError, normalizeCodexExit } from '../src/codex.process-exit.lib.mjs';
-import { CODEX_LAST_MESSAGE_MAX_BYTES, readCodexLastMessage } from '../src/codex.last-message.lib.mjs';
+import { buildCodexMemoryBudgetPrompt, findCodexStderrError, normalizeCodexExit } from '../src/lib/codex/runtime/process-exit.mjs';
+import { CODEX_LAST_MESSAGE_MAX_BYTES, readCodexLastMessage } from '../src/lib/codex/runtime/last-message.mjs';
 
 test('budget guidance requires a finite positive limit and tolerates missing current use', () => {
   for (const snapshot of [null, {}, { limitBytes: null }, { limitBytes: Infinity }, { limitBytes: 0 }]) assert.equal(buildCodexMemoryBudgetPrompt(snapshot), '');

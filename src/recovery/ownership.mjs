@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
+import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';

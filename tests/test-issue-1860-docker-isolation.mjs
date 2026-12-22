@@ -18,10 +18,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1914
  */
 
-import { buildDockerIsolationStartArgs, buildStartCommandArgs, getDockerIsolationAuthMounts, getDockerIsolationImage, parseDockerContainerWritableLayerSizeOutput } from '../src/isolation-runner.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { createIsolationAwareQueueCallback } from '../src/telegram-isolation.lib.mjs';
-import { resolveLogPath } from '../src/telegram-log-command.lib.mjs';
+import { buildDockerIsolationStartArgs, buildStartCommandArgs, getDockerIsolationAuthMounts, getDockerIsolationImage, parseDockerContainerWritableLayerSizeOutput } from '../src/lib/docker/isolation/index.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { createIsolationAwareQueueCallback } from '../src/lib/telegram/isolation.mjs';
+import { resolveLogPath } from '../src/lib/telegram/commands/telegram-log-command.mjs';
 
 let passed = 0;
 let failed = 0;

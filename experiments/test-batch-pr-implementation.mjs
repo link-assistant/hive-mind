@@ -2,7 +2,7 @@
 
 // Test script to verify the batch PR checking implementation
 
-import { batchCheckPullRequestsForIssues } from '../github.lib.mjs';
+import { batchCheckPullRequestsForIssues } from '../lib/github/index.mjs';
 
 async function testBatchImplementation() {
   console.log('🧪 Testing Batch PR Checking Implementation\n');

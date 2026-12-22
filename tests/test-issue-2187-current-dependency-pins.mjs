@@ -80,10 +80,10 @@ for (const [name, version] of Object.entries({ AGENT_CLI: expected.agent, OPENCO
   assert.ok(runtime.includes(`env.HIVE_MIND_${name}_VERSION ?? '${version}'`), `Runtime fallback for ${name} must match image pin ${version}`);
 }
 
-const formalAiVersionSource = read('src/formal-ai-version.lib.mjs');
+const formalAiVersionSource = read('src/lib/formal-ai/version.mjs');
 assert.match(formalAiVersionSource, new RegExp(`FORMAL_AI_BOOTSTRAP_VERSION = '${escapeRegExp(expected.formalAi)}'`), 'the Formal AI runtime and image pins should match');
 
-const useMSource = read('src/use-m-bootstrap.lib.mjs');
+const useMSource = read('src/lib/runtime/modules/use-m-bootstrap.mjs');
 assert.match(useMSource, new RegExp(`unpkg\\.com/use-m@${escapeRegExp(expected.useM)}/use\\.js`), `the primary use-m bootstrap should pin ${expected.useM}`);
 assert.match(useMSource, new RegExp(`jsdelivr\\.net/npm/use-m@${escapeRegExp(expected.useM)}/use\\.js`), `the fallback use-m bootstrap should pin ${expected.useM}`);
 

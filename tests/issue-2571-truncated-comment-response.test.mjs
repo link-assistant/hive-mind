@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { postTrackedComment } from '../src/tool-comments.lib.mjs';
+import { postTrackedComment } from '../src/lib/github/comments/tool-comments.mjs';
 
 const TRUNCATED = { code: 1, stdout: '', stderr: 'unexpected end of JSON input' };
 

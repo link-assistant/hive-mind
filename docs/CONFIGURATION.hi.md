@@ -40,7 +40,7 @@ Hive Mind एप्लिकेशन environment variables और command-line 
 
 ## Environment Variables
 
-सभी environment variables को `src/config.lib.mjs` मॉड्यूल के माध्यम से प्रबंधित किया जाता है जो मजबूत हैंडलिंग के लिए `getenv` का उपयोग करता है। JavaScript परंपराओं के अनुरूप कॉन्फ़िगरेशन camelCase प्रॉपर्टी नामों का उपयोग करता है।
+सभी environment variables को `src/lib/config/config.mjs` मॉड्यूल के माध्यम से प्रबंधित किया जाता है जो मजबूत हैंडलिंग के लिए `getenv` का उपयोग करता है। JavaScript परंपराओं के अनुरूप कॉन्फ़िगरेशन camelCase प्रॉपर्टी नामों का उपयोग करता है।
 
 ### 1. Timeout कॉन्फ़िगरेशन
 
@@ -869,7 +869,7 @@ hive https://github.com/owner/repo
 ### Developer उपयोग
 
 ```javascript
-import { timeouts, githubLimits, sentry } from './config.lib.mjs';
+import { timeouts, githubLimits, sentry } from './lib/config/config.mjs';
 
 // कॉन्फ़िगरेशन मान उपयोग करें
 const timeout = timeouts.claudeCli;

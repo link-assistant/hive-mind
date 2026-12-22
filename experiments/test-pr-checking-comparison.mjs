@@ -3,7 +3,7 @@
 // Compare old vs new PR checking approaches
 
 import { execSync } from 'child_process';
-import { batchCheckPullRequestsForIssues } from '../github.lib.mjs';
+import { batchCheckPullRequestsForIssues } from '../lib/github/index.mjs';
 
 // Old approach - individual API calls
 async function oldApproach(owner, repo, issueNumbers) {

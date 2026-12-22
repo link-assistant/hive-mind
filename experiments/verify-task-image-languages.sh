@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Issue #2247 (H9): prove that every language in src/task-image-languages.lib.mjs
+# Issue #2247 (H9): prove that every language in src/lib/tasks/image-languages.mjs
 # is one the task image can actually build and run, and that the languages
 # removed from the pool are absent.
 #

@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { cloneRepository, classifyCloneError } from '../src/solve.repository.lib.mjs';
-import { retryGitHubOperation, retryGitHubOperationSync } from '../src/github-operation-retry.lib.mjs';
-import { buildPrePullRequestFailureComment, buildExistingPullRequestFailureComment } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { classifyTaskFailure } from '../src/task-failure-signature.lib.mjs';
-import { retryNetwork } from '../src/network-retry.lib.mjs';
-import { commitUncommittedChangesOnCriticalError, describePreservedWork } from '../src/critical-error-commit.lib.mjs';
+import { cloneRepository, classifyCloneError } from '../src/lib/github/repositories/repository.mjs';
+import { retryGitHubOperation, retryGitHubOperationSync } from '../src/lib/github/operation-retry.mjs';
+import { buildPrePullRequestFailureComment, buildExistingPullRequestFailureComment } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
+import { retryNetwork } from '../src/lib/network/retry.mjs';
+import { commitUncommittedChangesOnCriticalError, describePreservedWork } from '../src/lib/git/critical-error-commit.mjs';
 
 const tls = 'gnutls_handshake() failed: The TLS connection was non-properly terminated.';
 const eof = 'fatal: early EOF';
@@ -177,7 +177,7 @@ test('an empty target nested in another worktree is neither a checkout nor a rec
 });
 
 test('unborn working directories require a confirmed empty remote before initialization', async t => {
-  const { verifyExistingCheckout } = await import('../src/solve.repo-setup.lib.mjs');
+  const { verifyExistingCheckout } = await import('../src/lib/github/repositories/repo-setup.mjs');
   const { $ } = await import('command-stream');
   const dir = await workspace(t);
   const remote = join(dir, '..', 'origin');
@@ -197,8 +197,8 @@ test('unborn working directories require a confirmed empty remote before initial
 });
 
 test('the exhausted fetch reason survives log upload and fallback notifications', async () => {
-  const { checkSetupFetch, RepositorySetupError } = await import('../src/repository-setup-failure.lib.mjs');
-  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/solve.pre-pr-failure-notifier.lib.mjs');
+  const { checkSetupFetch, RepositorySetupError } = await import('../src/lib/runtime/errors/repository-setup-failure.mjs');
+  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/lib/solve/pre-pr-failure-notifier.mjs');
   checkSetupFetch(failed("fatal: couldn't find remote ref main"), 'origin');
   for (const [stderr, signature] of [
     [tls, 'repository-tls'],

@@ -48,8 +48,8 @@ const MARKER = 'HANDOFF.md continuity skill';
 
 try {
   // 1. Canonical SKILL.md builder (the Agent Skills standard file)
-  log('\n1️⃣  Testing handoff.prompts.lib.mjs SKILL.md builder...', 'yellow');
-  const handoffLib = await import('../src/handoff.prompts.lib.mjs');
+  log('\n1️⃣  Testing lib/prompts/handoff.mjs SKILL.md builder...', 'yellow');
+  const handoffLib = await import('../src/lib/prompts/handoff.mjs');
   const { getHandoffSubPrompt, buildHandoffSubPrompt, buildHandoffSkillFile, buildHandoffSkillBody, HANDOFF_FILE_NAME, HANDOFF_SKILL_NAME, HANDOFF_SKILL_DESCRIPTION } = handoffLib;
 
   assert(HANDOFF_FILE_NAME === 'HANDOFF.md', 'HANDOFF_FILE_NAME is "HANDOFF.md"');
@@ -80,14 +80,14 @@ try {
 
   // 3. Claude system prompt gating
   log('\n3️⃣  Testing Claude system prompt gating...', 'yellow');
-  const { buildSystemPrompt: buildClaude } = await import('../src/claude.prompts.lib.mjs');
+  const { buildSystemPrompt: buildClaude } = await import('../src/lib/prompts/claude.mjs');
   const claudeBase = { owner: 'o', repo: 'r', issueNumber: 1, prNumber: 2, branchName: 'b', argv: {} };
   assert(!buildClaude(claudeBase).includes(MARKER), 'Claude prompt omits handoff nudge by default');
   assert(buildClaude({ ...claudeBase, argv: { useHandoff: true } }).includes(MARKER), 'Claude prompt includes handoff nudge when --use-handoff is set');
 
   // 4. Codex system prompt gating
   log('\n4️⃣  Testing Codex system prompt gating...', 'yellow');
-  const { buildSystemPrompt: buildCodex } = await import('../src/codex.prompts.lib.mjs');
+  const { buildSystemPrompt: buildCodex } = await import('../src/lib/prompts/codex.mjs');
   const codexBase = { owner: 'o', repo: 'r', issueNumber: 1, prNumber: 2, branchName: 'b', argv: {} };
   assert(!buildCodex(codexBase).includes(MARKER), 'Codex prompt omits handoff nudge by default');
   assert(buildCodex({ ...codexBase, argv: { useHandoff: true } }).includes(MARKER), 'Codex prompt includes handoff nudge when --use-handoff is set');
@@ -101,8 +101,8 @@ try {
 
   // 6. Deployment module writes ONE real SKILL.md and shares it via symlink so
   //    both tools read the same folder (single source of truth).
-  log('\n6️⃣  Testing handoff-skill.lib.mjs deployment (shared folder)...', 'yellow');
-  const { deployHandoffSkill, HANDOFF_SKILL_DIRS, HANDOFF_PRIMARY_SKILL_DIR, HANDOFF_LINKED_SKILL_DIRS } = await import('../src/handoff-skill.lib.mjs');
+  log('\n6️⃣  Testing lib/prompts/handoff-skill.mjs deployment (shared folder)...', 'yellow');
+  const { deployHandoffSkill, HANDOFF_SKILL_DIRS, HANDOFF_PRIMARY_SKILL_DIR, HANDOFF_LINKED_SKILL_DIRS } = await import('../src/lib/prompts/handoff-skill.mjs');
   assert(HANDOFF_SKILL_DIRS.length === 2, 'two native skill directories are targeted (Claude + Codex)');
   assert(HANDOFF_PRIMARY_SKILL_DIR.includes('.claude'), 'primary (real) skill dir is the Claude path');
   assert(HANDOFF_LINKED_SKILL_DIRS.length === 1 && HANDOFF_LINKED_SKILL_DIRS[0].includes('.agents'), 'linked (symlinked) skill dir is the Codex path');
@@ -151,22 +151,22 @@ try {
     rmSync(repoDir, { recursive: true, force: true });
   }
 
-  // 7. Option registration in solve.config.lib.mjs
-  log('\n7️⃣  Testing solve.config.lib.mjs registration...', 'yellow');
-  const solveConfig = readFileSync(join(__dirname, '../src/solve.config.lib.mjs'), 'utf-8');
-  assert(solveConfig.includes("'use-handoff'"), 'solve.config.lib.mjs defines --use-handoff option');
-  assert(/'use-handoff':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'solve.config.lib.mjs sets --use-handoff default to false');
-  assert(solveConfig.includes('[EXPERIMENTAL]') && solveConfig.includes('HANDOFF.md continuity'), 'solve.config.lib.mjs marks --use-handoff as EXPERIMENTAL');
-  assert(solveConfig.includes('Agent Skills') || solveConfig.includes('SKILL.md'), 'solve.config.lib.mjs describes the native Agent Skill');
+  // 7. Option registration in lib/solve/config.mjs
+  log('\n7️⃣  Testing lib/solve/config.mjs registration...', 'yellow');
+  const solveConfig = readFileSync(join(__dirname, '../src/lib/solve/config.mjs'), 'utf-8');
+  assert(solveConfig.includes("'use-handoff'"), 'lib/solve/config.mjs defines --use-handoff option');
+  assert(/'use-handoff':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'lib/solve/config.mjs sets --use-handoff default to false');
+  assert(solveConfig.includes('[EXPERIMENTAL]') && solveConfig.includes('HANDOFF.md continuity'), 'lib/solve/config.mjs marks --use-handoff as EXPERIMENTAL');
+  assert(solveConfig.includes('Agent Skills') || solveConfig.includes('SKILL.md'), 'lib/solve/config.mjs describes the native Agent Skill');
 
   // 8. Option-suggestions registration (so typos suggest it)
-  log('\n8️⃣  Testing option-suggestions.lib.mjs registration...', 'yellow');
-  const optionSuggestions = readFileSync(join(__dirname, '../src/option-suggestions.lib.mjs'), 'utf-8');
-  assert(optionSuggestions.includes("'use-handoff'"), 'option-suggestions.lib.mjs lists use-handoff');
+  log('\n8️⃣  Testing lib/cli/option-suggestions.mjs registration...', 'yellow');
+  const optionSuggestions = readFileSync(join(__dirname, '../src/lib/cli/option-suggestions.mjs'), 'utf-8');
+  assert(optionSuggestions.includes("'use-handoff'"), 'lib/cli/option-suggestions.mjs lists use-handoff');
 
   // 9. Hive auto-forwards the option (SOLVE_OPTION_DEFINITIONS passthrough)
   log('\n9️⃣  Testing hive forwards --use-handoff to solve...', 'yellow');
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/solve.config.lib.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
   assert(Object.prototype.hasOwnProperty.call(SOLVE_OPTION_DEFINITIONS, 'use-handoff'), 'use-handoff is in SOLVE_OPTION_DEFINITIONS (auto-forwarded by hive)');
 } catch (error) {
   log(`\n❌ Test error: ${error.message}`, 'red');

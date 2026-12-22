@@ -14,7 +14,7 @@
  * the code jobs because the newest push changed no code. The PR head is green
  * and the code in it has never been through the suite. That happened on this
  * very PR: run 33886267473 was cancelled at `237acd2d` (which extracted
- * `src/agent.version-gates.lib.mjs`) and run 33886365226 at the docs commit
+ * `src/lib/agents/version-gates.mjs`) and run 33886365226 at the docs commit
  * after it reported success with `test-suites` and `check-file-line-limits`
  * skipped.
  *

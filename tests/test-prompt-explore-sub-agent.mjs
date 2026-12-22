@@ -39,7 +39,7 @@ const assert = (condition, message) => {
 
 try {
   // Import the prompts library
-  const claudePromptsLib = await import('../src/claude.prompts.lib.mjs');
+  const claudePromptsLib = await import('../src/lib/prompts/claude.mjs');
   const { buildSystemPrompt } = claudePromptsLib;
 
   // Test 1: Verify system prompt WITHOUT --prompt-explore-sub-agent
@@ -82,7 +82,7 @@ try {
   // The description was generalised from "Encourage Claude to use Explore
   // sub-agent" when Codex support was added (commit ab443153d).
   log('\n3️⃣  Testing solve option definition...', 'yellow');
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/solve.config.lib.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
   const solveOption = SOLVE_OPTION_DEFINITIONS['prompt-explore-sub-agent'];
 
   assert(solveOption?.type === 'boolean', 'SOLVE_OPTION_DEFINITIONS defines --prompt-explore-sub-agent as a boolean option');
@@ -92,11 +92,11 @@ try {
   assert(solveOption?.default === false, 'solve option defaults to false');
 
   // Test 4: Verify hive accepts the option. Since issue #1209 (commit 52cef77e4)
-  // hive.config.lib.mjs registers every solve passthrough option in a loop
+  // lib/hive/config.mjs registers every solve passthrough option in a loop
   // instead of defining each one by hand.
   log('\n4️⃣  Testing hive configuration...', 'yellow');
   const { default: yargs } = await import('yargs');
-  const { createYargsConfig, getSolvePassthroughOptionNames } = await import('../src/hive.config.lib.mjs');
+  const { createYargsConfig, getSolvePassthroughOptionNames } = await import('../src/lib/hive/config.mjs');
   const passthroughNames = getSolvePassthroughOptionNames();
 
   assert(passthroughNames.includes('prompt-explore-sub-agent'), 'hive treats --prompt-explore-sub-agent as a solve passthrough option');
@@ -110,14 +110,14 @@ try {
 
   // Test 5: Verify hive forwards the option to solve. Since issue #1209 hive.mjs
   // forwards passthrough options generically via buildArgsFromParsedArgv
-  // (cli-option-forwarding.lib.mjs, issue #3190).
+  // (lib/cli/option-forwarding.mjs, issue #3190).
   log('\n5️⃣  Testing hive forwards option to solve...', 'yellow');
   const { readFileSync } = await import('fs');
   const hiveContent = readFileSync(join(__dirname, '../src/hive.mjs'), 'utf-8');
 
   assert(hiveContent.includes('buildArgsFromParsedArgv({ argv, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: getSolvePassthroughOptionNames()'), 'hive.mjs forwards solve passthrough options with buildArgsFromParsedArgv');
 
-  const { buildArgsFromParsedArgv } = await import('../src/cli-option-forwarding.lib.mjs');
+  const { buildArgsFromParsedArgv } = await import('../src/lib/cli/option-forwarding.mjs');
   const forwardedEnabled = buildArgsFromParsedArgv({ argv: hiveEnabled, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: passthroughNames });
   const forwardedDefault = buildArgsFromParsedArgv({ argv: hiveDefault, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: passthroughNames });
 

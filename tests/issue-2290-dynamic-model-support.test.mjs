@@ -12,8 +12,8 @@
 
 import assert from 'node:assert/strict';
 
-import { mapModelToId, resolveClaudeModelForExecution } from '../src/claude.model-utils.lib.mjs';
-import { runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
+import { mapModelToId, resolveClaudeModelForExecution } from '../src/lib/claude/runtime/model-utils.mjs';
+import { runOrganizationClassifier } from '../src/lib/organize/ai.mjs';
 import { defaultModels, resolveRuntimeDefaultModel, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
 
 const currentSol = validateModelName('gpt-6-sol', 'codex');

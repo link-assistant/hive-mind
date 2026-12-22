@@ -3,7 +3,7 @@
 // Usage: node experiments/issue-2335-pr2336-self-misdetection.mjs <body.md> [<main-linking.mjs>]
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { extractLinkedIssueNumber, resolvePrimaryIssueNumber } from '../src/github-linking.lib.mjs';
+import { extractLinkedIssueNumber, resolvePrimaryIssueNumber } from '../src/lib/github/linking.mjs';
 
 const body = await readFile(process.argv[2], 'utf8');
 if (process.argv[3]) {

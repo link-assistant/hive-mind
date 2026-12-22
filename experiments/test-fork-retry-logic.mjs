@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Test the fork retry logic implementation
-import { setupRepository } from '../src/solve.repository.lib.mjs';
+import { setupRepository } from '../src/lib/github/repositories/repository.mjs';
 
 console.log('Testing Fork Retry Logic');
 console.log('========================');

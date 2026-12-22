@@ -28,13 +28,13 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 
-import { assertTokenFreeSource, assertTokenFreeUrl, BILLABLE_PATH_PATTERNS, isBillableCatalogueUrl, listModelCatalogueSourcesForTool, MODEL_CATALOGUE_SOURCES, MODEL_CATALOGUE_TTL_MS, REJECTED_EXTRACTION_METHODS, resolveModelCatalogueTtlMs } from '../src/model-catalogue-sources.lib.mjs';
-import { fetchCodexCliCatalogue, fetchJsonCatalogue, fetchModelsDevMetadata, fetchRouterCatalogue, fetchRouterCatalogueViaExec, normalizeCataloguePayload } from '../src/model-catalogue-fetch.lib.mjs';
-import { getMergedModelCatalogue, isModelCatalogueEntryFresh, isModelHotLoadEnabled, isRouterCatalogueEnabled, listBundledModelIds, loadModelCatalogue, mergeModelCatalogue, modelCatalogueCacheKey, readModelCatalogueCache } from '../src/model-catalogue.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
-import { dockerErrorMessage } from '../src/docker-sidecar.lib.mjs';
-import { registerRouterProvider } from '../src/router-sidecar.lib.mjs';
-import { buildRouterProviderArgs, getInternalRouterBaseUrl } from '../src/router-isolation.lib.mjs';
+import { assertTokenFreeSource, assertTokenFreeUrl, BILLABLE_PATH_PATTERNS, isBillableCatalogueUrl, listModelCatalogueSourcesForTool, MODEL_CATALOGUE_SOURCES, MODEL_CATALOGUE_TTL_MS, REJECTED_EXTRACTION_METHODS, resolveModelCatalogueTtlMs } from '../src/lib/models/catalogue-sources.mjs';
+import { fetchCodexCliCatalogue, fetchJsonCatalogue, fetchModelsDevMetadata, fetchRouterCatalogue, fetchRouterCatalogueViaExec, normalizeCataloguePayload } from '../src/lib/models/catalogue-fetch.mjs';
+import { getMergedModelCatalogue, isModelCatalogueEntryFresh, isModelHotLoadEnabled, isRouterCatalogueEnabled, listBundledModelIds, loadModelCatalogue, mergeModelCatalogue, modelCatalogueCacheKey, readModelCatalogueCache } from '../src/lib/models/catalogue.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../src/lib/router/routes.mjs';
+import { dockerErrorMessage } from '../src/lib/docker/sidecar.mjs';
+import { registerRouterProvider } from '../src/lib/router/sidecar.mjs';
+import { buildRouterProviderArgs, getInternalRouterBaseUrl } from '../src/lib/router/isolation.mjs';
 
 let passed = 0;
 let failed = 0;

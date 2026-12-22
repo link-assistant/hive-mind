@@ -1,4 +1,4 @@
-import { fetchWithRetry } from '../../network-retry.lib.mjs';
+import { fetchWithRetry } from '../../lib/network/retry.mjs';
 import { createLinoClient } from 'lino-rest-api';
 import { setTimeout as sleep } from 'node:timers/promises';
 

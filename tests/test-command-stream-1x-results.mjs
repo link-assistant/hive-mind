@@ -19,9 +19,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-import { postKillRecoveryNotice } from '../src/session-kill-recovery.lib.mjs';
-import { describeChildExit } from '../src/child-exit.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
+import { postKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
+import { describeChildExit } from '../src/lib/runtime/child-exit.mjs';
 
 const use = await ensureUseM();
 const { $ } = await use('command-stream');

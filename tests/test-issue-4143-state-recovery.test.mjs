@@ -9,16 +9,16 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
-import { createBotInstanceState, restoreQueuedTasks } from '../src/bot-instance-state.lib.mjs';
-import { describeInstanceState, runInstanceStateCommand } from '../src/bot-instance-status.lib.mjs';
-import { createShutdownHandler } from '../src/bot-lifecycle.lib.mjs';
-import { createLinksStore, decodeDoublets } from '../src/bot-state-links.lib.mjs';
-import { formatVerifiedLinoTree } from '../src/bot-state-lino.lib.mjs';
-import { applyBotStateMigration, migrateBotState, resolveBotStateMigrationTarget } from '../src/bot-state-migrations.lib.mjs';
-import { cloneState, createBotStateStore, stateToStringTree } from '../src/bot-state-store.lib.mjs';
-import { currentLockOwner, withStateLock } from '../src/state-lock.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { getChatStopInfo, getStoppedChats, onStoppedChatsChanged, restoreStoppedChats, setChatStopped } from '../src/telegram-start-stop-command.lib.mjs';
+import { createBotInstanceState, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
+import { describeInstanceState, runInstanceStateCommand } from '../src/lib/telegram/state/instance-status.mjs';
+import { createShutdownHandler } from '../src/lib/telegram/state/lifecycle.mjs';
+import { createLinksStore, decodeDoublets } from '../src/lib/telegram/state/state-links.mjs';
+import { formatVerifiedLinoTree } from '../src/lib/telegram/state/state-lino.mjs';
+import { applyBotStateMigration, migrateBotState, resolveBotStateMigrationTarget } from '../src/lib/telegram/state/state-migrations.mjs';
+import { cloneState, createBotStateStore, stateToStringTree } from '../src/lib/telegram/state/state-store.mjs';
+import { currentLockOwner, withStateLock } from '../src/lib/runtime/state-lock.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { getChatStopInfo, getStoppedChats, onStoppedChatsChanged, restoreStoppedChats, setChatStopped } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
 
 const run = promisify(execFile);
 const quiet = () => {};

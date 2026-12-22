@@ -4,10 +4,10 @@
 
 import assert from 'assert';
 
-const { buildUserPrompt: buildClaudeUserPrompt } = await import('../src/claude.prompts.lib.mjs');
-const { buildUserPrompt: buildAgentUserPrompt } = await import('../src/agent.prompts.lib.mjs');
-const { buildUserPrompt: buildCodexUserPrompt } = await import('../src/codex.prompts.lib.mjs');
-const { buildUserPrompt: buildOpenCodeUserPrompt } = await import('../src/opencode.prompts.lib.mjs');
+const { buildUserPrompt: buildClaudeUserPrompt } = await import('../src/lib/prompts/claude.mjs');
+const { buildUserPrompt: buildAgentUserPrompt } = await import('../src/lib/prompts/agent.mjs');
+const { buildUserPrompt: buildCodexUserPrompt } = await import('../src/lib/prompts/codex.mjs');
+const { buildUserPrompt: buildOpenCodeUserPrompt } = await import('../src/lib/prompts/opencode.mjs');
 
 console.log('Testing Claude Think Prompt Gating\n');
 

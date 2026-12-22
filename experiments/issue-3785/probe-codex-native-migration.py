@@ -23,7 +23,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 def project(canonical, private, without_journal=False):
-    script = '''import { shareScopedCodexSessions } from './src/codex-sessions.lib.mjs';
+    script = '''import { shareScopedCodexSessions } from './src/lib/codex/sessions.mjs';
 const result = await shareScopedCodexSessions({baseCodexHome: process.argv[1], codexHome: process.argv[2]});
 if (!['shared', 'already-shared'].includes(result.status)) process.exit(1);
 '''

@@ -4,7 +4,7 @@
 // Prints each sample with the library's credentials-only output ("library") and
 // with hive-mind's adapter, which carries the #177 exemption ("adapter").
 import { createRequire } from 'node:module';
-import { sanitizeWithPolicy } from '../../src/sensitive-data-sanitizer.lib.mjs';
+import { sanitizeWithPolicy } from '../../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 const { createSyncSanitizer, isPlaceholderToken } = createRequire(import.meta.url)('@link-foundation/sensitive-data-sanitizer/credentials');
 const sanitizer = createSyncSanitizer({ credentialsOnly: true });
 // A synthetic GitHub-shaped token, assembled at runtime and never printed.

@@ -33,10 +33,10 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { classifyAnthropicDebugRateLimit, classifyClaudeRateLimitEvent, createClaudeUsageLimitEvidence, formatEpochResetTimeUtc, readClaudeTranscriptApiError, resolveClaudeUsageLimit } = await import('../src/claude.usage-limit-sources.lib.mjs');
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/anthropic-cost-accumulator.lib.mjs');
-const { parseResetTime } = await import('../src/usage-limit.lib.mjs');
+const { classifyAnthropicDebugRateLimit, classifyClaudeRateLimitEvent, createClaudeUsageLimitEvidence, formatEpochResetTimeUtc, readClaudeTranscriptApiError, resolveClaudeUsageLimit } = await import('../src/lib/claude/runtime/usage-limit-sources.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+const { parseResetTime } = await import('../src/lib/limits/usage-limit.mjs');
 
 const SESSION_ID = '84101e53-d3a4-4b69-a82a-b20b2819f791';
 const WEEKLY_LIMIT = "You've hit your weekly limit · resets 11am (UTC)";

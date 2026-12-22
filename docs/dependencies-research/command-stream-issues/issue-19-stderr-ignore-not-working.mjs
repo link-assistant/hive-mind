@@ -148,7 +148,7 @@ async function runTest() {
   console.log('  • $({ stderr: "ignore" })`git ...` - stderr still appeared');
   console.log('  • Filtering stderr in parent process - requires complex piping\n');
 
-  console.log('Working solution (src/git.lib.mjs):');
+  console.log('Working solution (src/lib/git/index.mjs):');
   console.log('  export const getGitVersionAsync = async ($, currentVersion) => {');
   console.log('    // Shell-level stderr redirection - WORKS RELIABLY');
   console.log('    const result = await $`git rev-parse --git-dir 2>/dev/null || true`;');

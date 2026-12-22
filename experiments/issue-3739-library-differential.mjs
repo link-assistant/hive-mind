@@ -2,7 +2,7 @@
 // @link-foundation/sensitive-data-sanitizer with the hive-mask transformation.
 // Usage: node experiments/issue-3739-library-differential.mjs [extra input...]
 import { createSyncSanitizer } from '@link-foundation/sensitive-data-sanitizer';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const lib = createSyncSanitizer({ credentialsOnly: true, transformation: { mode: 'hive-mask' } });
 const gho = ['gho', '_', 'SYNTHETICabcdefghijklmnopqrstuvwxyz0123'].join('');

@@ -6,12 +6,12 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { SALES_SCRIPT_ASSET_DIR, salesScriptAssetName } from '../scripts/sales-script-diagram.lib.mjs';
+import { SALES_SCRIPT_ASSET_DIR, salesScriptAssetName } from '../scripts/lib/sales-script-diagram.mjs';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'sales-fit-'));
 try {
   const renderer = 'scripts/render-sales-script-diagrams.mjs';
-  const library = 'scripts/sales-script-diagram.lib.mjs';
+  const library = 'scripts/lib/sales-script-diagram.mjs';
   const label = 'Are you already using GitHub for your daily work?';
   const source = readFileSync(library, 'utf8');
   const modified = source.replace("github: ['Are you on GitHub?']", `github: ['${label}']`);

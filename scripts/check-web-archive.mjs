@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { fetchJsonWithRetry } from '../src/network-retry.lib.mjs';
+import { fetchJsonWithRetry } from '../src/lib/network/retry.mjs';
 
 /**
  * Check broken links against the Wayback Machine (web.archive.org)

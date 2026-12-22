@@ -31,10 +31,10 @@
 
 import assert from 'assert/strict';
 
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { acquireFormalAiSidecarForTask } from '../src/formal-ai-isolation.lib.mjs';
-import { executeWithIsolation } from '../src/isolation-runner.lib.mjs';
-import { formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { acquireFormalAiSidecarForTask } from '../src/lib/formal-ai/isolation.mjs';
+import { executeWithIsolation } from '../src/lib/docker/isolation/index.mjs';
+import { formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 
 let passed = 0;
 let failed = 0;

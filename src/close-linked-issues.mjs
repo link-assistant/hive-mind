@@ -2,10 +2,10 @@
 
 /**
  * `close-linked-issues` — close the issues merged pull requests intend to
- * close that are still open (issue #3356). See close-linked-issues.lib.mjs.
+ * close that are still open (issue #3356). See lib/github/issues/close-linked-issues.mjs.
  */
 
-import { runCloseLinkedIssues } from './close-linked-issues.lib.mjs';
+import { runCloseLinkedIssues } from './lib/github/issues/close-linked-issues.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
 
 setupStdioLogInterceptor();

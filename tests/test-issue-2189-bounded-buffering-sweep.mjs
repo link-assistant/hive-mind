@@ -28,10 +28,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { writeDevelopmentLogArtifacts } from '../src/development-log.lib.mjs';
-import { repairCorruptedThinkingBlocks, resolveSessionTranscriptPath } from '../src/claude.session-transcript-repair.lib.mjs';
-import { calculateSessionTokens } from '../src/claude.lib.mjs';
-import { forEachLogLine, fileEndsWithNewline } from '../src/log-bounded-read.lib.mjs';
+import { writeDevelopmentLogArtifacts } from '../src/lib/github/logs/development-log.mjs';
+import { repairCorruptedThinkingBlocks, resolveSessionTranscriptPath } from '../src/lib/claude/runtime/session-transcript-repair.mjs';
+import { calculateSessionTokens } from '../src/lib/tools/claude.mjs';
+import { forEachLogLine, fileEndsWithNewline } from '../src/lib/logging/bounded-read.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
@@ -270,19 +270,19 @@ console.log('\n5. Source guarantees\n');
 
 const readSource = async name => fs.readFile(path.join(repoRoot, 'src', name), 'utf8');
 
-const logCommandSrc = await readSource('telegram-log-command.lib.mjs');
+const logCommandSrc = await readSource('lib/telegram/commands/telegram-log-command.mjs');
 assert(!/fs\.readFile\(logPath/.test(logCommandSrc), '/log no longer reads the session log into a string');
 assert(/sanitizeLogFileToFileBounded\(\{ sourcePath: logPath, destPath: sanitizedPath \}\)/.test(logCommandSrc), '/log streams the sanitized upload artifact');
 
-const watchSrc = await readSource('telegram-terminal-watch-command.lib.mjs');
+const watchSrc = await readSource('lib/telegram/commands/telegram-terminal-watch-command.mjs');
 assert(!/fs\.readFile\(logPath/.test(watchSrc), '/terminal_watch no longer re-reads the whole log every tick');
 assert(/readLogTailText\(logPath, \{ maxBytes: TERMINAL_WATCH_TAIL_BYTES \}\)/.test(watchSrc), '/terminal_watch reads a bounded tail');
 
-const devLogSrc = await readSource('development-log.lib.mjs');
+const devLogSrc = await readSource('lib/github/logs/development-log.mjs');
 assert(!/fs\.readFile\(/.test(devLogSrc), 'development-log collection has no whole-file read left');
 assert(/findResidualCredentialBlock\(filePath\)/.test(devLogSrc), 'the publication rescan is streamed');
 
-const errorReporterSrc = await readSource('github-error-reporter.lib.mjs');
+const errorReporterSrc = await readSource('lib/github/error-reporter.mjs');
 assert(/formatLogFileForIssue/.test(errorReporterSrc), 'the error reporter routes by file size');
 assert(/const \{ size \} = await fs\.stat\(logFilePath\)/.test(errorReporterSrc), 'the error reporter stats the log before reading it');
 

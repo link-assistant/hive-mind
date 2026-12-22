@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { installNativeCodexCommand, verifyNativeCodexCommand } from '../src/native-codex-command.lib.mjs';
+import { installNativeCodexCommand, verifyNativeCodexCommand } from '../src/lib/native/native-codex-command.mjs';
 import { verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
 import { nativeCodexPackagingFixture } from './helpers/native-codex-fixture.mjs';
 

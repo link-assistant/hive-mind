@@ -14,7 +14,7 @@
  * @see https://github.com/link-assistant/hive-mind/pull/496
  */
 
-import { isOldMessage, isGroupChat, isChatAuthorized, isForwarded, isForwardedOrReply, extractCommandFromText } from '../src/telegram-message-filters.lib.mjs';
+import { isOldMessage, isGroupChat, isChatAuthorized, isForwarded, isForwardedOrReply, extractCommandFromText } from '../src/lib/telegram/messages/telegram-message-filters.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: Telegram Message Filters (Issue #1207)');

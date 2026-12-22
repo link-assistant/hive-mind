@@ -18,12 +18,12 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, markSessionStopRequested, getTrackedSessionInfo, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { resolveOomKilledState } from '../src/session-monitor.oom.lib.mjs';
-import { findDeliberateSolveStop } from '../src/session-kill-attribution.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { exitCodeFromChildClose } from '../src/session-status.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, markSessionStopRequested, getTrackedSessionInfo, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { resolveOomKilledState } from '../src/lib/sessions/monitor/oom.mjs';
+import { findDeliberateSolveStop } from '../src/lib/sessions/kill/attribution.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { exitCodeFromChildClose } from '../src/lib/sessions/status.mjs';
 
 const PR_URL = 'https://github.com/link-foundation/meta-language/pull/196';
 const TOOL_SESSION = '85671f31-4459-422e-8fef-04ee03fd3aa0';

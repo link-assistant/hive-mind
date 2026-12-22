@@ -8,12 +8,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { classifyToolProcesses, mergeToolWork, readToolProcessSnapshot } from '../src/queue-work.lib.mjs';
-import { getRunningProcesses } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { SolveQueue, QUEUE_CONFIG } from '../src/telegram-solve-queue.lib.mjs';
-import { getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resetLimitCache, resolveLimitsCredentialPaths } from '../src/limits.lib.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../src/claude-auth-authority.lib.mjs';
-import { createSessionRegistryQueries } from '../src/session-monitor.queries.lib.mjs';
+import { classifyToolProcesses, mergeToolWork, readToolProcessSnapshot } from '../src/lib/queue/work.mjs';
+import { getRunningProcesses } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { SolveQueue, QUEUE_CONFIG } from '../src/lib/telegram/solve/queue.mjs';
+import { getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resetLimitCache, resolveLimitsCredentialPaths } from '../src/lib/limits/index.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/claude/auth/authority.mjs';
+import { createSessionRegistryQueries } from '../src/lib/sessions/monitor/queries.mjs';
 
 const record = (pid, ppid, argv, extra = {}) => ({ pid, ppid, argv, state: 'S', ...extra });
 const services = [record(10, 1, ['codex', 'app-server', 'daemon', 'pid-update-loop']), record(11, 10, ['codex', 'app-server', '--listen', 'unix://', '--analytics-default-enabled', '--managed-daemon']), record(12, 1, ['claude', '--chrome-native-host']), record(13, 1, ['claude', '--claude-in-chrome-mcp'])];
@@ -309,7 +309,7 @@ test('detailed status preserves separate execution identities even when URLs mat
 });
 
 test('orphaned agy, probes and expired dispatch slots do not inflate /limits or /queue', async () => {
-  const { formatTelegramLimitsMessage } = await import('../src/telegram-limits-command.lib.mjs');
+  const { formatTelegramLimitsMessage } = await import('../src/lib/telegram/commands/telegram-limits-command.mjs');
   const records = [record(5832, 1, ['agy', '--print', 'private']), record(45, 2, ['agy']), ...['login', 'usage', 'models', 'version', 'update'].map((mode, i) => record(50 + i, 2, ['agy', mode]))];
   const queue = queueFor({ records });
   for (const map of [queue.processing, queue.startReservations]) map.set('stale', { tool: 'antigravity', startTime: new Date(0) });

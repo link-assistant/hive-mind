@@ -8,7 +8,7 @@ console.log('Testing --auto-continue default value change...\n');
 
 // Test 1: Test hive.mjs configuration
 console.log('Test 1: Testing hive.mjs --auto-continue default...');
-const { createYargsConfig: createHiveConfig } = await import('../src/hive.config.lib.mjs');
+const { createYargsConfig: createHiveConfig } = await import('../src/lib/hive/config.mjs');
 
 // Parse with no explicit flag
 const argv1 = await createHiveConfig(yargs(['https://github.com/test/repo'])).parse();
@@ -38,7 +38,7 @@ if (argv3.autoContinue === true) {
 }
 
 console.log('\nTest 2: Testing solve.mjs --auto-continue default...');
-const { createYargsConfig: createSolveConfig } = await import('../src/solve.config.lib.mjs');
+const { createYargsConfig: createSolveConfig } = await import('../src/lib/solve/config.mjs');
 
 // Parse with no explicit flag
 const argv4 = await createSolveConfig(yargs(['https://github.com/test/repo/issues/1'])).parse();

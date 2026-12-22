@@ -11,7 +11,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { getCodexPluginProvisioningHealth, parseCodexExecJsonOutput } from '../../src/codex.lib.mjs';
+import { getCodexPluginProvisioningHealth, parseCodexExecJsonOutput } from '../../src/lib/tools/codex.mjs';
 
 const rawDir = path.join(import.meta.dirname, '..', '..', 'docs', 'case-studies', 'issue-2102', 'raw');
 const logs = ['solution-draft-log-pr-1784809014365.txt', 'solution-draft-log-pr-1784812579100.txt'];

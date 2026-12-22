@@ -2,7 +2,7 @@
 // base branch as it was when links-notation#408 was created (972d864).
 // Usage: node experiments/issue-4061/supersession-at-issue-creation.mjs
 import { readFile } from 'node:fs/promises';
-import { evaluateSupersession, parseUnifiedDiff } from '../../src/fix.dependabot-superseded.lib.mjs';
+import { evaluateSupersession, parseUnifiedDiff } from '../../src/lib/github/fix/dependabot-superseded.mjs';
 
 const raw = new URL('../../docs/case-studies/issue-4061/raw/', import.meta.url);
 for (const number of [396, 407]) {

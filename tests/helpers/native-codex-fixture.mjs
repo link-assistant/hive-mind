@@ -24,7 +24,7 @@ export async function nativeCodexPackagingFixture(t, { binaryBytes = 128, hostBy
   await fs.writeFile(path.join(variant, 'package.json'), JSON.stringify({ name, version: variantVersion ?? `${version}-native-codex-${platform}`, os: ['linux'], cpu: [process.arch], files: ['runtime'] }));
   const runtime = path.join(variant, 'runtime', platform);
   await fs.mkdir(path.join(runtime, 'licenses'), { recursive: true });
-  await fs.copyFile(new URL('../../src/native-codex-runtime.lib.mjs', import.meta.url), path.join(src, 'native-codex-runtime.lib.mjs'));
+  await fs.copyFile(new URL('../../src/lib/native/native-codex-runtime.mjs', import.meta.url), path.join(src, 'lib/native/native-codex-runtime.mjs'));
   const recipe = JSON.parse(await fs.readFile(new URL('../../src/native-codex/recipe.json', import.meta.url), 'utf8'));
   if (maxBinaryBytes !== undefined) recipe.maxBinaryBytes = maxBinaryBytes;
   const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -55,8 +55,8 @@ export async function nativeCodexPackagingFixture(t, { binaryBytes = 128, hostBy
   const source = Buffer.from(JSON.stringify({ schema: 1, recipeSha256, upstreamCommit: recipe.upstreamCommit, compiler, cargoEnvironment: recipe.cargoEnvironment, sourceFiles: JSON.parse(await fs.readFile(new URL('../../src/native-codex/source-files.json', import.meta.url), 'utf8')) }));
   await fs.writeFile(path.join(runtime, 'source.json'), source);
   await fs.writeFile(path.join(runtime, 'manifest.json'), JSON.stringify({ schema: 2, platform, target: recipe.targets[platform].target, version: recipe.version, upstreamCommit: recipe.upstreamCommit, recipeSha256, sourceSha256: sha256(source), compiler, cargoEnvironment: recipe.cargoEnvironment, licenses: recipe.licenses, executables }));
-  for (const name of ['native-codex-command.lib.mjs', 'native-agent-command.lib.mjs']) await fs.copyFile(new URL(`../../src/${name}`, import.meta.url), path.join(src, name));
-  const commandApi = await import(pathToFileURL(path.join(src, 'native-codex-command.lib.mjs')));
-  const api = await import(pathToFileURL(path.join(src, 'native-codex-runtime.lib.mjs')));
+  for (const name of ['lib/native/native-codex-command.mjs', 'lib/native/native-agent-command.mjs']) await fs.copyFile(new URL(`../../src/${name}`, import.meta.url), path.join(src, name));
+  const commandApi = await import(pathToFileURL(path.join(src, 'lib/native/native-codex-command.mjs')));
+  const api = await import(pathToFileURL(path.join(src, 'lib/native/native-codex-runtime.mjs')));
   return { root, runtime, variant, api, commandApi, destination: path.join(root, 'native') };
 }

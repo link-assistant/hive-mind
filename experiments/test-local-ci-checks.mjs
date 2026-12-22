@@ -4,7 +4,7 @@
  * Test script for local CI checks detection and execution
  */
 
-import { detectCITools, runLocalCIChecks, generateCICheckReport } from '../src/local-ci-checks.lib.mjs';
+import { detectCITools, runLocalCIChecks, generateCICheckReport } from '../src/lib/ci/local-ci-checks.mjs';
 
 console.log('🧪 Testing Local CI Checks Detection\n');
 

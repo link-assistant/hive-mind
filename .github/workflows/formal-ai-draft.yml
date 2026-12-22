@@ -11,7 +11,7 @@
 #
 # The trigger is `issues: opened`, not a curated label, because the point is
 # volume of evidence per day rather than a human deciding which issues deserve
-# an attempt. `scripts/formal-ai-draft.lib.mjs` holds every decision this
+# an attempt. `src/lib/github/automation/formal-ai-draft.mjs` holds every decision this
 # workflow makes, and tests/formal-ai-draft-2233.test.mjs parses the command it
 # builds through solve's own strict argument parser.
 name: Formal AI Draft

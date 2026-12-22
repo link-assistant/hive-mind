@@ -7,8 +7,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { incidentGitHub, withIncidentDeadline } from '../src/hive-manager/task/lib/incident-github.mjs';
-import { withStateLock } from '../src/state-lock.lib.mjs';
+import { incidentGitHub, withIncidentDeadline } from '../src/lib/github/manager/incident.mjs';
+import { withStateLock } from '../src/lib/runtime/state-lock.mjs';
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'incident-recovery-'));

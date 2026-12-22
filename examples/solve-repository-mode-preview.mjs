@@ -17,7 +17,7 @@
  * Requires an authenticated `gh` (`gh auth status`).
  */
 
-import { resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
+import { resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
 
 const url = process.argv[2];
 

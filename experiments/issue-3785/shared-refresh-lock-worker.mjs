@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { withSharedAuthRefreshLock } from '../../src/shared-auth-refresh-lock.lib.mjs';
+import { withSharedAuthRefreshLock } from '../../src/lib/auth/shared-auth-refresh-lock.mjs';
 
 const [directory, name, mode] = process.argv.slice(2);
 const file = name => path.join(directory, name);

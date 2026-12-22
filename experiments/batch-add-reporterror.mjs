@@ -3,9 +3,9 @@
 import fs from 'fs/promises';
 
 const updates = [
-  // solve.feedback.lib.mjs
+  // lib/github/solve/feedback.mjs
   {
-    file: 'src/solve.feedback.lib.mjs',
+    file: 'src/lib/github/solve/feedback.mjs',
     edits: [
       { line: 69, context: 'check_pr_status', operation: 'fetch_pr_status' },
       { line: 181, context: 'fetch_pr_comments', operation: 'get_pr_comments' },
@@ -16,17 +16,17 @@ const updates = [
       { line: 338, context: 'detect_feedback_general', operation: 'detect_and_count_feedback' },
     ],
   },
-  // solve.repository.lib.mjs
+  // lib/github/repositories/repository.mjs
   {
-    file: 'src/solve.repository.lib.mjs',
+    file: 'src/lib/github/repositories/repository.mjs',
     edits: [
       { line: 50, context: 'git_clone', operation: 'clone_repository' },
       { line: 379, context: 'cleanup_repository', operation: 'remove_temp_dir' },
     ],
   },
-  // solve.results.lib.mjs
+  // lib/github/solve/results.mjs
   {
-    file: 'src/solve.results.lib.mjs',
+    file: 'src/lib/github/solve/results.mjs',
     edits: [
       { line: 71, context: 'cleanup_claude_file', operation: 'remove_claude_md' },
       { line: 315, context: 'search_existing_pr', operation: 'find_pr_for_issue' },
@@ -34,17 +34,17 @@ const updates = [
       { line: 374, context: 'close_success_pr', operation: 'close_pull_request' },
     ],
   },
-  // solve.validation.lib.mjs
+  // lib/solve/validation.mjs
   {
-    file: 'src/solve.validation.lib.mjs',
+    file: 'src/lib/solve/validation.mjs',
     edits: [
       { line: 143, context: 'environment_validation', operation: 'validate_environment' },
       { line: 147, context: 'create_log_directory', operation: 'mkdir_log_dir' },
     ],
   },
-  // solve.watch.lib.mjs
+  // lib/github/solve/watch.mjs
   {
-    file: 'src/solve.watch.lib.mjs',
+    file: 'src/lib/github/solve/watch.mjs',
     edits: [
       { line: 35, context: 'check_pr_merged', operation: 'check_merge_status' },
       { line: 52, context: 'check_pr_closed', operation: 'check_close_status' },

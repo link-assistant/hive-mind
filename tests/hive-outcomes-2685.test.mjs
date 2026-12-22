@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { IssueQueue } from '../src/hive.issue-queue.lib.mjs';
-import { HiveRunReport } from '../src/hive.run-outcome.lib.mjs';
-import { createRepositoryIssueFetcher } from '../src/hive.repository-fallback.lib.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { IssueQueue } from '../src/lib/hive/issue-queue.mjs';
+import { HiveRunReport } from '../src/lib/hive/run-outcome.mjs';
+import { createRepositoryIssueFetcher } from '../src/lib/github/hive/repository-fallback.mjs';
 import { readFileSync } from 'node:fs';
-import { pullRequestClosesIssue } from '../src/github-linking.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
+import { pullRequestClosesIssue } from '../src/lib/github/linking.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
 
 const fixture = new URL('../experiments/issue-2685/', import.meta.url);
 export function runHive(scenario, args = []) {

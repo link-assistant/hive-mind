@@ -40,7 +40,7 @@
 
 ## Переменные окружения
 
-Все переменные окружения управляются через модуль `src/config.lib.mjs`, который использует `getenv` для надёжной обработки. Конфигурация использует имена свойств в формате camelCase в соответствии с соглашениями JavaScript.
+Все переменные окружения управляются через модуль `src/lib/config/config.mjs`, который использует `getenv` для надёжной обработки. Конфигурация использует имена свойств в формате camelCase в соответствии с соглашениями JavaScript.
 
 ### 1. Настройки таймаутов
 
@@ -872,7 +872,7 @@ hive https://github.com/owner/repo
 ### Использование в разработке
 
 ```javascript
-import { timeouts, githubLimits, sentry } from './config.lib.mjs';
+import { timeouts, githubLimits, sentry } from './lib/config/config.mjs';
 
 // Использование значений конфигурации
 const timeout = timeouts.claudeCli;

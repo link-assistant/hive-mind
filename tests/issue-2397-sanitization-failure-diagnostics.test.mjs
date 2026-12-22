@@ -16,9 +16,9 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CredentialSanitizationError, describeCredentialSanitizationFailure, sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
-import { sanitizeLogFileInWorker } from '../src/log-sanitize-worker.lib.mjs';
+import { CredentialSanitizationError, describeCredentialSanitizationFailure, sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
+import { sanitizeLogFileInWorker } from '../src/lib/logging/sanitize-worker.mjs';
 
 let passed = 0;
 let failed = 0;

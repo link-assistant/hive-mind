@@ -8,12 +8,12 @@
  * CHECKS_DEADLINE_MINUTES (how long to follow the runs, default 200; a run
  * still unfinished then gets an `error` status, never a pending one).
  *
- * @see scripts/formal-ai-draft-checks.lib.mjs
+ * @see scripts/lib/formal-ai-draft-checks.mjs
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { allRunsCompleted, commitStatusForRun, MAX_CONSECUTIVE_POLL_FAILURES, missingRunStatus, recordPollFailure, selectDispatchedRuns, statusKey, unfinishedRunStatus } from './formal-ai-draft-checks.lib.mjs';
-import { ghApi } from './github-actions.lib.mjs';
+import { allRunsCompleted, commitStatusForRun, MAX_CONSECUTIVE_POLL_FAILURES, missingRunStatus, recordPollFailure, selectDispatchedRuns, statusKey, unfinishedRunStatus } from './lib/formal-ai-draft-checks.mjs';
+import { ghApi } from '../src/lib/github/automation/actions.mjs';
 
 const env = process.env;
 const repository = env.GITHUB_REPOSITORY;

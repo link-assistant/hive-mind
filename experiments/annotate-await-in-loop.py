@@ -7,25 +7,25 @@ for row in open(sys.argv[1]):
     sites[f].append(int(l))
 
 FILE_LEVEL = {
-    'src/telegram-merge-queue.lib.mjs': 'the merge queue handles one pull request at a time and polls GitHub between steps',
-    'src/telegram-solve-queue.lib.mjs': 'the consumer polls on an interval and edits queue messages one at a time under the Telegram rate limit',
-    'src/bot-logger.lib.mjs': 'log lines reach the file in order, one append at a time',
-    'src/telegram-safe-reply.lib.mjs': 'message chunks are sent in order',
-    'src/telegram-merge-branch-gate.lib.mjs': 'each round waits for target-branch CI before re-checking it',
-    'src/telegram-accept-invitations.lib.mjs': 'invitations are accepted one at a time so the progress message counts up and GitHub is not flooded',
-    'src/telegram-rate-limit.lib.mjs': 'the governor waits before each retry by design',
-    'src/telegram-merge-wait.lib.mjs': 'a poll loop: wait, then check again',
-    'src/telegram-bot-launcher.lib.mjs': 'launch attempts are retried one after another with a delay',
+    'src/lib/telegram/merge/queue.mjs': 'the merge queue handles one pull request at a time and polls GitHub between steps',
+    'src/lib/telegram/solve/queue.mjs': 'the consumer polls on an interval and edits queue messages one at a time under the Telegram rate limit',
+    'src/lib/telegram/state/logger.mjs': 'log lines reach the file in order, one append at a time',
+    'src/lib/telegram/messages/telegram-safe-reply.mjs': 'message chunks are sent in order',
+    'src/lib/telegram/merge/branch-gate.mjs': 'each round waits for target-branch CI before re-checking it',
+    'src/lib/github/auth/telegram-accept-invitations.mjs': 'invitations are accepted one at a time so the progress message counts up and GitHub is not flooded',
+    'src/lib/telegram/rate-limit.mjs': 'the governor waits before each retry by design',
+    'src/lib/telegram/merge/wait.mjs': 'a poll loop: wait, then check again',
+    'src/lib/telegram/bot-launcher.mjs': 'launch attempts are retried one after another with a delay',
 }
 LINE_LEVEL = {
     'src/telegram-bot.mjs': 'startup validation and owner DMs run one chat at a time; neither is on the update path',
-    'src/telegram-models-command.lib.mjs': 'one catalogue reply per tool, in the order asked',
-    'src/telegram-subscribers.lib.mjs': 'subscribers are notified one at a time under the Telegram rate limit',
-    'src/telegram-command-args.lib.mjs': 'stops at the first invalid --model',
-    'src/telegram-terminal-watch-command.lib.mjs': 'a short retry while the session registers',
-    'src/telegram-tokens-command.lib.mjs': 'stops at the first chat the user owns',
-    'src/telegram-solve-queue-command.lib.mjs': 'status chunks are sent in order',
-    'src/telegram-auth-command.lib.mjs': 'stops at the first chat the user owns',
+    'src/lib/telegram/commands/telegram-models-command.mjs': 'one catalogue reply per tool, in the order asked',
+    'src/lib/telegram/subscribers.mjs': 'subscribers are notified one at a time under the Telegram rate limit',
+    'src/lib/telegram/messages/telegram-command-args.mjs': 'stops at the first invalid --model',
+    'src/lib/telegram/commands/telegram-terminal-watch-command.mjs': 'a short retry while the session registers',
+    'src/lib/telegram/commands/telegram-tokens-command.mjs': 'stops at the first chat the user owns',
+    'src/lib/telegram/solve/queue-command.mjs': 'status chunks are sent in order',
+    'src/lib/telegram/commands/telegram-auth-command.mjs': 'stops at the first chat the user owns',
 }
 for f, lines in sites.items():
     src = open(f).read().split('\n')

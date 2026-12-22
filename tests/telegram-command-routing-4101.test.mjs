@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } from '../src/telegram-command-routing.lib.mjs';
+import { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } from '../src/lib/telegram/messages/telegram-command-routing.mjs';
 
 const forum = { id: -10001, type: 'supergroup', is_forum: true };
 const group = { id: -10002, type: 'group' };

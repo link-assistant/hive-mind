@@ -3,9 +3,9 @@
 // Issue #2563: which issue does solve pick for link-foundation/command-stream#206,
 // and does the pre-merge issue-link gate pass? Uses only APIs present before and
 // after the fix, so it can be run against both versions (offline, mocked GitHub).
-import { checkIssueLinksBeforeMerge } from '../../src/issue-link-verification.lib.mjs';
-import { resolveSolveMode } from '../../src/solve.mode.lib.mjs';
-import { extractLinkedIssueNumber } from '../../src/github-linking.lib.mjs';
+import { checkIssueLinksBeforeMerge } from '../../src/lib/github/issues/issue-link-verification.mjs';
+import { resolveSolveMode } from '../../src/lib/solve/mode.mjs';
+import { extractLinkedIssueNumber } from '../../src/lib/github/linking.mjs';
 
 const owner = 'link-foundation';
 const repo = 'command-stream';

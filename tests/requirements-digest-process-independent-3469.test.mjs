@@ -10,13 +10,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { requirementFeedback, requirementSourceDigest } from '../src/issue-requirements.lib.mjs';
-import { INTERACTIVE_MODE_COMMENT_MARKER, isToolStatusComment, resetTrackedToolCommentIds, trackToolCommentId } from '../src/tool-comments.lib.mjs';
-import { createInteractiveHandler } from '../src/interactive-mode.lib.mjs';
-import { getSessionCommentContent, SESSION_TYPES } from '../src/solve.session.lib.mjs';
-import { buildFinishedWithoutChangesComment, buildSessionEffectUnverifiedComment } from '../src/session-changes.lib.mjs';
-import { buildNoChangesProducedComment } from '../src/solve.session-comments.lib.mjs';
-import { buildWorkflowPushRejectedComment } from '../src/workflow-push-rejection.lib.mjs';
+import { requirementFeedback, requirementSourceDigest } from '../src/lib/github/issues/issue-requirements.mjs';
+import { INTERACTIVE_MODE_COMMENT_MARKER, isToolStatusComment, resetTrackedToolCommentIds, trackToolCommentId } from '../src/lib/github/comments/tool-comments.mjs';
+import { createInteractiveHandler } from '../src/lib/github/comments/interactive-mode.mjs';
+import { getSessionCommentContent, SESSION_TYPES } from '../src/lib/solve/session.mjs';
+import { buildFinishedWithoutChangesComment, buildSessionEffectUnverifiedComment } from '../src/lib/github/comments/session-changes.mjs';
+import { buildNoChangesProducedComment } from '../src/lib/github/solve/session-comments.mjs';
+import { buildWorkflowPushRejectedComment } from '../src/lib/github/ci/workflow-push-rejection.mjs';
 
 const data = name => JSON.parse(readFileSync(fileURLToPath(new URL(`../docs/case-studies/issue-3469/data/${name}`, import.meta.url)), 'utf8'));
 

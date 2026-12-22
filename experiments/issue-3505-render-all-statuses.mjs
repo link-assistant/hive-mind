@@ -2,12 +2,12 @@
 // Issue #3505 (R5): render every Telegram status a /fix (or /solve) reply can
 // show, in order, and check each one parses as legacy Markdown and keeps the
 // Issue line right under Repository.
-import { initI18n } from '../src/i18n.lib.mjs';
-import { validateTelegramText } from '../src/telegram-markdown-validator.lib.mjs';
-import { buildTelegramInfoBlock, buildSolveQueuedMessage } from '../src/telegram-ui-messages.lib.mjs';
-import { formatStartingWorkSessionMessage, formatFailedLaunchMessage, formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { formatFixProgressMessage, addFixIssueToInfoBlock, formatLaunchedFixMessage } from '../src/fix-progress.lib.mjs';
-import { formatRecoveryLifecycle } from '../src/session-recovery-lifecycle.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
+import { buildTelegramInfoBlock, buildSolveQueuedMessage } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
+import { formatStartingWorkSessionMessage, formatFailedLaunchMessage, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { formatFixProgressMessage, addFixIssueToInfoBlock, formatLaunchedFixMessage } from '../src/lib/fix/progress.mjs';
+import { formatRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
 
 await initI18n('en');
 const locale = process.argv[2] || 'en';

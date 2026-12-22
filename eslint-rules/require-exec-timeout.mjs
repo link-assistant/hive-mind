@@ -94,7 +94,7 @@ function hasTimeout(fn, args) {
   return options.properties.some(property => property.type === 'SpreadElement') ? null : false;
 }
 
-// Functions that return `$` bound to options without a signal (src/quiet-probe.lib.mjs).
+// Functions that return `$` bound to options without a signal (src/lib/runtime/quiet-probe.mjs).
 const DOLLAR_BINDERS = new Set(['quietProbe']);
 const MAX_ALIAS_DEPTH = 4;
 
@@ -131,7 +131,7 @@ function dollarTag(tag, sourceCode, depth = 0) {
   return { dollar: tag.callee, options: dollarBound(callee.options) === 'signal' ? callee.options : tag.arguments[0] };
 }
 
-// Option constants known to carry no signal (src/quiet-probe.lib.mjs). Issue
+// Option constants known to carry no signal (src/lib/runtime/quiet-probe.mjs). Issue
 // #4221: `$(QUIET_PROBE)` passed the options as a variable, so the rule could
 // not read them and skipped the call although it is unbounded.
 const SIGNAL_FREE_OPTIONS = new Set(['QUIET_PROBE']);

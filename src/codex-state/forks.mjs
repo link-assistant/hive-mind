@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
+import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { codexStatePaths } from './shared.mjs';
 import { databaseName, ensureCodexHistory, repairHistory, restoreHistory, snapshot, withCodexStorage } from './sqlite.mjs';
 import { mergeDatabase } from './merge.mjs';

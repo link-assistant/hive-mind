@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { E2E_MATRIX } from '../../scripts/e2e-hello-world.lib.mjs';
-import * as harness from '../../scripts/e2e-matrix-harness.lib.mjs';
+import { E2E_MATRIX } from '../../src/lib/github/automation/e2e-hello-world.mjs';
+import * as harness from '../../src/lib/github/automation/fixtures/e2e-matrix-harness.mjs';
 
 const scenario = process.argv[2] || 'skipped';
 // Issue #3332: the matrix tests the shipped version; the GitHub release and
@@ -34,8 +34,8 @@ const exportsFor = {
   'node:fs/promises': { mkdtemp: async () => '/tmp/matrix-metadata-fixture', rm: async () => {} },
   'node:os': { tmpdir: () => '/tmp' },
   'node:path': { join },
-  './e2e-hello-world.lib.mjs': { E2E_MATRIX },
-  './e2e-matrix-harness.lib.mjs': {
+  '../src/lib/github/automation/e2e-hello-world.mjs': { E2E_MATRIX },
+  '../src/lib/github/automation/fixtures/e2e-matrix-harness.mjs': {
     ...harness,
     readShippedFormalAiVersion: () => shipped,
     fetchLatestCrateVersion: async () => {
@@ -43,7 +43,7 @@ const exportsFor = {
       return crates;
     },
   },
-  './github-actions.lib.mjs': {
+  '../src/lib/github/automation/actions.mjs': {
     ghJson: async args => {
       requests.push(args);
       if (args[0] === 'release') {

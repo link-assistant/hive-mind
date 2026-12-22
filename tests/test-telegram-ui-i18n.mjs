@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import assert from 'assert';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { buildSolveQueuedMessage, buildTelegramHelpMessage, buildTelegramInfoBlock } from '../src/telegram-ui-messages.lib.mjs';
-import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { buildSolveQueuedMessage, buildTelegramHelpMessage, buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
+import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 
 let passed = 0;
 let failed = 0;

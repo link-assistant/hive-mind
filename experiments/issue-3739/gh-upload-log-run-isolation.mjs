@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { splitLogIntoLineAlignedParts } from '../../src/log-upload.lib.mjs';
+import { splitLogIntoLineAlignedParts } from '../../src/lib/github/logs/log-upload.mjs';
 
 const [packageDir, workDir] = process.argv.slice(2);
 if (!packageDir || !workDir) {

@@ -27,8 +27,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { buildToolCallSignature, createRepeatedToolCallBreaker, describeRepeatedToolCall, DOMINANT_FAILURE_MIN_COUNT, explainFailureWithToolHistory, getRepeatedToolCallLimit, REPEATED_TOOL_CALL_LIMIT_DEFAULT } from '../src/repeated-tool-call-breaker.lib.mjs';
-import { cascadePlaywrightMcpDisable } from '../src/playwright-mcp.lib.mjs';
+import { buildToolCallSignature, createRepeatedToolCallBreaker, describeRepeatedToolCall, DOMINANT_FAILURE_MIN_COUNT, explainFailureWithToolHistory, getRepeatedToolCallLimit, REPEATED_TOOL_CALL_LIMIT_DEFAULT } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
+import { cascadePlaywrightMcpDisable } from '../src/lib/playwright/mcp.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -141,8 +141,8 @@ assert.ok(describeRepeatedToolCall({ tool: 'Bash', input: { command: 'x'.repeat(
 // 2. The Claude runner reports the loop as the failure reason.
 // ---------------------------------------------------------------------------
 
-const claudeSource = await readFile(join(repoRoot, 'src', 'claude.lib.mjs'), 'utf8');
-assert.ok(claudeSource.includes("from './repeated-tool-call-breaker.lib.mjs'"), 'claude.lib.mjs wires the breaker');
+const claudeSource = await readFile(join(repoRoot, 'src', 'lib/tools/claude.mjs'), 'utf8');
+assert.ok(claudeSource.includes("from '../agents/repeated-tool-call-breaker.mjs'"), 'lib/tools/claude.mjs wires the breaker');
 assert.ok(claudeSource.includes('repeatedToolCallBreaker.observe(data)'), 'every stream event is offered to the breaker');
 assert.ok(/if \(repeatedToolCallFailure\) \{\n\s+commandFailed = true;\n\s+lastMessage = repeatedToolCallFailure\.reason;/.test(claudeSource), 'a tripped breaker fails the session with the loop as the reason');
 assert.ok(claudeSource.includes('repeatedToolCall: repeatedToolCallFailure'), 'the verdict is carried out to the caller for failure classification');
@@ -232,6 +232,6 @@ for (const model of ['formal-ai', 'formalai/formal-ai', 'sonnet']) {
   assert.equal(argv.playwrightMcpAutoCleanup, false);
 }
 
-assert.ok(!(await readFile(join(repoRoot, 'src/playwright-mcp.lib.mjs'), 'utf8')).includes('isFormalAiModel'), 'no model-specific Playwright policy');
+assert.ok(!(await readFile(join(repoRoot, 'src/lib/playwright/mcp.mjs'), 'utf8')).includes('isFormalAiModel'), 'no model-specific Playwright policy');
 
 console.log('PASS: issue #2247 (H4/H10) repeated-failing-tool-call breaker, failure classification and one Playwright policy for every model');

@@ -18,7 +18,7 @@ filesPatterns.forEach(pattern => console.log(`  - ${pattern}`));
 console.log();
 
 // List of files that must be included for solve.mjs to work
-const requiredFiles = ['solve.mjs', 'solve.auto-continue.lib.mjs', 'solve.claude-execution.lib.mjs', 'solve.config.lib.mjs', 'solve.execution.lib.mjs', 'solve.feedback.lib.mjs', 'solve.repository.lib.mjs', 'solve.results.lib.mjs', 'solve.validation.lib.mjs', 'lib.mjs', 'claude.lib.mjs', 'github.lib.mjs', 'memory-check.mjs'];
+const requiredFiles = ['solve.mjs', 'lib/github/solve/auto-continue.mjs', 'solve.claude-execution.lib.mjs', 'lib/solve/config.mjs', 'lib/github/solve/execution.mjs', 'lib/github/solve/feedback.mjs', 'lib/github/repositories/repository.mjs', 'lib/github/solve/results.mjs', 'lib/solve/validation.mjs', 'lib.mjs', 'lib/tools/claude.mjs', 'lib/github/index.mjs', 'memory-check.mjs'];
 
 console.log('✅ Checking required files for solve.mjs:');
 let allFound = true;

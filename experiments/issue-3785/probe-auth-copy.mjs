@@ -5,7 +5,7 @@ import console from 'node:console';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runCodexCapabilityPreflight } from '../../src/codex-capability-preflight.lib.mjs';
+import { runCodexCapabilityPreflight } from '../../src/lib/codex/capability-preflight.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'hive-3785-copy-'));
 const baseCodexHome = join(root, 'base');

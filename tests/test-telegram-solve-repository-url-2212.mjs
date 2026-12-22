@@ -27,8 +27,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
-import { buildTelegramInfoBlock } from '../src/telegram-ui-messages.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
+import { buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.join(__dirname, '..', 'src');
@@ -171,7 +171,7 @@ console.log('\n📋 the entity pre-check tolerates a missing issue/PR number\n')
 {
   // A repository URL has no number, so validateGitHubEntityExistence must stop
   // after the user/repo/branch checks instead of looking up issue #undefined.
-  const source = fs.readFileSync(path.join(srcDir, 'github-entity-validation.lib.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(srcDir, 'lib/github/entity-validation.mjs'), 'utf8');
   assertTrue('validateGitHubEntityExistence guards the issue/PR check with `if (number)`', /\/\/ Step 3[^\n]*\n\s*if \(number\) \{/.test(source), 'no `if (number)` guard found before the issue/PR existence check');
 }
 

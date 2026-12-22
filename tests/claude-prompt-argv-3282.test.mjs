@@ -3,7 +3,7 @@
  * Issue #3282: Claude Code receives the system prompt and the user prompt
  * verbatim.
  *
- * `claude.lib.mjs` escaped `"` and `$` itself and wrapped the result in "..."
+ * `lib/tools/claude.mjs` escaped `"` and `$` itself and wrapped the result in "..."
  * inside command-stream's `$`, which already shell-quotes every value:
  *
  * - with command-stream 0.18.0 (docs/case-studies/issue-2169) the extra quotes
@@ -22,7 +22,7 @@
  * @hive-mind-test-suite default
  */
 import assert from 'node:assert/strict';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -30,7 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { $ as realDollar } from 'command-stream';
-import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
+import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
 
 process.env.HIVE_MIND_MAX_TRANSIENT_ERROR_RETRIES = '1';
 process.env.HIVE_MIND_RESULT_STREAM_CLOSE_MS = '1000';
@@ -47,9 +47,9 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand, validateClaudeConnection } = await import('../src/claude.lib.mjs');
-const { USE_M_PACKAGE_VERSIONS } = await import('../src/use-with-retry.lib.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/anthropic-cost-accumulator.lib.mjs');
+const { executeClaudeCommand, validateClaudeConnection } = await import('../src/lib/tools/claude.mjs');
+const { USE_M_PACKAGE_VERSIONS } = await import('../src/lib/runtime/modules/use-with-retry.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
 
 const SESSION = '3282aaaa-0000-4000-8000-000000000000';
 const STREAM = [

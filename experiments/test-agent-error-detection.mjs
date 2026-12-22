@@ -13,7 +13,7 @@
  * - Only detect explicit JSON error messages from agent
  */
 
-// Simplified error detection function - matches agent.lib.mjs
+// Simplified error detection function - matches lib/tools/agent.mjs
 const detectAgentErrors = stdoutOutput => {
   const lines = stdoutOutput.split('\n');
 

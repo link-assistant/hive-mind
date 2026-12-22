@@ -19,7 +19,7 @@
  * @hive-mind-test-suite default
  */
 
-import { splitRefAndPath, extractGitHubFileLinks, rewriteLinkRepository, planLinkRepairs, repairPullRequestBodyLinks, repairPullRequestCommentLinks, runPullRequestLinkRepair, reportPullRequestLinkRepair } from '../src/pr-image-link-repair.lib.mjs';
+import { splitRefAndPath, extractGitHubFileLinks, rewriteLinkRepository, planLinkRepairs, repairPullRequestBodyLinks, repairPullRequestCommentLinks, runPullRequestLinkRepair, reportPullRequestLinkRepair } from '../src/lib/github/pulls/pr-image-link-repair.mjs';
 
 let passed = 0;
 let failed = 0;

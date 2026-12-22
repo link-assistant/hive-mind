@@ -11,7 +11,7 @@
  *                      npm, the GitHub release, or the terminal Helm asset is
  *                      missing and there is nothing to bump
  *
- * The logic lives in scripts/check-release-needed.lib.mjs so it can be
+ * The logic lives in src/lib/github/automation/check-release-needed.mjs so it can be
  * unit-tested (see tests/check-release-needed-2175.test.mjs). This file only
  * wires the real filesystem, npm and GitHub Actions output into it.
  *
@@ -20,9 +20,9 @@
 
 import { appendFileSync } from 'node:fs';
 
-import { countChangesets, decideRelease, emitDecision, githubReleaseExists, readPackageInfo } from './check-release-needed.lib.mjs';
+import { countChangesets, decideRelease, emitDecision, githubReleaseExists, readPackageInfo } from '../src/lib/github/automation/check-release-needed.mjs';
 import { isVersionPublished } from './publish-to-npm.mjs';
-import { isVerbose, runCommand } from './run-command.lib.mjs';
+import { isVerbose, runCommand } from './lib/run-command.mjs';
 
 const verbose = isVerbose();
 

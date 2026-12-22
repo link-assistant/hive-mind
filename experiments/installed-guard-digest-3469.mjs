@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [src, issuePath, commentsPath, ...trackedSets] = process.argv.slice(2);
-const { requirementFeedback, requirementSourceDigest } = await import(path.resolve(src, 'issue-requirements.lib.mjs'));
-const { trackToolCommentId, resetTrackedToolCommentIds } = await import(path.resolve(src, 'tool-comments.lib.mjs'));
+const { requirementFeedback, requirementSourceDigest } = await import(path.resolve(src, 'lib/github/issues/issue-requirements.mjs'));
+const { trackToolCommentId, resetTrackedToolCommentIds } = await import(path.resolve(src, 'lib/github/comments/tool-comments.mjs'));
 const issue = JSON.parse(fs.readFileSync(issuePath, 'utf8'));
 const feedback = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
 const source = { title: issue.title, body: issue.body || '', comments: [], feedback };

@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { resolveUncommittedChangesTool } from '../src/solve.tool-uncommitted.lib.mjs';
+import { resolveUncommittedChangesTool } from '../src/lib/solve/tool-uncommitted.mjs';
 
 const loaded = [];
 const handlers = new Map();
@@ -18,7 +18,7 @@ const importModule = async specifier => {
 const claudeHandler = () => 'claude';
 
 let resolved = await resolveUncommittedChangesTool({ argv: { tool: 'codex' }, claudeLib: { checkForUncommittedChanges: claudeHandler }, importModule });
-assert.equal(resolved.checkForUncommittedChanges(), './codex.lib.mjs');
+assert.equal(resolved.checkForUncommittedChanges(), '../tools/codex.mjs');
 assert.equal(resolved.agentCommanderLib, null);
 
 resolved = await resolveUncommittedChangesTool({ argv: { tool: 'claude' }, claudeLib: { checkForUncommittedChanges: claudeHandler }, importModule });
@@ -26,8 +26,8 @@ assert.equal(resolved.checkForUncommittedChanges, claudeHandler);
 assert.equal(resolved.agentCommanderLib, null);
 
 resolved = await resolveUncommittedChangesTool({ argv: { tool: 'qwen', useAgentCommander: true }, claudeLib: { checkForUncommittedChanges: claudeHandler }, importModule });
-assert.equal(resolved.checkForUncommittedChanges(), './agent-commander.lib.mjs');
+assert.equal(resolved.checkForUncommittedChanges(), '../tools/agent-commander.mjs');
 assert.equal(typeof resolved.agentCommanderLib.isAgentCommanderAvailable, 'function');
-assert.deepEqual(loaded, ['./codex.lib.mjs', './agent-commander.lib.mjs']);
+assert.deepEqual(loaded, ['../tools/codex.mjs', '../tools/agent-commander.mjs']);
 
 console.log('solve-tool-uncommitted-2150.test.mjs: all assertions passed');

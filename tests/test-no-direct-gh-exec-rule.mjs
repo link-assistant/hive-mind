@@ -22,10 +22,10 @@ ruleTester.run('no-direct-gh-exec', noDirectGhExec, {
   valid: [
     // Files that import a safe wrapper are exempt — the wrapper is the safety belt.
     {
-      code: ["import { ghWithRateLimitRetry } from './github-rate-limit.lib.mjs';", 'const exec = (cmd) => ghWithRateLimitRetry(() => execRaw(cmd));', 'const r = await exec(`gh api repos/o/r/pulls`);'].join('\n'),
+      code: ["import { ghWithRateLimitRetry } from './lib/github/rate-limit.mjs';", 'const exec = (cmd) => ghWithRateLimitRetry(() => execRaw(cmd));', 'const r = await exec(`gh api repos/o/r/pulls`);'].join('\n'),
     },
     {
-      code: ["import { execGhWithRetry } from './github-rate-limit.lib.mjs';", "const r = await execGhWithRetry('gh api rate_limit');"].join('\n'),
+      code: ["import { execGhWithRetry } from './lib/github/rate-limit.mjs';", "const r = await execGhWithRetry('gh api rate_limit');"].join('\n'),
     },
     {
       code: ["import { ghCmdRetry } from './lib.mjs';", 'await ghCmdRetry(() => $`gh api repos/o/r/issues`);'].join('\n'),
@@ -40,11 +40,11 @@ ruleTester.run('no-direct-gh-exec', noDirectGhExec, {
     },
     // Issue #3552: a $ wrapped at the point of use.
     {
-      code: "import { wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs';\nconst { $: rawDollar$ } = await use('command-stream');\nconst $ = wrapDollarWithGhRetry(rawDollar$);\nawait $({ capture: true })`gh release view v1`;",
+      code: "import { wrapDollarWithGhRetry } from './lib/github/rate-limit.mjs';\nconst { $: rawDollar$ } = await use('command-stream');\nconst $ = wrapDollarWithGhRetry(rawDollar$);\nawait $({ capture: true })`gh release view v1`;",
     },
     // argv style through a rate-limit aware runner.
     {
-      code: "import { wrapRunnerWithGitHubRetry } from './github-rate-limit.lib.mjs';\nconst runGhApi = wrapRunnerWithGitHubRetry(execFileAsync);\nawait runGhApi('gh', ['api', 'user']);",
+      code: "import { wrapRunnerWithGitHubRetry } from './lib/github/rate-limit.mjs';\nconst runGhApi = wrapRunnerWithGitHubRetry(execFileAsync);\nawait runGhApi('gh', ['api', 'user']);",
     },
     // A non-executor that merely mentions a gh command line.
     {

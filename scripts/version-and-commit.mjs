@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 /**
  * Version packages and commit to main
@@ -7,7 +7,7 @@ import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
  *   changeset: Run changeset version
  *   instant: Run instant version bump with bump_type (patch|minor|major) and optional description
  *
- * The logic lives in scripts/version-and-commit.lib.mjs so it can be unit-tested
+ * The logic lives in scripts/lib/version-and-commit.mjs so it can be unit-tested
  * (see tests/version-and-commit-2082.test.mjs). This file only parses arguments.
  *
  * Set HIVE_MIND_CI_VERBOSE=1 to trace every command and its exit code.
@@ -19,8 +19,8 @@ import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
 
 import { appendFileSync, readdirSync } from 'node:fs';
 
-import { isVerbose } from './run-command.lib.mjs';
-import { versionAndCommit } from './version-and-commit.lib.mjs';
+import { isVerbose } from './lib/run-command.mjs';
+import { versionAndCommit } from './lib/version-and-commit.mjs';
 
 // Load use-m dynamically
 const use = await ensureUseM();

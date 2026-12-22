@@ -1,5 +1,5 @@
 import { HiveManagerError } from '../../lib/error.mjs';
-import { stoppedAttempt, memoryFailure, classifyTaskFailure } from '../../../task-failure-signature.lib.mjs';
+import { stoppedAttempt, memoryFailure, classifyTaskFailure } from '../../../lib/tasks/failure-signature.mjs';
 import { readAttemptEvidence, summarizeTaskEvidence } from './evidence.mjs';
 
 export const taskUuidPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;

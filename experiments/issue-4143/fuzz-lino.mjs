@@ -1,5 +1,5 @@
 // Fuzz the bot-state LiNo codec: random trees must round-trip (issue #4143).
-import { formatLinoTree, parseLinoTree, normalizeStringTree, stringTreesEqual, loadLinoParser } from '../../src/bot-state-lino.lib.mjs';
+import { formatLinoTree, parseLinoTree, normalizeStringTree, stringTreesEqual, loadLinoParser } from '../../src/lib/telegram/state/state-lino.mjs';
 const parser = await loadLinoParser();
 const alphabet = ['a', 'Z', '0', '9', ' ', '"', "'", '`', '(', ')', ':', '\n', '\t', '-', '_', '.', '/', '\\', '~', 'é', '😀', '#', '=', ',', '\r', '\u0001'];
 let seed = Number(process.argv[2] || 1);

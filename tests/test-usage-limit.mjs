@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Test suite for usage-limit.lib.mjs
+ * Test suite for lib/limits/usage-limit.mjs
  * Tests usage limit detection and formatting functionality
  * Related issues:
  *   - https://github.com/link-assistant/hive-mind/issues/942 (original)
@@ -9,7 +9,7 @@
  */
 
 import dayjs from 'dayjs';
-import { isUsageLimitError, extractResetTime, extractTimezone, detectUsageLimit, formatUsageLimitMessage, parseUsageLimitJson, parseResetTime, formatRelativeTime, formatResetTimeWithRelative } from '../src/usage-limit.lib.mjs';
+import { isUsageLimitError, extractResetTime, extractTimezone, detectUsageLimit, formatUsageLimitMessage, parseUsageLimitJson, parseResetTime, formatRelativeTime, formatResetTimeWithRelative } from '../src/lib/limits/usage-limit.mjs';
 
 /**
  * Helper function to check if a value is a valid dayjs object

@@ -1,8 +1,8 @@
 /* global console */
 // Check that extractFrameText reads the text of the real bidirectional frames (PR #4083 feedback).
-import { utils } from '../src/bidirectional-interactive.lib.mjs';
+import { utils } from '../src/lib/github/comments/bidirectional-interactive.mjs';
 const { formatFeedbackForClaude, buildInitialUserFrame } = utils;
-import { extractFrameText, formatPromptLogBlock } from '../src/prompt-log.lib.mjs';
+import { extractFrameText, formatPromptLogBlock } from '../src/lib/logging/prompt-log.mjs';
 
 for (const frame of [formatFeedbackForClaude('Line one\nLine two', { kind: 'metadata' }), buildInitialUserFrame('Initial\nprompt')]) {
   console.log(frame);

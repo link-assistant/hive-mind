@@ -292,7 +292,7 @@ test('Correct message for within-session skip: includes "(already posted this se
   const withinSessionMessage = 'Skipping duplicate "Ready to merge" comment (already posted this session)';
   const crossSessionMessage = 'Skipping duplicate "Ready to merge" comment';
 
-  // The fixed code uses the within-session message (line 452 in solve.auto-merge.lib.mjs)
+  // The fixed code uses the within-session message (line 452 in lib/github/merge/auto-merge.mjs)
   // The old code and early-exit paths use the shorter message (lines 957, 986)
   assert(withinSessionMessage.includes('already posted this session'), 'Within-session message should include "(already posted this session)"');
   assert(!crossSessionMessage.includes('already posted this session'), 'The shorter message (used in old code) does NOT include "(already posted this session)"');

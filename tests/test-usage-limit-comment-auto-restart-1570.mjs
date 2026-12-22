@@ -10,8 +10,8 @@
  * 4. The attachLogToGitHub call includes correct parameters (isUsageLimit, isAutoResumeEnabled, autoResumeMode)
  */
 
-import { isUsageLimitReached } from '../src/solve.restart-shared.lib.mjs';
-import { formatResetTimeWithRelative } from '../src/usage-limit.lib.mjs';
+import { isUsageLimitReached } from '../src/lib/github/solve/restart-shared.mjs';
+import { formatResetTimeWithRelative } from '../src/lib/limits/usage-limit.mjs';
 
 // ANSI color codes for terminal output
 const GREEN = '\x1b[32m';
@@ -216,7 +216,7 @@ test('toolName defaults to claude when tool is undefined', () => {
 // ===== Test: formatResetTimeWithRelative is available =====
 console.log('\n📋 formatResetTimeWithRelative Import Tests\n');
 
-test('formatResetTimeWithRelative is importable from usage-limit.lib.mjs', () => {
+test('formatResetTimeWithRelative is importable from lib/limits/usage-limit.mjs', () => {
   assert(typeof formatResetTimeWithRelative === 'function', 'Should be a function');
 });
 

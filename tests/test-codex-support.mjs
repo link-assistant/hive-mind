@@ -6,14 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 
 const { defaultModels, primaryModelNames, resolveDefaultFallbackModel, resolveModelId, resolveRuntimeDefaultModel, validateModelName } = await import('../src/models/index.mjs');
-const { resolveCodexReasoningEffort } = await import('../src/codex.options.lib.mjs');
-const { parseCodexExecJsonOutput, getCodexErrorEventSummary, executeCodexCommand, buildCodexResultModelUsage, calculateCodexPricingFromModelInfo } = await import('../src/codex.lib.mjs');
-const { executeOpenCodeCommand } = await import('../src/opencode.lib.mjs');
-const { executeAgentCommand, agentCliFailsClosedOnModelMismatch, agentCliSupportsLiveInput, getAgentCliVersion, MIN_AGENT_FORMAL_AI_VERSION, MIN_AGENT_LIVE_INPUT_VERSION, MIN_AGENT_SNAPSHOT_HYGIENE_VERSION, validateAgentConnection } = await import('../src/agent.lib.mjs');
-const { classifyRetryableError } = await import('../src/tool-retry.lib.mjs');
-const { retryLimits } = await import('../src/config.lib.mjs');
-const { buildCostInfoString } = await import('../src/github-cost-info.lib.mjs');
-const { buildAgentBudgetStats, buildBudgetStatsString } = await import('../src/claude.budget-stats.lib.mjs');
+const { resolveCodexReasoningEffort } = await import('../src/lib/codex/runtime/options.mjs');
+const { parseCodexExecJsonOutput, getCodexErrorEventSummary, executeCodexCommand, buildCodexResultModelUsage, calculateCodexPricingFromModelInfo } = await import('../src/lib/tools/codex.mjs');
+const { executeOpenCodeCommand } = await import('../src/lib/tools/opencode.mjs');
+const { executeAgentCommand, agentCliFailsClosedOnModelMismatch, agentCliSupportsLiveInput, getAgentCliVersion, MIN_AGENT_FORMAL_AI_VERSION, MIN_AGENT_LIVE_INPUT_VERSION, MIN_AGENT_SNAPSHOT_HYGIENE_VERSION, validateAgentConnection } = await import('../src/lib/tools/agent.mjs');
+const { classifyRetryableError } = await import('../src/lib/tools/runtime/retry.mjs');
+const { retryLimits } = await import('../src/lib/config/config.mjs');
+const { buildCostInfoString } = await import('../src/lib/github/cost-info.mjs');
+const { buildAgentBudgetStats, buildBudgetStatsString } = await import('../src/lib/claude/runtime/budget-stats.mjs');
 
 let passed = 0;
 let failed = 0;

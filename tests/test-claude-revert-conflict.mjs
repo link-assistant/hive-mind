@@ -22,7 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 // Import the function we're testing
-const { cleanupClaudeFile } = await import('../src/solve.results.lib.mjs');
+const { cleanupClaudeFile } = await import('../src/lib/github/solve/results.mjs');
 
 const BRANCH = 'test-branch';
 

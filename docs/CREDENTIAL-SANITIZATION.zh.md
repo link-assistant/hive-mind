@@ -6,7 +6,7 @@ Hive Mind 将生成的终端输出、日志、错误报告、开发日志制品�
 
 ## 约定
 
-所有维护的接收点都使用 `src/token-sanitization.lib.mjs` 中的清理器。
+所有维护的接收点都使用 `src/lib/logging/sanitize/token-sanitization.mjs` 中的清理器。
 
 - 长度超过 12 个字符的值仅保留开头和结尾各三个字符：`abc…xyz`。
 - 长度不超过 12 个字符的值替换为 `[REDACTED]`。
@@ -19,7 +19,7 @@ Hive Mind 将生成的终端输出、日志、错误报告、开发日志制品�
 - 临时发布文件和本地审计源仅允许所有者读取（`0600`）；临时上传目录权限为 `0700`。
 - `--development-log` 不修改原始本地审计源，只暂存经过清理的副本。
 
-同步核心运行在 [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer)（`src/sensitive-data-sanitizer.lib.mjs`）之上，保护终端和本地日志路径。发布边界随后依次运行核心、已知活动 Token 匹配、Secretlint 和残留复扫。危险的本地输出兼容开关无法绕过发布边界。
+同步核心运行在 [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer)（`src/lib/logging/sanitize/sensitive-data-sanitizer.mjs`）之上，保护终端和本地日志路径。发布边界随后依次运行核心、已知活动 Token 匹配、Secretlint 和残留复扫。危险的本地输出兼容开关无法绕过发布边界。
 
 - 只掩码凭证（`credentialsOnly`）。电子邮件地址、账户和用户 ID 以及 GitHub 登录名保持可读（[#3724](https://github.com/link-assistant/hive-mind/issues/3724)，规则 14）。
 - 凭证周围的格式上下文保持可读，只掩码凭证本身：`Authorization` 头的方案词（`Authorization: token ghp…b4N`、`Authorization: CustomScheme f3a…3e5`）、URL 用户名、Cookie 名称、PEM 标记和 Webhook 端点（[#3739](https://github.com/link-assistant/hive-mind/issues/3739)）。
@@ -75,7 +75,7 @@ Hive Mind 在调用 `gh-upload-log` 之前清理日志。随后 `gh-upload-log` 
 
 1. 在供应商当前的官方安全或身份验证文档中验证格式。切勿将真实凭证粘贴到 issue、测试、日志或提交中。
 2. 仅向 `tests/test-credential-sanitization-2111.mjs` 添加合成示例。根据需要覆盖独立值、结构化赋值、单行多值和跨数据块拆分形式。
-3. 先向 [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer/issues) 报告缺失的格式。在上游修复之前，在 `src/sensitive-data-sanitizer.lib.mjs` 中添加使用库原生检测和渲染、带 `UPSTREAM` 链接的狭义变通方案，并在 `tests/issue-3739-sensitive-data-sanitizer-migration.test.mjs` 中添加一行测试。
+3. 先向 [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer/issues) 报告缺失的格式。在上游修复之前，在 `src/lib/logging/sanitize/sensitive-data-sanitizer.mjs` 中添加使用库原生检测和渲染、带 `UPSTREAM` 链接的狭义变通方案，并在 `tests/issue-3739-sensitive-data-sanitizer-migration.test.mjs` 中添加一行测试。
 4. 运行重点安全测试和默认测试套件：
 
    ```bash

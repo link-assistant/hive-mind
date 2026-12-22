@@ -1,5 +1,5 @@
 // Finite signal-only probe: each shell immediately kills itself; no stress or descendants.
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 await ensureUseM();
 const { $ } = await use('command-stream');
 

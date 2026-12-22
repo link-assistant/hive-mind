@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
+import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { ensureCodexHistory } from './sqlite.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAuth, prepareCodexOperatorAuth } from './shared.mjs';
 

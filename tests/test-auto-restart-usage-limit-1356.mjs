@@ -10,7 +10,7 @@
  * 4. The loop posts a GitHub comment on usage limit events (Issue #1570)
  */
 
-import { isUsageLimitReached, isApiError } from '../src/solve.restart-shared.lib.mjs';
+import { isUsageLimitReached, isApiError } from '../src/lib/github/solve/restart-shared.mjs';
 
 // ANSI color codes for terminal output
 const GREEN = '\x1b[32m';
@@ -137,7 +137,7 @@ test('generic failure is neither API error nor usage limit', () => {
 console.log('\n📋 isApiError errorInfo-shape Tests (Issue #1845)\n');
 
 test('detects API error from claude errorInfo.message (no `result` field)', () => {
-  // Exact shape returned by claude.lib.mjs commandFailed return.
+  // Exact shape returned by lib/tools/claude.mjs commandFailed return.
   const toolResult = {
     success: false,
     sessionId: 'abc',
@@ -326,7 +326,7 @@ test('wait time with buffer and jitter is always greater than base wait', () => 
 });
 
 test('when limitResetTime is undefined, baseWaitMs defaults to 0', () => {
-  // Matches behavior in solve.auto-merge.lib.mjs:
+  // Matches behavior in lib/github/merge/auto-merge.mjs:
   // const baseWaitMs = resetTime ? calculateWaitTime(resetTime) : 0;
   const resetTime = undefined;
   const baseWaitMs = resetTime ? 9999999 : 0; // simulating the ternary

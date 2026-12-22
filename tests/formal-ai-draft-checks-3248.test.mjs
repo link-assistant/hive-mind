@@ -14,7 +14,7 @@ import { test } from 'node:test';
 
 import { readFileSync } from 'node:fs';
 
-import { allRunsCompleted, CHECK_STATUS_CONTEXT_PREFIX, commitStatusForRun, missingRunStatus, selectDispatchedRuns, statusKey, unfinishedRunStatus } from '../scripts/formal-ai-draft-checks.lib.mjs';
+import { allRunsCompleted, CHECK_STATUS_CONTEXT_PREFIX, commitStatusForRun, missingRunStatus, selectDispatchedRuns, statusKey, unfinishedRunStatus } from '../scripts/lib/formal-ai-draft-checks.mjs';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const WORKFLOWS = ['release.yml', 'security.yml'];

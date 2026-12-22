@@ -11,8 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { registerSolveQueueCommand } from '../src/telegram-solve-queue-command.lib.mjs';
-import { SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { registerSolveQueueCommand } from '../src/lib/telegram/solve/queue-command.mjs';
+import { SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -310,8 +310,8 @@ console.log('\n📋 Hint Text Regression Tests\n');
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initI18n, t } from '../src/i18n.lib.mjs';
-import { buildTelegramHelpMessage } from '../src/telegram-ui-messages.lib.mjs';
+import { initI18n, t } from '../src/lib/i18n/i18n.mjs';
+import { buildTelegramHelpMessage } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 await initI18n('en');
@@ -378,14 +378,14 @@ await asyncTest('duplicate URL messages recommend /queue and /stop', async () =>
   assert.ok(!running.includes(escapedLegacySolveCommandPrefix), 'Duplicate running session message should not recommend escaped legacy solve-prefixed stop command');
 });
 
-await asyncTest('telegram-solve-queue.lib.mjs uses /queue in verbose command logs', async () => {
-  const content = await readFile(join(__dirname, '..', 'src', 'telegram-solve-queue.lib.mjs'), 'utf-8');
+await asyncTest('lib/telegram/solve/queue.mjs uses /queue in verbose command logs', async () => {
+  const content = await readFile(join(__dirname, '..', 'src', 'lib/telegram/solve/queue.mjs'), 'utf-8');
   assert.ok(!content.includes(`[VERBOSE] ${legacySolveCommandPrefix}`), 'Should not use legacy solve-prefixed command names in VERBOSE log messages');
   assert.ok(content.includes('[VERBOSE] /queue'), 'Should use /queue in VERBOSE log messages');
 });
 
-await asyncTest('telegram-solve-queue.lib.mjs uses [solve_queue] log tag (not [solve-queue])', async () => {
-  const content = await readFile(join(__dirname, '..', 'src', 'telegram-solve-queue.lib.mjs'), 'utf-8');
+await asyncTest('lib/telegram/solve/queue.mjs uses [solve_queue] log tag (not [solve-queue])', async () => {
+  const content = await readFile(join(__dirname, '..', 'src', 'lib/telegram/solve/queue.mjs'), 'utf-8');
   assert.ok(!content.includes('[solve-queue]'), 'Should NOT use [solve-queue] log tag');
   assert.ok(content.includes('[solve_queue]'), 'Should use [solve_queue] log tag');
 });
@@ -397,8 +397,8 @@ await asyncTest('help message includes /accept_invites using backtick code block
   assert.ok(!content.includes('*/accept\\\\_invites*'), 'Help text should NOT use */accept\\_invites* format (renders backslashes)');
 });
 
-await asyncTest('telegram-accept-invitations.lib.mjs uses /accept_invites in log messages (not /accept-invites)', async () => {
-  const content = await readFile(join(__dirname, '..', 'src', 'telegram-accept-invitations.lib.mjs'), 'utf-8');
+await asyncTest('lib/github/auth/telegram-accept-invitations.mjs uses /accept_invites in log messages (not /accept-invites)', async () => {
+  const content = await readFile(join(__dirname, '..', 'src', 'lib/github/auth/telegram-accept-invitations.mjs'), 'utf-8');
   assert.ok(!content.includes('/accept-invites'), 'Should NOT use /accept-invites in log messages');
   assert.ok(content.includes('/accept_invites'), 'Should use /accept_invites in log messages');
 });

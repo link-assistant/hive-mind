@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildFormalAiClientEnv, buildGeminiAuthSettings, buildQwenAuthEnv, configureFormalAiClientHome, findFormalAiClient, loadFormalAiClientRegistry, parseShellEnvExports, prepareFormalAiRuntime, resetFormalAiRuntimeCache, resolveFormalAiApiKey, resolveFormalAiHomeRoot, seedFormalAiClientHome, waitForFormalAiServerReady } from '../src/formal-ai-runtime.lib.mjs';
+import { buildFormalAiClientEnv, buildGeminiAuthSettings, buildQwenAuthEnv, configureFormalAiClientHome, findFormalAiClient, loadFormalAiClientRegistry, parseShellEnvExports, prepareFormalAiRuntime, resetFormalAiRuntimeCache, resolveFormalAiApiKey, resolveFormalAiHomeRoot, seedFormalAiClientHome, waitForFormalAiServerReady } from '../src/lib/formal-ai/runtime.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -449,7 +449,7 @@ test('agent/opencode adapters read the assistant text nested under `part`', asyn
   // and never a top-level `data.text`. Reading only `data.text` left
   // `resultSummary` null on every successful run, which Hive Mind reported as
   // "No working session summary available from AI tool output".
-  for (const file of ['src/agent.lib.mjs', 'src/opencode.lib.mjs']) {
+  for (const file of ['src/lib/tools/agent.mjs', 'src/lib/tools/opencode.mjs']) {
     const source = await readFile(join(repoRoot, file), 'utf8');
     assert.match(source, /data\.type === 'text' && \(data\.text \|\| data\.part\?\.text\)/, `${file} accepts the nested part.text shape`);
     assert.match(source, /lastTextContent = data\.text \|\| data\.part\.text/, `${file} stores the nested part.text as the result summary`);
@@ -460,13 +460,13 @@ test('agent/opencode adapters read the assistant text nested under `part`', asyn
 
 test('no tool adapter dispatches through the `formal-ai with` argv wrapper', async () => {
   for (const tool of ['claude', 'codex', 'agent', 'opencode', 'qwen', 'gemini']) {
-    const source = await readFile(join(repoRoot, 'src', `${tool}.lib.mjs`), 'utf8');
+    const source = await readFile(join(repoRoot, 'src', `lib/tools/${tool}.mjs`), 'utf8');
     const code = source
       .split('\n')
       .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
       .join('\n');
-    assert.ok(!/formal-ai\s+with/.test(code), `${tool}.lib.mjs must not rebuild the argv wrapper (issue #2130)`);
-    assert.ok(source.includes('resolveFormalAiToolExecution'), `${tool}.lib.mjs dispatches through formal-ai.lib.mjs`);
+    assert.ok(!/formal-ai\s+with/.test(code), `lib/tools/${tool}.mjs must not rebuild the argv wrapper (issue #2130)`);
+    assert.ok(source.includes('resolveFormalAiToolExecution'), `lib/tools/${tool}.mjs dispatches through lib/formal-ai/index.mjs`);
   }
 });
 

@@ -46,7 +46,7 @@ test('no source file relies on the nonexistent `silent` option of $', async () =
 });
 
 test('the auto-PR user lookup explains an installation token instead of warning', async () => {
-  const source = await readFile(join(repoRoot, 'src', 'solve.auto-pr.lib.mjs'), 'utf8');
+  const source = await readFile(join(repoRoot, 'src', 'lib/github/pulls/auto-pr.mjs'), 'utf8');
   assert.match(source, /const currentUserResult = await quietProbe\(\$\)`gh api user --jq \.login 2>&1`;/);
   assert.match(source, /isIntegrationForbidden\(/);
   assert.match(source, /a GitHub App installation token cannot read GET \/user/);

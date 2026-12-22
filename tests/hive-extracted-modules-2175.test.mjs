@@ -16,8 +16,8 @@
 
 import assert from 'node:assert/strict';
 
-import { createRepositoryIssueFetcher } from '../src/hive.repository-fallback.lib.mjs';
-import { runStartupChecks } from '../src/hive.startup-checks.lib.mjs';
+import { createRepositoryIssueFetcher } from '../src/lib/github/hive/repository-fallback.mjs';
+import { runStartupChecks } from '../src/lib/hive/startup-checks.mjs';
 
 const noop = async () => {};
 const nosleep = async () => {};

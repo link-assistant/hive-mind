@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { prepareFormalAiRuntime } from '../../src/formal-ai-runtime.lib.mjs';
+import { prepareFormalAiRuntime } from '../../src/lib/formal-ai/runtime.mjs';
 
 const PROMPT = 'Reply with the single word: ok';
 const TIMEOUT_MS = 45_000;

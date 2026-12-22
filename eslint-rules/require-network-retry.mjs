@@ -1,4 +1,4 @@
-import { gitSubcommand } from '../src/github-operation-retry.lib.mjs';
+import { gitSubcommand } from '../src/lib/github/operation-retry.mjs';
 import { staticArgv } from './github-operation-detect.mjs';
 
 // Look at individual transport calls. Importing a wrapper elsewhere in the

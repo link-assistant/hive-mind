@@ -9,7 +9,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { isToolGeneratedComment } from '../src/tool-comments.lib.mjs';
+import { isToolGeneratedComment } from '../src/lib/github/comments/tool-comments.mjs';
 
 const codexAuthoredSummary = `## Working session summary
 

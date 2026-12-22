@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { readSessionExitFromLog } from '../src/isolation-runner.parsers.lib.mjs';
+import { readSessionExitFromLog } from '../src/lib/docker/isolation/parsers.mjs';
 
 const packagePath = process.argv[2];
 if (!packagePath) throw new Error('Usage: node experiments/issue-2498-start-resume-state.mjs /absolute/start-command/package');

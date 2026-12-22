@@ -32,9 +32,9 @@ import { assert as check, printSummary, getFailCount } from './test-helpers.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
 
-const { AGENT_DATA_DIR_NAME, classifyAgentSnapshotStores, DEFAULT_AGENT_SNAPSHOT_MIN_IDLE_MS, describeAgentSnapshotReason, getAgentDataHome, listAgentSnapshotStores, measureAgentSnapshotUsage, readAgentProjectWorktree, reclaimAgentSnapshotStores } = await import('../src/agent-snapshot-store.lib.mjs');
-const { ensureDiskSpaceForWorker } = await import('../src/disk-guard.lib.mjs');
-const { buildResourceMarker, formatResourceSnapshotForLog, parseResourceMarkers, recordResourceSnapshot } = await import('../src/solve.resource-diagnostics.lib.mjs');
+const { AGENT_DATA_DIR_NAME, classifyAgentSnapshotStores, DEFAULT_AGENT_SNAPSHOT_MIN_IDLE_MS, describeAgentSnapshotReason, getAgentDataHome, listAgentSnapshotStores, measureAgentSnapshotUsage, readAgentProjectWorktree, reclaimAgentSnapshotStores } = await import('../src/lib/agents/snapshot-store.mjs');
+const { ensureDiskSpaceForWorker } = await import('../src/lib/resources/disk-guard.mjs');
+const { buildResourceMarker, formatResourceSnapshotForLog, parseResourceMarkers, recordResourceSnapshot } = await import('../src/lib/solve/resource-diagnostics.mjs');
 
 const NOW = 1_800_000_000_000;
 const MINUTE = 60 * 1000;
@@ -273,13 +273,13 @@ await test('recordResourceSnapshot survives an unreadable agent data home', asyn
 // ---------------------------------------------------------------------------
 
 // Issue #2187 moved the success-path cleanup helpers out of
-// solve.repository.lib.mjs, which re-exports them, into their own module to
+// lib/github/repositories/repository.mjs, which re-exports them, into their own module to
 // stay under the 1350-line warning threshold (#1593).
-const cleanupLib = fs.readFileSync(path.join(repoRoot, 'src', 'solve.cleanup.lib.mjs'), 'utf8');
+const cleanupLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/solve/cleanup.mjs'), 'utf8');
 check(/export const cleanupAgentSnapshotStores/.test(cleanupLib), 'solve exposes an agent-snapshot cleanup step');
 check(/await cleanupAgentSnapshotStores\(\);/.test(cleanupLib), 'the cleanup step is invoked from cleanupTempDirectory');
-const repositoryLib = fs.readFileSync(path.join(repoRoot, 'src', 'solve.repository.lib.mjs'), 'utf8');
-check(/export \{[^}]*cleanupTempDirectory[^}]*\} from '\.\/solve\.cleanup\.lib\.mjs';/.test(repositoryLib), 'the cleanup steps are still reachable from solve.repository.lib.mjs');
+const repositoryLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/github/repositories/repository.mjs'), 'utf8');
+check(/export \{[^}]*cleanupTempDirectory[^}]*\} from '\.\.\/\.\.\/solve\/cleanup\.mjs';/.test(repositoryLib), 'the cleanup steps are still reachable from lib/github/repositories/repository.mjs');
 const cleanupTail = cleanupLib.slice(cleanupLib.indexOf('export const cleanupTempDirectory'));
 const keepBranchIndex = cleanupTail.indexOf('await cleanupAgentSnapshotStores();');
 // The branch that decides whether the workspace survives is `shouldKeepDirectory`;

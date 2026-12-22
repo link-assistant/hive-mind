@@ -228,11 +228,11 @@ for (const [alias, fullModel] of Object.entries(agentModels)) {
   }
 }
 
-// Test 15: agent.lib.mjs mapModelToId consistency (Issue #1300 - PR feedback)
-// The mapModelToId function in agent.lib.mjs is the ACTUAL production mapping used
+// Test 15: lib/tools/agent.mjs mapModelToId consistency (Issue #1300 - PR feedback)
+// The mapModelToId function in lib/tools/agent.mjs is the ACTUAL production mapping used
 // when executing agent CLI commands. It must be consistent with models/index.mjs.
-console.log('\n1️⃣5️⃣ Testing agent.lib.mjs mapModelToId consistency...');
-const { mapModelToId } = await import('../src/agent.lib.mjs');
+console.log('\n1️⃣5️⃣ Testing lib/tools/agent.mjs mapModelToId consistency...');
+const { mapModelToId } = await import('../src/lib/tools/agent.mjs');
 
 // Verify no moonshot/ prefix is used - only opencode/ and kilo/ for free models
 const freeShortNames = [...OPENCODE_SHORT_ALIASES, ...KILO_EXCLUSIVE_SHORT_ALIASES];
@@ -240,13 +240,13 @@ for (const shortName of freeShortNames) {
   const mappedByAgentLib = mapModelToId(shortName);
   const mappedByMappingLib = mapModelForTool('agent', shortName);
 
-  // Critical: agent.lib.mjs should never use moonshot/ prefix
+  // Critical: lib/tools/agent.mjs should never use moonshot/ prefix
   assert.ok(!mappedByAgentLib.startsWith('moonshot/'), `mapModelToId(${shortName}) should NOT use moonshot/ prefix, got ${mappedByAgentLib}`);
 
   // Verify it uses only opencode/ or kilo/ prefix
   assert.ok(mappedByAgentLib.startsWith('opencode/') || mappedByAgentLib.startsWith('kilo/'), `mapModelToId(${shortName}) should use opencode/ or kilo/ prefix, got ${mappedByAgentLib}`);
 
-  // Verify consistency between agent.lib.mjs and models/index.mjs
+  // Verify consistency between lib/tools/agent.mjs and models/index.mjs
   assert.strictEqual(mappedByAgentLib, mappedByMappingLib, `mapModelToId(${shortName})=${mappedByAgentLib} should match mapModelForTool(agent, ${shortName})=${mappedByMappingLib}`);
 
   console.log(`✅ ${shortName} -> ${mappedByAgentLib}: Consistent (no moonshot/ prefix)`);

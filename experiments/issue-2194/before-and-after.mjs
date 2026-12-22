@@ -10,7 +10,7 @@
  * Run: node experiments/issue-2194/before-and-after.mjs
  */
 
-const { parseGitHubUrl } = await import('../../src/github-url-parser.lib.mjs');
+const { parseGitHubUrl } = await import('../../src/lib/github/urls/url-parser.mjs');
 
 const INPUTS = ['https://github.com/G-Ivan-A/aether-orbis/pulls/30', 'https://github.com/G-Ivan-A/aether-orbis​/pull/30', 'https://github.com/G-Ivan-A/aether-orbis/pull/30 ', '﻿https://github.com/G-Ivan-A/aether-orbis/pull/30', 'https：//github.com/G-Ivan-A/aether-orbis/pull/30', 'https://github.com/G-Ivan-A/aether-orbis/pull/３０', 'https://github.com/G-Ivan-A/aether-orbis/pull/30/files', '[PR 30](https://github.com/G-Ivan-A/aether-orbis/pull/30)', 'HTTPS://GITHUB.COM/G-Ivan-A/aether-orbis/PULL/30', 'git@github.com:G-Ivan-A/aether-orbis.git', 'https://api.github.com/repos/G-Ivan-A/aether-orbis/pulls/30'];
 

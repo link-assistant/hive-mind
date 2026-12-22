@@ -1,6 +1,6 @@
 // Print only structural information about a non-idempotent evidence sanitizer.
-import { forEachLogBlock } from '../../src/log-sanitize-stream.lib.mjs';
-import { sanitizeForPublication } from '../../src/token-sanitization.lib.mjs';
+import { forEachLogBlock } from '../../src/lib/logging/sanitize-stream.mjs';
+import { sanitizeForPublication } from '../../src/lib/logging/sanitize/token-sanitization.mjs';
 const rules = [
   [/([?&](?:token|auth|key|signature)=)[^\s<>"'\\)]+/gi, '$1[REDACTED]'],
   [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]'],

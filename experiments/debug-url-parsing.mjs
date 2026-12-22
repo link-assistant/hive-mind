@@ -4,7 +4,7 @@ if (typeof use === 'undefined') {
   globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 }
 
-const config = await import('../src/solve.config.lib.mjs');
+const config = await import('../src/lib/solve/config.mjs');
 const { initializeConfig, DEFINED_OPTIONS } = config;
 
 const { yargs, hideBin } = await initializeConfig(use);

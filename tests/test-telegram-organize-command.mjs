@@ -3,7 +3,7 @@
 /** @hive-mind-test-suite default */
 
 import assert from 'node:assert/strict';
-import { parseOrganizeRequest, registerOrganizeCommand } from '../src/telegram-organize-command.lib.mjs';
+import { parseOrganizeRequest, registerOrganizeCommand } from '../src/lib/telegram/commands/telegram-organize-command.mjs';
 
 let passed = 0;
 let failed = 0;

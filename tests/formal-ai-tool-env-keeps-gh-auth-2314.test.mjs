@@ -20,9 +20,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildFormalAiEnvExports } from '../src/formal-ai.lib.mjs';
-import { buildFormalAiClientEnv, prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/formal-ai-runtime.lib.mjs';
-import { assertGhAuthenticatedInToolEnv, prepareToolGhAuth, resolveGhAuthEnv, resolveGhConfigDir } from '../src/tool-env-gh-auth.lib.mjs';
+import { buildFormalAiEnvExports } from '../src/lib/formal-ai/index.mjs';
+import { buildFormalAiClientEnv, prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
+import { assertGhAuthenticatedInToolEnv, prepareToolGhAuth, resolveGhAuthEnv, resolveGhConfigDir } from '../src/lib/github/auth/tool-env-gh-auth.mjs';
 
 let passed = 0;
 let failed = 0;

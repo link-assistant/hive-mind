@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyCloneError, cloneRepository } from '../src/solve.repository.lib.mjs';
+import { classifyCloneError, cloneRepository } from '../src/lib/github/repositories/repository.mjs';
 
 const eof = 'Post "https://api.github.com/graphql": EOF';
 const git = 'error: RPC failed; curl 56 GnuTLS recv error\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF\nfatal: fetch-pack: invalid index-pack output';
@@ -73,9 +73,9 @@ test('a rejected transfer is retried and a subsequent permission failure stops t
 });
 
 test('shared readers recover from EOF without replaying uncertain writes', async () => {
-  const { retryNetwork } = await import('../src/network-retry.lib.mjs');
-  const { classifyRetryableError } = await import('../src/tool-retry.lib.mjs');
-  const { commandOutput } = await import('../src/transient-errors.lib.mjs');
+  const { retryNetwork } = await import('../src/lib/network/retry.mjs');
+  const { classifyRetryableError } = await import('../src/lib/tools/runtime/retry.mjs');
+  const { commandOutput } = await import('../src/lib/runtime/errors/transient-errors.mjs');
   assert.equal(classifyRetryableError(eof).isRetryable, true);
   assert.equal(commandOutput({ stdout: git + '\n' + eof, stderr: eof }), git + '\n' + eof);
   assert.equal(commandOutput({ stdout: git, stderr: eof }), git + '\n' + eof);
@@ -95,7 +95,7 @@ test('shared readers recover from EOF without replaying uncertain writes', async
 });
 
 test('fresh clones retry resolved and thrown failures only in an empty destination', async t => {
-  const { retryFreshClone } = await import('../src/fresh-clone.lib.mjs');
+  const { retryFreshClone } = await import('../src/lib/git/fresh-clone.mjs');
   const root = await mkdtemp(join(tmpdir(), 'fresh-4335-'));
   const dir = join(root, 'repo');
   t.after(() => rm(root, { recursive: true, force: true }));

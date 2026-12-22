@@ -24,7 +24,7 @@
  */
 
 import { assert as check, printSummary, getFailCount } from './test-helpers.mjs';
-import { DEFAULT_DOCKER_IMAGE_RECLAIM_MODE, describeDockerImageReclaimReason, formatDockerImageReclaimSummary, normalizeDockerImageReclaimMode, parseDockerImageJsonLines, parseDockerJsonLines, planDockerImageReclaim, reclaimDockerImages, resolveDockerImageReclaimMode, resolveProtectedImageReferences } from '../src/docker-image-reclaim.lib.mjs';
+import { DEFAULT_DOCKER_IMAGE_RECLAIM_MODE, describeDockerImageReclaimReason, formatDockerImageReclaimSummary, normalizeDockerImageReclaimMode, parseDockerImageJsonLines, parseDockerJsonLines, planDockerImageReclaim, reclaimDockerImages, resolveDockerImageReclaimMode, resolveProtectedImageReferences } from '../src/lib/docker/image-reclaim.mjs';
 
 const IMAGES = [
   { ID: 'sha256:latest1', Repository: 'konard/hive-mind', Tag: 'latest', CreatedAt: '2026-08-30 10:00:00 +0000 UTC', Size: '12.3GB' },

@@ -27,8 +27,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { AI_TOOL_SCRATCH_PATHS, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus, isAiToolScratchPath } from '../src/ai-tool-scratch.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { AI_TOOL_SCRATCH_PATHS, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus, isAiToolScratchPath } from '../src/lib/agents/ai-tool-scratch.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { $: $raw } = await use('command-stream');
@@ -109,18 +109,18 @@ try {
 // --- every tool integration must use it --------------------------------------
 // Issue #2119 asks to "fully apply requirements to entire codebase"; there are
 // eight tool integrations call checkForUncommittedChanges and fixing one would fix nothing.
-const toolLibs = ['qwen.lib.mjs', 'agent.lib.mjs', 'gemini.lib.mjs', 'opencode.lib.mjs', 'claude.lib.mjs', 'codex.lib.mjs', 'agent-commander.lib.mjs', 'solve.restart-shared.lib.mjs'];
+const toolLibs = ['lib/tools/qwen.mjs', 'lib/tools/agent.mjs', 'lib/tools/gemini.mjs', 'lib/tools/opencode.mjs', 'lib/tools/claude.mjs', 'lib/tools/codex.mjs', 'lib/tools/agent-commander.mjs', 'lib/github/solve/restart-shared.mjs'];
 for (const file of toolLibs) {
   const source = await readFile(path.join(repoRoot, 'src', file), 'utf8');
   assert.ok(source.includes('checkForUncommittedChanges'), `${file} still defines the check`);
-  const implementation = file === 'claude.lib.mjs' ? await readFile(path.join(repoRoot, 'src', 'claude.uncommitted-changes.lib.mjs'), 'utf8') : source;
-  if (file === 'claude.lib.mjs') assert.ok(source.includes("from './claude.uncommitted-changes.lib.mjs'"), 'Claude imports its extracted uncommitted-work check');
+  const implementation = file === 'lib/tools/claude.mjs' ? await readFile(path.join(repoRoot, 'src', 'lib/claude/runtime/uncommitted-changes.mjs'), 'utf8') : source;
+  if (file === 'lib/tools/claude.mjs') assert.ok(source.includes("from '../claude/runtime/uncommitted-changes.mjs'"), 'Claude imports its extracted uncommitted-work check');
   assert.ok(implementation.includes('ensureAiToolScratchIgnored'), `${file} excludes AI tool scratch state before reading git status`);
   assert.ok(implementation.includes('filterAiToolScratchFromStatus'), `${file} filters scratch state out of the status it acts on`);
 }
 
 // The workspace is set up once at clone time so the very first check is clean.
-const repositorySource = await readFile(path.join(repoRoot, 'src', 'solve.repository.lib.mjs'), 'utf8');
+const repositorySource = await readFile(path.join(repoRoot, 'src', 'lib/github/repositories/repository.mjs'), 'utf8');
 assert.ok(repositorySource.includes('ensureAiToolScratchIgnored(tempDir, log)'), 'the freshly cloned workspace excludes AI tool scratch state');
 
 console.log(`PASS: issue #2119 AI tool scratch state is ignored in ${toolLibs.length} uncommitted-change checks`);

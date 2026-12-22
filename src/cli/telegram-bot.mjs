@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from '../lib/telegram/private-configuration.mjs';
 moveTelegramSecretsOffArgv();
 import { normalizeRouting } from '../orchestrator/lib/options.mjs';
@@ -699,7 +700,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   // Issue #1552 + #1694: Validate GitHub entity existence before queueing/executing.
   // Honor the parsed --auto-accept-invite (now default-on per #1694), so --no-auto-accept-invite
   // disables the pre-check while the default path still accepts pending invites for the target repo/org.
-  if (parsedSolveArgs?.autoAcceptInvite && validation.parsed.owner && validation.parsed.repo) {
+  if (!validation.parsed.provider && parsedSolveArgs?.autoAcceptInvite && validation.parsed.owner && validation.parsed.repo) {
     try {
       await (await import('../lib/github/repositories/accept-invite.mjs')).autoAcceptInviteForRepo(validation.parsed.owner, validation.parsed.repo, async () => {}, false);
     } catch (e) {
@@ -708,7 +709,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
   // Issue #1714: read the parsed argv (default-on per #1694) instead of the raw args list,
   // so the invite hint is suppressed on the default-on path where the literal flag is absent.
-  const entityCheck = await validateGitHubEntityExistence({ owner: validation.parsed.owner, repo: validation.parsed.repo, number: validation.parsed.number, type: validation.parsed.type, baseBranch: parsedSolveArgs?.baseBranch, verbose: VERBOSE, autoAcceptInvite: !!parsedSolveArgs?.autoAcceptInvite });
+  const entityCheck = await validateGitHubEntityExistence({ provider: validation.parsed.provider, owner: validation.parsed.owner, repo: validation.parsed.repo, number: validation.parsed.number, type: validation.parsed.type, baseBranch: parsedSolveArgs?.baseBranch, verbose: VERBOSE, autoAcceptInvite: !!parsedSolveArgs?.autoAcceptInvite });
   if (!entityCheck.valid) {
     return fail(`❌ ${escapeMarkdown(entityCheck.error)}`);
   }
@@ -906,7 +907,7 @@ async function handleHiveCommand(ctx) {
   let normalizedArgs = moveArgumentToFront(userArgs, validation.normalizedUrl, cleanNonPrintableChars);
   const p = validation.parsed;
   if (p && (p.type === 'issues_list' || p.type === 'pulls_list')) {
-    normalizedArgs[0] = `https://github.com/${p.owner}/${p.repo}`;
+    normalizedArgs[0] = buildUrl({ ...p, type: 'repo' });
     if (VERBOSE) console.log(`[VERBOSE] /hive: Normalized ${p.type} URL to repo URL: ${normalizedArgs[0]}`);
   } else if (validation.normalizedUrl && validation.normalizedUrl !== userArgs[0]) normalizedArgs[0] = validation.normalizedUrl;
   const { backend: hivePerCommandIsolation, filteredArgs: normalizedArgsWithoutIsolation } = extractIsolationFromArgs(normalizedArgs); // issue #1534

@@ -1,0 +1,194 @@
+// @hive-mind-test-suite default
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getProvider, parseUrl } from '../src/lib/git-hosting/index.mjs';
+import { withTarget, conversationPath, issueUrlFor, pullUrlFor } from '../src/lib/git-hosting/context.mjs';
+import { dispatch } from '../src/lib/git-hosting/commands.mjs';
+import { routeRunner } from '../src/lib/git-hosting/routing.mjs';
+import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
+import { commandParser } from '../src/x-bot/lib/commands.mjs';
+import { parseFixRepository } from '../src/lib/cli/fix/args.mjs';
+import { buildGitAuthConfigEnv, ensureAuthenticatedGitTransport } from '../src/lib/github/repositories/git-auth-transport.mjs';
+
+const gl = 'https://gitlab.com/team/tools/project';
+const bb = 'https://bitbucket.org/team/project';
+const issue = gl + '/-/issues/13';
+const pull = bb + '/pull-requests/13';
+const target = { owner: 'team/tools', repo: 'project', number: 13 };
+const response = data => new globalThis.Response(JSON.stringify(data));
+const missing = async () => {
+  throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+};
+
+test('Telegram, fix and X retain the provider, including nested groups, while isolating allowlists', () => {
+  const x = (url, allowed) => commandParser({ X_BOT_USERNAME: 'robot', X_ALLOWED_REPOS: allowed })({ author_id: '42', text: `@robot solve ${url}` });
+  for (const [repo, path] of [
+    [gl, '/-/merge_requests/13'],
+    [gl, '/-/issues/13'],
+    [bb, '/issues/13'],
+    [bb, '/pull-requests/13'],
+  ]) {
+    const link = repo + path;
+    assert.equal(parseFixRepository(repo + '.git').url, repo);
+    assert.equal(validateTelegramGitHubUrl(link).parsed.canonical, link);
+    assert.equal(x(link, repo.slice(8)), link);
+    assert.equal(x(link, 'team/project'), null);
+    assert.equal(x(link + '?x=3#comment', undefined), link);
+  }
+  assert.equal(parseUrl(bb + '/issues/13/the-title').canonical, bb + '/issues/13');
+  for (const url of [gl + '/../other/-/issues/13', gl + '/-/issues/13/more', gl + '/-/issues/0', gl + '/-/issues/-1', gl + '/-/issues/1e9', bb + '/issues/1/%2e%2e', bb + '/pull/4', 'https://bitbucket.org.evil.example/team/project/issues/1', 'https://gitlab.com@evil.example/team/project/-/issues/1']) {
+    assert.equal(x(url), null);
+    assert.equal(parseUrl(url).valid, false, url);
+  }
+});
+
+test('overlapping bot requests route by host, even with identical issue and MR numbers', async () => {
+  const routed = routeRunner(async (file, args) => ({ file, args }));
+  const tasks = [issue, pull].map(url =>
+    withTarget(url, async () => {
+      await Promise.resolve();
+      const { owner, repo, provider } = parseUrl(url);
+      // github-retry-ok: mocked runner only records argument routing
+      const result = await routed('gh', ['pr', 'view', '13']);
+      assert.equal(result.args[1], provider);
+      assert.equal(result.args[2], owner + '/' + repo);
+      assert.notEqual(conversationPath(owner, repo, 13, 'issue'), conversationPath(owner, repo, 13, 'pr'));
+      assert.equal(url === issue ? issueUrlFor(owner, repo, 13) : pullUrlFor(owner, repo, 13), url);
+      assert.equal((await routed('git', ['status'])).file, 'git');
+    })
+  );
+  await Promise.all(tasks);
+  // github-retry-ok: mocked runner only records argument routing
+  assert.equal((await routed('gh', ['auth', 'status'])).file, 'gh');
+  assert.equal(conversationPath('team', 'project', 13, 'pr'), 'repos/team/project/issues/13/comments');
+});
+
+test('glab is preferred and receives structured JSON on stdin', async () => {
+  const calls = [];
+  const provider = getProvider('gitlab', {
+    env: { GITLAB_TOKEN: 'secret' },
+    run: async (file, args, input) => {
+      calls.push({ file, args, input });
+      return JSON.stringify({ iid: 13, state: 'opened', web_url: gl + '/-/merge_requests/13' });
+    },
+    fetch: () => assert.fail('unexpected fallback'),
+  });
+  const result = await dispatch(provider, ['pr', 'create', '--repo', 'team/tools/project', '--head', 'solve', '--base', 'main', '--title', 'test', '--body', 'Closes #13', '--draft']);
+  assert.equal(result, gl + '/-/merge_requests/13');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].file, 'glab');
+  assert.equal(calls[0].args[1], 'projects/team%2Ftools%2Fproject/merge_requests');
+  assert(!calls[0].args.join(' ').includes('secret'));
+  assert.deepEqual(JSON.parse(calls[0].input), { title: 'Draft: test', description: 'Closes #13', source_branch: 'solve', target_branch: 'main' });
+});
+
+test('missing CLI or unknown option uses authenticated REST without replaying ambiguous writes', async () => {
+  for (const run of [
+    missing,
+    async () => {
+      throw Object.assign(new Error(), { stderr: 'unknown flag: --input' });
+    },
+  ]) {
+    const provider = getProvider('gitlab', {
+      run,
+      env: { GH_TOKEN: 'wrong', GITLAB_TOKEN: 'right' },
+      fetch: async (url, init) => {
+        assert.equal(init.redirect, 'error');
+        assert.equal(init.headers.Authorization, 'Bearer right');
+        assert.equal(url, 'https://gitlab.com/api/v4/projects/team%2Ftools%2Fproject/issues/13');
+        return response({ iid: 13, id: 4242, state: 'opened', description: 'details' });
+      },
+    });
+    const result = await provider.getIssue(target);
+    assert.equal(result.number, 13);
+    assert.equal(result.url, issue);
+    assert.equal(result.body, 'details');
+    assert.equal(result.state, 'OPEN');
+  }
+  const provider = getProvider('gitlab', {
+    run: async () => {
+      throw new Error('HTTP 503');
+    },
+    fetch: () => assert.fail('replayed request'),
+  });
+  await assert.rejects(provider.createIssue({ ...target, number: undefined }), /503/);
+});
+
+test('fallback for GitHub if gh is unavailable and native failures remain visible', async () => {
+  const calls = [];
+  const runner = routeRunner(async (file, args) => {
+    calls.push({ file, args });
+    if (file === 'gh') return missing();
+    return { code: 0 };
+  });
+  // github-retry-ok: mocked runner only records argument routing
+  await runner('gh', ['issue', 'view', '1']);
+  assert.equal(calls[1].args[1], 'github');
+  const native = routeRunner(async () => ({ code: 1, stderr: 'HTTP 403' }));
+  // github-retry-ok: mocked runner only records argument routing
+  assert.equal((await native('gh', ['pr', 'create'])).code, 1);
+  const github = getProvider('github', {
+    run: missing,
+    env: { GH_TOKEN: 'abc' },
+    fetch: async (url, init) => {
+      assert.equal(url, 'https://api.github.com/repos/team/project/issues/13');
+      assert.equal(init.headers.Authorization, 'Bearer abc');
+      return response({ number: 13, state: 'open' });
+    },
+  });
+  assert.equal((await github.getIssue({ ...target, owner: 'team' })).number, 13);
+});
+
+test('Bitbucket comments, pull request selection and pipeline status use their own endpoints', async () => {
+  const calls = [];
+  const provider = getProvider('bitbucket', {
+    env: { BITBUCKET_API_TOKEN: 'pass', BITBUCKET_EMAIL: 'account' },
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      assert.equal(init.headers.Authorization, 'Basic ' + Buffer.from('account:pass').toString('base64'));
+      if (path.endsWith('/comments/8')) {
+        assert.equal(init.method, 'PUT');
+        assert.deepEqual(JSON.parse(init.body), { content: { raw: 'updated' } });
+        return response({ id: 8, content: { raw: 'updated' } });
+      }
+      if (path.endsWith('/pipelines')) return response({ values: [{ build_number: 2, state: { name: 'COMPLETED', result: { name: 'SUCCESSFUL' } }, target: { commit: { hash: 'abc' } } }] });
+      return response({
+        values: [
+          { id: 13, state: 'OPEN', description: 'Closes #13', source: { branch: { name: 'work' } } },
+          { id: 44, state: 'OPEN', description: 'Closes #44' },
+        ],
+      });
+    },
+  });
+  const updated = await dispatch(provider, ['api', 'repos/team/project/pulls/13/conversation/8', '-X', 'PATCH', '-f', 'body=updated']);
+  assert.equal(JSON.parse(updated).body, 'updated');
+  assert.match(calls[0], /pullrequests\/13\/comments\/8$/);
+  const rows = JSON.parse(await dispatch(provider, ['pr', 'list', '--search', 'linked:issue-13', '-R', 'team/project']));
+  assert.deepEqual(
+    rows.map(row => row.number),
+    [13]
+  );
+  assert.equal(rows[0].headRefName, 'work');
+  const [page] = JSON.parse(await dispatch(provider, ['api', 'repos/team/project/actions/runs?head_sha=abc', '--paginate', '--slurp']));
+  assert.equal(page.workflow_runs[0].conclusion, 'success');
+});
+
+test('pagination cannot forward a token to a foreign origin', async () => {
+  let count = 0;
+  const provider = getProvider('bitbucket', {
+    fetch: async () => {
+      count++;
+      return response({ values: [{ id: count, state: 'new' }], next: count === 1 ? 'https://api.bitbucket.org/2.0/repositories/team/project/issues?page=2' : 'https://example.net/' });
+    },
+  });
+  await assert.rejects(provider.listIssues({ owner: 'team', repo: 'project' }), /foreign/);
+  assert.equal(count, 2);
+});
+test('git authentication uses an ephemeral host-scoped header', async () => {
+  const env = { GITLAB_TOKEN: 'gl', GH_TOKEN: 'gh' };
+  await withTarget(issue, () => ensureAuthenticatedGitTransport({ env }));
+  const expected = buildGitAuthConfigEnv({ token: 'gl', gitUser: 'oauth2', hosts: ['gitlab.com'] });
+  assert.equal(env.GIT_CONFIG_VALUE_0, expected.GIT_CONFIG_VALUE_0);
+  assert.equal(env.GIT_CONFIG_KEY_0, 'http.https://gitlab.com/.extraheader');
+});

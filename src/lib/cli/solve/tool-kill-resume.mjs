@@ -1,3 +1,4 @@
+import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { promptText, localizePromptConstant } from '../../prompts/prompt-text.mjs';
 /** Bounded, observable in-process SIGKILL recovery (#2408, #2498). */
 import { captureAttemptLog, uploadAttemptLog } from '../../../recovery/attempt-log.mjs';
@@ -94,11 +95,11 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     const record = async (phase, fields = {}) => {
       const event = { kind: 'tool', restart, phase, attempt: used, startedAt, sessionName: sessionId, at: new Date(now()).toISOString(), ...fields };
       await announce([RECOVERY_LIFECYCLE_MARKER, event.restart, formatRecoveryLifecycle(event)].filter(Boolean).join('\n'));
-      if (commentId) event.commentUrl = `https://github.com/${owner}/${repo}/pull/${prNumber}#issuecomment-${commentId}`;
+      if (commentId) event.commentUrl = `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}`;
       await log(recoveryLogLine(event));
     };
     await announce(buildToolKillWarningComment({ tool: argv.tool, sessionId, attempt: used, maxAttempts, delayMs }));
-    await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}#issuecomment-${commentId}` } : {}) }));
+    await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}` } : {}) }));
     if (delayMs > 0) {
       await log(`   ⏳ Waiting ${Math.round(delayMs / 1000)}s before resuming to spread recovery launches.`);
       await sleep(delayMs);
@@ -116,7 +117,7 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
         await attachIntermediateSessionLog({
           attachLogs: true,
           logPath: interrupted.path,
-          pullRequestUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+          pullRequestUrl: hostingPullUrl(owner, repo, prNumber),
           customTitle: `⚠️ ${SOLUTION_DRAFT_LOG_MARKER} — SIGKILL, exit 137, recovery ${used}/${maxAttempts}`,
           attachOptions: { monitoringContinues: true },
           attachLog: options => uploadAttemptLog(interrupted, options, attachLog),

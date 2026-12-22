@@ -955,10 +955,10 @@ function hasRawOption(rawArgs, optionName) {
 export const createYargsConfig = yargsInstance => {
   let config = yargsInstance
     .usage('Usage: solve.mjs <issue-url> [options]')
-    .command('$0 <issue-url>', 'Solve a GitHub issue or pull request', yargs => {
+    .command('$0 <issue-url>', 'Solve an issue or pull request on GitHub, GitLab or Bitbucket', yargs => {
       yargs.positional('issue-url', {
         type: 'string',
-        description: 'The GitHub issue URL to solve',
+        description: 'GitHub, GitLab or Bitbucket repository, issue, pull request or merge request URL',
       });
     })
     .fail((msg, err) => {

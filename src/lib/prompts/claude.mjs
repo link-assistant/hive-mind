@@ -1,3 +1,4 @@
+import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { withGeolocationPolicy } from './geolocation-policy.mjs';
 import { promptText, localizePromptConstant } from './prompt-text.mjs';
 /**
@@ -36,7 +37,7 @@ export const buildUserPrompt = params => {
 
   // Issue or PR reference
   if (isContinueMode) {
-    promptLines.push(promptText('prompt.templates.claude-prompts.buildUserPrompt.text3', { value1: String(issueNumber ? `https://github.com/${owner}/${repo}/issues/${issueNumber}` : promptText('prompt.templates.claude-prompts.buildUserPrompt.text2', { prNumber: String(prNumber) })) }));
+    promptLines.push(promptText('prompt.templates.claude-prompts.buildUserPrompt.text3', { value1: String(issueNumber ? hostingIssueUrl(owner, repo, issueNumber) : promptText('prompt.templates.claude-prompts.buildUserPrompt.text2', { prNumber: String(prNumber) })) }));
   } else {
     promptLines.push(promptText('prompt.user.issue.to_solve', { issueUrl: String(issueUrl) }));
   }

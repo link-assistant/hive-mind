@@ -1,3 +1,4 @@
+import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 /**
  * Resume a Codex thread from a *fresh* kill-recovery container (issue #2888).
  *
@@ -31,7 +32,7 @@ import path from 'node:path';
 import { buildCodexCapabilityStatePath } from '../../agents/codex/capability-preflight.mjs';
 import { CODEX_SESSIONS_DIRNAME, CODEX_ARCHIVED_SESSIONS_DIRNAME, findCodexRolloutFile, findCodexThreadRollout } from '../../agents/codex/sessions.mjs';
 import { publishCodexRollout } from '../../agents/codex/rollout-publication.mjs';
-import { parseGitHubUrl } from '../../github/urls/url-parser.mjs';
+
 import { DOCKER_ISOLATION_TOOL_MOUNTS } from '../../docker/isolation/index.mjs';
 import { hasUseRouterFlag } from '../../router/isolation.mjs';
 import { quoteArg, stripResumeFlag } from '../resume.mjs';

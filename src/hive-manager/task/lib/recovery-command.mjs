@@ -1,4 +1,5 @@
-import { parseGitHubUrl } from '../../../lib/github/urls/url-parser.mjs';
+import { parseUrl as parseGitHubUrl } from '../../../lib/git-hosting/urls.mjs';
+
 import { buildResumeCommand, selectLastSessionId } from '../../../lib/sessions/resume.mjs';
 import { buildShellCommand } from '../../../lib/runtime/shell-command.mjs';
 import { applySolveToolAlias, SOLVE_COMMAND_NAMES, TOOL_SOLVE_COMMAND_ALIASES } from '../../../lib/telegram/solve/command.mjs';

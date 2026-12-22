@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 
 /**
  * The two comment operations a working session performs on its own pull request:
@@ -149,7 +150,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
     // Check comments on the PR first (if we have a PR)
     if (prNumber) {
       // Check PR conversation comments
-      const prComments = await readList(await probe`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`, `PR #${prNumber} comments`);
+      const prComments = await readList(await probe`gh api ${conversationPath(owner, repo, prNumber)} --paginate`, `PR #${prNumber} comments`);
       if (prComments) {
         const newPrComments = filterNewAiComments(prComments, 'pr');
         await log(`   📨 PR conversation comments after session start by '${currentUser}' (excluding tool-generated): ${newPrComments.length}`, { verbose: true });

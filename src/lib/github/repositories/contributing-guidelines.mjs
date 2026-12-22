@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -58,7 +59,7 @@ export async function detectContributingGuidelines(owner, repo) {
       if (checkResult.code === 0 && checkText) {
         result.found = true;
         result.path = path;
-        result.url = `https://github.com/${owner}/${repo}/blob/main/${path}`;
+        result.url = `${hostingRepositoryUrl(owner, repo)}/blob/main/${path}`;
 
         // Try to get the content from the response
         try {

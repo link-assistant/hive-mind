@@ -3,7 +3,7 @@ import { currentHost } from './context.mjs';
 import { hosts } from './hosts.mjs';
 import { parseUrl } from './urls.mjs';
 export { parseUrl, normalizeUrl } from './urls.mjs';
-export { buildUrl } from './hosts.mjs';
+export { buildUrl, parseCloudUrl } from './hosts.mjs';
 export { GitHostingProvider };
 
 export class GitHubProvider extends GitHostingProvider {

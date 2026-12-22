@@ -64,7 +64,7 @@ await test('/fix without a repository reports no repository', () => {
 });
 
 await test('non-GitHub URLs are not accepted as the fix repository', () => {
-  assert.equal(findFixRepositoryArg(['https://gitlab.com/owner/repo']), null);
+  assert.equal(findFixRepositoryArg(['https://example.net/owner/repo']), null);
   assert.equal(findFixRepositoryArg(['https://github.com/owner']), null);
   assert.equal(findFixRepositoryArg([repoUrl]), repoUrl);
 });

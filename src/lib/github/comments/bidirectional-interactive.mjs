@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { TERMINAL_CI_BLOCKER_TYPES } from '../../../ci-state/lib/decision.mjs';
 /**
@@ -285,7 +286,7 @@ export const createBidirectionalHandler = options => {
       return [];
     }
 
-    const comments = [...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/issues/${prNumber}/comments`, 'pull request conversation')), ...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/pulls/${prNumber}/comments`, 'pull request review'))];
+    const comments = [...(await fetchCommentsFromEndpoint(`${conversationPath(owner, repo, prNumber)}`, 'pull request conversation')), ...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/pulls/${prNumber}/comments`, 'pull request review'))];
 
     if (issueNumber && String(issueNumber) !== String(prNumber)) {
       comments.push(...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/issues/${issueNumber}/comments`, 'issue')));

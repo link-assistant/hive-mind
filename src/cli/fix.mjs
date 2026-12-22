@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 
 /**
  * `/fix` command (issues #1733 and #2184).
@@ -158,6 +159,7 @@ async function main() {
   }
 
   const repository = parsed.repository;
+  selectCliTarget(repository.url);
   console.log(`🔧 /fix ${handler.label} for ${repository.fullName}`);
 
   const verbose = parsed.passthrough.includes('--verbose');

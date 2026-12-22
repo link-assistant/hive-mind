@@ -8,7 +8,7 @@ import { sanitizeForPublication } from '../../logging/sanitize/token-sanitizatio
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 
 export const ORGANIZE_COMMAND_NAMES = Object.freeze(['organize']);
-const GITHUB_URL_PATTERN = /https?:\/\/(?:www\.)?github\.com\/[^\s<>()]+/gi;
+const GITHUB_URL_PATTERN = /https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s<>()]+/gi;
 const activeOrganizationRuns = new Set();
 
 function optionValue(args, index, name) {

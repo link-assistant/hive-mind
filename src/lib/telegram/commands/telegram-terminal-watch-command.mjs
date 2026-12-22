@@ -22,7 +22,7 @@ const DEFAULT_MAX_CHARS = 3400;
 // which live at the very end. Reading the whole file made a poll tick cost
 // O(log size) — a 134 MB session log allocated 134 MB of string per tick.
 const TERMINAL_WATCH_TAIL_BYTES = 256 * 1024;
-const GITHUB_URL_RE = /https:\/\/github\.com\/[^\s"'`<>]+/i;
+const GITHUB_URL_RE = /https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s"'`<>]+/i;
 const activeWatches = new Map();
 
 function readOptionValue(tokens, index, inlineValue, optionName, errors) {

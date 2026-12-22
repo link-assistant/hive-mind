@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * Interactive Mode Image Upload (Issue #1843)
  *
@@ -156,7 +157,7 @@ export const buildRawBlobUrl = (owner, repo, commitSha, path) => {
     .split('/')
     .map(seg => encodeURIComponent(seg))
     .join('/');
-  return `https://github.com/${owner}/${repo}/blob/${encodeURIComponent(commitSha)}/${safePath}?raw=true`;
+  return `${hostingRepositoryUrl(owner, repo)}/blob/${encodeURIComponent(commitSha)}/${safePath}?raw=true`;
 };
 
 /**

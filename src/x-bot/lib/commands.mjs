@@ -1,3 +1,4 @@
+import { parseCloudUrl } from '../../lib/git-hosting/hosts.mjs';
 import { isId } from './api.mjs';
 
 function allowlist(value, valid) {
@@ -13,7 +14,11 @@ function allowlist(value, valid) {
 export function commandParser({ X_BOT_USERNAME: username, X_BOT_ID: botId, X_ALLOWED_USERS, X_ALLOWED_REPOS }) {
   if (!/^\w{1,15}$/.test(username || '')) throw new Error('Set X_BOT_USERNAME without @');
   const users = allowlist(X_ALLOWED_USERS, isId);
-  const repos = allowlist(X_ALLOWED_REPOS, entry => /^[a-z\d-]+\/(?:[\w.-]+|\*)$/.test(entry));
+  const repos = allowlist(X_ALLOWED_REPOS, entry => {
+    if (/^[a-z\d-]+\/(?:[\w.-]+|\*)$/.test(entry)) return true;
+    const target = parseCloudUrl(entry.replace(/\/\*$/, '/wildcard'));
+    return target?.valid && target.type === 'repo' && entry.startsWith(target.hostname + '/');
+  });
 
   return mention => {
     const author = mention.author_id;
@@ -24,6 +29,13 @@ export function commandParser({ X_BOT_USERNAME: username, X_BOT_ID: botId, X_ALL
     // Bind the expansion to this command's exact token. Do not follow t.co
     // redirects or pass arbitrary flags, URL suffixes or repaired input on.
     const link = mention.entities?.urls?.find(entity => entity.url === match[2])?.expanded_url ?? match[2];
+    if (/^https:\/\/(?:gitlab\.com|bitbucket\.org)\//i.test(link)) {
+      const cloud = parseCloudUrl(link);
+      if (!cloud?.valid || !['pull', 'issue'].includes(cloud.type)) return null;
+      const path = `${cloud.hostname}/${cloud.owner}/`.toLowerCase();
+      if (repos.size && !repos.has(path + cloud.repo.toLowerCase()) && !repos.has(path + '*')) return null;
+      return cloud.canonical;
+    }
     const target = /^https:\/\/github\.com\/([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([\w.-]{1,100})\/(issues|pull)\/([1-9]\d*)\/?(?:[?#]\S*)?$/i.exec(link);
     if (!target) return null;
     const [, owner, repo, type, number] = target;

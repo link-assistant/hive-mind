@@ -153,6 +153,9 @@ const markFailureNotificationPosted = targetType => {
 };
 // Now handle argument validation that was moved from early checks
 let issueUrl = argv['issue-url'] || argv._[0];
+const { selectCliTarget } = await import('../lib/git-hosting/context.mjs');
+const hosting = selectCliTarget(issueUrl);
+await log(`Git hosting provider: ${hosting.displayName} (${hosting.cliTool || 'REST'})`, { verbose: true });
 if (!issueUrl) {
   await log('Usage: solve.mjs <issue-url> [options]', { level: 'error' });
   await log('Error: Missing required github issue or pull request URL', { level: 'error' });

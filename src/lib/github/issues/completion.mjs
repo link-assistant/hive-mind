@@ -1,3 +1,4 @@
+import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Completion evidence boundary for issue-scoped merges (issue #2406), layered
  * on the unchanged issue link checks (issue #2335). All reads fail closed.
@@ -13,7 +14,7 @@ import { buildRequirementsBlocker, evaluateRequirementsReport, extractExplicitRe
  * and reviews. Issues already read by the link check are not read again.
  */
 export async function fetchRequirementSources({ owner, repo, prNumber, issues, run = runLinkGh }) {
-  const feedback = (await Promise.all([ghPaginated(run, `repos/${owner}/${repo}/issues/${prNumber}/comments`), ghPaginated(run, `repos/${owner}/${repo}/pulls/${prNumber}/comments`), ghPaginated(run, `repos/${owner}/${repo}/pulls/${prNumber}/reviews`)])).flat();
+  const feedback = (await Promise.all([ghPaginated(run, `${conversationPath(owner, repo, prNumber)}`), ghPaginated(run, `repos/${owner}/${repo}/pulls/${prNumber}/comments`), ghPaginated(run, `repos/${owner}/${repo}/pulls/${prNumber}/reviews`)])).flat();
   const requirements = await Promise.all(
     issues.map(async entry => {
       const source = entry.issue || (await ghJson(run, ['api', `repos/${entry.owner}/${entry.repo}/issues/${entry.number}`]));

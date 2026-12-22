@@ -76,10 +76,10 @@ export const getSolvePassthroughOptionNames = () => {
 
 export const createYargsConfig = yargsInstance => {
   let config = yargsInstance
-    .command('$0 [github-url]', 'Monitor GitHub issues and create PRs', yargs => {
+    .command('$0 [github-url]', 'Monitor GitHub, GitLab or Bitbucket issues and create PRs', yargs => {
       yargs.positional('github-url', {
         type: 'string',
-        description: 'GitHub organization, repository, or user URL to monitor (or GitHub repo URL when using --youtrack-mode)',
+        description: 'GitHub, GitLab or Bitbucket repository, organization or user URL to monitor (or GitHub repo URL when using --youtrack-mode)',
       });
     })
     .usage('Usage: $0 <github-url> [options]')

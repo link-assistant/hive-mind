@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -237,7 +238,7 @@ const resolveUploadUrls = async (result, verbose) => {
             if (files.length > 0) {
               const fileName = files[0];
               const rawPath = treePath ? `${treePath}/${fileName}` : fileName;
-              const baseRepoUrl = repoOwner && repoName ? `https://github.com/${repoOwner}/${repoName}` : repoUrl;
+              const baseRepoUrl = repoOwner && repoName ? hostingRepositoryUrl(repoOwner, repoName) : repoUrl;
               result.rawUrl = `${baseRepoUrl}/raw/${branchName}/${rawPath}`;
               if (verbose) {
                 await log(`  🧩 Repository contents resolved fileName=${fileName}`, { verbose: true });

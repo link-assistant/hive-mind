@@ -421,6 +421,8 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
 // For full validation, use validateGitHubUrl() which internally uses parseGitHubUrl().
 // Uses Node.js URL API (https://nodejs.org/api/url.html) for stable parsing.
 export const parseUrlComponents = issueUrl => {
+  const parsed = parseGitHubUrl(issueUrl);
+  if (parsed.valid && parsed.provider) return { owner: parsed.owner, repo: parsed.repo, urlNumber: String(parsed.number) };
   // Use Node.js URL API for reliable parsing
   // This automatically handles hash fragments, query params, and edge cases
   const urlObj = new globalThis.URL(issueUrl);

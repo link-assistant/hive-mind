@@ -1,3 +1,4 @@
+import { withTarget } from '../../git-hosting/context.mjs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
@@ -43,7 +44,7 @@ export function parseTaskRepository(value) {
     owner: parsed.owner,
     repo: parsed.repo,
     fullName: `${parsed.owner}/${parsed.repo}`,
-    url: `https://github.com/${parsed.owner}/${parsed.repo}`,
+    url: parsed.canonical || parsed.normalized,
   };
 }
 
@@ -351,7 +352,10 @@ async function createIssueWithRetry({ repository, title, body, createdAfter, run
  *    optional metadata (labels are resolved by gh before creation, so a missing
  *    label never leaves an issue behind).
  */
-export async function createTaskIssue({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
+export async function createTaskIssue(options) {
+  return withTarget(options.repository.url, () => createTaskIssueForTarget(options));
+}
+async function createTaskIssueForTarget({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-task-issue-'));
   const bodyFile = path.join(tempDir, 'body.md');
   const debug = async message => {
@@ -450,7 +454,10 @@ export async function findOpenIssueWithTitle({ repository, title, run = runComma
  * `reused: true` instead of filing the same task again (issue #3684), so
  * `/solve` continues that issue's pull request.
  */
-export async function createOrReuseTaskIssue({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
+export async function createOrReuseTaskIssue(options) {
+  return withTarget(options.repository.url, () => createOrReuseTaskIssueForTarget(options));
+}
+async function createOrReuseTaskIssueForTarget({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
   const existing = await findOpenIssueWithTitle({ repository, title: await sanitizeForPublication(title), run });
   if (!existing) return createTaskIssue({ repository, title, body, issueType, labels, run, log, verbose });
 

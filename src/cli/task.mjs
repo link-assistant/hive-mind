@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 import { SHARE_GEOLOCATION_OPTION } from '../lib/prompts/geolocation-policy.mjs';
 import { promptText } from '../lib/prompts/prompt-text.mjs';
 import { logFinalPrompts } from '../lib/logging/prompt-log.mjs';
@@ -72,6 +73,7 @@ await initI18n({
 });
 
 const taskInput = argv['task-input'] || argv.taskInput || argv._[0];
+selectCliTarget(taskInput);
 let selectedModel;
 
 const scriptDir = path.dirname(process.argv[1]);

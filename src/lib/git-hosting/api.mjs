@@ -1,0 +1,183 @@
+// Compatibility layer for REST-shaped requests made by the existing solver.
+// Preserve the distinction between issue discussions, PR conversations and
+// inline reviews. Never infer the type by trying the same ID in both trackers.
+import { repository, restEntity, user } from './records.mjs';
+import { runs, statuses } from './checks.mjs';
+import { validPath } from './hosts.mjs';
+import { pullRequestClosesIssue } from '../github/linking.mjs';
+const encode = encodeURIComponent;
+
+export function project(fullName) {
+  if (!validPath(fullName) || !fullName.includes('/')) throw new Error('Expected a repository path');
+  const parts = fullName.split('/');
+  const repo = parts.pop();
+  return { owner: parts.join('/'), repo };
+}
+const resource = /^(?:branches|git|commits|compare|pulls|issues|labels|collaborators|forks|contents|actions|languages|releases|topics|contributors|statuses|events|merge-upstream|tags)$/;
+function splitPath(path, defaultRepo) {
+  const parts = path.slice(6).split('/');
+  // A GitLab subgroup, or even the project itself, can be named "issues".
+  const end = defaultRepo && (path === `repos/${defaultRepo}` || path.startsWith(`repos/${defaultRepo}/`)) ? defaultRepo.split('/').length : parts.findIndex((part, i) => i >= 2 && resource.test(part));
+  const fullName = parts.splice(0, end === -1 ? parts.length : end).join('/');
+  return { target: project(fullName), tail: parts.map(decodeURIComponent) };
+}
+async function compare(p, target, refs) {
+  const [from, to] = refs.split('...');
+  if (!from || !to) throw new Error('Expected base...head');
+  const root = p.path(target);
+  const ref = arg => encode(arg.split(':').at(-1));
+  async function changes(base, head) {
+    if (p.bb) return p.client.list(`${root}/commits?include=${ref(head)}&exclude=${ref(base)}`);
+    const fork = head.includes(':') ? head.split(':')[0] : null;
+    const dest = fork && fork !== target.owner ? p.path({ ...target, owner: fork }) : root;
+    const upstream = dest !== root ? '&from_project_id=' + (await p.getRepository(target)).id : '';
+    const result = await p.client.request(`${dest}/repository/compare?from=${ref(base)}&to=${ref(head)}${upstream}`);
+    if (result.compare_timeout) throw new Error('GitLab comparison timed out');
+    return result.commits;
+  }
+  const commits = await changes(from, to);
+  const behind = await changes(to, from);
+  return { ahead_by: commits.length, behind_by: behind.length, total_commits: commits.length, commits: commits.map(c => ({ ...c, sha: c.id || c.hash })), status: commits.length ? (behind.length ? 'diverged' : 'ahead') : behind.length ? 'behind' : 'identical' };
+}
+export async function reviews(p, target) {
+  const route = p.route(target);
+  if (p.gl) {
+    const approvals = await p.client.request(`${route}/approvals`);
+    return approvals.approved_by.map(({ user: author }) => ({ user: user(author), author: user(author), state: 'APPROVED' }));
+  }
+  if (p.bb) return (await p.getPullRequest(target)).participants.filter(row => row.approved || row.state === 'changes_requested').map(row => ({ ...row, user: user(row.user), state: row.approved ? 'APPROVED' : 'CHANGES_REQUESTED' }));
+  return p.client.list(`${route}/reviews`);
+}
+export async function pullFiles(p, target) {
+  const path = p.route(target);
+  if (!p.bb && !p.gl) return p.client.list(path + '/files');
+  const files = await p.client.list(path + (p.gl ? '/diffs' : '/diffstat'));
+  return files.map(row => ({ ...row, filename: row.new_path || row.new?.path || row.old?.path, previous_filename: row.old_path || row.old?.path, patch: row.diff, additions: row.lines_added, deletions: row.lines_removed }));
+}
+async function entityRequest(p, target, [kind, id, action, detail], query, method, body) {
+  target = { ...target, type: kind === 'pulls' ? 'pull' : 'issue', number: id };
+  if (!id && method === 'GET') {
+    const rows = await p.listEntities({ ...target, state: query.get('state') || 'open', head: query.get('head'), label: query.get('labels') });
+    if (query.get('direction') === 'asc') rows.sort((a, b) => a.number - b.number);
+    return rows.map(restEntity);
+  }
+  const route = p.route(target);
+  if (!action) {
+    if (method === 'GET') return restEntity(await p.getEntity(target));
+    if (['POST', 'PATCH', 'PUT'].includes(method)) {
+      const update = { ...target, title: body.title, body: body.body, state: body.state, labels: body.labels, base: body.base, head: body.head, draft: body.draft };
+      return restEntity(await (kind === 'pulls' ? p.savePull(update) : p.saveIssue(update)));
+    }
+  }
+  if (action === 'comments' || action === 'conversation') {
+    if (method === 'GET') {
+      const rows = await p.comments(target);
+      if (kind === 'issues') return rows;
+      return rows.filter(row => Boolean(row.position || row.inline) === (action === 'comments'));
+    }
+    if (method === 'DELETE' && detail) return p.client.request(`${p.commentsRoute(target)}/${encode(detail)}`, { method });
+    return p.addComment({ ...target, body: body.body, commentId: detail });
+  }
+  if (action === 'reviews') return reviews(p, target);
+  if (action === 'files') return pullFiles(p, target);
+  if (action === 'commits') return (await p.client.list(route + '/commits')).map(commit => ({ ...commit, sha: commit.id || commit.hash }));
+  if (action === 'merge') return p.mergePullRequest({ ...target, method: body.merge_method, sha: body.sha });
+  if (action === 'labels') {
+    const row = await p.getEntity(target);
+    if (method === 'GET') return row.labels;
+    const labels = method === 'DELETE' ? row.labels.map(l => l.name).filter(name => name !== detail) : [...new Set([...row.labels.map(l => l.name), ...body.labels])];
+    return (await (kind === 'pulls' ? p.savePull({ ...target, labels }) : p.saveIssue({ ...target, labels }))).labels;
+  }
+  if (action === 'timeline') {
+    const candidates = await p.listPullRequests({ ...target, state: 'all' });
+    return candidates.filter(pr => pullRequestClosesIssue(pr, id, target.owner, target.repo)).map(pr => ({ event: 'cross-referenced', source: { issue: { ...restEntity(pr), pull_request: { merged_at: pr.merged_at } } } }));
+  }
+  if (action === 'sub_issues' && p.gl) {
+    if (method === 'GET') return (await p.client.list(route + '/links')).filter(item => item.link_type === 'is_blocked_by').map(item => ({ ...item, number: item.iid, html_url: item.web_url }));
+    const issue = await p.client.request(`issues/${encode(body.sub_issue_id)}`);
+    return p.client.request(route + '/links', { method, body: { target_project_id: issue.project_id, target_issue_iid: issue.iid, link_type: 'is_blocked_by' } });
+  }
+  throw new Error(`Unsupported ${p.name} ${kind} operation: ${action}`);
+}
+export async function api(p, endpoint, { method = 'GET', body = {}, paginate, defaultRepo, fields } = {}) {
+  endpoint = endpoint.replace(/^\//, '');
+  if (p.name === 'github') {
+    if (endpoint === 'graphql') {
+      const { query, ...variables } = body;
+      return p.client.request(endpoint, { method: 'POST', body: { query, variables } });
+    }
+    if (paginate && method === 'GET' && !endpoint.includes('/actions/') && !endpoint.includes('check-runs')) return p.client.list(endpoint);
+    return p.client.request(endpoint, { method, body: method === 'GET' ? undefined : body });
+  }
+  const { pathname, searchParams: query } = new URL(endpoint, 'https://api.invalid/');
+  const path = pathname.slice(1);
+  if (path === 'user') return p.getCurrentUser();
+  if (path === 'rate_limit') {
+    const rate = await p.getRateLimitStatus();
+    return { rate, resources: { core: rate } };
+  }
+  if (path.startsWith('users/')) {
+    const name = path.slice(6);
+    if (!validPath(name)) throw new Error('Invalid account');
+    if (p.bb) return { ...(await p.client.request('workspaces/' + encode(name))), login: name, type: 'Organization' };
+    const people = await p.client.request('users?username=' + encode(name));
+    if (people.length) return { ...user(people[0]), type: 'User' };
+    return { ...(await p.client.request('groups/' + encode(name))), login: name, type: 'Organization' };
+  }
+  if (!path.startsWith('repos/')) throw new Error(`${p.name} does not implement this GitHub endpoint`);
+  const { target, tail } = splitPath(path, defaultRepo);
+  const root = p.path(target);
+  const [kind, key, action] = tail;
+  if (!kind && method === 'GET') {
+    const data = await p.getRepository(target);
+    if (p.bb && fields?.includes('permissions')) data.permissions = { push: await p.checkWritePermission(target.owner, target.repo) };
+    return data;
+  }
+  if (kind === 'issues' || kind === 'pulls') return entityRequest(p, target, tail, query, method, body);
+  if (kind === 'compare') return compare(p, target, tail.slice(1).join('/'));
+  if (kind === 'branches' || (kind === 'git' && /^refs?$/.test(key))) {
+    if (!key) return p.client.list(root + (p.gl ? '/repository/branches' : '/refs/branches'));
+    const branch = tail.slice(kind === 'branches' ? 1 : 3).join('/');
+    if (method === 'DELETE') return p.client.request(root + (p.gl ? '/repository/branches/' : '/refs/branches/') + encode(branch), { method });
+    const result = await p.getBranch({ ...target, branch });
+    return { ...result, object: { sha: result.commit.sha } };
+  }
+  if (kind === 'contents') {
+    const file = tail.slice(1).join('/');
+    if (method === 'GET') return p.getFile({ ...target, path: file, branch: query.get('ref') });
+    const branch = body.branch || (await p.getRepository(target)).default_branch || 'main';
+    if (p.gl) return p.client.request(`${root}/repository/files/${encode(file)}`, { method: body.sha ? 'PUT' : 'POST', body: { branch, content: body.content, encoding: 'base64', commit_message: body.message } });
+    const form = new globalThis.FormData();
+    form.set('branch', branch);
+    form.set('message', body.message);
+    form.set('/' + file, new globalThis.Blob([Buffer.from(body.content, 'base64')]), file.split('/').at(-1));
+    return p.client.request(root + '/src', { method: 'POST', form, raw: true });
+  }
+  if (kind === 'forks') return (await p.client.list(root + '/forks')).map(row => repository(row, row.path_with_namespace || row.full_name));
+  if (kind === 'languages') {
+    if (p.gl) return p.client.request(root + '/languages');
+    const { language } = await p.getRepository(target);
+    return language ? { [language]: 100 } : {};
+  }
+  if (kind === 'actions' && key === 'runs') {
+    const items = await runs(p, target, { sha: query.get('head_sha'), branch: query.get('branch') });
+    return { total_count: items.length, workflow_runs: items };
+  }
+  if (kind === 'commits') {
+    if (!action) {
+      const data = await p.client.request(`${root}/${p.gl ? 'repository/commits' : 'commit'}/${encode(key)}`);
+      return { ...data, sha: data.id || data.hash, commit: { message: data.message, committer: { date: data.committed_date || data.date } } };
+    }
+    const items = await statuses(p, target, key);
+    if (action === 'check-runs') return { total_count: items.length, check_runs: items };
+    if (action === 'status') return { statuses: items, total_count: items.length, state: items.some(s => s.state === 'failure') ? 'failure' : items.length && items.every(s => s.state === 'success') ? 'success' : 'pending' };
+    if (action === 'statuses') return items;
+  }
+  if (kind === 'labels' && p.gl) return p.client.request(`${root}/labels${key ? '/' + encode(key) : ''}`, { method, body: method === 'GET' ? undefined : { ...body, color: '#' + body.color } });
+  if (kind === 'collaborators') {
+    const me = await p.getCurrentUser();
+    if (me.login === key && (await p.checkWritePermission(target.owner, target.repo))) return { permission: 'write', user: me };
+    throw new Error('Cannot confirm collaborator permission');
+  }
+  throw new Error(`Unsupported ${p.name} repository operation: ${kind}`);
+}

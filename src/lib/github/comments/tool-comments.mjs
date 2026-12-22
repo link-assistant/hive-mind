@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -410,7 +411,7 @@ const findPostedComment = async ({ $, apiPath, body, since }) => {
  * @param {string} options.body
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
+export const postTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
   if (!$) {
     throw new Error('postTrackedComment requires a command-stream $ helper');
   }
@@ -420,7 +421,7 @@ export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, c
   // We use the /issues/<n>/comments endpoint because it works identically
   // for both PRs and issues (a PR is an issue at this endpoint).
   const updating = /^\d+$/.test(String(existingCommentId || ''));
-  const apiPath = updating ? `repos/${owner}/${repo}/issues/comments/${existingCommentId}` : `repos/${owner}/${repo}/issues/${targetNumber}/comments`;
+  const apiPath = conversationPath(owner, repo, targetNumber, targetType, updating ? existingCommentId : null);
   const method = updating ? 'PATCH' : 'POST';
   const { sanitizeForPublication } = await import('../../logging/sanitize/token-sanitization.mjs');
   // This is the exact outbound mutation boundary. Dangerous local-output
@@ -500,7 +501,7 @@ export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, c
  * @param {string} options.bodyFile - absolute path to the comment body file
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, bodyFile }) => {
+export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, targetType = 'pull', bodyFile }) => {
   if (!$) {
     throw new Error('postTrackedCommentFromFile requires a command-stream $ helper');
   }
@@ -514,7 +515,7 @@ export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber,
   } catch (err) {
     return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
   }
-  return postTrackedComment({ $, owner, repo, targetNumber, body });
+  return postTrackedComment({ $, owner, repo, targetNumber, targetType, body });
 };
 
 /**

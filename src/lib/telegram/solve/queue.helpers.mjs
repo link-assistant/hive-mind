@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 
 import { processesForTool, readToolProcessSnapshot } from '../../queue/work.mjs';
 import { lt } from '../../limits/i18n.mjs';
@@ -21,6 +22,8 @@ import { thresholdToPercent } from '../../queue/config.mjs';
  */
 export function formatQueueItemLink(url) {
   if (!url || typeof url !== 'string') return String(url ?? '');
+  const cloud = parseCloudUrl(url);
+  if (cloud?.valid && cloud.repo) return `[${cloud.hostname}/${cloud.owner}/${cloud.repo}${cloud.number ? '#' + cloud.number : ''}](${cloud.canonical})`;
   const match = url.match(/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:issues|pull)\/(\d+)/i);
   if (match && !/[\])]/.test(url)) {
     const [, owner, repo, number] = match;

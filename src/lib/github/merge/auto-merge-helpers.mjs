@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
+import { conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -127,7 +129,7 @@ export const checkForExistingComment = async (owner, repo, prNumber, commentSign
     // Fetch every PR comment page so long threads don't scope deduplication to
     // a stale first-page session-ending marker.
     const filter = author ? `[.[] | select(.user.login == ${JSON.stringify(author)}) | .body]` : '[.[].body]';
-    const result = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq ${filter} 2>/dev/null`;
+    const result = await commandRunner`gh api ${conversationPath(owner, repo, prNumber)} --paginate --jq ${filter} 2>/dev/null`;
     if (result.code === 0 && result.stdout?.toString()) {
       const rawOutput = result.stdout.toString().trim();
       if (!rawOutput) return false;
@@ -305,7 +307,7 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
     };
 
     // Fetch PR conversation comments
-    const prCommentsResult = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`;
+    const prCommentsResult = await commandRunner`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
     let prComments = [];
     if (prCommentsResult.code === 0 && prCommentsResult.stdout?.toString()) {
       prComments = markReviewBotFeedback('issue_comment', JSON.parse(prCommentsResult.stdout.toString() || '[]'));
@@ -469,7 +471,7 @@ export const trackAuthenticatedUserCommentsSince = async (owner, repo, prNumber,
       return [];
     };
 
-    const prComments = await fetchComments(`repos/${owner}/${repo}/issues/${prNumber}/comments`);
+    const prComments = await fetchComments(`${conversationPath(owner, repo, prNumber)}`);
     const prReviewComments = await fetchComments(`repos/${owner}/${repo}/pulls/${prNumber}/comments`);
     let issueComments = [];
     if (issueNumber && issueNumber !== prNumber) {
@@ -739,7 +741,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
           // produced by `getWorkflowRunsForSha(..., verbose=true)` above — do NOT print the
           // same run list twice. Here we only emit the one-line summary that explains
           // *why* we're still waiting (race vs. real run).
-          const commitUrl = `https://github.com/${owner}/${repo}/pull/${prNumber}/commits/${ciStatus.sha}`;
+          const commitUrl = `${hostingPullUrl(owner, repo, prNumber)}/commits/${ciStatus.sha}`;
           if (verbose) {
             await log(`[VERBOSE] /merge: ${workflowRuns.length} workflow run(s) registered for PR #${prNumber} HEAD ${commitUrl} — waiting for them to publish check-runs (race condition between workflow_run and check_runs APIs, typically ~30–120 s)`);
           }
@@ -958,7 +960,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
       // Issue #1712: One concise line + a per-check entry that includes a plain-English
       // explanation of the status. We do NOT also call getWorkflowRunsForSha here — the
       // detailed CI status already covers the same data via check-runs.
-      const commitUrl = `https://github.com/${owner}/${repo}/pull/${prNumber}/commits/${ciStatus.sha}`;
+      const commitUrl = `${hostingPullUrl(owner, repo, prNumber)}/commits/${ciStatus.sha}`;
       await log(`[VERBOSE] /merge: ${pendingChecks.length} check-run(s) still running/queued on PR #${prNumber} HEAD ${commitUrl}:`);
       for (const c of pendingChecks) {
         const url = c.html_url ? ` — ${c.html_url}` : '';

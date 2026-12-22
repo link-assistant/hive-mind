@@ -1,3 +1,4 @@
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { fetchWithRetry } from '../../network/retry.mjs';
 /**
  * Is GitHub Actions enabled for a repository?
@@ -84,7 +85,7 @@ const fetchStatus = async (fetchImpl, url, timeoutMs, { withBody = false } = {})
  */
 export const probePublicActionsPages = async ({ owner, repo, runs = [], fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) => {
   const evidence = [];
-  const base = `https://github.com/${owner}/${repo}`;
+  const base = hostingRepositoryUrl(owner, repo);
   const page = await fetchStatus(fetchImpl, base, timeoutMs, { withBody: true });
   evidence.push(`GET ${base} → ${page.status ?? page.error}`);
   if (page.status !== 200) return { state: ACTIONS_STATES.UNKNOWN, source: null, evidence };

@@ -1,3 +1,4 @@
+import { conversationPath } from '../../git-hosting/context.mjs';
 /** Repair every required issue link after each AI working session. */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,7 @@ export const reportLeftOutClosingReferences = async ({ run, owner, repo, prNumbe
   const keys = [...conflicts].sort();
   const tag = `<!-- hive-mind:closing-references-left-out ${keys.join(' ')} -->`;
   try {
-    const pages = await ghJson(run, ['api', `repos/${owner}/${repo}/issues/${prNumber}/comments`, '--paginate', '--slurp']);
+    const pages = await ghJson(run, ['api', `${conversationPath(owner, repo, prNumber)}`, '--paginate', '--slurp']);
     if ((Array.isArray(pages) ? pages.flat() : []).some(comment => String(comment?.body || '').includes(tag))) return false;
     const references = keys.map(key => (key.startsWith(`${owner}/${repo}#`) && !argv.fork ? `#${key.split('#').pop()}` : key));
     const one = references.length === 1;

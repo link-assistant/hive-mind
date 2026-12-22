@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * GitHub Merge Ready Tag Sync Library
  *
@@ -12,13 +13,14 @@
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
+import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 
 const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
 // hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
 const exec = (cmd, opts) =>
-  ghWithRateLimitRetry(() => execRaw(cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
+  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
     label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(cmd),
   });
@@ -84,7 +86,7 @@ export async function getLinkedPRsFromTimeline(owner, repo, issueNumber, verbose
     for (const event of timeline) {
       if (event.event === 'cross-referenced' && event.source?.issue?.pull_request != null && event.source?.issue?.state === 'open') {
         const source = event.source.issue;
-        if (!source.html_url?.toLowerCase().startsWith(`https://github.com/${owner}/${repo}/pull/`.toLowerCase()) || !pullRequestClosesIssue(source, issueNumber, owner, repo)) continue;
+        if (!source.html_url?.toLowerCase().startsWith(`${hostingRepositoryUrl(owner, repo)}/pull/`.toLowerCase()) || !pullRequestClosesIssue(source, issueNumber, owner, repo)) continue;
         const prNumber = event.source.issue.number;
         if (!linkedPRNumbers.has(prNumber)) {
           linkedPRNumbers.add(prNumber);

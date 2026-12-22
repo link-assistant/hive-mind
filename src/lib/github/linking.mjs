@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
+import { currentHost } from '../git-hosting/context.mjs';
+import { parseCloudUrl } from '../git-hosting/hosts.mjs';
 
 /**
  * GitHub Issue Linking Detection Library
@@ -34,7 +37,7 @@ export function getClosingReferenceText(text) {
     .replace(/(`+)[^]*?\1/g, ' ');
 }
 
-const CLOSING_KEYWORD = /\b(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s+|\s*:\s*)(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/|([\w.-]+)\/([\w.-]+)#|#)([1-9]\d*)\b/gi;
+const CLOSING_KEYWORD = /\b(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s+|\s*:\s*)(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/|([\w.-]+(?:\/[\w.-]+)*)\/([\w.-]+)#|#)([1-9]\d*)\b/gi;
 const NEGATION = /\b(?:not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['’]t|didn['’]t|without|unable to)\b/gi;
 
 /**
@@ -45,7 +48,10 @@ const NEGATION = /\b(?:not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['
  * at the last negation (and an auxiliary such as "does" right before it).
  */
 function scanClosingKeywords(text) {
-  const visible = getClosingReferenceText(text);
+  const visible = getClosingReferenceText(text).replace(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/issues\/\d+/gi, url => {
+    const ref = parseCloudUrl(url);
+    return ref?.valid && ref.type === 'issue' && ref.provider === currentHost().name ? `${ref.owner}/${ref.repo}#${ref.number}` : url;
+  });
   return [...visible.matchAll(CLOSING_KEYWORD)].map(match => {
     const clause = visible
       .slice(0, match.index)
@@ -124,7 +130,8 @@ export function prClosesIssue(text, issueNumber, owner = null, repo = null, { al
 /** Bare issue numbers are relative to the source PR's repository. */
 export function pullRequestClosesIssue(pr, issueNumber, owner = null, repo = null) {
   const url = pr.url || pr.html_url;
-  const source = url?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/[1-9]\d*(?:$|[/?#])/i);
+  const cloud = parseCloudUrl(url);
+  const source = cloud?.valid && cloud.type === 'pull' ? [url, cloud.owner, cloud.repo] : url?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/[1-9]\d*(?:$|[/?#])/i);
   const allowShortReference = !owner || !repo || !url || Boolean(source && source[1].toLowerCase() === owner.toLowerCase() && source[2].toLowerCase() === repo.toLowerCase());
   return prClosesIssue(pr.body || '', issueNumber, owner, repo, { allowShortReference });
 }
@@ -214,7 +221,10 @@ const REFERENCE_LIST = String.raw`${REFERENCE}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s
  * still wins.
  */
 export function extractPartialIssueMentions(text, owner, repo) {
-  const visible = getClosingReferenceText(text);
+  const visible = getClosingReferenceText(text).replace(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/issues\/\d+/gi, url => {
+    const ref = parseCloudUrl(url);
+    return ref?.valid && ref.type === 'issue' && ref.provider === currentHost().name ? `${ref.owner}/${ref.repo}#${ref.number}` : url;
+  });
   const slug = `${owner}/${repo}`.toLowerCase();
   // The gap before "stays open" has no "#": in "#1 is done and #2 stays open" only #2 stays open.
   const patterns = [new RegExp(String.raw`\b(?:part of|towards?|progress (?:on|towards?))\s+(?:issue\s+)?(${REFERENCE_LIST})`, 'gi'), new RegExp(String.raw`(${REFERENCE_LIST})[^.\n;!?#]{0,80}?\b(?:stays?|remains?|(?:is|are) kept|kept)\s+open\b`, 'gi')];
@@ -258,7 +268,7 @@ export function isAncestorPullRequest(pr, ancestorUrls, owner, repo) {
   if (!sourceOwner || !sourceRepo) return false;
   const number = resolvePrimaryIssueNumber({ body: pr.body, branch: pr.headRefName || pr.head?.ref, owner: sourceOwner, repo: sourceRepo });
   if (!number) return false;
-  const primaryUrl = `https://github.com/${sourceOwner}/${sourceRepo}/issues/${number}`.toLowerCase();
+  const primaryUrl = hostingIssueUrl(sourceOwner, sourceRepo, number).toLowerCase();
   return ancestorUrls.some(url => url.toLowerCase() === primaryUrl);
 }
 

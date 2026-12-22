@@ -1,0 +1,33 @@
+// Expose the common workflow run fields consumed by /merge, /fix and
+// solve's CI wait loop. An inaccessible pipeline must propagate as an error.
+import { web } from './records.mjs';
+const encode = encodeURIComponent;
+export function workflowRun(data) {
+  const sha = data.sha || data.target?.commit?.hash;
+  const branch = data.ref || data.target?.ref_name;
+  const status = (data.status || data.state?.result?.name || data.state?.name || '').toLowerCase();
+  const conclusion = { success: 'success', successful: 'success', failed: 'failure', error: 'failure', stopped: 'cancelled', canceled: 'cancelled', cancelled: 'cancelled', skipped: 'skipped', expired: 'timed_out' }[status] || null;
+  const id = data.id ?? data.build_number;
+  const url = web(data);
+  const name = data.name || data.target?.selector?.pattern || 'Pipeline';
+  return { id, databaseId: id, name, workflowName: name, workflow_id: name, html_url: url, url, head_sha: sha, headSha: sha, head_branch: branch, headBranch: branch, status: conclusion ? 'completed' : status === 'running' || status === 'in_progress' ? 'in_progress' : 'queued', conclusion, created_at: data.created_at || data.created_on, createdAt: data.created_at || data.created_on, updated_at: data.updated_at || data.completed_on };
+}
+export async function runs(provider, target, { sha, branch, limit } = {}) {
+  const base = provider.path(target);
+  const params = new globalThis.URLSearchParams();
+  if (sha) params.set(provider.bb ? 'target.commit.hash' : provider.gl ? 'sha' : 'head_sha', sha);
+  if (branch) params.set(provider.bb ? 'target.ref_name' : provider.gl ? 'ref' : 'branch', branch);
+  if (provider.name === 'github') return provider.client.list(`${base}/actions/runs?${params}`, { limit, key: 'workflow_runs' });
+  const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });
+  return data.map(workflowRun).filter(run => (!sha || run.head_sha === sha) && (!branch || run.head_branch === branch));
+}
+export async function statuses(provider, target, sha) {
+  const base = provider.path(target);
+  const route = provider.gl ? `repository/commits/${encode(sha)}/statuses` : `commit/${encode(sha)}/statuses`;
+  const data = await provider.client.list(`${base}/${route}`);
+  return data.map(entry => {
+    const name = entry.name || entry.key;
+    const run = workflowRun({ ...entry, status: entry.status || entry.state });
+    return { ...run, name, context: name, target_url: entry.target_url || entry.url, state: run.conclusion === 'success' ? 'success' : run.conclusion ? 'failure' : 'pending' };
+  });
+}

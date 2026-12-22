@@ -1,3 +1,5 @@
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { pullUrlFor } from '../../git-hosting/context.mjs';
 import { reportError } from '../../telemetry/sentry.mjs';
 import { addGitHubUrlInputLocation } from './url-diagnostics.mjs';
 import { describeHiddenCharacters, repairGitHubPathParts, repairGitHubUrlText, revealHiddenCharacters, traceUrlRecovery } from './url-recovery.mjs';
@@ -306,7 +308,7 @@ export function parseGitHubUrl(url, options = {}) {
  * @returns {string|null} The normalized URL or null if invalid
  */
 export function normalizeGitHubUrl(url) {
-  const parsed = parseGitHubUrl(url);
+  const parsed = parseCloudUrl(url) ?? parseGitHubUrl(url);
   return parsed.valid ? parsed.normalized : null;
 }
 
@@ -323,7 +325,7 @@ export function normalizeGitHubUrl(url) {
  */
 export function canonicalizeGitHubUrl(url) {
   if (!url || typeof url !== 'string') return url;
-  const parsed = parseGitHubUrl(url);
+  const parsed = parseCloudUrl(url) ?? parseGitHubUrl(url);
   return parsed.valid && parsed.canonical ? parsed.canonical : url.trim();
 }
 
@@ -334,7 +336,7 @@ export function buildGitHubPullRequestUrl({ owner, repo, number } = {}) {
     // parts was missing from a stack trace alone, so name the received values.
     throw new TypeError(`A GitHub pull request URL requires owner, repo, and a positive integer number (received owner=${describeUrlPart(owner)}, repo=${describeUrlPart(repo)}, number=${describeUrlPart(number)})`);
   }
-  return `https://github.com/${owner}/${repo}/pull/${Number(number)}`;
+  return pullUrlFor(owner, repo, Number(number));
 }
 
 /** Render a value for the diagnostic above without hiding null/undefined/''. */
@@ -371,7 +373,7 @@ export function buildGitHubPullRequestUrlOrNull(params = {}) {
  * @returns {boolean} True if the URL matches the specified type(s)
  */
 export function isGitHubUrlType(url, types) {
-  const parsed = parseGitHubUrl(url);
+  const parsed = parseCloudUrl(url) ?? parseGitHubUrl(url);
   if (!parsed.valid) return false;
   const typeArray = Array.isArray(types) ? types : [types];
   return typeArray.includes(parsed.type);

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
+import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Issue #4082 (case 6): merge-order prerequisites declared for a pull request.
  *
@@ -163,7 +165,7 @@ const readJson = async (commandRunner, run) => {
 /** State of a referenced pull request or issue: `{ kind, state, resolved, url, title }`. */
 export const checkReferenceState = async (reference, commandRunner) => {
   const data = await readJson(commandRunner, run => run`gh api repos/${reference.owner}/${reference.repo}/issues/${reference.number}`);
-  const fallbackUrl = `https://github.com/${reference.owner}/${reference.repo}/issues/${reference.number}`;
+  const fallbackUrl = hostingIssueUrl(reference.owner, reference.repo, reference.number);
   if (!data || typeof data !== 'object') return { ...reference, kind: 'unknown', state: 'unknown', resolved: false, url: fallbackUrl, title: null };
   const isPullRequest = Boolean(data.pull_request);
   const merged = Boolean(data.pull_request?.merged_at);
@@ -180,7 +182,7 @@ export const checkReferenceState = async (reference, commandRunner) => {
 export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumber, commandRunner }) => {
   const context = { owner, repo, selfNumbers: [prNumber, issueNumber] };
   const pullRequest = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/pulls/${prNumber}`);
-  const comments = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`);
+  const comments = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate`);
   const sources = [
     { source: 'pull request description', text: pullRequest?.body || '' },
     { source: 'working session summary', text: latestSessionSummary(comments) },

@@ -1,3 +1,4 @@
+import { withTarget } from '../../git-hosting/context.mjs';
 /**
  * Telegram /log command implementation
  *
@@ -288,7 +289,7 @@ export async function registerLogCommand(bot, options) {
         if (parsed && parsed.valid && parsed.owner && parsed.repo) {
           repoUrlDescription = `${parsed.owner}/${parsed.repo}`;
           try {
-            repoVisibility = await detectRepositoryVisibility(parsed.owner, parsed.repo);
+            repoVisibility = await withTarget(parsed, () => detectRepositoryVisibility(parsed.owner, parsed.repo));
           } catch (error) {
             console.error('[ERROR] /log: detectRepositoryVisibility failed:', error);
             repoVisibility = null;

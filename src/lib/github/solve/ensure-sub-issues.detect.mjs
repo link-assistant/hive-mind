@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
 import { promptText, localizePromptConstant } from '../../prompts/prompt-text.mjs';
 
 /**
@@ -146,7 +147,7 @@ export function mergeRequiredSubIssues({ subIssues, requiredNumbers = [], owner 
     const number = Number(raw);
     if (!Number.isInteger(number) || number <= 0) continue;
     if (result.some(entry => entry.number === number && sameRepository(entry))) continue;
-    result.push({ number, title: '', owner, repo, url: owner && repo ? `https://github.com/${owner}/${repo}/issues/${number}` : '', source: 'issue-body' });
+    result.push({ number, title: '', owner, repo, url: owner && repo ? hostingIssueUrl(owner, repo, number) : '', source: 'issue-body' });
   }
 
   return result;

@@ -1,3 +1,5 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+import { getProvider, parseCloudUrl } from '../../git-hosting/index.mjs';
 // Issue #2615: make /hive respect GitHub issue relations when it fills its queue.
 //
 // GitHub has two native relations between issues that describe *order of work*:
@@ -37,6 +39,11 @@ const SAFE_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
  * @returns {{owner: string, repo: string, number: number, key: string, url: string}|null}
  */
 export function parseIssueRef(url) {
+  const cloud = parseCloudUrl(url);
+  if (cloud?.valid && cloud.type === 'issue') {
+    const { hostname, owner, repo, number, canonical } = cloud;
+    return { owner, repo, number, url: canonical, key: `${hostname}/${owner}/${repo}#${number}`.toLowerCase() };
+  }
   const match = typeof url === 'string' ? url.match(ISSUE_URL_PATTERN) : null;
   if (!match) return null;
   const [, owner, repo, number] = match;
@@ -152,6 +159,17 @@ export const createGhGraphQLRunner =
  */
 export function createIssueRelationsFetcher({ execGraphQL, log = async () => {}, batchSize = 25 }) {
   const fetchBatch = async refs => {
+    if (currentHost().name !== 'github') {
+      const provider = getProvider();
+      const relations = [];
+      for (const ref of refs) {
+        const issue = await provider.getIssue(ref);
+        const links = provider.gl ? await provider.client.list(provider.route({ ...ref, type: 'issue' }) + '/links') : [];
+        const connection = type => ({ nodes: links.filter(item => item.link_type === type).map(item => ({ url: item.web_url, state: item.state === 'opened' ? 'OPEN' : 'CLOSED' })) });
+        relations.push(normalizeIssueRelations({ ...issue, blockedBy: connection('is_blocked_by'), blocking: connection('blocks') }));
+      }
+      return relations;
+    }
     const { query, aliases } = buildIssueRelationsQuery(refs);
     if (aliases.length === 0) return [];
     let parsed;

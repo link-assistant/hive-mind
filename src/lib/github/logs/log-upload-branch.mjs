@@ -1,3 +1,4 @@
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { collectAndCommitDevelopmentLogArtifacts } from './development-log.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 
@@ -38,6 +39,6 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
   const sha = commit.stdout.toString().trim();
   if (commit.code !== 0 || !/^[a-f\d]{40,64}$/i.test(sha)) return failed('Could not resolve the published log commit');
   const file = artifacts.copiedLogRelativePath.split('/').map(encodeURIComponent).join('/');
-  const url = `https://github.com/${headRepository}/blob/${sha}/${file}`;
+  const url = `${hostingRepositoryUrl(headRepository)}/blob/${sha}/${file}`;
   return { success: true, type: 'repository', url, rawUrl: url, chunks: 1 };
 }

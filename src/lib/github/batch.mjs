@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { currentHost } from '../git-hosting/context.mjs';
+import { getProvider } from '../git-hosting/index.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 // GitHub batch operations using GraphQL
 
@@ -85,6 +87,15 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
       return {};
     }
 
+    if (currentHost().name !== 'github') {
+      const pulls = await getProvider().listPullRequests({ owner, repo, state: includeStates.length === 1 && includeStates[0] === 'OPEN' ? 'open' : 'all' });
+      return Object.fromEntries(
+        issueNumbers.map(number => {
+          const linkedPRs = pulls.filter(pr => includeStates.includes(pr.state) && pullRequestClosesIssue(pr, number, owner, repo));
+          return [number, { linkedPRs, openPRCount: linkedPRs.filter(pr => pr.state === 'OPEN').length }];
+        })
+      );
+    }
     await log(`   🔍 Batch checking PRs for ${issueNumbers.length} issues using GraphQL...`, { verbose: true });
 
     // GraphQL has complexity limits, so batch in groups of 50
@@ -262,6 +273,12 @@ export async function batchCheckArchivedRepositories(repositories) {
       return {};
     }
 
+    if (currentHost().name !== 'github') {
+      const archived = {};
+      const provider = getProvider();
+      for (const { owner, name } of repositories) archived[`${owner}/${name}`] = await provider.isRepositoryArchived({ owner, repo: name });
+      return archived;
+    }
     await log(`   🔍 Batch checking archived status for ${repositories.length} repositories...`, { verbose: true });
 
     // GraphQL has complexity limits, so batch in groups of 50

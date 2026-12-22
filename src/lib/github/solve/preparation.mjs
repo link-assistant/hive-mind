@@ -1,3 +1,4 @@
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * Pre-execution preparation functionality for solve.mjs
  * Handles timestamp collection, feedback detection, and pre-execution checks
@@ -168,7 +169,7 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
         const workflows = workflowsResult.stdout.toString().trim();
         if (workflows) {
           // Workflows exist, construct the actions URL for the branch
-          forkActionsUrl = `https://github.com/${forkOwner}/${forkRepo}/actions?query=branch%3A${encodeURIComponent(branchName)}`;
+          forkActionsUrl = `${hostingRepositoryUrl(forkOwner, forkRepo)}/actions?query=branch%3A${encodeURIComponent(branchName)}`;
           await log(`${formatAligned('📦', 'Fork workflows detected:', forkActionsUrl)}`);
         }
       }

@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
 import { limitReset, retryLimits, networkAttemptLimit } from '../runtime/errors/retry-config.mjs';
+import { routeRunner, runShell, runTemplate } from '../git-hosting/routing.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './operation-retry.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from '../runtime/errors/transient-errors.mjs';
@@ -86,7 +87,7 @@ export const parseRateLimitReset = error => {
 
 // This probe supports the rate-limit wrapper. Use the transport-only
 // retry driver here to avoid recursively logging another rate-limit request.
-const readRateLimit = (networkMaxAttempts = Infinity) => retryGitHubOperation(() => exec('gh api rate_limit', { timeout: 60_000 }), { label: 'gh api rate_limit', maxAttempts: 2, networkMaxAttempts, retryTruncatedReply: true });
+const readRateLimit = (networkMaxAttempts = Infinity) => retryGitHubOperation(() => runShell(exec, 'gh api rate_limit', { timeout: 60_000 }), { label: 'gh api rate_limit', maxAttempts: 2, networkMaxAttempts, retryTruncatedReply: true });
 
 /**
  * Ask `gh api rate_limit` directly when the error didn't carry a reset header.
@@ -433,7 +434,7 @@ export const isReadOnlyGhCommand = command => classifyGitHubCommand(command)?.re
  */
 export const execGhWithRetry = async (command, options = {}) => {
   const { execOptions, ...retryOptions } = options;
-  return ghWithRateLimitRetry(() => exec(command, execOptions), {
+  return ghWithRateLimitRetry(() => runShell(exec, command, execOptions), {
     label: retryOptions.label || `gh exec (${command.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(command),
     signal: execOptions?.signal,
@@ -497,7 +498,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
         return gitCmdRetry(() => dollar(strings, ...values), { label: `$git (${operation.subcommand})`, ...options });
       })();
     }
-    return ghWithRateLimitRetry(() => dollar(strings, ...values), {
+    return ghWithRateLimitRetry(() => runTemplate(dollar, strings, ...values), {
       label: `$gh (${preview.trim().split(/\s+/).slice(0, 3).join(' ')})`,
       retryTruncatedReply: operation.readOnly,
       ...options,
@@ -526,7 +527,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
  * @returns {(command: string, args: string[], options?: object) => Promise<R>}
  */
 export const wrapRunnerWithGitHubRetry = (run, options = {}) =>
-  wrapRunnerWithTransientRetry(run, {
+  wrapRunnerWithTransientRetry(routeRunner(run), {
     ...options,
     retryGh: (fn, retryOptions) => ghWithRateLimitRetry(fn, retryOptions),
     retryGit: async (fn, retryOptions) => {

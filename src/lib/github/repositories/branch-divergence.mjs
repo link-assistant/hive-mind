@@ -1,3 +1,4 @@
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { commandOutput, isGitHubServerError } from '../../runtime/errors/transient-errors.mjs';
 
 const toCount = value => {
@@ -41,7 +42,7 @@ const buildForkCompareUrl = ({ upstreamRepo, forkedRepo, branchName }) => {
   const [upstreamOwner, upstreamName] = String(upstreamRepo || '').split('/');
   const [forkOwner] = String(forkedRepo || '').split('/');
   if (!upstreamOwner || !upstreamName || !forkOwner || !branchName) return null;
-  return `https://github.com/${upstreamRepo}/compare/${encodeRefForGitHubUrl(branchName)}...${encodeRefForGitHubUrl(`${forkOwner}:${branchName}`)}`;
+  return `${hostingRepositoryUrl(upstreamRepo)}/compare/${encodeRefForGitHubUrl(branchName)}...${encodeRefForGitHubUrl(`${forkOwner}:${branchName}`)}`;
 };
 
 const normalizeForkDivergenceSnapshot = (snapshot = {}) => {
@@ -354,9 +355,9 @@ export function buildBranchSubjectLinks({ owner, repo, branchName, defaultBranch
     baseBranchRef: `${repository}:${baseBranch}`,
     headBranchRef: `${headRepository}:${branchName}`,
     remoteBranchRef: `origin/${branchName}`,
-    repositoryUrl: `https://github.com/${repository}`,
-    branchUrl: `https://github.com/${headRepository}/tree/${encodeRefForGitHubUrl(branchName)}`,
-    compareUrl: `https://github.com/${repository}/compare/${encodeRefForGitHubUrl(baseBranch)}...${encodeRefForGitHubUrl(compareHead)}`,
+    repositoryUrl: hostingRepositoryUrl(repository),
+    branchUrl: `${hostingRepositoryUrl(headRepository)}/tree/${encodeRefForGitHubUrl(branchName)}`,
+    compareUrl: `${hostingRepositoryUrl(repository)}/compare/${encodeRefForGitHubUrl(baseBranch)}...${encodeRefForGitHubUrl(compareHead)}`,
   };
 }
 
@@ -520,7 +521,7 @@ export async function logBlockingPushRejection({ log, formatAligned, branchName,
   await log(`     1. Inspect the remote branch: ${links.branchUrl}`);
   await log(`     2. Compare base and head: ${links.compareUrl}`);
   await log('     3. Clone the repository and checkout the branch:');
-  await log(`        git clone https://github.com/${links.headRepository}.git`);
+  await log(`        git clone ${hostingRepositoryUrl(links.headRepository)}.git`);
   await log(`        cd ${links.headRepository.split('/')[1]}`);
   await log(`        git checkout ${branchName}`);
   await log('');

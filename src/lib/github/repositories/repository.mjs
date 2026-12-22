@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
@@ -341,10 +342,10 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       await log('     Option 1: Use --auto-fork instead of --fork');
       await log('        --auto-fork automatically detects ownership and works directly');
       await log('        on the repository when you have write access, without forking.');
-      await log(`        Example: solve "${issueUrl || `https://github.com/${owner}/${repo}/issues/<number>`}" --auto-fork`);
+      await log(`        Example: solve "${issueUrl || `${hostingRepositoryUrl(owner, repo)}/issues/<number>`}" --auto-fork`);
       await log('');
       await log('     Option 2: Work directly on the repository without forking');
-      await log(`        Example: solve "${issueUrl || `https://github.com/${owner}/${repo}/issues/<number>`}"`);
+      await log(`        Example: solve "${issueUrl || `${hostingRepositoryUrl(owner, repo)}/issues/<number>`}"`);
       await log('');
       await safeExit(1, 'Cannot fork own repository - use --auto-fork or remove --fork flag');
     }
@@ -643,7 +644,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
             await log('');
             await log('  🔧 How to resolve:');
             await log('     Step 1: Verify the repository exists');
-            await log(`            Visit: https://github.com/${owner}/${repo}`);
+            await log(`            Visit: ${hostingRepositoryUrl(owner, repo)}`);
             await log('');
             await log('     Step 2: Check your GitHub permissions');
             await log('            • Are you logged in with the correct account?');
@@ -729,7 +730,7 @@ Please add initial content to the repository. Even a simple README.md (even if i
 Once the repository contains at least one commit with any file, I'll be able to fork it and proceed with solving this issue.
 
 Thank you!`;
-                    const posted = await postTrackedComment({ $, owner, repo, targetNumber: issueNumber, body: commentBody });
+                    const posted = await postTrackedComment({ $, owner, repo, targetNumber: issueNumber, targetType: 'issue', body: commentBody });
                     if (posted.ok) {
                       await log(`${formatAligned('✅', 'Comment created:', `Posted to issue #${issueNumber}${posted.commentId ? ` (id=${posted.commentId})` : ''}`)}`);
                     } else {
@@ -982,7 +983,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
       if (!remoteCheckResult.stdout?.toString() || !remoteCheckResult.stdout.toString().includes('origin')) {
         await log('   Setting up git remote...', { verbose: true });
         // Add origin remote manually
-        await $({ cwd: tempDir })`git remote add origin https://github.com/${repoToClone}.git 2>&1`;
+        await $({ cwd: tempDir })`git remote add origin ${hostingRepositoryUrl(repoToClone)}.git 2>&1`;
       }
       return; // Success - exit function
     }
@@ -1169,7 +1170,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
 
   const addRemoteResult = await $({
     cwd: tempDir,
-  })`git remote add pr-fork https://github.com/${prForkOwner}/${prForkRepoName}.git`;
+  })`git remote add pr-fork ${hostingRepositoryUrl(prForkOwner, prForkRepoName)}.git`;
   if (addRemoteResult.code !== 0) {
     await log(`${formatAligned('❌', 'Error:', 'Failed to add pr-fork remote')}`);
     if (addRemoteResult.stderr?.toString()) {

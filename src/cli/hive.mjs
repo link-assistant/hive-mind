@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { currentHost, selectCliTarget } from '../lib/git-hosting/context.mjs';
+import { getProvider } from '../lib/git-hosting/index.mjs';
+import { issueParts } from '../lib/git-hosting/urls.mjs';
+import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 // Import Sentry instrumentation first (must be before other imports)
 import '../instrument.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
@@ -182,7 +186,7 @@ if (isRunningDirectly) {
     await initI18n({ language: argv.language, uiLanguage: argv.uiLanguage, workLanguage: argv.workLanguage });
     setupVerboseLogInterceptor(); // Issue #1466: capture [VERBOSE] output in log files
     setupStdioLogInterceptor(); // Issue #1549: capture ALL terminal output in log file
-    // Use the universal GitHub URL parser
+    let urlMatch = null;
     if (githubUrl) {
       const parsedUrl = parseGitHubUrl(githubUrl);
       if (!parsedUrl.valid) {
@@ -208,7 +212,7 @@ if (isRunningDirectly) {
         console.error(`     Repaired:  ${formatUrlRepairs(parsedUrl.repairs, { notableOnly: true })}`);
       }
       // Issue #2615: `owner/repo/issues` (or `/pulls`) means that repository, as in the Telegram bot.
-      if (parsedUrl.type === 'issues_list' || parsedUrl.type === 'pulls_list') Object.assign(parsedUrl, { type: 'repo', normalized: `https://github.com/${parsedUrl.owner}/${parsedUrl.repo}` });
+      if (parsedUrl.type === 'issues_list' || parsedUrl.type === 'pulls_list') Object.assign(parsedUrl, { type: 'repo', normalized: buildUrl({ ...parsedUrl, type: 'repo' }) });
       // Check if it's a valid type for hive (user or repo)
       if (parsedUrl.type !== 'user' && parsedUrl.type !== 'repo') {
         console.error('Error: Invalid GitHub URL for monitoring');
@@ -218,28 +222,10 @@ if (isRunningDirectly) {
         await safeExit(1, 'Error occurred');
       }
       // Use the normalized URL
-      githubUrl = parsedUrl.normalized;
-    }
-    // Validate GitHub URL format ONCE AND FOR ALL at the beginning
-    // Parse URL format: https://github.com/owner or https://github.com/owner/repo
-    let urlMatch = null;
-    // Only validate if we have a URL
-    const needsUrlValidation = githubUrl;
-    if (needsUrlValidation) {
-      // Do the regex matching ONCE - this result will be used everywhere
-      urlMatch = githubUrl.match(/^https:\/\/github\.com\/([^/]+)(\/([^/]+))?$/);
-      if (!urlMatch) {
-        console.error('Error: Invalid GitHub URL format');
-        console.error('Expected: https://github.com/owner or https://github.com/owner/repo');
-        console.error('You can use any of these formats:');
-        console.error('  - https://github.com/owner');
-        console.error('  - https://github.com/owner/repo');
-        console.error('  - http://github.com/owner (will be converted to https)');
-        console.error('  - github.com/owner (will add https://)');
-        console.error('  - owner (will be converted to https://github.com/owner)');
-        console.error('  - owner/repo (will be converted to https://github.com/owner/repo)');
-        await safeExit(1, 'Error occurred');
-      }
+      githubUrl = parsedUrl.canonical || parsedUrl.normalized;
+      if (parsedUrl.type === 'repo') githubUrl = buildUrl(parsedUrl);
+      urlMatch = parsedUrl;
+      selectCliTarget(githubUrl);
     }
     // Create log file with timestamp
     // Use log-dir option if provided, otherwise use current working directory
@@ -449,8 +435,8 @@ if (isRunningDirectly) {
       await safeExit(1, 'Error occurred');
     }
     if (urlMatch) {
-      owner = urlMatch[1];
-      repo = urlMatch[3] || null;
+      owner = urlMatch.owner;
+      repo = urlMatch.repo || null;
     }
     // Determine scope
     if (!repo) {
@@ -871,6 +857,8 @@ if (isRunningDirectly) {
             throw new Error('Project mode requires --project-number and --project-owner');
           }
           issues = await fetchProjectIssues(argv.projectNumber, argv.projectOwner, argv.projectStatus);
+        } else if (currentHost().name !== 'github') {
+          issues = await getProvider().searchIssues({ owner, repo, label: argv.allIssues ? undefined : argv.monitorTag });
         } else if (argv.allIssues) {
           // Fetch all open issues without label filter using pagination
           const searchCmd = openIssuesCommand(scope, owner, repo);
@@ -1010,10 +998,10 @@ if (isRunningDirectly) {
           let repoOwner = issue.repository?.owner?.login || issue.repository?.nameWithOwner?.split('/')[0];
           // If repository info is not available, extract it from the issue URL
           if (!repoName || !repoOwner) {
-            const urlMatch = issue.url?.match(/github\.com\/([^/]+)\/([^/]+)\/issues\/\d+/);
+            const urlMatch = issueParts(issue.url);
             if (urlMatch) {
-              repoOwner = urlMatch[1];
-              repoName = urlMatch[2];
+              repoOwner = urlMatch.owner;
+              repoName = urlMatch.repo;
             }
           }
           return { repoOwner, repoName };
@@ -1069,9 +1057,9 @@ if (isRunningDirectly) {
           // Extract issue numbers and repository info from URLs
           const issuesByRepo = {};
           for (const issue of issuesToProcess) {
-            const urlMatch = issue.url.match(/github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)/);
+            const urlMatch = issueParts(issue.url);
             if (urlMatch) {
-              const [, issueOwner, issueRepo, issueNumber] = urlMatch;
+              const { owner: issueOwner, repo: issueRepo, number: issueNumber } = urlMatch;
               const repoKey = `${issueOwner}/${issueRepo}`;
               if (!issuesByRepo[repoKey]) {
                 issuesByRepo[repoKey] = {
@@ -1087,7 +1075,7 @@ if (isRunningDirectly) {
             }
           }
           // Keep issues whose repository cannot be parsed, matching archived filtering.
-          const filteredIssues = issuesToProcess.filter(issue => !issue.url.match(/github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)/));
+          const filteredIssues = issuesToProcess.filter(issue => !issueParts(issue.url));
           let totalSkipped = 0;
           for (const repoData of Object.values(issuesByRepo)) {
             const issueNumbers = repoData.issues.map(i => i.number);

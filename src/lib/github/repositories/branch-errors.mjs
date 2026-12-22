@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-'use strict';
+import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
+('use strict');
 
 /**
  * Branch error handling module for solve.mjs
@@ -123,10 +124,10 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
   // Provide a clearer explanation of what happened
   await log('  🔍 What happened:');
   await log(`     Failed to checkout the branch '${branchName}' for PR #${prNumber}.`);
-  await log(`     Repository: https://github.com/${owner}/${repo}`);
-  await log(`     Pull Request: https://github.com/${owner}/${repo}/pull/${prNumber}`);
+  await log(`     Repository: ${hostingRepositoryUrl(owner, repo)}`);
+  await log(`     Pull Request: ${hostingPullUrl(owner, repo, prNumber)}`);
   if (errorOutput.includes('is not a commit')) {
-    await log(`     The branch doesn't exist in the main repository (https://github.com/${owner}/${repo}).`);
+    await log(`     The branch doesn't exist in the main repository (${hostingRepositoryUrl(owner, repo)}).`);
   } else {
     await log('     Git was unable to find or access the branch.');
   }
@@ -148,12 +149,12 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
     const displayForkRepo = forkRepoName || repo;
     if (branchExistsInFork) {
       await log(`     The PR branch '${branchName}' exists in the fork repository:`);
-      await log(`       https://github.com/${forkOwner}/${displayForkRepo}`);
+      await log(`       ${hostingRepositoryUrl(forkOwner, displayForkRepo)}`);
       await log("     but you're trying to access it from the main repository:");
-      await log(`       https://github.com/${owner}/${repo}`);
+      await log(`       ${hostingRepositoryUrl(owner, repo)}`);
       await log('     This branch does NOT exist in the main repository.');
     } else {
-      await log(`     The PR is from a fork (https://github.com/${forkOwner}/${displayForkRepo})`);
+      await log(`     The PR is from a fork (${hostingRepositoryUrl(forkOwner, displayForkRepo)})`);
       await log(`     but the branch '${branchName}' could not be found there either.`);
       await log('     The branch may have been deleted or renamed.');
     }
@@ -162,16 +163,16 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
     // Use forkRepoName if available, otherwise default to repo
     const displayForkRepo = forkRepoName || repo;
     await log(`     The branch '${branchName}' exists in your fork:`);
-    await log(`       https://github.com/${forkOwner}/${displayForkRepo}`);
+    await log(`       ${hostingRepositoryUrl(forkOwner, displayForkRepo)}`);
     await log('     but NOT in the main repository:');
-    await log(`       https://github.com/${owner}/${repo}`);
+    await log(`       ${hostingRepositoryUrl(owner, repo)}`);
     await log('     You need to use --fork to work with your fork.');
   } else if (userHasFork) {
     await log('     You have a fork of this repository, but the PR branch');
     await log(`     '${branchName}' doesn't exist in either the main repository`);
     await log('     or your fork. It may have been deleted or renamed.');
   } else {
-    await log(`     • The branch '${branchName}' doesn't exist in https://github.com/${owner}/${repo}`);
+    await log(`     • The branch '${branchName}' doesn't exist in ${hostingRepositoryUrl(owner, repo)}`);
     await log('     • This might be a PR from a fork (use --fork option)');
     await log('     • Or the branch may have been deleted/renamed');
   }
@@ -187,7 +188,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
     await log('  └──────────────────────────────────────────────────────────┘');
     await log('');
     await log('  Run this command:');
-    const fullUrl = prNumber ? `https://github.com/${owner}/${repo}/pull/${prNumber}` : issueUrl;
+    const fullUrl = prNumber ? hostingPullUrl(owner, repo, prNumber) : issueUrl;
     await log(`    ../../../solve.mjs "${fullUrl}" --fork`);
     await log('');
     await log('  This will automatically:');
@@ -215,7 +216,7 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
     await log('');
     await log("     If you don't have write access to this repository,");
     await log('     consider using the --fork option:');
-    const altFullUrl = prNumber ? `https://github.com/${owner}/${repo}/pull/${prNumber}` : issueUrl;
+    const altFullUrl = prNumber ? hostingPullUrl(owner, repo, prNumber) : issueUrl;
     await log(`       ../../../solve.mjs "${altFullUrl}" --fork`);
   }
 }
@@ -226,7 +227,7 @@ export async function handleBranchCreationError({ branchName, errorOutput, tempD
   await log('  🔍 What happened:');
   await log(`     Unable to create branch '${branchName}'.`);
   if (owner && repo) {
-    await log(`     Repository: https://github.com/${owner}/${repo}`);
+    await log(`     Repository: ${hostingRepositoryUrl(owner, repo)}`);
   }
   await log('');
   await log('  📦 Git output:');
@@ -270,7 +271,7 @@ export async function handleBranchCreationError({ branchName, errorOutput, tempD
     await log('  🔧 How to fix:');
     await log('     Use the --auto-init-repository flag to automatically initialize the repository:');
     if (owner && repo) {
-      await log(`       solve https://github.com/${owner}/${repo}/issues/<number> --auto-init-repository`);
+      await log(`       solve ${hostingRepositoryUrl(owner, repo)}/issues/<number> --auto-init-repository`);
     } else {
       await log('       solve <issue-url> --auto-init-repository');
     }
@@ -303,9 +304,9 @@ export async function handleBranchVerificationError({ isContinueMode, branchName
     await log("     Git checkout -b command didn't create or switch to the branch.");
   }
   if (owner && repo) {
-    await log(`     Repository: https://github.com/${owner}/${repo}`);
+    await log(`     Repository: ${hostingRepositoryUrl(owner, repo)}`);
     if (prNumber) {
-      await log(`     Pull Request: https://github.com/${owner}/${repo}/pull/${prNumber}`);
+      await log(`     Pull Request: ${hostingPullUrl(owner, repo, prNumber)}`);
     }
   }
   await log('');

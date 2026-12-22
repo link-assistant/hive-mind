@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { withForkSecurityNote, recheckForkSession } from '../repositories/fork-access.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -263,7 +264,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir: params.workspaceTmpDir,
@@ -304,7 +305,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -345,7 +346,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -387,7 +388,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -412,7 +413,7 @@ const executeToolIterationNow = async params => {
       toolResult = await executeAntigravity({
         ...params,
         argv,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         isContinueMode: true,
         forkedRepo: argv.fork,
         feedbackLines,
@@ -442,7 +443,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -484,7 +485,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -529,7 +530,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: hostingPullUrl(owner, repo, prNumber),
         branchName,
         tempDir,
         workspaceTmpDir,

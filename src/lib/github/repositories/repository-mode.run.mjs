@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 
 /**
  * GitHub-backed orchestration for `/solve <github-repository-url>` — repository
@@ -32,7 +33,7 @@ import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
 import { commandOutput, runCommand } from '../fix/github.mjs';
-import { parseGitHubUrl } from '../urls/url-parser.mjs';
+
 import { createTaskIssue } from '../task/issue-creation.mjs';
 import { buildAddSubIssueApiArgs, buildListSubIssuesApiArgs, buildParentIssueApiArgs } from '../task/split.mjs';
 import { MAX_SUB_ISSUES_PER_PARENT, buildCombinedIssueBody, buildCombinedIssueTitle, buildOpenIssuesApiArgs, buildRepositoryModeSummaryLines, findRepositoryModeIssues, isRepositoryModeIssueBody, selectOldestOpenIssues, selectReusableRepositoryModeIssue, selectSingleIssueTarget } from './repository-mode.mjs';

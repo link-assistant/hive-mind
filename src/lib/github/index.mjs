@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl, issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
+import { currentHost } from '../git-hosting/context.mjs';
+import { getProvider } from '../git-hosting/index.mjs';
+import { parseUrl as parseGitHubUrl } from '../git-hosting/urls.mjs';
 import { effectiveThinking } from '../agents/effective-thinking.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 // GitHub-related utility functions. Check if use is already defined (when imported from solve.mjs), if not, fetch it (when running standalone)
@@ -41,7 +45,7 @@ import { QUIET_PROBE } from '../runtime/quiet-probe.mjs'; // issues #2130, #2135
 // must fail instead of hanging the command (require-exec-timeout, issue #3206).
 const BOT_GH_QUERY_TIMEOUT_MS = 60_000;
 import { isInstallationToken, repositoryWriteAccess } from './repositories/write-access.mjs';
-import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl } from './urls/url-parser.mjs';
+import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl } from './urls/url-parser.mjs';
 export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
 // Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See lib/github/comments/tool-comments.mjs for design.
 import { hasNetworkEof } from '../runtime/errors/transient-errors.mjs';
@@ -91,6 +95,12 @@ export const checkFileInBranch = async (owner, repo, fileName, branchName) => {
 };
 // Helper function to check GitHub permissions and warn about missing scopes
 export const checkGitHubPermissions = async () => {
+  const host = currentHost();
+  if (host.name !== 'github') {
+    const result = await getProvider().checkAuth();
+    await log(result.authenticated ? `✅ ${host.displayName} authentication: OK` : `❌ ${host.displayName} authentication failed: ${result.error}`);
+    return result.authenticated;
+  }
   try {
     await log('\n🔐 Checking GitHub authentication and permissions...');
     // Get auth status including token scopes. Issue #2130: capture without mirroring - the parsed summary below is what belongs in the log, not gh's raw account/token/scope block.
@@ -174,7 +184,7 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
   try {
     await log('🔍 Checking repository write permissions...');
     // Use GitHub API to check repository permissions (issue #1536: retry on network errors)
-    const permResult = await ghCmdRetry(() => rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
+    const permResult = await ghCmdRetry(() => $(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: `write perms ${owner}/${repo}` });
     if (permResult.code !== 0) {
       // API call failed - might be a private repo or network issue
       const errorOutput = (permResult.stderr?.toString() ? permResult.stderr.toString() : '') + (permResult.stdout?.toString() ? permResult.stdout.toString() : '');
@@ -237,7 +247,7 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
     await log('');
     await log('   Alternative: Request collaborator access', { level: 'error' });
     await log('      Ask the repository owner to add you as a collaborator:', { level: 'error' });
-    await log(`      https://github.com/${owner}/${repo}/settings/access`, { level: 'error' });
+    await log(`      ${hostingRepositoryUrl(owner, repo)}/settings/access`, { level: 'error' });
     await log('');
     return false;
   } catch (error) {
@@ -753,7 +763,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
         // which is why the incident log shows "🔒 Sanitized 591 secrets" twice.
         // There is now exactly one sanitize pass, and it never buffers the file.
         // Use gh-upload-log default auto mode and shared repository fallback.
-        const uploadDescription = `Solution draft log for https://github.com/${owner}/${repo}/${targetType === 'pr' ? 'pull' : 'issues'}/${targetNumber}`;
+        const uploadDescription = `Solution draft log for ${targetType === 'pr' ? hostingPullUrl(owner, repo, targetNumber) : hostingIssueUrl(owner, repo, targetNumber)}`;
         failureReport.isPublic = isPublicRepo;
         // Failure paths often pass no tempDir; the active session's clone still lets the log reach the PR branch.
         const branchRepositoryPath = tempDir || getActiveDevelopmentLogRepositoryPath();
@@ -845,7 +855,7 @@ ${sessionEndFooter}`;
           // Issue #1625: post via postTrackedCommentFromFile so the returned comment ID is registered in-memory and excluded from the "did the AI post anything?" check.
           let posted;
           try {
-            posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, bodyFile: tempCommentFile });
+            posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, targetType, bodyFile: tempCommentFile });
           } finally {
             await fs.unlink(tempCommentFile).catch(() => {});
           }
@@ -923,7 +933,7 @@ async function attachRegularComment(options, logComment) {
   // Issue #1625: track the posted comment ID so it's excluded from the AI-authored-comment check in --auto-attach-solution-summary.
   let posted;
   try {
-    posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, bodyFile: tempFile });
+    posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, targetType, bodyFile: tempFile });
   } finally {
     await fs.unlink(tempFile).catch(() => {});
   }
@@ -1215,7 +1225,7 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
       await log('🔧 Did you mean to work on the issue instead?', { level: 'error' });
       await log('   Try this corrected command:', { level: 'error' });
       await log('', { level: 'error' });
-      const commandParts = [`solve https://github.com/${owner}/${repo}/issues/${prNumber}`];
+      const commandParts = [`solve ${hostingIssueUrl(owner, repo, prNumber)}`];
       // Issue #3190: suggest the SAME options the user ran with, not a hand-picked subset
       const { getPreservedSolveCliArgs, SOLVE_RELAUNCH_STATE_OPTIONS } = await import('../cli/solve/forwarded-args.mjs');
       commandParts.push(...getPreservedSolveCliArgs({ exclude: [...SOLVE_RELAUNCH_STATE_OPTIONS, 'attach-logs'] }));
@@ -1236,7 +1246,7 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
 export async function detectRepositoryVisibility(owner, repo) {
   try {
     // Issue #1536: retry on transient network errors
-    const visibilityResult = await ghCmdRetry(() => rawDollar$({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
+    const visibilityResult = await ghCmdRetry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
     if (visibilityResult.code === 0) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';

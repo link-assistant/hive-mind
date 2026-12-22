@@ -1,3 +1,4 @@
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,8 +69,8 @@ export async function checkReplacementRepositoryBranchSafety({ $, owner, repo, e
       };
     }
 
-    const upstreamUrl = `https://github.com/${owner}/${repo}.git`;
-    const replacementUrl = `https://github.com/${existingRepository}.git`;
+    const upstreamUrl = `${hostingRepositoryUrl(owner, repo)}.git`;
+    const replacementUrl = `${hostingRepositoryUrl(existingRepository)}.git`;
 
     const upstreamFetch = await runStep($({ cwd: tempDir })`git fetch --filter=blob:none ${upstreamUrl} '+refs/heads/*:refs/remotes/upstream/*' '+refs/pull/*/head:refs/remotes/upstream-pr/*' 2>&1`, 'upstream fetch failed');
     if (!upstreamFetch.ok) {

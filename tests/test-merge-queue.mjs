@@ -143,7 +143,7 @@ test('parseRepositoryUrl rejects null input', () => {
   assert.ok(!result.valid, 'Should reject null input');
 });
 test('parseRepositoryUrl rejects non-GitHub URLs', () => {
-  const result = parseRepositoryUrl('https://gitlab.com/owner/repo');
+  const result = parseRepositoryUrl('https://example.net/owner/repo');
   assert.ok(!result.valid, 'Should reject non-GitHub URL');
 });
 // ============================================================================

@@ -227,7 +227,7 @@ console.log('\n📋 Testing Provider Info');
   assertEqual(info.displayName, 'GitHub', 'Display name should be GitHub');
   assertEqual(info.hostname, 'github.com', 'Hostname should be github.com');
   assertEqual(info.cliTool, 'gh', 'CLI tool should be gh');
-  assert(info.hostnames.includes('github.com'), 'Hostnames should include github.com');
+  assertEqual(info.hostnames[0], 'github.com', 'Hostnames should include github.com');
 }
 
 // Test 11: getProviderForUrl convenience function

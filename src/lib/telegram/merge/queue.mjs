@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTarget } from '../../git-hosting/context.mjs';
 /* eslint-disable no-await-in-loop -- the merge queue handles one pull request at a time and polls GitHub between steps */
 /**
  * Telegram Merge Queue Library
@@ -237,6 +238,9 @@ export class MergeQueueProcessor {
    * @returns {Promise<{success: boolean, error: string|null}>}
    */
   async initialize() {
+    return withTarget(this.target.url, () => this.initializeForTarget());
+  }
+  async initializeForTarget() {
     try {
       this.log(`Initializing merge queue for ${this.owner}/${this.repo}`);
       // Ensure ready label exists
@@ -290,6 +294,9 @@ export class MergeQueueProcessor {
    * @returns {Promise<{success: boolean, stats: Object, error: string|null}>}
    */
   async run() {
+    return withTarget(this.target.url, () => this.runForTarget());
+  }
+  async runForTarget() {
     if (this.status === MergeStatus.RUNNING) {
       return { success: false, stats: this.stats, error: 'Queue is already running' };
     }

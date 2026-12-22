@@ -1,3 +1,4 @@
+import { conversationPath } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 /**
  * Feedback detection module for solve.mjs
@@ -140,7 +141,7 @@ export const detectAndCountFeedback = async params => {
 
         // Get PR conversation comments (PR is also an issue)
         // Use --paginate to get all comments - GitHub API returns max 30 per page by default
-        const prConversationCommentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`;
+        const prConversationCommentsResult = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
         if (prConversationCommentsResult.code === 0) {
           prConversationComments = JSON.parse(prConversationCommentsResult.stdout.toString());
         }

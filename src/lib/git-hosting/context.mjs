@@ -17,3 +17,11 @@ export function selectCliTarget(input) {
 export const repositoryUrl = (owner, repo) => buildUrl({ provider: currentHost().name, owner, repo });
 export const issueUrlFor = (owner, repo, number) => buildUrl({ provider: currentHost().name, owner, repo, number, type: 'issue' });
 export const pullUrlFor = (owner, repo, number) => buildUrl({ provider: currentHost().name, owner, repo, number, type: 'pull' });
+
+// GitHub addresses PR discussions through the issue API. Other services
+// assign issue and review numbers independently, including within a project.
+export function conversationPath(owner, repo, number, type = 'pull', id = null) {
+  const root = `repos/${owner}/${repo}`;
+  if (currentHost().name === 'github') return id ? `${root}/issues/comments/${id}` : `${root}/issues/${number}/comments`;
+  return root + (type === 'issue' ? `/issues/${number}/comments` : `/pulls/${number}/conversation`) + (id ? '/' + id : '');
+}

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { repositoryWriteAccess } from './write-access.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
@@ -106,10 +107,10 @@ export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
           await log('');
           await log('   💡 Solution:', { level: 'error' });
           await log('      • To let Hive Mind work directly in this repository:', { level: 'error' });
-          await log(`        Ask an owner/admin to open https://github.com/${owner}/${repo}/settings/access`, { level: 'error' });
+          await log(`        Ask an owner/admin to open ${hostingRepositoryUrl(owner, repo)}/settings/access`, { level: 'error' });
           await log('        Then add this GitHub account or its team with the Write role (Maintain/Admin also works)', { level: 'error' });
           await log('      • To let Hive Mind work through a fork instead:', { level: 'error' });
-          await log(`        Ask an owner/admin to open https://github.com/${owner}/${repo}/settings`, { level: 'error' });
+          await log(`        Ask an owner/admin to open ${hostingRepositoryUrl(owner, repo)}/settings`, { level: 'error' });
           await log('        Then enable Settings -> General -> Features -> Allow forking', { level: 'error' });
           await log('        For organization-owned private repositories, the organization must also allow private repository forks', {
             level: 'error',
@@ -153,7 +154,7 @@ export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
       await log('   💡 Solutions:', { level: 'error' });
       await log('      • Check your GitHub CLI authentication: gh auth status', { level: 'error' });
       await log("      • Request collaborator access if you don't have it yet", { level: 'error' });
-      await log(`        https://github.com/${owner}/${repo}/settings/access`, { level: 'error' });
+      await log(`        ${hostingRepositoryUrl(owner, repo)}/settings/access`, { level: 'error' });
       await log('');
       await safeExit(1, 'Auto-fork failed - cannot verify private repository permissions');
       return;

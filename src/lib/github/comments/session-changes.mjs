@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
 
 /**
  * Issue #3211: success requires progress by this run.
@@ -275,7 +276,7 @@ export const reportSessionWithoutChanges = async ({ owner, repo, prNumber, issue
   const outcome = await evaluateSessionChanges({ owner, repo, prNumber, issueNumber, $, log });
   if (process.env.HIVE_MIND_FORMAL_AI_DRAFT === '1' && baseline?.logFile) {
     const runLog = isFormalAiModel(baseline.model) ? readRunLog() : '';
-    const target = `https://github.com/${owner || baseline.owner}/${repo || baseline.repo}/issues/${issueNumber || baseline.issueNumber}`;
+    const target = hostingIssueUrl(owner || baseline.owner, repo || baseline.repo, issueNumber || baseline.issueNumber);
     const terminalState = outcome.terminalState ?? extractFormalAiTerminalState(runLog) ?? (outcome.noChanges ? draftPlannerStop(runLog, target) : null);
     try {
       await writeDraftSessionReceipt(baseline.logFile, { ...outcome, terminalState });

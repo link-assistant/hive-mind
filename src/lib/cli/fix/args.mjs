@@ -1,3 +1,4 @@
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 /**
  * Mode-agnostic `/fix` argument handling (issues #1733 and #2184).
  *
@@ -29,6 +30,8 @@ export const FIX_MODES = Object.freeze([Object.freeze({ mode: FIX_MODE_CI_CD, fl
  * contains whitespace, or is otherwise malformed.
  */
 export function parseFixRepository(value) {
+  const cloud = parseCloudUrl(value);
+  if (cloud) return cloud.valid && cloud.type === 'repo' ? { owner: cloud.owner, repo: cloud.repo, fullName: `${cloud.owner}/${cloud.repo}`, url: cloud.canonical } : null;
   const candidate = String(value || '')
     .trim()
     .replace(/^[<([{]+/, '')

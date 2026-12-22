@@ -1,3 +1,5 @@
+import { currentHost } from '../git-hosting/context.mjs';
+import { getProvider } from '../git-hosting/index.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 /**
  * GitHub entity existence validation for /solve command.
@@ -169,7 +171,25 @@ export async function buildMissingBaseBranchErrorMessage({ owner, repo, baseBran
  *   - level: which entity level failed ('user', 'repo', 'branch', 'issue', 'pull')
  *   - details: additional context for verbose logging
  */
-export async function validateGitHubEntityExistence({ owner, repo, number, type, baseBranch, verbose = false, autoAcceptInvite = false }) {
+export async function validateGitHubEntityExistence({ provider = currentHost().name, owner, repo, number, type, baseBranch, verbose = false, autoAcceptInvite = false }) {
+  if (provider !== 'github') {
+    const service = getProvider(provider);
+    let level = 'repo';
+    try {
+      await service.getRepository({ owner, repo });
+      if (baseBranch) {
+        level = 'branch';
+        await service.getBranch({ owner, repo, branch: baseBranch });
+      }
+      if (type === 'pull' || type === 'issue') {
+        level = type;
+        await service.getEntity({ owner, repo, type, number });
+      }
+      return { valid: true };
+    } catch (error) {
+      return { valid: false, level, error: `Cannot access ${service.getProviderInfo().displayName} ${level} in ${owner}/${repo}: ${error.message}` };
+    }
+  }
   // Step 1: Check user/organization existence
   try {
     const userResult = await ghCmdRetry(() => $({ signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api users/${owner} --jq .login`, { retryTruncatedReply: true, label: `check user ${owner}` });

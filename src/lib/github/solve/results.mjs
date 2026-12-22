@@ -1159,7 +1159,7 @@ ${summaryBody}${noChangesNotice ? `\n\n${noChangesNotice}` : ''}
 ---
 *${toolComments.WORKING_SESSION_SUMMARY_AUTOMATED_FOOTER}*`;
 
-    const { ok, commentId, stderr } = await postTrackedComment({ $, owner, repo, targetNumber, body: comment });
+    const { ok, commentId, stderr } = await postTrackedComment({ $, owner, repo, targetNumber, targetType, body: comment });
     if (ok) {
       await log(`✅ Working session summary attached to ${targetType} #${targetNumber}${commentId ? ` (id=${commentId})` : ''}`);
       return true;

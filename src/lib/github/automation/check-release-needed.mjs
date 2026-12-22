@@ -67,7 +67,7 @@ export async function githubReleaseExists({ runner, repository, version, require
   if (!repository) return null;
   const query = requiredAsset ? '{assets: [.assets[] | {name, state}]}' : '.id';
   const result = await runner('gh', ['api', `repos/${repository}/releases/tags/v${version}`, '--jq', query]);
-  if (result.code !== 0) return /HTTP 404|Not Found/i.test(`${result.stderr || ''}${result.stdout || ''}`) ? false : null;
+  if (result.code !== 0) return /HTTP 404|Not Found/i.test(`${result.stderr?.toString() ?? ''}${result.stdout?.toString() ?? ''}`) ? false : null;
   if (!requiredAsset) return true;
   try {
     const { assets } = JSON.parse(result.stdout);

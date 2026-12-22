@@ -29,7 +29,8 @@ export async function verifyMountedGeminiStorage(options) {
       }
     });
   };
-  const source = path.dirname(await fs.realpath(launcher));
+  const directory = path.dirname(await fs.realpath(launcher));
+  const source = path.basename(directory) === 'cli' ? path.dirname(directory) : directory;
   // The root image's executable layer is not a host-socket bind source.
   // Copy its installed runtime into the shared fixture and check every source
   // file before exposing that same production code read-only to native peers.

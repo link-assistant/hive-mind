@@ -1,6 +1,6 @@
 # प्रायोगिक X बॉट (अवधारणा का परीक्षण)
 
-`solve`, `hive`, Telegram और X में GitHub, GitLab और Bitbucket के सीधे लिंक इस्तेमाल करें। प्रमाणीकरण, उदाहरण और सेवाओं के बीच अंतर के लिए [Git होस्टिंग गाइड](GIT-HOSTING.md) देखें। GitLab और Bitbucket के लिए `X_ALLOWED_REPOS` में होस्ट का नाम शामिल करें। बिना होस्ट वाली प्रविष्टियाँ केवल GitHub पर लागू होती हैं।
+`solve`, `hive`, Telegram और X में GitHub, GitLab और Bitbucket के सीधे लिंक इस्तेमाल करें। प्रमाणीकरण, उदाहरण और सेवाओं के बीच अंतर के लिए [Git होस्टिंग गाइड](GIT-HOSTING.hi.md) देखें। GitLab और Bitbucket के लिए `X_ALLOWED_REPOS` में होस्ट का नाम शामिल करें। बिना होस्ट वाली प्रविष्टियाँ केवल GitHub पर लागू होती हैं।
 
 `@BotName solve https://github.com/owner/repo/issues/123` या `@BotName solve https://github.com/owner/repo/pull/456` भेजें। बॉट के हैंडल और एक HTTPS लिंक का उपयोग करें। बॉट X से मिले पूरे लिंक से क्वेरी और फ़्रैगमेंट हटाकर केवल पता [ऑर्केस्ट्रेटर](ORCHESTRATOR.hi.md) को भेजता है। वह अन्य उल्लेखों, अतिरिक्त तर्कों, अपनी पोस्ट और एक ही उपयोगकर्ता के एक घंटे के भीतर दोबारा किए गए अनुरोधों को अनदेखा करता है।
 

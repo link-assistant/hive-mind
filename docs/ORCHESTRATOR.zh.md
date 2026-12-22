@@ -1,6 +1,6 @@
 # Solve 任务调度
 
-`solve`、`hive`、Telegram 和 X 支持 GitHub、GitLab 和 Bitbucket 的直接链接。身份验证、示例及平台差异请参阅 [Git 托管指南](GIT-HOSTING.md)。
+`solve`、`hive`、Telegram 和 X 支持 GitHub、GitLab 和 Bitbucket 的直接链接。身份验证、示例及平台差异请参阅 [Git 托管指南](GIT-HOSTING.zh.md)。
 
 默认情况下，Telegram 机器人使用自己的队列，CLI 在本机执行。在单条 `/solve`、`/codex` 等工具别名、`/merge --auto-resolve`、`/fix` 或 `/hive` 命令中加上 `--use-orchestrator` 即可按需启动本地服务。只有管理员可配置远程地址。
 

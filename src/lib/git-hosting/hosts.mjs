@@ -20,6 +20,12 @@ export function buildUrl({ provider = 'github', owner, repo, type = 'repo', numb
   return `${base}/${host[type]}/${number}`;
 }
 
+// Scan only URL tokens, then validate each path with the same parser as solve.
+export function cloudItems(text) {
+  const links = String(text ?? '').match(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+/gi) || [];
+  return links.map(link => parseCloudUrl(link.replace(/[.]+$/, ''))).filter(item => item?.valid && item.number);
+}
+
 // Validate the raw path before URL normalization can discard /../, backslashes,
 // userinfo, or encoded separators. GitLab projects may have nested namespaces.
 export function parseCloudUrl(original) {

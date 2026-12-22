@@ -1,3 +1,4 @@
+import { cloudItems } from '../../../lib/git-hosting/hosts.mjs';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, normalize } from 'node:path';
 import { snapshotUpper } from './containerd.mjs';
@@ -132,7 +133,7 @@ export async function upperDirectory(row, root, options) {
 
 function targetUrl(command) {
   const text = Array.isArray(command) ? command.join(' ') : command;
-  return typeof text === 'string' ? (/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/\d+\b/i.exec(text)?.[0] ?? null) : null;
+  return typeof text === 'string' ? (/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/\d+\b/i.exec(text)?.[0] ?? cloudItems(text)[0]?.canonical ?? null) : null;
 }
 
 export function correlate(rows, executions) {

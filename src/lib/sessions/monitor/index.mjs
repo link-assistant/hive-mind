@@ -1,3 +1,4 @@
+import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
  * Session monitoring for Telegram bot
  *
@@ -382,23 +383,16 @@ function normalizeSessionUrl(url) {
   // Strip the fragment first, then any trailing slashes, so URLs that carry a fragment after a trailing slash (e.g. `.../issues/18/#comment`) normalize to the same value as the bare `.../issues/18`. Doing it in the other order would leave a dangling trailing slash. (Issue #1871.)
   return url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
 }
-const GITHUB_PULL_REQUEST_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([0-9]+)/g;
 /** Marker prefix parsed by `parseDiskMarkers` (issue #1945/#1988), used to collect just those lines. */
 const DISK_MARKER_LINE_RE = /📊 \[DISK\] /;
-export function extractPullRequestUrlFromText(text, { owner = null, repo = null } = {}) {
-  if (!text) return null;
-  const expectedOwner = owner ? String(owner).toLowerCase() : null;
-  const expectedRepo = repo ? String(repo).toLowerCase() : null;
-  const value = String(text);
-  GITHUB_PULL_REQUEST_URL_RE.lastIndex = 0;
-  let match;
-  while ((match = GITHUB_PULL_REQUEST_URL_RE.exec(value)) !== null) {
-    const [, matchOwner, matchRepo, pullNumber] = match;
-    if (expectedOwner && matchOwner.toLowerCase() !== expectedOwner) continue;
-    if (expectedRepo && matchRepo.toLowerCase() !== expectedRepo) continue;
-    return `https://github.com/${matchOwner}/${matchRepo}/pull/${pullNumber}`;
+export function extractPullRequestUrlFromText(text, { owner = null, repo = null, provider = null } = {}) {
+  const links = cloudItems(text).filter(link => link.type === 'pull');
+  if (!provider || provider === 'github') {
+    for (const [, name, project, number] of String(text || '').matchAll(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g)) {
+      links.push({ owner: name, repo: project, provider: 'github', canonical: `https://github.com/${name}/${project}/pull/${number}` });
+    }
   }
-  return null;
+  return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }
 async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = false, readFile = fs.readFile, rejectedUrls = null } = {}) {
   if (!logPath) return null;

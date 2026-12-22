@@ -716,3 +716,56 @@ test('Review and issue IDs can coincide while preserving removed link repairs ac
     assert.equal(isToolGeneratedComment(notes[1].body || notes[1].content.raw), true);
   }
 });
+
+test('Cleanup, manager recovery and resume preserve provider identity for active checkouts', async () => {
+  const { parseRemoteUrl, extractTaskRefsFromCommand, buildActiveMatchers, folderMatchesActiveTask } = await import('../src/lib/cli/cleanup/index.mjs');
+  const { solveTask } = await import('../src/hive-manager/task/lib/recovery-command.mjs');
+  const { resumablePullRequestUrl } = await import('../src/lib/sessions/resume.mjs');
+  const { isCanonicalPullRequestUrl } = await import('../src/lib/formal-ai/attribution.mjs');
+  for (const [url, pr, remote] of [
+    [gl + '/-/work_items/13', gl + '/-/merge_requests/8', 'git@gitlab.com:team/tools/project.git'],
+    [bb + '/issues/13', pull, bb + '.git'],
+  ]) {
+    const [ref] = extractTaskRefsFromCommand('solve ' + url);
+    const matchers = buildActiveMatchers([ref]);
+    const folder = { branch: 'issue-13-abcdef123456', remotes: [parseRemoteUrl(remote)] };
+    assert.equal(folderMatchesActiveTask(folder, matchers)?.provider, ref.provider);
+    assert.equal(folderMatchesActiveTask({ ...folder, remotes: [{ owner: ref.owner, repo: ref.repo }] }, matchers), null);
+    assert.equal(solveTask('/codex ' + url).target, parseUrl(url).canonical);
+    assert.equal(solveTask('solve ' + pr).target, pr);
+    assert.equal(resumablePullRequestUrl(url, pr), pr);
+    assert.equal(resumablePullRequestUrl(url, 'https://github.com/team/project/pull/8'), null);
+    assert.equal(isCanonicalPullRequestUrl(pr), true);
+  }
+});
+
+test('Killed sessions update only comments on the original issue or review', async () => {
+  const { postKillRecoveryNotice, attachIntermediateSessionLog } = await import('../src/lib/sessions/kill/recovery.mjs');
+  const { currentHost } = await import('../src/lib/git-hosting/context.mjs');
+  for (const [name, url, comment, route] of [
+    ['gitlab', issue, '#note_4', 'issues/13/comments/4'],
+    ['bitbucket', pull, '#comment-4', 'pulls/13/conversation/4'],
+  ]) {
+    let call;
+    const opts = {
+      pullRequestUrl: url,
+      body: 'retry',
+      writeFile: async () => {},
+      unlink: async () => {},
+      runCommand: async (command, args) => {
+        call = { command, args };
+        return { code: 0, stdout: url + comment };
+      },
+    };
+    assert.equal((await postKillRecoveryNotice({ ...opts, commentUrl: url + comment })).posted, true);
+    assert.equal(call.command, process.execPath);
+    assert.ok(call.args.includes(name));
+    assert.ok(call.args.some(arg => arg.endsWith(route)));
+    await postKillRecoveryNotice({ ...opts, commentUrl: 'https://github.com/team/project/pull/13#issuecomment-4' });
+    assert.ok(call.args.includes('comment'));
+    assert.ok(!call.args.includes('PATCH'));
+  }
+  const attached = await attachIntermediateSessionLog({ logPath: 'fixture', attachLogs: true, pullRequestUrl: pull, attachLog: async () => currentHost().name === 'bitbucket' });
+  assert.equal(attached.uploaded, true);
+  assert.equal(currentHost().name, 'github');
+});

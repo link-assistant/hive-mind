@@ -1,3 +1,4 @@
+import { parseCloudUrl, cloudItems } from '../../git-hosting/hosts.mjs';
 /**
  * Core, offline-testable logic for the `hive-cleanup` command (issue #1848).
  *
@@ -84,6 +85,11 @@ export const HIVE_MIND_TEMP_PATTERNS = [
  */
 export function parseTaskUrl(url) {
   if (!url || typeof url !== 'string') return null;
+  const [cloud] = cloudItems(url);
+  if (cloud) {
+    const { provider, owner, repo, type, number } = cloud;
+    return { provider, owner, repo, type, number };
+  }
   const match = url.match(/github\.com[/:]([^/\s]+)\/([^/\s#]+?)(?:\.git)?\/(issues|issue|pull|pulls)\/(\d+)/i);
   if (!match) return null;
   const type = /^pull/i.test(match[3]) ? 'pull' : 'issue';
@@ -107,6 +113,12 @@ export function extractTaskRefsFromCommand(command) {
   if (!command || typeof command !== 'string') return [];
   const refs = [];
   const seen = new Set();
+  for (const cloud of cloudItems(command)) {
+    if (!seen.has(cloud.canonical)) {
+      seen.add(cloud.canonical);
+      refs.push(parseTaskUrl(cloud.canonical));
+    }
+  }
   const re = /github\.com[/:]([^/\s]+)\/([^/\s#]+?)(?:\.git)?\/(issues|issue|pull|pulls)\/(\d+)/gi;
   let m;
   while ((m = re.exec(command)) !== null) {
@@ -128,6 +140,8 @@ export function extractTaskRefsFromCommand(command) {
  */
 export function parseRemoteUrl(remoteUrl) {
   if (!remoteUrl || typeof remoteUrl !== 'string') return null;
+  const cloud = parseCloudUrl(remoteUrl.replace(/^(?:git@|ssh:\/\/git@)(gitlab\.com|bitbucket\.org)[:/]/i, 'https://$1/').replace(/^https:\/\/[^/@]+@/i, 'https://'));
+  if (cloud?.valid && cloud.type === 'repo') return { provider: cloud.provider, owner: cloud.owner, repo: cloud.repo };
   // git@github.com:owner/repo.git  OR  https://github.com/owner/repo(.git)
   const sshMatch = remoteUrl.match(/^[^@]+@[^:]+:([^/]+)\/(.+?)(?:\.git)?$/);
   if (sshMatch) return { owner: sshMatch[1], repo: sshMatch[2] };
@@ -138,7 +152,7 @@ export function parseRemoteUrl(remoteUrl) {
 
 function sameRepo(a, b) {
   if (!a || !b) return false;
-  return a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
+  return (a.provider || 'github') === (b.provider || 'github') && a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
 }
 
 /**
@@ -155,6 +169,7 @@ export function buildActiveMatchers(activeTasks) {
   for (const task of activeTasks || []) {
     if (!task) continue;
     matchers.push({
+      ...(task.provider && { provider: task.provider }),
       owner: task.owner,
       repo: task.repo,
       type: task.type,

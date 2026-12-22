@@ -1,3 +1,5 @@
+import { buildUrl } from '../../git-hosting/hosts.mjs';
+import { withTarget } from '../../git-hosting/context.mjs';
 import { readHeadBranch } from '../../github/pulls/head-branch.mjs';
 /**
  * OS-interaction layer for the `hive-cleanup` command (issue #1848).
@@ -132,7 +134,7 @@ export function readFolderGitInfo(dir) {
     if (!m) continue;
     const parsed = parseRemoteUrl(m[1]);
     if (parsed) {
-      const key = `${parsed.owner}/${parsed.repo}`.toLowerCase();
+      const key = `${parsed.provider || 'github'}/${parsed.owner}/${parsed.repo}`.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
         remotes.push({ ...parsed, url: m[1] });
@@ -530,7 +532,7 @@ export async function collectProcessDebugSessions(options = {}) {
       uuid: status.uuid || id,
       status: status.status || session.status || null,
       command: status.command ? redactProcessText(status.command) : session.command || null,
-      taskUrl: status.command ? extractTaskRefsFromCommand(status.command).map(ref => `https://github.com/${ref.owner}/${ref.repo}/${ref.type === 'pull' ? 'pull' : 'issues'}/${ref.number}`)[0] : session.taskUrl || null,
+      taskUrl: status.command ? extractTaskRefsFromCommand(status.command).map(buildUrl)[0] : session.taskUrl || null,
       workspace: status.workingDirectory || session.workspace || null,
       workingDirectory: status.workingDirectory || null,
       logPath: status.logPath || session.logPath || null,
@@ -651,14 +653,14 @@ export async function listActiveTaskRefsFromProc({ sameMountNamespace = false } 
   );
   const namespace = sameMountNamespace ? await fs.promises.readlink('/proc/self/ns/mnt').catch(() => null) : null;
   for (const [index, cmdline] of cmdlines.entries()) {
-    if (!cmdline || !/github\.com/.test(cmdline)) continue;
+    if (!cmdline || !/(?:github\.com|gitlab\.com|bitbucket\.org)/i.test(cmdline)) continue;
     const taskRefs = extractTaskRefsFromCommand(cmdline);
     if (namespace && taskRefs.length) {
       const taskNamespace = await fs.promises.readlink(`/proc/${pids[index]}/ns/mnt`).catch(() => null);
       if (taskNamespace && taskNamespace !== namespace) continue;
     }
     for (const ref of taskRefs) {
-      const key = `${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
+      const key = `${ref.provider || 'github'}/${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
       if (!seen.has(key)) {
         seen.add(key);
         refs.push(ref);
@@ -735,7 +737,7 @@ export async function listActiveTaskRefsFromSessions(sessionIds) {
     if (status.status && isTerminalSessionStatus(status.status)) continue;
     if (!status.command) continue;
     for (const ref of extractTaskRefsFromCommand(status.command)) {
-      const key = `${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
+      const key = `${ref.provider || 'github'}/${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
       if (!seen.has(key)) {
         seen.add(key);
         refs.push({
@@ -759,7 +761,7 @@ export async function listActiveTaskRefsFromSessions(sessionIds) {
  * @returns {Promise<string|null>}
  */
 export async function resolvePrHeadBranch(ref) {
-  const out = await readHeadBranch(tryExecAsync, ref);
+  const out = await withTarget(ref, () => readHeadBranch(tryExecAsync, ref));
   return out || null;
 }
 
@@ -826,7 +828,7 @@ export async function listSessionTasks(options = {}) {
     const branchCache = new Map();
     for (const task of tasks) {
       if (task.type !== 'pull') continue;
-      const key = `${task.owner}/${task.repo}#${task.number}`;
+      const key = `${task.provider || 'github'}/${task.owner}/${task.repo}#${task.number}`;
       if (!branchCache.has(key)) branchCache.set(key, await resolvePrHeadBranch(task));
       task.branch = branchCache.get(key);
     }
@@ -848,7 +850,7 @@ export async function listSessionTasks(options = {}) {
 export async function getActiveTasks(options = {}) {
   const { useSessions = true, resolveBranches = true, sessionTasks = null, excludeDocker = false } = options;
   const refs = [...(await listActiveTaskRefsFromProc({ sameMountNamespace: excludeDocker }))];
-  const seen = new Set(refs.map(r => `${r.owner}/${r.repo}#${r.number}:${r.type}`));
+  const seen = new Set(refs.map(r => `${r.provider || 'github'}/${r.owner}/${r.repo}#${r.number}:${r.type}`));
 
   if (useSessions) {
     // Active = sessions start-command still reports as non-terminal. Reuse the
@@ -857,7 +859,7 @@ export async function getActiveTasks(options = {}) {
     const allSessionTasks = sessionTasks || (await listSessionTasks({ verbose: false, resolveBranches: false }));
     for (const task of allSessionTasks) {
       if (task.terminal || (excludeDocker && task.isolation === 'docker')) continue;
-      const key = `${task.owner}/${task.repo}#${task.number}:${task.type}`;
+      const key = `${task.provider || 'github'}/${task.owner}/${task.repo}#${task.number}:${task.type}`;
       if (!seen.has(key)) {
         seen.add(key);
         refs.push(task);

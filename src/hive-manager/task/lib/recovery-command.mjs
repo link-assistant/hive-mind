@@ -6,19 +6,19 @@ import { applySolveToolAlias, SOLVE_COMMAND_NAMES, TOOL_SOLVE_COMMAND_ALIASES } 
 import { readAttemptEvidence } from './evidence.mjs';
 
 export function issueTarget(url) {
-  if (!/^https:\/\/github\.com\//i.test(url ?? '')) return null;
+  if (!/^https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\//i.test(url ?? '')) return null;
   const target = parseGitHubUrl(url, { recover: false });
   return target.valid && ['issue', 'pull'].includes(target.type) ? target.canonical.toLowerCase() : null;
 }
 
 export function solveTask(command) {
   if (typeof command !== 'string') return {};
-  const alias = /^\s*\/([\w-]+)\s+['"]?(https:\/\/github\.com\/[^\s'";]+)['"]?(?=\s|$)/i.exec(command);
+  const alias = /^\s*\/([\w-]+)\s+['"]?(https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s'";]+)['"]?(?=\s|$)/i.exec(command);
   if (alias) {
     const name = alias[1].toLowerCase();
     return { target: issueTarget(alias[2]), alias: name, knownAlias: SOLVE_COMMAND_NAMES.includes(name) };
   }
-  const solve = /(?:^\s*|;\s*exec\s+)(?:'solve'|"solve"|solve)\s+['"]?(https:\/\/github\.com\/[^\s'";]+)['"]?(?=\s|$)/i.exec(command);
+  const solve = /(?:^\s*|;\s*exec\s+)(?:'solve'|"solve"|solve)\s+['"]?(https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s'";]+)['"]?(?=\s|$)/i.exec(command);
   return { target: issueTarget(solve?.[1]) };
 }
 

@@ -9,6 +9,8 @@
 
 **वह मास्टर AI जो AI के झुंड को नियंत्रित करता है।** यह एक ऑर्केस्ट्रेटर AI है जो अन्य AI को नियंत्रित करता है। HIVE MIND। SWARM MIND।
 
+`solve`, `hive`, Telegram और X में GitHub, GitLab और Bitbucket के सीधे लिंक इस्तेमाल करें। प्रमाणीकरण, उदाहरण और सेवाओं के बीच अंतर के लिए [Git होस्टिंग गाइड](docs/GIT-HOSTING.md) देखें।
+
 इस AI को सामूहिक मानव बुद्धिमत्ता से जोड़ना भी संभव है, अर्थात यह प्रणाली आवश्यकताओं, विशेषज्ञता और प्रतिक्रिया के लिए मनुष्यों के साथ संवाद कर सकती है।
 
 [![Universal Problem Solving Algorithm](https://github.com/user-attachments/assets/1d91e911-9ba4-456e-a00a-14cdd60d9a0a)](https://github.com/konard/problem-solving)

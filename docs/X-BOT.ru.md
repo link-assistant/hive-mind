@@ -1,5 +1,7 @@
 # Экспериментальный бот X (проверка концепции)
 
+В `solve`, `hive`, Telegram и X можно использовать прямые ссылки на GitHub, GitLab и Bitbucket. В [руководстве по Git-хостингам](GIT-HOSTING.md) описаны авторизация и особенности каждой платформы, приведены примеры. Для GitLab и Bitbucket указывайте домен в `X_ALLOWED_REPOS`. Записи без домена относятся только к GitHub.
+
 Отправьте `@BotName solve https://github.com/owner/repo/issues/123` или `@BotName solve https://github.com/owner/repo/pull/456`. Укажите имя бота и одну ссылку HTTPS. Бот берёт полный адрес из данных X, удаляет параметры запроса и фрагмент и передаёт только адрес [диспетчеру](ORCHESTRATOR.ru.md). Он игнорирует другие упоминания, дополнительные аргументы, собственные публикации и повторные запросы одного пользователя в течение часа.
 
 ## Пробный запуск
@@ -12,7 +14,7 @@ X_BOT_ID=123456789
 X_BOT_USERNAME=BotName
 X_ACCESS_TOKEN=replace-with-user-token
 X_ALLOWED_USERS=123,456
-X_ALLOWED_REPOS=owner/repo,another-owner/*
+X_ALLOWED_REPOS=owner/repo,another-owner/*,gitlab.com/group/project,bitbucket.org/workspace/*
 X_USE_ORCHESTRATOR=127.0.0.1:8080
 X_POLL_INTERVAL=60
 ```

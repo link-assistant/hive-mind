@@ -9,6 +9,8 @@
 
 **Главный ИИ, управляющий роем ИИ.** Оркестрирующий ИИ, который управляет другими ИИ. HIVE MIND. SWARM MIND.
 
+В `solve`, `hive`, Telegram и X можно использовать прямые ссылки на GitHub, GitLab и Bitbucket. В [руководстве по Git-хостингам](docs/GIT-HOSTING.md) описаны авторизация и особенности каждой платформы, приведены примеры.
+
 Также возможно подключить этот ИИ к коллективному человеческому интеллекту — система умеет общаться с людьми для уточнения требований, получения экспертных знаний и обратной связи.
 
 [![Universal Problem Solving Algorithm](https://github.com/user-attachments/assets/1d91e911-9ba4-456e-a00a-14cdd60d9a0a)](https://github.com/konard/problem-solving)

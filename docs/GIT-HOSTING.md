@@ -31,6 +31,8 @@ Configure credentials on the process that makes the request, including the worke
 | GitLab.com      | `glab api` with `glab auth login` | `GITLAB_TOKEN`, `GLAB_TOKEN` or `GITLAB_ACCESS_TOKEN`                                                          |
 | Bitbucket Cloud | REST API 2.0                      | `BITBUCKET_EMAIL` with `BITBUCKET_API_TOKEN` for Basic auth, or `BITBUCKET_ACCESS_TOKEN` alone for Bearer auth |
 
+To create and find forks in a specific Bitbucket workspace, set `BITBUCKET_FORK_WORKSPACE` to its slug. The worker checks write access to the source repository separately and syncs a workspace fork’s default branch locally. For GitLab, `--prefix-fork-name-with-owner-name` joins group and subgroup names with hyphens. On both services the worker stops if it cannot verify a fork’s parent. It leaves unrelated repositories intact.
+
 For a missing command or unsupported CLI option, the adapter can use the host's HTTP API. Supply the corresponding environment token for this path. A remote rejection or an uncertain write result is never a reason to repeat the write on a second transport. Git clone, fetch and push use Git with an ephemeral host-scoped credential header. The API origin is fixed for each host. Custom server URLs are outside this allowlist.
 
 The local orchestrator and Telegram sidecar can serve multiple hosts. The orchestrator passes only the selected host's token variables to each worker. Docker tasks receive those variables by name. When available, the host's `glab` login supplies a GitLab token to images without `glab`. The experimental `--use-router` hosting proxy supports GitHub only. Routed Docker tasks never receive native hosting tokens, so they cannot perform authenticated GitLab or Bitbucket operations through this proxy.
@@ -60,7 +62,7 @@ node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_i
 
 ```sh
 node tests/test-git-hosting-providers.mjs
-node --test tests/test-git-hosting-workflows.mjs
+node --test tests/test-git-hosting-workflows.mjs tests/git-hosting-forks.test.mjs
 node --test --test-name-pattern='direct link' tests/solve-dry-run-4161.test.mjs
 ```
 

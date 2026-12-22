@@ -926,11 +926,11 @@ test('screen sessions keep subgroup paths safe and separate issue and review num
 test('isolated workers receive only the selected host credentials by environment name', async () => {
   const { prepareDockerIsolationStart } = await import('../src/lib/docker/isolation/index.mjs');
   const { workerEnvironment } = await import('../src/orchestrator/lib/workers.mjs');
-  const env = { GH_TOKEN: 'github-credential', GITLAB_TOKEN: 'gitlab-credential', BITBUCKET_API_TOKEN: 'bitbucket-credential', BITBUCKET_EMAIL: 'account@example.invalid' };
+  const env = { GH_TOKEN: 'github-credential', GITLAB_TOKEN: 'gitlab-credential', BITBUCKET_API_TOKEN: 'bitbucket-credential', BITBUCKET_EMAIL: 'account@example.invalid', BITBUCKET_FORK_WORKSPACE: 'my-forks' };
   const options = { sessionId: 'host-902', env, homeDir: '/home/box', existsSync: () => true };
   for (const [url, selected] of [
     [issue, ['GITLAB_TOKEN']],
-    [pull, ['BITBUCKET_API_TOKEN', 'BITBUCKET_EMAIL']],
+    [pull, ['BITBUCKET_API_TOKEN', 'BITBUCKET_EMAIL', 'BITBUCKET_FORK_WORKSPACE']],
     ['https://github.com/team/project/issues/13', ['GH_TOKEN']],
   ]) {
     const { startArgs, launchEnv, mountTargets } = await prepareDockerIsolationStart('solve', [url], options);

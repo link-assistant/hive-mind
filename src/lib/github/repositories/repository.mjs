@@ -30,7 +30,7 @@ const { log, formatAligned } = lib;
 // Import exit handler
 import { safeExit } from '../../runtime/exit-handler.mjs';
 import { ensureAiToolScratchIgnored } from '../../agents/ai-tool-scratch.mjs';
-import { parseForkFullNameFromGhOutput } from './repository-names.mjs';
+import { forkDestination, forkRepositoryName, namespaceOf, parseForkFullNameFromGhOutput } from './repository-names.mjs';
 import { checkReplacementRepositoryBranchSafety } from '../../cli/solve/repository-safety.mjs';
 import { buildForkReplacementBlockedReason, buildForkReplacementSafetyCheckDescription } from '../../cli/solve/repository-recovery-message.mjs';
 // Issue #2192: GitHub throttles *anonymous* git downloads; a token must be sent
@@ -63,7 +63,7 @@ export const checkExistingForkOfRoot = async rootRepo => {
     const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
     checkSetupTransfer(userResult, 'fork owner lookup');
     if (userResult.code !== 0) return null;
-    const currentUser = userResult.stdout.toString().trim();
+    const currentUser = forkDestination(userResult.stdout.toString().trim());
     // Issue #2119: build the jq expression in JS. Its double quotes belong to jq,
     // not to the shell, and command-stream quotes interpolated values itself - so
     // interpolating inside the quotes would leak shell quotes into the comparison.
@@ -324,12 +324,18 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       await log(`${formatAligned('❌', 'Error:', 'Failed to get current user')}`);
       await safeExit(1, repositoryFailure('user lookup', userResult));
     }
-    const currentUser = userResult.stdout.toString().trim();
+    const currentUser = forkDestination(userResult.stdout.toString().trim());
     // Check if user owns the repository (Issue #1206)
     // GitHub doesn't allow forking your own repositories and returns HTTP 403
     // When --fork is explicitly used, fail with a clear error and suggest --auto-fork
     if (prepareOnly && currentUser === owner) return { repoToClone, forkedRepo, upstreamRemote, prForkOwner: forkOwner };
-    if (currentUser === owner) {
+    if (currentHost().name !== 'github') {
+      if (currentUser === owner && !argv.prefixForkNameWithOwnerName) {
+        const reason = `The fork destination matches ${owner}/${repo}. Choose another namespace, use --prefix-fork-name-with-owner-name or use --auto-fork.`;
+        await log(reason, { level: 'error' });
+        return safeExit(1, reason);
+      }
+    } else if (currentUser === owner) {
       await log('');
       await log(`${formatAligned('❌', 'CANNOT FORK OWN REPOSITORY', '')}`, { level: 'error' });
       await log('');
@@ -354,12 +360,12 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
     // Detect if we're trying to fork a repository that shares the same root
     // as an existing fork we already have
     await log(`${formatAligned('🔍', 'Detecting fork conflicts...', '')}`);
-    const rootRepo = prepareOnly ? null : await getRootRepository(owner, repo);
+    const rootRepo = prepareOnly || currentHost().name !== 'github' ? null : await getRootRepository(owner, repo);
     if (rootRepo) {
       const existingFork = await checkExistingForkOfRoot(rootRepo);
 
       if (existingFork) {
-        const existingForkOwner = existingFork.split('/')[0];
+        const existingForkOwner = namespaceOf(existingFork);
         if (existingForkOwner === currentUser) {
           const targetRepo = `${owner}/${repo}`;
           const targetIsRoot = targetRepo === rootRepo;
@@ -407,7 +413,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
     // If --prefix-fork-name-with-owner-name is enabled, prefer owner-repo format
     let existingForkName = null;
     const standardForkName = `${currentUser}/${repo}`;
-    const prefixedForkName = `${currentUser}/${owner.replaceAll('/', '-')}-${repo}`;
+    const prefixedForkName = `${currentUser}/${forkRepositoryName(owner, repo, true)}`;
     // Determine expected fork name based on --prefix-fork-name-with-owner-name option
     const expectedForkName = argv.prefixForkNameWithOwnerName ? prefixedForkName : standardForkName;
     const alternateForkName = argv.prefixForkNameWithOwnerName ? standardForkName : prefixedForkName;
@@ -426,7 +432,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       if (forkCheckResult.code === 0) {
         existingForkName = alternateForkName;
       }
-    } else {
+    } else if (alternateForkName !== `${owner}/${repo}`) {
       // Check if alternate (standard) fork exists when prefix option is enabled
       // If it does, warn user since we won't be using it
       const standardForkCheck = await quietProbe($)`gh repo view ${alternateForkName} --json name`;
@@ -467,6 +473,12 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
         await log('     Or use --no-fork to skip fork validation if you have write access.');
         await log('');
         await safeExit(1, repositoryFailure('fork validation', forkValidation.error, true));
+      } else if (currentHost().name !== 'github') {
+        // A shared workspace can contain an unrelated project with this
+        // slug. GitHub's detached-fork recovery cannot establish ownership.
+        const reason = `Cannot confirm that ${existingForkName} is a fork of ${owner}/${repo}. Choose a different fork destination or use --prefix-fork-name-with-owner-name.`;
+        await log(reason, { level: 'error' });
+        return safeExit(1, reason);
       } else {
         // Issue #1518: Auto-recovery — delete non-fork/mismatched repo and re-fork, but only if no commits would be lost
         await log('');
@@ -584,14 +596,14 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       let forkExists = false;
 
       // Determine the expected fork name based on --prefix-fork-name-with-owner-name option
-      const defaultForkName = argv.prefixForkNameWithOwnerName ? `${owner.replaceAll('/', '-')}-${repo}` : repo;
+      const defaultForkName = forkRepositoryName(owner, repo, argv.prefixForkNameWithOwnerName);
       let actualForkName = `${currentUser}/${defaultForkName}`;
       for (let attempt = 1; attempt <= maxForkRetries; attempt++) {
         let forkResult;
         // Issue #1518: Log the exact fork command for debugging non-fork creation scenarios
-        if (argv.verbose) await log(`${formatAligned('🔧', 'Fork command:', argv.prefixForkNameWithOwnerName ? `gh repo fork ${owner}/${repo} --fork-name ${owner.replaceAll('/', '-')}-${repo} --clone=false` : `gh repo fork ${owner}/${repo} --clone=false`)}`);
+        if (argv.verbose) await log(`${formatAligned('🔧', 'Fork command:', argv.prefixForkNameWithOwnerName ? `gh repo fork ${owner}/${repo} --fork-name ${forkRepositoryName(owner, repo, true)} --clone=false` : `gh repo fork ${owner}/${repo} --clone=false`)}`);
         if (argv.prefixForkNameWithOwnerName) {
-          forkResult = await $`gh repo fork ${owner}/${repo} --fork-name ${owner.replaceAll('/', '-')}-${repo} --clone=false 2>&1`;
+          forkResult = await $`gh repo fork ${owner}/${repo} --fork-name ${forkRepositoryName(owner, repo, true)} --clone=false 2>&1`;
         } else {
           forkResult = await $`gh repo fork ${owner}/${repo} --clone=false 2>&1`;
         }
@@ -809,6 +821,8 @@ Thank you!`;
         const pcv = await validateForkParent(actualForkName, `${owner}/${repo}`);
         if (pcv.isValid) {
           await log(`${formatAligned('✅', 'Fork parent validated:', `${pcv.parent}`)}`);
+        } else if (currentHost().name !== 'github') {
+          return safeExit(1, `Cannot verify the newly created fork ${actualForkName} of ${owner}/${repo}.`);
         } else if (!pcv.isNetworkError) {
           await log(`${formatAligned('⚠️', 'WARNING:', `Fork failed validation (possible gh CLI bug, see issue #1518): ${pcv.error}`)}`, { level: 'warning' });
           reportError(new Error(`Fork created as non-fork: ${pcv.error}`), { context: 'fork_creation_validation', forkRepo: actualForkName, expectedUpstream: `${owner}/${repo}`, isFork: pcv.isFork, parent: pcv.parent, source: pcv.source });
@@ -827,7 +841,7 @@ Thank you!`;
     // Issue #1803: prefix flag controls fork CREATION; for lookup, trust forkRepoName from PR head data.
     const headRepoName = forkRepoName || repo;
     const standardForkName = `${forkOwner}/${headRepoName}`;
-    const prefixedForkName = `${forkOwner}/${owner}-${headRepoName}`;
+    const prefixedForkName = `${forkOwner}/${forkRepositoryName(owner, headRepoName, true)}`;
     const expectedForkName = forkRepoName ? `${forkOwner}/${forkRepoName}` : argv.prefixForkNameWithOwnerName ? prefixedForkName : standardForkName;
     const alternateForkName = forkRepoName ? null : argv.prefixForkNameWithOwnerName ? standardForkName : prefixedForkName;
     await log(`${formatAligned('✅', 'Using fork:', expectedForkName)}\n`);
@@ -1102,7 +1116,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
     await log(`${formatAligned('⚠️', 'Warning:', 'Failed to get current user, cannot set up pr-fork remote')}`);
     return null;
   }
-  const currentUser = userResult.stdout.toString().trim();
+  const currentUser = forkDestination(userResult.stdout.toString().trim());
 
   // If PR is from current user's fork, no need for pr-fork remote
   if (prForkOwner === currentUser) {
@@ -1143,7 +1157,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
   if (!prForkRepoName) {
     const possibleNames = [
       repo, // Standard name: "eo2js"
-      owner ? `${owner.replaceAll('/', '-')}-${repo}` : null, // Prefixed name: "objectionary-eo2js"
+      owner ? forkRepositoryName(owner, repo, true) : null, // Prefixed name: "objectionary-eo2js"
     ].filter(Boolean);
 
     await log(`${formatAligned('🔍', 'Trying common names:', possibleNames.join(', '))}`);
@@ -1161,7 +1175,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
   // If still not found, we cannot proceed
   if (!prForkRepoName) {
     await log(`${formatAligned('❌', 'Error:', `Could not find ${prForkOwner}'s fork of ${owner}/${repo}`)}`);
-    await log(`${formatAligned('', 'Checked:', `${prForkOwner}/${repo} and ${prForkOwner}/${owner.replaceAll('/', '-')}-${repo}`)}`);
+    await log(`${formatAligned('', 'Checked:', `${prForkOwner}/${repo} and ${prForkOwner}/${forkRepositoryName(owner, repo, true)}`)}`);
     await log(`${formatAligned('', 'Suggestion:', 'The fork may have been deleted or renamed')}`);
     await log(`${formatAligned('', 'Workaround:', 'Remove --fork flag to continue work in the original fork')}`);
     return null;

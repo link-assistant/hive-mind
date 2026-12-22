@@ -1,4 +1,4 @@
-import { repositoryUrl as hostingRepositoryUrl, issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
+import { currentHost, branchUrlFor, issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
 /**
  * Compare-API readiness handler for the auto-PR pipeline.
  *
@@ -74,6 +74,14 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
   // and the LOCAL `git rev-list` commit check below (and `gh pr create`
   // itself retries transient 5xx via execGhWithRetry).
   const compareFailedTransiently = !isRepositoryMismatch && isTransientCompareApiError(lastCompareOutput);
+
+  if (currentHost().name !== 'github') {
+    const source = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
+    const message = `${currentHost().displayName} could not confirm new commits against ${targetBranchForCompare} after ${maxCompareAttempts} attempts. Check ${branchUrlFor(source, branchName)} and access to ${owner}/${repo}.`;
+    if (!compareFailedTransiently) throw new Error(message);
+    await log(message + ' A transient error occurred. Verifying the local commits and remote branch before creating the request.', { level: 'warning' });
+    return true;
+  }
 
   if (isRepositoryMismatch) {
     // BEFORE showing any error, verify if the repository is actually a GitHub fork
@@ -263,7 +271,7 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
     await log('     2. Check if the branch exists on GitHub:');
     // Show the correct repository where the branch was pushed
     const branchRepo = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
-    await log(`        ${hostingRepositoryUrl(branchRepo)}/tree/${branchName}`);
+    await log(`        ${branchUrlFor(branchRepo, branchName)}`);
     await log('     3. Check the commit is on GitHub:');
     // Use the correct head reference for the compare API check
     if (argv.fork && forkedRepo) {

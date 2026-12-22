@@ -31,6 +31,8 @@ hive https://bitbucket.org/workspace/project --all-issues --once --dry-run
 | GitLab.com      | `glab api` после `glab auth login` | `GITLAB_TOKEN`, `GLAB_TOKEN` или `GITLAB_ACCESS_TOKEN`                                                  |
 | Bitbucket Cloud | REST API 2.0                       | Для Basic укажите `BITBUCKET_EMAIL` и `BITBUCKET_API_TOKEN`, для Bearer только `BITBUCKET_ACCESS_TOKEN` |
 
+Чтобы создавать и искать форки в нужном рабочем пространстве Bitbucket, укажите его идентификатор (slug) в `BITBUCKET_FORK_WORKSPACE`. Исполнитель отдельно проверяет права на запись в исходный репозиторий и синхронизирует основную ветку форка рабочего пространства локально. В GitLab флаг `--prefix-fork-name-with-owner-name` соединяет имена групп и подгрупп дефисами. Если подтвердить родительский репозиторий форка не удалось, на обоих сервисах исполнитель останавливается и сохраняет посторонние репозитории.
+
 Если команда отсутствует или не поддерживает параметр, адаптер может обратиться к HTTP API с токеном из окружения. При отказе сервера или неопределённом результате записи адаптер не повторяет запись через другой канал. Для клонирования, получения и отправки изменений Git использует временный заголовок авторизации конкретного хоста. Адреса API фиксированы. Пользовательские серверы не входят в список разрешённых.
 
 Локальный оркестратор и вспомогательный контейнер Telegram могут работать с несколькими платформами. Оркестратор передаёт каждому исполнителю переменные с токенами только выбранной платформы. Задачи Docker получают эти переменные по имени. Если на хосте настроен вход через `glab`, его токен GitLab доступен и в образах без `glab`. Экспериментальный прокси `--use-router` для Git поддерживает только GitHub. Задачи Docker с маршрутизацией не получают исходные токены хостингов, поэтому через этот прокси они не могут выполнять операции GitLab или Bitbucket, требующие аутентификации.
@@ -60,7 +62,7 @@ node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_i
 
 ```sh
 node tests/test-git-hosting-providers.mjs
-node --test tests/test-git-hosting-workflows.mjs
+node --test tests/test-git-hosting-workflows.mjs tests/git-hosting-forks.test.mjs
 node --test --test-name-pattern='direct link' tests/solve-dry-run-4161.test.mjs
 ```
 

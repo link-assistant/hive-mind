@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 // Session continuation module for solve command
@@ -546,9 +547,9 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
       // Get current user to determine fork name
       const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
       if (userResult.code === 0) {
-        const currentUser = userResult.stdout.toString().trim();
+        const currentUser = forkDestination(userResult.stdout.toString().trim());
         // Determine fork name based on --prefix-fork-name-with-owner-name option
-        const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
+        const forkRepoName = forkRepositoryName(owner, repo, argv?.prefixForkNameWithOwnerName);
         const forkRepo = `${currentUser}/${forkRepoName}`;
 
         // Check if fork exists

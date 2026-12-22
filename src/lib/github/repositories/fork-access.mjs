@@ -1,3 +1,4 @@
+import { currentHost } from '../../git-hosting/context.mjs';
 import { reportAutomationStop } from '../../automation/automation-stop-reporting.mjs';
 import { resolveCommentAuthorLogins } from '../solve/session-comments.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
@@ -17,6 +18,13 @@ export function isForkHead(data, owner, repo) {
 }
 
 function accessNotice({ owner, viewer, contributor, author, denied }) {
+  const host = currentHost();
+  if (host.name !== 'github') {
+    const action = host.name === 'bitbucket' ? 'Check the worker’s repository permissions in the source workspace.' : 'Check project membership or allow collaboration on the merge request.';
+    return `## 🛑 Automation stopped because fork access needs manual action
+
+${host.displayName} did not confirm write access to the source branch. ${action} Review changes and pipeline definitions before granting access. You can also push the reviewed changes yourself.`;
+  }
   const upstream = viewer && viewer !== owner && !viewer.endsWith('[bot]') ? `@${owner} @${viewer}` : `@${owner}`;
   const fork = author && author !== contributor ? `@${contributor} @${author}` : `@${contributor}`;
   return `## 🛑 Automation stopped because fork access needs manual action
@@ -38,12 +46,13 @@ export async function guardForkSession({ owner, repo, prNumber, argv, data, $, l
     await safeExit(1, message, { skipPreExit: true });
     return false;
   };
-  if (!data?.headRepositoryOwner?.login && !(data?.isCrossRepository && data.author?.login)) return stop('Cannot verify the PR head repository. Check GitHub access and retry.');
+  if (!data?.headRepositoryOwner?.login && !(data?.isCrossRepository && data.author?.login)) return stop(`Cannot verify the PR head repository. Check ${currentHost().displayName} access and retry.`);
   if (!isForkHead(data, owner, repo)) return true;
 
   const contributor = data.headRepositoryOwner?.login || data.author.login;
   const [viewer] = argv.outsideFork ? [argv.forkViewer] : (await resolveCommentAuthorLogins({ $, log })) || [];
-  const ownFork = viewer?.toLowerCase() === contributor.toLowerCase();
+  // Bitbucket account nicknames and workspace slugs are separate identities.
+  const ownFork = currentHost().name !== 'bitbucket' && viewer?.toLowerCase() === contributor.toLowerCase();
   await log(`Fork PR #${prNumber}: owner=${contributor}, ownFork=${ownFork}, maintainerCanModify=${data.maintainerCanModify ?? 'unknown'}`, { verbose: true });
   if (ownFork && data.headRepositoryOwner?.login && data.headRepository) return true;
   if (data.maintainerCanModify === true && data.headRepository) {

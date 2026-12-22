@@ -15,6 +15,12 @@ export function selectCliTarget(input) {
   return currentHost();
 }
 export const repositoryUrl = (owner, repo) => buildUrl({ provider: currentHost().name, owner, repo });
+export function branchUrlFor(repository, branch) {
+  const name = currentHost().name;
+  const path = name === 'gitlab' ? '/-/tree/' : name === 'bitbucket' ? '/src/' : '/tree/';
+  return repositoryUrl(repository) + path + String(branch).split('/').map(encodeURIComponent).join('/');
+}
+
 export const issueUrlFor = (owner, repo, number) => buildUrl({ provider: currentHost().name, owner, repo, number, type: 'issue' });
 export const pullUrlFor = (owner, repo, number) => buildUrl({ provider: currentHost().name, owner, repo, number, type: 'pull' });
 

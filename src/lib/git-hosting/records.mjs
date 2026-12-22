@@ -15,10 +15,17 @@ export function repository(data, fullName) {
   const parent = data.forked_from_project || data.parent;
   const branch = data.default_branch || data.mainbranch?.name;
   const visibility = data.visibility ?? (data.is_private || data.private ? 'private' : 'public');
-  const access = data.permissions && Math.max(data.permissions.project_access?.access_level || 0, data.permissions.group_access?.access_level || 0);
-  const permissions = data.permissions?.push !== undefined ? data.permissions : access ? { push: access >= 30, admin: access >= 40 } : undefined;
+  const roles = data.permissions;
+  let permissions = roles;
+  // GitLab returns both keys with null values for an authenticated reader
+  // outside the project. Omitted permissions still mean access is unknown.
+  if (roles && ('project_access' in roles || 'group_access' in roles)) {
+    const level = Math.max(roles.project_access?.access_level ?? 0, roles.group_access?.access_level ?? 0);
+    permissions = { push: level >= 30, admin: level >= 40 };
+  }
+  const allowForking = data.fork_policy ? data.fork_policy !== 'no_forks' : data.forking_access_level ? data.forking_access_level !== 'disabled' : data.allow_forking;
   const upstream = parent ? repository(parent, parent.full_name || parent.path_with_namespace) : null;
-  return { ...data, name, owner, nameWithOwner, full_name: nameWithOwner, url: web(data), html_url: web(data), default_branch: branch, defaultBranchRef: branch ? { name: branch } : null, private: visibility !== 'public', isPrivate: visibility !== 'public', visibility, permissions, archived: !!data.archived, isArchived: !!data.archived, fork: !!parent || !!data.fork, isFork: !!parent || !!data.fork, parent: upstream, source: data.source || upstream };
+  return { ...data, name, owner, nameWithOwner, full_name: nameWithOwner, url: web(data), html_url: web(data), default_branch: branch, defaultBranchRef: branch ? { name: branch } : null, private: visibility !== 'public', isPrivate: visibility !== 'public', visibility, permissions, allow_forking: allowForking, archived: !!data.archived, isArchived: !!data.archived, fork: !!parent || !!data.fork, isFork: !!parent || !!data.fork, parent: upstream, source: data.source || upstream };
 }
 
 export function comment(data, target) {
@@ -48,12 +55,13 @@ export function entity(data, target) {
   const headRepository = repository({ html_url: projectUrl, clone_url: projectUrl + '.git', ...(data.head?.repo || data.source?.repository || data.sourceProject), full_name: source }, source);
   const headRepositoryOwner = headRepository.owner;
   const isCrossRepository = source !== `${owner}/${repo}` || (data.source_project_id != null && data.source_project_id !== data.target_project_id);
+  const maintainerCanModify = target.provider === 'gitlab' ? headRepository.permissions?.push === true || (data.allow_collaboration ?? data.allow_maintainer_to_push) : data.maintainer_can_modify;
   const isDraft = !!(data.draft || data.work_in_progress);
   const conflict = data.has_conflicts || data.mergeable === false || data.merge_status === 'cannot_be_merged';
   const clean = data.mergeable === true || data.detailed_merge_status === 'mergeable' || (!data.detailed_merge_status && data.merge_status === 'can_be_merged');
   const mergeStateStatus = conflict ? 'DIRTY' : isDraft ? 'DRAFT' : data.mergeable_state?.toUpperCase() || (clean ? 'CLEAN' : 'UNKNOWN');
   const mergedAt = data.merged_at || (merged ? data.closed_on || value.updatedAt : null);
-  return { ...value, headRefName, headRefOid, baseRefName, baseRefOid, headRepository, headRepositoryOwner, isCrossRepository, isDraft, draft: isDraft, merged, mergedAt, merged_at: mergedAt, mergeStateStatus, mergeable: conflict ? 'CONFLICTING' : clean ? 'MERGEABLE' : 'UNKNOWN', merge_commit_sha: data.merge_commit_sha || data.merge_commit?.hash, maintainerCanModify: data.allow_collaboration ?? data.maintainer_can_modify, maintainer_can_modify: data.allow_collaboration ?? data.maintainer_can_modify, head: data.head || { ref: headRefName, sha: headRefOid, repo: headRepository, user: headRepositoryOwner }, base: data.base || { ref: baseRefName, sha: baseRefOid, repo: { full_name: `${owner}/${repo}` } } };
+  return { ...value, headRefName, headRefOid, baseRefName, baseRefOid, headRepository, headRepositoryOwner, isCrossRepository, isDraft, draft: isDraft, merged, mergedAt, merged_at: mergedAt, mergeStateStatus, mergeable: conflict ? 'CONFLICTING' : clean ? 'MERGEABLE' : 'UNKNOWN', merge_commit_sha: data.merge_commit_sha || data.merge_commit?.hash, maintainerCanModify, maintainer_can_modify: maintainerCanModify, head: data.head || { ref: headRefName, sha: headRefOid, repo: headRepository, user: headRepositoryOwner }, base: data.base || { ref: baseRefName, sha: baseRefOid, repo: { full_name: `${owner}/${repo}` } } };
 }
 
 export function restEntity(value) {

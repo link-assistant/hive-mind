@@ -139,7 +139,7 @@ runTest('lib/github/repositories/repository.mjs builds fork names using headRepo
     throw new Error('standardForkName does not use headRepoName');
   }
 
-  if (!content.includes('const prefixedForkName = `${forkOwner}/${owner}-${headRepoName}`;')) {
+  if (!content.includes('const prefixedForkName = `${forkOwner}/${forkRepositoryName(owner, headRepoName, true)}`;')) {
     throw new Error('prefixedForkName does not use headRepoName');
   }
 });

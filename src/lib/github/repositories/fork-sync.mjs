@@ -197,7 +197,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
 
               if (!pushDecision.shouldPush) {
                 await log(`${formatAligned('ℹ️', 'Skipping fork push:', `${upstreamDefaultBranch} synced locally only`)}`);
-                await log(`${formatAligned('', 'Reason:', `Fork ${forkedRepo} is owned by ${pushDecision.forkOwner}, not ${currentUser || 'the current user'}`)}`, {
+                await log(`${formatAligned('', 'Reason:', pushDecision.reason === 'workspace-owned' ? 'A Bitbucket workspace owns the fork' : `Fork ${forkedRepo} is owned by ${pushDecision.forkOwner}, not ${currentUser || 'the current user'}`)}`, {
                   verbose: true,
                 });
                 await log(`${formatAligned('', 'Next:', 'Continuing on the PR branch (maintainer edits allowed on the PR head only)')}`, {

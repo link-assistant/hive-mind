@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { forkDestination, forkRepositoryName } from './repository-names.mjs';
 import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 ('use strict');
 
@@ -71,9 +72,9 @@ export async function handleBranchCheckoutError({ branchName, prNumber, errorOut
     try {
       const userResult = await quietProbe($)`gh api user --jq .login`;
       if (userResult.code === 0) {
-        const currentUser = userResult.stdout.toString().trim();
+        const currentUser = forkDestination(userResult.stdout.toString().trim());
         // Determine fork name based on --prefix-fork-name-with-owner-name option
-        const userForkRepoName = argv && argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
+        const userForkRepoName = forkRepositoryName(owner, repo, argv?.prefixForkNameWithOwnerName);
         const userForkRepo = `${currentUser}/${userForkRepoName}`;
         const forkCheckResult = await quietProbe($)`gh repo view ${userForkRepo} --json parent 2>/dev/null`;
         if (forkCheckResult.code === 0) {

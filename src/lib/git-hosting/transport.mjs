@@ -106,6 +106,12 @@ export class Transport {
       return this.request(new URL(location, url).href, { raw, headersOnly, signal, redirects: redirects + 1 });
     }
     if (!response.ok) {
+      // Preserve idempotent PR recovery without logging arbitrary response
+      // bodies, which can include private branch names or request details.
+      if (method === 'POST' && /\/(?:pulls|merge_requests|pullrequests)$/.test(path) && [400, 409, 422].includes(response.status)) {
+        const detail = await response.text().catch(() => '');
+        if (/(?:pull|merge) request already exists/i.test(detail)) throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} (a pull request already exists)`), { status: response.status });
+      }
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
       throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });
     }

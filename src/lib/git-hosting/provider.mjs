@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { isInstallationToken } from '../github/repositories/write-access.mjs';
 import { Transport, credentials, execute } from './transport.mjs';
-import { buildUrl, validPath } from './hosts.mjs';
+import { buildUrl, forkWorkspace, validPath } from './hosts.mjs';
 import { parseUrl } from './urls.mjs';
 import { comment, entity, repository, user, web } from './records.mjs';
 
@@ -88,8 +88,8 @@ export class GitHostingProvider {
     if (this.bb) {
       const fullName = `${owner}/${repo}`;
       this.path({ owner, repo });
-      const perms = await this.client.list('user/permissions/repositories?q=' + encode(`repository.full_name="${fullName}"`));
-      return ['write', 'admin'].includes(perms[0]?.permission);
+      const perms = await this.client.list(`user/workspaces/${owner}/permissions/repositories?q=` + encode(`repository.full_name="${fullName}"`));
+      return perms.some(row => row.repository?.full_name === fullName && ['write', 'admin'].includes(row.permission));
     }
     const data = await this.getRepository({ owner, repo });
     return data.permissions?.push ?? (this.gl ? false : null);
@@ -129,8 +129,12 @@ export class GitHostingProvider {
   async forkRepository(target) {
     const { name } = target;
     const body = this.gl ? { name, path: name } : { name };
+    const slug = this.bb && forkWorkspace(this.client.env);
+    if (slug) body.workspace = { slug };
     const data = await this.client.request(`${this.path(target)}/${this.gl ? 'fork' : 'forks'}`, { method: 'POST', body });
-    return repository(data, data.full_name || data.path_with_namespace);
+    const fork = repository(data, data.full_name || data.path_with_namespace);
+    fork.url ??= this.buildUrl({ owner: fork.owner.login, repo: fork.name });
+    return fork;
   }
   // Bitbucket Cloud has no PR labels. Keep the label set on a single
   // account-owned comment. An arbitrary participant must never be able to

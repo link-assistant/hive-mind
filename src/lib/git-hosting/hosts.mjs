@@ -13,7 +13,7 @@ const tokens = {
   gitlab: ['GITLAB_TOKEN', 'GLAB_TOKEN', 'GITLAB_ACCESS_TOKEN'],
   bitbucket: ['BITBUCKET_API_TOKEN', 'BITBUCKET_ACCESS_TOKEN', 'BITBUCKET_TOKEN', 'BITBUCKET_APP_PASSWORD'],
 };
-const identity = ['BITBUCKET_EMAIL', 'BITBUCKET_USERNAME'];
+const identity = ['BITBUCKET_EMAIL', 'BITBUCKET_USERNAME', 'BITBUCKET_FORK_WORKSPACE'];
 export const hostingEnvNames = Object.freeze([...Object.values(tokens).flat(), ...identity]);
 
 export function hostingEnvironment(provider, env) {
@@ -23,6 +23,15 @@ export function hostingEnvironment(provider, env) {
 
 export function validPath(path) {
   return typeof path === 'string' && path.split('/').every(part => /^[\w.][\w.-]*$/.test(part) && !/^\.+$/.test(part));
+}
+
+// A Bitbucket workspace slug is independent of the authenticated user's
+// nickname. It selects a fork destination and never establishes ownership.
+export function forkWorkspace(env = process.env) {
+  const slug = env.BITBUCKET_FORK_WORKSPACE;
+  if (!slug) return undefined;
+  if (!validPath(slug) || slug.includes('/')) throw new Error('Invalid Bitbucket fork workspace');
+  return slug;
 }
 
 export function buildUrl({ provider = 'github', owner, repo, type = 'repo', number }) {

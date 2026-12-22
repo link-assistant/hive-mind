@@ -1,3 +1,17 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+import { forkWorkspace, parseCloudUrl } from '../../git-hosting/hosts.mjs';
+
+export function forkDestination(login, env = process.env) {
+  return currentHost().name === 'bitbucket' ? forkWorkspace(env) || login : login;
+}
+
+export function forkRepositoryName(owner, repo, prefix) {
+  return prefix ? `${owner.replaceAll('/', '-')}-${repo}` : repo;
+}
+
+export const namespaceOf = fullName => fullName.slice(0, fullName.lastIndexOf('/'));
+export const comparisonSource = fullName => (currentHost().name === 'github' ? namespaceOf(fullName) : fullName);
+
 const OWNER_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 const REPOSITORY_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const FULL_NAME_IN_TEXT_PATTERN = /(?:^|\s)([A-Za-z0-9_-]+\/[A-Za-z0-9._-]+)(?=$|\s|[),.;:])/;
@@ -52,6 +66,16 @@ function parseGitHubRepositoryUrlToken(token) {
  */
 export function parseForkFullNameFromGhOutput(output) {
   const text = String(output || '');
+  const host = currentHost();
+  if (host.name !== 'github') {
+    // The adapter returns a single repository URL. Ignore diagnostics and
+    // links from unrelated hosts, even if they contain a matching slug.
+    for (const token of text.match(/\S+/g) || []) {
+      const target = parseCloudUrl(trimOutputToken(token));
+      if (target?.valid && target.provider === host.name && target.type === 'repo') return `${target.owner}/${target.repo}`;
+    }
+    return null;
+  }
 
   for (const token of text.match(/\S+/g) || []) {
     const parsed = parseGitHubRepositoryUrlToken(token);

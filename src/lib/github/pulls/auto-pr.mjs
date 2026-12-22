@@ -1,5 +1,6 @@
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { validPath } from '../../git-hosting/hosts.mjs';
+import { comparisonSource, namespaceOf } from '../repositories/repository-names.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Auto PR creation functionality for solve.mjs
@@ -804,7 +805,7 @@ ${prBody}`,
           // auto-added `upstream` remote.
           let command;
           if (argv.fork && forkedRepo) {
-            const forkUser = forkedRepo.split('/')[0];
+            const forkUser = namespaceOf(forkedRepo);
             command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
           } else {
             command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
@@ -824,7 +825,7 @@ ${prBody}`,
 
           const prCreateExecOptions = { encoding: 'utf8', cwd: tempDir, env: process.env };
           const prCreateRetryLogger = msg => log(msg, { level: 'warn' });
-          const prHeadRef = argv.fork && forkedRepo ? `${forkedRepo.split('/')[0]}:${branchName}` : branchName;
+          const prHeadRef = argv.fork && forkedRepo ? `${comparisonSource(forkedRepo)}:${branchName}` : branchName;
 
           // Issue #2168: `execGhWithRetry` now retries GitHub 5xx / GraphQL
           // internal errors. A mutation that GitHub committed but failed to
@@ -877,7 +878,7 @@ ${prBody}`,
 
               // Rebuild command without --assignee flag (Issue #1774: --repo always pinned)
               if (argv.fork && forkedRepo) {
-                const forkUser = forkedRepo.split('/')[0];
+                const forkUser = namespaceOf(forkedRepo);
                 command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
               } else {
                 command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
@@ -914,7 +915,7 @@ ${prBody}`,
 
             // Try to get the PR URL using gh pr list
             await log('   Attempting to find PR using gh pr list...', { verbose: true });
-            const prListResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60_000) })`gh pr list --head ${branchName} --json url --jq '.[0].url'`;
+            const prListResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60_000) })`gh pr list --repo ${owner}/${repo} --head ${currentHost().name === 'github' ? branchName : prHeadRef} --json url --jq '.[0].url'`;
             if (prListResult.code === 0 && prListResult.stdout.toString().trim()) {
               prUrl = prListResult.stdout.toString().trim();
               await log(`   Found PR URL: ${prUrl}`, { verbose: true });

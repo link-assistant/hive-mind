@@ -574,7 +574,7 @@ export async function mergePullRequest(owner, repo, prNumber, options = {}, verb
     // Issue #2335: every merge entry point, including the queue, re-reads the
     // description and refuses to merge a pull request that does not close its issues.
     // Issue #2406: with the experimental --requirements-report (#3469), nor one without a current, complete requirements report.
-    const links = await checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber: options.issueNumber, logger: async message => console.log(message), verbose, allowCrossRepositoryClosing: issueClosingOptions(options).allowCrossRepositoryClosing, requirementsReport: isRequirementsReportEnabled(options) });
+    const links = await checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber: options.issueNumber, closedIssuePolicy: options.closedIssuePolicy, logger: async message => console.log(message), verbose, allowCrossRepositoryClosing: issueClosingOptions(options).allowCrossRepositoryClosing, requirementsReport: isRequirementsReportEnabled(options) });
     if (links.blocker) return { success: false, error: links.blocker.message, category: links.blocker.reason, terminal: true, recoverable: false, resolution: links.blocker.resolution, blocker: links.blocker };
     let mergeArgs = `--repo ${owner}/${repo}`;
     // Issue #2406: merge exactly the commit that was verified, not one pushed since.

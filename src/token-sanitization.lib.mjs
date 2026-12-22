@@ -116,6 +116,9 @@ const initSecretlint = async () => {
         {
           id: '@secretlint/secretlint-rule-preset-recommend',
           rule: builtin.presetRecommend,
+          // Keep flagging GitHub-shaped placeholders for redaction and exception counts
+          // even when Secretlint 15 would skip them based on their checksum.
+          rules: [{ id: '@secretlint/secretlint-rule-github', options: { checkChecksum: false } }],
         },
       ],
     };

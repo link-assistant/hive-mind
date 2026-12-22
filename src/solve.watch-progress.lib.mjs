@@ -14,6 +14,7 @@
  *    publishes the disposition on GitHub.
  */
 
+import { isClosedIssueHold } from './solve.closed-issue.lib.mjs';
 import { emitSolveProgress } from './solve-progress.lib.mjs';
 import { withWatchdog } from './wait-watchdog.lib.mjs';
 import { markMonitoringStarted, markMonitoringEnded } from './tool-comments.lib.mjs';
@@ -128,7 +129,8 @@ export const createWatchStallGuard = ({ log, deadlineMs = WATCH_CHECK_DEADLINE_M
 /** Mark monitoring as finished for the Telegram monitor and later log uploads. */
 export const finishWatch = ({ result, watchStartedAt, checks = 0, emit = emitSolveProgress } = {}) => {
   markMonitoringEnded();
-  emit({ phase: 'finished', decision: result?.success ? 'success' : 'stopped', reason: result?.reason || 'unknown', check: checks, since: iso(watchStartedAt) });
+  const held = isClosedIssueHold(result) && !result.notice?.error;
+  emit({ phase: 'finished', decision: result?.success ? 'success' : held ? 'held' : 'stopped', reason: result?.reason || 'unknown', check: checks, since: iso(watchStartedAt) });
 };
 
 /**

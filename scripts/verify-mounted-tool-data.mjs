@@ -17,7 +17,7 @@ const { SHARED_TOOL_DATA_ENV } = await import(pathToFileURL(path.join(installed,
 // package directory need not be available in the outer daemon's namespace.
 const validatorSource = await fs.readFile(path.join(installed, 'lib/tools/runtime/data-mounts.mjs'), 'utf8');
 const storageSource = await fs.readFile(path.join(installed, 'lib/runtime/storage-directory.mjs'), 'utf8');
-const storageImport = "'./lib/runtime/storage-directory.mjs'";
+const storageImport = "'../../runtime/storage-directory.mjs'";
 assert.equal(validatorSource.split(storageImport).length, 2, 'the installed validator dependency must match the packaged probe contract');
 // The disposable Node image has no package checkout. Carry the installed
 // dependency as an ES module as well, retaining its built-in Node imports.

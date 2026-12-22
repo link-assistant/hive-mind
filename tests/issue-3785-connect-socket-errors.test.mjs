@@ -14,7 +14,7 @@ const directories = ['scripts', 'experiments/issue-3785'];
 test('every synthetic CONNECT handler registers a socket error handler', async () => {
   const handlers = [];
   for (const directory of directories) {
-    for (const name of await fs.readdir(path.join(root, directory))) {
+    for (const name of await fs.readdir(path.join(root, directory), { recursive: directory === 'scripts' })) {
       if (!name.endsWith('.mjs')) continue;
       const source = await fs.readFile(path.join(root, directory, name), 'utf8');
       for (const match of source.matchAll(/\.on\('connect',/gu)) {

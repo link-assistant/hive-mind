@@ -23,6 +23,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, updateAgenticClisWhenIdle } from './agentic-cli-updater.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 
@@ -62,14 +63,18 @@ export const parseTaskRef = value => {
   if (typeof value === 'object') {
     const number = Number(value.number);
     if (!value.owner || !value.repo || !Number.isFinite(number)) return null;
-    return { owner: String(value.owner), repo: String(value.repo), number };
+    const ref = { owner: String(value.owner), repo: String(value.repo), number };
+    if (value.provider && value.provider !== 'github') Object.assign(ref, { provider: value.provider, type: value.type });
+    return ref;
   }
+  const cloud = parseCloudUrl(value);
+  if (cloud) return cloud.valid && cloud.number ? parseTaskRef(cloud) : null;
   const match = String(value).match(/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:issues|pull)\/(\d+)/i);
   if (!match) return null;
   return { owner: match[1], repo: match[2], number: Number(match[3]) };
 };
 
-const sameRef = (a, b) => a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase() && a.number === b.number;
+const sameRef = (a, b) => (a.provider || 'github') === (b.provider || 'github') && (!a.type || a.type === b.type) && a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase() && a.number === Number(b.number);
 
 /**
  * Refresh the agentic CLIs a command is about to drive.
@@ -82,7 +87,7 @@ const sameRef = (a, b) => a.owner.toLowerCase() === b.owner.toLowerCase() && a.r
  * @param {object} options
  * @param {string|string[]} options.tools tool ids/aliases the command needs
  * @param {boolean} options.enabled false for `--no-update`
- * @param {Array} options.ignoreTasks task refs or GitHub URLs that are *this* run
+ * @param {Array} options.ignoreTasks task refs or hosting URLs that are *this* run
  */
 export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env, log = null, verbose = false, force = false, enabled = true, ignoreTasks = [], getActiveTasksImpl = null, updateImpl = updateAgenticClisWhenIdle, minIntervalMs = undefined } = {}) => {
   const only = resolveFreshnessTools(tools);
@@ -95,7 +100,7 @@ export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env,
     const inner = getActiveTasksImpl ?? (await import('../../cli/cleanup/os.mjs')).getActiveTasks;
     activeTasks = async options => {
       const tasks = await inner(options);
-      return tasks.filter(task => !ignored.some(ref => sameRef(ref, { owner: task.owner, repo: task.repo, number: Number(task.number) })));
+      return tasks.filter(task => !ignored.some(ref => sameRef(ref, task)));
     };
   }
 

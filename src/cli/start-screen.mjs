@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // start-screen.mjs - Launch solve or hive commands in GNU screen sessions
 
+import { createHash } from 'node:crypto';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { parseCliArgumentsWithLino } from '../lib/cli/arguments.mjs';
@@ -100,7 +101,7 @@ const parseStartScreenArgs = args => {
 };
 
 /**
- * Generate a screen session name based on the command and GitHub URL
+ * Generate a screen session name based on the command and hosting URL
  * @param {string} command - Either 'solve' or 'hive'
  * @param {string} githubUrl - GitHub repository or issue URL
  * @returns {string} The generated screen session name
@@ -114,7 +115,15 @@ function generateScreenName(command, githubUrl) {
     return `${command}-${sanitized}`;
   }
 
-  // Build name parts
+  if (parsed.provider && parsed.provider !== 'github') {
+    // Screen uses the name in a socket path. Keep nested namespaces out of
+    // that path and distinguish separate issue and review number sequences.
+    const digest = createHash('sha256').update(parsed.canonical).digest('hex').slice(0, 16);
+    const project = (parsed.repo || parsed.owner).slice(0, 20);
+    return [command, parsed.provider, project, parsed.type, parsed.number, digest].filter(Boolean).join('-');
+  }
+
+  // Retain existing GitHub session names for reattachment.
   const parts = [command];
 
   if (parsed.owner) {
@@ -383,8 +392,8 @@ async function main() {
   // Validate GitHub URL
   const parsed = parseGitHubUrl(githubUrl);
   if (!parsed.valid) {
-    console.error(`Error: Invalid GitHub URL. ${parsed.error}`);
-    console.error('Please provide a valid GitHub repository or issue URL.');
+    console.error(`Error: Invalid hosting URL. ${parsed.error}`);
+    console.error('Please provide a GitHub, GitLab or Bitbucket repository, issue or review URL.');
     process.exit(1);
   }
 

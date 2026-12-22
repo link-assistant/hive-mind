@@ -877,3 +877,48 @@ test('a task cannot silently choose between equal repository paths on different 
   assert.equal(mixed.valid, false);
   assert.equal(parseTaskIssueCreationInput([bb, bb + '.git', 'Request'].join('\n')).repository.url, bb);
 });
+
+test('CLI freshness ignores only this job across hosts and issue or review IDs', async () => {
+  const { ensureAgenticCliFreshness } = await import('../src/lib/agents/cli/agentic-cli-freshness.mjs');
+  const { extractTaskRefsFromCommand } = await import('../src/lib/cli/cleanup/index.mjs');
+  const urls = ['https://github.com/team/project/issues/13', issue, gl + '/-/merge_requests/13', pull, bb + '/issues/13'];
+  const tasks = extractTaskRefsFromCommand(urls.join(' '));
+  assert.equal(tasks.length, urls.length);
+  for (const url of urls) {
+    let busy;
+    await ensureAgenticCliFreshness({
+      tools: ['codex'],
+      env: {},
+      ignoreTasks: [url],
+      getActiveTasksImpl: async () => tasks,
+      updateImpl: async options => {
+        busy = await options.getActiveTasksImpl({});
+        return { status: 'busy' };
+      },
+    });
+    assert.deepEqual(
+      busy,
+      tasks.filter(task => task.provider !== parseUrl(url).provider || task.type !== parseUrl(url).type)
+    );
+  }
+});
+
+test('screen sessions keep subgroup paths safe and separate issue and review numbers', async t => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const bin = await mkdtemp(join(tmpdir(), 'hive-screen-902-'));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  await writeFile(join(bin, 'screen'), '#!/bin/sh\n[ "$1" = -dmS ]\n', { mode: 0o700 });
+  const env = { ...process.env, PATH: bin + ':' + process.env.PATH, HIVE_MIND_SUPPRESS_DEPRECATIONS: '1' };
+  const names = new Set();
+  for (const url of [issue, gl + '/-/merge_requests/13', pull, bb + '/issues/13']) {
+    const { stdout } = await promisify(execFile)(process.execPath, ['src/cli/start-screen.mjs', '--auto-terminate', 'solve', url], { env, timeout: 30000 });
+    const name = stdout.match(/detached screen session: (\S+)/)?.[1];
+    assert.match(name, /^solve-(?:gitlab|bitbucket)-[\w.-]+$/);
+    names.add(name);
+  }
+  assert.equal(names.size, 4);
+});

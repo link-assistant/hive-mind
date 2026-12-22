@@ -87,8 +87,8 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
   let title;
   if (stopLine && oomEventOnly) title = 'ℹ️ Work session stopped on its own — the earlier container OOM event did not cause it';
   else if (stopLine) title = '⚠️ Working session was killed after solve had already stopped on its own';
-  else if (oomEventOnly) title = resumed ? '⚠️ Work session restarted after a failed run with a container OOM event' : '⚠️ Container OOM event during a failed work session';
-  else if (resumed) title = '⚠️ Recovery launch accepted after a kill';
+  else if (oomEventOnly) title = resumed ? '⚠️ Work session restarted after a failed run with a container OOM event' : '❌ Container OOM event during a failed work session — work stopped';
+  else if (resumed) title = '⚠️ Recovery launch accepted after a kill — working session restarted';
   // Issue #4091: `/stop` ends in a SIGKILL after start-command's grace period; say who stopped it.
   else if (stoppedByOperator && !survived) title = '🛑 Working session stopped by operator (/stop)';
   // Issue #2498 (package-registry-manager#31): a session that exited 0 was

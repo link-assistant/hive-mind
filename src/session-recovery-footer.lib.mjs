@@ -1,11 +1,15 @@
+// An explicit resume can follow an automatic restart in the same log.
+export function sessionLogStartBytes(sessionInfo) {
+  const offset = sessionInfo?.explicitResumeLogStartBytes !== undefined ? sessionInfo.explicitResumeLogStartBytes : sessionInfo?.killRecoveryLogStartBytes;
+  return Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+}
+
 /** Scope terminal evidence to the current attempt, including retained resumes. */
 export function scopeRecoveryFooter(readFooter, sessionInfo) {
   if (typeof readFooter !== 'function') return readFooter;
   return async (logPath, options = {}) => {
-    const sameLog = sessionInfo?.killRecoveryInPlace === true;
     const explicitResume = sessionInfo?.explicitResumeLogStartBytes !== undefined;
-    const offset = explicitResume ? sessionInfo.explicitResumeLogStartBytes : sameLog && sessionInfo?.killRecoveryLogStartBytes;
-    const minByteOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+    const minByteOffset = sessionLogStartBytes(sessionInfo);
     const footer = await readFooter(logPath, { ...options, minByteOffset });
     if (!footer?.finished || minByteOffset > 0 || (!sessionInfo?.killRecoveryResumed && !explicitResume)) return footer;
     // Timestamp fallback also protects restored sessions created before the

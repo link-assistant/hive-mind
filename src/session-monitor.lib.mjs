@@ -18,6 +18,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/380
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
+import { sessionLogStartBytes } from './session-recovery-footer.lib.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from './session-recovery-lifecycle.lib.mjs';
 import { reportFixProgress } from './fix-progress.lib.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
 import { reportSolveProgress } from './solve-progress.lib.mjs'; // Issue #4091: show /solve's watch phase.
@@ -38,7 +39,8 @@ import { resolveFailedSessionPullRequestState } from './github-pr-state.lib.mjs'
 import { buildCiStopExtraSection } from './ci-stop-telegram.lib.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
 import { sessionStartMs } from './session-monitor.stale-executing.lib.mjs';
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
-import { buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './session-monitor.kill-sections.lib.mjs';
+import { captureAttemptLog } from './recovery/attempt-log.mjs';
+import { argsIncludeAttachLogs, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './session-monitor.kill-sections.lib.mjs';
 import { runKillRecoveryForCompletion } from './session-kill-resume.lib.mjs';
 import { isDiskRefusedRecovery } from './session-kill-resume.disk-retry.lib.mjs';
 import { detectFailedInPlaceStart } from './session-kill-resume.start-failure.lib.mjs';
@@ -977,13 +979,26 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
-        const decision = { exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
+        const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
         logEvent('session_kill_recovery_decision', { sessionName, ...decision, diskLimitExceeded: Boolean(sessionInfo?.containerResourceLimitExceeded), attemptRecovery: shouldAttemptKillRecovery });
       }
+      // If Telegram delivery failed after launch, the shared file already
+      // contains successor output. Reuse the range frozen before the launch.
+      let attemptLog = null;
+      if ((killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args)) {
+        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionLogStartBytes(sessionInfo));
+      }
+      const rememberRecoveryComment = url => {
+        if (!killRecovery.resumed || !url) return;
+        const replacement = activeSessions.get(killRecovery.sessionId);
+        if (replacement?.killRecoveryOfSession !== sessionName || !replacement.recoveryLifecycle || replacement.recoveryLifecycle.commentUrl) return;
+        replacement.recoveryLifecycle.commentUrl = url;
+        persistSessionSnapshot(killRecovery.sessionId, replacement);
+      };
       // Issue #2888: a recovery session solve refused for disk space is relaunched;
       // issue #2887: so is an in-place recovery whose command never started (126/127).
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
-        if (killReport.sections.length) sessionInfo.recoveryContext = { diagnostics: `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` };
+        const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
         const recovered = await runKillRecoveryForCompletion({
           exitCode: finalExitCode,
           sessionName,
@@ -995,7 +1010,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           others: () => activeSessions.values(),
           trackSession: options.trackSession || trackSession,
           persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
-          onLifecycle: recoveryLifecycleCallback({ bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
+          onLifecycle: recoveryLifecycleCallback({ interruptedLog: attemptLog, previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
           // Issue #2189: reuse the id already read above instead of scanning
           // the same (possibly multi-gigabyte) log a second time.
           readLastSessionId: logPath => resolveLastToolSessionId(logPath),
@@ -1011,12 +1026,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           // history says what happened to this work and a restart cannot start
           // a second recovery for the same kill.
           sessionInfo.killRecoverySessionId = killRecovery.sessionId;
+          // The first successful post can occur after trackSession.
+          rememberRecoveryComment(sessionInfo.recoveryLifecycle?.commentUrl);
           persistSessionSnapshot(sessionName, sessionInfo);
           logEvent('session_kill_recovery_launched', { sessionName, recoverySessionId: killRecovery.sessionId, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts, policy: killRecovery.policy || null });
         }
         if (recovered.section) killReport.sections.push(recovered.section);
       }
-      if (!killRecovery.resumed) {
+      if (!killRecovery.resumed && !sessionInfo.recoveryLifecycle?.outerTerminal) {
         const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
         if (lifecycle) killReport.sections.push(lifecycle);
       }
@@ -1039,23 +1056,29 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       let notifyFromChatId = null;
       let notifyMessageId = null;
       const notificationOptions = buildSessionNotificationOptions(sessionInfo, verbose);
-      if (sessionInfo.messageId) {
-        await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
-        notifyFromChatId = sessionInfo.chatId;
-        notifyMessageId = sessionInfo.messageId;
-      } else {
-        const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
-        notifyFromChatId = sent?.chat?.id || sessionInfo.chatId;
-        notifyMessageId = sent?.message_id || null;
+      let delivered = true;
+      try {
+        if (sessionInfo.messageId) {
+          await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
+          notifyFromChatId = sessionInfo.chatId;
+          notifyMessageId = sessionInfo.messageId;
+        } else {
+          const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
+          notifyFromChatId = sent?.chat?.id || sessionInfo.chatId;
+          notifyMessageId = sent?.message_id || null;
+        }
+      } catch (error) {
+        if (!isMessageAlreadyUpdatedError(error)) {
+          if (!killRecovery.resumed) throw error;
+          // The replacement owns the Telegram card and possibly the same
+          // execution UUID. Finish the old PR report without polling it again.
+          delivered = false;
+          console.warn(`[session-monitor] Telegram handoff failed for ${sessionName}: ${error.message}`);
+        }
       }
-      // Issue #2189: the user has now been told. Latch that fact durably
-      // BEFORE the remaining best-effort work (subscriber fan-out, container
-      // cleanup), because any failure after this point used to send the whole
-      // completion pipeline — and this notification — round again on the next
-      // poll. The snapshot write means even a bot restart in this window
-      // finalizes the session silently instead of re-notifying.
+      // Latch successful delivery before best-effort fan-out and cleanup (#2189).
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
-      if (markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
+      if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
         persistSessionSnapshot(sessionName, sessionInfo);
         logEvent('session_completion_notified', { sessionName, exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
       }
@@ -1065,6 +1088,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           sessionName,
           sessionInfo,
           ...killReport,
+          attemptLog,
           exitCode: finalExitCode,
           recovered: killReport.survived,
           resumed: killRecovery.resumed,
@@ -1076,6 +1100,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           attachLog: options.attachLog || undefined,
           verbose,
         });
+        rememberRecoveryComment(notice.url);
         if (verbose && !notice.posted) {
           console.log(`[VERBOSE] Killed-session notice not posted for ${sessionName}: ${notice.skipped || 'unknown reason'}`);
         }
@@ -1111,21 +1136,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       completeSession(sessionName, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
     } catch (error) {
       console.error(`Failed to send completion notification for ${sessionName}:`, error);
-      if (isMessageAlreadyUpdatedError(error)) {
-        await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, {
-          verbose,
-          removeDockerContainer: options.removeDockerContainer,
-          sessionInfo,
-        });
-        retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
-        completeSession(sessionName, completionExitForAudit(exitCode), verbose, resolvedStatus);
-      } else {
-        sessionInfo.lastNotificationError = error.message;
-        sessionInfo.lastKnownStatus = statusResult?.status || sessionInfo.lastKnownStatus || null;
-        sessionInfo.lastKnownExitCode = exitCode ?? sessionInfo.lastKnownExitCode ?? null;
-        if (verbose) {
-          console.log(`[VERBOSE] Session ${sessionName} kept in memory so the completion notification can be retried`);
-        }
+      sessionInfo.lastNotificationError = error.message;
+      sessionInfo.lastKnownStatus = statusResult?.status || sessionInfo.lastKnownStatus || null;
+      sessionInfo.lastKnownExitCode = exitCode ?? sessionInfo.lastKnownExitCode ?? null;
+      if (verbose) {
+        console.log(`[VERBOSE] Session ${sessionName} kept in memory so the completion notification can be retried`);
       }
     }
   }

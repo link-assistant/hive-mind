@@ -1,5 +1,5 @@
 /**
- * @hive-mind-test-suite default
+ * @hive-mind-test-suite default,pr-essential
  * Issue #2408 (link-foundation/meta-language#196): an OOM recovery that was actually running was
  * reported as "❌ Work session failed (exit code: 1)" while `/queue` still listed the task, the
  * pull request received six duplicate notice pairs, one of them with "[object Object]" as the
@@ -16,6 +16,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { readSessionExitFromLog } from '../src/isolation-runner.parsers.lib.mjs';
+import { prepareRecoveryWorkspace } from '../src/recovery/workspace.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -171,8 +174,8 @@ test('a repeated completion for an already-recovered session does not start anot
 });
 
 test('a second OOM in a long run can still be recovered by default', () => {
-  assert.equal(DEFAULT_SESSION_KILL_RESUME_ATTEMPTS, 3);
-  assert.equal(resolveSessionKillResumeAttempts({ argv: {}, env: {} }), 3);
+  assert.equal(DEFAULT_SESSION_KILL_RESUME_ATTEMPTS, 5);
+  assert.equal(resolveSessionKillResumeAttempts({ argv: {}, env: {} }), 5);
   assert.equal(resolveSessionKillResumeAttempts({ argv: {}, env: { HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS: '1' } }), 1, 'the old behaviour stays one setting away');
 });
 
@@ -327,4 +330,122 @@ test('the exit notifier does not post a second failure report after the loop pos
   recordToolCommentPosted({ owner: 'link-foundation', repo: 'meta-language', targetNumber: 196, commentId: '5953703216', body: '## 🚨 Solution Draft Failed\nThe automated solution draft encountered an error:\n```\nCLAUDE execution failed with Claude command failed with exit code 137\n```' });
   assert.equal(resolvePreExitFailureNotificationTarget({ code: 1, globalState }), null);
   resetTrackedToolCommentIds();
+});
+
+test('#4421 consecutive main OOMs close each recovery before the next, preserving separate PR warnings and logs', { timeout: 15000 }, async t => {
+  await initI18n('en');
+  const root = 'd3e61a65-6503-4e6b-90d7-ce48bcc13a3c';
+  const executionUuid = '54d22ce2-93e7-4052-b2b6-3e59bbcc61cc';
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hm-4421-'));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const logPath = await writeLog('chain', '');
+  resetSessionMonitorForTests();
+  t.after(async () => {
+    resetSessionMonitorForTests();
+    await fs.rm(logPath, { force: true });
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  git('init', '-q');
+  await fs.writeFile(path.join(dir, 'file'), 'original');
+  git('add', 'file');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base');
+  const cards = new Map(),
+    attachments = [],
+    lifecycle = [],
+    restarts = [];
+  let exitCode;
+  const { bot, options } = makeHarness(async () => ({ exists: true, status: exitCode === null ? 'executing' : 'executed', exitCode, exitEvidence: { mainOom: exitCode === 137 }, cgroupMemory: { oomKills: 0, oomEvents: 0, limitBytes: 2079809536 }, isolation: 'docker', logPath, uuid: executionUuid }));
+  let telegramFailed = false;
+  bot.telegram.editMessageText = async (_chat, _id, _inline, message) => {
+    if (!telegramFailed && message.includes('Work session still in progress')) {
+      telegramFailed = true;
+      throw new Error('Telegram unavailable after launch');
+    }
+  };
+  options.exitFromLog = readSessionExitFromLog;
+  options.backendAlive = async () => exitCode === null;
+  options.runCommand = async (_, args) => {
+    // The first successful publication can be the accepted-launch edit,
+    // after trackSession has already registered the replacement.
+    if (!restarts.length) return { code: 1, stderr: 'GitHub unavailable' };
+    const patch = args.includes('--input');
+    const id = patch ? Number(args[1].split('/').at(-1)) : cards.size + 1;
+    const payload = await fs.readFile(args[args.indexOf(patch ? '--input' : '--body-file') + 1], 'utf8');
+    cards.set(id, patch ? JSON.parse(payload).body : payload);
+    return { code: 0, stdout: PR_URL + '#issuecomment-' + id };
+  };
+  options.attachLog = async ({ logFile, customTitle, monitoringContinues }) => {
+    attachments.push({ text: await fs.readFile(logFile, 'utf8'), customTitle, monitoringContinues });
+    return true;
+  };
+  Object.assign(options.isolationRunner, {
+    listRunningDockerNames: async () => [],
+    checkDockerContainerExists: async name => name === root,
+    inspectDockerTaskLaunch: async () => ({ commandHandoff: true }),
+    resumeIsolatedSession: async (id, { command }) => {
+      restarts.push(command);
+      await fs.appendFile(logPath, 'new process output\n');
+      return { success: true, sessionName: root, mode: 'docker-start', uuid: id };
+    },
+  });
+  setSessionLogger({
+    event: (type, data) => {
+      if (type === 'session_recovery_lifecycle') lifecycle.push(data);
+    },
+  });
+  const info = makeSessionInfo(root, logPath);
+  trackSession(root, { ...info, executionUuid, args: [...info.args, '--attach-logs'], oomEventObservedAt: undefined }, false);
+  for (let n = 1; n <= 4; n++) {
+    await fs.appendFile(logPath, `2026-12-21T18:26:40.506996429Z 📂 Working directory:        ${dir}\nexecution-${n}\n📌 Session ID: ${TOOL_SESSION}\n`);
+    exitCode = null;
+    await monitorSessions(bot, false, options);
+    if (n === 3) {
+      await fs.writeFile(path.join(dir, 'file'), 'staged');
+      git('add', 'file');
+      await fs.writeFile(path.join(dir, 'file'), 'unstaged');
+      await fs.writeFile(path.join(dir, 'new'), 'untracked');
+      await fs.writeFile(path.join(dir, '.git/index.lock'), 'partial');
+    }
+    exitCode = n === 4 ? 1 : 137;
+    await fs.appendFile(logPath, `==========\nFinished: 2026-12-21 18:26:55.147\nExit Code: ${exitCode}\n`);
+    await Promise.all([monitorSessions(bot, false, options), monitorSessions(bot, false, options)]);
+    assert.equal(restarts.length, Math.min(n, 3));
+    assert.equal(telegramFailed, true);
+    assert.equal(attachments.length, restarts.length, 'Telegram failure must not interrupt PR log publication');
+    if (n === 3) {
+      assert.throws(() => git('checkout', '-q', git('branch', '--show-current')), /index\.lock.*File exists/);
+      const ref = await prepareRecoveryWorkspace(dir);
+      git('checkout', '-q', git('branch', '--show-current'));
+      assert.equal(git('show', ref + '^2:file'), 'staged');
+      assert.equal(git('show', ref + ':file'), 'unstaged');
+      assert.equal(git('show', ref + ':new'), 'untracked');
+      assert.equal(git('show', ':file'), 'staged');
+      assert.equal(await fs.readFile(path.join(dir, 'file'), 'utf8'), 'unstaged');
+      assert.equal(await fs.readFile(path.join(dir, 'new'), 'utf8'), 'untracked');
+    }
+  }
+  assert.deepEqual(
+    lifecycle.filter(e => e.phase === 'waiting' || e.outerTerminal).map(e => [e.attempt, e.phase, e.exitCode]),
+    [
+      [1, 'waiting', null],
+      [1, 'superseded', 137],
+      [2, 'waiting', null],
+      [2, 'superseded', 137],
+      [3, 'waiting', null],
+      [3, 'failed', 1],
+    ]
+  );
+  assert.match(restarts[2], /HIVE_MIND_KILL_RECOVERY/);
+  assert.equal(cards.size, 3);
+  assert.equal(attachments.length, 3);
+  for (const [index, attachment] of attachments.entries()) {
+    const n = index + 1;
+    assert.deepEqual(attachment.text.match(/execution-\d/g), ['execution-' + n]);
+    assert.doesNotMatch(attachment.text, /new process output\s*$/);
+    assert.equal(attachment.monitoringContinues, true);
+    assert.match(attachment.customTitle, /⚠️ Solution Draft Log.*OOM.*137/);
+    assert.match(cards.get(n), new RegExp('⚠️ Working session restarted automatically .*' + n + '/5'));
+    assert.match(cards.get(n), /cgroup OOM killer terminated the main process/);
+    assert.match(cards.get(n), n === 3 ? /❌ Recovery attempt failed/ : /⚠️ Recovery attempt superseded/);
+  }
 });

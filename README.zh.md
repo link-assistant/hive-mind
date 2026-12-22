@@ -811,11 +811,10 @@ solve https://github.com/owner/repo/issues/123 --resume 657e6db1-6eb3-4a8d
 (cd /tmp/gh-issue-solver-123456789 && claude --resume session-id)
 ```
 
-**被杀死的会话会自我恢复。** 使用 `--on-session-kill=resume`（默认值）时，被
-OOM killer、磁盘写满或强制终止杀死的工作会话会自动重启，次数受
-`--session-kill-resume-attempts` 限制。当隔离后端允许且 `$`（`start-command`）
-不低于 0.33.0 时，恢复会话会**重新进入同一个容器**，而不是从零开始，因此克隆、
-缓存和未完成的分支都得以保留。
+**被终止的会话会自动重启。** 在默认的 `--on-session-kill=resume` 模式下，若会话因内存不足、磁盘写满或强制终止而中断，
+Hive Mind 最多尝试重启五次。可通过 `--session-kill-resume-attempts` 或环境变量 `HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS`
+修改上限，命令行参数优先。将上限设为零或使用 `--on-session-kill=report` 即可停用自动重启。
+当隔离后端支持恢复且 `$`（`start-command`）版本不低于 0.33.0 时，会话会**重新进入同一个容器**，保留克隆、缓存和未完成的分支。
 
 **重启机器人不会遗弃进行中的工作。** Telegram 机器人启动时会与隔离后端自身记录的
 运行中执行进行对账（`$ --resume-all`）：仍存活的会重新挂上完成监视器，在无人监管

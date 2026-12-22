@@ -166,6 +166,7 @@ export function parseSessionStatusOutput(output) {
       ...(Number.isInteger(data?.options?.pauseCount) ? { pauseCount: data.options.pauseCount } : {}),
       ...(data?.options?.pausedBy ? { pausedBy: data.options.pausedBy } : {}),
       ...(data?.options?.pauseReason ? { pauseReason: data.options.pauseReason } : {}),
+      ...((data?.exitEvidence || data?.options?.exitEvidence) && { exitEvidence: data.exitEvidence || data.options.exitEvidence }),
       oomKilled: normalizeBooleanField(data?.oomKilled ?? data?.OOMKilled ?? data?.options?.oomKilled ?? data?.state?.oomKilled ?? data?.State?.OOMKilled),
       exitReason: typeof data?.exitReason === 'string' && data.exitReason.trim() ? data.exitReason.trim() : null,
       memoryExhausted: normalizeBooleanField(data?.memoryExhausted),

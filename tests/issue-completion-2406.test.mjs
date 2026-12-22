@@ -310,7 +310,7 @@ test('every merge path uses the completion check and pins the merged commit', as
   assert.match(merge, /checkIssueCompletionBeforeMerge\(/);
   assert.match(merge, /--match-head-commit \$\{/);
   assert.match(await read('lib/github/solve/ensure-sub-issues.mjs'), /checkIssueCompletionBeforeMerge\(/);
-  const solve = await read('solve.mjs');
+  const solve = await read('cli/solve.mjs');
   const loop = solve.indexOf('runIssueCompletionUntilVerified(');
   assert.ok(loop > solve.indexOf('await runEnsureAllSubIssuesAddressed('), 'completion retries run after the closing references are repaired');
   assert.ok(loop < solve.indexOf('await attachLogAfterPostSolveRestarts('), 'and before the log is uploaded again');

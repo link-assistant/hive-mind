@@ -68,7 +68,7 @@ test('matrix dry-run logs forward credential names without exposing their values
     env: { ...process.env, GH_TOKEN: 'fixture-private-github-token', OPENAI_API_KEY: 'fixture-private-model-key' },
   });
   assert.match(output, /-e GH_TOKEN/);
-  assert.match(output, /hive-e2e:candidate \/opt\/hive-e2e\/src\/solve\.mjs/);
+  assert.match(output, /hive-e2e:candidate \/opt\/hive-e2e\/src\/cli\/solve\.mjs/);
   assert.doesNotMatch(output, /fixture-private/);
   assert.doesNotMatch(output, /-e OPENAI_API_KEY/);
 });

@@ -148,7 +148,7 @@ runTest('hive.mjs imports instrument.mjs', () => {
   const hivePath = join(projectRoot, 'src', 'cli/hive.mjs');
   const content = fs.readFileSync(hivePath, 'utf8');
 
-  return content.includes("import './instrument.mjs'");
+  return content.includes("import '../instrument.mjs'");
 });
 
 // Test 11: Test that solve.mjs imports instrument.mjs
@@ -156,7 +156,7 @@ runTest('solve.mjs imports instrument.mjs', () => {
   const solvePath = join(projectRoot, 'src', 'cli/solve.mjs');
   const content = fs.readFileSync(solvePath, 'utf8');
 
-  return content.includes("import './instrument.mjs'");
+  return content.includes("import '../instrument.mjs'");
 });
 
 // Test 12: Check privacy settings

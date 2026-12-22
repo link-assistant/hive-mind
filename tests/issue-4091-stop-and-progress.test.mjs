@@ -87,7 +87,7 @@ test('(c) before any marker the reply is left alone; after an AI restart it goes
 });
 
 test('(c) solve prints the executing marker when the AI starts and the uploading-log marker for every upload', () => {
-  assert.match(src('solve.mjs'), /beginWorkingSession\(\);[^\n]*\n\s*\(await import\('\.\/lib\/solve\/progress\.mjs'\)\)\.emitSolveProgress\(\{ phase: 'executing'/);
+  assert.match(src('cli/solve.mjs'), /beginWorkingSession\(\);[^\n]*\n\s*\(await import\('\.\.\/lib\/cli\/solve\/progress\.mjs'\)\)\.emitSolveProgress\(\{ phase: 'executing'/);
   assert.match(src('lib/github/solve/restart-shared.mjs'), /emitSolveProgress\(\{ phase: 'executing'/);
   assert.match(src('lib/github/index.mjs'), /emitSolveProgress\(\{ phase: 'uploading-log'/);
   assert.match(src('lib/sessions/monitor/index.mjs'), /reportSolveProgress\)\(\{ bot, sessionName, sessionInfo/);

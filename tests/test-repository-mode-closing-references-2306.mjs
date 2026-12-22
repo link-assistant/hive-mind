@@ -322,7 +322,7 @@ test('an upload error never escapes', async () => {
 });
 
 test('solve.mjs re-uploads the log after every post-solve loop', async () => {
-  const src = await readSrc('solve.mjs');
+  const src = await readSrc('cli/solve.mjs');
   const lastLoop = src.indexOf('applyPostSolveRestart(await runEnsureAllSubIssuesAddressed(');
   const reupload = src.indexOf('await attachLogAfterPostSolveRestarts(');
   assert.ok(lastLoop > 0 && reupload > lastLoop, 'the re-upload must follow the last post-solve loop');

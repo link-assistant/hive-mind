@@ -31,7 +31,7 @@ test('resolveCleanupLogPaths places cleanup logs in ~/.hive-mind/logs (never scr
   assert.equal(paths.fallbackPath, '/tmp/cleanup-2026-12-10.log');
 
   const customState = resolveCleanupLogPaths({ homeDir: '/home/box', tmpDir: '/tmp', env: { HIVE_MIND_STATE_DIR: '/var/lib/hive' }, timestamp: 't' });
-  assert.equal(customState.primaryPath, '/var/lib/cli/hive/logs/cleanup-t.log');
+  assert.equal(customState.primaryPath, '/var/lib/hive/logs/cleanup-t.log');
 });
 
 test('hive-manager tasks <action> --help and deploy --dry-run cover all actions and tool mounts', async () => {

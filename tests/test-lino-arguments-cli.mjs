@@ -52,7 +52,7 @@ await test('CLI argument parsers route through lino-arguments adapter', async ()
   const directYargs = [];
   for (const sourcePath of CLI_ARGUMENT_SOURCES) {
     const source = await readFile(new URL(`../${sourcePath}`, import.meta.url), 'utf8');
-    if (!source.includes('/cli/arguments.mjs') && !source.includes('lino-arguments')) {
+    if (!source.includes('/cli/arguments.mjs') && !(sourcePath.startsWith('src/lib/cli/') && source.includes("from '../arguments.mjs'")) && !source.includes('lino-arguments')) {
       missing.push(sourcePath);
     }
     if (DISALLOWED_DIRECT_YARGS_PATTERNS.some(pattern => source.includes(pattern))) {

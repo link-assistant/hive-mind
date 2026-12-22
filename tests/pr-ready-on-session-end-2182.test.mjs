@@ -219,7 +219,7 @@ console.log('\nWiring: every session-end path must restore "ready for review":\n
 
 const sessionSrc = readSrc('lib/cli/solve/session.mjs');
 const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
-const solveSrc = readSrc('solve.mjs');
+const solveSrc = readSrc('cli/solve.mjs');
 const interruptSrc = readSrc('lib/cli/solve/interrupt.mjs');
 const resultsSrc = readSrc('lib/github/solve/results.mjs');
 

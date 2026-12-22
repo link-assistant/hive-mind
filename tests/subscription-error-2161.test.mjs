@@ -217,7 +217,7 @@ test('lib/agents/tools/claude.mjs never retries a subscription block', () => {
 });
 
 test('solve.mjs preserves the work, then reports the block, then exits with the marker', () => {
-  const source = read('solve.mjs');
+  const source = read('cli/solve.mjs');
   const commitAt = source.indexOf('commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo');
   const reportAt = source.indexOf('formatSubscriptionErrorReport(subscriptionInfo');
   const exitAt = source.indexOf('await safeExit(1, subscriptionInfo');
@@ -228,12 +228,12 @@ test('solve.mjs preserves the work, then reports the block, then exits with the 
 });
 
 test('solve.mjs classifies every tool, not only the ones with structured codes', () => {
-  const source = read('solve.mjs');
+  const source = read('cli/solve.mjs');
   assert.ok(source.includes('toolResult?.subscriptionError || detectSubscriptionError('), 'must fall back to re-classifying the rendered message');
 });
 
 test('hive.mjs stops the whole queue when a worker reports unavailable access', () => {
-  const source = read('hive.mjs');
+  const source = read('cli/hive.mjs');
   assert.ok(source.includes('if (line.includes(SUBSCRIPTION_BLOCKED_MARKER)) noteSubscriptionBlock(workerId, line)'), 'worker output must be scanned for the marker');
   assert.match(source, /noteSubscriptionBlock = \([\s\S]*?issueQueue\.stop\(\);/, 'the queue must be stopped');
   assert.ok(source.includes("await safeExit(1, 'Tool subscription/access unavailable')"), 'the hive must exit non-zero');

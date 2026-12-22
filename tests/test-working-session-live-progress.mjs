@@ -348,7 +348,7 @@ import { readFile } from 'fs/promises';
 const claudeSource = await readFile('./src/lib/agents/tools/claude.mjs', 'utf-8');
 
 test('lib/agents/tools/claude.mjs imports initProgressMonitoring from progress module', () => {
-  assert(claudeSource.includes("import { initProgressMonitoring } from '../github/solve/progress-monitoring.mjs'"));
+  assert(claudeSource.includes("import { initProgressMonitoring } from '../../github/solve/progress-monitoring.mjs'"));
 });
 
 test('lib/agents/tools/claude.mjs initializes progressMonitor via initProgressMonitoring', () => {

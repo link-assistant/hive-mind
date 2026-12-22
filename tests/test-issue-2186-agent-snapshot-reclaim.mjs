@@ -279,7 +279,7 @@ const cleanupLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/cli/solve/cle
 check(/export const cleanupAgentSnapshotStores/.test(cleanupLib), 'solve exposes an agent-snapshot cleanup step');
 check(/await cleanupAgentSnapshotStores\(\);/.test(cleanupLib), 'the cleanup step is invoked from cleanupTempDirectory');
 const repositoryLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/github/repositories/repository.mjs'), 'utf8');
-check(/export \{[^}]*cleanupTempDirectory[^}]*\} from '\.\.\/\.\.\/solve\/cleanup\.mjs';/.test(repositoryLib), 'the cleanup steps are still reachable from lib/github/repositories/repository.mjs');
+check(/export \{[^}]*cleanupTempDirectory[^}]*\} from '\.\.\/\.\.\/cli\/solve\/cleanup\.mjs';/.test(repositoryLib), 'the cleanup steps are still reachable from lib/github/repositories/repository.mjs');
 const cleanupTail = cleanupLib.slice(cleanupLib.indexOf('export const cleanupTempDirectory'));
 const keepBranchIndex = cleanupTail.indexOf('await cleanupAgentSnapshotStores();');
 // The branch that decides whether the workspace survives is `shouldKeepDirectory`;

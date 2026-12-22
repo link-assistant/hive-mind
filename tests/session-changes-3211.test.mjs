@@ -428,7 +428,7 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
 // --- Wiring: every path goes through the measurement ---------------------
 
 {
-  const solve = readSrc('solve.mjs');
+  const solve = readSrc('cli/solve.mjs');
   assert.match(solve, /captureSessionChangeBaseline\(/, 'the baseline is taken when the session starts');
   assert.ok(solve.indexOf('captureSessionChangeBaseline(') < solve.indexOf('beginWorkingSession();'), 'before the AI tool runs');
 
@@ -444,7 +444,7 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
   assert.ok(finalize.indexOf('reevaluateRunWithoutChanges') < finalize.indexOf('cleanupTempDirectory(tempDir'), 're-measured before the workspace is deleted');
   assert.match(finalize, /safeExit\(getSolveNoChangesExitCode\(\)/);
 
-  const hive = readSrc('hive.mjs');
+  const hive = readSrc('cli/hive.mjs');
   assert.match(hive, /EXIT_CODE_SOLVE_NO_CHANGES/, 'hive does not throw on a worker that finished without changes');
 }
 

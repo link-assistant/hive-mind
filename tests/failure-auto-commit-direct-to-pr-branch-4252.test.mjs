@@ -222,7 +222,7 @@ test('the subscription-block report says where the work went', () => {
 });
 
 test('every failure path uses the shared filtered helper; the opt-in is wired and off by default', async () => {
-  const solve = await source('solve.mjs');
+  const solve = await source('cli/solve.mjs');
   assert.match(solve, /if \(argv\.autoCommitToRecoveryBranch\) process\.env\.HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH = 'true'/);
   assert.match(solve, /shouldAutoCommit && !argv\['auto-commit-uncommitted-changes'\][\s\S]{0,600}commitUncommittedChangesOnCriticalError\(\{ tempDir, branchName, \$, log, reason: limitReached \? 'usage limit reached'/, 'limit-reached and failed sessions no longer run the unfiltered `git add -A`');
   const options = await source('lib/cli/solve/config.mjs');

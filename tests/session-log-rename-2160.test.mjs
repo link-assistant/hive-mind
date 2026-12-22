@@ -117,7 +117,7 @@ const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
 const claudeSrc = readSrc('lib/agents/tools/claude.mjs');
 
 await test('lib/agents/tools/claude.mjs uses the shared helper instead of inline rename logic', () => {
-  assert(claudeSrc.includes("from '../sessions/log-rename.mjs'"), 'lib/agents/tools/claude.mjs should import lib/sessions/log-rename.mjs');
+  assert(claudeSrc.includes("from '../../sessions/log-rename.mjs'"), 'lib/agents/tools/claude.mjs should import lib/sessions/log-rename.mjs');
   assert(claudeSrc.includes('renameLogToSessionId('), 'lib/agents/tools/claude.mjs should call renameLogToSessionId');
   assert(!claudeSrc.includes('await fs.rename(currentLogFile, sessionLogFile)'), 'the inline rename must be gone');
 });

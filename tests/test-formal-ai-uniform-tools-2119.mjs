@@ -138,7 +138,7 @@ assert.deepEqual(FORMAL_AI_SUPPORTED_TOOLS, ['claude', 'agent', 'opencode', 'cod
 const streamParsingLibs = ['lib/agents/tools/gemini.mjs', 'lib/agents/tools/qwen.mjs', 'lib/agents/tools/agent.mjs', 'lib/agents/tools/opencode.mjs', 'lib/agents/tools/codex.mjs', 'lib/agents/tools/antigravity.mjs'];
 for (const file of streamParsingLibs) {
   const source = await readFile(path.join(repoRoot, 'src', file), 'utf8');
-  assert.ok(source.includes("from '../runtime/json-stream.mjs'"), `${file} frames its stream with the shared scanner`);
+  assert.ok(source.includes("from '../../runtime/json-stream.mjs'"), `${file} frames its stream with the shared scanner`);
 }
 
 // Every tool must route `--model formal-ai` through the same dispatcher and

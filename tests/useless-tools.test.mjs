@@ -249,7 +249,7 @@ async function runTests() {
     assert.ok(content.includes('resolveClaudeSessionToolFlags'), 'claude.lib should call resolveClaudeSessionToolFlags');
     assert.ok(content.includes('--disallowedTools'), 'claude.lib should inject --disallowedTools');
     assert.ok(content.includes('--strict-mcp-config'), 'claude.lib should inject --strict-mcp-config');
-    assert.ok(content.includes("from '../prompts/useless-tools.mjs'") || content.includes('from "../prompts/useless-tools.mjs"'), 'claude.lib should import from lib/prompts/useless-tools.mjs');
+    assert.ok(content.includes("from '../../prompts/useless-tools.mjs'") || content.includes('from "../../prompts/useless-tools.mjs"'), 'claude.lib should import from lib/prompts/useless-tools.mjs');
   });
 
   await asyncTest('resolveClaudeSessionToolFlags returns disallowed list by default', async () => {

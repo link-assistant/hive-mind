@@ -330,7 +330,7 @@ await test('reportFixProgress shows Executing when the solving marker scrolled o
 
 await test('session monitor calls reportFixProgress for running sessions', async () => {
   const source = await readFile(new URL('../src/lib/sessions/monitor/index.mjs', import.meta.url), 'utf8');
-  assert.match(source, /import \{ reportFixProgress \} from '\.\.\/\.\.\/fix\/progress\.mjs'/);
+  assert.match(source, /import \{ reportFixProgress \} from '\.\.\/\.\.\/cli\/fix\/progress\.mjs'/);
   assert.match(source, /if \(stillRunning && sessionInfo\?\.command === 'fix'[^\n]*reportFixProgress\)\(\{ bot, sessionName, sessionInfo, statusResult/);
 });
 

@@ -191,7 +191,7 @@ await test('auto-resume relaunch replays preserved options and no longer drops -
 });
 
 await test('every buildSolveResumeCommand call passes the preserved options', () => {
-  for (const file of ['solve.mjs', 'lib/agents/tools/gemini.mjs']) {
+  for (const file of ['cli/solve.mjs', 'lib/agents/tools/gemini.mjs']) {
     const source = fs.readFileSync(path.join(SRC, file), 'utf8');
     const calls = source.match(/buildSolveResumeCommand\(\{[^}]*\}\)/g) || [];
     assert(calls.length > 0, `${file}: no buildSolveResumeCommand calls found`);

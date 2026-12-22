@@ -140,7 +140,7 @@ test('no recovery branch: nothing happens', async () => {
 
 test('solve.mjs restores on continue runs and names the recovery branch in the failure comment', () => {
   const source = readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
-  assert.match(source, /if \(isContinueMode\) feedbackLines = await \(await import\('\.\/lib\/recovery\/recovery-branch-restore\.mjs'\)\)\.withRestoredRecoveryBranchWork\(feedbackLines, \{ tempDir, branchName, \$, log \}\);/);
+  assert.match(source, /if \(isContinueMode\) feedbackLines = await \(await import\('\.\.\/lib\/recovery\/recovery-branch-restore\.mjs'\)\)\.withRestoredRecoveryBranchWork\(feedbackLines, \{ tempDir, branchName, \$, log \}\);/);
   assert.ok(source.indexOf('withRestoredRecoveryBranchWork(') < source.indexOf('await checkUncommittedChanges('), 'restored before the uncommitted-changes check');
   assert.match(source, /global\.failurePreservationNote = preservationNote\(preservedWork\)/);
   assert.match(source, /errorMessage: limitReached \? undefined : \[.*, global\.failurePreservationNote\]\.filter\(Boolean\)/);

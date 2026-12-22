@@ -72,7 +72,7 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
 // 3. Instant (dispatched) releases fail instead of silently dropping the request.
 {
   const h = harness({ diff: 'src/cli/solve.mjs\n', mode: 'instant' });
-  await assert.rejects(h.call, /changed after this run validated aaa \(src\/solve\.mjs\)\. Dispatch the release again/);
+  await assert.rejects(h.call, /changed after this run validated aaa \(src\/cli\/solve\.mjs\)\. Dispatch the release again/);
   assert.ok(!h.calls.some(call => call.startsWith('git push')));
 }
 

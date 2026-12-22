@@ -1,3 +1,5 @@
+import process from 'node:process';
+import { URL } from 'node:url';
 // Finite offline collaborators for running the real hive entry point in regressions.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -89,7 +91,7 @@ registerHooks({
       const source = readFileSync(new URL(moduleUrl), 'utf8').replace("const { execSync } = await import('child_process');", "const execSync = () => 'open';");
       return { format: 'module', source, shortCircuit: true };
     }
-    if (moduleUrl === url('hive.mjs')) {
+    if (moduleUrl === url('cli/hive.mjs')) {
       // Speed up polling without changing queue or outcome behavior.
       const source = readFileSync(new URL(moduleUrl), 'utf8').replaceAll('setTimeout(resolve, 5000)', 'setTimeout(resolve, 10)');
       return { format: 'module', source, shortCircuit: true };

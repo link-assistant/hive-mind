@@ -100,7 +100,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
   });
 
   async function loads(headers) {
-    const results = await Promise.allSettled(peers.map(async peer => ({ peer, state: await peer.snapshot(headers) })));
+    const results = await Promise.allSettled(peers.map(async peer => ({ peer, state: await peer.probe(headers) })));
     const online = results.filter(result => result.status === 'fulfilled').map(result => result.value);
     if (peers.length && !online.length) throw new LinoHttpError(503, 'No upstream orchestrator available');
     return online;

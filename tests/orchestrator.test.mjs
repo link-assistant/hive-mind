@@ -6,14 +6,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '../src/orchestrator/lib/server.mjs';
 import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
 import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
 import { telegramRouting, queueView } from '../src/orchestrator/lib/telegram.mjs';
-import { sidecarPlan } from '../src/orchestrator/lib/sidecar.mjs';
+import { localClient, sidecarPlan } from '../src/orchestrator/lib/sidecar.mjs';
 import { applySolveToolAlias } from '../src/telegram-solve-command.lib.mjs';
 import { spawnAutoResolveSolve } from '../src/telegram-merge-command.lib.mjs';
 import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
@@ -188,10 +188,31 @@ test('queue and limits combine live queues without copying them into bot state',
   assert.equal(secondary.queue.length, 1);
 });
 
+test('a refused local readiness probe immediately reports the missing sidecar', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'orchestrator-probe-'));
+  const original = process.env.HOME;
+  t.after(async () => {
+    if (original === undefined) delete process.env.HOME;
+    else process.env.HOME = original;
+    await rm(home, { recursive: true, force: true });
+  });
+  process.env.HOME = home;
+  await mkdir(join(home, '.hive-mind'));
+  await writeFile(join(home, '.hive-mind', 'orchestrator.token'), randomUUID());
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    assert.equal(++calls, 1, 'a retry would delay starting the sidecar');
+    throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+  });
+  assert.equal(await localClient(false), null);
+  assert.equal(calls, 1);
+});
+
 test('sidecars share only the root network, scope credentials and separate the Telegram mount', async () => {
-  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
+  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_NETWORK_RETRY_BUDGET_MS: '10000', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
   const bot = await sidecarPlan({ ...options, telegram: true, address: '127.0.0.1:8080' });
   assert.ok(bot.args.includes('host'));
+  assert.ok(bot.args.includes('HIVE_MIND_NETWORK_RETRY_BUDGET_MS'));
   assert.ok(bot.args.includes('--use-orchestrator'));
   assert.match(bot.args.join(' '), /telegram-sidecar,target=\/home\/box\/.hive-mind/);
   assert.ok(!bot.args.includes(options.token));

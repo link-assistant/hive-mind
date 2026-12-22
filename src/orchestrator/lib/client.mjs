@@ -6,11 +6,15 @@ export function clientFor(address, token = process.env.HIVE_ORCHESTRATOR_TOKEN) 
   const url = new URL(address.includes('://') ? address : `http://${address}`);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || !/^\/(?:api\/(?:latest|v0)\/?)?$/.test(url.pathname)) throw new Error('Expected an orchestrator HOST:PORT or HTTP(S) URL');
   if (url.pathname === '/') url.pathname = '/api/latest';
-  const client = createLinoClient(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    fetch: (resource, options) => fetchWithRetry(resource, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) }),
-  });
+  const buildClient = maxAttempts =>
+    createLinoClient(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      fetch: (resource, options) => fetchWithRetry(resource, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) }, { maxAttempts }),
+    });
+  const client = buildClient();
   return {
+    // Readiness and load balancing must see unavailable hosts immediately.
+    probe: async headers => (await buildClient(1).get('/solve/queue', { headers })).data,
     snapshot: async headers => (await client.get('/solve/queue', { headers })).data,
     limits: async locale => (await client.get('/solve/limits', { query: { locale } })).data.message,
     enqueue: async (command, payload, headers) => (await client.post(`/${command}/enqueue`, payload, { headers })).data,

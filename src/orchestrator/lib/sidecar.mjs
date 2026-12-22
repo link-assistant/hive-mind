@@ -44,7 +44,7 @@ export async function sidecarPlan({ telegram, token, address, env = process.env,
       mounts.push({ source: env.HIVE_MIND_CONFIGURATION_FILE, target: childEnv.HIVE_MIND_CONFIGURATION_FILE, readOnly: true });
       pass.push('HIVE_MIND_CONFIGURATION_FILE');
     }
-    pass.push(...Object.keys(env).filter(key => key.startsWith('TELEGRAM_')));
+    pass.push('HIVE_MIND_NETWORK_RETRY_BUDGET_MS', 'HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS', 'HIVE_MIND_NETWORK_DEBUG', 'HIVE_MIND_DEADLINE_AT_MS', ...Object.keys(env).filter(key => key.startsWith('TELEGRAM_')));
     command = ['hive-telegram-bot', '--use-orchestrator', address, '--isolation', 'screen'];
   } else {
     pass.push(...Object.keys(env).filter(key => /^(?:HIVE_MIND_|ANTHROPIC_|OPENAI_|GEMINI_|CLAUDE_|CODEX_)/.test(key) && !/^HIVE_MIND_(?:TELEGRAM|CONFIGURATION|STATE)/.test(key)));
@@ -67,7 +67,7 @@ async function startLocal(client, token) {
   }
   for (let attempt = 0; attempt < 60; attempt++) {
     await sleep(500);
-    if (await client.snapshot().catch(() => null)) return client;
+    if (await client.probe().catch(() => null)) return client;
   }
   throw new Error(`Orchestrator did not become ready. Check docker logs ${plan.name}`);
 }
@@ -86,7 +86,7 @@ export async function localClient(start) {
   if (!token) throw new Error('Empty local orchestrator token');
   const client = clientFor(`127.0.0.1:${localPort}`, token);
   try {
-    await client.snapshot();
+    await client.probe();
     return client;
   } catch (error) {
     if (!start && error.cause?.code === 'ECONNREFUSED') return null;

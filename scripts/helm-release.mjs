@@ -14,7 +14,7 @@
  * Set HIVE_MIND_CI_VERBOSE=1 to trace every command and its exit code.
  */
 
-import { isVerbose } from './lib/run-command.mjs';
+import { isVerbose } from '../src/lib/ci/run-command.mjs';
 import { releaseHelmChart } from './lib/helm-release.mjs';
 
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';

@@ -27,7 +27,7 @@
  * reporting a failure" is repo-specific, which is why it lives here.
  *
  * Uses only Node built-ins so it keeps working whatever state node_modules is in
- * (the same constraint that shaped scripts/lib/run-command.mjs).
+ * (the same constraint that shaped src/lib/ci/run-command.mjs).
  */
 
 /**

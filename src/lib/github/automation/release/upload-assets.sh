@@ -23,7 +23,7 @@ tag="$1"
 shift
 
 # Every gh call runs under the shared transient-fault retry loop (issue #3552).
-retry() { node "$(dirname "$0")/../../../../../scripts/github-retry.mjs" "$@"; }
+retry() { node "$(dirname "$0")/../../cli/github-retry.mjs" "$@"; }
 
 # The release is created earlier in the pipeline (scripts/create-github-release.mjs),
 # but a manual/instant release may reach this step first.

@@ -32,7 +32,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { retryGitHubOperation, wrapRunnerWithTransientRetry } from '../../src/lib/github/operation-retry.mjs';
-import { CommandFailedError, runCommand, runStrict } from './run-command.mjs';
+import { CommandFailedError, runCommand, runStrict } from '../../src/lib/ci/run-command.mjs';
 
 /** Git's well-known hash of the empty tree, used to create an orphan branch without a checkout. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';

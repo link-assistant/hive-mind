@@ -21,7 +21,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildDockerArgv, buildRunContextEnv, buildSolveArgv, DRAFT_SOLVE_FLAGS, FORMAL_AI_BINARY_CONTAINER_PATH, draftFailureReason, firstErrorLine, formatWorkflowAnnotation } from '../src/lib/github/automation/formal-ai-draft.mjs';
-import { classifyPullFailure, HIVE_MIND_IMAGE_REPOSITORY, pullDraftImage, pullImageWithRetry, resolveDraftImages } from '../scripts/lib/formal-ai-draft-image.mjs';
+import { classifyPullFailure, HIVE_MIND_IMAGE_REPOSITORY, pullDraftImage, pullImageWithRetry, resolveDraftImages } from '../src/lib/docker/formal-ai-draft-image.mjs';
 
 const ISSUE_URL = 'https://github.com/link-assistant/hive-mind/issues/3248';
 const workflowText = readFileSync('.github/workflows/formal-ai-draft.yml', 'utf8');

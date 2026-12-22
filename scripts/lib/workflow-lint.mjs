@@ -13,7 +13,7 @@
  * The scanner is deliberately line-based rather than a real YAML parse: js-yaml
  * is only a transitive dependency here, and these checks must keep working when
  * node_modules is in an unknown state (the same constraint that shaped
- * scripts/lib/run-command.mjs). Workflow files are machine-written and uniformly
+ * src/lib/ci/run-command.mjs). Workflow files are machine-written and uniformly
  * indented, so scanning at fixed indentation is reliable; the tests pin the
  * cases where it could go wrong.
  */

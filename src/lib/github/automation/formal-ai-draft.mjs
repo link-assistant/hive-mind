@@ -56,7 +56,7 @@ export const FORMAL_AI_DRAFT_OPT_OUT_LABEL = 'no-formal-ai-draft';
 /**
  * The published image that bakes formal-ai, the Agent CLI and hive-mind together.
  * The draft workflow pins the tag of the checked-out version instead
- * (`scripts/lib/formal-ai-draft-image.mjs`); this is the fallback.
+ * (`src/lib/docker/formal-ai-draft-image.mjs`); this is the fallback.
  */
 export const DEFAULT_HIVE_MIND_IMAGE = 'konard/hive-mind:latest';
 

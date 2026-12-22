@@ -29,7 +29,7 @@ scripts/formal-ai-draft-checks.mjs	src/lib/github/automation/commands/formal-ai-
 scripts/formal-ai-draft-evidence.lib.mjs	src/lib/github/automation/release/formal-ai-draft-evidence.mjs
 scripts/formal-ai-draft-health.lib.mjs	src/lib/github/automation/formal-ai-draft-health.mjs
 scripts/formal-ai-draft-health.mjs	src/lib/github/automation/commands/formal-ai-draft-health.mjs
-scripts/formal-ai-draft-image.lib.mjs	scripts/lib/formal-ai-draft-image.mjs
+scripts/formal-ai-draft-image.lib.mjs	src/lib/docker/formal-ai-draft-image.mjs
 scripts/formal-ai-draft-outcome.lib.mjs	src/lib/github/automation/release/formal-ai-draft-outcome.mjs
 scripts/formal-ai-draft.lib.mjs	src/lib/github/automation/formal-ai-draft.mjs
 scripts/formal-ai-draft.mjs	src/lib/github/automation/commands/formal-ai-draft.mjs
@@ -37,6 +37,7 @@ scripts/format-github-release.mjs	src/lib/github/cli/format-github-release.mjs
 scripts/format-release-notes.lib.mjs	src/lib/github/automation/release/format-release-notes.mjs
 scripts/format-release-notes.mjs	src/lib/github/cli/format-release-notes.mjs
 scripts/github-actions.lib.mjs	src/lib/github/automation/actions.mjs
+scripts/github-retry.mjs	src/lib/github/cli/github-retry.mjs
 scripts/hello-world-task.lib.mjs	src/lib/github/automation/fixtures/hello-world-task.mjs
 scripts/helm-release.lib.mjs	scripts/lib/helm-release.mjs
 scripts/model-catalogue-freshness.lib.mjs	scripts/lib/model-catalogue-freshness.mjs
@@ -45,7 +46,7 @@ scripts/npm-installable.lib.mjs	scripts/lib/npm-installable.mjs
 scripts/preflight-credentials.lib.mjs	scripts/lib/preflight-credentials.mjs
 scripts/registry-probe.lib.mjs	scripts/lib/registry-probe.mjs
 scripts/repair-release-notes.mjs	src/lib/github/cli/repair-release-notes.mjs
-scripts/run-command.lib.mjs	scripts/lib/run-command.mjs
+scripts/run-command.lib.mjs	src/lib/ci/run-command.mjs
 scripts/sales-script-diagram.lib.mjs	scripts/lib/sales-script-diagram.mjs
 scripts/shell-lint.lib.mjs	scripts/lib/shell-lint.mjs
 scripts/task-fixture.lib.mjs	src/lib/github/automation/fixtures/task-fixture.mjs

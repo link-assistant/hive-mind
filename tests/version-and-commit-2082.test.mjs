@@ -25,7 +25,7 @@
 
 import assert from 'node:assert/strict';
 
-import { CommandFailedError } from '../scripts/lib/run-command.mjs';
+import { CommandFailedError } from '../src/lib/ci/run-command.mjs';
 import { pushWithRebaseRetry, versionAndCommit } from '../scripts/lib/version-and-commit.mjs';
 
 const REJECTED = {

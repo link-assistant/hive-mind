@@ -38,7 +38,7 @@
 import { readFileSync } from 'node:fs';
 
 import { isFailedCommandResult, retryGitHubOperation, wrapRunnerWithTransientRetry } from '../../src/lib/github/operation-retry.mjs';
-import { CommandFailedError, runCommand, runStrict } from './run-command.mjs';
+import { CommandFailedError, runCommand, runStrict } from '../../src/lib/ci/run-command.mjs';
 
 const DEFAULT_PUSH_ATTEMPTS = 5;
 const DEFAULT_PUSH_DELAY_MS = 3000;

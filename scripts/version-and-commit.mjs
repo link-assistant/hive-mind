@@ -19,7 +19,7 @@ import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 import { appendFileSync, readdirSync } from 'node:fs';
 
-import { isVerbose } from './lib/run-command.mjs';
+import { isVerbose } from '../src/lib/ci/run-command.mjs';
 import { versionAndCommit } from './lib/version-and-commit.mjs';
 
 // Load use-m dynamically

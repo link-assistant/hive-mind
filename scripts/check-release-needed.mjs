@@ -22,7 +22,7 @@ import { appendFileSync } from 'node:fs';
 
 import { countChangesets, decideRelease, emitDecision, githubReleaseExists, readPackageInfo } from '../src/lib/github/automation/check-release-needed.mjs';
 import { isVersionPublished } from './publish-to-npm.mjs';
-import { isVerbose, runCommand } from './lib/run-command.mjs';
+import { isVerbose, runCommand } from '../src/lib/ci/run-command.mjs';
 
 const verbose = isVerbose();
 

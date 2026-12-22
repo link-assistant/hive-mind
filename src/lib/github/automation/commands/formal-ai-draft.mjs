@@ -33,11 +33,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseIntegerEnv } from '../../../config/env-config.mjs';
 import { EXIT_CODE_SOLVE_NO_CHANGES } from '../../../solve/exit-codes.mjs';
 import { buildDockerArgv, buildGitIdentityEnv, buildRunContextEnv, buildSolveArgv, createdDraftPullRequestNumber, decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE, FORMAL_AI_BINARY_CONTAINER_PATH, formatDecisionOutputs, formatWorkflowAnnotation, isAttemptPullRequest, isIssuePullRequestHead, keepPullRequestAsDraftArgs, labelDraftPullRequest, readIssueEvent } from '../formal-ai-draft.mjs';
-import { pullDraftImage, resolveDraftImages } from '../../../../../scripts/lib/formal-ai-draft-image.mjs';
+import { pullDraftImage, resolveDraftImages } from '../../../docker/formal-ai-draft-image.mjs';
 import { binaryDigest, draftRunLinks, publishDraftOutcome, readDraftSessionLog, saveDraftOutcome } from '../release/formal-ai-draft-evidence.mjs';
 import { draftChangeEvidence, makeDraftOutcome } from '../release/formal-ai-draft-outcome.mjs';
 import { gh, ghJson, ghList } from '../actions.mjs';
-import { isVerbose } from '../../../../../scripts/lib/run-command.mjs';
+import { isVerbose } from '../../../ci/run-command.mjs';
 
 const flags = new Set(process.argv.slice(2));
 const decideOnly = flags.has('--decide');

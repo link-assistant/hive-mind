@@ -23,6 +23,7 @@ import { open, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 import { isAiToolScratchFile } from './ai-tool-scratch.lib.mjs';
+import { isRecoveryWorkspaceBlocked } from './recovery/workspace.mjs';
 import { isGitHubRetryWrapped, retryGitHubOperation } from './github-operation-retry.lib.mjs';
 import { reportError } from './sentry.lib.mjs';
 
@@ -240,7 +241,7 @@ const inspectHistory = async ({ git, remoteGit, network, branchName, head, push,
  * @returns {Promise<{committed: boolean, pushed: boolean, unpushedCommits?: string[], unverifiedHead?: string, target?: 'pull-request-branch'|'recovery-branch', branch?: string, recoveryBranch?: string, fallbackReason?: string, commit?: string, preserved?: string[], skipped?: string[]}>}
  */
 export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchName, $, log, reason = 'critical error', push = true, useRecoveryBranch = recoveryBranchRequested() }) => {
-  if (!tempDir || typeof $ !== 'function') {
+  if (!tempDir || typeof $ !== 'function' || isRecoveryWorkspaceBlocked(tempDir)) {
     return { committed: false, pushed: false };
   }
   const git = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS) });

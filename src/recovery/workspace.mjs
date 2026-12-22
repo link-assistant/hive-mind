@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs, { copyFile, lstat, readFile, readdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -68,9 +68,22 @@ async function clearAbandonedLock(index, log) {
   }
 }
 
+// In-process retries already registered this checkout for exit-time commits
+// and cleanup. Suspend both until a preflight succeeds, including on signals.
+const blockedWorkspaces = new Set();
+export const isRecoveryWorkspaceBlocked = cwd => typeof cwd === 'string' && blockedWorkspaces.has(resolve(cwd));
+
+export async function prepareRecoveryWorkspace(cwd, log = async () => {}) {
+  const directory = resolve(cwd);
+  blockedWorkspaces.add(directory);
+  const ref = await checkpointWorkspace(directory, log);
+  blockedWorkspaces.delete(directory);
+  return ref;
+}
+
 // Checkpoint both trees locally, without moving HEAD, pushing a branch, or
 // clearing edits even briefly. A second kill must never strand work in a stash.
-export async function prepareRecoveryWorkspace(cwd, log = async () => {}) {
+async function checkpointWorkspace(cwd, log) {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
   const git = async (...args) => (await run('git', args, { cwd, env })).stdout.trimEnd();
   const index = await git('rev-parse', '--path-format=absolute', '--git-path', 'index');

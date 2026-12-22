@@ -134,7 +134,9 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       result = await runIteration({ argv: sessionId ? { ...argv, resume: sessionId } : argv, feedbackLines: [localizePromptConstant(TOOL_KILL_RESUME_FEEDBACK)] });
       resumed = true;
     } catch (error) {
-      result = { success: false, sessionId, exitCode: 1, errorInfo: { message: error?.message || String(error), exitCode: 1 } };
+      // A refused preflight never started a process with its own exit code.
+      const exitCode = restart ? 1 : null;
+      result = { success: false, sessionId, exitCode, errorInfo: { message: error?.message || String(error), exitCode } };
     } finally {
       if (timer !== null) clearIntervalFn(timer);
       await heartbeat;

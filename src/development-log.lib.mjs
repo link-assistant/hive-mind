@@ -1,4 +1,5 @@
 import { commandOutput } from './transient-errors.lib.mjs';
+import { isRecoveryWorkspaceBlocked } from './recovery/workspace.mjs';
 import { promptText } from './prompt-text.lib.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -334,6 +335,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
   if (!enabled) {
     return { skipped: 'disabled' };
   }
+  if (isRecoveryWorkspaceBlocked(repositoryPath)) return { skipped: 'recovery-blocked' };
 
   if (!repositoryPath) {
     await log?.('⚠️  Development log requested but no repository path is available', { level: 'warning' });

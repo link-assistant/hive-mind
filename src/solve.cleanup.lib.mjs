@@ -21,6 +21,7 @@ import { collectDockerImageReclaimPlan, formatDockerImageReclaimSummary, reclaim
 import { formatBytes } from './cleanup.lib.mjs';
 import { TASK_PAUSE_MARKER } from './task-pause-marker.lib.mjs';
 import { pruneKeptWorkspaceCaches } from './workspace-cache-prune.lib.mjs';
+import { isRecoveryWorkspaceBlocked } from './recovery/workspace.mjs';
 
 /**
  * Reclaim orphaned `@link-assistant/agent` snapshot stores (issue #2186).
@@ -100,6 +101,10 @@ export const cleanupKeptWorkspaceCaches = async (tempDir, argv, limitReached, { 
 
 // Cleanup temporary directory
 export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseMarkerPath = TASK_PAUSE_MARKER } = {}) => {
+  if (isRecoveryWorkspaceBlocked(tempDir)) {
+    await log(`📁 Keeping directory after blocked recovery: ${tempDir}`);
+    return;
+  }
   // docker stop sends SIGTERM, which runs this cleanup even on private tasks
   // with --auto-cleanup. The bot marks the container before sending the stop.
   if (

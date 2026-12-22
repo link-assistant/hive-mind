@@ -72,6 +72,38 @@ test('finalization skips workspace cleanup after a blocked recovery preflight', 
   assert.equal(cleaned, false);
 });
 
+test('a refused in-process recovery leaves the busy checkout untouched even with auto-cleanup', { timeout: 10000 }, async t => {
+  const { cleanupTempDirectory } = await import('../src/solve.cleanup.lib.mjs');
+  const { collectAndCommitDevelopmentLogArtifacts } = await import('../src/development-log.lib.mjs');
+  const { commitUncommittedChangesOnCriticalError } = await import('../src/critical-error-commit.lib.mjs');
+  const dir = await temporary(t);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const lock = join(dir, '.git/index.lock');
+  const handle = await fs.open(lock, 'wx');
+  const events = [];
+  const argv = { autoCleanup: true };
+  const unexpected = () => assert.fail('must not launch or write to the checkout');
+  try {
+    await handle.writeFile('busy');
+    const result = await resumeAfterToolKill({ tempDir: dir, argv, env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' }, toolResult: { success: false, signal: 'SIGKILL' }, runIteration: unexpected, log: async line => events.push(line) });
+    assert.equal(result.resumed, false);
+    assert.match(result.toolResult.errorInfo.message, /holds index.lock/);
+    await cleanupTempDirectory(dir, argv, false);
+    assert.equal(await fs.readFile(lock, 'utf8'), 'busy');
+    assert.equal((await commitUncommittedChangesOnCriticalError({ tempDir: dir, $: unexpected })).committed, false);
+    assert.equal((await collectAndCommitDevelopmentLogArtifacts({ enabled: true, repositoryPath: dir, $: unexpected })).skipped, 'recovery-blocked');
+    assert.match(
+      events.find(line => line.includes('"phase":"failed"')),
+      /"exitCode":null/
+    );
+  } finally {
+    await handle.close();
+  }
+  await prepareRecoveryWorkspace(dir);
+  await cleanupTempDirectory(dir, argv, false);
+  await assert.rejects(fs.access(dir), { code: 'ENOENT' });
+});
+
 test('the incident signatures distinguish a main OOM, a generic SIGKILL and the fourth checkout failure', () => {
   const text = "2026-12-21T18:26:42.445658055Z fatal: Unable to create '/tmp/repo/.git/index.lock': File exists.";
   assert.equal(classifyTaskFailure({ exitCode: 1 }, text), 'git-index-lock');

@@ -52,8 +52,8 @@ const retryLogTo = logger => (message, meta) => meta?.level !== 'verbose' && log
  * (issue #3552), through the shared `retryGitHubOperation` loop. Any other
  * failure is thrown on the first attempt.
  */
-export async function pushWithTransientRetry(args, { runner = runCommand, sleeper, logger = console, verbose = false, maxAttempts = PUSH_ATTEMPTS, delayMs = PUSH_RETRY_DELAY_MS } = {}) {
-  const result = await retryGitHubOperation(() => runner('git', args, { verbose, logger }), { label: 'git push', noun: 'git', maxAttempts, delayMs, backoff: 1, ...(sleeper && { sleep: sleeper }), log: retryLogTo(logger) });
+export async function pushWithTransientRetry(args, { runner = runCommand, sleeper, logger = console, verbose = false, maxAttempts, delayMs = PUSH_RETRY_DELAY_MS } = {}) {
+  const result = await retryGitHubOperation(() => runner('git', args, { verbose, logger }), { label: 'git push', noun: 'git', maxAttempts: maxAttempts ?? PUSH_ATTEMPTS, networkMaxAttempts: maxAttempts ?? Infinity, delayMs, ...(sleeper && { sleep: sleeper }), log: retryLogTo(logger) });
   if (result.code !== 0) {
     throw new CommandFailedError('git', args, result);
   }

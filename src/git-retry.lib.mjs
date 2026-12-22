@@ -58,7 +58,7 @@ export const wrapDollarWithGitRetry = (dollar, options = {}) => {
     if (strings && !Array.isArray(strings) && typeof strings === 'object') {
       // A stub `$` (tests) may return something else; it is passed through as before.
       const bound = dollar(strings);
-      return typeof bound === 'function' ? wrapDollarWithGitRetry(bound, options) : bound;
+      return typeof bound === 'function' ? wrapDollarWithGitRetry(bound, { ...options, signal: strings.signal ?? options.signal }) : bound;
     }
     let preview = '';
     for (let i = 0; i < strings.length; i++) {

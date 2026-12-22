@@ -46,6 +46,7 @@ export async function incidentGitHub(args, { read = false, timeout = 30_000 } = 
         // A lost response can mask a successful mutation. Retry the marker
         // lookup on resume, never blindly repeat a create or comment.
         maxAttempts: 3,
+        networkMaxAttempts: Infinity, // backoff still enforces the shared publication deadline
         beforeRetry: ({ failure }) => {
           // Only a failed connection setup proves no HTTP request was sent.
           // Inspect stderr alone: the command line contains arbitrary body text.

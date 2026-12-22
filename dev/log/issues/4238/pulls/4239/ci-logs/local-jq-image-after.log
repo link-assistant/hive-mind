@@ -1,0 +1,26 @@
+PASS: issue #2264 dependency freshness gate and idle operational CLI refresh
+✔ tests/dependency-freshness-2264.test.mjs (1454.486737ms)
+✔ every image Dockerfile is classified as Box-based or derived (2.045362ms)
+✔ Dockerfile starts from a Box base (4.577494ms)
+✔ Dockerfile installs file when the Box base lacks it (0.324057ms)
+✔ Dockerfile installs jq and its license from the official multi-platform image (0.840412ms)
+✔ Dockerfile.dind starts from a Box base (0.375595ms)
+✔ Dockerfile.dind installs file when the Box base lacks it (0.192379ms)
+✔ Dockerfile.dind installs jq and its license from the official multi-platform image (0.254051ms)
+✔ coolify/Dockerfile starts from a Box base (1.786112ms)
+✔ coolify/Dockerfile installs file when the Box base lacks it (0.282234ms)
+✔ coolify/Dockerfile installs jq and its license from the official multi-platform image (0.311518ms)
+✔ Dockerfile.formal-ai inherits the utilities from Dockerfile.dind (0.263745ms)
+✔ Dockerfile.e2e inherits the utilities from Dockerfile.formal-ai (0.149755ms)
+✔ scripts/verify-docker-image.sh fails the image when jq or file is missing (0.476515ms)
+✔ the solver still prints commands that need jq, so the image must keep it (0.45869ms)
+Docker release-order contract tests passed
+✔ tests/test-docker-release-order.mjs (68.00756ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1639.960652

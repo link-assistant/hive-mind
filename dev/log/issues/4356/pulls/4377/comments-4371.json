@@ -1,0 +1,1 @@
+[{"html_url":"https://github.com/link-assistant/hive-mind/issues/4371#issuecomment-7863232129","created_at":"2026-12-19T07:36:29Z","body":"The preservation false negative is split out as #4372. I manually fast-forward pushed `4a3e5621d806ac761687742b65c79b995ed5b91b` to universal-translator branch `issue-57-e3577fb80f73`; remote and PR #58 now point at that commit.\n"}]

@@ -1,0 +1,30 @@
+✔ image and bot-state builds repair the published yanked Serde locks (141.897067ms)
+✖ nested audit fails on inventory errors and a missing checkout after a clean report (408.274342ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 792.950004
+
+✖ failing tests:
+
+test at tests/ci-locks-4301.test.mjs:23:1
+✖ nested audit fails on inventory errors and a missing checkout after a clean report (408.274342ms)
+  AssertionError [ERR_ASSERTION]: git ls-files failed
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1797255212093/tests/ci-locks-4301.test.mjs:32:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }

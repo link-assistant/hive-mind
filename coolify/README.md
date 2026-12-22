@@ -5,8 +5,8 @@ This guide explains how to deploy the Hive-Mind application to Coolify, a self-h
 ## Prerequisites
 
 1. **Coolify Instance**: A running Coolify installation (v4+)
-2. **GitHub Token**: Personal access token with repo permissions
-3. **Claude API Key**: For AI-powered issue solving (optional but recommended)
+2. **GitHub credentials** with access to the repositories to monitor
+3. **Claude credentials** for Claude Code tasks, using a subscription or an Anthropic API key
 4. **Server Requirements**:
    - Minimum 2GB RAM (4GB+ recommended)
    - 2+ CPU cores
@@ -24,24 +24,28 @@ This guide explains how to deploy the Hive-Mind application to Coolify, a self-h
    - Source: "GitHub Repository"
    - Repository: `https://github.com/your-fork/hive-mind`
    - Branch: `main`
-   - Build Path: `/coolify`
-   - Docker Compose File: `docker-compose.yml`
+   - Base Directory `/coolify`
+   - Docker Compose Location `/docker-compose.yml`
 
 3. **Set Environment Variables**:
+
    ```bash
-   GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   GITHUB_TOKEN=ghp_your_github_token_here
    GITHUB_URL=https://github.com/org-or-repo-to-monitor
-   CLAUDE_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
    ```
 
 4. **Deploy**:
    - Click "Deploy"
    - Monitor build logs
-   - Application will start automatically
+   - The monitor starts when GitHub credentials and `GITHUB_URL` are available
+
+For deployment from a checkout on a Docker host, run `hive-manager deploy compose -f coolify/docker-compose.yml --env-file coolify/.env up -d`. The direct equivalent is `docker compose -f coolify/docker-compose.yml --env-file coolify/.env up -d`. Copy `coolify/.env.example` to `coolify/.env` and set your values before running either command. [Coolify Docker Compose configuration](https://coolify.io/docs/applications/builds/docker-compose)
 
 ### Method 2: Docker Image Deployment
 
 1. **Build and Push Image** (on your local machine):
+
    ```bash
    cd hive-mind/coolify
    docker build -t your-registry/hive-mind:latest -f Dockerfile ..
@@ -59,48 +63,36 @@ This guide explains how to deploy the Hive-Mind application to Coolify, a self-h
    - New Resource → Docker Compose
    - Select "Raw Docker Compose"
 
-2. **Paste the docker-compose.yml** from this directory
+2. **Paste the docker-compose.yml** from this directory. Remove the `build` section and replace `image` with the registry image you pushed in Method 2.
 
 3. **Configure environment variables**
 
 ## Environment Variables Configuration
 
-### Required Variables
+### Monitor and sign-in variables
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `GITHUB_TOKEN` | GitHub personal access token | `ghp_xxxxxxxxxxxx` |
-| `CLAUDE_API_KEY` | Claude/Anthropic API key (or configure interactively) | `sk-ant-xxxxxxxxxx` |
+Set `GITHUB_URL` to the repository or organization URL to start the monitor. Supply GitHub and Claude credentials through the environment or sign in as `box` after deployment.
 
-### Specifying What to Monitor
-
-You can specify the GitHub repository or organization to monitor in two ways:
-
-1. **As a command argument** (most flexible):
-   ```bash
-   # In Coolify, set the command to:
-   node hive.mjs https://github.com/facebook/react
-   ```
-
-2. **As an environment variable**:
-   ```bash
-   GITHUB_URL=https://github.com/microsoft
-   ```
+| Variable            | Purpose                                          | Example                             |
+| ------------------- | ------------------------------------------------ | ----------------------------------- |
+| `GITHUB_URL`        | Repository or organization to monitor            | `https://github.com/org/repository` |
+| `GITHUB_TOKEN`      | Use a GitHub token in place of browser sign-in   | `ghp_xxxxxxxxxxxx`                  |
+| `ANTHROPIC_API_KEY` | Use a Claude API key in place of browser sign-in | `sk-ant-xxxxxxxxxx`                 |
 
 ### Optional Variables
 
-| Variable | Default       | Description |
-|----------|---------------|-------------|
-| `MONITOR_TAG` | `help wanted` | GitHub label to monitor |
-| `ALL_ISSUES` | `false`       | Process all open issues |
-| `CONCURRENCY` | `2`           | Concurrent solve processes |
-| `INTERVAL` | `300`         | Polling interval (seconds) |
-| `MODEL` | `sonnet`      | AI model (opus/sonnet) |
-| `FORK` | `false`       | Work in fork instead of branch |
-| `MAX_ISSUES` | `0`           | Max issues to process (0=unlimited) |
-| `VERBOSE` | `false`       | Enable verbose logging |
-| `CPU_LIMIT` | `2`           | CPU core limit |
-| `MEMORY_LIMIT` | `4G`          | Memory limit |
+| Variable       | Default       | Description                         |
+| -------------- | ------------- | ----------------------------------- |
+| `MONITOR_TAG`  | `help wanted` | GitHub label to monitor             |
+| `ALL_ISSUES`   | `false`       | Process all open issues             |
+| `CONCURRENCY`  | `2`           | Concurrent solve processes          |
+| `INTERVAL`     | `300`         | Polling interval (seconds)          |
+| `MODEL`        | `sonnet`      | AI model (opus/sonnet)              |
+| `FORK`         | `false`       | Work in fork instead of branch      |
+| `MAX_ISSUES`   | `0`           | Max issues to process (0=unlimited) |
+| `VERBOSE`      | `false`       | Enable verbose logging              |
+| `CPU_LIMIT`    | `2`           | CPU core limit                      |
+| `MEMORY_LIMIT` | `4G`          | Memory limit                        |
 
 ## Setting Up Credentials
 
@@ -116,53 +108,34 @@ You can specify the GitHub repository or organization to monitor in two ways:
 
 You have two options for Claude authentication:
 
-#### Option 1: API Key (Traditional)
+#### API key
 
 1. Sign up at [Anthropic Console](https://console.anthropic.com)
 2. Create API key
-3. Add to Coolify as `CLAUDE_API_KEY`
+3. Add to Coolify as `ANTHROPIC_API_KEY`
 
-#### Option 2: Claude Max Plan (Recommended for heavy usage)
+#### Browser sign-in
 
-If you have a Claude Max subscription with unlimited usage:
+Deploy with the API key unset if you want Claude to use your subscription. On the Docker host, replace `hive-mind-prod` with the running container name from Coolify. Keep stdin open and follow the provider prompt in your browser.
 
-1. **Deploy the container first** with empty `CLAUDE_API_KEY`
+```bash
+docker exec -i --user box hive-mind-prod hive-manager auth claude
+docker exec --user box hive-mind-prod hive-manager auth claude status
+docker exec -i --user box hive-mind-prod hive-manager auth codex
+docker exec -i --user box hive-mind-prod hive-manager auth github
+```
 
-2. **Access the container terminal in Coolify**:
-   - Go to your application in Coolify
-   - Click "Terminal" tab
-   - You'll get a shell into the running container
-
-3. **Run Claude authentication interactively**:
-   ```bash
-   # For Claude Code users:
-   claude
-   # or
-   code
-
-   # Follow the prompts to authenticate with your Claude account
-   # This will open a browser authentication flow
-   ```
-
-4. **Verify authentication**:
-   ```bash
-   claude api "Hello, are you working?"
-   ```
-
-5. **Important**: Your authentication will persist across container restarts because we mount:
-   - `~/.claude` directory as persistent volume
-   - `~/.config` directory as persistent volume
-
-This method gives you unlimited API usage through your Claude Max subscription instead of pay-per-token API pricing.
+Run the GitHub command when using a browser sign-in with `GITHUB_TOKEN` and `GH_TOKEN` unset. Restart the container after initial setup so the startup script checks GitHub credentials again. Use the same `docker exec` prefix with direct provider CLI commands if needed. [Manual sign-in commands](../docs/deployment/hive-manager-manual.md#sign-in-on-the-host-or-in-the-container)
 
 ### Git Configuration (Optional)
 
 If you need specific git config:
+
 1. Create a `.gitconfig` file locally
 2. Mount it as a volume in Coolify:
    ```yaml
    volumes:
-     - ./git-config:/home/hive/.gitconfig:ro
+     - ./git-config:/home/box/.gitconfig:ro
    ```
 
 ## Persistent Storage
@@ -171,16 +144,25 @@ If you need specific git config:
 
 The docker-compose.yml configures several persistent volumes that Coolify will manage:
 
-| Volume | Container Path | Purpose |
-|--------|---------------|---------|
-| `./claude-config` | `/home/hive/.claude` | Claude authentication & settings |
-| `./config` | `/home/hive/.config` | General config (Claude Code, etc.) |
-| `./gh-config` | `/home/hive/.config/gh` | GitHub CLI config |
-| `./output` | `/app/output` | Generated PRs and code |
-| `./logs` | `/app/claude-logs` | Execution logs |
-| `./sessions` | `/app/claude-sessions` | Session data |
+| Volume            | Container Path         | Purpose                                   |
+| ----------------- | ---------------------- | ----------------------------------------- |
+| `./claude-config` | `/home/box/.claude`    | Claude authentication & settings          |
+| `./codex-config`  | `/home/box/.codex`     | Operator Codex config and rollouts        |
+| `./hive-state`    | `/home/box/.hive-mind` | Codex auth, SQLite, audit and CLI updates |
+| `./config`        | `/home/box/.config`    | General config (Claude Code, etc.)        |
+| `./gh-config`     | `/home/box/.config/gh` | GitHub CLI config                         |
+| `./output`        | `/app/output`          | Generated PRs and code                    |
+| `./logs`          | `/app/claude-logs`     | Execution logs                            |
+| `./sessions`      | `/app/claude-sessions` | Session data                              |
 
 **Note**: These volumes are automatically created by Coolify and will persist across container updates and restarts.
+
+Persist both directories in Docker deployments. Codex replaces its credential atomically inside the shared directory, so mount the directories together.
+
+- `/home/box/.codex` holds the operator configuration and shared rollouts.
+- `/home/box/.hive-mind` holds the credential directory, shared SQLite state, and task audit files.
+
+Use the image's installed Codex CLI with the sign-in command above. Rebuild and redeploy the image to persist changes to installed tools.
 
 ## Monitoring & Logs
 
@@ -197,10 +179,11 @@ The container includes a health check that verifies the main process is running.
 ### Access Container Terminal
 
 To access the container for debugging or configuration:
+
 1. In Coolify, go to your application
 2. Click "Terminal" tab
 3. You now have shell access for:
-   - Running `claude` or `code` for authentication
+   - Checking credentials as `box` with `hive-manager auth claude status`
    - Checking logs: `tail -f /app/claude-logs/*`
    - Debugging issues: `ps aux`, `df -h`, etc.
 
@@ -210,6 +193,7 @@ To access the container for debugging or configuration:
 
 **Problem**: Health check failing
 **Solution**:
+
 - Check if `GITHUB_URL` is provided
 - Verify GitHub token is valid
 - Increase memory limit if OOM
@@ -218,6 +202,7 @@ To access the container for debugging or configuration:
 
 **Problem**: Cannot access repositories
 **Solution**:
+
 - Verify `GITHUB_TOKEN` has correct permissions
 - Check token hasn't expired
 - For private repos, ensure token has `repo` scope
@@ -226,7 +211,8 @@ To access the container for debugging or configuration:
 
 **Problem**: AI features not working
 **Solution**:
-- Verify `CLAUDE_API_KEY` is correct
+
+- Verify `ANTHROPIC_API_KEY` or check the subscription login status
 - Check API rate limits
 - Ensure billing is active on Anthropic account
 
@@ -234,6 +220,7 @@ To access the container for debugging or configuration:
 
 **Problem**: Container using too much memory
 **Solution**:
+
 - Reduce `CONCURRENCY` setting
 - Increase `MEMORY_LIMIT`
 - Process fewer issues with `MAX_ISSUES`
@@ -242,6 +229,7 @@ To access the container for debugging or configuration:
 
 **Problem**: Issues taking too long
 **Solution**:
+
 - Increase `CPU_LIMIT`
 - Use `sonnet` model instead of `opus`
 - Reduce `PULL_REQUESTS_PER_ISSUE`
@@ -251,6 +239,7 @@ To access the container for debugging or configuration:
 ### Custom Command Arguments
 
 Override the default command in Coolify:
+
 ```bash
 node hive.mjs https://github.com/org/repo --all-issues --concurrency 4
 ```
@@ -258,6 +247,7 @@ node hive.mjs https://github.com/org/repo --all-issues --concurrency 4
 ### Resource Scaling
 
 For high-volume processing:
+
 ```yaml
 CPU_LIMIT=4
 MEMORY_LIMIT=8G
@@ -267,6 +257,7 @@ CONCURRENCY=4
 ### Network Configuration
 
 If you need to connect to other services:
+
 1. Create a network in Coolify
 2. Attach both services to the same network
 3. Use service names for internal communication
@@ -296,19 +287,21 @@ To update to the latest version:
 
 ## Support
 
-- **Hive-Mind Issues**: https://github.com/deep-assistant/hive-mind/issues
+- **Hive-Mind Issues**: https://github.com/link-assistant/hive-mind/issues
 - **Coolify Documentation**: https://coolify.io/docs
 - **Coolify Discord**: https://discord.gg/coolify
 
 ## Example Deployment Commands
 
 ### Monitor a specific repository
+
 ```bash
 GITHUB_URL=https://github.com/facebook/react
 MONITOR_TAG="good first issue"
 ```
 
 ### Monitor an entire organization
+
 ```bash
 GITHUB_URL=https://github.com/microsoft
 ALL_ISSUES=true
@@ -316,6 +309,7 @@ CONCURRENCY=4
 ```
 
 ### Test with dry run
+
 ```bash
 GITHUB_URL=https://github.com/test/repo
 DRY_RUN=true

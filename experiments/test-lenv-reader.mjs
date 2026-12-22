@@ -13,7 +13,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Import the lenv-reader library
-const lenvReaderModule = await import('../src/lenv-reader.lib.mjs');
+const lenvReaderModule = await import('../src/lib/config/lenv-reader.mjs');
 const { LenvReader, loadLenvConfig } = lenvReaderModule;
 
 console.log('🧪 Testing lenv-reader library\n');
@@ -119,7 +119,7 @@ console.log('\nCalling config()...');
 const result5 = loadLenvConfig({
   configuration: configString,
   override: true,
-  quiet: false
+  quiet: false,
 });
 
 console.log('\nLoaded variables:');

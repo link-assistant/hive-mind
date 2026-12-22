@@ -33,7 +33,7 @@ globalThis.use = (module) => {
 // Import required modules
 const lib = await import('${path.resolve('./src/lib.mjs')}');
 const { log, setLogFile, getAbsoluteLogPath } = lib;
-const exitHandler = await import('${path.resolve('./src/exit-handler.lib.mjs')}');
+const exitHandler = await import('${path.resolve('./src/lib/runtime/exit-handler.mjs')}');
 const { initializeExitHandler, installGlobalExitHandlers, safeExit } = exitHandler;
 
 const fs = (await use('fs')).promises;
@@ -111,7 +111,7 @@ globalThis.use = (module) => {
 
 const lib = await import('${path.resolve('./src/lib.mjs')}');
 const { log, setLogFile, getAbsoluteLogPath } = lib;
-const exitHandler = await import('${path.resolve('./src/exit-handler.lib.mjs')}');
+const exitHandler = await import('${path.resolve('./src/lib/runtime/exit-handler.mjs')}');
 const { initializeExitHandler, safeExit } = exitHandler;
 
 // Set the renamed log file
@@ -142,7 +142,6 @@ await safeExit(0, 'Test completed successfully');
         process.exit(1);
       }
     }
-
   } catch (error) {
     console.error('❌ Test failed:', error.message);
     if (error.stdout) {

@@ -1,0 +1,259 @@
+# Open a Formal AI draft for every new issue (issue #2233).
+#
+# Every eligible issue without an open solve pull request gets one attempt from
+# `solve --tool agent --model formal-ai --attach-logs --verbose` within minutes,
+# on a branch nobody depends on. A wrong attempt costs nothing; a right one
+# saves the first commit. The failure policy is deliberate and is documented in
+# docs/FORMAL-AI-DRAFTS.md: a failed draft stays open and red until a later run
+# succeeds, it is never hand-corrected and merged, and a poor draft is closed
+# with the defect filed against the meta algorithm rather than patched on the
+# branch. That is why nothing below merges, closes or fixes anything.
+#
+# The trigger is `issues: opened`, not a curated label, because the point is
+# volume of evidence per day rather than a human deciding which issues deserve
+# an attempt. `src/lib/github/automation/formal-ai-draft.mjs` holds every decision this
+# workflow makes, and tests/formal-ai-draft-2233.test.mjs parses the command it
+# builds through solve's own strict argument parser.
+name: Formal AI Draft
+
+on:
+  issues:
+    types: [opened]
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Issue number to re-attempt a draft for'
+        required: true
+        type: string
+  # Another repository (formal-ai's CI) runs a draft with its own image or a
+  # Formal AI binary it just built. `inputs` is empty on every other event.
+  workflow_call:
+    inputs:
+      issue_number:
+        description: "Issue number in the caller's repository; omit when the caller runs on issues: opened"
+        required: false
+        type: string
+      image:
+        description: 'hive-mind image to run instead of the tag of the checked-out version'
+        required: false
+        type: string
+      formal_ai_binary_artifact:
+        description: 'Name of an artifact of this run that holds a formal-ai binary, mounted over the bundled one'
+        required: false
+        type: string
+        default: ''
+      hive_mind_repository:
+        description: 'Repository whose draft scripts are checked out'
+        required: false
+        type: string
+        default: link-assistant/hive-mind
+      hive_mind_ref:
+        description: 'Ref of hive_mind_repository to check out; its default branch when empty'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      AUTOMATION_APP_PRIVATE_KEY:
+        required: false
+      AUTOMATION_TOKEN:
+        required: false
+    outputs:
+      draft_outcome:
+        description: 'Versioned task, process, and evidence outcome as JSON'
+        value: ${{ jobs.draft.outputs.draft_outcome }}
+
+# All credential layers can open a draft; default-token checks use dispatch.
+permissions:
+  contents: read
+
+# Quiets the `git init` "Using 'master'" hint from checkout (issue #4029).
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+jobs:
+  health:
+    # A caller's own schedule does not check this repository's drafts.
+    if: github.event_name == 'schedule' && !inputs.hive_mind_repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Install automation dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Report actual draft attempts over seven days
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/formal-ai-draft-health.mjs
+  draft:
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    if: github.event_name != 'schedule' || inputs.issue_number
+    name: Formal AI draft
+    runs-on: ubuntu-24.04
+    # One attempt is a full working session. 90 minutes is the ceiling at which
+    # a hung session is cheaper to kill and re-attempt than to wait out. solve's
+    # restart loops (until mergeable, and on uncommitted changes) are both
+    # disabled by DRAFT_SOLVE_FLAGS, so nothing legitimately runs longer.
+    timeout-minutes: 90
+    # Per-issue, and never cancelling: two attempts on the same issue must not
+    # race for the same branch, and an attempt already writing to a branch must
+    # not be killed halfway through by a manual replay.
+    concurrency:
+      group: formal-ai-draft-${{ github.repository }}-${{ github.event.issue.number || inputs.issue_number || github.event.inputs.issue_number }}
+      cancel-in-progress: false
+    outputs:
+      head_branch: ${{ steps.attempt.outputs.head_branch }}
+      checks_dispatched: ${{ steps.dispatch.outcome == 'success' && steps.gh.outputs.triggers-workflows != 'true' }}
+      draft_outcome: ${{ steps.evidence.outputs.draft_outcome || steps.attempt.outputs.draft_outcome }}
+
+    steps:
+      # Match the 90-minute job ceiling and reserve time to record a failed attempt.
+      - name: Record the draft retry deadline
+        run: echo "HIVE_MIND_DEADLINE_AT_MS=$((($(date +%s) + 90 * 60 - 30) * 1000))" >> "$GITHUB_ENV"
+
+      # A caller runs Hive Mind's draft scripts, so it checks out this
+      # repository rather than its own.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.hive_mind_repository || github.repository }}
+          ref: ${{ inputs.hive_mind_ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Install automation dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Resolve GitHub credentials
+        id: gh
+        uses: ./.github/actions/resolve-github-token # https://github.com/link-foundation/.github/issues/1
+        with:
+          app-id: ${{ vars.AUTOMATION_APP_ID }}
+          app-private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          token: ${{ secrets.AUTOMATION_TOKEN }}
+          default-token: ${{ github.token }}
+
+      # The issue title and body are never interpolated into a `run:` block;
+      # the script reads the payload from GITHUB_EVENT_PATH itself.
+      - name: Decide whether to attempt a draft
+        id: decide
+        env:
+          FORMAL_AI_DRAFT_ISSUE: ${{ inputs.issue_number || github.event.inputs.issue_number }}
+          AUTOMATION_LAYER: ${{ steps.gh.outputs.layer }}
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+        run: node scripts/formal-ai-draft.mjs --decide
+
+      - name: Free disk space for the hive-mind image
+        if: steps.decide.outputs.should_run == 'true'
+        run: node scripts/free-disk-space.mjs
+
+      - name: Download the caller's Formal AI binary
+        if: ${{ inputs.formal_ai_binary_artifact != '' }}
+        uses: ./.github/actions/download-artifact
+        with:
+          name: ${{ inputs.formal_ai_binary_artifact }}
+          path: ${{ runner.temp }}/formal-ai-binary
+
+      # Without an image input or variable the script runs the tag of the
+      # checked-out version (konard/hive-mind:<version>), pulled with retries.
+      - name: Open the Formal AI draft
+        id: attempt
+        if: steps.decide.outputs.should_run == 'true'
+        env:
+          FORMAL_AI_DRAFT_ISSUE: ${{ inputs.issue_number || github.event.inputs.issue_number }}
+          FORMAL_AI_DRAFT_IMAGE: ${{ inputs.image || vars.FORMAL_AI_DRAFT_IMAGE }}
+          FORMAL_AI_DRAFT_BINARY: ${{ inputs.formal_ai_binary_artifact != '' && format('{0}/formal-ai-binary/formal-ai', runner.temp) || '' }}
+          FORMAL_AI_INSTALL_GRANT: workspace
+          FORMAL_AI_DRAFT_LOG_DIR: ${{ runner.temp }}/formal-ai-draft-logs
+          HIVE_MIND_CI_VERBOSE: ${{ vars.HIVE_MIND_CI_VERBOSE || 'false' }}
+          RUNNER_NAME: ${{ runner.name }}
+          AUTOMATION_LAYER: ${{ steps.gh.outputs.layer }}
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+        run: node scripts/formal-ai-draft.mjs
+
+      # The checks workflows are this repository's; a caller has none of them.
+      - name: Dispatch checks on the draft head
+        id: dispatch
+        if: ${{ !cancelled() && steps.attempt.outputs.head_branch != '' && !inputs.hive_mind_repository }}
+        uses: ./.github/actions/dispatch-checks # https://github.com/link-foundation/.github/issues/1
+        with:
+          ref: ${{ steps.attempt.outputs.head_branch }}
+          token: ${{ steps.gh.outputs.token }}
+          triggers-workflows: ${{ steps.gh.outputs.triggers-workflows }}
+
+      - name: Stage sanitized draft evidence
+        id: stage
+        if: ${{ !cancelled() && steps.decide.outputs.should_run == 'true' && steps.attempt.outputs.should_run != 'false' }}
+        env:
+          FORMAL_AI_DRAFT_ISSUE: ${{ steps.decide.outputs.issue_number }}
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+          RUNNER_NAME: ${{ runner.name }}
+        run: node scripts/formal-ai-draft-evidence.mjs --stage
+
+      - name: Upload the session log
+        id: upload
+        if: ${{ !cancelled() && steps.decide.outputs.should_run == 'true' && steps.attempt.outputs.should_run != 'false' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-ai-draft-session-${{ steps.decide.outputs.issue_number }}
+          path: ${{ runner.temp }}/formal-ai-draft-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish draft outcome with the Actions artifact receipt
+        id: evidence
+        if: ${{ !cancelled() && steps.decide.outputs.should_run == 'true' && steps.attempt.outputs.should_run != 'false' }}
+        env:
+          FORMAL_AI_DRAFT_ARTIFACT_STATUS: ${{ steps.upload.outcome }}
+          FORMAL_AI_DRAFT_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          FORMAL_AI_DRAFT_SESSION_LOGS: ${{ steps.stage.outputs.session_logs }}
+        run: node scripts/formal-ai-draft-evidence.mjs --finalize
+
+  # A pull request opened with the workflow token starts no pull_request runs,
+  # and the runs dispatched above are attached to no pull request, so the draft
+  # showed none of its checks. Each one is posted as a commit status on the
+  # draft head instead, and kept current until it finishes.
+  report-checks:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.outputs.checks_dispatched == 'true' }}
+    runs-on: ubuntu-24.04
+    # Dispatched release runs take up to ~140 min (issue #4029,
+    # dev/log/issues/4029/pulls/4030/release-dispatch-durations.txt).
+    timeout-minutes: 215
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Install automation dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Report the dispatched checks on the draft head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS_REF: ${{ needs.draft.outputs.head_branch }}
+          CHECKS_DEADLINE_MINUTES: '200'
+        run: node scripts/formal-ai-draft-checks.mjs

@@ -1,0 +1,4 @@
+.github/workflows/release.yml: pipeline-status covers all 29 other job(s).
+.github/workflows/security.yml: pipeline-status covers all 4 other job(s).
+.github/workflows/links.yml: pipeline-status covers all 2 other job(s).
+.github/workflows/workflows.yml: pipeline-status covers all 4 other job(s).

@@ -10,23 +10,9 @@
  * Markdown formatting markers.
  */
 
-/**
- * Escape special characters for Telegram's legacy Markdown parser.
- * In Telegram's Markdown, these characters need escaping: _ * [ ] ( ) ~ ` > # + - = | { } . !
- * However, for plain text (not inside markup), we primarily need to escape _ and *
- * to prevent them from being interpreted as formatting.
- *
- * @param {string} text - Text to escape
- * @returns {string} Escaped text safe for Markdown parse_mode
- */
-function escapeMarkdown(text) {
-  if (!text || typeof text !== 'string') {
-    return text;
-  }
-  // Escape underscore and asterisk which are the most common issues in URLs
-  // These can cause "Can't find end of entity" errors when Telegram tries to parse them
-  return text.replace(/_/g, '\\_').replace(/\*/g, '\\*');
-}
+// Test the shipped escaper, not a copy (issue #4025). The copy here escaped
+// only `_` and `*`; the real one also escapes the other legacy entity openers.
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 // Test cases
 const testCases = [
@@ -98,9 +84,9 @@ const testCases = [
 ];
 
 console.log('🧪 Running Telegram Markdown escaping unit tests...\n');
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log('Test Suite: Telegram Markdown Escaping (Issue #580)');
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log();
 
 let passed = 0;
@@ -128,9 +114,9 @@ for (const testCase of testCases) {
 }
 
 // Test the actual message construction that was failing
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log('Integration Test: Message Construction (Real-world scenario)');
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log();
 
 const testUsername = 'drakonard';
@@ -159,13 +145,13 @@ console.log('   This prevents the "Can\'t find end of entity at byte offset 117"
 console.log();
 
 // Print summary
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log('Test Summary');
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log(`Total tests:  ${testCases.length}`);
 console.log(`Passed:       ${passed} ✅`);
 console.log(`Failed:       ${failed} ${failed > 0 ? '❌' : ''}`);
-console.log('=' .repeat(80));
+console.log('='.repeat(80));
 console.log();
 
 if (failed === 0) {

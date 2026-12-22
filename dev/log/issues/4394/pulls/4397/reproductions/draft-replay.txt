@@ -1,0 +1,7 @@
+17335611762 https://github.com/link-assistant/hive-mind/issues/4382 diagnostics_only evidence_collected => evidence_collected rejected no_requested_implementation
+17335626576 https://github.com/link-assistant/hive-mind/issues/4384 null null => evidence_collected rejected no_requested_implementation
+17336041013 https://github.com/link-assistant/hive-mind/issues/4383 diagnostics_only null => external_evidence_unavailable rejected no_requested_implementation
+17336382330 https://github.com/link-assistant/hive-mind/issues/4388 null null => null rejected tool_runtime_failure
+17336466165 https://github.com/link-assistant/hive-mind/issues/4389 diagnostics_only evidence_collected => evidence_collected rejected no_requested_implementation
+17338010885 https://github.com/link-assistant/hive-mind/issues/4394 null null => incomplete_source_observation rejected no_requested_implementation
+17338090232 https://github.com/link-assistant/hive-mind/issues/4392 diagnostics_only null => unresolved_references rejected no_requested_implementation

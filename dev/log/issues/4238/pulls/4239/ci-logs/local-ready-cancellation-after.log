@@ -1,0 +1,49 @@
+✔ F1: a truncated reply is recognised but is not a general transient error (1.645531ms)
+✔ F1: ghApiMethod follows gh api: explicit method, else POST with fields, else GET (0.416004ms)
+✔ F1: classifyGitHubCommand marks reads read-only and writes not (0.620242ms)
+✔ F1: retryGitHubOperation retries a truncated reply only when asked to (0.792159ms)
+✔ F1: ghWithRateLimitRetry forwards retryTruncatedReply (1.785191ms)
+✔ F1: wrapDollarWithGhRetry retries a truncated read but not a truncated write (0.774073ms)
+✔ F1: execGhWithRetry decides from the command it runs (25.856397ms)
+✔ F1: every gh wrapper and script helper forwards the read-only flag (0.944118ms)
+✔ F1: report-checks tolerates a few failed polls and then gives up (0.445879ms)
+✔ F2: the dispatch asks GitHub for the created run (0.232719ms)
+✔ F2: the fallback lookup matches the workflow, commit, event and time (0.315836ms)
+✔ F2: a run that is not listed yet is a warning, not a failed job (0.191918ms)
+✔ CI/CD best practices state both rules in every language (principle 17) (1.168324ms)
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (1252.788616ms)
+ci-workflow-cancellation-2082.test.mjs: all assertions passed
+✔ tests/ci-workflow-cancellation-2082.test.mjs (49.980565ms)
+ci-workflow-timeouts-2082.test.mjs: all assertions passed
+✔ tests/ci-workflow-timeouts-2082.test.mjs (61.013832ms)
+cicd-best-practices-concurrency-2128.test.mjs: all assertions passed
+✔ tests/cicd-best-practices-concurrency-2128.test.mjs (50.012663ms)
+cicd-best-practices-pipeline-gates-2198.test.mjs: all assertions passed
+✔ tests/cicd-best-practices-pipeline-gates-2198.test.mjs (49.886402ms)
+cicd-best-practices-serialised-writers-2220.test.mjs: all assertions passed
+✔ tests/cicd-best-practices-serialised-writers-2220.test.mjs (54.857807ms)
+✔ native build and request inputs invalidate image evidence (1.640904ms)
+✔ image and both npm release paths require the same verified native build (8.27754ms)
+✔ publication checks the actual npm artifact after any pull or version commit (2.25032ms)
+✔ the reusable build has one PR caller and preserves both native installed controls (0.97299ms)
+✔ classification: pending with 0 jobs is a concurrency queue, waiting/action_required is an approval (0.871147ms)
+✔ (a) pending, 0 jobs, created 4h ago, all checks passed: logged, one notice, explicit stop far below 24h, never cancelled or re-run (2.641848ms)
+✔ (a) a run younger than the notice threshold is waited for first, then gets the notice and a stop at the configured limit (0.763487ms)
+✔ (b) waiting: "Approval needed" notice and stop, never cancelled or re-run (0.793512ms)
+✔ (b) action_required: "Approval needed" notice and stop, never cancelled or re-run (0.715695ms)
+✔ a run that is really running (jobs > 0) or a mix with a running run keeps the plain wait (0.142864ms)
+✔ HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES=0 keeps waiting after the notice (no stop limit) (0.085478ms)
+✔ the notice text without a stop limit (0.085348ms)
+✔ the watch progress marker carries the unstarted-run blocker and its stop time as the deadline (0.469916ms)
+✔ wiring: the watch loop reports the stop decision and passes quietProbe to the metadata check (0.821183ms)
+✔ Sentry uploads the released checkout with the pinned v3 commands (238.081426ms)
+✔ both release modes report Sentry failures without making Docker publication depend on Sentry (4.949553ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3050.714429

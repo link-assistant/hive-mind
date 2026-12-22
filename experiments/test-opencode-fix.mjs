@@ -2,7 +2,7 @@
 
 // Test script to verify the opencode fixes
 
-import { mapModelToId } from '../src/opencode.lib.mjs';
+import { mapModelToId } from '../src/lib/tools/opencode.mjs';
 
 console.log('Testing opencode model mapping fixes...\n');
 

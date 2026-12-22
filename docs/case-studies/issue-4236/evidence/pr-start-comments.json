@@ -1,0 +1,26 @@
+[
+  {
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4237#issuecomment-7442533120",
+    "created_at": "2026-12-05T17:49:20Z",
+    "author": "github-actions[bot]",
+    "body": "<!-- hive-mind:working-session-summary -->\n## Working session summary\n\nNot completed: https://github.com/link-assistant/hive-mind/issues/4236. The session stopped at `AttachmentEvidenceUnavailable` and changed no repository file.\n\nNo repository file was read.\n\nEvidence left unresolved (2):\n- `https://github.com/user-attachments/assets/47e021de-a258-43b7-8085-ad81f1a3cb0d`: `AttachmentContentUnavailable`\n- `https://github.com/user-attachments/assets/d5a41657-8ea0-4c50-bca1-b6ca1cd54365`: `AttachmentContentUnavailable`\n\nRequirements not yet verified (9):\n1. Document sales script\n2. <img width=\"2400\" height=\"2400\" alt=\"sales-script-fixed\" src=\"https://github.com/user-attachments/assets/47e021de-a258-43b7-8085-ad81f1a3cb0d\" />\n3. <img width=\"1200\" height=\"1200\" alt=\"sales-script-fixed\" src=\"https://github.com/user-attachments/assets/d5a41657-8ea0-4c50-bca1-b6ca1cd54365\" />\n4. We need to document these in our docs in all languages. That should be offered as part of resales speech.\n5. We should recommend our Hive Mind to be rebranded and sold to other users, with ask to share 10% of profits back, to support development of our project, and als…\n6. Yet it is absolutely voluntary, if user has no profit, or does not want to share these, we do not insist. But doing so can make our product and all forks even b…\n7. We also should prepare our road map with big milestone board, like for example /architect command/role and GitLab support and so on.\n8. So we can also have drafts for kickstarter and other crowdfunding campaigns.\nand 1 more.\n\nThe machine record of this session (`repository-work-item-evidence/v1`) is kept in the trace, not in this answer.\n\n> ⚠️ This pull request still contains no changes - nothing was implemented yet.\n\n---\n*This summary was automatically extracted from the AI working session output.*"
+  },
+  {
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4237#issuecomment-7442535799",
+    "created_at": "2026-12-05T17:49:30Z",
+    "author": "github-actions[bot]",
+    "body": "⚠️ **Finished without changes**\n\nThis run made no commit, changed no file and posted no comment. Reason: the session produced no change: no new commit, no file change and no comment.\n\nNothing new is here to review, so it was not marked ready for review.\nCheck the session log for what the session did, then rerun the solver or continue manually."
+  },
+  {
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4237#issuecomment-7442538239",
+    "created_at": "2026-12-05T17:49:39Z",
+    "author": "github-actions[bot]",
+    "body": "## 🤖 Solution Draft Log\nThis log file contains the complete execution trace of the AI solution draft process.\n\n### 💰 **Cost estimation:**\n- Model: formal-ai\n- Provider: Link.Assistant\n- Public pricing estimate: $0.00 (Free model)\n\n### 📊 **Context and tokens usage:**\n- 29.0K / 39994.2M (0%) input tokens, 1.9K / 8.2K (23%) output tokens\n\nTotal: 56.8K input tokens, 1.9K output tokens\n\n### 🤖 **Models used:**\n- Tool: Agent CLI\n- Requested: `formal-ai` (`formalai/formal-ai`)\n- Thinking level: off (disabled)\n- **Model: formalai/formal-ai** (`formalai/formal-ai`)\n\n### 📎 **Log file uploaded as Repository** (452KB)\n- [View complete solution draft log](https://github.com/link-assistant/hive-mind/blob/697abfb621381dd172e9c44db0a1832efd6cedf2/dev/log/issues/4236/pulls/4237/sessions/ses_db8b2d278ffefaFRODikbOMsIu/solve.log)\n\n---\n*Now working session is ended, feel free to review and add any feedback on the solution draft.*"
+  },
+  {
+    "html_url": "https://github.com/link-assistant/hive-mind/pull/4237#issuecomment-7492689682",
+    "created_at": "2026-12-07T18:50:58Z",
+    "author": "konard",
+    "body": "🤖 **AI Work Session Started**\n\nStarted at 2026-12-07T18:50:56.519Z. Please wait for it to finish before giving feedback.\n\n_Runtime: solve `v2.51.1` · tool `codex` · model `gpt-6.2-sol` · task image `tophunter-hive-stock:2.51.1-codex-0.174.0@sha256:42a7b02afbeef995e5998342f07bf6eb1398bbc043f23272e85626763fa35ae5`_"
+  }
+]

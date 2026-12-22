@@ -3,7 +3,7 @@
 globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 const { $ } = await use('command-stream');
 
-import { setupRepository } from '../src/solve.repository.lib.mjs';
+import { setupRepository } from '../src/lib/github/repositories/repository.mjs';
 
 console.log('\n🧪 Integration Test: Fork Conflict Detection in setupRepository\n');
 
@@ -18,7 +18,7 @@ console.log('='.repeat(70) + '\n');
 
 const argv = {
   fork: true,
-  autoCleanup: false
+  autoCleanup: false,
 };
 
 const owner = 'veb86';

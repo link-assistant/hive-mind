@@ -1,0 +1,6 @@
+  Installing clink v0.1.0 (/tmp/tmp.wzhVL2nlxf/crate)
+   Compiling clink v0.1.0 (/tmp/tmp.wzhVL2nlxf/crate)
+    Finished `release` profile [optimized] target(s) in 0.19s
+  Installing /tmp/tmp.wzhVL2nlxf/runner/link-cli/bin/clink
+   Installed package `clink v0.1.0 (/tmp/tmp.wzhVL2nlxf/crate)` (executable `clink`)
+Bot-state tests received the installed absolute clink path.

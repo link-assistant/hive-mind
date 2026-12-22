@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 3,
+  "collectedAt": "2026-12-02T00:24:44.373Z",
+  "issueNumber": 4221,
+  "prNumber": "4223",
+  "branchName": "issue-4221-a621ec4ca33f",
+  "tool": "claude",
+  "sessionId": "bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92",
+  "rawCommand": "/home/box/.nvm/versions/node/v26.13.1/bin/node /home/box/.bun/install/global/node_modules/@link-assistant/hive-mind/src/solve.mjs https://github.com/link-assistant/hive-mind/issues/4221 --development-log --deep-analysis --auto-merge --think high --attach-logs --verbose --no-tool-check --disable-report-issue --language en",
+  "developmentLogDirectory": "./dev/log/issues/4221/pulls/4223",
+  "caseStudyDirectory": "./docs/case-studies/issue-4221",
+  "artifacts": {
+    "solveLog": "./dev/log/issues/4221/pulls/4223/sessions/bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92/solve.log",
+    "solveLogRange": {
+      "startByte": 0,
+      "endByte": 29739330
+    },
+    "sessionFiles": [
+      "./dev/log/issues/4221/pulls/4223/sessions/bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92/claude-bbeeac8c-2c2c-4dcf-a2e5-4e07c88c8d92.jsonl"
+    ]
+  }
+}

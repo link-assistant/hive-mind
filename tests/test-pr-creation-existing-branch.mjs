@@ -9,11 +9,10 @@ import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import assert from 'assert';
+import { buildPushRejectionExplanation } from '../src/lib/github/repositories/branch-divergence.mjs';
 
 // Test configuration
-const TEST_REPO = process.env.TEST_REPO || 'test-owner/test-repo';
 const TEST_ISSUE = process.env.TEST_ISSUE || '1';
-const SOLVE_COMMAND = process.env.SOLVE_COMMAND || './solve.mjs';
 
 // Helper function to execute commands
 function exec(command, options = {}) {
@@ -177,7 +176,7 @@ function testPushStrategy() {
   try {
     // Set up remote (using local path as remote)
     const remoteDir = mkdtempSync(join(tmpdir(), 'remote-'));
-    exec('git init --bare', { cwd: remoteDir });
+    exec('git init --bare --initial-branch=master', { cwd: remoteDir });
     exec(`git remote add origin ${remoteDir}`, { cwd: testDir });
 
     // Push master to remote
@@ -193,6 +192,12 @@ function testPushStrategy() {
     // Simulate remote having additional commits (another contributor)
     const anotherClone = mkdtempSync(join(tmpdir(), 'another-'));
     exec(`git clone ${remoteDir} .`, { cwd: anotherClone });
+    assert.equal(exec('git symbolic-ref --short HEAD', { cwd: anotherClone }).trim(), 'master', 'Clone must check out the fixture default branch');
+    // Issue #4221: CI runners have no global git identity, so without these the
+    // "Remote commit" below silently failed (exec() swallows errors) and the
+    // branch was never 1 commit behind.
+    exec('git config user.email "test@example.com"', { cwd: anotherClone });
+    exec('git config user.name "Test User"', { cwd: anotherClone });
     exec(`git checkout ${branchName}`, { cwd: anotherClone });
     writeFileSync(join(anotherClone, 'remote-change.txt'), 'Remote change\n');
     exec('git add .', { cwd: anotherClone });
@@ -280,6 +285,26 @@ function testNoChanges() {
   }
 }
 
+// Test 6: Existing branch divergence explanation
+function testExistingBranchDivergenceExplanation() {
+  console.log('\n🧪 Test 6: Existing branch divergence explanation');
+
+  const lines = buildPushRejectionExplanation({
+    branchName: 'issue-1752-existing',
+    isContinueMode: true,
+    prNumber: null,
+    divergence: { remoteExists: true, ahead: 1, behind: 1 },
+  });
+  const output = lines.join('\n');
+
+  assert(output.includes('reused an existing issue branch'), 'Should explain existing issue branch reuse');
+  assert(output.includes('not a fresh branch'), 'Should clarify that the current run did not create a fresh branch');
+  assert(output.includes('1 commit(s) ahead, 1 commit(s) behind'), 'Should include ahead/behind counts');
+
+  console.log('   ✅ Existing branch divergence is explained clearly');
+  console.log('   ✅ Test 6 passed');
+}
+
 // Main test runner
 async function runTests() {
   console.log('🚀 Running PR Creation Tests for Issue #683\n');
@@ -293,7 +318,8 @@ async function runTests() {
     { name: 'Existing Branch with Commits', fn: testExistingBranchWithCommits },
     { name: 'Already Merged Branch', fn: testAlreadyMergedBranch },
     { name: 'Push Strategy', fn: testPushStrategy },
-    { name: 'No Changes', fn: testNoChanges }
+    { name: 'No Changes', fn: testNoChanges },
+    { name: 'Existing Branch Divergence Explanation', fn: testExistingBranchDivergenceExplanation },
   ];
 
   for (const test of tests) {

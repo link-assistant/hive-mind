@@ -14,7 +14,7 @@ const simulateAutoRestartComment = (autoRestartCount, maxAutoRestartIterations, 
     uncommittedFilesList = '\n\n**Uncommitted files:**\n```\n' + uncommittedFiles + '\n```';
   }
 
-  const commentBody = `## 🔄 Auto-restart ${autoRestartCount}/${maxAutoRestartIterations}\n\nDetected uncommitted changes from previous run. Starting new session to review and commit them.${uncommittedFilesList}\n\n---\n*Auto-restart will stop after changes are committed or after ${remainingIterations} more iteration${remainingIterations !== 1 ? 's' : ''}. Please wait until working session will end and give your feedback.*`;
+  const commentBody = `## 🔄 Auto-restart ${autoRestartCount}/${maxAutoRestartIterations}\n\nDetected uncommitted changes from previous run. Starting new session to review and commit or discard them.${uncommittedFilesList}\n\n---\n*Auto-restart will stop after changes are committed or discarded, or after ${remainingIterations} more iteration${remainingIterations !== 1 ? 's' : ''}. Please wait until working session will end and give your feedback.*`;
 
   return commentBody;
 };
@@ -23,7 +23,7 @@ console.log('Testing auto-restart comment format...\n');
 
 // Test 1: Comment with uncommitted files
 console.log('Test 1: Comment with uncommitted files');
-const uncommittedFiles1 = ` M src/solve.watch.lib.mjs
+const uncommittedFiles1 = ` M src/lib/github/solve/watch.mjs
  M experiments/test-auto-restart.sh
 ?? experiments/new-test.mjs`;
 

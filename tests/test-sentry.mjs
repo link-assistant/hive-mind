@@ -16,7 +16,6 @@ const projectRoot = join(__dirname, '..');
 // Colors for output
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
-const YELLOW = '\x1b[33m';
 const RESET = '\x1b[0m';
 
 let testsRun = 0;
@@ -53,9 +52,9 @@ runTest('instrument.mjs file exists', () => {
   return fs.existsSync(instrumentPath);
 });
 
-// Test 2: Check if sentry.lib.mjs exists
-runTest('sentry.lib.mjs file exists', () => {
-  const sentryLibPath = join(projectRoot, 'src', 'sentry.lib.mjs');
+// Test 2: Check if lib/telemetry/sentry.mjs exists
+runTest('lib/telemetry/sentry.mjs file exists', () => {
+  const sentryLibPath = join(projectRoot, 'src', 'lib/telemetry/sentry.mjs');
   return fs.existsSync(sentryLibPath);
 });
 
@@ -64,44 +63,44 @@ runTest('Sentry packages in package.json', () => {
   const packagePath = join(projectRoot, 'package.json');
   const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
-  return packageJson.dependencies &&
-         packageJson.dependencies['@sentry/node'] &&
-         packageJson.dependencies['@sentry/profiling-node'];
+  return packageJson.dependencies && packageJson.dependencies['@sentry/node'] && packageJson.dependencies['@sentry/profiling-node'];
 });
 
-// Test 4: Test --no-sentry flag in hive.mjs
-runTest('hive.mjs supports --no-sentry flag', () => {
+// Test 4: Test --sentry flag in hive.mjs (disabled by default, use --sentry to opt in)
+runTest('hive.mjs supports --sentry flag', () => {
   try {
     // Capture both stdout and stderr since yargs might output to stderr
-    const output = execSync(`node ${join(projectRoot, 'src', 'hive.mjs')} --help 2>&1`, {
+    const output = execSync('node "$SCRIPT_PATH" --help 2>&1', {
+      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'hive.mjs') },
       encoding: 'utf8',
       cwd: projectRoot,
-      stdio: 'pipe'
+      stdio: 'pipe',
     });
-    return output.includes('--no-sentry');
+    return output.includes('--sentry');
   } catch (error) {
     // Help command might exit with non-zero, but we got output
     if (error.stdout) {
-      return error.stdout.includes('--no-sentry');
+      return error.stdout.includes('--sentry');
     }
     return false;
   }
 });
 
-// Test 5: Test --no-sentry flag in solve.mjs
-runTest('solve.mjs supports --no-sentry flag', () => {
+// Test 5: Test --sentry flag in solve.mjs (disabled by default, use --sentry to opt in)
+runTest('solve.mjs supports --sentry flag', () => {
   try {
     // Capture both stdout and stderr since yargs might output to stderr
-    const output = execSync(`node ${join(projectRoot, 'src', 'solve.mjs')} --help 2>&1`, {
+    const output = execSync('node "$SCRIPT_PATH" --help 2>&1', {
+      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'solve.mjs') },
       encoding: 'utf8',
       cwd: projectRoot,
-      stdio: 'pipe'
+      stdio: 'pipe',
     });
-    return output.includes('--no-sentry');
+    return output.includes('--sentry');
   } catch (error) {
     // Help command might exit with non-zero, but we got output
     if (error.stdout) {
-      return error.stdout.includes('--no-sentry');
+      return error.stdout.includes('--sentry');
     }
     return false;
   }
@@ -113,20 +112,19 @@ runTest('instrument.mjs has correct imports', () => {
   const content = fs.readFileSync(instrumentPath, 'utf8');
 
   // Check for lazy/conditional imports (dynamic imports)
-  return content.includes('import("@sentry/node")') &&
-         content.includes('import("@sentry/profiling-node")');
+  // Accept both single and double quotes (Prettier uses single quotes)
+  return (content.includes('import("@sentry/node")') || content.includes("import('@sentry/node')")) && (content.includes('import("@sentry/profiling-node")') || content.includes("import('@sentry/profiling-node')"));
 });
 
 // Test 7: Check if DSN is configured
 runTest('Sentry DSN is configured', () => {
   const instrumentPath = join(projectRoot, 'src', 'instrument.mjs');
-  const configPath = join(projectRoot, 'src', 'config.lib.mjs');
+  const configPath = join(projectRoot, 'src', 'lib/config/config.mjs');
   const instrumentContent = fs.readFileSync(instrumentPath, 'utf8');
   const configContent = fs.readFileSync(configPath, 'utf8');
 
-  // DSN should be in config.lib.mjs and referenced in instrument.mjs
-  return instrumentContent.includes('dsn:') &&
-         configContent.includes('https://77b711f23c84cbf74366df82090dc389@o4510072519983104.ingest.us.sentry.io/4510072523325440');
+  // DSN should be in lib/config/config.mjs and referenced in instrument.mjs
+  return instrumentContent.includes('dsn:') && configContent.includes('https://77b711f23c84cbf74366df82090dc389@o4510072519983104.ingest.us.sentry.io/4510072523325440');
 });
 
 // Test 8: Check environment variable support
@@ -166,22 +164,15 @@ runTest('Sentry has privacy protections', () => {
   const instrumentPath = join(projectRoot, 'src', 'instrument.mjs');
   const content = fs.readFileSync(instrumentPath, 'utf8');
 
-  return content.includes('sendDefaultPii: false') &&
-         content.includes('beforeSend');
+  return content.includes('sendDefaultPii: false') && content.includes('beforeSend');
 });
 
-// Test 13: Verify export functions in sentry.lib.mjs
-runTest('sentry.lib.mjs exports required functions', () => {
-  const sentryLibPath = join(projectRoot, 'src', 'sentry.lib.mjs');
+// Test 13: Verify export functions in lib/telemetry/sentry.mjs
+runTest('lib/telemetry/sentry.mjs exports required functions', () => {
+  const sentryLibPath = join(projectRoot, 'src', 'lib/telemetry/sentry.mjs');
   const content = fs.readFileSync(sentryLibPath, 'utf8');
 
-  const requiredExports = [
-    'export const initializeSentry',
-    'export const withSentry',
-    'export const reportError',
-    'export const flushSentry',
-    'export const closeSentry'
-  ];
+  const requiredExports = ['export const initializeSentry', 'export const withSentry', 'export const reportError', 'export const flushSentry', 'export const closeSentry'];
 
   return requiredExports.every(exp => content.includes(exp));
 });
@@ -191,9 +182,7 @@ runTest('Sentry filters common network errors', () => {
   const instrumentPath = join(projectRoot, 'src', 'instrument.mjs');
   const content = fs.readFileSync(instrumentPath, 'utf8');
 
-  return content.includes('ignoreErrors') &&
-         content.includes('ECONNRESET') &&
-         content.includes('ETIMEDOUT');
+  return content.includes('ignoreErrors') && content.includes('ECONNRESET') && content.includes('ETIMEDOUT');
 });
 
 // Test 15: Test version configuration
@@ -201,8 +190,7 @@ runTest('Version is properly configured', () => {
   const instrumentPath = join(projectRoot, 'src', 'instrument.mjs');
   const content = fs.readFileSync(instrumentPath, 'utf8');
 
-  return content.includes('release:') &&
-         content.includes('hive-mind@');
+  return content.includes('release:') && content.includes('hive-mind@');
 });
 
 // Summary

@@ -1,0 +1,8 @@
+  Installing clink v0.1.0 (/tmp/tmp.rRHyMUrb4O/crate)
+   Compiling clink v0.1.0 (/tmp/tmp.rRHyMUrb4O/crate)
+    Finished `release` profile [optimized] target(s) in 0.20s
+  Installing /tmp/tmp.rRHyMUrb4O/runner/link-cli/bin/clink
+   Installed package `clink v0.1.0 (/tmp/tmp.rRHyMUrb4O/crate)` (executable `clink`)
+warning: be sure to add `/tmp/tmp.rRHyMUrb4O/runner/link-cli/bin` to your PATH to be able to run the installed binaries
+Bot-state tests received the installed absolute clink path.
+Cargo reported an unnecessary install-path warning.

@@ -1,0 +1,161 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@link-foundation/sensitive-data-sanitizer": {
+      "name": "@link-foundation/sensitive-data-sanitizer",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "command-stream",
+        "meta-language"
+      ],
+      "effects": [],
+      "range": ">=1.0.0",
+      "nodes": [
+        "node_modules/@link-foundation/sensitive-data-sanitizer"
+      ],
+      "fixAvailable": {
+        "name": "@link-foundation/sensitive-data-sanitizer",
+        "version": "2.3.0",
+        "isSemVerMajor": true
+      }
+    },
+    "@peggyjs/from-mem": {
+      "name": "@peggyjs/from-mem",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "semver"
+      ],
+      "effects": [
+        "peggy"
+      ],
+      "range": "<=3.1.3",
+      "nodes": [
+        "node_modules/@peggyjs/from-mem"
+      ],
+      "fixAvailable": {
+        "name": "command-stream",
+        "version": "2.4.0",
+        "isSemVerMajor": true
+      }
+    },
+    "command-stream": {
+      "name": "command-stream",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "meta-language"
+      ],
+      "effects": [
+        "@link-foundation/sensitive-data-sanitizer"
+      ],
+      "range": ">=2.5.0",
+      "nodes": [
+        "node_modules/@link-foundation/sensitive-data-sanitizer/node_modules/command-stream",
+        "node_modules/agent-commander/node_modules/command-stream",
+        "node_modules/command-stream"
+      ],
+      "fixAvailable": {
+        "name": "command-stream",
+        "version": "2.4.0",
+        "isSemVerMajor": true
+      }
+    },
+    "meta-language": {
+      "name": "meta-language",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "peggy"
+      ],
+      "effects": [
+        "@link-foundation/sensitive-data-sanitizer",
+        "command-stream"
+      ],
+      "range": "*",
+      "nodes": [
+        "node_modules/meta-language"
+      ],
+      "fixAvailable": {
+        "name": "command-stream",
+        "version": "2.4.0",
+        "isSemVerMajor": true
+      }
+    },
+    "peggy": {
+      "name": "peggy",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@peggyjs/from-mem"
+      ],
+      "effects": [
+        "meta-language"
+      ],
+      "range": "4.0.1 - 5.1.0",
+      "nodes": [
+        "node_modules/peggy"
+      ],
+      "fixAvailable": {
+        "name": "command-stream",
+        "version": "2.4.0",
+        "isSemVerMajor": true
+      }
+    },
+    "semver": {
+      "name": "semver",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1253088,
+          "name": "semver",
+          "dependency": "semver",
+          "title": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+          "url": "https://github.com/advisories/GHSA-rfgr-cjwv-66j6",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-400",
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 6.2,
+            "vectorString": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": ">=7.0.0 <7.8.6"
+        }
+      ],
+      "effects": [
+        "@peggyjs/from-mem"
+      ],
+      "range": "7.0.0 - 7.8.5",
+      "nodes": [
+        "node_modules/@peggyjs/from-mem/node_modules/semver"
+      ],
+      "fixAvailable": {
+        "name": "command-stream",
+        "version": "2.4.0",
+        "isSemVerMajor": true
+      }
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 6,
+      "high": 0,
+      "critical": 0,
+      "total": 6
+    },
+    "dependencies": {
+      "prod": 307,
+      "dev": 74,
+      "optional": 49,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 421
+    }
+  }
+}

@@ -1,0 +1,129 @@
+diff --git a/src/lib/execution-attempt.js b/src/lib/execution-attempt.js
+index 768df15..fa42185 100644
+--- a/src/lib/execution-attempt.js
++++ b/src/lib/execution-attempt.js
+@@ -179,6 +179,7 @@ function enrichAttemptHistory(record, enrich, bytes) {
+       },
+     };
+     const output = enrich(input, tail);
++    if (output.options?.exitEvidence) output.exitEvidence = output.options.exitEvidence;
+     delete output.options;
+     return output;
+   });
+diff --git a/src/lib/execution-store.js b/src/lib/execution-store.js
+index 0accb33..5d5daf2 100644
+--- a/src/lib/execution-store.js
++++ b/src/lib/execution-store.js
+@@ -37,7 +37,7 @@ import * as codec from 'lino-objects-codec';
+ import { envNames } from './docker-runtime-args.js';
+ import { hasActiveLaunch } from './launch-owner.js';
+ import { findRecord } from './execution-identity.js';
+-import { isConfirmedPaused } from './execution-pause.js';
++import { inspectPauseState } from './execution-pause.js';
+
+ // Synchronous wrapper using Bun's native ESM support
+ function encodeSync(data) {
+@@ -678,11 +678,20 @@ class ExecutionStore {
+
+     const staleRecords = [];
+
++    const canCheckStaleness = (record) => {
++      if (hasActiveLaunch(record)) return false;
++      const options = record.options;
++      if (options?.isolated !== 'docker' || options.isolationMode !== 'detached') return true;
++      const container = options.sessionName || options.containerId;
++      if (!container) return false;
++
++      // The launcher can exit while the detached Docker task is still running.
++      const { state } = inspectPauseState(container);
++      return ['exited', 'dead', 'removed'].includes(state);
++    };
++
+     for (const record of executingRecords) {
+-      if (hasActiveLaunch(record) || isConfirmedPaused(record)) {
+-        // A paused container is alive, just frozen (issue #263).
+-        continue;
+-      }
++      if (!canCheckStaleness(record)) continue;
+       let isStale = false;
+       let reason = '';
+
+@@ -739,8 +748,10 @@ class ExecutionStore {
+             current.pid !== stale.pid ||
+             current.startTime !== stale.startTime ||
+             current.attempt?.number !== stale.attempt?.number ||
+-            hasActiveLaunch(current) ||
+-            isConfirmedPaused(current)
++            current.options?.sessionName !== stale.options?.sessionName ||
++            current.options?.containerId !== stale.options?.containerId ||
++            current.options?.resumeCount !== stale.options?.resumeCount ||
++            !canCheckStaleness(current)
+           ) {
+             continue;
+           }
+diff --git a/src/lib/status-formatter.js b/src/lib/status-formatter.js
+index 1be4fcd..8173c5f 100644
+--- a/src/lib/status-formatter.js
++++ b/src/lib/status-formatter.js
+@@ -26,5 +26,5 @@ import {
+ import { formatCgroupMemory } from './cgroup-memory.js';
+-import { addLostWatcherEvidence } from './exit-evidence.js';
++import { addLostWatcherEvidence, fromLog } from './exit-evidence.js';
+ import {
+   attachContainerRemoval,
+   persistContainerRemoval,
+@@ -445,6 +445,32 @@ function attachMemoryExhaustion(record, logTail) {
+   return enriched;
+ }
+
++// Recover historical terminal evidence when the exit sample missed the kill.
++function reconcileMainOom(record, logTail) {
++  if (
++    !['executed', 'timed_out'].includes(record.status) ||
++    record.exitCode !== 137 ||
++    record.oomKilled !== true ||
++    !(record.cgroupMemory?.oomKills > 0) ||
++    record.options?.stopRequestedAt
++  ) {
++    return record;
++  }
++  const { limitBytes, peakBytes } = record.cgroupMemory;
++  if (limitBytes > 0 && peakBytes > 0 && peakBytes < limitBytes) return record;
++
++  const logged = fromLog(logTail);
++  const stored = record.options?.exitEvidence;
++  if (logged.daemonRestart || stored?.daemonRestart || stored?.mainOom) return record;
++  return Object.assign(Object.create(Object.getPrototypeOf(record)), record, {
++    options: { ...record.options, exitEvidence: { ...logged, ...stored, mainOom: true } },
++  });
++}
++
++function attachExitDiagnostics(record, logTail) {
++  return attachMemoryExhaustion(attachExitReason(reconcileMainOom(record, logTail), logTail), logTail);
++}
++
+ /**
+  * Enrich execution record with live session status and exit diagnostics.
+  *
+@@ -479,10 +505,7 @@ function enrichDetachedStatus(record) {
+     ),
+     probe
+   );
+-  const enriched = attachMemoryExhaustion(
+-    attachExitReason(resolved, logTail),
+-    logTail
+-  );
++  const enriched = attachExitDiagnostics(resolved, logTail);
+   const copy = Object.assign(
+     Object.create(Object.getPrototypeOf(enriched)),
+     enriched
+@@ -490,8 +513,7 @@ function enrichDetachedStatus(record) {
+   if (record.attemptHistory) {
+     copy.attemptHistory = enrichAttemptHistory(
+       record,
+-      (attempt, tail) =>
+-        attachMemoryExhaustion(attachExitReason(attempt, tail), tail),
++      attachExitDiagnostics,
+       FATAL_MARKER_TAIL_BYTES
+     );
+   }

@@ -1,0 +1,14 @@
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (1415.237523ms)
+ci-workflow-cancellation-2082.test.mjs: all assertions passed
+✔ tests/ci-workflow-cancellation-2082.test.mjs (72.798984ms)
+cicd-best-practices-serialised-writers-2220.test.mjs: all assertions passed
+✔ tests/cicd-best-practices-serialised-writers-2220.test.mjs (77.682538ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1579.616312

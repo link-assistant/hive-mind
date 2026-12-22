@@ -2,7 +2,7 @@
 
 globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 
-import { calculateSessionTokens } from '../src/claude.lib.mjs';
+import { calculateSessionTokens } from '../src/lib/tools/claude.mjs';
 
 async function testTokenCalculation() {
   console.log('Testing token calculation from session JSONL file...\n');

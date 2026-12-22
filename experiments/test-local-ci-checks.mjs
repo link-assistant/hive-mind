@@ -4,7 +4,7 @@
  * Test script for local CI checks detection and execution
  */
 
-import { detectCITools, runLocalCIChecks, generateCICheckReport } from '../src/local-ci-checks.lib.mjs';
+import { detectCITools, runLocalCIChecks, generateCICheckReport } from '../src/lib/ci/local-ci-checks.mjs';
 
 console.log('🧪 Testing Local CI Checks Detection\n');
 
@@ -40,9 +40,7 @@ async function testCurrentRepo() {
   console.log('    - pre-commit:', tools.general.preCommit);
 
   // Only run checks if any are detected
-  const hasAnyTool = Object.values(tools).some(category =>
-    Object.values(category).some(value => value === true)
-  );
+  const hasAnyTool = Object.values(tools).some(category => Object.values(category).some(value => value === true));
 
   if (hasAnyTool) {
     console.log('\n--- Running Local CI Checks (dry run - will show what would run) ---');

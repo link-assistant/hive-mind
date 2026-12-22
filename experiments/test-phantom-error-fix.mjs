@@ -10,7 +10,7 @@
  * 4. DOES flag explicit error message types
  */
 
-// Simulate the error detection logic from src/agent.lib.mjs
+// Simulate the error detection logic from src/lib/tools/agent.mjs
 const errorPatterns = [
   { pattern: /ProviderModelNotFoundError/i, type: 'ProviderModelNotFoundError' },
   { pattern: /ModelNotFoundError/i, type: 'ModelNotFoundError' },
@@ -76,7 +76,7 @@ const detectOutputErrors = (stdoutOutput, stderrOutput) => {
 };
 
 // Old (buggy) error detection function
-const detectOutputErrorsOld = (output) => {
+const detectOutputErrorsOld = output => {
   for (const { pattern, type } of errorPatterns) {
     const match = output.match(pattern);
     if (match) {
@@ -91,17 +91,20 @@ console.log('🧪 Testing phantom error detection fix for issue #873\n');
 
 // Test 1: Tool output containing "permission denied" in source code (FALSE POSITIVE BUG)
 console.log('Test 1: Tool reads file containing "permission denied" text');
-const test1Stdout = JSON.stringify({
-  type: 'tool',
-  tool: 'read',
-  state: {
-    status: 'completed',
-    output: 'Line 404: await log(`PERMISSION DENIED: Cannot push`); // error handling code'
-  }
-}) + '\n' + JSON.stringify({
-  type: 'step_finish',
-  reason: 'stop'
-});
+const test1Stdout =
+  JSON.stringify({
+    type: 'tool',
+    tool: 'read',
+    state: {
+      status: 'completed',
+      output: 'Line 404: await log(`PERMISSION DENIED: Cannot push`); // error handling code',
+    },
+  }) +
+  '\n' +
+  JSON.stringify({
+    type: 'step_finish',
+    reason: 'stop',
+  });
 const test1Stderr = '';
 
 const test1Old = detectOutputErrorsOld(test1Stdout + test1Stderr);
@@ -117,7 +120,7 @@ console.log();
 console.log('Test 2: Actual permission denied error in stderr');
 const test2Stdout = JSON.stringify({
   type: 'step_finish',
-  reason: 'stop'
+  reason: 'stop',
 });
 const test2Stderr = 'Error: permission denied when accessing /etc/shadow';
 
@@ -137,8 +140,8 @@ const test3Stdout = JSON.stringify({
   tool: 'bash',
   state: {
     status: 'failed',
-    error: 'Command failed with exit code 1'
-  }
+    error: 'Command failed with exit code 1',
+  },
 });
 const test3Stderr = '';
 
@@ -155,7 +158,7 @@ console.log();
 console.log('Test 4: Explicit error message type');
 const test4Stdout = JSON.stringify({
   type: 'error',
-  message: 'Something went wrong'
+  message: 'Something went wrong',
 });
 const test4Stderr = '';
 
@@ -184,17 +187,20 @@ console.log();
 
 // Test 6: Multiple tool outputs with source code containing "throw new Error"
 console.log('Test 6: Tool outputs containing "throw new Error" in source code');
-const test6Stdout = JSON.stringify({
-  type: 'tool',
-  tool: 'read',
-  state: {
-    status: 'completed',
-    output: 'function validate() { if (!valid) throw new Error("Invalid"); }'
-  }
-}) + '\n' + JSON.stringify({
-  type: 'text',
-  text: 'I found the validation code'
-});
+const test6Stdout =
+  JSON.stringify({
+    type: 'tool',
+    tool: 'read',
+    state: {
+      status: 'completed',
+      output: 'function validate() { if (!valid) throw new Error("Invalid"); }',
+    },
+  }) +
+  '\n' +
+  JSON.stringify({
+    type: 'text',
+    text: 'I found the validation code',
+  });
 const test6Stderr = '';
 
 const test6Old = detectOutputErrorsOld(test6Stdout + test6Stderr);
@@ -211,8 +217,7 @@ console.log('══════════════════════�
 console.log('SUMMARY');
 console.log('═══════════════════════════════════════════════════════');
 
-const allPassed = !test1New.detected && test2New.detected && test3New.detected &&
-                  test4New.detected && test5New.detected && !test6New.detected;
+const allPassed = !test1New.detected && test2New.detected && test3New.detected && test4New.detected && test5New.detected && !test6New.detected;
 
 if (allPassed) {
   console.log('✅ ALL TESTS PASSED');

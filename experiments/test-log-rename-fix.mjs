@@ -14,7 +14,7 @@ const __dirname = path.dirname(__filename);
 
 // Import the lib functions
 import { log, setLogFile, getLogFile } from '../src/lib.mjs';
-import { initializeExitHandler, installGlobalExitHandlers } from '../src/exit-handler.lib.mjs';
+import { initializeExitHandler, installGlobalExitHandlers } from '../src/lib/runtime/exit-handler.mjs';
 
 async function simulateSessionIdCapture() {
   console.log('🧪 Testing log file rename when session ID is captured...\n');
@@ -103,7 +103,6 @@ async function simulateSessionIdCapture() {
         console.log(`⚠️ Could not clean up test files: ${e.message}`);
       }
     }, 1000);
-
   } catch (error) {
     console.log(`❌ ERROR during test: ${error.message}`);
   }

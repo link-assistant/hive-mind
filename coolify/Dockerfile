@@ -1,108 +1,473 @@
-FROM ubuntu:24.04
+# Hive Mind Coolify Docker image
+# Inherits from ghcr.io/link-foundation/box, which provides all general-purpose
+# development tools
+# This image adds AI-specific tools and application code for Coolify deployment
+#
+# Architecture (see issue #1394, #1499, #1505 and box#79):
+#   ghcr.io/link-foundation/box (pinned full image)
+#     └── All general dev tools: Node.js, Bun, Deno, Python, Go, Rust, Java, PHP, etc.
+#     └── Playwright browsers pre-installed (chromium, firefox, webkit, msedge, chrome)
+#     └── /home/box directory owned by box user
+#   hive-mind (this Dockerfile)
+#     └── Inherits Box, adds AI coding assistants, Playwright MCP, and app code
+#     └── Runs tool installs as box user (no USER root needed for those steps)
+#
+# Box image version: pinned to a specific release for stable, reproducible builds.
+# To upgrade: update the version tag below and in the root Dockerfile.
+# Keep this in lockstep with the DinD base-image release.
+# Latest Box releases: https://github.com/link-foundation/box/releases
+#
+# Build: docker build -f coolify/Dockerfile -t konard/hive-mind .
 
-# Prevent interactive prompts during installation
-ENV DEBIAN_FRONTEND=noninteractive
-ENV TZ=UTC
+ARG FORMAL_AI_VERSION=0.359.10
+ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
+ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
+ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.2-cli
+# Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
+FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder
+ARG FORMAL_AI_VERSION
+# Formal AI 0.333.0-0.338.0 reached OpenSSL (formal-ai -> web-search ->
+# web-capture -> reqwest with default features -> native-tls -> openssl-sys), so
+# the builder needs pkg-config and the OpenSSL headers; rust:slim ships neither
+# and the openssl-sys build script aborts the install. Reported upstream as
+# link-assistant/formal-ai#988 and fixed in 0.339.0 (its Cargo.lock no longer
+# contains openssl-sys), but the root causes are still open upstream
+# (link-assistant/web-capture#151, link-foundation/browser-commander#77), so the
+# packages stay as defense in depth: if a future release drags openssl-sys back
+# in, OPENSSL_STATIC links libssl into the binary and the copy into the Ubuntu
+# 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
+# openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
+RUN apt-get update --error-on=any -o Acquire::Retries=3 && \
+    apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl pkg-config libssl-dev && \
+    rm -rf /var/lib/apt/lists/*
+ENV OPENSSL_STATIC=1
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 
-# Update and install base packages
-RUN apt-get update && apt-get install -y \
-    wget \
-    curl \
-    unzip \
-    git \
-    sudo \
-    ca-certificates \
-    gnupg \
-    lsb-release \
-    build-essential \
-    python3 \
-    expect \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+# Issue #4143: link-cli (`clink`) keeps the binary doublets copy of the bot
+# state (hive-mind-state.links, transactions log on) next to the indented
+# hive-mind-state.lino file. Without it the bot runs .lino-only.
+FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
+ARG LINK_CLI_VERSION=3.8.0
+RUN apt-get update --error-on=any -o Acquire::Retries=3 && apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"
 
-# Install .NET SDK 8.0
-RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh \
-    && chmod +x dotnet-install.sh \
-    && ./dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet \
-    && rm dotnet-install.sh \
-    && ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet
+FROM ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486 AS jq-distribution
 
-# Install GitHub CLI
-RUN mkdir -p -m 755 /etc/apt/keyrings \
-    && wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null \
-    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
-    && apt-get update \
-    && apt-get install -y gh \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+# Box 2.10.5 retains the box#112 one-toolchain invariant and the base
+# runtimes: Node.js v24.21.0, Bun 1.4.2 and stable Rust 1.98.1. Box PR #120
+# repaired the Docker Hub multi-arch publishing failure reported in box#119;
+# both registries now carry amd64 and arm64 manifests. Keep GHCR, Box's registry
+# of record, as the reproducible source for this pin. Box #129 also adds file
+# for validating downloaded attachments. Box 2.10.6 enables Docker live
+# restore in the nested DinD daemon (box#131).
+FROM ${HIVE_MIND_DOCKER_CLI_IMAGE} AS docker-client
+FROM ${HIVE_MIND_BOX_IMAGE}
+# Coolify can launch tasks through a mounted host socket without a local daemon.
+COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
+RUN docker --version
+ARG HIVE_MIND_VERSION=latest
+ARG HIVE_MIND_INSTALL_SOURCE=false
+ARG HIVE_MIND_BUILD_CUSTOM_CODEX=false
+# Task-container prerequisite installs stay within the workspace (formal-ai#1159).
+ENV FORMAL_AI_INSTALL_GRANT=workspace
+# Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
+ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
+USER root
+COPY scripts/install-image-ubuntu.sh scripts/install-image-formal-ai-ocr.sh /tmp/
+RUN sh /tmp/install-image-formal-ai-ocr.sh
+USER box
+# Release builds pass the exact published package version here. Bake it as the
+# default child isolation image tag so a parent started via :latest still runs
+# Docker-isolated tasks on the same immutable release image.
+ENV HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG="${HIVE_MIND_VERSION}"
 
-# Create hive user
-RUN useradd -m -s /bin/bash hive
+# --- Environment variables ---
+# Set environment variables EARLY so they're available in subsequent RUN commands
+# All paths use /home/box (shared directory owned by box:box)
+ENV HOME=/home/box
+ENV NVM_DIR="/home/box/.nvm"
+ENV PYENV_ROOT="/home/box/.pyenv"
+ENV BUN_INSTALL="/home/box/.bun"
+ENV DENO_INSTALL="/home/box/.deno"
+ENV CARGO_HOME="/home/box/.cargo"
+ENV GOROOT="/home/box/.go"
+ENV GOPATH="/home/box/.go/path"
+ENV SDKMAN_DIR="/home/box/.sdkman"
+ENV PERLBREW_ROOT="/home/box/.perl5"
+ENV RBENV_ROOT="/home/box/.rbenv"
 
-# Switch to hive user for language tools installation
-USER hive
-WORKDIR /home/hive
+# Quiet, deterministic Claude Code defaults for autonomous solve runs (issue #1642)
+# The two memory switches are policy, not cosmetics: a hive-mind task keeps no
+# memory a reviewer cannot see, so the repository stays the only memory (issue #2178)
+# The marketplace switch keeps the global config minimal: the official plugin
+# marketplace must never be auto-installed into a task (issue #2190)
+# The five CLASSIFIER/RECAP/NARRATION/SUGGESTION/TOOL_USE_SUMMARIES switches are
+# pinned to 0 rather than left unset because Claude Code falls through to a remote
+# rollout flag when they are undefined: they are auxiliary model calls nobody in an
+# autonomous run reads, and they bill against the same limit as the task (issue #2236)
+# Compaction is deliberately NOT disabled here — DISABLE_AUTO_COMPACT and
+# DISABLE_COMPACT must never appear in this image (issue #2236)
+ENV CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
+    CLAUDE_CODE_DISABLE_ORG_MEMORY=1 \
+    CLAUDE_CODE_PROMPT_CACHE_TTL=1h \
+    CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h \
+    CLAUDE_CODE_CLASSIFIER_SUMMARY=0 \
+    CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES=0 \
+    CLAUDE_CODE_ENABLE_NARRATION=0 \
+    CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=0 \
+    CLAUDE_CODE_ENABLE_REMOTE_RECAP=0 \
+    CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 \
+    ENABLE_CLAUDEAI_MCP_SERVERS=false \
+    CLAUDE_CODE_DISABLE_CRON=1 \
+    CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 \
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 \
+    CLAUDE_CODE_DISABLE_FAST_MODE=1 \
+    CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1 \
+    CLAUDE_CODE_DISABLE_MOUSE=1 \
+    CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 \
+    CLAUDE_CODE_ENABLE_TASKS=1 \
+    CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY=4 \
+    CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1 \
+    DISABLE_FEEDBACK_COMMAND=1
 
-# Install Bun
-RUN curl -fsSL https://bun.sh/install | bash
-ENV BUN_INSTALL="/home/hive/.bun"
-ENV PATH="${BUN_INSTALL}/bin:${PATH}"
+ENV OPAM_SWITCH_PREFIX="/home/box/.opam/default"
+ENV CAML_LD_LIBRARY_PATH="/home/box/.opam/default/lib/stublibs:/home/box/.opam/default/lib/ocaml/stublibs:/home/box/.opam/default/lib/ocaml"
+ENV OCAML_TOPLEVEL_PATH="/home/box/.opam/default/lib/toplevel"
 
-# Install Node.js via n with proper prefix for user installation
-ENV N_PREFIX=/home/hive/.n
-ENV PATH="${N_PREFIX}/bin:${PATH}"
-RUN curl -L https://raw.githubusercontent.com/tj/n/master/bin/n -o n \
-    && bash n lts \
-    && rm n
+# Comprehensive PATH including all tools
+# Note: ~/.local/bin is included for user-installed binaries (Claude Code and opam)
+ENV PATH="/home/linuxbrew/.linuxbrew/opt/php@8.3/bin:/home/linuxbrew/.linuxbrew/opt/php@8.3/sbin:/home/linuxbrew/.linuxbrew/bin:/home/box/.pyenv/bin:/home/box/.pyenv/shims:/home/box/.rbenv/bin:/home/box/.rbenv/shims:/home/box/.swift/usr/bin:/home/box/.elan/bin:/home/box/.opam/default/bin:/home/box/.local/bin:/home/box/.cargo/bin:/home/box/.deno/bin:/home/box/.bun/bin:/home/box/.go/bin:/home/box/.go/path/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-# Install Rust
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-ENV PATH="/home/hive/.cargo/bin:${PATH}"
+WORKDIR /home/box
 
-# Install global npm/bun packages
-RUN bun install -g \
-    @anthropic-ai/claude-code \
-    @deep-assistant/claude-profiles \
-    @deep-assistant/hive-mind
+# Use bash for every subsequent RUN. nvm is sourced below and the build steps
+# further down already use bash-only syntax (`&>`), which /bin/sh (dash) parses
+# as "run in background, then redirect" — silently turning those guards into
+# no-ops. Declaring the shell here instead of at the end of the file makes the
+# steps run as they read (issue #2187).
+SHELL ["/bin/bash", "-c"]
 
-# Create app directory
+# The solver verifies downloaded attachments with file before opening them.
+# Box's runtime does not guarantee this utility (issue #2687).
+RUN command -v file >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install file
+
+# AI tools and the solver's printed commands need jq (issue #2846).
+# The upstream image ships a static binary for each target architecture.
+COPY --from=jq-distribution /jq /usr/local/bin/jq
+COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
+
+# --- Current Node.js and Bun (issue #2187) ---
+# Box bases up to 2.4.0 installed Node.js 20 (`nvm install 20` in box's
+# ubuntu/24.04/js/install.sh) plus whatever Bun was current when the base was
+# built, so every derived image inherited runtimes well behind the workloads.
+# Hive Mind itself declares `engines.node >= 24`, and tasks on repositories that
+# need something newer used to download their own node/bun into /tmp on every
+# run and leave the copy behind — a second accumulation of versions on top of
+# the image's own. Reported upstream as link-foundation/box#112 and fixed in
+# box 2.7.0. The current 2.10.6 base keeps one version per language. When a
+# pin below differs from the base, replace the runtime and repoint the default
+# before pruning superseded Node.js versions (the prune behavior is covered
+# by tests/test-issue-2187-runtime-versions.mjs).
+#
+# The layer is kept anyway, because it is the floor rather than the source of
+# the runtime. The base's versions are box's decision and can move under us in
+# either direction; `engines.node` is ours. Installing here means a base bump
+# can never silently drop the image below the floor, and the prune loop still
+# collapses whatever the base ships to a single version. The pin wins over the
+# base — a base shipping something NEWER would be pruned back to the pin — so
+# when box moves, bump these ARGs to match instead of deleting the block.
+#
+# Pin the runtimes here (bump these ARGs like any other pin):
+#   - HIVE_MIND_NODE_VERSION must stay >= the `engines.node` floor in package.json;
+#     tests/test-issue-2187-runtime-versions.mjs fails the build otherwise.
+#   - HIVE_MIND_BUN_VERSION is installed OVER the inherited binary, so ~/.bun keeps one
+#     bun rather than accumulating versions.
+#
+# The nvm root is left with exactly ONE node version: the base's global npm
+# packages are re-installed under the new version AT THEIR EXISTING VERSIONS
+# (pinning matters — ~/.cache/ms-playwright already holds the browser builds
+# matching the inherited playwright, so an unpinned upgrade would leave the CLI
+# pointing at browsers the image does not have), then every other version
+# directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
+# all resolve to the same, newest runtime (issue #2187, item A).
+ARG HIVE_MIND_NODE_VERSION=26.15.1
+ARG HIVE_MIND_BUN_VERSION=1.5.0
+RUN set -e && \
+    . "$NVM_DIR/nvm.sh" && \
+    PREVIOUS_GLOBAL_LIB="$(dirname "$(dirname "$(command -v node)")")/lib/node_modules" && \
+    GLOBAL_SPECS="" && \
+    for package_json in "$PREVIOUS_GLOBAL_LIB"/*/package.json "$PREVIOUS_GLOBAL_LIB"/@*/*/package.json; do \
+      [ -f "$package_json" ] || continue; \
+      spec="$(node -p 'const pkg = require(process.argv[1]); pkg.name + "@" + pkg.version' "$package_json")"; \
+      case "$spec" in npm@*|corepack@*) continue ;; esac; \
+      GLOBAL_SPECS="$GLOBAL_SPECS $spec"; \
+    done && \
+    echo "Inherited global npm packages to re-install:${GLOBAL_SPECS:- (none)}" && \
+    nvm install "${HIVE_MIND_NODE_VERSION}" && \
+    nvm alias default "${HIVE_MIND_NODE_VERSION}" && \
+    nvm use default && \
+    if [ -n "$GLOBAL_SPECS" ]; then npm install -g $GLOBAL_SPECS --no-fund; fi && \
+    for version_dir in "$NVM_DIR"/versions/node/*; do \
+      [ -d "$version_dir" ] || continue; \
+      if [ "$(basename "$version_dir")" = "v${HIVE_MIND_NODE_VERSION}" ]; then continue; fi; \
+      echo "Removing superseded node $(basename "$version_dir")"; \
+      rm -rf "$version_dir"; \
+    done && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://bun.sh/install -o /tmp/install-bun.sh && bash /tmp/install-bun.sh "bun-v${HIVE_MIND_BUN_VERSION}" && rm /tmp/install-bun.sh && \
+    node --version && \
+    npm --version && \
+    "$BUN_INSTALL/bin/bun" --version
+
+# Create stable symlink to Node.js bin directory
+# `sort -V | tail -1` (not `ls | head -1`): `ls` sorts lexicographically and
+# ascending, so once a second Node.js version is installed the plain listing
+# picks the OLDEST one (and text-sorts "v9" above "v22"). Version-sort and take
+# the last entry so /home/box/.node-bin always points at the newest node in the
+# image (issue #2187).
+RUN NODE_VERSION_DIR=$(ls -d /home/box/.nvm/versions/node/v* 2>/dev/null | sort -V | tail -1) && \
+    if [ -n "$NODE_VERSION_DIR" ] && [ -d "$NODE_VERSION_DIR/bin" ]; then \
+      ln -sf "$NODE_VERSION_DIR/bin" /home/box/.node-bin; \
+    fi
+
+ENV PATH="/home/box/.node-bin:${PATH}"
+
+# Install the same pinned wrapper as the root and DinD images.
+COPY --from=formal-ai-builder /usr/local/cargo/bin/formal-ai /usr/local/bin/formal-ai
+RUN formal-ai --version
+COPY --from=link-cli-builder /usr/local/cargo/bin/clink /usr/local/bin/clink
+RUN clink --version
+
+# --- Install opam binary ---
+# The Box full image includes the Rocq/Coq opam switch data. Keep an explicit
+# opam binary in ~/.local/bin so verification and interactive use are stable.
+RUN mkdir -p /home/box/.local/bin && \
+    ARCH="$(uname -m)" && \
+    case "$ARCH" in \
+      x86_64)  OPAM_ARCH="x86_64" ;; \
+      aarch64) OPAM_ARCH="arm64" ;; \
+      *)       OPAM_ARCH="$ARCH" ;; \
+    esac && \
+    OPAM_TAG=$(curl -fsSIL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
+    chmod +x /home/box/.local/bin/opam
+
+# --- AI-specific packages installation ---
+# Every install must fail the build on error — no silent fallbacks (see issue #1505)
+
+# Install the reviewed native adapters separately from the rolling upstream tools.
+ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.hive-native/bin
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
+    gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
+    PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
+    BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
+ARG START_COMMAND_VERSION=1.0.4
+
+# Agent must search without executing binaries from its shared data directory.
+# Use the architecture-matched executable supplied by the native adapter input.
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    node /tmp/hive-mind-source/scripts/install-image-ripgrep.mjs \
+      /home/box/.hive-native/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
+
+# Install hive-mind workflow utilities
+# Release builds pass HIVE_MIND_VERSION after npm publish, so Docker installs
+# the exact package version that contains the configure-claude bin.
+# Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
+# The Box base image includes screen. For tmux/docker isolation, ensure they are
+# available in the base image or install them separately.
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
+      HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
+    else \
+      bun install --backend=copyfile -g "@link-assistant/hive-mind@${HIVE_MIND_VERSION}"; \
+    fi && \
+    if [ "${HIVE_MIND_VERSION}" != "latest" ]; then \
+      test "$(hive --version)" = "${HIVE_MIND_VERSION}"; \
+    fi && \
+    bun install --backend=copyfile -g @link-assistant/claude-profiles && \
+    bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
+    bash /tmp/hive-mind-source/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
+    bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.10.5 && \
+    bun install --backend=copyfile -g gh-pull-all && \
+    bun install --backend=copyfile -g gh-load-issue && \
+    bun install --backend=copyfile -g gh-load-pull-request && \
+    bun install --backend=copyfile -g gh-upload-log@latest
+
+# Resolve upstream CLI releases again for each CI publication attempt.
+# Claude's native installer provides the binary used by explicit `claude update`.
+ENV DISABLE_AUTOUPDATER=1
+ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
+ARG CLAUDE_CODE_VERSION=2.1.355
+ARG CODEX_CLI_VERSION=0.179.0
+ARG QWEN_CODE_VERSION=0.31.0
+ARG GEMINI_CLI_VERSION=0.74.1
+ARG OPENCODE_VERSION=2.6.7
+ARG COPILOT_CLI_VERSION=1.0.129
+ARG AGENT_CLI_VERSION=0.30.0
+ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
+    HIVE_MIND_CODEX_CLI_VERSION="${CODEX_CLI_VERSION}" \
+    HIVE_MIND_COPILOT_CLI_VERSION="${COPILOT_CLI_VERSION}" \
+    HIVE_MIND_GEMINI_CLI_VERSION="${GEMINI_CLI_VERSION}" \
+    HIVE_MIND_QWEN_CODE_VERSION="${QWEN_CODE_VERSION}" \
+    HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
+    HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
+RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
+    bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
+    rm /tmp/claude-code-install.sh && \
+    bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}" "@qwen-code/qwen-code@${QWEN_CODE_VERSION}" \
+      "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@github/copilot@${COPILOT_CLI_VERSION}" "@link-assistant/agent@${AGENT_CLI_VERSION}" && \
+    bun install --backend=copyfile --trust -g "@opencode/cli@${OPENCODE_VERSION}"
+RUN --network=none --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    node /tmp/hive-mind-source/experiments/issue-4271/opencode-native.mjs "$BUN_INSTALL/bin/opencode"
+
+# Google's native installer verifies its platform-specific release checksum.
+# The session parent must belong to box before Docker mounts its children.
+RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
+    bash /tmp/install-antigravity.sh --dir /home/box/.local/bin && \
+    rm /tmp/install-antigravity.sh && \
+    install -d -m 0700 /home/box/.gemini/antigravity-cli && \
+    agy --version && agy --help 2>&1 | grep -q -- '--input-format'
+
+# Verify and activate the adapters from the installed Hive Mind package.
+RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
+RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
+      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
+    fi
+COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
+COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
+COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
+
+# --- Playwright MCP Setup ---
+# Box 2.1.1 pre-installs Playwright browsers and @playwright/test.
+# The MCP package exposes its own executable.
+RUN npm install -g @playwright/mcp@latest --no-fund
+
+# Resolve the browser with Box's pinned Playwright, independently of MCP's revision.
+RUN chromium="$(node -p "require('$(npm root -g)/@playwright/test').chromium.executablePath()")" && \
+    test -x "$chromium" && ln -s "$chromium" /home/box/.local/bin/hive-mind-chromium
+
+# Verify both the Playwright CLI fallback and the locally installed MCP package.
+RUN playwright --version && \
+    npx --no-install @playwright/mcp --help | grep -q -- '--headless'
+
+# Configure Playwright MCP for Claude CLI — fail the build if registration fails (issue #1514)
+RUN if command -v claude &>/dev/null; then \
+      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium; \
+    fi
+
+# Issue #2190: keep the global Codex configuration minimal. Codex syncs the
+# "openai-curated-remote" plugin catalog (Superpowers and friends) into
+# ~/.codex/plugins/cache on every start unless features.remote_plugin is false;
+# those skills force approval gates and multiply token usage in autonomous runs.
+# Issue #3785: remote_plugin=false alone makes Codex 0.164+ clone the whole
+# curated marketplace into ~/.codex/.tmp/plugins on every model start; only
+# plugins=false stops it. Task scopes that select plugins re-enable it privately.
+# features.apps (default on) attaches the hosted ChatGPT connectors MCP server
+# to every start; apps=false keeps the global baseline Playwright-only.
+RUN if command -v codex &>/dev/null; then \
+      mkdir -p "$HOME/.codex" && touch "$HOME/.codex/config.toml" && \
+      if grep -q '^\[features\]' "$HOME/.codex/config.toml"; then \
+        sed -i 's/^\[features\]$/[features]\nremote_plugin = false\nplugins = false\napps = false/' "$HOME/.codex/config.toml"; \
+      else \
+        printf '\n[features]\nremote_plugin = false\nplugins = false\napps = false\n' >> "$HOME/.codex/config.toml"; \
+      fi && \
+      grep -q '^remote_plugin = false' "$HOME/.codex/config.toml" && grep -q '^plugins = false' "$HOME/.codex/config.toml" && grep -q '^apps = false' "$HOME/.codex/config.toml" && cat "$HOME/.codex/config.toml"; \
+    fi
+
+# Configure Playwright MCP for Codex CLI with the same server settings
+# Discard build-time arg0 helpers before Codex tries to rename lower-layer directories.
+RUN if command -v codex &>/dev/null; then \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux" && \
+      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium && \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
+    fi
+
+# Fail the image build if MCP registration is merely present but unavailable.
+RUN if command -v claude >/dev/null 2>&1; then \
+      CLAUDE_MCP_OUTPUT="$(claude mcp list 2>&1)" && \
+      echo "$CLAUDE_MCP_OUTPUT" && \
+      echo "$CLAUDE_MCP_OUTPUT" | grep -Eiq 'playwright.*(connected|enabled)' && \
+      ! echo "$CLAUDE_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))'; \
+    fi && \
+    if command -v codex >/dev/null 2>&1; then \
+      CODEX_MCP_OUTPUT="$(codex mcp list 2>&1)" && \
+      echo "$CODEX_MCP_OUTPUT" && \
+      echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(connected|enabled)' && \
+      ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))' && \
+      rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
+    fi
+
+# A connected MCP server can still fail on first navigation. Gate publication on a real page load.
+RUN --mount=type=bind,source=scripts/verify-playwright-mcp.mjs,target=/tmp/verify-playwright-mcp.mjs,readonly \
+    timeout -k 5s 90s node /tmp/verify-playwright-mcp.mjs && rm -rf -- "$HOME/.codex/tmp/arg0-linux"
+
+# --- Disable noisy/unused Claude Code features and tools (issue #1627, issue #1642) ---
+# Autonomous headless hive-mind runs never benefit from tools that wait for
+# human interaction or leave persistent side effects. Pre-seed the
+# user-scope ~/.claude/settings.json disallowedTools list so that even
+# interactive claude sessions in this image do not surface them. The three
+# claude.ai OAuth connectors (Gmail/Google Drive/Google Calendar) cannot be
+# removed via `claude mcp remove` because they are not registered under
+# user/local/project scope; solve.mjs filters them at run time using
+# --strict-mcp-config --mcp-config <temp-file>.
+#
+# Every image requires the installed configuration command and verifies its result.
+COPY --chmod=0755 src/hive-manager/cli.sh /usr/local/bin/hive-manager
+
+RUN mkdir -p /home/box/.claude && \
+    command -v hive-manager >/dev/null && \
+    hive-manager configure-claude --settings-path /home/box/.claude/settings.json && \
+    hive-manager configure-claude --settings-path /home/box/.claude/settings.json --verify
+
+# --- Application Setup ---
+# Minimal USER root: only for creating /app directory and copying files.
+# All /home/box operations run as box user to prevent permission issues (issue #1505).
+USER root
 WORKDIR /app
 
-# Switch back to root to copy files and set permissions
-USER root
-
-# Copy application files from repo root (build context)
-COPY --chown=hive:hive . .
+# Copy application files from repo root
+COPY --chown=box:box . .
 
 # Ensure scripts are executable
-RUN chmod +x *.mjs || true
+RUN chmod +x *.mjs 2>/dev/null || true && \
+    chmod +x src/*.mjs 2>/dev/null || true
 
-# Create necessary directories
-RUN mkdir -p /app/claude-logs /app/claude-sessions /app/output \
-    && mkdir -p /home/hive/.claude/plugins /home/hive/.config \
-    && chown -R hive:hive /app /home/hive/.claude /home/hive/.config
+# Create /app subdirectories (root-owned parent)
+RUN mkdir -p /app/claude-logs /app/claude-sessions /app/output && \
+    chown -R box:box /app
 
-# Create bash profile for hive user to set PATH
-RUN echo 'export PATH="/home/hive/.bun/bin:/home/hive/.n/bin:/home/hive/.cargo/bin:$PATH"' > /home/hive/.bashrc \
-    && echo 'export BUN_INSTALL="/home/hive/.bun"' >> /home/hive/.bashrc \
-    && echo 'export N_PREFIX="/home/hive/.n"' >> /home/hive/.bashrc \
-    && chown hive:hive /home/hive/.bashrc
+# Copy and configure startup script
+COPY --chown=root:root coolify/start.sh /app/start.sh
+RUN chmod +x /app/start.sh
 
-# Create git config file for hive user
-RUN echo "[user]" > /home/hive/.gitconfig \
-    && echo "  name = Hive-Mind Bot" >> /home/hive/.gitconfig \
-    && echo "  email = hive@localhost" >> /home/hive/.gitconfig \
-    && echo "[init]" >> /home/hive/.gitconfig \
-    && echo "  defaultBranch = main" >> /home/hive/.gitconfig \
-    && echo "[safe]" >> /home/hive/.gitconfig \
-    && echo "  directory = *" >> /home/hive/.gitconfig \
-    && chown hive:hive /home/hive/.gitconfig
+# Switch to box user for /home/box setup
+USER box
 
-# Switch back to hive user for runtime
-USER hive
+# Create necessary /home/box directories
+RUN mkdir -p /home/box/.claude/plugins /home/box/.config
 
-# Environment variables (can be overridden)
+# Create bash profile for box user
+# Note: .node-bin is a symlink to the active Node.js version's bin directory
+RUN echo 'export PATH="/home/box/.node-bin:/home/box/.local/bin:/home/box/.bun/bin:/home/box/.cargo/bin:/home/box/.elan/bin:/home/box/.opam/default/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"' >> /home/box/.bashrc && \
+    echo 'export BUN_INSTALL="/home/box/.bun"' >> /home/box/.bashrc
+
+# Create git config file for box user
+RUN echo "[user]" > /home/box/.gitconfig && \
+    echo "  name = Hive-Mind Bot" >> /home/box/.gitconfig && \
+    echo "  email = hive-mind@localhost" >> /home/box/.gitconfig && \
+    echo "[init]" >> /home/box/.gitconfig && \
+    echo "  defaultBranch = main" >> /home/box/.gitconfig && \
+    echo "[safe]" >> /home/box/.gitconfig && \
+    echo "  directory = *" >> /home/box/.gitconfig
+
+# Required installed-package baseline before deployment; no provider access.
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+
+# Runtime configuration
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV MONITOR_TAG="help wanted"
@@ -110,14 +475,12 @@ ENV CONCURRENCY=2
 ENV INTERVAL=300
 ENV MODEL=sonnet
 
-# Health check - check if container is running (either hive.mjs or tail)
+# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD pgrep -f "hive.mjs\|tail" > /dev/null || exit 1
 
-# Create startup script with proper permissions handling
+# Start as root only to repair bind-mounted directory ownership, then start.sh
+# drops to the box user before running hive-mind.
 USER root
-COPY --chown=root:root coolify/start.sh /app/start.sh
-RUN chmod +x /app/start.sh
 
-# Default command - run the startup script
 ENTRYPOINT ["/app/start.sh"]

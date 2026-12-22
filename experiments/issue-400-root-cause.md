@@ -1,11 +1,12 @@
 # Issue #400 Root Cause Analysis
 
 ## Problem Statement
+
 When solving issue #357, the system created a new branch `issue-357-4b779939` even though a branch `issue-357-f71743cd` already existed for the same issue.
 
 ## Root Cause
 
-The `processAutoContinueForIssue` function in `src/solve.auto-continue.lib.mjs` only searches for existing branches in two scenarios:
+The `processAutoContinueForIssue` function in `src/lib/github/solve/auto-continue.mjs` only searches for existing branches in two scenarios:
 
 1. **Fork mode** (lines 308-349): Checks for branches in the fork matching `issue-{issueNumber}-*`
 2. **PR search** (line 353): Uses `gh pr list --search "linked:issue-{issueNumber}"`
@@ -15,6 +16,7 @@ The `processAutoContinueForIssue` function in `src/solve.auto-continue.lib.mjs` 
 **Missing:** The system does NOT check for branches matching `issue-{issueNumber}-*` in the **main repository** (only in forks).
 
 This means if a branch exists in the main repo but:
+
 - Has no PR yet, OR
 - Has a PR that's not properly linked to the issue
 

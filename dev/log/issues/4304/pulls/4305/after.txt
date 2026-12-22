@@ -1,0 +1,32 @@
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (3069.801285ms)
+✔ a blanket deletion ruleset retains every owned branch with a constant number of API calls (23.002875ms)
+✔ only stale fixture branches are owned, and GraphQL substring matches are ignored (4.161168ms)
+✔ a ruleset with exclusions is not blanket: branches are checked one by one, the ruleset is read once (8.033417ms)
+✔ a ruleset the token can always bypass is not blanket, and branches are deleted (2.101167ms)
+✔ without rulesets the stale branches are deleted (0.57369ms)
+✔ a failing GraphQL lookup falls back to one REST commit lookup per fixture branch (0.809529ms)
+✔ no GraphQL client falls back to one REST commit lookup per fixture branch (1.189668ms)
+✔ the time budget ends the run cleanly and says so (2.179604ms)
+✔ verbose mode logs every API call; it is off by default (3.7819ms)
+✔ progress is logged so a slow run is never silent (5.303468ms)
+✔ helpers fail safe (1.787653ms)
+✔ the workflow serialises runs and passes the budget and verbose switches (0.918172ms)
+✔ the all image gate exercises the installed search executable (4279.828088ms)
+✔ the standard image gate exercises the installed search executable (1783.974402ms)
+✔ the standard image gate exercises the installed search executable with the custom fallback (1960.64941ms)
+✔ the dind image gate exercises the installed search executable (2640.277308ms)
+✔ the dind image gate preserves synthetic diagnostics before failed-container cleanup (1975.173463ms)
+✔ the image gate waits for both tasks and cleans them up after success (2289.430504ms)
+✔ the image gate waits for both tasks and cleans them up after a peer failure (2332.360901ms)
+✔ rotating provider refuses expired access generations and serves current ones (88.723462ms)
+✔ a reset refused CONNECT tunnel does not crash the gate provider (255.199003ms)
+✔ shared refresh requires every peer to recover from its own refused predecessor (#4304) (45.77959ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21481.399973

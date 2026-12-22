@@ -1,0 +1,13 @@
+## CI/CD on `main` finished before work started
+
+The runs listed in the issue description were still in progress when it was created. Their latest results:
+
+- [E2E Hello World Matrix](https://github.com/link-assistant/hive-mind/actions/runs/49298110426): `success` at `c7b0b08`
+- [Formal AI Draft](https://github.com/link-assistant/hive-mind/actions/runs/49287249132): `failure` at `fa07ae6`
+- [Security](https://github.com/link-assistant/hive-mind/actions/runs/49286642003): `success` at `fa07ae6`
+- [Broken Link Checker](https://github.com/link-assistant/hive-mind/actions/runs/49286641704): `success` at `fa07ae6`
+- [Checks and release](https://github.com/link-assistant/hive-mind/actions/runs/49286641923): `success` at `fa07ae6`
+- [Workflows](https://github.com/link-assistant/hive-mind/actions/runs/49272563216): `success` at `8c97a3b`
+- [Dependabot Health](https://github.com/link-assistant/hive-mind/actions/runs/49220134530): `success` at `7e495e3`
+- [Cleanup Test Repositories](https://github.com/link-assistant/hive-mind/actions/runs/49147256911): `failure` at `8a5e4b0`
+- [npm_and_yarn in / for @sentry/node, @sentry/profiling-node - Update #1784969061](https://github.com/link-assistant/hive-mind/actions/runs/49099236976): `success` at `e14fb57`

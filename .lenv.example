@@ -14,9 +14,25 @@
 #
 # Priority: .lenv takes precedence over .env if both exist
 
+# Experimental X bot (Proof of Concept). See docs/X-BOT.md
+X_BOT_ENABLED: false
+# X_BOT_ID: 123456789
+# X_BOT_USERNAME: BotName
+# X_ACCESS_TOKEN: your_oauth2_user_access_token
+# X_ALLOWED_USERS: 123,456
+# X_ALLOWED_REPOS: owner/repo,another-owner/*
+# X_USE_ORCHESTRATOR: "127.0.0.1:8080"
+# X_POLL_INTERVAL: 60
+# X_DRY_RUN: true
+# X_SINCE_ID: 123456789
+
 # Telegram Bot Configuration
 
-TELEGRAM_BOT_TOKEN: your_bot_token_here
+TELEGRAM_BOT_TOKEN: YOUR_TELEGRAM_BOT_TOKEN
+
+# Optional API delegation. See docs/ORCHESTRATOR.md
+# TELEGRAM_USE_ORCHESTRATOR: worker:8080
+# TELEGRAM_ORCHESTRATOR_MODE: paced
 
 # Optional: Allowed chat IDs in lino notation (Links Notation)
 # If not set, all chats are allowed
@@ -25,10 +41,15 @@ TELEGRAM_ALLOWED_CHATS: (
   987654321
 )
 
+# Optional: Known Hive Mind peers as (chat ID, bot ID) Links Notation pairs
+# TELEGRAM_HIVE_MIND_PEER_BOTS: (
+#   (-1001234567890 987654321)
+# )
+
 # Optional: Override options for /solve command in lino notation
 # These options will be locked and override any user-provided values
+# Note: --auto-continue is enabled by default, no need to specify it
 TELEGRAM_SOLVE_OVERRIDES: (
-  --auto-continue
   --attach-logs
   --verbose
   --tool
@@ -47,3 +68,19 @@ TELEGRAM_HIVE_OVERRIDES: (
 # Set to false to disable a command
 TELEGRAM_SOLVE: true
 TELEGRAM_HIVE: true
+
+# Optional: Experimental live terminal watch auto-start
+# Public /solve sessions only; private or unknown visibility never auto-starts.
+TELEGRAM_AUTO_START_SCREEN_WATCH_MESSAGE: false
+
+# /limits and queue resources. Run node src/host-metrics.mjs ~/.hive-mind/hive/host-metrics.json
+# on the hive-manager host. The bot reads host-metrics.json under HIVE_MIND_STATE_DIR
+# or ~/.hive-mind. Without a fresh snapshot, full warns and attempts isolated.
+# auto prefers host CPU/RAM, then Docker cgroups. Other choices are host and docker.
+# HIVE_MIND_RESOURCE_SCOPE: auto
+# full measures the host state volume. isolated uses Docker storage plus available space.
+# HIVE_MIND_DISK_USAGE_MODE: full
+# enqueue blocks starts at the threshold. Opt into dequeue-one-at-a-time for one task
+# across tools when disk pressure is high and the hard minimum is still available.
+# HIVE_MIND_DISK_STRATEGY: enqueue
+# HIVE_MIND_MIN_DISK_SPACE_MB: 10240

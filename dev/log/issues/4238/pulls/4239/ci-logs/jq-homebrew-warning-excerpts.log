@@ -1,0 +1,16 @@
+47651491148:68495:docker-pr-check	Build Docker images and check build logs	2026-12-06T15:02:48.9283316Z #19 4.244 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+47651491148:68497:docker-pr-check	Build Docker images and check build logs	2026-12-06T15:02:50.4508515Z #19 5.767 ==> Pouring jq--1.8.2.x86_64_linux.bottle.1.tar.gz
+47651491148:68922:docker-pr-check	Build Docker images and check build logs	2026-12-06T15:06:58.8815671Z #14 2.379 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+47651491148:68924:docker-pr-check	Build Docker images and check build logs	2026-12-06T15:07:00.0153854Z #14 3.363 ==> Pouring jq--1.8.2.x86_64_linux.bottle.1.tar.gz
+46784198335:68581:docker-pr-check	UNKNOWN STEP	2026-12-02T03:05:26.4811766Z #19 7.216 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+46784198335:68583:docker-pr-check	UNKNOWN STEP	2026-12-02T03:05:29.1291823Z #19 9.713 ==> Pouring jq--1.8.2.x86_64_linux.bottle.1.tar.gz
+46784198335:69029:docker-pr-check	UNKNOWN STEP	2026-12-02T03:17:01.4452809Z #14 3.657 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+46784198335:69031:docker-pr-check	UNKNOWN STEP	2026-12-02T03:17:03.0113798Z #14 5.073 ==> Pouring jq--1.8.2.x86_64_linux.bottle.1.tar.gz
+46784198335:81918:Docker Publish (linux/amd64)	UNKNOWN STEP	2026-12-02T04:11:43.6620661Z #21 4.093 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+46784198335:81920:Docker Publish (linux/amd64)	UNKNOWN STEP	2026-12-02T04:11:45.3248910Z #21 5.605 ==> Pouring jq--1.8.2.x86_64_linux.bottle.1.tar.gz
+46784198335:85985:Docker Publish (linux/arm64)	UNKNOWN STEP	2026-12-02T04:09:05.5635883Z #21 4.613 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+46784198335:85987:Docker Publish (linux/arm64)	UNKNOWN STEP	2026-12-02T04:09:05.5637264Z #21 6.038 ==> Pouring jq--1.8.2.arm64_linux.bottle.1.tar.gz
+46784198335:90056:Docker Publish DinD (linux/arm64)	UNKNOWN STEP	2026-12-02T04:08:56.5453193Z #16 4.023 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+46784198335:90058:Docker Publish DinD (linux/arm64)	UNKNOWN STEP	2026-12-02T04:08:57.9446887Z #16 5.273 ==> Pouring jq--1.8.2.arm64_linux.bottle.1.tar.gz
+46784198335:94120:Docker Publish DinD (linux/amd64)	UNKNOWN STEP	2026-12-02T04:10:32.3678692Z #16 4.482 Warning: Landlock ABI 10 or later is required to deny all network access; found ABI 8. Applying the network restrictions supported by this kernel.
+46784198335:94129:Docker Publish DinD (linux/amd64)	UNKNOWN STEP	2026-12-02T04:10:35.0807570Z #16 5.986 ==> Pouring jq--1.8.2.x86_64_linux.bottle.1.tar.gz

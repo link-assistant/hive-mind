@@ -1,4 +1,6 @@
 #!/bin/bash
+BOX_HOME=/home/box
+
 echo "========================================"
 echo "Hive-Mind Container"
 echo "========================================"
@@ -7,36 +9,40 @@ echo "========================================"
 echo "Fixing permissions and git configuration..."
 
 # Remove .gitconfig if it's a directory and create proper git config
-if [ -d /home/hive/.gitconfig ]; then
+if [ -d "$BOX_HOME/.gitconfig" ]; then
   echo "  - Removing invalid .gitconfig directory"
-  rm -rf /home/hive/.gitconfig
+  rm -rf "$BOX_HOME/.gitconfig"
 fi
 
 # Create proper git config file if it doesn't exist
-if [ ! -f /home/hive/.gitconfig ]; then
+if [ ! -f "$BOX_HOME/.gitconfig" ]; then
   echo "  - Creating git configuration"
-  echo "[user]" > /home/hive/.gitconfig
-  echo "  name = Hive-Mind Bot" >> /home/hive/.gitconfig
-  echo "  email = hive@localhost" >> /home/hive/.gitconfig
-  echo "[init]" >> /home/hive/.gitconfig
-  echo "  defaultBranch = main" >> /home/hive/.gitconfig
-  echo "[safe]" >> /home/hive/.gitconfig
-  echo "  directory = *" >> /home/hive/.gitconfig
-  chown hive:hive /home/hive/.gitconfig
+  echo "[user]" > "$BOX_HOME/.gitconfig"
+  echo "  name = Hive-Mind Bot" >> "$BOX_HOME/.gitconfig"
+  echo "  email = hive@localhost" >> "$BOX_HOME/.gitconfig"
+  echo "[init]" >> "$BOX_HOME/.gitconfig"
+  echo "  defaultBranch = main" >> "$BOX_HOME/.gitconfig"
+  echo "[safe]" >> "$BOX_HOME/.gitconfig"
+  echo "  directory = *" >> "$BOX_HOME/.gitconfig"
+  chown box:box "$BOX_HOME/.gitconfig"
 fi
 
 # Fix Claude and GitHub config directories
 echo "  - Setting up Claude and GitHub directories"
-mkdir -p /home/hive/.claude/plugins /home/hive/.config/gh
-chown -R hive:hive /home/hive/.claude /home/hive/.config
-chown -R hive:hive /app/claude-logs /app/claude-sessions /app/output 2>/dev/null || true
+mkdir -p "$BOX_HOME/.claude/plugins" "$BOX_HOME/.config/gh" "$BOX_HOME/.codex"
+chown -R box:box "$BOX_HOME/.claude" "$BOX_HOME/.config" "$BOX_HOME/.codex"
+chown -R box:box /app/claude-logs /app/claude-sessions /app/output 2>/dev/null || true
+mkdir -p "$BOX_HOME/.hive-mind" && chown box:box "$BOX_HOME/.hive-mind" || exit 1
 
 # Ensure /tmp has proper permissions for git operations
 chmod 1777 /tmp
 
-# Pass environment to hive user and run main logic
-exec su -s /bin/bash hive -c '
+# Pass environment to box user and run main logic
+exec su -p -s /bin/bash box -c '
 cd /app
+export HOME=/home/box
+export USER=box
+export LOGNAME=box
 
 # Set token if provided
 if [ -n "$GITHUB_TOKEN" ]; then
@@ -45,10 +51,18 @@ elif [ -n "$GH_TOKEN" ]; then
   export GITHUB_TOKEN="$GH_TOKEN"
 fi
 
-# Set PATH for installed tools
-export PATH="/home/hive/.bun/bin:/home/hive/.n/bin:/home/hive/.cargo/bin:$PATH"
+# Resolve the storage-aware CLI launchers before the stock Bun binaries.
+export PATH="/home/box/.node-bin:/home/box/.local/bin:/home/box/.bun/bin:/home/box/.cargo/bin:$PATH"
+
+# Validate the installed runtime against restored state before either startup
+# or the setup terminal. Never auto-repair administrator or persisted state in
+# deployment admission, and never hide a failed gate behind a keepalive process.
+HIVE_BIN=$(command -v hive) || exit 1
+HIVE_SOURCE=$(readlink -f "$HIVE_BIN") || exit 1
+node "$(dirname "$HIVE_SOURCE")/verify-agent-runtime.mjs" --record-codex-stock || exit "$?"
 
 # Check if we have auth and URL
+# github-retry-ok: startup probe; on failure the container stays up for manual setup and a restart re-probes
 if gh auth status >/dev/null 2>&1 && [ -n "$GITHUB_URL" ]; then
   echo "✓ GitHub authenticated"
 
@@ -87,7 +101,7 @@ if gh auth status >/dev/null 2>&1 && [ -n "$GITHUB_URL" ]; then
   # Add any additional arguments from HIVE_ARGS
   [ -n "$HIVE_ARGS" ] && HIVE_CMD="$HIVE_CMD $HIVE_ARGS"
 
-  # Try to start hive-mind, but catch failures
+  # Preserve startup failures for the deployment manager.
   echo "✓ Starting hive-mind to monitor: $GITHUB_URL"
   echo "  Command: $HIVE_CMD"
   eval $HIVE_CMD
@@ -98,18 +112,16 @@ if gh auth status >/dev/null 2>&1 && [ -n "$GITHUB_URL" ]; then
     echo "⚠ Hive-mind failed to start (exit code: $EXIT_CODE)"
     echo ""
     echo "Common issues:"
-    echo "  - Claude CLI not authenticated: Run 'claude' or 'code' to authenticate"
-    echo "  - Missing API key: Set CLAUDE_API_KEY environment variable"
+    echo "  - Claude CLI authentication: Run hive-manager auth claude status as box"
+    echo "  - To sign in as box, run hive-manager auth claude or set ANTHROPIC_API_KEY"
     echo ""
-    echo "Container running. Access terminal to configure."
-    echo "Keeping container alive..."
-    # Keep container running without consuming CPU
-    tail -f /dev/null
+    exit "$EXIT_CODE"
   fi
 else
   echo ""
+  # github-retry-ok: hint for the person configuring the container
   if ! gh auth status >/dev/null 2>&1; then
-    echo "⚠ GitHub not authenticated. Run: gh auth login"
+    echo "⚠ GitHub not authenticated. Run hive-manager auth github as box or set GITHUB_TOKEN"
   fi
   if [ -z "$GITHUB_URL" ]; then
     echo "⚠ GITHUB_URL not set. Set it in Coolify environment variables"

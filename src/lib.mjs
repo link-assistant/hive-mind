@@ -1,13 +1,24 @@
 #!/usr/bin/env node
+import { describeExitCode } from './lib/claude/runtime/process-exit.mjs';
+import * as fsModule from 'node:fs';
+import path from 'node:path';
+import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
+import { createCredentialStreamSanitizer, maskToken, sanitizeTerminalText } from './lib/logging/sanitize/credential-sanitization-core.mjs';
+import { recordLogBytes, resetLogGrowth } from './lib/logging/growth.mjs'; // issue #2135: notice a session log that is running away
+import { isPlaceholderErrorText, isOpaqueErrorText, isSourceFragmentErrorText } from './lib/runtime/errors/error-text.mjs'; // issue #2141/#3759/#4077: reject placeholders, opaque dumps and source/debug fragments
+import { isTransientNetworkError as isTransientNetworkErrorShared } from './lib/runtime/errors/transient-errors.mjs'; // issue #2168: one shared transient-fault vocabulary for git + gh
+import { createCommandRetries } from './lib/github/command-retry.mjs'; // issue #3552: one retry loop for every GitHub operation
+
+export { maskToken };
 
 // Shared library functions for hive-mind project
 
-// Try to import reportError and reportWarning from sentry.lib.mjs, but make it optional
+// Try to import reportError and reportWarning from lib/telemetry/sentry.mjs, but make it optional
 // This allows the module to work even when @sentry/node is not installed
 let reportError = null;
 let reportWarning = null;
 try {
-  const sentryModule = await import('./sentry.lib.mjs');
+  const sentryModule = await import('./lib/telemetry/sentry.mjs');
   reportError = sentryModule.reportError;
   reportWarning = sentryModule.reportWarning;
 } catch (_error) {
@@ -15,7 +26,7 @@ try {
   if (global.verboseMode) {
     console.debug('Sentry module not available:', _error?.message || 'Import failed');
   }
-  reportError = (err) => {
+  reportError = err => {
     // Silent no-op when Sentry is not available
     if (global.verboseMode) {
       console.debug('Sentry not available for error reporting:', err?.message);
@@ -29,13 +40,7 @@ try {
   };
 }
 
-// Check if use is already defined (when imported from solve.mjs)
-// If not, fetch it (when running standalone)
-if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
-}
-
-const fs = (await use('fs')).promises;
+const fs = fsModule.promises;
 
 // Global reference for log file (can be set by importing module)
 export let logFile = null;
@@ -44,8 +49,25 @@ export let logFile = null;
  * Set the log file path
  * @param {string} path - Path to the log file
  */
-export const setLogFile = (path) => {
+export const setLogFile = path => {
   logFile = path;
+  resetLogGrowth(); // issue #2135: a new log starts its growth accounting over
+};
+
+/**
+ * Issue #2135: count what is written to the session log and say so once the
+ * total stops being reasonable. Called from every append path below.
+ *
+ * The warning is emitted with console.warn rather than log(): these call sites
+ * are inside the append paths themselves, and console output is captured into
+ * the same log by the stdio interceptor, so the evidence lands in the log that
+ * is misbehaving.
+ *
+ * @param {string} appendedText - exactly what was appended, including newline.
+ */
+const noteLogBytesWritten = appendedText => {
+  const warning = recordLogBytes(Buffer.byteLength(appendedText));
+  if (warning) console.warn(warning);
 };
 
 /**
@@ -62,8 +84,27 @@ export const getLogFile = () => {
  */
 export const getAbsoluteLogPath = async () => {
   if (!logFile) return null;
-  const path = (await use('path'));
   return path.resolve(logFile);
+};
+
+/**
+ * Issue #4091: the console (the session's stdout capture) had no timestamps, so
+ * a 5-hour watch loop left only `🔍 Check #N: 6:13:18 AM` to rebuild a timeline
+ * from. Once enabled (the watch loop does it), every non-empty console line
+ * written by `log()` starts with an ISO-8601 UTC timestamp, like the log file.
+ */
+let consoleTimestamps = false;
+export const setConsoleTimestamps = enabled => {
+  consoleTimestamps = Boolean(enabled);
+};
+export const isConsoleTimestampsEnabled = () => consoleTimestamps;
+export const withConsoleTimestamp = (message, { enabled = consoleTimestamps, now = new Date() } = {}) => {
+  if (!enabled) return message;
+  const stamp = `[${now.toISOString()}]`;
+  return String(message)
+    .split('\n')
+    .map(line => (line.trim() ? `${stamp} ${line}` : line))
+    .join('\n');
 };
 
 /**
@@ -72,71 +113,339 @@ export const getAbsoluteLogPath = async () => {
  * @param {Object} options - Logging options
  * @param {string} [options.level='info'] - Log level (info, warn, error)
  * @param {boolean} [options.verbose=false] - Whether this is a verbose log
+ * @param {string} [options.stream] - Provenance of the message when it is raw
+ *   output mirrored from a child process: 'stdout' or 'stderr'. Tags the log
+ *   file lines [STDOUT]/[STDERR] (matching the process.stdout/stderr
+ *   interceptor below) and routes the console write to the same stream.
  * @returns {Promise<void>}
  */
 export const log = async (message, options = {}) => {
-  const { level = 'info', verbose = false } = options;
+  const { level = 'info', verbose = false, stream = null } = options;
 
   // Skip verbose logs unless --verbose is enabled
   if (verbose && !global.verboseMode) {
     return;
   }
 
+  const sanitizedMessage = sanitizeTerminalText(message);
+
+  // Issue #2140: mirrored child output must stay attributable to the stream it
+  // came from. Both Codex streams used to be written as plain [INFO], so a run
+  // log could not answer "did Codex emit this protocol line, or did its stderr
+  // merely echo one?" — the exact question a false completion failure hinges on.
+  // An explicit level still wins, so warnings/errors keep their own tag.
+  const mirroredStream = stream === 'stdout' || stream === 'stderr' ? stream : null;
+  const tag = mirroredStream && level === 'info' ? mirroredStream.toUpperCase() : level.toUpperCase();
+
   // Write to file if log file is set
+  // Issue #1572: Handle multi-line messages by timestamping each line,
+  // so continuation lines don't appear without timestamps in the log file
   if (logFile) {
-    const logMessage = `[${new Date().toISOString()}] [${level.toUpperCase()}] ${message}`;
-    await fs.appendFile(logFile, logMessage + '\n').catch((error) => {
+    const timestamp = new Date().toISOString();
+    const prefix = `[${timestamp}] [${tag}]`;
+    const lines = sanitizedMessage.split('\n');
+    const logMessage = lines.map(line => `${prefix} ${line}`).join('\n');
+    try {
+      await fs.appendFile(logFile, logMessage + '\n', { mode: 0o600 });
+      await fs.chmod(logFile, 0o600);
+      noteLogBytesWritten(logMessage + '\n');
+    } catch (error) {
       // Silent fail for file append errors to avoid infinite loop
       // but report to Sentry in verbose mode
       if (global.verboseMode) {
         reportError(error, {
           context: 'log_file_append',
           level: 'debug',
-          logFile
+          logFile,
         });
       }
-    });
+    }
   }
-  
+
   // Write to console based on level
-  switch (level) {
-    case 'error':
-      console.error(message);
-      break;
-    case 'warning':
-    case 'warn':
-      console.warn(message);
-      break;
-    case 'info':
-    default:
-      console.log(message);
-      break;
+  // Set guard flag to prevent stdio interceptor from double-logging (issue #1549)
+  _writingFromLog = true;
+  const consoleMessage = withConsoleTimestamp(sanitizedMessage);
+  try {
+    switch (level) {
+      case 'error':
+        console.error(consoleMessage);
+        break;
+      case 'warning':
+      case 'warn':
+        console.warn(consoleMessage);
+        break;
+      case 'info':
+      default:
+        // Mirrored child stderr goes to our stderr, so piping stdout to a
+        // consumer keeps yielding only what the child wrote to stdout.
+        if (mirroredStream === 'stderr') console.error(consoleMessage);
+        else console.log(consoleMessage);
+        break;
+    }
+  } finally {
+    _writingFromLog = false;
   }
 };
 
 /**
- * Mask sensitive tokens in text
- * @param {string} token - Token to mask
- * @param {Object} options - Masking options
- * @param {number} [options.minLength=12] - Minimum length to mask
- * @param {number} [options.startChars=5] - Number of characters to show at start
- * @param {number} [options.endChars=5] - Number of characters to show at end
- * @returns {string} Masked token
+ * Issue #1466: Intercept console.log to capture [VERBOSE] output in the log file.
+ *
+ * Functions in lib/github/merge/merge.mjs and lib/github/merge/ci.mjs use console.log()
+ * directly for verbose output (e.g., `console.log('[VERBOSE] /merge: ...')`).
+ * This means verbose diagnostic data only appears in the terminal, not in log files,
+ * making debugging harder.
+ *
+ * This interceptor wraps console.log so that any message containing '[VERBOSE]'
+ * is also appended to the log file. It preserves the original console.log behavior.
+ *
+ * Call this once after setLogFile() to enable the interceptor.
  */
-export const maskToken = (token, options = {}) => {
-  const { minLength = 12, startChars = 5, endChars = 5 } = options;
-  
-  if (!token || token.length < minLength) {
-    return token; // Don't mask very short strings
-  }
-  
-  const start = token.substring(0, startChars);
-  const end = token.substring(token.length - endChars);
-  const middle = '*'.repeat(Math.max(token.length - (startChars + endChars), 3));
-  
-  return start + middle + end;
+let verboseInterceptorInstalled = false;
+export const setupVerboseLogInterceptor = () => {
+  if (verboseInterceptorInstalled) return;
+  verboseInterceptorInstalled = true;
+
+  const originalConsoleLog = console.log.bind(console);
+  console.log = (...args) => {
+    // If a log file is set and the message looks like a [VERBOSE] log, append to file
+    // and set guard flag to prevent stdio interceptor from double-logging (issue #1549)
+    if (logFile && args.length > 0) {
+      const firstArg = String(args[0]);
+      if (firstArg.includes('[VERBOSE]')) {
+        const message = sanitizeTerminalText(args.map(a => String(a)).join(' '));
+        const logMessage = `[${new Date().toISOString()}] [VERBOSE] ${message}`;
+        _writingFromLog = true;
+        fs.appendFile(logFile, logMessage + '\n', { mode: 0o600 })
+          .then(() => fs.chmod(logFile, 0o600))
+          .catch(() => {
+            // Silent fail to avoid infinite loops
+          });
+      }
+    }
+
+    // Always call original console.log (with guard flag set if [VERBOSE])
+    try {
+      originalConsoleLog(...args.map(value => (typeof value === 'string' || Buffer.isBuffer(value) ? sanitizeTerminalText(value) : value)));
+    } finally {
+      _writingFromLog = false;
+    }
+  };
 };
 
+/**
+ * Issue #1549: Intercept process.stdout.write and process.stderr.write to capture
+ * ALL terminal output in the log file, ensuring 100% parity between terminal and log.
+ *
+ * The command-stream library uses process.stdout.write/process.stderr.write directly
+ * when mirror:true (the default). console.log/console.error also end up calling these.
+ * By intercepting at the write() level, we capture everything regardless of source:
+ * - command-stream mirror output (e.g., gh CLI JSON responses)
+ * - console.log() / console.error() calls
+ * - process.stdout.write() / process.stderr.write() direct calls
+ *
+ * To avoid double-logging (since the log() function already writes to the log file AND
+ * calls console.log which calls process.stdout.write), we use a guard flag
+ * `_writingFromLog` to skip interception when the write originates from log().
+ *
+ * This ensures the log file is a complete record of all terminal output.
+ * Call this once after setLogFile() to enable the interceptor.
+ */
+let stdioInterceptorInstalled = false;
+let _writingFromLog = false; // Guard flag to prevent double-logging from log()
+let stdoutBroken = false;
+let stderrBroken = false;
+let brokenPipeDiagnosticsWritten = false;
+
+const isBrokenPipeError = error => {
+  return error?.code === 'EPIPE' || error?.code === 'ERR_STREAM_DESTROYED';
+};
+
+const invokeWriteCallback = (callback, error = null) => {
+  if (typeof callback === 'function') {
+    callback(error);
+  }
+};
+
+const appendInternalDiagnostic = async message => {
+  if (!logFile) return;
+  const prefix = `[${new Date().toISOString()}] [INTERNAL]`;
+  await fs
+    .appendFile(logFile, `${prefix} ${sanitizeTerminalText(message)}\n`, { mode: 0o600 })
+    .then(() => fs.chmod(logFile, 0o600))
+    .catch(() => {
+      // Silent fail to avoid recursive logging errors
+    });
+};
+
+const formatStreamDiagnostic = stream => {
+  return JSON.stringify({
+    isTTY: Boolean(stream?.isTTY),
+    destroyed: Boolean(stream?.destroyed),
+    writable: stream?.writable,
+    writableEnded: Boolean(stream?.writableEnded),
+    writableFinished: Boolean(stream?.writableFinished),
+    errored: stream?.errored?.code || stream?.errored?.message || null,
+    fd: typeof stream?.fd === 'number' ? stream.fd : null,
+  });
+};
+
+const normalizeWriteCallback = (encoding, callback) => {
+  return typeof encoding === 'function' ? encoding : callback;
+};
+
+const safeTerminalWrite = ({ originalWrite, chunk, encoding, callback, streamName }) => {
+  const isStdout = streamName === 'stdout';
+  const normalizedCallback = normalizeWriteCallback(encoding, callback);
+  if ((isStdout && stdoutBroken) || (!isStdout && stderrBroken)) {
+    invokeWriteCallback(normalizedCallback);
+    return false;
+  }
+
+  try {
+    return originalWrite(chunk, encoding, callback);
+  } catch (error) {
+    if (!isBrokenPipeError(error)) {
+      throw error;
+    }
+
+    if (isStdout) {
+      stdoutBroken = true;
+    } else {
+      stderrBroken = true;
+    }
+
+    invokeWriteCallback(normalizedCallback, error);
+    return false;
+  }
+};
+
+const installBrokenPipeGuard = (stream, streamName) => {
+  stream.on('error', error => {
+    if (isBrokenPipeError(error)) {
+      if (streamName === 'stdout') {
+        stdoutBroken = true;
+      } else {
+        stderrBroken = true;
+      }
+      if (!brokenPipeDiagnosticsWritten) {
+        brokenPipeDiagnosticsWritten = true;
+        void appendInternalDiagnostic(`Detected broken ${streamName} stream (${error.code || 'unknown'}). Stream state=${formatStreamDiagnostic(stream)}. Further terminal writes will be skipped when possible.`);
+      }
+      return;
+    }
+
+    throw error;
+  });
+};
+
+export const setupStdioLogInterceptor = () => {
+  if (stdioInterceptorInstalled) return;
+  stdioInterceptorInstalled = true;
+
+  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+  const originalStderrWrite = process.stderr.write.bind(process.stderr);
+  const stdoutSanitizer = createCredentialStreamSanitizer({ terminal: true });
+  const stderrSanitizer = createCredentialStreamSanitizer({ terminal: true });
+  installBrokenPipeGuard(process.stdout, 'stdout');
+  installBrokenPipeGuard(process.stderr, 'stderr');
+
+  // Node does not guarantee that the final write contains a newline. Flush
+  // retained records on both graceful and explicit exits so buffering never
+  // drops the sanitized tail of terminal output or its persistent log.
+  const flushPendingRecord = (sanitizer, originalWrite, streamName) => {
+    const sanitizedChunk = sanitizer.flush();
+    if (!sanitizedChunk) return;
+    try {
+      originalWrite(sanitizedChunk);
+    } catch (error) {
+      if (!isBrokenPipeError(error)) throw error;
+    }
+    if (logFile && sanitizedChunk.trim()) {
+      try {
+        const logMessage = `[${new Date().toISOString()}] [${streamName.toUpperCase()}] ${sanitizedChunk}`;
+        fsModule.appendFileSync(logFile, logMessage + (sanitizedChunk.endsWith('\n') ? '' : '\n'), { mode: 0o600 }); // hive-sync-ok: exit handler, no later event-loop turn
+        fsModule.chmodSync(logFile, 0o600); // hive-sync-ok: exit handler, no later event-loop turn
+      } catch {
+        // Exit-time logging cannot safely report another error.
+      }
+    }
+  };
+  const flushPendingOutput = () => {
+    flushPendingRecord(stdoutSanitizer, originalStdoutWrite, 'stdout');
+    flushPendingRecord(stderrSanitizer, originalStderrWrite, 'stderr');
+  };
+  process.once('beforeExit', flushPendingOutput);
+  process.once('exit', flushPendingOutput);
+
+  process.stdout.write = (chunk, encoding, callback) => {
+    const normalizedCallback = normalizeWriteCallback(encoding, callback);
+    const sanitizedChunk = stdoutSanitizer.write(chunk);
+    if (!sanitizedChunk) {
+      invokeWriteCallback(normalizedCallback);
+      return true;
+    }
+
+    // Write only the completed, sanitized record to the terminal.
+    const result = safeTerminalWrite({
+      originalWrite: originalStdoutWrite,
+      chunk: sanitizedChunk,
+      encoding,
+      callback,
+      streamName: 'stdout',
+    });
+
+    // Also append to log file if set, but skip if this write originated from log()
+    if (logFile && !_writingFromLog) {
+      const text = sanitizedChunk;
+      if (text.trim()) {
+        const logMessage = `[${new Date().toISOString()}] [STDOUT] ${text.replace(/\n$/, '')}`;
+        fs.appendFile(logFile, logMessage + '\n', { mode: 0o600 })
+          .then(() => fs.chmod(logFile, 0o600))
+          .then(() => noteLogBytesWritten(logMessage + '\n')) // issue #2135
+          .catch(() => {
+            // Silent fail to avoid infinite loops
+          });
+      }
+    }
+
+    return result;
+  };
+
+  process.stderr.write = (chunk, encoding, callback) => {
+    const normalizedCallback = normalizeWriteCallback(encoding, callback);
+    const sanitizedChunk = stderrSanitizer.write(chunk);
+    if (!sanitizedChunk) {
+      invokeWriteCallback(normalizedCallback);
+      return true;
+    }
+
+    // Write only the completed, sanitized record to the terminal.
+    const result = safeTerminalWrite({
+      originalWrite: originalStderrWrite,
+      chunk: sanitizedChunk,
+      encoding,
+      callback,
+      streamName: 'stderr',
+    });
+
+    // Also append to log file if set, but skip if this write originated from log()
+    if (logFile && !_writingFromLog) {
+      const text = sanitizedChunk;
+      if (text.trim()) {
+        const logMessage = `[${new Date().toISOString()}] [STDERR] ${text.replace(/\n$/, '')}`;
+        fs.appendFile(logFile, logMessage + '\n', { mode: 0o600 })
+          .then(() => fs.chmod(logFile, 0o600))
+          .then(() => noteLogBytesWritten(logMessage + '\n')) // issue #2135
+          .catch(() => {
+            // Silent fail to avoid infinite loops
+          });
+      }
+    }
+
+    return result;
+  };
+};
 
 /**
  * Format timestamps for use in filenames
@@ -152,7 +461,7 @@ export const formatTimestamp = (date = new Date()) => {
  * @param {string} name - Name to sanitize
  * @returns {string} Sanitized filename
  */
-export const sanitizeFileName = (name) => {
+export const sanitizeFileName = name => {
   return name.replace(/[^a-zA-Z0-9-_]/g, '-').toLowerCase();
 };
 
@@ -176,7 +485,7 @@ export const getPlatformInfo = () => {
     arch: process.arch,
     runtime: getRuntime(),
     nodeVersion: process.versions?.node,
-    bunVersion: process.versions?.bun
+    bunVersion: process.versions?.bun,
   };
 };
 
@@ -196,7 +505,7 @@ export const safeJsonParse = (text, defaultValue = null) => {
       reportError(error, {
         context: 'safe_json_parse',
         level: 'debug',
-        textPreview: text?.substring(0, 100)
+        textPreview: text?.substring(0, 100),
       });
     }
     return defaultValue;
@@ -208,7 +517,7 @@ export const safeJsonParse = (text, defaultValue = null) => {
  * @param {number} ms - Milliseconds to sleep
  * @returns {Promise<void>}
  */
-export const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Retry operations with exponential backoff
@@ -232,7 +541,7 @@ export const retry = async (fn, options = {}) => {
         context: 'retry_operation',
         attempt,
         maxAttempts,
-        willRetry: attempt < maxAttempts
+        willRetry: attempt < maxAttempts,
       });
 
       if (attempt === maxAttempts) throw error;
@@ -245,6 +554,24 @@ export const retry = async (fn, options = {}) => {
 };
 
 /**
+ * Check if an error is a transient network error that can be retried.
+ * Used by validateForkParent to detect network timeouts (Issue #1311).
+ *
+ * Issue #1536 added 'unexpected eof' (gh CLI dropping mid-response);
+ * issue #1957 added the git fetch-pack/sideband disconnect patterns;
+ * issue #2168 moved the whole vocabulary into
+ * `src/lib/runtime/errors/transient-errors.mjs` so `lib/github/rate-limit.mjs` and this
+ * module can no longer drift apart. This re-export is kept so the many
+ * existing `lib.isTransientNetworkError(...)` call sites keep working.
+ *
+ * @param {Error|string} error - The error to check
+ * @returns {boolean} True if the error is transient and retryable
+ */
+export const isTransientNetworkError = error => isTransientNetworkErrorShared(error);
+
+export const { ghRetry, ghCmdRetry, gitCmdRetry } = createCommandRetries({ log, sleep });
+
+/**
  * Format bytes to human readable string
  * @param {number} bytes - Number of bytes
  * @param {number} [decimals=2] - Number of decimal places
@@ -252,13 +579,13 @@ export const retry = async (fn, options = {}) => {
  */
 export const formatBytes = (bytes, decimals = 2) => {
   if (bytes === 0) return '0 Bytes';
-  
+
   const k = 1024;
   const dm = decimals < 0 ? 0 : decimals;
   const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-  
+
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  
+
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 };
 
@@ -282,10 +609,32 @@ export const measureTime = async (fn, label = 'Operation') => {
     reportError(error, {
       context: 'measure_time',
       operation: label,
-      duration
+      duration,
     });
     throw error;
   }
+};
+
+/**
+ * Check if an error is an ENOSPC (no space left on device) error
+ * Issue #1212: ENOSPC errors need specific handling because they cascade
+ * (once disk is full, all operations fail) and require user action (cleanup).
+ * @param {Error|string} error - Error object or message
+ * @returns {boolean} True if the error is an ENOSPC error
+ */
+export const isENOSPC = error => {
+  if (!error) return false;
+  const message = error?.message || (typeof error === 'string' ? error : '');
+  const lowerMessage = message.toLowerCase();
+  return (
+    error?.code === 'ENOSPC' ||
+    message.includes('ENOSPC') ||
+    lowerMessage.includes('no space left on device') ||
+    // Issue #1211: git clone ENOSPC patterns — "unable to write file" and
+    // "cannot create directory" occur when disk fills during checkout
+    (lowerMessage.includes('unable to write file') && lowerMessage.includes('error')) ||
+    (lowerMessage.includes('cannot create directory') && lowerMessage.includes('no space left'))
+  );
 };
 
 /**
@@ -293,16 +642,153 @@ export const measureTime = async (fn, label = 'Operation') => {
  * @param {Error|string} error - Error object or message
  * @returns {string} Cleaned error message
  */
-export const cleanErrorMessage = (error) => {
+export const cleanErrorMessage = error => {
   let message = error.message || error.toString();
-  
+
   // Remove common noise from error messages
   message = message.split('\n')[0]; // Take only first line
   message = message.replace(/^Command failed: /, ''); // Remove "Command failed: " prefix
   message = message.replace(/^Error: /, ''); // Remove redundant "Error: " prefix
   message = message.replace(/^\/bin\/sh: \d+: /, ''); // Remove shell path info
-  
+
   return message;
+};
+
+/**
+ * Decide whether a string looks like a meaningful, human-readable error message
+ * rather than a stray structural fragment (Issue #1941).
+ *
+ * When a tool process is interrupted mid-stream (CTRL+C / SIGINT) or killed, the
+ * last captured stdout line can be a lone JSON-structural character left over
+ * from a truncated stream — for example a bare `}` or `{`. Surfacing that as the
+ * "core error" produced nonsense failure messages such as
+ * "CLAUDE execution failed with }" / "failed by {". A real error message always
+ * contains at least one letter or digit (in any script), so we treat fragments
+ * that contain none as not meaningful.
+ *
+ * @param {*} value - Candidate error string
+ * @returns {boolean} True when the value contains usable error text
+ */
+export const isMeaningfulErrorText = value => {
+  if (!value || typeof value !== 'string') return false;
+  const collapsed = value.replace(/\s+/g, ' ').trim();
+  if (!collapsed) return false;
+  // Issue #2141: "[object Object]" has letters, but it is the *absence* of an
+  // error message — a structured payload that was stringified by mistake.
+  if (isPlaceholderErrorText(collapsed) || isOpaqueErrorText(collapsed)) return false;
+  // Issue #4077: "} ReadableStream { locked: false, … }" has letters, but it is
+  // the tail of an SDK debug dump, not a failure reason. The same goes for any
+  // printed source, inspected object, header dump or stack frame.
+  if (isSourceFragmentErrorText(value)) return false;
+  // Require at least one Unicode letter or number; pure punctuation/brackets
+  // (e.g. "}", "{", "[]", ",") are stream fragments, not real errors.
+  return /[\p{L}\p{N}]/u.test(collapsed);
+};
+
+/**
+ * Build a clean tool error message for `errorInfo.message`, rejecting
+ * meaningless stream fragments (Issue #1941).
+ *
+ * Picks the tool-reported `lastMessage` only when it is meaningful; otherwise
+ * falls back to an interrupt label (exit code 130 = SIGINT/CTRL+C) or the
+ * provided generic fallback. This keeps junk like a lone `}` out of the stored
+ * error so every downstream surface (GitHub comment, terminal, retry logic)
+ * shows something honest.
+ *
+ * @param {Object} options
+ * @param {string} [options.lastMessage] - The last message captured from the tool stream
+ * @param {number} [options.exitCode] - Process exit code
+ * @param {string} [options.fallback] - Generic fallback message
+ * @param {string} [options.toolLabel='Tool'] - Human tool label for the interrupt message
+ * @returns {string} A clean, meaningful error message
+ */
+export const buildToolErrorMessage = ({ lastMessage, exitCode, fallback, toolLabel = 'Tool' } = {}) => {
+  if (exitCode !== 130 && describeExitCode(exitCode) !== String(exitCode)) return `${toolLabel} command failed with exit code ${describeExitCode(exitCode)}`;
+  if (isMeaningfulErrorText(lastMessage)) return lastMessage.replace(/\s+/g, ' ').trim();
+  if (exitCode === 130) return `${toolLabel} command interrupted (CTRL+C)`;
+  return fallback;
+};
+
+/**
+ * Extract the core/root error string from a tool runner result (Issue #1845).
+ *
+ * Applies a single precedence everywhere so every failure surface shows the
+ * same root cause: `errorInfo.message` → `errorInfo.errorMatch` → string
+ * `errorInfo` → `result`. Returns a collapsed single line, or null when no
+ * usable error string is available. Shared by `formatToolExecutionFailure`
+ * (GitHub comments / exit message) and the terminal "Error details:" lines in
+ * watch / auto-merge so they never diverge.
+ *
+ * Issue #1941: a meaningless structural fragment (e.g. a lone `}` captured when
+ * a tool is interrupted mid-stream) is treated as "no usable error" so callers
+ * fall back to the generic phrase instead of "execution failed with }".
+ *
+ * @param {Object} options
+ * @param {Object} [options.toolResult] - Result object returned by the tool runner
+ * @returns {string|null} The core error string, or null when none is available
+ */
+export const extractToolErrorCore = ({ toolResult } = {}) => {
+  // Prefer the structured error message surfaced by the tool runner. We do NOT
+  // fall back to resultSummary here, because that holds the agent's normal
+  // work summary on success and would be misleading when used as an error.
+  const errorInfo = toolResult?.errorInfo;
+  const rawCore = errorInfo?.message || errorInfo?.errorMatch || (typeof errorInfo === 'string' ? errorInfo : null) || toolResult?.result || null;
+
+  if (!rawCore || typeof rawCore !== 'string') return null;
+
+  // Issue #1941: reject stray fragments with no letters/digits (e.g. "}").
+  if (!isMeaningfulErrorText(rawCore)) return null;
+
+  // Issue #2141: a core that embeds "[object Object]" (e.g. "Agent reported
+  // error: [object Object]") carries no diagnosis at all. Publishing the generic
+  // phrase is more honest than publishing a stringified object, and it keeps the
+  // symptom out of GitHub comments even if a new adapter forgets to render its
+  // payload as text.
+  if (rawCore.includes('[object Object]')) return null;
+
+  // Collapse to a single clean line and strip noise.
+  const core = rawCore.replace(/\s+/g, ' ').trim();
+
+  // Issue #3015: a runner that copied the agent's last text into errorInfo published the
+  // work summary as the failure reason ("CLAUDE execution failed with I fixed the four…").
+  // The summary is never an error, whichever tool produced it.
+  const summary = typeof toolResult?.resultSummary === 'string' ? toolResult.resultSummary.replace(/\s+/g, ' ').trim() : '';
+  if (summary && core === summary) return null;
+
+  return core || null;
+};
+
+/**
+ * Build a user-facing tool execution failure message that includes the core
+ * error reported by the underlying tool (Issue #1845).
+ *
+ * Previously users only saw the generic "<TOOL> execution failed" and had to
+ * dig through the full failure log to discover what actually went wrong (for
+ * example "API Error: Output blocked by content filtering policy"). When the
+ * tool runner surfaces a specific error this appends it so the failure is
+ * self-explanatory:
+ *
+ *   "CLAUDE execution failed with API Error: Output blocked by content filtering policy"
+ *
+ * Falls back to the generic phrase when no specific error is available.
+ *
+ * @param {Object} options
+ * @param {string} [options.tool] - Tool name (e.g. 'claude'); defaults to 'claude'
+ * @param {Object} [options.toolResult] - Result object returned by the tool runner
+ * @param {number} [options.maxLength=300] - Max length of the appended core error
+ * @returns {string} The formatted failure message
+ */
+export const formatToolExecutionFailure = ({ tool, toolResult, maxLength = 300 } = {}) => {
+  const base = `${(tool || 'claude').toUpperCase()} execution failed`;
+
+  let core = extractToolErrorCore({ toolResult });
+  if (!core) return base;
+
+  // Avoid duplicating the base phrase if the core error already contains it.
+  if (core.toLowerCase().includes('execution failed')) return base;
+
+  if (core.length > maxLength) core = `${core.slice(0, maxLength - 1)}…`;
+  return `${base} with ${core}`;
 };
 
 /**
@@ -333,17 +819,8 @@ export const formatAligned = (icon, label, value, indent = 0) => {
  * @param {string} [options.level='error'] - Log level
  * @returns {Promise<void>}
  */
-export const displayFormattedError = async (options) => {
-  const {
-    title,
-    what,
-    details,
-    causes,
-    fixes,
-    workDir,
-    log: logFn = log,
-    level = 'error'
-  } = options;
+export const displayFormattedError = async options => {
+  const { title, what, details, causes, fixes, workDir, log: logFn = log, level = 'error' } = options;
 
   await logFn('');
   await logFn(`❌ ${title}`, { level });
@@ -387,7 +864,6 @@ export const displayFormattedError = async (options) => {
 
   // Always show the log file path if it exists - using absolute path
   if (logFile) {
-    const path = (await use('path'));
     const absoluteLogPath = path.resolve(logFile);
     await logFn(`  📁 Full log file: ${absoluteLogPath}`);
     await logFn('');
@@ -395,38 +871,58 @@ export const displayFormattedError = async (options) => {
 };
 
 /**
- * Clean up temporary directories
+ * Clean up temporary directories.
+ *
+ * Issue #2160: this used to run `sudo rm -rf /tmp/* /var/tmp/*`, which also wipes the workspaces,
+ * lock directories and logs of any *concurrent* hive/solve process on the same host. The entries
+ * are now enumerated first and anything a live process is sitting in (or that the caller protects)
+ * is left alone.
+ *
  * @param {Object} argv - Command line arguments
  * @param {boolean} [argv.autoCleanup] - Whether auto-cleanup is enabled
+ * @param {Iterable<string>} [argv.protectedTempPaths] - Paths this run still needs
  * @returns {Promise<void>}
  */
-export const cleanupTempDirectories = async (argv) => {
+export const cleanupTempDirectories = async argv => {
   if (!argv || !argv.autoCleanup) {
     return;
   }
-  
-  // Dynamic import for command-stream
+
+  const use = globalThis.use ?? (await ensureUseM());
   const { $ } = await use('command-stream');
-  
+  const { listCleanableTempEntries } = await import('./lib/resources/disk-guard.mjs');
+
   try {
     await log('\n🧹 Auto-cleanup enabled, removing temporary directories...');
-    await log('   ⚠️  Executing: sudo rm -rf /tmp/* /var/tmp/*', { verbose: true });
-    
+    const protectedPaths = new Set(argv.protectedTempPaths || []);
+    const currentLogFile = getLogFile();
+    if (currentLogFile) protectedPaths.add(path.resolve(currentLogFile));
+    const { remove, keep } = await listCleanableTempEntries({ protectedPaths });
+    for (const kept of keep) {
+      await log(`   🔒 Keeping ${kept.path} (${kept.reason === 'process_cwd' ? 'a live process is using it' : 'needed by this run'})`, { verbose: true });
+    }
+    if (remove.length === 0) {
+      await log('   ✅ Nothing to clean: every temporary entry is still in use');
+      return;
+    }
+    await log(`   ⚠️  Executing: sudo rm -rf on ${remove.length} temporary entr${remove.length === 1 ? 'y' : 'ies'} (${keep.length} kept)`, { verbose: true });
+
     // Execute cleanup command using command-stream
-    const cleanupCommand = $`sudo rm -rf /tmp/* /var/tmp/*`;
-    
+    const cleanupCommand = $`sudo rm -rf ${remove}`;
+
     let exitCode = 0;
     for await (const chunk of cleanupCommand.stream()) {
       if (chunk.type === 'stderr') {
         const error = chunk.data.toString().trim();
-        if (error && !error.includes('cannot remove')) { // Ignore "cannot remove" warnings for files in use
+        if (error && !error.includes('cannot remove')) {
+          // Ignore "cannot remove" warnings for files in use
           await log(`   [cleanup WARNING] ${error}`, { level: 'warn', verbose: true });
         }
       } else if (chunk.type === 'exit') {
         exitCode = chunk.code;
       }
     }
-    
+
     if (exitCode === 0) {
       await log('   ✅ Temporary directories cleaned successfully');
     } else {
@@ -435,7 +931,7 @@ export const cleanupTempDirectories = async (argv) => {
   } catch (error) {
     reportError(error, {
       context: 'cleanup_temp_directories',
-      autoCleanup: argv?.autoCleanup
+      autoCleanup: argv?.autoCleanup,
     });
     await log(`   ❌ Error during cleanup: ${cleanErrorMessage(error)}`, { level: 'error' });
     // Don't fail the entire process if cleanup fails
@@ -458,10 +954,26 @@ export default {
   retry,
   formatBytes,
   measureTime,
+  isENOSPC,
   cleanErrorMessage,
   formatAligned,
   displayFormattedError,
-  cleanupTempDirectories
+  cleanupTempDirectories,
+  setupVerboseLogInterceptor,
+  setupStdioLogInterceptor,
+};
+
+// Issue #1596: log the solve startup banner (version + raw command) and return
+// the raw command string for reuse. Extracted from solve.mjs to keep that file
+// under the 1500-line limit enforced by scripts/check-file-line-limits.sh.
+export const logSolveStartup = async versionInfo => {
+  const rawCommand = process.argv.join(' ');
+  await log('');
+  await log(`🚀 solve v${versionInfo}`);
+  await log('🔧 Raw command executed:');
+  await log(`   ${rawCommand}`);
+  await log('');
+  return rawCommand;
 };
 
 /**
@@ -469,16 +981,16 @@ export default {
  * @returns {Promise<string>} Version string
  */
 export const getVersionInfo = async () => {
-  const path = (await use('path'));
+  const use = globalThis.use ?? (await ensureUseM());
   const $ = (await use('zx')).$;
-  const { getGitVersionAsync } = await import('./git.lib.mjs');
+  const { getGitVersionAsync } = await import('./lib/git/index.mjs');
 
   try {
     const packagePath = path.join(path.dirname(path.dirname(new globalThis.URL(import.meta.url).pathname)), 'package.json');
     const packageJson = JSON.parse(await fs.readFile(packagePath, 'utf8'));
     const currentVersion = packageJson.version;
 
-    // Use git.lib.mjs to get version with proper git error handling
+    // Use lib/git/index.mjs to get version with proper git error handling
     return await getGitVersionAsync($, currentVersion);
   } catch {
     // Fallback to hardcoded version if all else fails

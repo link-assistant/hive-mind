@@ -1,0 +1,45 @@
+▶ issue #4079: npm audit exceptions
+  ✔ accepts a recorded advisory while its range is unchanged (3.299735ms)
+  ✔ fails on any other high or critical advisory (0.58428ms)
+  ✔ ignores advisories below high (7.653969ms)
+  ✔ fails when the accepted advisory changes its range (a fix shipped) (0.468174ms)
+  ✔ fails on a stale exception (0.245367ms)
+  ✔ fails closed when npm audit itself failed (2.033854ms)
+  ✔ every committed exception names a reason, a package and an exact range (0.979377ms)
+  ✔ the npm-audit job is decided by the checker (1.331383ms)
+✔ issue #4079: npm audit exceptions (23.401102ms)
+▶ issue #4301: incomplete reports cannot pass an audit
+  ✖ rejects malformed entries, dangling references and cycles disconnected from evidence (1.755145ms)
+  ✔ counts shared advisories once even through cyclic references (1.053406ms)
+✖ issue #4301: incomplete reports cannot pass an audit (3.341272ms)
+ℹ tests 10
+ℹ suites 2
+ℹ pass 9
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 178.719714
+
+✖ failing tests:
+
+test at tests/npm-audit-exceptions-4079.test.mjs:83:3
+✖ rejects malformed entries, dangling references and cycles disconnected from evidence (1.755145ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1797255212093/tests/npm-audit-exceptions-4079.test.mjs:86:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at node:internal/test_runner/test:1948:71
+      at node:internal/per_context/primordials:505:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:479:3)
+      at node:internal/per_context/primordials:505:9
+      at Array.map (<anonymous>) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /npm audit/,
+    operator: 'throws',
+    diff: 'simple'
+  }

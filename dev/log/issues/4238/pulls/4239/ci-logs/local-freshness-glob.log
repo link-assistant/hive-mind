@@ -1,0 +1,30 @@
+Hosted detection before the lockfile update (job 146257492256, lines 4117 and 4132–4133)
+2026-12-06T21:45:41.6301655Z Dependency freshness: 251/264 declarations current, 1 lockfile entries behind their allowed range
+2026-12-06T21:45:41.6310861Z STALE package-lock.json#glob: glob 14.0.7 -> 14.0.8 (npm update)
+2026-12-06T21:45:41.6311215Z Dependency freshness failed: 1 stale, 0 unresolved.
+
+npm registry metadata (glob 14.0.8)
+{
+  "name": "glob",
+  "version": "14.0.8",
+  "publishedAt": "2026-12-06T21:42:36.590Z",
+  "dependencies": {
+    "minipass": "^7.1.3",
+    "minimatch": "^11.0.8",
+    "path-scurry": "^3.0.0"
+  },
+  "integrity": "sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g=="
+}
+
+Strict local freshness after the targeted glob lockfile update
+Dependency freshness: 251/264 declarations current, 0 lockfile entries behind their allowed range
+All tracked dependency declarations are current.
+npm audit: no unaccepted high or critical advisories.
+ℹ tests 5
+ℹ suites 1
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2324.311414

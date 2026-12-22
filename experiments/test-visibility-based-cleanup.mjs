@@ -21,12 +21,12 @@ console.log('🧪 Testing visibility-based auto-cleanup functionality\n');
 // Test 1: Verify detectRepositoryVisibility function works
 console.log('Test 1: Verify detectRepositoryVisibility function');
 try {
-  const githubLib = await import('../src/github.lib.mjs');
+  const githubLib = await import('../src/lib/github/index.mjs');
   const { detectRepositoryVisibility } = githubLib;
 
-  // Test with public repository (deep-assistant/hive-mind)
-  console.log('  Testing with public repository (deep-assistant/hive-mind):');
-  const publicResult = await detectRepositoryVisibility('deep-assistant', 'hive-mind');
+  // Test with public repository (link-assistant/hive-mind)
+  console.log('  Testing with public repository (link-assistant/hive-mind):');
+  const publicResult = await detectRepositoryVisibility('link-assistant', 'hive-mind');
   console.log(`    ✅ Detected: ${publicResult.visibility} (isPublic: ${publicResult.isPublic})`);
 
   if (publicResult.isPublic) {
@@ -67,10 +67,10 @@ try {
 console.log('');
 
 // Test 2: Check default behavior in code
-console.log('Test 2: Verify solve.config.lib.mjs has undefined default');
+console.log('Test 2: Verify lib/solve/config.mjs has undefined default');
 try {
   const { readFileSync } = await import('fs');
-  const configContent = readFileSync('./src/solve.config.lib.mjs', 'utf8');
+  const configContent = readFileSync('./src/lib/solve/config.mjs', 'utf8');
 
   if (configContent.includes('default: undefined')) {
     console.log('  ✅ Config has default: undefined for auto-cleanup');
@@ -125,10 +125,10 @@ try {
 
 console.log('');
 
-// Test 4: Verify github.lib.mjs exports detectRepositoryVisibility
-console.log('Test 4: Verify github.lib.mjs exports detectRepositoryVisibility');
+// Test 4: Verify lib/github/index.mjs exports detectRepositoryVisibility
+console.log('Test 4: Verify lib/github/index.mjs exports detectRepositoryVisibility');
 try {
-  const githubLib = await import('../src/github.lib.mjs');
+  const githubLib = await import('../src/lib/github/index.mjs');
 
   if (typeof githubLib.detectRepositoryVisibility === 'function') {
     console.log('  ✅ detectRepositoryVisibility is exported as a function');

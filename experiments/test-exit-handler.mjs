@@ -12,7 +12,7 @@ import os from 'os';
 // Import required modules
 const lib = await import('../src/lib.mjs');
 const { log, setLogFile, getAbsoluteLogPath } = lib;
-const exitHandler = await import('../src/exit-handler.lib.mjs');
+const exitHandler = await import('../src/lib/runtime/exit-handler.mjs');
 const { initializeExitHandler, installGlobalExitHandlers, safeExit, resetExitHandler } = exitHandler;
 
 async function testExitHandlerWithRename() {
@@ -68,7 +68,6 @@ async function testExitHandlerWithRename() {
     // Clean up
     await fs.rm(tempDir, { recursive: true, force: true });
     console.log(`\n🧹 Cleaned up test directory`);
-
   } catch (error) {
     console.error(`\n❌ Test failed with error: ${error.message}`);
     console.error(error.stack);

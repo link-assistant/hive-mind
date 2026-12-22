@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Test script to verify solve.watch.lib.mjs can be imported without errors
+ * Test script to verify lib/github/solve/watch.mjs can be imported without errors
  * This tests the fix for issue #326
  */
 
@@ -16,11 +16,11 @@ const srcPath = join(__dirname, '..', 'src');
 // Mock globalThis.use to avoid fetch during import
 globalThis.use = () => ({ $: () => {} });
 
-console.log('Testing import of solve.watch.lib.mjs...');
+console.log('Testing import of lib/github/solve/watch.mjs...');
 
 try {
   // Try to import the module
-  const watchModule = await import(join(srcPath, 'solve.watch.lib.mjs'));
+  const watchModule = await import(join(srcPath, 'lib/github/solve/watch.mjs'));
 
   console.log('✅ Module imported successfully!');
   console.log('Available exports:', Object.keys(watchModule));

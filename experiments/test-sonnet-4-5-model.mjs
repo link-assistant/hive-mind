@@ -3,7 +3,7 @@
 // Test script to verify Sonnet 4.5 model mapping works correctly
 
 // Import the mapModelToId function
-import { mapModelToId } from '../src/claude.lib.mjs';
+import { mapModelToId } from '../src/lib/tools/claude.mjs';
 
 console.log('Testing Sonnet 4.5 model mapping...\n');
 
@@ -13,7 +13,7 @@ const testCases = [
   { input: 'opus', expected: 'claude-opus-4-5-20251101' },
   { input: 'claude-sonnet-4-5-20250929', expected: 'claude-sonnet-4-5-20250929' },
   { input: 'claude-opus-4-5-20251101', expected: 'claude-opus-4-5-20251101' },
-  { input: 'custom-model-id', expected: 'custom-model-id' }
+  { input: 'custom-model-id', expected: 'custom-model-id' },
 ];
 
 let allPassed = true;

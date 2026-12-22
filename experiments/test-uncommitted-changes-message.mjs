@@ -37,7 +37,7 @@ console.log('='.repeat(70));
 console.log('\nTest 1: Message contains explicit COMMIT instruction');
 console.log('-'.repeat(70));
 
-const testFiles = [' M src/solve.watch.lib.mjs', '?? solve-log.txt'];
+const testFiles = [' M src/lib/github/solve/watch.mjs', '?? solve-log.txt'];
 const feedback = generateUncommittedChangesFeedback(testFiles, 1, 3);
 const feedbackText = feedback.join('\n');
 
@@ -88,9 +88,7 @@ console.log(`  Contains 'Auto-restart 2/3': ${hasRestartCounter2 ? '✅ PASS' : 
 
 // Summary
 console.log('\n' + '='.repeat(70));
-const allPassed = hasCommitInstruction && hasRevertInstruction && hasGitAddCommitPush &&
-                  hasGitCheckout && hasGitClean && hasNoLeaveInstruction &&
-                  hasRestartCounter && hasRestartCounter2;
+const allPassed = hasCommitInstruction && hasRevertInstruction && hasGitAddCommitPush && hasGitCheckout && hasGitClean && hasNoLeaveInstruction && hasRestartCounter && hasRestartCounter2;
 
 if (allPassed) {
   console.log('✅ All tests passed!');

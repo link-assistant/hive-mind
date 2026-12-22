@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Test script for GitHub Projects v2 integration
-import { fetchProjectIssues } from '../github.lib.mjs';
+import { fetchProjectIssues } from '../lib/github/index.mjs';
 import { log, setLogFile } from '../lib.mjs';
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -26,7 +26,6 @@ try {
       console.log(`      ${index + 1}. #${issue.number}: ${issue.title}`);
     });
   }
-
 } catch (error) {
   console.log(`   Expected error: ${error.message}`);
   console.log('   This is expected since we are testing with a hypothetical project');

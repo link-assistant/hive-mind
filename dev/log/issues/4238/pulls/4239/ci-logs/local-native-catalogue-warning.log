@@ -1,0 +1,44 @@
+Native capability discovery and compiled model catalogue PATH-alias regression, Codex 0.164.0
+Control binary: the pinned stock npm release.
+Second verification binary: https://github.com/link-assistant/hive-mind/actions/runs/47711177903/artifacts/16015210500
+Stock binary SHA-256: b93f6811d3f653f0fb83be4050d857fb9abbb111dfa2ce160563327daff7f306
+Patched experimental binary SHA-256: 1104cb91528181391e5a577eb41fb02f54889bd88161de4b9becf93ec7d8c66d
+
+capability-auth
+
+Original fixture on stock release, exit 0:
+PASS: unpackaged development native capability discovery preserves one selected credential authority across two tasks, atomic replacement, task disposal, logout and injected-private-auth refusal, with no system skills by default and the opt-in catalog restored.
+Regression assertion alone on stock release, exit 1:
+AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /Refusing to create helper binaries under temporary dir/u. Input:
+
+'WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("fixture/.hive-mind/codex-tasks/fixture/canonical/run-B3L1NA"))\n'
+With a sibling scratch directory on stock release, exit 0:
+PASS: unpackaged development native capability discovery preserves one selected credential authority across two tasks, atomic replacement, task disposal, logout and injected-private-auth refusal, with no system skills by default and the opt-in catalog restored.
+With a sibling scratch directory on the patched experimental build, exit 0:
+PASS: unpackaged development native capability discovery preserves one selected credential authority across two tasks, atomic replacement, task disposal, logout and injected-private-auth refusal, with no system skills by default and the opt-in catalog restored.
+
+model-catalogue
+
+Original fixture on stock release, exit 0:
+PASS: unpackaged development Codex reads 11 compiled model entries and reasoning metadata through the production reader despite malformed private configuration and absent credentials; the unbundled control refuses that configuration.
+Regression assertion alone on stock release, exit 1:
+AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /Refusing to create helper binaries under temporary dir/u. Input:
+
+'WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/tmp" (codex_home: AbsolutePathBuf("fixture/private"))\n' +
+With a sibling scratch directory on stock release, exit 0:
+PASS: unpackaged development Codex reads 11 compiled model entries and reasoning metadata through the production reader despite malformed private configuration and absent credentials; the unbundled control refuses that configuration.
+With a sibling scratch directory on the patched experimental build, exit 0:
+PASS: unpackaged development Codex reads 11 compiled model entries and reasoning metadata through the production reader despite malformed private configuration and absent credentials; the unbundled control refuses that configuration.
+
+After controls used Node --jitless, 96 MiB old space, 512 MiB data, and 16 MiB stack.
+
+All seven focused Node contracts also passed.
+✔ the workflow helper repeats lost races, gives up after five, and keeps real outcomes (637.702947ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 745.529623

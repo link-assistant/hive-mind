@@ -1,0 +1,26 @@
+start-command preserves the first Docker removal timestamp in execution listings.
+start-command preserves detached tasks and recognizes exhausted memory after exit.
+hive-manager: Recorded-resume repair needs the start-command 0.44.0 or 0.45.0 or 0.46.0 or 0.47.0 or 0.48.0 or 1.0.0 or 1.0.1 or 1.0.2 executable installed on PATH.
+118 |       },
+119 |     };
+120 |     await fs.symlink(cli, path.join(fixture, '$'));
+121 |     await fs.writeFile(docker, `#!/bin/sh\ncase "$1" in\n  ps) echo '${id}';;\n  inspect) cat "$(dirname "$0")/container.json";;\n  *) exit 1;;\nesac\n`);
+122 |     await fs.writeFile(path.join(fixture, 'container.json'), JSON.stringify([container]));
+123 |     const result = execFileSync('node', [repairCli, record.uuid], { env: { ...env, PATH: `${fixture}:${env.PATH}`, START_APP_FOLDER: appFolder }, encoding: 'utf8' });
+                         ^
+error: Command failed: node /tmp/gh-issue-solver-1797727054762/src/hive-manager/task/repair-records.mjs 624cb24a-670f-4a57-8291-94d2c350e000
+hive-manager: Recorded-resume repair needs the start-command 0.44.0 or 0.45.0 or 0.46.0 or 0.47.0 or 0.48.0 or 1.0.0 or 1.0.1 or 1.0.2 executable installed on PATH.
+
+ signal: null,
+ status: 1,
+ output: [ null, "", "hive-manager: Recorded-resume repair needs the start-command 0.44.0 or 0.45.0 or 0.46.0 or 0.47.0 or 0.48.0 or 1.0.0 or 1.0.1 or 1.0.2 executable installed on PATH.\n" ],
+    pid: 5042,
+ stdout: "",
+ stderr: "hive-manager: Recorded-resume repair needs the start-command 0.44.0 or 0.45.0 or 0.46.0 or 0.47.0 or 0.48.0 or 1.0.0 or 1.0.1 or 1.0.2 executable installed on PATH.\n",
+
+      at genericNodeError (node:child_process:1134:13)
+      at checkExecSyncError (node:child_process:501:27)
+      at execFileSync (node:child_process:301:31)
+      at /tmp/gh-issue-solver-1797727054762/experiments/issue-4271/start-command-list.mjs:123:20
+
+Bun v1.5.0 (Linux arm64)

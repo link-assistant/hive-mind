@@ -1,0 +1,17 @@
+/tmp/tmp.0ExFfvFXVF/link-cli.crate: OK
+    Updating crates.io index
+    Updating serde v1.0.229 -> v1.0.230
+    Updating serde_core v1.0.229 -> v1.0.230
+    Updating serde_derive v1.0.229 -> v1.0.230
+note: pass `--verbose` to see 21 unchanged dependencies behind latest
+    Updating crates.io index
+    Updating serde_json v1.0.154 -> v1.0.157
+note: pass `--verbose` to see 20 unchanged dependencies behind latest
+/tmp/tmp.0ExFfvFXVF/link-cli-3.6.2/Cargo.lock: OK
+/tmp/tmp.XibbkjQv4x/formal-ai.crate: OK
+    Updating crates.io index
+    Updating serde v1.0.229 -> v1.0.230
+    Updating serde_core v1.0.229 -> v1.0.230
+    Updating serde_derive v1.0.229 -> v1.0.230
+note: pass `--verbose` to see 144 unchanged dependencies behind latest
+/tmp/tmp.XibbkjQv4x/formal-ai-0.359.9/Cargo.lock: OK

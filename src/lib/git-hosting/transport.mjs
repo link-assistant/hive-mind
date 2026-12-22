@@ -42,13 +42,23 @@ export class Transport {
     const input = body === undefined ? undefined : JSON.stringify(body);
     const { token, apiUser } = credentials(name, this.env);
     const diagnostic = `${this.host.displayName} ${method}`;
-    if (cliTool && !this.apiOnly && !form && !headersOnly) {
+    if (cliTool && !this.apiOnly && !form) {
       const args = ['api', path, '--hostname', hostname, '--method', method];
+      if (headersOnly) args.push('--include');
       if (input !== undefined) args.push('--input', '-', '-H', 'Content-Type: application/json');
       this.trace?.(`${diagnostic} via ${cliTool}`);
       try {
         const env = name === 'gitlab' && token ? { ...this.env, GITLAB_TOKEN: token } : this.env;
         const text = await this.run(cliTool, args, input, { env, signal });
+        if (headersOnly) {
+          const headers = new globalThis.Headers();
+          for (const line of text.split(/\r?\n/)) {
+            if (!line) break;
+            const field = /^(ratelimit-(?:limit|remaining|reset)):\s*(\d+)/i.exec(line);
+            if (field) headers.set(field[1], field[2]);
+          }
+          return { headers };
+        }
         return raw ? text : text.trim() ? JSON.parse(text) : null;
       } catch (error) {
         // A timeout, malformed reply, or remote rejection can follow a

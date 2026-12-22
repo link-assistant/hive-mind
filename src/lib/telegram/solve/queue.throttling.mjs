@@ -16,11 +16,35 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2175
  */
 
-import { getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from '../../limits/index.mjs';
+import { getProvider } from '../../git-hosting/index.mjs';
+import { hosts, parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { getLimitCache, CACHE_TTL, getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from '../../limits/index.mjs';
 import { formatWaitingReason } from './queue.helpers.mjs';
 import { systemLimits } from '../../config/config.mjs';
 import { QUEUE_CONFIG, resolveWeeklyQueueThreshold } from '../../queue/config.mjs';
 import { formatLimitResetsAt, formatLocalizedResetTime, lt } from '../../limits/i18n.mjs';
+
+// Some hosts omit numeric quota headers. A missing value is unknown, and
+// cannot justify rejecting a task. Cache probes separately for each provider.
+async function getHostingUsage(provider, verbose) {
+  if (provider === 'github') {
+    const result = await getCachedGitHubLimits(verbose);
+    if (!result.success) return null;
+    return result.githubRateLimit.usedRatio ?? result.githubRateLimit.usedPercentage / 100;
+  }
+  const key = provider + '-api-usage';
+  const cached = getLimitCache().get(key, CACHE_TTL.API);
+  if (cached) return cached.ratio;
+  let ratio = null;
+  try {
+    const { remaining, limit } = await getProvider(provider).getRateLimitStatus();
+    if (Number(limit) > 0 && remaining != null && Number(remaining) >= 0) ratio = 1 - Number(remaining) / Number(limit);
+  } catch {
+    if (verbose) console.log(`[VERBOSE] Unable to read ${hosts[provider].displayName} API quota`);
+  }
+  getLimitCache().set(key, { ratio }, CACHE_TTL.API);
+  return ratio;
+}
 
 /**
  * Normalize the locale argument, which callers pass either as a bare string or
@@ -311,29 +335,27 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
   } else if (queue.verbose) {
     queue.log(`Claude limits not applied for --tool ${tool}`);
   }
-  // Check GitHub limits when the active tool already has a running process.
+  // Check the selected host's limits when the active tool already has a running process.
   // This keeps the queue behavior aligned with the existing one-at-a-time throttling model.
   // Configurable strategy via HIVE_MIND_QUEUE_CONFIG or HIVE_MIND_GITHUB_API_STRATEGY
   if (hasRunningToolProcess) {
-    const githubResult = await getCachedGitHubLimits(queue.verbose);
-    if (githubResult.success) {
-      const usedRatio = githubResult.githubRateLimit.usedRatio ?? githubResult.githubRateLimit.usedPercentage / 100;
-      if (usedRatio >= QUEUE_CONFIG.thresholds.githubApi.value) {
-        const reason = formatWaitingReason('github', usedRatio * 100, QUEUE_CONFIG.thresholds.githubApi.value, { locale });
-        const strategy = QUEUE_CONFIG.thresholds.githubApi.strategy;
-        queue.recordThrottle(usedRatio >= 1.0 ? 'github_100' : `github_${strategy}`);
-        if (strategy === 'reject') {
-          rejected = true;
-          rejectReason = reason;
-        } else if (strategy === 'dequeue-one-at-a-time') {
-          oneAtATime = true;
-          if (totalToolProcessing > 0) {
-            reasons.push(appendWaitingForCurrentCommand(reason, locale));
-          }
-        } else {
-          // 'enqueue' - block unconditionally
-          reasons.push(reason);
+    const provider = parseCloudUrl(options.url)?.provider ?? 'github';
+    const usedRatio = await (options.getHostingUsage ?? getHostingUsage)(provider, queue.verbose);
+    if (Number.isFinite(usedRatio) && usedRatio >= QUEUE_CONFIG.thresholds.githubApi.value) {
+      const reason = formatWaitingReason('github', usedRatio * 100, QUEUE_CONFIG.thresholds.githubApi.value, { locale }).replace('GitHub', hosts[provider].displayName);
+      const strategy = QUEUE_CONFIG.thresholds.githubApi.strategy;
+      queue.recordThrottle(`${provider}_${usedRatio >= 1.0 ? '100' : strategy}`);
+      if (strategy === 'reject') {
+        rejected = true;
+        rejectReason = reason;
+      } else if (strategy === 'dequeue-one-at-a-time') {
+        oneAtATime = true;
+        if (totalToolProcessing > 0) {
+          reasons.push(appendWaitingForCurrentCommand(reason, locale));
         }
+      } else {
+        // 'enqueue' - block unconditionally
+        reasons.push(reason);
       }
     }
   }

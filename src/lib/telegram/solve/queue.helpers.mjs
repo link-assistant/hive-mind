@@ -5,6 +5,21 @@ import { processesForTool, readToolProcessSnapshot } from '../../queue/work.mjs'
 import { lt } from '../../limits/i18n.mjs';
 import { thresholdToPercent } from '../../queue/config.mjs';
 
+// Preserve FIFO within each host. A throttled host cannot consume another
+// provider's quota or cause its tasks to be rejected.
+export function* hostingQueues(queues) {
+  for (const [tool, items] of Object.entries(queues)) {
+    const groups = new Map();
+    for (const item of items) {
+      const host = parseCloudUrl(item.url)?.provider ?? 'github';
+      if (!groups.has(host)) groups.set(host, []);
+      groups.get(host).push(item);
+    }
+    if (groups.size === 1) yield [tool, items];
+    else for (const group of groups.values()) yield [tool, group];
+  }
+}
+
 /**
  * Build a clickable, human-readable link to a queued issue/PR for the
  * /queue detailed status (issue #1837).

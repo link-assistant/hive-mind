@@ -772,7 +772,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
     const hasPendingQueueItems = queueStats.queued > 0;
-    const check = waitTargets.length > 0 ? {} : hasPendingQueueItems ? await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale }) : await solveQueue.reserveStartSlot({ tool: solveTool, locale: solveLocale, url: normalizedUrl }); // Skip Claude limits for agent (#1159)
+    const check = waitTargets.length > 0 ? {} : hasPendingQueueItems ? await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl }) : await solveQueue.reserveStartSlot({ tool: solveTool, locale: solveLocale, url: normalizedUrl }); // Skip Claude limits for agent (#1159)
     releaseStartReservation = check.releaseStartReservation;
     // Handle rejection: threshold strategy is 'reject' — fail immediately (issue #1267)
     if (check.rejected) {

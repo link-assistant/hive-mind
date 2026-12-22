@@ -12,7 +12,7 @@
  */
 import { getLimitCache } from '../../limits/index.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './queue.helpers.mjs';
-import { collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
+import { hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
 import { readLaunchFailedEvents } from '../../sessions/store.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from '../../queue/config.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
@@ -439,13 +439,12 @@ export class SolveQueue {
    */
   async findStartableItems() {
     const startableItems = [];
-    // Per-tool head diagnostics: why each queue head is/isn't startable, so global FIFO ordering can be audited in production (issue #2051).
+    // Record the decision for each tool and hosting provider (#2051).
     const headDiagnostics = [];
-    for (const [tool, toolQueue] of Object.entries(this.queues)) {
-      if (toolQueue.length === 0) continue;
-      // Check if first item in this tool's queue can start
-      const check = await this.canStartCommand({ tool, locale: toolQueue[0]?.locale || null });
-      // When a 'reject' strategy threshold is exceeded, immediately reject all items in this tool's queue instead of leaving them waiting. See: https://github.com/link-assistant/hive-mind/issues/1555
+    for (const [tool, toolQueue] of hostingQueues(this.queues)) {
+      // Check each host's oldest item for this tool.
+      const check = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
+      // Reject items that share these thresholds immediately (#1555).
       if (check.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, check.rejectReason);
         continue;
@@ -462,7 +461,7 @@ export class SolveQueue {
           blockReasons.push(`one-at-a-time: ${toolProcessingCount} ${tool} task(s) already processing`);
         } else {
           startable = true;
-          startableItems.push({ item, tool, index: 0, check });
+          startableItems.push({ item, tool, index: this.getToolQueue(tool).indexOf(item), check });
         }
       }
       headDiagnostics.push({ tool, item, ageMs: Date.now() - item.createdAt, startable, blockReasons });
@@ -486,6 +485,12 @@ export class SolveQueue {
   async rejectAllItemsInQueue(tool, toolQueue, rejectReason) {
     while (toolQueue.length > 0) {
       const item = toolQueue.shift();
+      const pending = this.getToolQueue(tool);
+      if (toolQueue !== pending) {
+        const index = pending.indexOf(item);
+        if (index < 0) continue;
+        pending.splice(index, 1);
+      }
       const reason = rejectReason || lt('resource_limit_exceeded', {}, { locale: item.locale });
       item.setFailed(reason);
       this.failed.push(item);
@@ -652,7 +657,7 @@ export class SolveQueue {
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
     const hasRunningToolProcess = (externalProcessing.byTool[tool] || 0) > 0;
     const toolProcessingCount = externalProcessing.byTool[tool] || 0;
-    const limitCheck = await this.checkApiLimits(hasRunningToolProcess, toolProcessingCount, tool, { locale, totalToolProcessing: toolProcessingCount });
+    const limitCheck = await this.checkApiLimits(hasRunningToolProcess, toolProcessingCount, tool, { locale, url: options.url, totalToolProcessing: toolProcessingCount });
     if (limitCheck.rejected) {
       rejected = true;
       rejectReason = limitCheck.rejectReason;
@@ -835,22 +840,17 @@ export class SolveQueue {
       for (const startable of startableItems) {
         const { tool } = startable;
         const toolQueue = this.getToolQueue(tool);
-        const candidate = toolQueue[0];
-        if (!candidate) continue;
+        const candidate = startable.item;
+        if (!toolQueue.includes(candidate)) continue;
         // Share the direct-start lock: selection can race another admission
         // while process/session discovery is awaiting I/O.
         const reservation = await this.reserveStartSlot({ tool, locale: candidate.locale, url: candidate.url });
         if (!reservation.startReserved) continue;
-        if (this.isIntakePausedFn?.() || !this.isRunning || toolQueue[0] !== candidate) {
+        if (this.isIntakePausedFn?.() || !this.isRunning || !toolQueue.includes(candidate)) {
           reservation.releaseStartReservation();
           continue;
         }
-        // Remove the first item from this tool's queue
-        const item = toolQueue.shift();
-        if (!item) {
-          reservation.releaseStartReservation();
-          continue;
-        }
+        const [item] = toolQueue.splice(toolQueue.indexOf(candidate), 1);
         // Update status to Starting
         item.setStarting();
         this.processing.set(item.id, item);
@@ -868,7 +868,7 @@ export class SolveQueue {
     this.consumerTask = null;
   }
   /**
-   * Update all waiting items with their tool-specific waiting reasons.
+   * Update waiting items with their tool and provider's waiting reasons.
    * Items blocked by a 'reject' strategy threshold are immediately rejected
    * and removed from the queue, since they cannot proceed and keeping them
    * queued would only confuse users (the queue is lost on restart anyway).
@@ -878,11 +878,10 @@ export class SolveQueue {
    */
   async updateAllWaitingItems() {
     const rateLimitedChats = new Set();
-    for (const [tool, toolQueue] of Object.entries(this.queues)) {
-      // First check if the tool's threshold triggers a 'reject' strategy.
-      // If so, reject all items at once rather than iterating one by one.
+    for (const [tool, toolQueue] of hostingQueues(this.queues)) {
+      // Apply rejection only to tasks checked against the same quotas.
       // See: https://github.com/link-assistant/hive-mind/issues/1555
-      const toolCheck = await this.canStartCommand({ tool, locale: toolQueue[0]?.locale || null });
+      const toolCheck = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       if (toolCheck.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, toolCheck.rejectReason);
         continue;
@@ -890,10 +889,11 @@ export class SolveQueue {
       for (let i = 0; i < toolQueue.length; i++) {
         const item = toolQueue[i];
         if (item.status === QueueItemStatus.QUEUED || item.status === QueueItemStatus.WAITING) {
-          const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, locale: item.locale });
+          const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, url: item.url, locale: item.locale });
           const waitReason = itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
           item.setWaiting(waitReason);
-          const position = i + 1; // Position within this tool's queue
+          const position = this.getToolQueue(tool).indexOf(item) + 1;
+          if (!position) continue;
           // Issue #2571: CPU %, process counts and countdowns change the reason every cycle, so a
           // text comparison edited every card every minute and a big queue hit Telegram's 20
           // messages per minute group limit. Only a new kind of reason or a new position is news;

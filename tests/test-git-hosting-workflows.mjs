@@ -783,3 +783,68 @@ test('GitHub installation tokens can authenticate without gh or access to a user
   assert.match(await dispatch(installation, ['auth', 'status']), /installation/i);
   assert.equal((await installation.checkAuth()).authenticated, true);
 });
+
+test('a provider rejection affects only its own Telegram queue entries', async () => {
+  const { SolveQueue } = await import('../src/lib/telegram/solve/queue.mjs');
+  const queue = new SolveQueue({ verbose: false, autoStart: false });
+  queue.updateItemMessage = async () => {};
+  const add = url => queue.enqueue({ url, requester: 'fixture', tool: 'agent', infoBlock: 'waiting' });
+  const denied = add('https://github.com/team/project/issues/13');
+  const waiting = add(issue);
+  const ready = add(pull);
+  const later = add(gl + '/-/issues/15');
+  queue.canStartCommand = async ({ url }) => {
+    if (url === denied.url) return { rejected: true, rejectReason: 'GitHub quota' };
+    if (url === waiting.url) return { canStart: false, reason: 'GitLab quota' };
+    return { canStart: true };
+  };
+  const [selected] = await queue.findStartableItems();
+  assert.equal(selected?.item.id, ready.id);
+  assert.deepEqual(
+    queue.failed.map(item => item.id),
+    [denied.id]
+  );
+  assert.deepEqual(
+    queue.getToolQueue('agent').map(item => item.id),
+    [waiting.id, ready.id, later.id]
+  );
+  await queue.updateAllWaitingItems();
+  assert.equal(later.waitingReason, 'GitLab quota');
+  assert.notEqual(ready.waitingReason, 'GitLab quota');
+  const launched = [];
+  queue.isRunning = true;
+  queue.sleep = async () => assert.fail('Unexpected queue wait');
+  queue.executeItem = async item => {
+    launched.push(item.url);
+    queue.stop();
+  };
+  await queue.runConsumer();
+  assert.deepEqual(launched, [pull]);
+  assert.deepEqual(
+    queue.getToolQueue('agent').map(item => item.id),
+    [waiting.id, later.id]
+  );
+});
+
+test('GitLab API usage reads CLI headers and never uses the GitHub quota', async () => {
+  const { checkApiLimits } = await import('../src/lib/telegram/solve/queue.throttling.mjs');
+  const gitlab = getProvider('gitlab', {
+    run: async (file, args) => {
+      assert.equal(file, 'glab');
+      assert.ok(args.includes('--include'));
+      return 'HTTP/2 200 OK\r\nRateLimit-Limit: 100\r\nRateLimit-Remaining: 0\r\n\r\n{}';
+    },
+    fetch: () => assert.fail('Unexpected REST fallback'),
+  });
+  const queue = { recordThrottle: () => {} };
+  const result = await checkApiLimits(queue, true, 1, 'agent', {
+    url: issue,
+    getHostingUsage: async provider => {
+      assert.equal(provider, 'gitlab');
+      const { remaining, limit } = await gitlab.getRateLimitStatus();
+      return 1 - Number(remaining) / Number(limit);
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reasons[0], /GitLab API/);
+});

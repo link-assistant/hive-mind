@@ -1,0 +1,98 @@
+import { fetchWithRetry } from '../network/retry.mjs';
+import { execFile } from 'node:child_process';
+import { hosts } from './hosts.mjs';
+
+export function execute(file, args, input, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, args, { timeout: 60000, maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
+      if (error) reject(Object.assign(new Error(stderr.trim() || `${file} failed (${error.code})`), { code: error.code, stderr }));
+      else resolve(stdout);
+    });
+    child.stdin?.on('error', error => {
+      if (error.code !== 'EPIPE') reject(error);
+    });
+    child.stdin?.end(input);
+  });
+}
+
+export function credentials(name, env = process.env) {
+  if (name === 'gitlab') return { token: env.GITLAB_TOKEN || env.GLAB_TOKEN || env.GITLAB_ACCESS_TOKEN, gitUser: 'oauth2' };
+  if (name === 'bitbucket') return { token: env.BITBUCKET_API_TOKEN || env.BITBUCKET_ACCESS_TOKEN || env.BITBUCKET_TOKEN || env.BITBUCKET_APP_PASSWORD, apiUser: env.BITBUCKET_EMAIL || env.BITBUCKET_USERNAME, gitUser: env.BITBUCKET_USERNAME || (env.BITBUCKET_API_TOKEN ? 'x-bitbucket-api-token-auth' : 'x-token-auth') };
+  return { token: env.GH_TOKEN || env.GITHUB_TOKEN, gitUser: 'x-access-token' };
+}
+
+export const missingFeature = error => error.code === 'ENOENT' || /unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field/i.test(error.stderr || '');
+
+export class Transport {
+  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, apiOnly = false } = {}) {
+    this.host = hosts[name];
+    this.run = run;
+    this.fetch = fetch;
+    this.env = env;
+    this.trace = trace;
+    this.apiOnly = apiOnly;
+  }
+
+  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal } = {}) {
+    const { name, api, cliTool, hostname } = this.host;
+    const url = new URL(endpoint, api);
+    if (!url.href.startsWith(api) || url.username || url.password) throw new Error('Rejected a foreign API endpoint');
+    const path = url.href.slice(api.length);
+    const input = body === undefined ? undefined : JSON.stringify(body);
+    const { token, apiUser } = credentials(name, this.env);
+    const diagnostic = `${this.host.displayName} ${method}`;
+    if (cliTool && !this.apiOnly && !form && !headersOnly) {
+      const args = ['api', path, '--hostname', hostname, '--method', method];
+      if (input !== undefined) args.push('--input', '-', '-H', 'Content-Type: application/json');
+      this.trace?.(`${diagnostic} via ${cliTool}`);
+      try {
+        const env = name === 'gitlab' && token ? { ...this.env, GITLAB_TOKEN: token } : this.env;
+        const text = await this.run(cliTool, args, input, { env, signal });
+        return raw ? text : text.trim() ? JSON.parse(text) : null;
+      } catch (error) {
+        // A timeout, malformed reply, or remote rejection can follow a
+        // successful mutation. Only retry failures known to precede a request.
+        if (!missingFeature(error) && !(token && /auth login|not logged in|not authenticated/i.test(error.stderr || ''))) throw error;
+        if (error.code === 'ENOENT') this.apiOnly = true;
+        this.trace?.(`${cliTool} unavailable for this request, using REST`);
+      }
+    }
+    const headers = { Accept: raw ? '*/*' : 'application/json' };
+    if (token) headers.Authorization = apiUser ? `Basic ${Buffer.from(`${apiUser}:${token}`).toString('base64')}` : `Bearer ${token}`;
+    if (input !== undefined) headers['Content-Type'] = 'application/json';
+    this.trace?.(`${diagnostic} via REST`);
+    const response = await fetchWithRetry(url.href, { method, headers, body: form ?? input, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    if (!response.ok) {
+      const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
+      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });
+    }
+    const text = await response.text();
+    if (headersOnly) return response;
+    return raw ? text : text ? JSON.parse(text) : null;
+  }
+
+  async list(endpoint, { limit = Infinity, key } = {}) {
+    const items = [];
+    const bitbucket = this.host.name === 'bitbucket';
+    const url = new URL(endpoint, this.host.api);
+    const size = Math.min(100, limit);
+    if (!size) return items;
+    url.searchParams.set(bitbucket ? 'pagelen' : 'per_page', String(size));
+    let next = url.href;
+    const seen = new Set();
+    for (let page = 1; next && items.length < limit; page++) {
+      if (seen.has(next)) throw new Error('Repeated API pagination link');
+      seen.add(next);
+      const data = await this.request(next);
+      const values = key ? data[key] : bitbucket ? data.values : data;
+      if (!Array.isArray(values)) throw new Error(`Invalid ${this.host.displayName} collection`);
+      items.push(...values);
+      if (bitbucket) next = data.next;
+      else {
+        url.searchParams.set('page', String(page + 1));
+        next = values.length >= size ? url.href : null;
+      }
+    }
+    return items.slice(0, limit);
+  }
+}

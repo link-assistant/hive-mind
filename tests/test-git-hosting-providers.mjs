@@ -8,24 +8,9 @@
  * - Provider interface implementation
  */
 
-// Check if use is already defined
-if (typeof globalThis.use === 'undefined') {
-  globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
-}
-
+// @hive-mind-test-suite default
 // Import the git hosting module
-import {
-  detectProvider,
-  getProviderForUrl,
-  getProvider,
-  isSupportedUrl,
-  getSupportedProviders,
-  parseUrl,
-  normalizeUrl,
-  GitHubProvider,
-  GitLabProvider,
-  BitBucketProvider
-} from '../src/git-hosting/index.mjs';
+import { detectProvider, getProviderForUrl, getProvider, isSupportedUrl, getSupportedProviders, normalizeUrl, GitHubProvider, GitLabProvider, BitBucketProvider } from '../src/lib/git-hosting/index.mjs';
 
 // Test utilities
 let testsRun = 0;
@@ -53,21 +38,6 @@ function assertEqual(actual, expected, message) {
     console.log(`  ❌ ${message}`);
     console.log(`     Expected: ${expected}`);
     console.log(`     Actual:   ${actual}`);
-  }
-}
-
-function assertDeepEqual(actual, expected, message) {
-  testsRun++;
-  const actualJson = JSON.stringify(actual, null, 2);
-  const expectedJson = JSON.stringify(expected, null, 2);
-  if (actualJson === expectedJson) {
-    testsPassed++;
-    console.log(`  ✅ ${message}`);
-  } else {
-    testsFailed++;
-    console.log(`  ❌ ${message}`);
-    console.log(`     Expected: ${expectedJson}`);
-    console.log(`     Actual:   ${actualJson}`);
   }
 }
 
@@ -240,23 +210,11 @@ console.log('\n📋 Testing URL Building');
   const gitlab = getProvider('gitlab');
   const bitbucket = getProvider('bitbucket');
 
-  assertEqual(
-    github.buildUrl({ owner: 'owner', repo: 'repo', type: 'issue', number: 123 }),
-    'https://github.com/owner/repo/issues/123',
-    'GitHub issue URL should be built correctly'
-  );
+  assertEqual(github.buildUrl({ owner: 'owner', repo: 'repo', type: 'issue', number: 123 }), 'https://github.com/owner/repo/issues/123', 'GitHub issue URL should be built correctly');
 
-  assertEqual(
-    gitlab.buildUrl({ owner: 'owner', repo: 'repo', type: 'issue', number: 123 }),
-    'https://gitlab.com/owner/repo/-/issues/123',
-    'GitLab issue URL should be built correctly'
-  );
+  assertEqual(gitlab.buildUrl({ owner: 'owner', repo: 'repo', type: 'issue', number: 123 }), 'https://gitlab.com/owner/repo/-/issues/123', 'GitLab issue URL should be built correctly');
 
-  assertEqual(
-    bitbucket.buildUrl({ owner: 'owner', repo: 'repo', type: 'pull', number: 456 }),
-    'https://bitbucket.org/owner/repo/pull-requests/456',
-    'BitBucket PR URL should be built correctly'
-  );
+  assertEqual(bitbucket.buildUrl({ owner: 'owner', repo: 'repo', type: 'pull', number: 456 }), 'https://bitbucket.org/owner/repo/pull-requests/456', 'BitBucket PR URL should be built correctly');
 }
 
 // Test 10: Provider Info
@@ -291,23 +249,11 @@ console.log('\n📋 Testing getProviderForUrl()');
 // Test 12: normalizeUrl convenience function
 console.log('\n📋 Testing normalizeUrl()');
 {
-  assertEqual(
-    normalizeUrl('github.com/owner/repo'),
-    'https://github.com/owner/repo',
-    'Should normalize GitHub URL'
-  );
+  assertEqual(normalizeUrl('github.com/owner/repo'), 'https://github.com/owner/repo', 'Should normalize GitHub URL');
 
-  assertEqual(
-    normalizeUrl('http://github.com/owner/repo'),
-    'https://github.com/owner/repo',
-    'Should convert http to https'
-  );
+  assertEqual(normalizeUrl('http://github.com/owner/repo'), 'https://github.com/owner/repo', 'Should convert http to https');
 
-  assertEqual(
-    normalizeUrl('owner/repo'),
-    'https://github.com/owner/repo',
-    'Should expand shorthand to GitHub URL'
-  );
+  assertEqual(normalizeUrl('owner/repo'), 'https://github.com/owner/repo', 'Should expand shorthand to GitHub URL');
 }
 
 // Test 13: Rate limit error detection

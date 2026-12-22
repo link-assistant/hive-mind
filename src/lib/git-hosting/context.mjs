@@ -1,0 +1,19 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { buildUrl, hosts, parseCloudUrl } from './hosts.mjs';
+
+// Each CLI runs one target. The long-lived bot may be handling requests
+// for different hosts concurrently, including identically named projects.
+const requests = new AsyncLocalStorage();
+let cliTarget;
+export const currentTarget = () => requests.getStore() ?? cliTarget ?? { provider: 'github' };
+export const currentHost = () => hosts[currentTarget().provider || 'github'];
+export const withTarget = (target, fn) => requests.run(typeof target === 'string' ? (parseCloudUrl(target) ?? {}) : target, fn);
+export function selectCliTarget(input) {
+  const parsed = parseCloudUrl(input);
+  if (parsed && !parsed.valid) throw new Error(parsed.error);
+  cliTarget = parsed;
+  return currentHost();
+}
+export const repositoryUrl = (owner, repo) => buildUrl({ provider: currentHost().name, owner, repo });
+export const issueUrlFor = (owner, repo, number) => buildUrl({ provider: currentHost().name, owner, repo, number, type: 'issue' });
+export const pullUrlFor = (owner, repo, number) => buildUrl({ provider: currentHost().name, owner, repo, number, type: 'pull' });

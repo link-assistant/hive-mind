@@ -1,0 +1,60 @@
+import { buildUrl } from './hosts.mjs';
+
+export const user = value => value && { ...value, login: value.login || value.username || value.nickname || value.slug || value.display_name };
+export const web = value => value?.html_url || value?.web_url || value?.links?.html?.href;
+const dateFields = data => {
+  const createdAt = data.created_at || data.created_on;
+  const updatedAt = data.updated_at || data.updated_on;
+  return { createdAt, updatedAt, created_at: createdAt, updated_at: updatedAt };
+};
+
+export function repository(data, fullName) {
+  const nameWithOwner = data.path_with_namespace || data.full_name || fullName;
+  const name = nameWithOwner.split('/').pop();
+  const owner = { login: nameWithOwner.slice(0, -name.length - 1) };
+  const parent = data.forked_from_project || data.parent;
+  const branch = data.default_branch || data.mainbranch?.name;
+  const visibility = data.visibility ?? (data.is_private || data.private ? 'private' : 'public');
+  const access = data.permissions && Math.max(data.permissions.project_access?.access_level || 0, data.permissions.group_access?.access_level || 0);
+  const permissions = data.permissions?.push !== undefined ? data.permissions : access ? { push: access >= 30, admin: access >= 40 } : undefined;
+  const upstream = parent ? repository(parent, parent.full_name || parent.path_with_namespace) : null;
+  return { ...data, name, owner, nameWithOwner, full_name: nameWithOwner, url: web(data), html_url: web(data), default_branch: branch, defaultBranchRef: branch ? { name: branch } : null, private: visibility !== 'public', isPrivate: visibility !== 'public', visibility, permissions, archived: !!data.archived, isArchived: !!data.archived, fork: !!parent || !!data.fork, isFork: !!parent || !!data.fork, parent: upstream, source: data.source || upstream };
+}
+
+export function comment(data) {
+  const author = user(data.author || data.user);
+  const body = data.body ?? data.content?.raw ?? '';
+  const url = web(data);
+  return { ...data, ...dateFields(data), body, url, html_url: url, author, user: author, databaseId: data.id };
+}
+
+export function entity(data, target) {
+  const { type, owner, repo } = target;
+  const number = data.iid ?? data.number ?? data.id;
+  const url = web(data) || buildUrl({ ...target, number });
+  const author = user(data.author || data.reporter || data.user);
+  const merged = !!data.merged_at || data.merged === true || data.state?.toUpperCase() === 'MERGED';
+  const state = merged ? 'MERGED' : /^(open|opened|new|on hold|wontfix-reopened|reopened)$/i.test(data.state) ? 'OPEN' : 'CLOSED';
+  const body = data.description ?? data.body ?? data.content?.raw ?? '';
+  const labels = (data.labels || []).map(label => (typeof label === 'string' ? { name: label } : label));
+  const value = { ...data, ...dateFields(data), number, body, author, user: author, state, url, html_url: url, labels, repository: { nameWithOwner: `${owner}/${repo}`, owner: { login: owner }, name: repo } };
+  if (type !== 'pull') return value;
+  const headRefName = data.source_branch || data.source?.branch?.name || data.head?.ref;
+  const headRefOid = data.sha || data.source?.commit?.hash || data.head?.sha;
+  const baseRefName = data.target_branch || data.destination?.branch?.name || data.base?.ref;
+  const baseRefOid = data.diff_refs?.base_sha || data.destination?.commit?.hash || data.base?.sha;
+  const source = data.source?.repository?.full_name || data.sourceProject?.path_with_namespace || data.head?.repo?.full_name || `${owner}/${repo}`;
+  const headRepository = repository({ full_name: source }, source);
+  const headRepositoryOwner = headRepository.owner;
+  const isCrossRepository = source !== `${owner}/${repo}` || (data.source_project_id != null && data.source_project_id !== data.target_project_id);
+  const isDraft = !!(data.draft || data.work_in_progress);
+  const conflict = data.has_conflicts || data.mergeable === false || data.merge_status === 'cannot_be_merged';
+  const clean = data.mergeable === true || data.detailed_merge_status === 'mergeable' || data.merge_status === 'can_be_merged';
+  const mergeStateStatus = conflict ? 'DIRTY' : isDraft ? 'DRAFT' : data.mergeable_state?.toUpperCase() || (clean ? 'CLEAN' : 'UNKNOWN');
+  const mergedAt = data.merged_at || (merged ? value.updatedAt : null);
+  return { ...value, headRefName, headRefOid, baseRefName, baseRefOid, headRepository, headRepositoryOwner, isCrossRepository, isDraft, draft: isDraft, merged, mergedAt, merged_at: mergedAt, mergeStateStatus, mergeable: conflict ? 'CONFLICTING' : clean ? 'MERGEABLE' : 'UNKNOWN', maintainer_can_modify: data.allow_collaboration ?? data.maintainer_can_modify, head: data.head || { ref: headRefName, sha: headRefOid, repo: headRepository, user: headRepositoryOwner }, base: data.base || { ref: baseRefName, sha: baseRefOid, repo: { full_name: `${owner}/${repo}` } } };
+}
+
+export function restEntity(value) {
+  return { ...value, state: value.state === 'OPEN' ? 'open' : 'closed', mergeable: value.mergeable === 'UNKNOWN' ? null : value.mergeable === 'MERGEABLE' };
+}

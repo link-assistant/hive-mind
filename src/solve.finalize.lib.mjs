@@ -11,6 +11,7 @@ import { getNoProgressFailure, hasNoProgressFailure, REPEATED_CI_FAILURE_STOP_RE
 import { getLoopToolFailure, hasLoopToolFailure } from './automation-failure.lib.mjs';
 // Issue #3211: a run that changed nothing finishes with ⚠️ and exit 5, not ✅ and 0.
 import { reevaluateRunWithoutChanges } from './session-changes.lib.mjs';
+import { CLOSED_ISSUE_HOLD_STATUS, isClosedIssueHold } from './solve.closed-issue.lib.mjs';
 import { emitSolveProgress } from './solve-progress.lib.mjs';
 import { getSolveNoChangesExitCode } from './solve.exit-codes.lib.mjs';
 
@@ -57,7 +58,9 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
   // drainHandles() inside safeExit() will unref/close these before process.exit().
   await runFinalizationStep('active handle diagnostics', () => logActiveHandles(msg => log(msg)));
 
-  const mergeStop = argv?.autoMerge && !autoMergeResult?.success ? autoMergeResult?.reason || 'not_started' : null;
+  const held = argv?.autoMerge && isClosedIssueHold(autoMergeResult);
+  const otherBlocker = autoMergeResult?.mergeBlockers?.find(blocker => blocker.reason !== 'issue_closed');
+  const mergeStop = argv?.autoMerge && !held && !autoMergeResult?.success ? otherBlocker?.reason || autoMergeResult?.reason || 'not_started' : null;
   const noticeFailed = Boolean(autoMergeResult?.notice?.error);
   const incomplete = [];
   if (mergeStop) incomplete.push(`Auto-merge stopped (${mergeStop.replaceAll('_', ' ')})`);
@@ -105,6 +108,11 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
     await log(`\n⚠️  Finished without changes: ${withoutChanges.reason}`, { level: 'warning' });
     await safeExit(getSolveNoChangesExitCode(), 'Finished without changes', { skipPreExit: true, warning: true });
     return;
+  }
+
+  if (held) {
+    emitSolveProgress({ phase: 'finished', decision: 'held', reason: autoMergeResult.reason });
+    await log(`ℹ️  ${CLOSED_ISSUE_HOLD_STATUS}`);
   }
 
   // Issue #1431: safeExit() unrefs handles so the event loop exits naturally, then calls process.exit(0)

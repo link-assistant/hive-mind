@@ -239,13 +239,13 @@ test('claude-sonnet-4-5 stays accepted for backward compatibility', () => {
 // ============================================================
 console.log('\n=== 8. Case Insensitivity Tests ===');
 
-test('validateModelName handles SONNET (uppercase, now Sonnet 5.6, Issue #2771)', () => {
+test('validateModelName handles SONNET (uppercase, now Sonnet 5.5, Issue #2771)', () => {
   const result = validateModelName('SONNET', 'claude');
   assert(result.valid, `SONNET should be valid, got: ${result.message}`);
   assert.strictEqual(result.mappedModel, 'claude-sonnet-5-6', 'SONNET should map to claude-sonnet-5-6');
 });
 
-test('validateModelName handles SONNET[1M] (uppercase, now Sonnet 5.6, Issue #2771)', () => {
+test('validateModelName handles SONNET[1M] (uppercase, now Sonnet 5.5, Issue #2771)', () => {
   const result = validateModelName('SONNET[1M]', 'claude');
   assert(result.valid, `SONNET[1M] should be valid, got: ${result.message}`);
   assert.strictEqual(result.mappedModel, 'claude-sonnet-5-6[1m]', 'SONNET[1M] should map to claude-sonnet-5-6[1m]');

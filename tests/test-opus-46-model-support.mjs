@@ -361,13 +361,13 @@ test('getMaxOutputTokensForModel returns opus46 max for opus-4-6', () => {
 // ============================================================
 console.log('\n=== 11. Case Insensitivity Tests (Issue #1238) ===');
 
-test('validateModelName handles OPUS (uppercase, now maps to Opus 5.6, Issue #2096, #2771)', () => {
+test('validateModelName handles OPUS (uppercase, now maps to Opus 5.5, Issue #2096, #2771)', () => {
   const result = validateModelName('OPUS', 'claude');
   assert(result.valid, `OPUS should be valid, got: ${result.message}`);
   assert.strictEqual(result.mappedModel, 'claude-opus-5-6', 'OPUS should map to claude-opus-5-6');
 });
 
-test('validateModelName handles OPUS[1M] (uppercase, now maps to Opus 5.6, Issue #2096, #2771)', () => {
+test('validateModelName handles OPUS[1M] (uppercase, now maps to Opus 5.5, Issue #2096, #2771)', () => {
   const result = validateModelName('OPUS[1M]', 'claude');
   assert(result.valid, `OPUS[1M] should be valid, got: ${result.message}`);
   assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'OPUS[1M] should map to claude-opus-5-6[1m]');

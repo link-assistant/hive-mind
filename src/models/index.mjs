@@ -1150,8 +1150,6 @@ export const defaultFallbackModels = {
     // Claude Mythos 5.1 (invite only) falls back to the generally available
     // Mythos-class model, which the `fable` alias now resolves to (Issue #2202).
     'claude-mythos-5-1': 'fable',
-    // Pinned versions keep their fallback. The bare `opus` default is kept
-    // rolling for direct Claude Code runs (Issue #2290).
     'claude-opus-5-6': 'opus-5',
     'claude-opus-5-5': 'opus-5',
     // Claude Opus 5 falls back to the prior Opus generation (Issue #2096).

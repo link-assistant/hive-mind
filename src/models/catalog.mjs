@@ -432,6 +432,7 @@ export const CLAUDE_MODELS = {
   'claude-mythos-5-1': 'claude-mythos-5-1', // Mythos 5.1 full ID (Issue #2202)
   'claude-fable-5': 'claude-fable-5', // Fable 5 full ID (Issue #1875)
   'claude-mythos-5': 'claude-mythos-5', // Mythos 5 full ID (Issue #1875)
+  'claude-opus-5-6': 'claude-opus-5-6',
   'claude-opus-5-5': 'claude-opus-5-5', // Opus 5.5 full ID (Issue #2290)
   'claude-opus-5': 'claude-opus-5', // Opus 5 full ID (Issue #2096)
   'claude-opus-4-8': 'claude-opus-4-8', // Opus 4.8 full ID (Issue #1832)

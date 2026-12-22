@@ -1,0 +1,1 @@
+{"data":{"__type":{"name":"IssueStateReason","enumValues":[{"name":"REOPENED","description":"An issue that has been reopened"},{"name":"NOT_PLANNED","description":"An issue that has been closed as not planned"},{"name":"COMPLETED","description":"An issue that has been closed as completed"},{"name":"DUPLICATE","description":"An issue that has been closed as a duplicate."}]}}}

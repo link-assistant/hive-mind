@@ -261,7 +261,7 @@ test('claude-opus-5 falls back to opus-4-8 (prior Opus generation)', () => {
   assert.strictEqual(resolveDefaultFallbackModel('claude', 'claude-opus-5'), 'opus-4-8', 'Opus 5 should fall back to Opus 4.8');
 });
 
-test('opus alias falls back to opus-5 (resolves to Opus 5.6 first, Issue #2771)', () => {
+test('opus alias falls back to opus-5 (resolves to Opus 5.5 first, Issue #2771)', () => {
   assert.strictEqual(resolveDefaultFallbackModel('claude', 'opus'), 'opus-5', 'opus should fall back to Opus 5');
 });
 

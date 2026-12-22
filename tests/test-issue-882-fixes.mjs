@@ -37,7 +37,7 @@ test('Model mapping - Agent tool should accept sonnet', () => {
 
 test('Model mapping - Claude tool should accept sonnet', () => {
   const mapped = mapModelForTool('claude', 'sonnet');
-  // Updated for Issue #2771: sonnet now maps to Sonnet 5.6
+  // Updated for Issue #2771: sonnet now maps to Sonnet 5.5
   assert.strictEqual(mapped, 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6 for claude');
 
   const isCompatible = isModelCompatibleWithTool('claude', 'sonnet');

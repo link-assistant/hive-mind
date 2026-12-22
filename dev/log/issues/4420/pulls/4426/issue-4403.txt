@@ -1,0 +1,32 @@
+title:	[hive-manager] Task failure b0f6da2f-af88-4ad2-a2ff-700570db38e1 (attempt 1)
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:
+parent:	link-assistant/hive-mind#4420
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4403
+--
+<!-- hive-manager-task: b0f6da2f-af88-4ad2-a2ff-700570db38e1/1 -->
+## Task failure
+
+- Execution `b0f6da2f-af88-4ad2-a2ff-700570db38e1`
+- Attempt 1
+- Backend `docker`
+- Exit code 1
+- Nonzero exit code
+- Started 2026-12-20T08:36:01.751Z
+- Finished 2026-12-20T09:27:56.845Z
+- Command solve
+- cgroupMemory limitBytes=2079809536, peakBytes=2079809536, oomEvents=0, oomKills=0
+- exitEvidence daemonRestart=false, mainOom=false
+- Evidence turns=1, retries=0, reconnects=0
+
+Generated from start-command's execution record by Hive Mind Manager.

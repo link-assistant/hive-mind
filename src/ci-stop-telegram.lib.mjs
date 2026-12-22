@@ -7,6 +7,7 @@
 // replayed into the Telegram completion message, next to the pull request
 // comment that reportAutomationStop posts.
 
+import { CLOSED_ISSUE_HOLD_STATUS } from './solve.closed-issue.lib.mjs';
 import { parseSolveProgressEvent } from './solve-progress.lib.mjs';
 import { readLogTextBounded } from './log-bounded-read.lib.mjs';
 import { AUTOMATION_STOP_LOG_PREFIX, AUTOMATION_STOP_LOG_MESSAGE_PREFIX, describeStopReason } from './automation-stop-reporting.lib.mjs';
@@ -86,6 +87,7 @@ export async function buildCiStopExtraSection(logPath, { readFile = null, verbos
     const logText = await readLogTextBounded(logPath, { readFile, verbose });
     const sections = [buildCiStopSectionFromLog(logText)];
     const event = parseSolveProgressEvent(logText);
+    if (event?.phase === 'finished' && event.decision === 'held' && event.reason === 'issue_closed') sections.push(`ℹ️ ${CLOSED_ISSUE_HOLD_STATUS}`);
     if (event?.phase === 'finished' && event.decision === 'incomplete') {
       // Only replay machine reason codes. Raw GitHub stderr stays in the solve log.
       if (typeof event.mergeStop === 'string' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop)) sections.push(`⚠️ Auto-merge stopped (${event.mergeStop.replaceAll('_', ' ')})`);

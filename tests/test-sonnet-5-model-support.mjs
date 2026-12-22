@@ -260,7 +260,7 @@ test('claude-sonnet-5 falls back to sonnet-4-6', () => {
   assert.strictEqual(resolveDefaultFallbackModel('claude', 'claude-sonnet-5'), 'sonnet-4-6', 'Sonnet 5 should fall back to Sonnet 4.6');
 });
 
-test('sonnet alias falls back to sonnet-5 (resolves to Sonnet 5.6 first, Issue #2771)', () => {
+test('sonnet alias falls back to sonnet-5 (resolves to Sonnet 5.5 first, Issue #2771)', () => {
   assert.strictEqual(resolveDefaultFallbackModel('claude', 'sonnet'), 'sonnet-5', 'sonnet should fall back to Sonnet 5');
 });
 

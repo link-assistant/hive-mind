@@ -162,6 +162,8 @@ export const watchForFeedback = async params => {
     const currentTime = new Date();
 
     const terminalState = await checkGitHubTerminalState({
+      argv,
+      log,
       owner,
       repo,
       issueNumber,

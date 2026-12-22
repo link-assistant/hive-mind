@@ -341,7 +341,7 @@ test('validateModelName handles OPUS (uppercase, bare opus now maps to Opus 5, I
   assert.strictEqual(result.mappedModel, 'claude-opus-5-6', 'OPUS should map to claude-opus-5-6');
 });
 
-test('validateModelName handles OPUS[1M] (uppercase, bare opus now maps to Opus 5.6, Issue #2771)', () => {
+test('validateModelName handles OPUS[1M] (uppercase, bare opus now maps to Opus 5.5, Issue #2771)', () => {
   const result = validateModelName('OPUS[1M]', 'claude');
   assert(result.valid, `OPUS[1M] should be valid, got: ${result.message}`);
   assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'OPUS[1M] should map to claude-opus-5-6[1m]');
@@ -594,8 +594,8 @@ test('defaultFallbackModels.claude still maps claude-opus-4-7 -> opus-4-6', () =
   assert.strictEqual(defaultFallbackModels.claude['claude-opus-4-7'], 'opus-4-6', 'Opus 4.7 should still fall back to Opus 4.6');
 });
 
-test('resolveDefaultFallbackModel returns opus-5 for opus alias (bare opus now Opus 5.6, Issue #2771)', () => {
-  assert.strictEqual(resolveDefaultFallbackModel('claude', 'opus'), 'opus-5', 'opus alias (Opus 5.6) should resolve fallback to opus-5');
+test('resolveDefaultFallbackModel returns opus-5 for opus alias (bare opus now Opus 5.5, Issue #2771)', () => {
+  assert.strictEqual(resolveDefaultFallbackModel('claude', 'opus'), 'opus-5', 'opus alias (Opus 5.5) should resolve fallback to opus-5');
 });
 
 test('resolveDefaultFallbackModel returns opus-4-7 for opus-4-8 alias', () => {

@@ -19,7 +19,7 @@ import { formatStartingWorkSessionMessage } from '../../logging/work-session-for
 /** Issue #2326: show the offending URL part under a caret in a monospace block. */
 export function formatTaskUrlError(parsedIssue, url) {
   const { reason, parsed } = parsedIssue;
-  if (!reason || !parsed?.inputLocation) return `❌ ${escapeMarkdown(parsedIssue.error || 'Invalid GitHub issue URL')}`;
+  if (!reason || !parsed?.inputLocation) return `❌ ${escapeMarkdown(parsedIssue.error || 'Invalid issue URL')}`;
   return `❌ ${escapeMarkdown(reason)}\n\n${formatInputLocationMarkdown(url, parsed.inputLocation)}${parsed.suggestion ? `\n\n💡 Did you mean \`${parsed.suggestion}\`?` : ''}`;
 }
 
@@ -49,7 +49,7 @@ export const TASK_GENERATED_ISSUE_MODES = Object.freeze([
   Object.freeze({
     mode: FIX_MODE_CI_CD,
     flag: '--ci-cd',
-    // "Collecting <context> context and creating a GitHub issue in <repo>..."
+    // "Collecting <context> context and creating an issue in <repo>..."
     context: 'CI/CD',
     followUp: '/solve --development-log --deep-analysis --auto-merge',
     followUpDescription: 'the full CI/CD remediation workflow',
@@ -144,7 +144,7 @@ function getReplyText(message) {
 }
 
 function buildTaskIssueCreationUsage(commandDisplay) {
-  return [`Usage: ${commandDisplay} <github-repository-url> followed by issue text.`, '', `Or reply to a message containing a repository URL and issue text with \`${commandDisplay}\`.`, '', 'To split an existing issue, use `/split <github-issue-url>` or `/task --split <github-issue-url>`.'].join('\n');
+  return [`Usage: ${commandDisplay} <repository-url> followed by issue text.`, '', `Or reply to a message containing a repository URL and issue text with \`${commandDisplay}\`.`, '', 'To split an existing issue, use `/split <issue-url>` or `/task --split <issue-url>`.'].join('\n');
 }
 
 async function editTelegramMessage(ctx, message, text) {
@@ -219,12 +219,12 @@ export function registerTaskCommands(bot, options) {
     if (generatedIssueMode) {
       const built = buildTaskRepositoryCommandArgs(ctx.message.text);
       if (!built.repository) {
-        await safeReply(ctx, `❌ Missing GitHub repository URL. Usage: \`${commandDisplay} ${generatedIssueMode.flag} <github-repository-url>\`\n\nExample: \`${commandDisplay} ${generatedIssueMode.flag} https://github.com/owner/repo\``, { reply_to_message_id: ctx.message.message_id });
+        await safeReply(ctx, `❌ Missing repository URL. Usage: \`${commandDisplay} ${generatedIssueMode.flag} <repository-url>\`\n\nExample: \`${commandDisplay} ${generatedIssueMode.flag} https://github.com/owner/repo\``, { reply_to_message_id: ctx.message.message_id });
         return;
       }
 
       const createIssueFn = generatedIssueMode.mode === FIX_MODE_CI_CD ? createCiCdIssueFn : createUpdateDependenciesIssueFn;
-      const statusMessage = await ctx.reply(`Collecting ${generatedIssueMode.context} context and creating a GitHub issue in ${built.repository.fullName}...`, {
+      const statusMessage = await ctx.reply(`Collecting ${generatedIssueMode.context} context and creating an issue in ${built.repository.fullName}...`, {
         reply_to_message_id: ctx.message.message_id,
         disable_web_page_preview: true,
       });
@@ -241,7 +241,7 @@ export function registerTaskCommands(bot, options) {
           })
         );
         const followUp = `${generatedIssueMode.followUp}${reportingOptions.reportDependenciesIssues === false ? ' --no-report-dependencies-issues' : ''}`;
-        await editTelegramMessage(ctx, statusMessage, `${createdIssue.reused ? 'Reused open GitHub issue' : 'Created GitHub issue'}:\n${createdIssue.url}\n\nReply to this message with ${followUp} to continue ${generatedIssueMode.followUpDescription}.`);
+        await editTelegramMessage(ctx, statusMessage, `${createdIssue.reused ? 'Reused open issue' : 'Created issue'}:\n${createdIssue.url}\n\nReply to this message with ${followUp} to continue ${generatedIssueMode.followUpDescription}.`);
       } catch (error) {
         await editTelegramMessage(ctx, statusMessage, `Error creating ${generatedIssueMode.context} issue:\n${error.message || String(error)}`);
       }
@@ -262,7 +262,7 @@ export function registerTaskCommands(bot, options) {
         return;
       }
 
-      const statusMessage = await ctx.reply(`Creating GitHub issue in ${creation.repository.fullName}...`, {
+      const statusMessage = await ctx.reply(`Creating issue in ${creation.repository.fullName}...`, {
         reply_to_message_id: ctx.message.message_id,
         disable_web_page_preview: true,
       });
@@ -273,16 +273,16 @@ export function registerTaskCommands(bot, options) {
           title: creation.title,
           body: creation.issueText,
         });
-        await editTelegramMessage(ctx, statusMessage, `Created GitHub issue:\n${createdIssue.url}\n\nReply to this message with /solve to start a solution.`);
+        await editTelegramMessage(ctx, statusMessage, `Created issue:\n${createdIssue.url}\n\nReply to this message with /solve to start a solution.`);
       } catch (error) {
-        await editTelegramMessage(ctx, statusMessage, `Error creating GitHub issue:\n${error.message || String(error)}`);
+        await editTelegramMessage(ctx, statusMessage, `Error creating issue:\n${error.message || String(error)}`);
       }
       return;
     }
 
     const built = buildTaskCommandArgs(ctx.message.text);
     if (!built.issueUrl) {
-      await safeReply(ctx, `❌ Missing GitHub issue URL. Usage: \`${commandDisplay} <github-issue-url> [options]\`\n\nExample: \`${commandDisplay} https://github.com/owner/repo/issues/123\``, { reply_to_message_id: ctx.message.message_id });
+      await safeReply(ctx, `❌ Missing issue URL. Usage: \`${commandDisplay} <issue-url> [options]\`\n\nExample: \`${commandDisplay} https://github.com/owner/repo/issues/123\``, { reply_to_message_id: ctx.message.message_id });
       return;
     }
 

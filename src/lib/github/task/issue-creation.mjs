@@ -56,7 +56,7 @@ function parseRepositoryDirective(line) {
   if (!match) {
     return {
       matched: true,
-      error: 'Invalid --repository syntax. Use --repository <github-repository-url>.',
+      error: 'Invalid --repository syntax. Use --repository <repository-url>.',
     };
   }
 
@@ -64,7 +64,7 @@ function parseRepositoryDirective(line) {
   if (!repository) {
     return {
       matched: true,
-      error: '--repository must point to a GitHub repository URL.',
+      error: '--repository must point to a GitHub, GitLab or Bitbucket repository URL.',
     };
   }
 
@@ -83,12 +83,12 @@ function setRepository(currentRepository, nextRepository) {
     // The same repository may legitimately appear in both the inline command
     // and the replied-to message once they are combined (issue #1916). Treat
     // identical repositories as a no-op and only reject genuine conflicts.
-    if (currentRepository.fullName === nextRepository.fullName) {
+    if (currentRepository.url === nextRepository.url) {
       return { repository: currentRepository };
     }
     return {
       repository: currentRepository,
-      error: 'Only one GitHub repository may be provided.',
+      error: 'Only one repository may be provided. Include its host in the URL.',
     };
   }
   return { repository: nextRepository };
@@ -139,7 +139,7 @@ export function parseTaskIssueCreationInput(input) {
   if (!repository) {
     return {
       valid: false,
-      error: 'Missing GitHub repository URL. Provide it on its own line or with --repository <github-repository-url>.',
+      error: 'Missing repository URL. Provide it on its own line or with --repository <repository-url>.',
     };
   }
 

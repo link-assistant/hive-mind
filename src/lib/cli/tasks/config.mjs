@@ -15,7 +15,7 @@ export const createYargsConfig = yargsInstance =>
     .command('$0 <task-input>', 'Clarify, decompose, or split a task', yargs => {
       yargs.positional('task-input', {
         type: 'string',
-        description: 'GitHub issue URL for --split, or a task description for clarify/decompose mode',
+        description: 'Issue URL for --split, or a task description for clarify/decompose mode',
       });
     })
     .option('clarify', {
@@ -40,7 +40,7 @@ export const createYargsConfig = yargsInstance =>
     })
     .option('split', {
       type: 'boolean',
-      description: 'Split a GitHub issue into smaller GitHub issues',
+      description: 'Split a GitHub, GitLab or Bitbucket issue into smaller issues',
       default: false,
     })
     .option('split-count', {
@@ -82,7 +82,7 @@ export const createYargsConfig = yargsInstance =>
     })
     .option('dry-run', {
       type: 'boolean',
-      description: 'Print planned split issues without creating or linking GitHub issues',
+      description: 'Print planned split issues without creating or linking issues',
       default: false,
     })
     .option('verbose', {
@@ -115,7 +115,7 @@ export const createYargsConfig = yargsInstance =>
     })
     .check(argv => {
       if (!argv['task-input'] && !argv._[0]) {
-        throw new Error('Please provide a GitHub issue URL or task description');
+        throw new Error('Please provide an issue URL or task description');
       }
       if (argv['only-clarify'] && argv['only-decompose']) {
         throw new Error('Cannot use both --only-clarify and --only-decompose at the same time');

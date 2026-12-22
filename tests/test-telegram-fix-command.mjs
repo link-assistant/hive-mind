@@ -181,7 +181,7 @@ await test('/fix without a repository explains the usage and does not execute', 
   await handleFixCommand(buildFixCtx({ text: '/fix --model opus' }));
   assert.equal(calls.executed.length, 0);
   assert.equal(calls.replies.length, 1);
-  assert.match(calls.replies[0], /Missing GitHub repository URL/);
+  assert.match(calls.replies[0], /Missing repository URL/);
 });
 
 // Issue #1922: forwarding the bot's own message must never re-execute a command.

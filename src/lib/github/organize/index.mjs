@@ -118,7 +118,7 @@ function normalizeIssue(issue) {
 
 function parseRepositoryUrl(repositoryUrl) {
   const parsed = parseGitHubUrl(repositoryUrl);
-  if (!parsed.valid || parsed.type !== 'repo' || !parsed.owner || !parsed.repo) throw new Error('A GitHub repository URL is required (for example, https://github.com/owner/repository)');
+  if (!parsed.valid || parsed.type !== 'repo' || !parsed.owner || !parsed.repo) throw new Error('A GitHub, GitLab or Bitbucket repository URL is required (for example, https://github.com/owner/repository)');
   return { owner: parsed.owner, repo: parsed.repo, fullName: `${parsed.owner}/${parsed.repo}`, url: parsed.canonical || parsed.normalized };
 }
 

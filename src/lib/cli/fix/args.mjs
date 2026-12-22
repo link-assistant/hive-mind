@@ -30,13 +30,14 @@ export const FIX_MODES = Object.freeze([Object.freeze({ mode: FIX_MODE_CI_CD, fl
  * contains whitespace, or is otherwise malformed.
  */
 export function parseFixRepository(value) {
-  const cloud = parseCloudUrl(value);
-  if (cloud) return cloud.valid && cloud.type === 'repo' ? { owner: cloud.owner, repo: cloud.repo, fullName: `${cloud.owner}/${cloud.repo}`, url: cloud.canonical } : null;
   const candidate = String(value || '')
     .trim()
     .replace(/^[<([{]+/, '')
     .replace(/[>\])}.,;:]+$/, '');
   if (!candidate || /\s/.test(candidate)) return null;
+
+  const cloud = parseCloudUrl(candidate);
+  if (cloud) return cloud.valid && cloud.type === 'repo' ? { owner: cloud.owner, repo: cloud.repo, fullName: `${cloud.owner}/${cloud.repo}`, url: cloud.canonical } : null;
 
   // Normalize away an optional protocol, then require either a github.com host
   // or a bare `owner/repo` shorthand. Any other host is rejected.

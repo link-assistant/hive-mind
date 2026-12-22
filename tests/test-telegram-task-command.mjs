@@ -160,7 +160,7 @@ await test('combining two different repositories still reports a conflict', () =
   });
   const parsed = parseTaskIssueCreationInput(input);
   assert.equal(parsed.valid, false);
-  assert.match(parsed.error, /Only one GitHub repository/);
+  assert.match(parsed.error, /Only one repository/);
 });
 
 await test('inline /task issue creation strips command prefix', () => {

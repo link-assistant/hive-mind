@@ -848,3 +848,32 @@ test('GitLab API usage reads CLI headers and never uses the GitHub quota', async
   assert.equal(result.ok, false);
   assert.match(result.reasons[0], /GitLab API/);
 });
+
+test('Telegram batches resolve blockers on the host of each link without a CLI target', async () => {
+  const { createIssueRelationsFetcher } = await import('../src/lib/github/hive/issue-relations.mjs');
+  const github = 'https://github.com/team/project/issues/13';
+  const bitbucket = bb + '/issues/13';
+  const provider = getProvider('bitbucket', {
+    fetch: async url => {
+      assert.equal(url, 'https://api.bitbucket.org/2.0/repositories/team/project/issues/13');
+      return response({ id: 13, state: 'new', content: { raw: '' } });
+    },
+  });
+  const fetchRelations = createIssueRelationsFetcher({
+    provider,
+    execGraphQL: async query => {
+      assert.equal((query.match(/issue\(number:/g) || []).length, 1);
+      return { stdout: JSON.stringify({ data: { r0: { i0: { url: github, state: 'OPEN' } } } }) };
+    },
+  });
+  const relations = await fetchRelations([github, bitbucket]);
+  assert.equal(relations.get('team/project#13').url, github);
+  assert.equal(relations.get('bitbucket.org/team/project#13').url, bitbucket);
+});
+
+test('a task cannot silently choose between equal repository paths on different hosts', async () => {
+  const { parseTaskIssueCreationInput } = await import('../src/lib/github/task/issue-creation.mjs');
+  const mixed = parseTaskIssueCreationInput([bb, 'https://github.com/team/project', 'Request'].join('\n'));
+  assert.equal(mixed.valid, false);
+  assert.equal(parseTaskIssueCreationInput([bb, bb + '.git', 'Request'].join('\n')).repository.url, bb);
+});

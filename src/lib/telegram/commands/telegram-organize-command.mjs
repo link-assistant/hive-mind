@@ -47,8 +47,8 @@ export function parseOrganizeRequest({ commandText = '', replyText = '' } = {}) 
     candidates.push(...(reply.match(GITHUB_URL_PATTERN) || []));
     const repositories = candidates.map(parseOrganizationRepositoryUrl);
     const distinct = new Map(repositories.map(repository => [repository.url.toLowerCase(), repository]));
-    if (distinct.size === 0) throw new Error('Missing GitHub repository URL. Usage: /organize <github-repository-url> [--dry-run]');
-    if (distinct.size > 1) throw new Error('Only one GitHub repository may be organized per command');
+    if (distinct.size === 0) throw new Error('Missing repository URL. Usage: /organize <repository-url> [--dry-run]');
+    if (distinct.size > 1) throw new Error('Only one repository may be organized per command');
 
     const replyNotes = reply.replace(GITHUB_URL_PATTERN, '').trim();
     const operatorInstructions = [...noteLines, replyNotes].filter(Boolean).join('\n').trim();

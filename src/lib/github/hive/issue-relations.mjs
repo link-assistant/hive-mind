@@ -1,5 +1,5 @@
 import { hierarchy } from '../../git-hosting/hierarchy.mjs';
-import { currentHost } from '../../git-hosting/context.mjs';
+import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 import { getProvider, parseCloudUrl } from '../../git-hosting/index.mjs';
 // Issue #2615: make /hive respect GitHub issue relations when it fills its queue.
 //
@@ -56,7 +56,7 @@ export function formatIssueRef(url, relativeToUrl = null) {
   const ref = parseIssueRef(url);
   if (!ref) return String(url);
   const base = relativeToUrl ? parseIssueRef(relativeToUrl) : null;
-  if (base && base.owner.toLowerCase() === ref.owner.toLowerCase() && base.repo.toLowerCase() === ref.repo.toLowerCase()) return `#${ref.number}`;
+  if (base && new URL(base.url).hostname === new URL(ref.url).hostname && base.owner.toLowerCase() === ref.owner.toLowerCase() && base.repo.toLowerCase() === ref.repo.toLowerCase()) return `#${ref.number}`;
   return `${ref.owner}/${ref.repo}#${ref.number}`;
 }
 
@@ -205,8 +205,13 @@ export function createIssueRelationsFetcher({ execGraphQL, log = async () => {},
     for (let round = 0; pending.length > 0 && round < MAX_SUB_ISSUE_DEPTH + 3; round++) {
       const current = pending;
       pending = [];
-      for (let index = 0; index < current.length; index += batchSize) {
-        for (const relation of await fetchBatch(current.slice(index, index + batchSize))) relations.set(relation.key, relation);
+      // A Telegram batch can include identical issue numbers on several
+      // hosts. Resolve each group (and any ancestors) on its own host.
+      for (const group of Map.groupBy(current, ref => new URL(ref.url).hostname).values()) {
+        for (let index = 0; index < group.length; index += batchSize) {
+          const batch = await withTarget(group[0].url, () => fetchBatch(group.slice(index, index + batchSize)));
+          for (const relation of batch) if (relation) relations.set(relation.key, relation);
+        }
       }
       for (const ref of current) {
         const parent = relations.get(ref.key)?.parent;

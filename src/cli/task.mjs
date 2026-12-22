@@ -42,14 +42,14 @@ if (earlyArgs.length === 0 || earlyArgs.includes('--help') || earlyArgs.includes
   console.log('  --decompose        Enable decomposition mode [default: true]');
   console.log('  --only-clarify     Only run clarification mode');
   console.log('  --only-decompose   Only run decomposition mode');
-  console.log('  --split            Split a GitHub issue into smaller issues');
+  console.log('  --split            Split a GitHub, GitLab or Bitbucket issue into smaller issues');
   console.log('  --split-count      Number of issues to split into [default: 2]');
   console.log('  --tool             AI tool for read-only mode (claude, codex, opencode, agent, qwen, gemini, antigravity) [default: codex]');
   console.log('  --model, -m        Model to use');
   console.log('  --isolation        Isolation mode [default: docker]');
   console.log('  --use-router       [EXPERIMENTAL] Route model traffic through the hive-mind-router sidecar');
   console.log('  --no-tool-update   Skip the agentic CLI version check before starting');
-  console.log('  --dry-run          Print split output without creating GitHub issues');
+  console.log('  --dry-run          Print split output without creating issues');
   console.log(`  --share-geolocation ${SHARE_GEOLOCATION_OPTION.description}`);
   console.log('  --verbose, -v      Enable verbose logging');
   console.log('  --output-format    Output format (text or json) [default: text]');
@@ -145,7 +145,7 @@ async function runAgentPrompt(prompt, systemPrompt, issue = null) {
 async function runSplitMode() {
   const parsedIssue = parseTaskIssueUrl(taskInput);
   if (!parsedIssue.valid) {
-    throw new Error(parsedIssue.error || 'Invalid GitHub issue URL');
+    throw new Error(parsedIssue.error || 'Invalid issue URL');
   }
 
   const parentIssue = await fetchIssue(parsedIssue);

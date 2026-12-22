@@ -166,7 +166,7 @@ export function registerFixCommand(bot, options) {
 
     const built = buildFixCommandArgs(ctx.message.text);
     if (!built.repository) {
-      await safeReply(ctx, `❌ Missing GitHub repository URL. Usage: \`${commandDisplay} <github-repository-url> [options]\`\n\nExample: \`${commandDisplay} https://github.com/owner/repo\``, { reply_to_message_id: ctx.message.message_id });
+      await safeReply(ctx, `❌ Missing repository URL. Usage: \`${commandDisplay} <repository-url> [options]\`\n\nExample: \`${commandDisplay} https://github.com/owner/repo\``, { reply_to_message_id: ctx.message.message_id });
       return;
     }
 

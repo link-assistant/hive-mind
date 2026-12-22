@@ -18,6 +18,7 @@ This project leverages AI-driven development with human oversight. Follow these 
 - **Testing**: 100% test coverage for critical paths
 - **Documentation**: Machine-readable, token-efficient
 - **Source layout**: Place new features that span several files in `src/<feature>/` and put shared feature internals under `lib/`. Use paths such as `src/hive-manager/task/report.mjs` without repeating the feature name in the filename. Move existing code incrementally when working on the feature and preserve its public entry points.
+- Put GitHub CLI commands, REST and GraphQL operations in `src/lib/github/`. Use plain module names such as `index.mjs`. Run `node scripts/check-source-layout.mjs` to check every directory under `src/`. The check warns above 15 direct files and fails above 50.
 
 ### Version Management with Changesets
 

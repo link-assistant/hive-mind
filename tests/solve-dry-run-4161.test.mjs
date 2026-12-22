@@ -23,6 +23,7 @@ for (const command of ['gh', 'git']) {
   copyFileSync(new URL(`${command}.sh`, fixture), destination);
   chmodSync(destination, 0o755);
 }
+writeFileSync(path.join(bin, 'glab'), '#!/bin/sh\necho "unknown flag: --input" >&2\nexit 1\n', { mode: 0o755 });
 const agent = path.join(bin, 'agent');
 writeFileSync(agent, '#!/bin/sh\nprintf "WRITE started AI tool\\n" >> "$SOLVE_FIXTURE_COMMANDS"\nexit 1\n', { mode: 0o755 });
 const git = (...args) => execFileSync('git', args, { stdio: 'pipe' });
@@ -55,7 +56,10 @@ async function solveFixture(scenario, target, ...options) {
     SOLVE_FIXTURE_REAL_PATH: process.env.PATH,
     SOLVE_FIXTURE_REMOTE: scenario === 'empty' ? emptyRemote : remote,
   };
-  const result = await exec(process.execPath, ['--import', fileURLToPath(new URL('preload.mjs', fixture)), solver, `${repoUrl}${target}`, '--tool', 'agent', '--language', 'en', '--no-share-geolocation', '--no-sentry', '--min-disk-space', '1', '--working-directory', path.join(home, 'work'), ...options], { cwd: home, env, timeout: 30_000, maxBuffer: 512 * 1024 }).catch(error => ({ ...error, code: error.code }));
+  if (target.startsWith('https://')) env.NODE_OPTIONS = '--import=' + new URL('preload.mjs', fixture).href + ' --import=' + new URL('../experiments/issue-902/cloud-fixture.mjs', import.meta.url).href;
+  const monitor = scenario.startsWith('hive-');
+  const program = monitor ? fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)) : solver;
+  const result = await exec(process.execPath, ['--import', fileURLToPath(new URL('preload.mjs', fixture)), program, target.startsWith('https://') ? target : `${repoUrl}${target}`, '--tool', 'agent', '--language', 'en', '--no-share-geolocation', '--no-sentry', '--min-disk-space', '1', ...(monitor ? ['--once', '--all-issues'] : ['--working-directory', path.join(home, 'work')]), ...options], { cwd: home, env, timeout: 30_000, maxBuffer: 512 * 1024 }).catch(error => ({ ...error, code: error.code }));
   const commands = readFileSync(commandsPath, 'utf8');
   assert.doesNotMatch(commands, /^WRITE /m, commands);
   return { code: result.code ?? 0, output: `${result.stdout}\n${result.stderr}`, commands };
@@ -126,3 +130,29 @@ test('unsafe merge rejects a repository URL before issue discovery (#4323)', { t
   assert.match(output, /requires an explicit pull request URL/);
   assert.doesNotMatch(commands, /gh api .*\/issues\?|gh repo clone|gh pr merge/);
 });
+
+for (const [provider, url] of [
+  ['gitlab', 'https://gitlab.com/fixture/group/repo/-/issues/16'],
+  ['bitbucket', 'https://bitbucket.org/fixture/repo/pull-requests/17'],
+]) {
+  test(`solve prepares a ${provider} checkout from a direct link`, { timeout: 35000 }, async () => {
+    const { code, output, commands } = await solveFixture(provider, url, '--dry-run', '--verbose');
+    assert.equal(code, 0, commands + '\n' + output);
+    assert.match(output, /Command prepared; AI execution skipped/);
+    assert.match(output, /Current branch:\s+issue-16-abcd1234\s/);
+    assert.match(commands, /^READ /m);
+    assert.doesNotMatch(commands, /^gh /m);
+  });
+}
+
+for (const [provider, url, fullName] of [
+  ['gitlab', 'https://gitlab.com/fixture/group/repo/-/issues', 'fixture/group/repo'],
+  ['bitbucket', 'https://bitbucket.org/fixture/repo/pull-requests', 'fixture/repo'],
+]) {
+  test(`hive accepts a ${provider} list as a direct link`, { timeout: 35000 }, async () => {
+    const { code, output, commands } = await solveFixture('hive-' + provider, url, '--dry-run');
+    assert.equal(code, 0, output);
+    assert.ok(output.includes('Target: Repository - ' + fullName), output);
+    assert.equal(commands, '');
+  });
+}

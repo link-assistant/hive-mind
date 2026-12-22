@@ -33,7 +33,7 @@ export function buildPausedTaskCommand(info, lastSessionId, { automatic = false 
   // A solve that reached its AI tool already had a clone. Refuse to start if
   // that clone is gone, since solve would otherwise create a fresh one.
   const workspace = command === 'solve' && (lastSessionId || automatic) ? info.pauseWorkingDirectory : '';
-  const script = 'if [ -n "$2" ] && [ ! -e "$2/.git" ]; then printf "Original workspace is missing: %s\\n" "$2" >&2; exit 127; fi; [ -z "$1" ] || rm -f -- "$1" || exit 126; shift 2; exec "$@"';
+  const script = 'if [ -n "$2" ] && [ ! -e "$2/.git" ]; then printf "Original workspace is missing: %s\\n" "$2" >&2; exit 127; fi; [ -z "$1" ] || rm -f -- "$1" || exit 126; [ -n "$1" ] || export HIVE_MIND_KILL_RECOVERY=1; shift 2; exec "$@"';
   return { args, launch: { binary: 'sh', args: ['-c', script, 'resume-task', automatic ? '' : TASK_PAUSE_MARKER, workspace || '', command, ...args] } };
 }
 

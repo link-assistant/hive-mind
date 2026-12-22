@@ -1,0 +1,83 @@
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { copyFile, lstat, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+const missing = error => {
+  if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
+  return null;
+};
+
+// Git can close the descriptor while retaining the lock (e.g. during hooks).
+// Check for Git as well as open handles, including non-Git index writers.
+// Never infer that a lock is abandoned just from its age or an empty file.
+async function assertIdle(lock) {
+  if (process.platform !== 'linux') throw new Error('Cannot verify index.lock ownership without Linux procfs');
+  for (const pid of await readdir('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    const base = join('/proc', pid);
+    const status = await readFile(join(base, 'status'), 'utf8').catch(missing);
+    if (!status || /^State:\s+Z/m.test(status)) continue;
+    const command = /^Name:\s+(.*)$/m.exec(status)?.[1] || '';
+    if (/^(?:git(?:-|$)|scalar$)/.test(command.trim())) throw new Error(`Another Git process is active (PID ${pid})`);
+    const processInfo = await stat(base).catch(missing);
+    if (processInfo?.uid !== lock.uid) continue;
+    const descriptors = join(base, 'fd');
+    for (const fd of (await readdir(descriptors).catch(missing)) || []) {
+      const file = await stat(join(descriptors, fd)).catch(missing);
+      if (file?.dev === lock.dev && file.ino === lock.ino) throw new Error(`Another process holds index.lock (PID ${pid})`);
+    }
+  }
+}
+
+async function clearAbandonedLock(index, log) {
+  const path = index + '.lock';
+  const lock = await lstat(path).catch(missing);
+  if (!lock) return;
+  await log(`Checking ${path} (inode ${lock.ino}, ${lock.size} bytes, modified ${lock.mtime.toISOString()})`, { verbose: true });
+  try {
+    if (!lock.isFile() || lock.nlink !== 1 || lock.uid !== process.getuid?.()) throw new Error('Unexpected lock type or owner');
+    await assertIdle(lock);
+    await delay(250);
+    await assertIdle(lock);
+    const current = await lstat(path).catch(missing);
+    if (!current) return;
+    if (current.dev !== lock.dev || current.ino !== lock.ino || current.ctimeMs !== lock.ctimeMs || current.size !== lock.size) throw new Error('The lock changed during inspection');
+    // Keep even an interrupted index write available for manual recovery.
+    const backup = index + '.interrupted-' + randomUUID();
+    await rename(path, backup);
+    await log(`⚠️ Moved stale Git index.lock to ${backup}.`);
+  } catch (error) {
+    throw new Error(`Recovery blocked by ${path}. ${error.message}. Check for an active Git writer before resuming.`, { cause: error });
+  }
+}
+
+// Checkpoint both trees locally, without moving HEAD, pushing a branch, or
+// clearing edits even briefly. A second kill must never strand work in a stash.
+export async function prepareRecoveryWorkspace(cwd, log = async () => {}) {
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+  const git = async (...args) => (await run('git', args, { cwd, env })).stdout.trimEnd();
+  const index = await git('rev-parse', '--path-format=absolute', '--git-path', 'index');
+  await clearAbandonedLock(index, log);
+  if (!(await git('status', '--porcelain', '--untracked-files=normal'))) return null;
+  const id = randomUUID();
+  const ref = 'refs/hive-mind/recovery/' + id;
+  const temporary = index + '.recovery-' + id;
+  const commit = async (tree, ...parents) => git('-c', 'user.name=Hive Mind', '-c', 'user.email=hive-mind@localhost', 'commit-tree', tree, ...parents.flatMap(parent => ['-p', parent]), '-m', 'Preserve interrupted session before recovery');
+  try {
+    const head = await git('rev-parse', 'HEAD');
+    await copyFile(index, temporary);
+    env.GIT_INDEX_FILE = temporary;
+    const staged = await commit(await git('write-tree'), head);
+    await git('add', '-A', '--', '.');
+    const work = await commit(await git('write-tree'), head, staged);
+    await git('update-ref', ref, work);
+    await log(`💾 Preserved interrupted work in local Git ref ${ref} (staged state at ${ref}^2). Edits remain in the checkout.`);
+    return ref;
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}

@@ -358,7 +358,6 @@ global.issueNumber = issueNumber;
 if (isIssueTypeAwarePromptEnabled(argv) && issueNumber) argv.issueType = await fetchIssueType({ owner, repo, issueNumber, $, log });
 const workspaceInfo = argv.enableWorkspaces ? { owner, repo, issueNumber } : null;
 const { tempDir, workspaceTmpDir, needsClone } = await setupTempDirectory(argv, workspaceInfo);
-cleanupContext.tempDir = tempDir;
 cleanupContext.argv = argv;
 cleanupContext.owner = owner;
 cleanupContext.repo = repo;
@@ -374,6 +373,9 @@ const finalizeDevelopmentLog = createDevelopmentLogFinalizer({
 });
 let phase = 'repository setup';
 try {
+  // Keep the failure handler and cleanup away from a checkout with a live writer.
+  if (!prepareOnly && !needsClone && (argv.resume || process.env.HIVE_MIND_KILL_RECOVERY)) await (await import('./recovery/workspace.mjs')).prepareRecoveryWorkspace(tempDir, log);
+  cleanupContext.tempDir = tempDir;
   const { forkedRepo } = await setupRepositoryAndClone({
     argv,
     owner,
@@ -1313,7 +1315,7 @@ try {
   await finalizeDevelopmentLog(); // Issue #1596/#2048: idempotent no-op on the success path (already committed before readiness signal); still preserves late/error work.
   await endWorkSession({ isContinueMode, prNumber, argv, log, formatAligned, $, logsAttached, autoMergeResult });
 } catch (error) {
-  await finalizeDevelopmentLog(); // Preserve failed/interrupted sessions too.
+  if (cleanupContext.tempDir) await finalizeDevelopmentLog(); // Preserve failed/interrupted sessions too.
   // Issue #2182: a failed session is still a finished session. Restore every pull request
   // this process put into draft, otherwise the failure leaves it permanently unmergeable.
   try {

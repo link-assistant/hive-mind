@@ -105,7 +105,7 @@ export const createYargsConfig = yargsInstance => {
     .option('orchestrator-mode', modeOption)
     .option('monitor-tag', {
       type: 'string',
-      description: 'GitHub label to monitor for issues',
+      description: 'Label to monitor for issues',
       default: 'help wanted',
       alias: 't',
     })
@@ -151,12 +151,12 @@ export const createYargsConfig = yargsInstance => {
     })
     .option('project-number', {
       type: 'number',
-      description: 'GitHub Project number to monitor',
+      description: 'GitHub Project number, GitLab board ID or Bitbucket milestone ID',
       alias: 'pn',
     })
     .option('project-owner', {
       type: 'string',
-      description: 'GitHub Project owner (organization or user)',
+      description: 'Project owner, group or workspace',
       alias: 'po',
     })
     .option('project-status', {
@@ -198,7 +198,7 @@ export const createYargsConfig = yargsInstance => {
     })
     .option('respect-issue-relations', {
       type: 'boolean',
-      description: 'Respect GitHub sub-issues and dependencies: only queue issues with no open "blocked by" issues (including ones inherited from a parent) and no open sub-issues, ordered critical path first. Use --no-respect-issue-relations to queue every matching issue at once',
+      description: 'Respect sub-issues and dependencies: only queue issues with no open "blocked by" issues (including ones inherited from a parent) and no open sub-issues, ordered critical path first. Use --no-respect-issue-relations to queue every matching issue at once',
       default: true,
     });
 

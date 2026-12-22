@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { api, project, pullFiles, reviews } from './api.mjs';
 import { runs, statuses, mergeability } from './checks.mjs';
 import { pullRequestClosesIssue } from '../github/linking.mjs';
+import { entity } from './records.mjs';
 import { execute } from './transport.mjs';
 
 const aliases = { '-R': 'repo', '-X': 'method', '-f': 'raw-field', '-F': 'field', '-H': 'header', '-q': 'jq', '-L': 'limit', '-s': 'state', '-t': 'title', '-b': 'body', '-B': 'base', '-l': 'label', '-a': 'assignee', '-d': 'draft', '-D': 'description' };
@@ -62,6 +63,13 @@ async function run(p, defaultRepo, values, o, fields) {
   }
   if (kind === 'auth' && action === 'status') return (await p.getCurrentUser()).login;
   if (kind === 'gist' && action === 'create') return (await p.createGist({ filePath: id, description: o.description, isPublic: !!o.public })).url;
+  if (kind === 'project' && action === 'item-list' && p.name === 'github') return { items: await p.projectItems(o.owner, Number(id)) };
+  if (kind === 'search' && ['issues', 'prs'].includes(action) && p.name === 'github') {
+    const type = action === 'issues' ? 'issue' : 'pull';
+    const query = values.slice(2).join(' ') + ' is:' + (type === 'issue' ? 'issue' : 'pr');
+    const data = await p.client.list('search/issues?q=' + encodeURIComponent(query), { limit: Number(o.limit) || 100, key: 'items' });
+    return data.map(item => entity(item, { ...project(new URL(item.repository_url).pathname.slice(7)), provider: p.name, type }));
+  }
   const url = p.isProviderUrl(id) && /^https:\/\//.test(id) ? p.parseUrl(id) : null;
   const repo = url || project(o.repo || (kind === 'repo' && id) || defaultRepo);
   p.path(repo);

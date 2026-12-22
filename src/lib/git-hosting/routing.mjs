@@ -17,7 +17,7 @@ const replaceCommand = command => command.replace(leading, (_, before) => before
 
 function unavailable(result) {
   if (!result || result.code === 0) return false;
-  const stderr = String(result.stderr || '');
+  const stderr = String(result.stderr || (result.code === 127 && result.stdout) || '');
   return missingFeature({ ...result, code: result.code, stderr }) || /(?:^|:\s*)gh: (?:command )?not found/m.test(stderr);
 }
 async function route(native, fallback) {

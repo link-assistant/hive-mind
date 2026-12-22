@@ -213,6 +213,43 @@ export class GitHostingProvider {
     } else data = await this.client.list(this.bb ? `repositories/${owner}` : `users/${owner}/repos`);
     return data.map(row => repository(row, row.path_with_namespace || row.full_name));
   }
+  async projectIssues({ owner, repo, projectOwner, number, status }) {
+    if (!validPath(projectOwner) || !Number.isSafeInteger(number) || number < 1) throw new Error('Invalid project owner or number');
+    if (this.gl) {
+      const path = repo && owner === projectOwner ? this.path({ owner, repo }) : 'groups/' + encode(projectOwner);
+      const board = await this.client.request(path + '/boards/' + number);
+      const column = board.lists.find(list => list.label?.name === status);
+      if (!column) throw new Error('No matching label list on GitLab issue board');
+      return this.searchIssues({ owner: projectOwner, repo: owner === projectOwner ? repo : undefined, label: column.label.name });
+    }
+    if (this.bb) {
+      if (!repo || owner !== projectOwner) throw new Error('Bitbucket milestones require a repository and its workspace as project owner');
+      return (await this.listIssues({ owner, repo, label: status })).filter(row => row.milestone?.id === number);
+    }
+    const items = await this.projectItems(projectOwner, number);
+    return items.filter(item => item.fieldValueByName.Status?.name === status).map(item => item.content);
+  }
+  async projectItems(owner, number) {
+    const account = await this.client.request('users/' + encode(owner));
+    const root = account.type === 'Organization' ? 'organization' : 'user';
+    const query = `query($owner:String!,$number:Int!,$after:String){
+      ${root}(login:$owner){projectV2(number:$number){items(first:100,after:$after){
+        nodes{fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}
+        content{... on Issue{title number url state repository{name nameWithOwner owner{login}}}}}
+        pageInfo{hasNextPage endCursor}
+      }}}
+    }`;
+    const items = [];
+    let after = null;
+    do {
+      const data = await this.client.request('graphql', { method: 'POST', body: { query, variables: { owner, number, after } } });
+      const page = data.data?.[root]?.projectV2?.items;
+      if (!page || data.errors?.length) throw new Error('Cannot read GitHub project. Check project number and token scopes.');
+      for (const row of page.nodes) if (row.content?.number) items.push({ content: { ...row.content, type: 'Issue' }, fieldValueByName: { Status: row.fieldValueByName } });
+      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+    } while (after);
+    return items;
+  }
   async searchIssues(target) {
     if (target.repo) return this.listIssues(target);
     const issues = [];

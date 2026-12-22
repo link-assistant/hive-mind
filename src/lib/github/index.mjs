@@ -1048,6 +1048,11 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
     try {
       // Issue #2130: --show-token prints the token in clear text; mirroring it would put a live credential on stdout and in the log file.
       const authStatus = await $(QUIET_PROBE)`gh auth status --show-token`;
+      if (!authStatus.stdout.includes('project') && (process.env.GH_TOKEN || process.env.GITHUB_TOKEN)) {
+        // A token-only installation has no CLI scopes to inspect. Let the
+        // project query itself verify access instead of assuming denial.
+        return await getProvider().projectIssues({ projectOwner: owner, number: projectNumber, status: statusFilter });
+      }
       if (!authStatus.stdout.includes('project')) {
         throw new Error('Missing project scope. Run: gh auth refresh -s project');
       }

@@ -366,3 +366,51 @@ test('GitLab fork MRs are created in the source project and target the upstream 
   });
   await dispatch(p, ['pr', 'create', '--repo', 'team/tools/project', '--head', 'forker:task', '--base', 'main', '--fork-project', 'forker/team-tools-project']);
 });
+
+test('Hive project mode maps GitLab board columns and Bitbucket milestones to open issues', async () => {
+  const gitlab = getProvider('gitlab', {
+    run: missing,
+    fetch: async url => {
+      if (url.endsWith('/boards/2')) return response({ lists: [{ label: { name: 'Ready' } }] });
+      assert.equal(new URL(url).searchParams.get('labels'), 'Ready');
+      return response([{ iid: 13, state: 'opened' }]);
+    },
+  });
+  const project = { ...target, projectOwner: target.owner, number: 2, status: 'Ready' };
+  assert.equal((await gitlab.projectIssues(project))[0].url, issue);
+  await assert.rejects(gitlab.projectIssues({ ...project, status: 'Unknown' }), /No matching/);
+  const bitbucket = getProvider('bitbucket', {
+    fetch: async url => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('/user')) return response({ uuid: 'self' });
+      if (path.endsWith('/comments')) return response({ values: [] });
+      return response({ values: [1, 2].map(id => ({ id, state: 'open', component: { name: 'Ready' }, milestone: { id } })) });
+    },
+  });
+  const matches = await bitbucket.projectIssues({ ...project, owner: 'team', projectOwner: 'team' });
+  assert.deepEqual(
+    matches.map(row => row.number),
+    [2]
+  );
+});
+
+test('GitHub API search and paginated Projects fallback preserve repository and status', async () => {
+  const github = getProvider('github', {
+    run: missing,
+    fetch: async (url, { body }) => {
+      if (url.includes('/search/issues?')) return response({ items: [{ state: 'open', number: 13, repository_url: 'https://api.github.com/repos/team/project' }] });
+      if (url.endsWith('/users/team')) return response({ type: 'Organization' });
+      assert.equal(url, 'https://api.github.com/graphql');
+      const { after } = JSON.parse(body).variables;
+      const items = { nodes: [{ fieldValueByName: { name: after ? 'Ready' : 'Other' }, content: { number: after ? 14 : 13 } }], pageInfo: { hasNextPage: !after, endCursor: 'next' } };
+      return response({ data: { organization: { projectV2: { items } } } });
+    },
+  });
+  const [row] = JSON.parse(await dispatch(github, ['search', 'issues', 'org:team is:open']));
+  assert.equal(row.repository.nameWithOwner, 'team/project');
+  const items = await github.projectIssues({ projectOwner: 'team', number: 12, status: 'Ready' });
+  assert.deepEqual(
+    items.map(item => item.number),
+    [14]
+  );
+});

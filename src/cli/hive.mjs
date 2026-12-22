@@ -384,7 +384,7 @@ if (isRunningDirectly) {
     } else {
       const hasValidAuth = await checkGitHubPermissions();
       if (!hasValidAuth) {
-        await log('\n❌ Cannot proceed without valid GitHub authentication', { level: 'error' });
+        await log(`\n❌ Cannot proceed without valid ${currentHost().displayName} authentication`, { level: 'error' });
         await safeExit(1, 'Error occurred');
       }
     }
@@ -856,7 +856,7 @@ if (isRunningDirectly) {
           if (!argv.projectNumber || !argv.projectOwner) {
             throw new Error('Project mode requires --project-number and --project-owner');
           }
-          issues = await fetchProjectIssues(argv.projectNumber, argv.projectOwner, argv.projectStatus);
+          issues = currentHost().name !== 'github' ? await getProvider().projectIssues({ owner, repo, projectOwner: argv.projectOwner, number: argv.projectNumber, status: argv.projectStatus }) : await fetchProjectIssues(argv.projectNumber, argv.projectOwner, argv.projectStatus);
         } else if (currentHost().name !== 'github') {
           issues = await getProvider().searchIssues({ owner, repo, label: argv.allIssues ? undefined : argv.monitorTag });
         } else if (argv.allIssues) {

@@ -107,7 +107,7 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
       const { query, ...variables } = body;
       return p.client.request(endpoint, { method: 'POST', body: { query, variables: body.variables ?? variables } });
     }
-    if (paginate && method === 'GET' && !endpoint.includes('/actions/') && !endpoint.includes('check-runs')) return p.client.list(endpoint);
+    if (paginate && method === 'GET' && !endpoint.includes('/actions/') && !endpoint.includes('check-runs') && !endpoint.includes('/compare/') && !endpoint.includes('/status?') && !endpoint.endsWith('/status')) return p.client.list(endpoint);
     if (paginate && method === 'GET' && /\/(?:runs|check-runs|jobs)\b/.test(endpoint)) {
       const key = endpoint.includes('check-runs') ? 'check_runs' : endpoint.includes('/jobs') ? 'jobs' : 'workflow_runs';
       const list = await p.client.list(endpoint, { key });

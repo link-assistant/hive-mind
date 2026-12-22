@@ -181,7 +181,7 @@ export const detectAndCountFeedback = async params => {
 
         // Count new issue comments after last commit
         // Use --paginate to get all comments - GitHub API returns max 30 per page by default
-        const issueCommentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
+        const issueCommentsResult = issueNumber ? await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate` : { code: 0, stdout: '[]' };
         if (issueCommentsResult.code === 0) {
           const issueComments = JSON.parse(issueCommentsResult.stdout.toString());
           const filteredIssueComments = issueComments.filter(comment => {

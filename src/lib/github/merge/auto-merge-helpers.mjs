@@ -1165,7 +1165,7 @@ export const checkForIssueMetadataChanges = async (owner, repo, issueNumber, pre
   const empty = { changed: false, snapshot: previousSnapshot || null, changes: [] };
   if (!issueNumber) return empty;
   // Issue #2293: with no separate linked issue, solve falls back to issueNumber = prNumber, so the "issue" is the pull request itself, whose title and description the AI owns and rewrites every session.
-  if (pullRequestNumber && Number(issueNumber) === Number(pullRequestNumber)) {
+  if (currentHost().name === 'github' && pullRequestNumber && Number(issueNumber) === Number(pullRequestNumber)) {
     if (verbose) console.log(`[VERBOSE] Issue #${issueNumber} is the pull request itself (no separate linked issue); not watching its title/description as issue feedback (issue #2293)`);
     return empty;
   }

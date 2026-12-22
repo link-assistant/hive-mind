@@ -99,3 +99,25 @@ export async function contentEdits(p, target) {
   }
   return { ok: true, createdAt, edits: edits.sort((a, b) => Date.parse(b.editedAt) - Date.parse(a.editedAt)) };
 }
+
+// Neither notes nor PR activity reliably contains a complete revision
+// history. Keep a single record owned by the worker, so a later solve
+// session can tell a removed repair from a missing link.
+export async function repairHistory(p, target) {
+  const account = await p.getCurrentUser();
+  const field = p.gl ? 'id' : 'uuid';
+  if (!account[field]) throw new Error('Cannot identify the account that repaired issue links');
+  const prefix = 'Hive Mind repaired issue links: ';
+  const note = (await p.comments(target)).filter(row => row.author?.[field] === account[field] && row.body.startsWith(prefix)).sort((a, b) => b.id - a.id)[0];
+  const saved = note ? JSON.parse(note.body.slice(prefix.length)) : [];
+  if (!Array.isArray(saved) || !saved.every(key => typeof key === 'string')) throw new Error('Invalid issue link history');
+  const keys = new Set(saved);
+  return {
+    keys,
+    async remember(added) {
+      const changed = new Set([...keys, ...added]);
+      if (changed.size === keys.size) return;
+      await p.addComment({ ...target, commentId: note?.id, body: prefix + JSON.stringify([...changed].sort()) });
+    },
+  };
+}

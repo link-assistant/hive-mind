@@ -184,7 +184,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
     }
 
     // Check issue comments (if different from PR number or no PR)
-    if (issueNumber && issueNumber !== prNumber) {
+    if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) {
       const issueComments = await readList(await probe`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`, `issue #${issueNumber} comments`);
       if (issueComments) {
         const newIssueComments = filterNewAiComments(issueComments, 'issue');

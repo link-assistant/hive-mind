@@ -1,4 +1,6 @@
-import { conversationPath } from '../../git-hosting/context.mjs';
+import { getProvider } from '../../git-hosting/index.mjs';
+import { repairHistory } from '../../git-hosting/reviews.mjs';
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 /** Repair every required issue link after each AI working session. */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -104,7 +106,8 @@ export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNum
     // still reports the removed issue as missing, so a human decides.
     let missing = missingIssueLinks(withBlock(kept), required, { owner, repo });
     const candidates = missing.filter(issue => issueKey(issue) !== issueKey(scope[0]) && !issue.listed && !issue.reference);
-    const repaired = candidates.length ? await fetchRepairedIssueKeys({ owner, repo, prNumber, run }) : new Set();
+    const history = candidates.length && currentHost().name !== 'github' ? await repairHistory(getProvider(), { owner, repo, type: 'pull', number: prNumber }) : null;
+    const repaired = history?.keys ?? (candidates.length ? await fetchRepairedIssueKeys({ owner, repo, prNumber, run }) : new Set());
     const conflicts = candidates.filter(issue => repaired.has(issueKey(issue))).map(issueKey);
     missing = missing.filter(issue => !conflicts.includes(issueKey(issue)));
     for (const { number, phrase } of extractNegatedClosingReferences(head, owner, repo)) await logger(`⚠️ '${phrase}' still closes #${number} on GitHub; write '#${number} stays open' instead`, { level: 'warning' });
@@ -120,6 +123,7 @@ export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNum
     body = (await readPull()).body;
     const expected = required.filter(issue => !conflicts.includes(issueKey(issue)));
     if (missingIssueLinks(body, expected, { owner, repo }).length) throw new Error('Pull request links changed or were not saved after repair');
+    if (history) await history.remember(candidates.map(issueKey));
     if (dropped.length) await logger(`🔗 Removed ${dropped.length} closing reference(s) an earlier repair added for issues this pull request keeps open or cannot fix: ${dropped.join(', ')}`);
     if (missing.length) await logger(`🔗 Repaired ${missing.length} required issue-closing reference(s) in PR #${prNumber}.`);
     return { checked: true, updated: true, body, issueRef, conflicts };

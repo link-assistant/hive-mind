@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { conversationPath } from '../../git-hosting/context.mjs';
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { TERMINAL_CI_BLOCKER_TYPES } from '../../../ci-state/lib/decision.mjs';
 /**
@@ -576,7 +576,7 @@ export const createBidirectionalHandler = options => {
       }
     }
     // Issue metadata (only when issueNumber differs from prNumber to avoid double-fetch)
-    if (issueNumber && issueNumber !== prNumber) {
+    if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) {
       const next = await fetchMetadataSnapshot('issue', issueNumber);
       if (next) {
         if (state.lastIssueSnapshot === null) {
@@ -690,7 +690,7 @@ export const createBidirectionalHandler = options => {
     if (streamStatusToInput) {
       // Take an initial snapshot so the first real diff is meaningful.
       if (prNumber) state.lastPrSnapshot = await fetchMetadataSnapshot('pr', prNumber);
-      if (issueNumber && issueNumber !== prNumber) state.lastIssueSnapshot = await fetchMetadataSnapshot('issue', issueNumber);
+      if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) state.lastIssueSnapshot = await fetchMetadataSnapshot('issue', issueNumber);
       const statusInterval = Math.max(statusPollInterval, CONFIG.MIN_POLL_INTERVAL);
       state.statusPollIntervalId = setInterval(async () => {
         try {

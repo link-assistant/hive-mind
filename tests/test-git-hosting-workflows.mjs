@@ -681,3 +681,38 @@ test('GitHub API fallback follows GraphQL cursors for all closing references', a
     [1, 2]
   );
 });
+
+test('Review and issue IDs can coincide while preserving removed link repairs across sessions', async () => {
+  const { repairHistory } = await import('../src/lib/git-hosting/reviews.mjs');
+  const { checkForIssueMetadataChanges } = await import('../src/lib/github/merge/auto-merge-helpers.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/comments/tool-comments.mjs');
+  for (const [name, link] of [
+    ['gitlab', issue],
+    ['bitbucket', pull],
+  ]) {
+    const runner = async () => ({ code: 0, stdout: JSON.stringify({ title: 'issue', body: 'changed' }) });
+    const result = await withTarget(link, () => checkForIssueMetadataChanges('team', 'project', 13, { title: 'issue', body: 'previous' }, false, runner, { pullRequestNumber: 13 }));
+    assert.equal(result.changed, true);
+    const actor = { id: 1, uuid: '1' };
+    const notes = [{ id: 1, author: { id: 99, uuid: '99' }, body: 'Hive Mind repaired issue links: ["team/project#10"]' }];
+    const p = getProvider(name, {
+      run: missing,
+      fetch: async (url, opts) => {
+        if (url.endsWith('/user')) return response(actor);
+        if (opts.method === 'GET') return response(name === 'gitlab' ? notes : { values: notes });
+        const saved = { ...JSON.parse(opts.body), id: 2, author: actor };
+        notes.push(saved);
+        return response(saved);
+      },
+    });
+    const pr = { owner: 'team', repo: 'project', number: 13, type: 'pull' };
+    const history = await repairHistory(p, pr);
+    assert.deepEqual([...history.keys], []);
+    await history.remember(['team/project#10']);
+    const after = await repairHistory(p, pr);
+    assert.deepEqual([...after.keys], ['team/project#10']);
+    await after.remember(['team/project#10']);
+    assert.equal(notes.length, 2);
+    assert.equal(isToolGeneratedComment(notes[1].body || notes[1].content.raw), true);
+  }
+});

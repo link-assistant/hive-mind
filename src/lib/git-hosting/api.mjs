@@ -58,7 +58,7 @@ export async function reviews(p, target) {
     const approvals = await p.client.request(`${route}/approvals`);
     return approvals.approved_by.map(({ user: author }) => ({ user: user(author), author: user(author), state: 'APPROVED' }));
   }
-  if (p.bb) return (await p.getPullRequest(target)).participants.filter(row => row.approved || row.state === 'changes_requested').map(row => ({ ...row, user: user(row.user), state: row.approved ? 'APPROVED' : 'CHANGES_REQUESTED' }));
+  if (p.bb) return (await p.getPullRequest(target)).participants.filter(row => row.approved || row.state === 'changes_requested').map(row => ({ ...row, user: user(row.user), author: user(row.user), submitted_at: row.participated_on, state: row.approved ? 'APPROVED' : 'CHANGES_REQUESTED' }));
   return p.client.list(`${route}/reviews`);
 }
 export async function pullFiles(p, target) {
@@ -107,7 +107,10 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
   }
   if (action === 'reviews') return reviews(p, target);
   if (action === 'files') return pullFiles(p, target);
-  if (action === 'commits') return (await p.client.list(route + '/commits')).map(commit => ({ ...commit, sha: commit.id || commit.hash }));
+  if (action === 'commits') {
+    const rows = await p.client.list(route + '/commits');
+    return rows.reverse().map(row => ({ ...row, sha: row.id || row.hash, commit: { message: row.message, author: { date: row.authored_date || row.date }, committer: { date: row.committed_date || row.date } } }));
+  }
   if (action === 'merge') return p.mergePullRequest({ ...target, method: body.merge_method, sha: body.sha });
   if (action === 'labels') {
     const existing = await p.labels(target);

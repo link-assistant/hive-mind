@@ -1,3 +1,6 @@
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { contentEdits } from '../../git-hosting/reviews.mjs';
 /**
  * Issue #2293: detect *real* edits of a pull request / issue title and
  * description, with evidence.
@@ -159,8 +162,9 @@ export const parseContentEdits = node => {
 };
 
 /** @returns {Promise<{ok: boolean, edits: Array, createdAt?: string|null, error?: string}>} */
-export const fetchContentEdits = async ({ owner, repo, number, $ }) => {
+export const fetchContentEdits = async ({ owner, repo, number, $, type = 'issue', provider }) => {
   try {
+    if (currentHost().name !== 'github') return await contentEdits(provider ?? getProvider(), { owner, repo, number, type });
     // hive-exec-timeout-ok: runs in the solve process (feedback detection), not in a bot handler; like the baselined solve-side gh calls (#3278).
     const result = await ghWithRateLimitRetry(() => quietProbe($)`gh api graphql -f query=${CONTENT_EDITS_QUERY} -f owner=${owner} -f repo=${repo} -F number=${number}`, { label: 'fetchContentEdits', retryTruncatedReply: true });
     if (result.code !== 0) return { ok: false, edits: [], error: (result.stderr?.toString() || '').trim() || `exit code ${result.code}` };
@@ -221,8 +225,8 @@ export const formatEditEvidence = edit => {
  * pull request conversation comments (where the solver posts its session
  * markers); `openedAt` defaults to the fetched item's own creation time.
  */
-export const detectExternalContentEdits = async ({ owner, repo, number, since, until = null, comments = [], currentUser = null, openedAt = undefined, $ }) => {
-  const fetched = await fetchContentEdits({ owner, repo, number, $ });
+export const detectExternalContentEdits = async ({ owner, repo, number, since, until = null, comments = [], currentUser = null, openedAt = undefined, $, type, provider }) => {
+  const fetched = await fetchContentEdits({ owner, repo, number, $, type, provider });
   if (!fetched.ok) return { ok: false, error: fetched.error, external: [], ignored: [] };
   const windows = buildSolverSessionWindows(comments, { openedAt: openedAt === undefined ? fetched.createdAt : openedAt });
   const { external, ignored } = classifyContentEdits({ edits: fetched.edits, since, until, windows, currentUser });

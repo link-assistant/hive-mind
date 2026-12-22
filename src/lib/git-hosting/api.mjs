@@ -79,6 +79,10 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
     if (method === 'DELETE' && detail) return p.client.request(`${p.commentsRoute(target)}/${encode(detail)}`, { method });
     return p.addComment({ ...target, body: body.body, commentId: detail });
   }
+  if (kind === 'pulls' && action === 'threads' && method === 'PUT' && body.resolved === true && /^[a-zA-Z0-9_-]+$/.test(detail || '')) {
+    if (p.gl) return p.client.request(route + '/discussions/' + detail, { method, body: { resolved: true } });
+    return p.client.request(route + '/comments/' + detail + '/resolve', { method: 'POST' });
+  }
   if (action === 'reviews') return reviews(p, target);
   if (action === 'files') return pullFiles(p, target);
   if (action === 'commits') return (await p.client.list(route + '/commits')).map(commit => ({ ...commit, sha: commit.id || commit.hash }));

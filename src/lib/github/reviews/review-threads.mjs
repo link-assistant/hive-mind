@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { reviewThreads } from '../../git-hosting/reviews.mjs';
 /**
  * Issue #4082 (cases 1, 2, 4, 5): unresolved pull request review threads.
  *
@@ -60,7 +63,14 @@ const normalizeThread = node => {
  * @returns {Promise<{ ok: boolean, threads: Array, error?: string }>} `ok` is false when GitHub could not be asked;
  *   callers must then treat the thread state as unknown, never as "no threads".
  */
-export const fetchReviewThreads = async ({ owner, repo, prNumber, commandRunner, maxPages = MAX_PAGES }) => {
+export const fetchReviewThreads = async ({ owner, repo, prNumber, commandRunner, maxPages = MAX_PAGES, provider }) => {
+  if (currentHost().name !== 'github') {
+    try {
+      return { ok: true, threads: await reviewThreads(provider ?? getProvider(), { owner, repo, number: prNumber, type: 'pull' }) };
+    } catch (error) {
+      return { ok: false, threads: [], error: error.message };
+    }
+  }
   const threads = [];
   let after = null;
   for (let page = 0; page < maxPages; page++) {
@@ -123,7 +133,7 @@ export const buildUnresolvedReviewThreadLines = (threads, { maxItems = 25 } = {}
     );
   }
   if (threads.length > maxItems) lines.push(promptText('prompt.templates.review-threads.feedback.more', { count: String(threads.length - maxItems) }));
-  lines.push(promptText('prompt.templates.review-threads.feedback.instruction', { command: RESOLVE_REVIEW_THREAD_COMMAND }));
+  lines.push(promptText('prompt.templates.review-threads.feedback.instruction', { command: threads[0].resolveCommand ?? RESOLVE_REVIEW_THREAD_COMMAND }));
   return lines;
 };
 

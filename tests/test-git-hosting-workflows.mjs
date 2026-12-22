@@ -451,3 +451,68 @@ test('Hive sees open children as well as native GitLab blockers', async () => {
   assert.deepEqual(record.subIssues, [{ state: 'OPEN', url: gl + '/-/issues/14' }]);
   assert.deepEqual(record.blockedBy, [{ state: 'OPEN', url: gl + '/-/issues/15' }]);
 });
+
+test('Review feedback keeps native thread IDs, bot signals and explicit edits separate', async () => {
+  const { fetchUnresolvedReviewThreads, buildUnresolvedReviewThreadLines } = await import('../src/lib/github/reviews/review-threads.mjs');
+  const { fetchReviewBotActivity } = await import('../src/lib/github/reviews/review-bots.mjs');
+  const { fetchContentEdits } = await import('../src/lib/github/issues/description-edits.mjs');
+  const date = '2026-01-03T00:00:00Z';
+  for (const [name, link, owner, threadId] of [
+    ['gitlab', issue, 'team/tools', 'abc'],
+    ['bitbucket', pull, 'team', '37'],
+  ]) {
+    const gitlab = name === 'gitlab';
+    const writes = [];
+    const actor = gitlab ? { username: 'robot' } : { nickname: 'robot' };
+    const provider = getProvider(name, {
+      run: missing,
+      fetch: async (url, opts) => {
+        const path = new URL(url).pathname;
+        if (opts.method !== 'GET') {
+          writes.push([path, opts.method, opts.body && JSON.parse(opts.body)]);
+          return response({});
+        }
+        if (path.endsWith('/discussions')) return response([{ id: 'abc', notes: [{ id: 37, resolvable: true, position: { new_path: 'file', new_line: 8 }, author: actor, body: 'finding' }, { id: 38 }] }]);
+        if (path.endsWith('/comments'))
+          return response({
+            values: [
+              { id: 37, inline: { path: 'file', to: 8 }, user: actor, content: { raw: 'finding' } },
+              { id: 38, parent: { id: 37 } },
+              { id: 39, inline: {}, resolution: {} },
+            ],
+          });
+        if (path.endsWith('/notes'))
+          return response([
+            { system: true, body: 'changed the description', author: actor, created_at: date },
+            { system: true, body: 'added label', created_at: date },
+          ]);
+        if (path.endsWith('/award_emoji')) return response([{ user: actor, name: 'thumbsup', created_at: date }]);
+        if (path.endsWith('/activity')) return response({ values: [{ update: { author: actor, date, description: 'new' } }, { update: { description: 'old' } }] });
+        if (path.endsWith('/abc123')) return response({ date, committed_date: date });
+        assert.ok(path.endsWith(gitlab ? '/merge_requests/13' : '/pullrequests/13'));
+        return response({ iid: 13, id: 13, sha: 'abc123', participants: [{ user: actor, approved: true, participated_on: date }] });
+      },
+    });
+    const args = { provider, owner, repo: 'project', prNumber: 13 };
+    await withTarget(link, async () => {
+      const result = await fetchUnresolvedReviewThreads(args);
+      assert.equal(result.ok, true, result.error);
+      const [thread] = result.threads;
+      assert.equal(result.threads.length, 1);
+      assert.equal(String(thread.id), threadId);
+      assert.equal(thread.commentCount, 2);
+      assert.equal(thread.line, 8);
+      assert.match(buildUnresolvedReviewThreadLines(result.threads).join('\n'), /pulls\/13\/threads\/THREAD_ID/);
+      await dispatch(provider, ['api', 'repos/' + owner + '/project/pulls/13/threads/' + threadId, '-X', 'PUT', '-F', 'resolved=true']);
+      assert.deepEqual(writes, gitlab ? [['/api/v4/projects/team%2Ftools%2Fproject/merge_requests/13/discussions/abc', 'PUT', { resolved: true }]] : [['/2.0/repositories/team/project/pullrequests/13/comments/37/resolve', 'POST', undefined]]);
+      const { activity, error } = await fetchReviewBotActivity(args);
+      assert.equal(activity?.headCommittedAt, date, error);
+      assert.equal(gitlab ? activity.reactions[0].content : activity.reviews[0].state, gitlab ? '+1' : 'APPROVED');
+      const edits = await fetchContentEdits({ ...args, number: 13, type: 'pull' });
+      assert.deepEqual(
+        edits.edits.map(edit => [edit.editor, edit.field]),
+        [['robot', 'body']]
+      );
+    });
+  }
+});

@@ -359,7 +359,7 @@ function isDiskFull(disk) {
  * @param {string|null} [params.statusQueryFailure] - Why the session was judged without a status record (issue #2303)
  * @returns {{cause: string, summary: string, evidence: string[], memory: Object|null, disk: Object|null, victims: Array}}
  */
-export function describeKillCause({ logText = null, resourceMarkers = null, oomKilled = false, exitCode = null, system = null, stopRequestedByUser = false, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
+export function describeKillCause({ logText = null, resourceMarkers = null, oomKilled = false, mainOom = false, exitCode = null, system = null, stopRequestedByUser = false, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
   const { interrupt, child, firstOom } = readExitMarkers(logText);
   const wrapped = child?.code === 137 && exitCode === 1;
   if (wrapped && !resourceMarkers) {
@@ -426,7 +426,9 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // and whether its interrupt handler ran. Docker stop sends SIGTERM first.
   const lastPhase = wrapped ? `${child.tool} execution (before solve cleanup)` : describeSolveProgressForDiagnostics(parseSolveProgressEvent(logText));
   if (lastPhase) evidence.push(`last \`/solve\` phase marker: ${lastPhase}`);
-  const cgroupEvidence = oomKilled || taskCgroupOomObserved || cgroupOomKills > 0 || victims.length > 0;
+  mainOom = mainOom && exitCode === 137;
+  if (mainOom) evidence.push('The launcher recorded a cgroup OOM kill of the main process.');
+  const cgroupEvidence = mainOom || oomKilled || taskCgroupOomObserved || cgroupOomKills > 0 || victims.length > 0;
   const stoppedByOperator = Boolean(stopRequestedByUser || (interrupt && !cgroupEvidence && [null, 130, 137, 143].includes(exitCode)));
   if (wrapped) evidence.unshift(`${child.tool} exited 137 (SIGKILL${cgroupEvidence ? ', cgroup OOM evidence' : ''}). The solve wrapper exited 1.`);
   if (stoppedByOperator) {
@@ -485,7 +487,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const markerDiskFull = isDiskFull(disk);
   const observedDiskFull = isDiskFull(observedDisk);
   const diskFull = markerDiskFull || observedDiskFull || Boolean(diskFullMarker);
-  const containerOomObserved = oomKilled || taskCgroupOomObserved;
+  const containerOomObserved = mainOom || oomKilled || taskCgroupOomObserved;
   // The sticky observation is still reported for an ordinary exit as an
   // earlier event. It cannot explain another signal: the OOM killer sends
   // SIGKILL, not SIGTERM/SIGABRT/SIGSEGV (start-command #180, issue #2498).
@@ -504,7 +506,9 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   }
 
   let summary;
-  if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0)) {
+  if (cause === KILL_CAUSE_OUT_OF_MEMORY && mainOom) {
+    summary = 'out of memory — the cgroup OOM killer terminated the main process (exit 137)';
+  } else if (cause === KILL_CAUSE_OUT_OF_MEMORY && fatalMemoryMarker && victims.length === 0 && !containerOomAtExit && !(cgroupOomKills > 0)) {
     // Issue #2189: appending "10.3 GB of 11.7 GB RAM available" to "out of
     // memory" reads as a contradiction. For a runtime self-abort the host being
     // healthy is the whole point, so say which limit was actually hit.
@@ -621,7 +625,7 @@ export function formatKillResumeSection({ sessionId = null, attempt = null, maxA
  * @param {Object} [options]
  * @returns {Promise<{section: string, diagnosis: Object|null}>}
  */
-export async function buildKillDiagnosticsSection(logPath, { verbose = false, readFile = fsPromises.readFile, maxLogBytes = KILL_DIAGNOSTICS_LOG_BYTES, minByteOffset = 0, oomKilled = false, exitCode = null, stopRequestedByUser = false, locale = null, collectSystem = collectSystemKillDiagnostics, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
+export async function buildKillDiagnosticsSection(logPath, { verbose = false, readFile = fsPromises.readFile, maxLogBytes = KILL_DIAGNOSTICS_LOG_BYTES, minByteOffset = 0, oomKilled = false, mainOom = false, exitCode = null, stopRequestedByUser = false, locale = null, collectSystem = collectSystemKillDiagnostics, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
   try {
     let logText = '';
     if (logPath) {
@@ -633,7 +637,7 @@ export async function buildKillDiagnosticsSection(logPath, { verbose = false, re
       logText = await readLogTextBounded(logPath, { readFile, maxBytes: maxLogBytes, minByteOffset, verbose });
     }
     const system = await collectSystem({ verbose });
-    const diagnosis = describeKillCause({ logText, oomKilled, exitCode, system, stopRequestedByUser, reportedMemoryExhausted, reportedMemoryExhaustedReason, reportedExitReason, reportedCgroupMemory, observedDisk, unobservedExit, statusQueryFailure });
+    const diagnosis = describeKillCause({ logText, oomKilled, mainOom, exitCode, system, stopRequestedByUser, reportedMemoryExhausted, reportedMemoryExhaustedReason, reportedExitReason, reportedCgroupMemory, observedDisk, unobservedExit, statusQueryFailure });
     if (verbose) console.log(`[VERBOSE] kill-diagnostics: cause=${diagnosis.cause} — ${diagnosis.summary}`);
     return { section: formatKillDiagnosticsSection(diagnosis, { locale }), diagnosis };
   } catch (error) {

@@ -568,7 +568,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     uploadRetryDelaysMs = null, // Issue #2301: override the upload retry backoff (tests)
   } = options;
   // Issue #4091: a pull request that is still monitored afterwards is not told the working session ended.
-  const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && monitoringFollowsSession() && options.monitoringContinues !== false;
+  const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && (options.monitoringContinues ?? monitoringFollowsSession());
   const sessionEndFooter = buildSessionEndFooter({ monitoringContinues });
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;

@@ -1,7 +1,10 @@
 import { promptText, localizePromptConstant } from './prompt-text.lib.mjs';
 /** Bounded, observable in-process SIGKILL recovery (#2408, #2498). */
-import { resolveSessionKillResumeAttempts, pickSessionKillResumeDelayMs } from './session-kill-policy.lib.mjs';
-import { postTrackedComment, RECOVERY_LIFECYCLE_MARKER } from './tool-comments.lib.mjs';
+import { captureAttemptLog, uploadAttemptLog } from './recovery/attempt-log.mjs';
+import { prepareRecoveryWorkspace } from './recovery/workspace.mjs';
+import { attachIntermediateSessionLog } from './session-kill-recovery.lib.mjs';
+import { resolveOnSessionKillPolicy, resolveSessionKillResumeAttempts, pickSessionKillResumeDelayMs } from './session-kill-policy.lib.mjs';
+import { postTrackedComment, SOLUTION_DRAFT_LOG_MARKER, RECOVERY_LIFECYCLE_MARKER } from './tool-comments.lib.mjs';
 import { RECOVERY_HEARTBEAT_MS, recoveryLogLine, formatRecoveryLifecycle } from './session-recovery-lifecycle.lib.mjs';
 
 /** 128 + SIGKILL(9); this exit code alone does not establish an OOM cause. */
@@ -16,7 +19,7 @@ export function isToolProcessKilled(toolResult) {
 
 export function buildToolKillWarningComment({ tool = 'claude', sessionId = null, attempt = 1, maxAttempts = 1, resuming = true, delayMs = 0 } = {}) {
   const toolName = String(tool || 'claude').toUpperCase();
-  const lines = ['## ⚠️ Working process killed (SIGKILL, exit code 137)', '', `The ${toolName} process was killed. SIGKILL alone does not establish the cause; out-of-memory termination is one possibility.`, ''];
+  const lines = [resuming ? '## ⚠️ Working process killed (SIGKILL, exit code 137)' : '## ❌ Working process stopped (SIGKILL, exit code 137)', '', `The ${toolName} process was killed. SIGKILL alone does not establish the cause; out-of-memory termination is one possibility.`, ''];
   if (resuming) {
     lines.push(`Hive Mind scheduled attempt ${attempt}/${maxAttempts}, ${sessionId ? `automatically resuming the same ${toolName} session \`${sessionId}\`` : `restarting ${toolName}`} in the same working directory after ${Math.round(delayMs / 1000)} seconds. Launch, activity and outcome are pending.`);
   } else {
@@ -38,11 +41,12 @@ export function buildToolKillWarningComment({ tool = 'claude', sessionId = null,
  * done nothing is retried, and a scheduled attempt is recorded as cancelled;
  * `workDone: true` tells the caller to finish instead of reporting a failure.
  */
-export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv = {}, runIteration, env = process.env, $ = null, owner = null, repo = null, prNumber = null, log = async () => {}, postComment = postTrackedComment, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), random, now = Date.now, setIntervalFn = setInterval, clearIntervalFn = clearInterval, isWorkDone = null } = {}) {
+export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv = {}, runIteration, env = process.env, $ = null, owner = null, repo = null, prNumber = null, log = async () => {}, postComment = postTrackedComment, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), random, now = Date.now, setIntervalFn = setInterval, clearIntervalFn = clearInterval, isWorkDone = null, tempDir = null, getLogFile = () => null, logStart = 0, attachLog = null } = {}) {
   let result = toolResult;
   let used = attemptsUsed;
   let resumed = false;
   let commentId = null;
+  let restart = null;
   const workDone = async () => {
     if (typeof isWorkDone !== 'function') return false;
     try {
@@ -73,19 +77,23 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       await log(`ℹ️ Working process killed, but ${WORK_DONE_REASON}. No recovery is needed.`);
       return { toolResult: result, attemptsUsed: used, resumed, workDone: true };
     }
+    if (resolveOnSessionKillPolicy({ argv, env }) !== 'resume') break;
     if (used >= maxAttempts || typeof runIteration !== 'function') {
       const reason = used >= maxAttempts ? `automatic recovery budget ${used}/${maxAttempts} is spent` : 'no retry execution callback is available';
       await log(`⚠️ Working process killed; ${reason}. No further retry is scheduled.`);
-      await log(recoveryLogLine({ kind: 'tool', phase: 'failed', attempt: Math.max(1, used), exitCode: SIGKILL_EXIT_CODE, reason, at: new Date(now()).toISOString() }));
-      if (maxAttempts > 0) await announce(typeof runIteration === 'function' ? buildToolKillWarningComment({ tool: argv.tool, sessionId, attempt: used, maxAttempts, resuming: false }) : `## ❌ Recovery attempt could not start\n\n${reason}. No further retry is scheduled.`);
+      if (!resumed) await log(recoveryLogLine({ kind: 'tool', phase: 'failed', attempt: Math.max(1, used), exitCode: SIGKILL_EXIT_CODE, reason, at: new Date(now()).toISOString() }));
+      if (maxAttempts > 0) await announce(typeof runIteration === 'function' ? [restart, buildToolKillWarningComment({ tool: argv.tool, sessionId, attempt: used, maxAttempts, resuming: false })].filter(Boolean).join('\n\n') : `## ❌ Recovery attempt could not start\n\n${reason}. No further retry is scheduled.`);
       break;
     }
+    commentId = null;
     used++;
+    const interrupted = (argv.attachLogs || argv['attach-logs']) && attachLog ? await captureAttemptLog(getLogFile(), logStart) : null;
     const delayMs = pickSessionKillResumeDelayMs({ argv, env, random });
     const startedAt = new Date(now()).toISOString();
+    restart = null;
     const record = async (phase, fields = {}) => {
-      const event = { kind: 'tool', phase, attempt: used, startedAt, sessionName: sessionId, at: new Date(now()).toISOString(), ...fields };
-      await announce(`${RECOVERY_LIFECYCLE_MARKER}\n${formatRecoveryLifecycle(event)}`);
+      const event = { kind: 'tool', restart, phase, attempt: used, startedAt, sessionName: sessionId, at: new Date(now()).toISOString(), ...fields };
+      await announce([RECOVERY_LIFECYCLE_MARKER, event.restart, formatRecoveryLifecycle(event)].filter(Boolean).join('\n'));
       if (commentId) event.commentUrl = `https://github.com/${owner}/${repo}/pull/${prNumber}#issuecomment-${commentId}`;
       await log(recoveryLogLine(event));
     };
@@ -103,6 +111,20 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     let timer = null;
     let heartbeat = Promise.resolve();
     try {
+      if (tempDir) await prepareRecoveryWorkspace(tempDir, log);
+      if (interrupted) {
+        await attachIntermediateSessionLog({
+          attachLogs: true,
+          logPath: interrupted.path,
+          pullRequestUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+          customTitle: `⚠️ ${SOLUTION_DRAFT_LOG_MARKER} — SIGKILL, exit 137, recovery ${used}/${maxAttempts}`,
+          attachOptions: { monitoringContinues: true },
+          attachLog: options => uploadAttemptLog(interrupted, options, attachLog),
+          verbose: argv.verbose,
+        });
+        logStart = (await captureAttemptLog(interrupted.path))?.end ?? interrupted.end;
+      }
+      restart = `⚠️ Working session restarted automatically after SIGKILL (exit 137, recovery ${used}/${maxAttempts}).`;
       await record('launching');
       timer = setIntervalFn(() => {
         // Serialize slow publications; do not leave rejected timer promises.
@@ -112,12 +134,14 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       result = await runIteration({ argv: sessionId ? { ...argv, resume: sessionId } : argv, feedbackLines: [localizePromptConstant(TOOL_KILL_RESUME_FEEDBACK)] });
       resumed = true;
     } catch (error) {
-      result = { success: false, sessionId, exitCode: 1, errorInfo: { message: error?.message || String(error), exitCode: 1 } };
+      // A refused preflight never started a process with its own exit code.
+      const exitCode = restart ? 1 : null;
+      result = { success: false, sessionId, exitCode, errorInfo: { message: error?.message || String(error), exitCode } };
     } finally {
       if (timer !== null) clearIntervalFn(timer);
       await heartbeat;
     }
-    const exitCode = result?.exitCode ?? result?.errorInfo?.exitCode ?? (result?.success ? 0 : null);
+    const exitCode = result?.exitCode ?? result?.errorInfo?.exitCode ?? (isToolProcessKilled(result) ? SIGKILL_EXIT_CODE : result?.success ? 0 : null);
     const reason = result?.errorInfo?.message || result?.message || result?.error || (result?.limitReached ? 'usage limit reached' : null);
     await record(result?.success ? 'completed' : 'failed', { exitCode, reason });
     await log(`Recovery attempt ${used}/${maxAttempts} ${result?.success ? 'finished successfully' : 'failed'} (exit ${exitCode ?? 'unknown'})${reason ? `: ${String(reason).slice(0, 500)}` : ''}.`);

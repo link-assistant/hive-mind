@@ -196,7 +196,7 @@ test('a tool outcome and its enclosing run outcome are both reported, even when 
   const { reportRecoveryLifecycle, recoveryLogLine, RECOVERY_HEARTBEAT_MS } = await import('../src/session-recovery-lifecycle.lib.mjs');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'recovery-outcome-2498-'));
   const log = path.join(dir, 'execution.log');
-  await fs.writeFile(log, recoveryLogLine({ kind: 'tool', phase: 'failed', attempt: 1, exitCode: 1, reason: 'authentication failed' }));
+  await fs.writeFile(log, '2026-12-21T18:26:40.506996429Z ' + recoveryLogLine({ kind: 'tool', phase: 'failed', attempt: 1, exitCode: 1, reason: 'authentication failed' }));
   const h = harness(log);
   h.info.killRecoveryResumed = false;
   let now = Date.now();

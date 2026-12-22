@@ -1,4 +1,5 @@
 import { endpointOption, normalizeRouting } from './orchestrator/lib/options.mjs';
+import { resolveSessionKillResumeAttempts, resolveOnSessionKillPolicy } from './session-kill-policy.lib.mjs';
 import { CLOSED_ISSUE_MERGE_OPTIONS } from './solve.closed-issue.lib.mjs';
 import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
@@ -177,13 +178,12 @@ export const SOLVE_OPTION_DEFINITIONS = {
     // Issue #2189: a kill that is only ever *offered* for resume is a kill
     // nobody recovers from — the offer in the captured incident reached its
     // operator six hours late. Bounded by --session-kill-resume-attempts.
-    default: 'resume',
+    default: resolveOnSessionKillPolicy(),
   },
   'session-kill-resume-attempts': {
     type: 'number',
     description: 'Maximum number of automatic recovery working sessions started for one killed session when --on-session-kill=resume. Can also be set with HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS.',
-    // Issue #2408: one attempt could not recover a second OOM in a long run.
-    default: 3,
+    default: resolveSessionKillResumeAttempts(),
   },
   // Issue #2498: one OOM event can kill several sessions at once; staggering
   // their recoveries keeps them from rushing the same resources together.

@@ -376,6 +376,9 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
 
   if (checkoutResult.code !== 0) {
     const errorOutput = commandOutput(checkoutResult) || 'Unknown error';
+    if (/index\.lock['"]?: File exists/i.test(errorOutput)) {
+      throw new Error('Git checkout blocked by index.lock. Check for an active Git writer before resuming. ' + errorOutput);
+    }
     await log('');
 
     if (isContinueMode) {

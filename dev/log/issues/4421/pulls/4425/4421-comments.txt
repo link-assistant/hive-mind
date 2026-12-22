@@ -1,0 +1,15 @@
+https://github.com/link-assistant/hive-mind/issues/4421#issuecomment-7935265004
+konard
+We need to make sure if autorecover event happened, and previous session didn't report solution log, we must report it. Also show a comment with restart/resume session, which explicitly tells that session is restarted, so we always keep visible for the user by default where each session ended and how (like with OOM). And if it was fatal (stopped) or warning (recovered). So there should be 2 comments on recovery previous session log (by default with --attach-logs), and new session start in both somments we should use warning emoji to show that it is not pure success, yet is not total failure.
+
+As I see referenced pull requests now, they don't follow that pattern.
+
+We also need to double check all the requirements, and make sure our auto-recovery is stable and reliable, and can be done automatically by default at least 5 times (configurable).
+
+We need to download all logs and data related about the issue to this repository, make sure we compile that data to `./dev/log/issues/{i-id}/pulls/{p-id}` folder, and use it to do deep case study analysis (also make sure to search online for additional facts and data), in which we will reconstruct timeline/sequence of events, list of each and all requirements from the issue, find root causes of the each problem, and propose possible solutions and solution plans for each requirement (we should also check known existing components/libraries, that solve similar problem or can help in solutions).
+
+If there is not enough data to find actual root cause, add debug output and verbose mode if not present, that will allow us to find root cause on next iteration.
+
+If issue related to any other repository/project, where we can report issues on GitHub, please do so. Each issue must contain reproducible examples, workarounds and suggestions for fix the issue in code. Also double check to fully apply requirements to entire codebase, so if we have issue in multiple places, it should be fixed in all them.
+
+Please plan and execute everything in this single pull request and a single working session, you have unlimited time and context, as context auto-compacts and you can continue indefinitely, until each and every requirement fully addressed, and everything is totally done.

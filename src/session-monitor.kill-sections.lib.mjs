@@ -16,10 +16,14 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { sessionLogStartBytes } from './session-recovery-footer.lib.mjs';
+import { captureAttemptLog, uploadAttemptLog } from './recovery/attempt-log.mjs';
+import { SOLUTION_DRAFT_LOG_MARKER } from './tool-comments.lib.mjs';
 import { Worker } from 'node:worker_threads';
 import fs from 'fs/promises';
 import { classifySessionOutcome } from './work-session-formatting.lib.mjs';
 import { buildKillDiagnosticsSection, formatKillDiagnosticsSection, formatKillRecoverySection, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './session-kill-diagnostics.lib.mjs';
+import { hasMainOom, hasCgroupOom } from './recovery/oom.mjs';
 import { getOomEventObservedAt } from './session-monitor.oom.lib.mjs';
 import { resolveOnSessionKillPolicy } from './session-kill-policy.lib.mjs';
 import { describeObservedHostDisk } from './session-monitor.host-disk.lib.mjs';
@@ -35,10 +39,14 @@ import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSess
  */
 export function argsIncludeAttachLogs(args) {
   if (!Array.isArray(args)) return false;
-  return args.some(arg => {
-    const value = String(arg || '').trim();
-    return value === '--attach-logs' || value.startsWith('--attach-logs=');
-  });
+  let enabled = false;
+  for (const [index, raw] of args.entries()) {
+    const flag = String(raw).trim();
+    if (flag === '--no-attach-logs') enabled = false;
+    if (flag === '--attach-logs') enabled = args[index + 1] !== 'false';
+    if (flag.startsWith('--attach-logs=')) enabled = flag === '--attach-logs=true';
+  }
+  return enabled;
 }
 
 /** Turn a recorded CLI argument array into a minimal argv-like object. */
@@ -86,7 +94,7 @@ export function startedPullRequestUrl(sessionInfo) {
  * @returns {boolean}
  */
 export function hasContainerOomEvidence({ sessionInfo = null, statusResult = null } = {}) {
-  return Boolean(getOomEventObservedAt(sessionInfo)) || statusResult?.oomKilled === true || statusResult?.cgroupMemory?.oomKills > 0;
+  return Boolean(getOomEventObservedAt(sessionInfo)) || hasCgroupOom(statusResult);
 }
 
 /**
@@ -130,12 +138,13 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
 
     const locale = sessionInfo?.locale || null;
     const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
-    const minByteOffset = sessionInfo?.killRecoveryInPlace ? sessionInfo.killRecoveryLogStartBytes || 0 : 0;
+    const minByteOffset = sessionLogStartBytes(sessionInfo);
     const { section, diagnosis } = await buildKillDiagnosticsSection(logPath, {
       verbose,
       readFile,
       minByteOffset,
       oomKilled: statusResult?.oomKilled === true,
+      mainOom: hasMainOom(statusResult),
       exitCode,
       stopRequestedByUser: stop,
       locale,
@@ -232,7 +241,7 @@ export async function uploadSessionLog(options) {
  * @param {Object} options
  * @returns {Promise<{posted: boolean, url: string|null, skipped: string|null, logUploaded: boolean}>}
  */
-export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attachOptions = {}, verbose = false } = {}) {
+export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attemptLog = undefined, attachOptions = {}, verbose = false } = {}) {
   const skip = reason => ({ posted: false, url: null, skipped: reason, logUploaded: false });
   // Issue #2301: a session started on a pull request URL has no *linked* pull
   // request to look up — the pull request is the one it was started on.
@@ -241,7 +250,13 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   if (typeof runCommand !== 'function') return skip('no-command-runner');
 
   const attachLogs = argsIncludeAttachLogs(sessionInfo?.args);
-  const logPath = sessionInfo?.logPath || null;
+  // An explicit null means the monitor could not freeze a range before
+  // launch. Never substitute a successor's live log in that case.
+  const logPath = attemptLog === undefined ? sessionInfo?.logPath : attemptLog?.path;
+  const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, sessionLogStartBytes(sessionInfo)) : attemptLog;
+  const cause = oomEventOnly ? 'earlier child OOM' : diagnosis?.cause === KILL_CAUSE_OUT_OF_MEMORY ? 'out of memory (OOM)' : diagnosis?.summary || 'working session killed';
+  const outcome = resumed ? '⚠️' : '❌';
+  const action = resumed ? 'restarted' + (attempt ? ' (recovery ' + attempt + '/' + maxAttempts + ')' : '') : 'stopped';
 
   // Issue #2498: a session that completed (`recovered`) already published its
   // own final log under `--attach-logs`; a second copy titled "killed session"
@@ -250,9 +265,9 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     attachLogs: attachLogs && !recovered,
     logPath,
     pullRequestUrl,
-    attachLog,
+    attachLog: typeof attachLog === 'function' ? options => uploadAttemptLog(range, options, attachLog) : null,
     attachOptions: { ...attachOptions, monitoringContinues: resumed },
-    customTitle: diagnosis?.stoppedByOperator ? '📎 Working-session log (stopped by operator)' : undefined,
+    customTitle: diagnosis?.stoppedByOperator ? '📎 Working-session log (stopped by operator)' : `${outcome} ${SOLUTION_DRAFT_LOG_MARKER} — ${cause}, exit ${exitCode ?? 'unknown'}, ${action}`,
     verbose,
   });
 

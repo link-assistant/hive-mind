@@ -216,7 +216,12 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     }
   }
   const command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
-  const resume = () => runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained ? { requireRetained: true } : {}) });
+  const resume = () => {
+    // A stop may arrive while waiting for the snapshot guard. An explicit
+    // operator resume intentionally re-enters a stopped retained container.
+    if (!requireRetained && sessionInfo?.stopRequestedByUser) return { success: false };
+    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained ? { requireRetained: true } : {}) });
+  };
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,
   // so snapshots run one at a time and only with enough free disk. Containers

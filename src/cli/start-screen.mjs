@@ -16,7 +16,7 @@ const execAsync = promisify(exec);
 const { parseGitHubUrl } = await import('../lib/github/index.mjs');
 const { getScreenExitMarkerPath, buildScreenExitMarkerSuffix, prepareScreenExitMarker, SCREEN_EXIT_MARKER_OUTPUT_LABEL } = await import('../lib/cli/start-screen-exit-marker.mjs');
 
-const START_SCREEN_USAGE = ['Usage: start-screen [--auto-terminate] <solve|hive> <github-url> [additional-args...]', '', 'Options:', '  --auto-terminate    Session terminates after command completes', '                      By default, session stays alive for review and reattachment', '', 'Examples:', '  start-screen solve https://github.com/user/repo/issues/123 --dry-run', '  start-screen --auto-terminate solve https://github.com/user/repo/issues/456', '  start-screen hive https://github.com/user/repo --flag value'];
+const START_SCREEN_USAGE = ['Usage: start-screen [--auto-terminate] <solve|hive> <url> [additional-args...]', '', 'Options:', '  --auto-terminate    Session terminates after command completes', '                      By default, session stays alive for review and reattachment', '', 'Examples:', '  start-screen solve https://github.com/user/repo/issues/123 --dry-run', '  start-screen --auto-terminate solve https://gitlab.com/group/project/-/issues/456', '  start-screen hive https://bitbucket.org/workspace/project --flag value'];
 
 const printUsage = (log = console.error) => {
   for (const line of START_SCREEN_USAGE) {
@@ -53,7 +53,7 @@ const createStartScreenYargsConfig = yargsInstance =>
         })
         .positional('github-url', {
           type: 'string',
-          description: 'GitHub repository or issue URL',
+          description: 'GitHub, GitLab or Bitbucket repository, issue or review URL',
         })
         .positional('additional-args', {
           array: true,
@@ -103,7 +103,7 @@ const parseStartScreenArgs = args => {
 /**
  * Generate a screen session name based on the command and hosting URL
  * @param {string} command - Either 'solve' or 'hive'
- * @param {string} githubUrl - GitHub repository or issue URL
+ * @param {string} githubUrl - GitHub, GitLab or Bitbucket repository, issue or review URL
  * @returns {string} The generated screen session name
  */
 function generateScreenName(command, githubUrl) {
@@ -348,7 +348,7 @@ async function main() {
   // Check for various dash characters in first argument (em-dash \u2014, en-dash \u2013, etc.)
   if (args[0] && /^[\u2010\u2011\u2012\u2013\u2014]/.test(args[0])) {
     console.error(`Unknown option: ${args[0]}`);
-    console.error('Usage: start-screen [--auto-terminate] <solve|hive> <github-url> [additional-args...]');
+    console.error('Usage: start-screen [--auto-terminate] <solve|hive> <url> [additional-args...]');
     console.error('Note: Use regular hyphens (--) not em-dashes or en-dashes.');
     process.exit(1);
   }
@@ -357,14 +357,14 @@ async function main() {
     argsOffset = 1;
 
     if (args.length < 3) {
-      console.error('Error: --auto-terminate requires a command and GitHub URL');
-      console.error('Usage: start-screen [--auto-terminate] <solve|hive> <github-url> [additional-args...]');
+      console.error('Error: --auto-terminate requires a command and a repository, issue or review URL');
+      console.error('Usage: start-screen [--auto-terminate] <solve|hive> <url> [additional-args...]');
       process.exit(1);
     }
   } else if (args[0] && args[0].startsWith('-') && args[0] !== '--help' && args[0] !== '-h') {
     // First arg is an unrecognized option
     console.error(`Unknown option: ${args[0]}`);
-    console.error('Usage: start-screen [--auto-terminate] <solve|hive> <github-url> [additional-args...]');
+    console.error('Usage: start-screen [--auto-terminate] <solve|hive> <url> [additional-args...]');
     process.exit(1);
   }
 
@@ -375,7 +375,7 @@ async function main() {
     const hasInvalidDash = /^[\u2010\u2011\u2012\u2013\u2014]/.test(firstArg);
     if (hasInvalidDash || (firstArg.startsWith('-') && firstArg !== '--help' && firstArg !== '-h')) {
       console.error(`Unknown option: ${firstArg}`);
-      console.error('Usage: start-screen [--auto-terminate] <solve|hive> <github-url> [additional-args...]');
+      console.error('Usage: start-screen [--auto-terminate] <solve|hive> <url> [additional-args...]');
       console.error('Expected command to be "solve" or "hive", not an option.');
       process.exit(1);
     }
@@ -389,7 +389,7 @@ async function main() {
     process.exit(1);
   }
 
-  // Validate GitHub URL
+  // Validate the target URL
   const parsed = parseGitHubUrl(githubUrl);
   if (!parsed.valid) {
     console.error(`Error: Invalid hosting URL. ${parsed.error}`);

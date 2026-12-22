@@ -73,8 +73,8 @@ All other options (e.g. --tool, --model, --think) are forwarded to /solve.
 
 Examples:
   fix.mjs https://github.com/owner/repo --ci-cd
-  fix.mjs https://github.com/owner/repo --ci-cd --tool codex --model gpt-5.5
-  fix.mjs https://github.com/owner/repo --update-all-dependencies
+  fix.mjs https://gitlab.com/group/project --ci-cd --tool codex --model gpt-5.5
+  fix.mjs https://bitbucket.org/workspace/project --update-all-dependencies
   fix.mjs owner/repo --update-all-dependencies --dry-run
   fix.mjs owner/repo --update-all-dependencies --no-merge-dependabot-prs
   fix.mjs owner/repo --ci-cd --think max --no-solve
@@ -108,7 +108,7 @@ const MODE_HANDLERS = {
     create: createUpdateDependenciesIssue,
     summarize: prepared => {
       const manifests = prepared.ecosystems.reduce((sum, entry) => sum + entry.manifests.length, 0);
-      return [summarizeDependabotPullRequests(prepared.dependabot), `Default branch: ${prepared.defaultBranch || 'unknown'}`, `Latest commit:  ${prepared.commit?.sha ? prepared.commit.sha.slice(0, 7) : 'unknown'}`, `Ecosystems:     ${prepared.ecosystems.length} (${manifests} manifest file(s))${prepared.filesTruncated ? ' [file listing truncated by GitHub]' : ''}`, `                ${prepared.ecosystems.map(entry => entry.ecosystem.label).join(', ') || 'none detected'}`];
+      return [summarizeDependabotPullRequests(prepared.dependabot), `Default branch: ${prepared.defaultBranch || 'unknown'}`, `Latest commit:  ${prepared.commit?.sha ? prepared.commit.sha.slice(0, 7) : 'unknown'}`, `Ecosystems:     ${prepared.ecosystems.length} (${manifests} manifest file(s))${prepared.filesTruncated ? ' [file listing truncated by the provider]' : ''}`, `                ${prepared.ecosystems.map(entry => entry.ecosystem.label).join(', ') || 'none detected'}`];
     },
   },
 };
@@ -154,7 +154,7 @@ async function main() {
   const handler = MODE_HANDLERS[parsed.mode];
 
   if (!parsed.repository) {
-    console.error(`❌ Missing or invalid GitHub repository URL. Provide it as the first argument, e.g. fix.mjs https://github.com/owner/repo ${handler.label}`);
+    console.error(`❌ Missing or invalid GitHub, GitLab or Bitbucket repository URL. Provide it as the first argument, e.g. fix.mjs https://github.com/owner/repo ${handler.label}`);
     process.exit(1);
   }
 

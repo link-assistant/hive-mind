@@ -18,11 +18,12 @@ export const FIX_MODES = Object.freeze([Object.freeze({ mode: FIX_MODE_CI_CD, fl
 
 /**
  * Parse a `/fix` repository argument into a normalized descriptor.
- * Returns null when the value is not a GitHub repository URL/shorthand.
+ * Returns null when the value is not a supported repository URL or GitHub shorthand.
  *
  * Self-contained on purpose: keeping this module free of the heavy
  * `lib/github/index.mjs` import chain lets the pure helpers be unit-tested without
  * network access. Accepts:
+ *   - https://gitlab.com/group/subgroup/project or https://bitbucket.org/workspace/project
  *   - https://github.com/owner/repo (with optional .git / trailing slash)
  *   - github.com/owner/repo
  *   - owner/repo shorthand

@@ -423,7 +423,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
-      if (verbose) console.log(`[VERBOSE] /merge: Terminal GitHub entity error while checking CI status for PR #${prNumber}: ${terminalError}`);
+      if (verbose) console.log(`[VERBOSE] /merge: Terminal ${currentHost().displayName} entity error while checking CI status for PR #${prNumber}: ${terminalError}`);
       return {
         status: 'terminal_github_entity_error',
         checks: [],
@@ -491,7 +491,7 @@ export async function checkPRMergeable(owner, repo, prNumber, verbose = false, o
         if (verbose) {
           console.log(`[VERBOSE] /merge: PR #${prNumber} mergeability still UNKNOWN after ${MAX_UNKNOWN_RETRIES} attempts`);
         }
-        return { mergeable: false, mergeableState: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, reason: `Merge state: UNKNOWN (GitHub could not compute mergeability after ${MAX_UNKNOWN_RETRIES} attempts)` };
+        return { mergeable: false, mergeableState: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, reason: `Merge state: UNKNOWN (${currentHost().displayName} could not compute mergeability after ${MAX_UNKNOWN_RETRIES} attempts)` };
       }
 
       const evaluation = evaluatePullRequestMergeability(pr);
@@ -507,7 +507,7 @@ export async function checkPRMergeable(owner, repo, prNumber, verbose = false, o
     } catch (error) {
       if (isTerminalGitHubEntityError(error)) {
         const terminalError = getTerminalGitHubEntityErrorMessage(error);
-        if (verbose) console.log(`[VERBOSE] /merge: Terminal GitHub entity error while checking mergeability for PR #${prNumber}: ${terminalError}`);
+        if (verbose) console.log(`[VERBOSE] /merge: Terminal ${currentHost().displayName} entity error while checking mergeability for PR #${prNumber}: ${terminalError}`);
         return { mergeable: false, reason: terminalError, terminal: true };
       }
 
@@ -1093,7 +1093,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
-      if (verbose) console.log(`[VERBOSE] /merge: Terminal GitHub entity error while getting detailed CI status for PR #${prNumber}: ${terminalError}`);
+      if (verbose) console.log(`[VERBOSE] /merge: Terminal ${currentHost().displayName} entity error while getting detailed CI status for PR #${prNumber}: ${terminalError}`);
       return {
         status: 'terminal_github_entity_error',
         checks: [],

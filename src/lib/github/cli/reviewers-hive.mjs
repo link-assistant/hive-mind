@@ -52,16 +52,16 @@ const log = async (message, options = {}) => {
 // Configure command line arguments
 const createReviewersHiveYargsConfig = yargsInstance =>
   yargsInstance
-    .usage('Usage: $0 <github-url> [options]')
+    .usage('Usage: $0 <url> [options]')
     .command('$0 <github-url>', 'Monitor pull requests for review', yargs =>
       yargs.positional('github-url', {
         type: 'string',
-        description: 'GitHub organization, repository, or user URL to monitor for pull requests',
+        description: 'GitHub, GitLab or Bitbucket repository or owner URL to monitor for reviews',
       })
     )
     .option('review-label', {
       type: 'string',
-      description: 'GitHub label to identify PRs needing review',
+      description: 'Label to identify PRs needing review',
       default: 'needs-review',
       alias: 'l',
     })
@@ -139,7 +139,7 @@ const createReviewersHiveYargsConfig = yargsInstance =>
       description: 'Run once and exit instead of continuous monitoring',
       default: false,
     })
-    .demandCommand(1, 'GitHub URL is required')
+    .demandCommand(1, 'Repository or owner URL is required')
     .help('h')
     .alias('h', 'help');
 
@@ -171,16 +171,15 @@ await fs.writeFile(logFile, `# Reviewers-Hive.mjs Log - ${new Date().toISOString
 await log(`📁 Log file: ${logFile}`);
 await log('   (All output will be logged here)\n');
 
-// Parse GitHub URL to determine organization, repository, or user
+// Parse the target before selecting the provider.
 let scope = 'repository';
 let owner = null;
 let repo = null;
 
-// Parse URL format: https://github.com/owner or https://github.com/owner/repo
 const urlMatch = parseUrl(githubUrl);
 if (!urlMatch.valid || !['repo', 'user', 'organization'].includes(urlMatch.type)) {
-  await log('Error: Invalid GitHub URL format', { level: 'error' });
-  await log('Expected: https://github.com/owner or https://github.com/owner/repo', { level: 'error' });
+  await log('Error: Invalid repository or owner URL', { level: 'error' });
+  await log('Provide a GitHub, GitLab or Bitbucket URL.', { level: 'error' });
   process.exit(1);
 }
 

@@ -369,8 +369,6 @@ const finalizeDevelopmentLog = createDevelopmentLogFinalizer({
 });
 let phase = 'repository setup';
 try {
-  // Keep the failure handler and cleanup away from a checkout with a live writer.
-  if (!prepareOnly && !needsClone && (argv.resume || process.env.HIVE_MIND_KILL_RECOVERY)) await (await import('./recovery/workspace.mjs')).prepareRecoveryWorkspace(tempDir, log);
   const { forkedRepo } = await setupRepositoryAndClone({
     argv,
     owner,

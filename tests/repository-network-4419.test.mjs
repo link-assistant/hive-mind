@@ -151,7 +151,10 @@ test('failed attempts survive, with safe diagnostics in issue, PR and manager re
 
 test('an empty target nested in another worktree is neither a checkout nor a recovery source', async t => {
   const dir = await workspace(t);
-  await git(join(dir, '..'), 'init', '-q');
+  const parent = join(dir, '..');
+  await git(parent, 'init', '-q');
+  await git(parent, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base');
+  await writeFile(join(parent, 'work'), 'parent edits');
   let reason;
   await cloneRepository('a/b', dir, {}, 'a', 'b', {
     clone: () => ({ code: 0 }),
@@ -167,6 +170,10 @@ test('an empty target nested in another worktree is neither a checkout nor a rec
   const result = await commitUncommittedChangesOnCriticalError({ tempDir: dir, branchName: 'pr', $, log: quiet });
   assert.match(describePreservedWork(result), /unavailable|incomplete/i);
   assert.doesNotMatch(describePreservedWork(result), /no uncommitted changes/i);
+  const { prepareRecoveryWorkspace } = await import('../src/recovery/workspace.mjs');
+  await assert.rejects(prepareRecoveryWorkspace(dir), /incomplete clone/i);
+  assert.equal((await git(parent, 'for-each-ref', 'refs/hive-mind/recovery')).stdout, '');
+  assert.equal(await readFile(join(parent, 'work'), 'utf8'), 'parent edits');
 });
 
 test('unborn working directories require a confirmed empty remote before initialization', async t => {
@@ -178,13 +185,15 @@ test('unborn working directories require a confirmed empty remote before initial
   await writeFile(join(dir, 'work'), 'keep me');
   await git(dir, 'init', '-q', remote);
   await git(dir, 'remote', 'add', 'origin', remote);
-  await verifyExistingCheckout(dir, $);
+  assert.equal(await verifyExistingCheckout(dir, $), false, 'a confirmed empty remote can be initialized but has nothing to resume');
   await git(remote, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'test');
   await assert.rejects(verifyExistingCheckout(dir, $), /incomplete clone/i);
   const result = await commitUncommittedChangesOnCriticalError({ tempDir: dir, branchName: 'pr', $, log: quiet });
   assert.equal(result.unavailable, true);
   assert.equal(await readFile(join(dir, 'work'), 'utf8'), 'keep me');
   assert.equal((await git(dir, 'status', '--porcelain')).stdout.trim(), '?? work');
+  await git(dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base');
+  assert.equal(await verifyExistingCheckout(dir, $), true, 'a checkout with history can be resumed');
 });
 
 test('the exhausted fetch reason survives log upload and fallback notifications', async () => {

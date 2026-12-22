@@ -24,6 +24,13 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
   // call GitHub rejected with "temporarily limiting some unauthenticated downloads".
   await ensureAuthenticatedGitTransport({ $, log, reason: 'repository setup' });
 
+  // Check for a usable checkout before recovery can touch the index.
+  // Keep the lock check and local checkpoint ahead of any branch changes.
+  if (!needsClone) {
+    const hasHead = await verifyExistingCheckout(tempDir, $);
+    if (hasHead && !prepareOnly && (argv.resume || process.env.HIVE_MIND_KILL_RECOVERY)) await (await import('./recovery/workspace.mjs')).prepareRecoveryWorkspace(tempDir, log);
+  }
+
   // Set up repository and handle forking
   const { repoToClone, forkedRepo, upstreamRemote, prForkOwner } = await setupRepository(argv, owner, repo, forkOwner, issueUrl, forkRepoName);
 
@@ -33,7 +40,6 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
     // Set up upstream remote and sync fork if needed
     await setupUpstreamAndSync(tempDir, forkedRepo, upstreamRemote, owner, repo, argv);
   } else {
-    await verifyExistingCheckout(tempDir, $);
     await log('ℹ️  Skipping clone: Using existing repository in working directory');
     // Still need to ensure upstream remote is set up if using fork mode
     if (forkedRepo && upstreamRemote) {
@@ -396,14 +402,15 @@ async function detectEmptyRepository(tempDir, $) {
 
 // A .git entry alone might be an interrupted clone. Permit an unborn
 // branch only when the remote confirms it has no refs (ls-remote exit 2).
+// Return whether there is an existing commit to checkpoint on resume.
 export async function verifyExistingCheckout(tempDir, $) {
   const git = $({ cwd: tempDir, ...QUIET_PROBE });
   const prefix = await git`git rev-parse --show-prefix`;
   if (prefix.code === 0 && !prefix.stdout?.toString().trim()) {
     const head = await git`git rev-parse --verify HEAD^{commit}`;
-    if (head.code === 0) return;
+    if (head.code === 0) return true;
     const remote = await git`git ls-remote --exit-code origin`;
-    if (remote.code === 2) return;
+    if (remote.code === 2) return false;
     if (remote.code !== 0) throw new RepositorySetupError(repositoryFailure('checking origin for an incomplete clone', remote));
   }
   throw new RepositorySetupError(repositoryFailure('clone validation', 'Incomplete clone in the working directory. Keep the existing files and use a fresh directory.', false));

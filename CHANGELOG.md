@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.62.1
+
+### Patch Changes
+
+- 9d571fd: Group GitHub operations under src/lib/github and organize internal modules by feature. Keep the existing CLI commands and package entry points.
+
 ## 2.62.0
 
 ### Minor Changes

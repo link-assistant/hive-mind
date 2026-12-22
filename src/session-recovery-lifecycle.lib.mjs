@@ -18,7 +18,7 @@ export function recoveryLogLine(event) {
 export function parseRecoveryLogEvent(text) {
   const lines = String(text || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
-    const match = /^(?:\[[^\]]*\] )*\[HIVE-MIND RECOVERY\] (\{.*\})\r?$/.exec(lines[i]);
+    const match = /^(?:\d{4}-\d\d-\d\dT[\d:.]+Z )?(?:\[[^\]]*\] )*\[HIVE-MIND RECOVERY\] (\{.*\})\r?$/.exec(lines[i]);
     if (!match) continue;
     try {
       const event = JSON.parse(match[1]);

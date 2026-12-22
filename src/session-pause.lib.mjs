@@ -15,7 +15,7 @@ export const isIndeterminateDockerState = state => !state || ['unknown', 'restar
 
 export function extractPauseWorkingDirectory(text) {
   const clean = stripVTControlCharacters(String(text || ''));
-  const markers = [...clean.matchAll(/^(?:\[\d{4}-\d\d-\d\dT[\d:.]+Z\]\s*\[INFO\]\s*)?(?:Creating temporary directory(?: for resumed session)?:|📂\s+Working directory:|[ \t]*Repository dir:)\s*(\/[^\r\n]+)$/gm)];
+  const markers = [...clean.matchAll(/^(?:\d{4}-\d\d-\d\dT[\d:.]+Z )?(?:\[\d{4}-\d\d-\d\dT[\d:.]+Z\]\s*\[INFO\]\s*)?(?:Creating temporary directory(?: for resumed session)?:|📂\s+Working directory:|[ \t]*Repository dir:)\s*(\/[^\r\n]+)$/gm)];
   return markers.at(-1)?.[1]?.trim() || null;
 }
 

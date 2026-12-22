@@ -396,7 +396,7 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
   const info = makeSessionInfo(root, logPath);
   trackSession(root, { ...info, executionUuid, args: [...info.args, '--attach-logs'], oomEventObservedAt: undefined }, false);
   for (let n = 1; n <= 4; n++) {
-    await fs.appendFile(logPath, `[2026-12-20T02:48:00Z] [INFO] Creating temporary directory: ${dir}\nexecution-${n}\n📌 Session ID: ${TOOL_SESSION}\n`);
+    await fs.appendFile(logPath, `2026-12-21T18:26:40.506996429Z 📂 Working directory:        ${dir}\nexecution-${n}\n📌 Session ID: ${TOOL_SESSION}\n`);
     exitCode = null;
     await monitorSessions(bot, false, options);
     if (n === 3) {

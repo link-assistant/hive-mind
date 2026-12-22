@@ -595,7 +595,7 @@ export const isTransientNetworkError = error => isTransientNetworkErrorShared(er
  */
 export const ghRetry = async (fn, options = {}) => {
   const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply = false } = options;
-  return retryGitHubOperation(fn, { label, noun: '', maxAttempts, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
+  return retryGitHubOperation(fn, { label, noun: '', maxAttempts, networkMaxAttempts: options.maxAttempts ?? Infinity, networkRetryBudgetMs: options.networkRetryBudgetMs, signal: options.signal, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
 };
 
 /**
@@ -654,6 +654,9 @@ export const ghCmdRetry = async (cmdFn, options = {}) => {
     // Issue #4149: set by callers whose command only reads.
     retryTruncatedReply,
     maxAttempts,
+    networkMaxAttempts: options.maxAttempts ?? Infinity,
+    networkRetryBudgetMs: options.networkRetryBudgetMs,
+    signal: options.signal,
     delayMs: delay,
     backoff,
     sharedBudget: true,
@@ -705,6 +708,9 @@ export const gitCmdRetry = async (cmdFn, options = {}) => {
     label,
     noun: 'git',
     maxAttempts,
+    networkMaxAttempts: options.maxAttempts ?? (process.env.HIVE_MIND_MAX_GIT_RETRIES ? maxAttempts : Infinity),
+    networkRetryBudgetMs: options.networkRetryBudgetMs,
+    signal: options.signal,
     delayMs: delay,
     backoff,
     sharedBudget: true,

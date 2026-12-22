@@ -590,6 +590,7 @@ const runTask = async (params, taskEnv) => {
           // Issue #2169: the attempt count is only a runaway backstop — the 12-hour wall-clock budget
           // (configurable) decides when to stop, and every wait honours the 3-minute minimum.
           const retryDecision = transientRetryBudget.evaluate({
+            network: retryableError.network,
             retryCount,
             maxRetries,
             initialDelayMs: isRequestTimeoutRetry ? retryLimits.initialRequestTimeoutDelayMs : retryLimits.initialTransientErrorDelayMs,

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { networkRetryBudgetMs, networkMaxDelayMs } from './network-retry-window.lib.mjs';
 import { hasNetworkEof } from './transient-errors.lib.mjs';
 import { retryLimits } from './config.lib.mjs';
 import { parseIntegerEnv } from './env-config.lib.mjs';
@@ -110,11 +111,11 @@ export const classifyRetryableError = value => {
   }
 
   if (lower.includes('request timed out') || lower.includes('timeout_error') || lower.includes('apitimeouterror') || lower.includes('no response from api') || lower === 'request_timeout') {
-    return { message, isRetryable: true, isCapacity: false, label: 'Request timeout' };
+    return { message, isRetryable: true, isCapacity: false, network: true, label: 'Request timeout' };
   }
 
   if (lower.includes('stream disconnected before completion') || /response_?stream(?:_?connection_?failed|_?disconnected)|response_?too_?many_?failed_?attempts/i.test(lower)) {
-    return { message, isRetryable: true, isCapacity: false, label: 'Stream disconnected before completion' };
+    return { message, isRetryable: true, isCapacity: false, network: true, label: 'Stream disconnected before completion' };
   }
 
   // Issue #2023: Claude Code can close a stream-json process after tool output
@@ -137,7 +138,7 @@ export const classifyRetryableError = value => {
   // models does not help (the stall is in the response stream, not model capacity),
   // so isCapacity is false → retry with the session preserved after a backoff.
   if (lower.includes('stream idle timeout') || (lower.includes('idle timeout') && lower.includes('partial response'))) {
-    return { message, isRetryable: true, isCapacity: false, label: 'Stream idle timeout (partial response)' };
+    return { message, isRetryable: true, isCapacity: false, network: true, label: 'Stream idle timeout (partial response)' };
   }
 
   // Issue #1881: Transient socket / network disconnects from the SDK's underlying fetch.
@@ -151,7 +152,7 @@ export const classifyRetryableError = value => {
   // session aborts on a single dropped socket.
   // Upstream: anthropics/claude-code#48837, #51107, #54287, #60133.
   if (hasNetworkEof(message) || lower.includes('socket connection was closed unexpectedly') || lower.includes('socket hang up') || lower.includes('econnreset') || lower.includes('connection reset') || lower.includes('network connection lost') || lower.includes('connection error') || lower.includes('fetch failed')) {
-    return { message, isRetryable: true, isCapacity: false, label: 'Socket/connection closed unexpectedly' };
+    return { message, isRetryable: true, isCapacity: false, network: true, label: 'Socket/connection closed unexpectedly' };
   }
 
   // Issue #1955: Transient DNS resolution failures. When the local resolver, the
@@ -168,7 +169,7 @@ export const classifyRetryableError = value => {
   // line "Network lookup skipped in fixture" from issue #1955, which is not an error
   // at all).
   if (lower.includes('enotfound') || lower.includes('eai_again') || lower.includes('temporary failure in name resolution') || lower.includes('getaddrinfo') || lower.includes('dns error') || lower.includes('failed to lookup address information') || lower.includes('name or service not known')) {
-    return { message, isRetryable: true, isCapacity: false, label: 'DNS resolution failure' };
+    return { message, isRetryable: true, isCapacity: false, network: true, label: 'DNS resolution failure' };
   }
 
   // Issue #1955: Transient connection-level network failures from the OS/socket
@@ -179,7 +180,7 @@ export const classifyRetryableError = value => {
   // equivalents. ETIMEDOUT/"timed out" here is the connection/socket timeout
   // (distinct from the API-level "request timed out" handled above).
   if (lower.includes('etimedout') || lower.includes('connection timed out') || lower.includes('econnrefused') || lower.includes('connection refused') || lower.includes('ehostunreach') || lower.includes('no route to host') || lower.includes('enetunreach') || lower.includes('network is unreachable') || lower.includes('epipe') || lower.includes('eai_fail')) {
-    return { message, isRetryable: true, isCapacity: false, label: 'Transient network connection failure' };
+    return { message, isRetryable: true, isCapacity: false, network: true, label: 'Transient network connection failure' };
   }
 
   // Issue #1955: Transient HTTP gateway / proxy errors (502 Bad Gateway, 504 Gateway
@@ -295,14 +296,18 @@ export const formatRetryDuration = ms => {
 //   const budget = createTransientRetryBudget();
 //   const decision = budget.evaluate({ retryCount, maxRetries, initialDelayMs, maxDelayMs, minDelayMs });
 //   if (decision.allowed) { budget.grant(); ...wait decision.delayMs... } else { fail(decision) }
-export const createTransientRetryBudget = ({ budgetMs = retryLimits.transientErrorRetryBudgetMs, deadlineAtMs = parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', null), now = () => Date.now() } = {}) => {
+export const createTransientRetryBudget = ({ budgetMs: explicitBudget, deadlineAtMs = parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', null), now = () => Date.now() } = {}) => {
+  const apiBudget = explicitBudget ?? retryLimits.transientErrorRetryBudgetMs;
+  let budgetMs = apiBudget;
   let startedAt = null;
   let retriesGranted = 0;
   let recoveries = 0;
   const elapsedMs = (time = now()) => (startedAt === null ? 0 : Math.max(0, time - startedAt));
   const remainingMs = (time = now()) => (budgetMs > 0 ? Math.max(0, budgetMs - elapsedMs(time)) : Infinity);
   return {
-    budgetMs,
+    get budgetMs() {
+      return budgetMs;
+    },
     elapsedMs,
     remainingMs,
     get retriesGranted() {
@@ -325,15 +330,17 @@ export const createTransientRetryBudget = ({ budgetMs = retryLimits.transientErr
       if (startedAt === null) startedAt = now();
       retriesGranted += 1;
     },
-    evaluate({ retryCount = 0, maxRetries = retryLimits.maxTransientErrorRetries, initialDelayMs, maxDelayMs, minDelayMs = 0 } = {}) {
-      const delayMs = getRetryDelayMs({ retryCount, initialDelayMs, maxDelayMs, minDelayMs });
+    evaluate({ network = false, retryCount = 0, maxRetries = retryLimits.maxTransientErrorRetries, initialDelayMs, maxDelayMs, minDelayMs = 0 } = {}) {
+      budgetMs = network ? (explicitBudget ?? networkRetryBudgetMs()) : apiBudget;
+      const backoff = getRetryDelayMs({ retryCount, initialDelayMs, maxDelayMs, minDelayMs });
+      const delayMs = network && process.env.HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS ? Math.min(backoff, networkMaxDelayMs()) : backoff;
       const time = now();
       const base = { delayMs, elapsedMs: elapsedMs(time), remainingMs: remainingMs(time), budgetMs, retryCount, maxRetries };
       if (retryCount >= maxRetries) return { ...base, allowed: false, reason: 'count' };
       // A wait ending at the deadline also leaves no time for the next attempt.
       if (deadlineAtMs !== null && delayMs >= deadlineAtMs - time) return { ...base, allowed: false, reason: 'deadline', deadlineRemainingMs: Math.max(0, deadlineAtMs - time) };
       // Never start a wait that would run past the budget window.
-      if (delayMs > base.remainingMs) return { ...base, allowed: false, reason: 'budget' };
+      if (delayMs > base.remainingMs || (network && (budgetMs === 0 || delayMs === base.remainingMs))) return { ...base, allowed: false, reason: 'budget' };
       return { ...base, allowed: true, reason: null };
     },
     // One-line explanation for the "giving up" log, e.g.
@@ -532,6 +539,7 @@ export const retryTransientFailure = async ({ tool, retryableError, sessionId, a
   if (!retryableError.isRetryable) return false;
   const isRequestTimeout = retryableError.label === 'Request timeout';
   const options = {
+    network: retryableError.network,
     retryCount,
     maxRetries: isRequestTimeout ? retryLimits.maxRequestTimeoutRetries : retryLimits.maxTransientErrorRetries,
     initialDelayMs: isRequestTimeout ? retryLimits.initialRequestTimeoutDelayMs : retryLimits.initialTransientErrorDelayMs,

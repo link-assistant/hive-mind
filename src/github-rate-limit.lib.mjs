@@ -372,6 +372,9 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
     label,
     retryTruncatedReply: options.retryTruncatedReply === true,
     maxAttempts: transientMaxAttempts,
+    networkMaxAttempts: options.transientMaxAttempts ?? (process.env.HIVE_MIND_MAX_GITHUB_TRANSIENT_RETRIES ? transientMaxAttempts : Infinity),
+    networkRetryBudgetMs: options.networkRetryBudgetMs,
+    signal: options.signal,
     delayMs: transientDelay,
     backoff: transientBackoff,
     sleep: ms => sleepWithCountdown(ms, log),
@@ -468,7 +471,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
     if (strings && !Array.isArray(strings) && typeof strings === 'object') {
       // A stub `$` (tests) may return something else; it is passed through as before.
       const bound = dollar(strings);
-      return typeof bound === 'function' ? wrapDollarWithGhRetry(bound, options) : bound;
+      return typeof bound === 'function' ? wrapDollarWithGhRetry(bound, { ...options, signal: strings.signal ?? options.signal }) : bound;
     }
     // Reconstruct the literal command for inspection (sufficient — leading
     // `gh ` is what we care about).

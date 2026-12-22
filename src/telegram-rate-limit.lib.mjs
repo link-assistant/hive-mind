@@ -1,3 +1,5 @@
+import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
+import { setTimeout as abortableSleep } from 'node:timers/promises';
 import { isRetryableConnectionError, throwIfAborted } from './network-retry.lib.mjs';
 /* eslint-disable no-await-in-loop -- the governor waits before each retry by design */
 /**
@@ -575,7 +577,7 @@ function formatWindows(counts) {
  * @param {number} [options.maxRetries] - retries of a normal-priority request after a real 429
  * @param {(ms: number) => Promise<void>} [options.sleep]
  */
-export function installTelegramRateLimitTracker(telegram, { tracker = defaultTracker, verbose = false, maxWaitMs = DEFAULT_MAX_WAIT_MS, maxRetries = DEFAULT_MAX_RETRIES, sleep = defaultSleep } = {}) {
+export function installTelegramRateLimitTracker(telegram, { tracker = defaultTracker, verbose = false, maxWaitMs = DEFAULT_MAX_WAIT_MS, maxRetries = DEFAULT_MAX_RETRIES, networkRetryBudgetMs, sleep = defaultSleep } = {}) {
   if (!telegram || telegram[TRACKER_INSTALLED]) return telegram;
   const originalCallApi = telegram.callApi;
   if (typeof originalCallApi !== 'function') return telegram;
@@ -604,6 +606,8 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
     const priority = getTelegramRequestPriority();
     const budget = { remainingMs: maxWaitMs };
+    const signal = rest[0]?.signal;
+    const window = createNetworkRetryWindow({ signal, networkRetryBudgetMs });
     for (let attempt = 0; ; attempt++) {
       const pending = await admit(method, payload, priority, budget);
       try {
@@ -614,15 +618,19 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
       } catch (error) {
         const observed = tracker.recordError(error, pending);
         if (!observed) {
-          const delay = 250 * 2 ** attempt;
           const readOnly = method.startsWith('get');
-          const transient = isRetryableConnectionError(error, readOnly) || (readOnly && error?.response?.error_code >= 500);
-          if (transient && priority !== TELEGRAM_PRIORITY_LOW && attempt < maxRetries && delay <= budget.remainingMs && !rest[0]?.signal?.aborted) {
+          const transport = !error?.response && isRetryableConnectionError(error, readOnly);
+          const serverError = readOnly && error?.response?.error_code >= 500;
+          const delay = transport ? window.next(attempt + 1, 250) : 250 * 2 ** attempt;
+          const retry = transport ? delay !== null : serverError && attempt < maxRetries && delay <= budget.remainingMs;
+          if (retry && priority !== TELEGRAM_PRIORITY_LOW && !signal?.aborted) {
             tracker.retriedRequests++;
-            budget.remainingMs -= delay;
+            if (!transport) budget.remainingMs -= delay;
             if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms`);
-            await sleep(delay);
-            throwIfAborted(rest[0]?.signal);
+            if (sleep === defaultSleep && signal?.addEventListener) await abortableSleep(delay, undefined, { signal });
+            else await sleep(delay);
+            throwIfAborted(signal);
+            if (transport && window.expired()) throw error;
             continue;
           }
           // Issue #2571: failed calls (e.g. "message is not modified") still count

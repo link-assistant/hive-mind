@@ -1,5 +1,6 @@
 // Keep this module usable before CLI dependencies have been installed.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
 import { NETWORK_TRANSIENT_PATTERNS, collectErrorText, hasNetworkEof } from './transient-errors.lib.mjs';
 
 /**
@@ -50,7 +51,8 @@ export function throwIfAborted(signal) {
 
 // Keep the caller's deadline across requests, body reads and backoff. Only
 // discard a response when we actually retry. Callers own final HTTP errors.
-export async function retryNetwork(request, { signal, timeoutMs, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry } = {}) {
+export async function retryNetwork(request, { signal, timeoutMs, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry, networkRetryBudgetMs, maxAttempts } = {}) {
+  const window = createNetworkRetryWindow({ signal, networkRetryBudgetMs });
   const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
   for (let attempt = 1; ; attempt++) {
     throwIfAborted(signal);
@@ -67,25 +69,29 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
       if ((response && (!readOnly || response.ok === false)) || !isRetryableConnectionError(error, readOnly)) throw error;
       failure = error;
     }
-    const delay = Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
-    if (attempt === 3 || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
+    // Received HTTP errors retain their own short policy. Only a transport
+    // outage can consume the longer window.
+    const delay = failure ? window.next(attempt, 250) : Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
+    if (delay === null || attempt >= (maxAttempts ?? (failure ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
       if (failure) throw failure;
       return read(response);
     }
     if (!failure && response.body?.cancel) await Promise.resolve(response.body.cancel()).catch(() => {});
-    log?.(`${failure ? 'Transport error' : 'HTTP ' + response.status}, retry ${attempt}/2 in ${delay} ms`);
+    log?.(`${failure ? 'Transport error' : 'HTTP ' + response.status}, retry ${attempt} in ${delay} ms`);
     await sleepImpl(delay, undefined, { signal });
+    throwIfAborted(signal);
+    if (failure && (window.expired() || Date.now() >= deadline)) throw failure;
     if (canRetry && !(await canRetry())) throw new Error('Request credentials changed during retry');
   }
 }
 
-export function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, ...options } = {}) {
-  const signal = init.signal ?? url?.signal ?? AbortSignal.timeout(30_000);
+export function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, attemptTimeoutMs = 30_000, ...options } = {}) {
+  const signal = init.signal ?? url?.signal;
   const method = (init.method ?? url?.method ?? 'GET').toUpperCase();
   const readOnly = method === 'GET' || method === 'HEAD';
   const body = init.body ?? url?.body;
   // network-retry-ok: retryNetwork drives this callback for replayable requests.
-  const request = async () => fetchImpl(url, { ...init, signal });
+  const request = async () => fetchImpl(url, { ...init, signal: signal ?? AbortSignal.timeout(attemptTimeoutMs) });
   // Streams and Request bodies cannot be reused.
   if (body != null && typeof body !== 'string') return request().then(options.read);
   return retryNetwork(request, { ...options, signal, readOnly });

@@ -1,0 +1,58 @@
+title:	[hive-manager] Recovery lifecycle attempts stay in running phase when superseded
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:
+parent:	link-assistant/hive-mind#4421
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4399
+--
+## Problem
+
+On Hive Mind `2.60.7`, the `session_recovery_lifecycle` event stream for one recovery chain has 276 events across 3 attempts, but attempts 1 and 2 never emit a terminal phase. The next attempt starts while the previous attempt is still recorded as `phase: "running"` with `exitCode: null`.
+
+## Evidence
+
+Deployment: local Docker `hive-mind` container, `2.60.7`.
+Session: `d3e61a65-6503-4e6b-90d7-ce48bcc13a3c` / execution `54d22ce2-93e7-4052-b2b6-3e59bbcc61cc` (PR https://github.com/link-foundation/universal-translator/pull/58).
+
+Grouped lifecycle events:
+
+- attempt 1: 157 events, `2026-12-20T20:29:18.594Z` -> `2026-12-21T09:22:41.064Z`; last event `phase: "running"`, `exitCode: null`. Attempt 2 starts at `2026-12-21T09:23:54.287Z`.
+- attempt 2: 114 events, `2026-12-21T09:23:54.287Z` -> `2026-12-21T18:19:35.227Z`; last event `phase: "running"`, `exitCode: null`. Attempt 3 starts at `2026-12-21T18:24:54.774Z`.
+- attempt 3: 5 events, `2026-12-21T18:24:54.774Z` -> `2026-12-21T18:27:50.070Z`; terminal `phase: "failed"`, `exitCode: 1`, `outerTerminal: true`.
+
+Example final attempt-2 event:
+
+```json
+{"kind":"container","attempt":2,"phase":"running","exitCode":null,"outerTerminal":false,"sessionName":"d3e61a65-6503-4e6b-90d7-ce48bcc13a3c","executionUuid":"54d22ce2-93e7-4052-b2b6-3e59bbcc61cc","at":"2026-12-21T18:19:35.226Z"}
+```
+
+## Impact
+
+The Telegram lifecycle card and any consumer reading the latest lifecycle phase show a stale `running` attempt after it has been superseded. The actual outcome of attempts 1 and 2 is lost from the lifecycle stream, making recovery status ambiguous.
+
+## Suggested fix
+
+When a new recovery attempt supersedes a previous attempt, or when the outer session ends, emit a terminal/superseded lifecycle phase for the previous attempt before starting the next one. Add a test asserting every attempt in a chain ends in a terminal phase or an explicit `superseded` phase.
+
+Related: #4261, #3435.
+
+## Additional evidence
+
+- Source: `telegram-bot.log` contains **276** `session_recovery_lifecycle` events for this chain; all rotated `telegram-bot*.log` files contain **282** (the remainder are older chains).
+- Per-attempt phase counts:
+  - attempt 1: `waiting` 1, `launching` 3, `running` 153.
+  - attempt 2: `waiting` 1, `launching` 3, `running` 110.
+  - attempt 3: `waiting` 1, `launching` 3, `failed` 1.
+- Matching structured events are present in the bot file logs: `session_kill_recovery_decision` (4 total), `session_completed` (93), `session_completion_notified` (93), and `session_tracked` (58 in the current log).
+- The same bot file logs do **not** contain the `[VERBOSE]` OOM or warning lines (`oomKilled`, `oomEventObservedAt`, `ECONNRESET`, `host-metrics`, etc.); those appear only in Docker stdout/session state.
+- Recovery context: the three `session_kill_recovery_decision` events for this chain all show `exitCode: 137`, `status: "killed"`, `killed: true`, `oomEventOnly: false`, `attemptRecovery: true` at `2026-12-20T20:29:18.587Z`, `2026-12-21T09:23:54.283Z`, and `2026-12-21T18:24:54.769Z`. Attempt 3 later failed with `.git/index.lock`; work was auto-committed to `recovery/detached-head` and failure comment `7922359225` was posted on PR #58.
+- This issue is specifically about the missing terminal/superseded lifecycle phase; OOM/recovery reporting issues are tracked separately in #4261, #3435, and #4347.

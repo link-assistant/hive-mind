@@ -22,7 +22,7 @@ test('direct GitHub commands and endpoints stay in the GitHub adapter', () => {
   function inspect(directory) {
     for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
       const file = join(directory, entry.name);
-      if (file === join('src', 'lib', 'github')) continue;
+      if (file === join('src', 'lib', 'github') || file === join('src', 'lib', 'git-hosting')) continue;
       if (entry.isDirectory()) {
         inspect(file);
         continue;

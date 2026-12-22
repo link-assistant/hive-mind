@@ -87,7 +87,7 @@ runTest('solve.mjs --help', () => {
     throw new Error('--help should show proper usage information');
   }
 
-  if (!output.includes('The GitHub issue URL to solve')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository, issue')) {
     throw new Error('--help should show positional argument description');
   }
 
@@ -105,7 +105,7 @@ runTest('solve.mjs -h', () => {
     throw new Error('-h should show proper usage information');
   }
 
-  if (!output.includes('The GitHub issue URL to solve')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository, issue')) {
     throw new Error('-h should show positional argument description');
   }
 

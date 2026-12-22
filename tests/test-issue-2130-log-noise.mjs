@@ -289,7 +289,7 @@ test('the probes evidenced in the attached logs are all quiet now', async () => 
   // mirrored `gh` output landed in the log that is attached to the pull request.
   const probes = [
     { file: 'src/lib/github/terminal-state.mjs', pattern: /rawDollar\(QUIET_PROBE\)/, why: 'a ~33 KB pull request object, once per watch iteration' },
-    { file: 'src/lib/github/logs/post-finish-sanitization-sweep.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/issues\/\$\{prNumber\}\/comments/, why: '46 KB of comment JSON per restart' },
+    { file: 'src/lib/github/logs/post-finish-sanitization-sweep.mjs', pattern: /quietProbe\(\$\)`gh api \$\{conversationPath\(owner, repo, prNumber\)\} --paginate/, why: '46 KB of comment JSON per restart' },
     // Issue #3740: the library runs `gh auth token` with execFile and returns the value without printing it.
     { file: 'src/lib/logging/sanitize/token-sanitization.mjs', pattern: /loadSensitiveDataSanitizer\(\)\.knownSecretsFromGitHubAuth\(\)/, why: 'the call that discovers which secrets must be masked' },
     { file: 'src/lib/github/index.mjs', pattern: /\$\(QUIET_PROBE\)`gh auth status --show-token`/, why: 'a live credential in clear text' },

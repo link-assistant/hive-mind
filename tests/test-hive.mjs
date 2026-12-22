@@ -97,7 +97,7 @@ runTest('hive.mjs --help', () => {
     throw new Error('--help should show proper usage information');
   }
 
-  if (!output.includes('GitHub organization, repository, or user URL to monitor')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository')) {
     throw new Error('--help should show positional argument description');
   }
 
@@ -115,7 +115,7 @@ runTest('hive.mjs -h', () => {
     throw new Error('-h should show proper usage information');
   }
 
-  if (!output.includes('GitHub organization, repository, or user URL to monitor')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository')) {
     throw new Error('-h should show positional argument description');
   }
 

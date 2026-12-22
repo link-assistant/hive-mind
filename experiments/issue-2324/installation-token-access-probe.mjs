@@ -1,3 +1,5 @@
+import console from 'node:console';
+import { URL } from 'node:url';
 // Run with --experimental-vm-modules. Exercise the production access decisions
 // without a network call or loading the solver's unrelated runtime dependencies.
 import { readFileSync } from 'node:fs';
@@ -31,6 +33,8 @@ for (const fixture of cases) {
     modules.set(new URL(name, src).href, module);
   };
   synthetic('./lib/runtime/modules/use-m-bootstrap.mjs', { ensureUseM: async () => {} });
+  synthetic('./lib/git-hosting/context.mjs', { repositoryUrl: (owner, repo) => 'https://github.com/' + owner + '/' + repo });
+  synthetic('./lib/github/rate-limit.mjs', { wrapDollarWithGhRetry: dollar => dollar });
   synthetic('./lib.mjs', { log, ghCmdRetry });
   synthetic('./lib/github/index.mjs', { detectRepositoryVisibility: async () => ({ isPublic: true }) });
   const link = async (name, referrer) => {
@@ -62,7 +66,7 @@ for (const fixture of cases) {
   const githubSource = readFileSync(new URL('../../src/lib/github/index.mjs', import.meta.url), 'utf8');
   const start = githubSource.indexOf('export const checkRepositoryWritePermission =');
   const end = githubSource.indexOf('\n/**', start);
-  const writeModule = new vm.SourceTextModule(`import { log, ghCmdRetry } from './lib.mjs';\nimport { repositoryWriteAccess } from './lib/github/repositories/write-access.mjs';\nconst { $: rawDollar$ } = await use('command-stream');\nconst $ = rawDollar$;\nconst QUIET_PROBE = {};\nconst reportError = () => {};\nconst cleanErrorMessage = String;\n${githubSource.slice(start, end)}`, { context, identifier: src.href });
+  const writeModule = new vm.SourceTextModule(`import { repositoryUrl as hostingRepositoryUrl } from './lib/git-hosting/context.mjs';\nimport { log, ghCmdRetry } from './lib.mjs';\nimport { repositoryWriteAccess } from './lib/github/repositories/write-access.mjs';\nconst { $: rawDollar$ } = await use('command-stream');\nconst $ = rawDollar$;\nconst QUIET_PROBE = {};\nconst reportError = () => {};\nconst cleanErrorMessage = String;\n${githubSource.slice(start, end)}`, { context, identifier: src.href });
   await writeModule.link(link);
   await writeModule.evaluate();
   const canProceed = await writeModule.namespace.checkRepositoryWritePermission('fixture', 'task');

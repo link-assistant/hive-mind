@@ -15,7 +15,9 @@ if (typeof globalThis.use === 'undefined') {
   await ensureUseM();
 }
 const use = globalThis.use;
-const { $ } = await use('command-stream');
+const { $: rawDollar } = await use('command-stream');
+const { wrapDollarWithGhRetry } = await import('../rate-limit.mjs');
+const $ = wrapDollarWithGhRetry(rawDollar);
 
 const lib = await import('../../../lib.mjs');
 const { log, ghCmdRetry } = lib;

@@ -27,6 +27,7 @@
  * `npm install` (helm-release).
  */
 
+import { routeRunner } from '../git-hosting/routing.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 import { setTimeout as sleepUntil } from 'node:timers/promises';
 import { execSync } from 'node:child_process';
@@ -429,11 +430,12 @@ export const wrapRunnerWithTransientRetry = (run, options = {}) => {
   if (typeof run !== 'function') throw new TypeError(`Expected a command runner function, received ${typeof run}.`);
   if (isGitHubRetryWrapped(run)) return run;
   const { retryGh = retryGitHubOperation, retryGit = retryGitHubOperation, ...retryOptions } = options;
+  const routed = routeRunner(run);
   const wrapped = (command, args = [], runOptions) => {
     const operation = classifyGitHubCommand(command, args);
     if (!operation) return run(command, args, runOptions);
     const retry = operation.tool === 'gh' ? retryGh : retryGit;
-    return retry(() => run(command, args, runOptions), { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, signal: runOptions?.signal, ...retryOptions });
+    return retry(() => routed(command, args, runOptions), { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, signal: runOptions?.signal, ...retryOptions });
   };
   wrapped.raw = run;
   wrapped[GITHUB_RETRY_WRAPPED] = true;

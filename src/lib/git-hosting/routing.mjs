@@ -17,8 +17,9 @@ const replaceCommand = command => command.replace(leading, (_, before) => before
 
 function unavailable(result) {
   if (!result || result.code === 0) return false;
-  const stderr = String(result.stderr || (result.code === 127 && result.stdout) || '');
-  return missingFeature({ ...result, code: result.code, stderr }) || /(?:^|:\s*)gh: (?:command )?not found/m.test(stderr);
+  const stderr = result.stderr?.toString() ?? '';
+  const diagnostic = result.code === 127 ? stderr + '\n' + (result.stdout?.toString() ?? '') : stderr;
+  return missingFeature({ ...result, code: result.code, stderr }) || /(?:^|:\s*)gh: (?:command )?not found/m.test(diagnostic);
 }
 async function route(native, fallback) {
   if (currentHost().name !== 'github') return fallback();

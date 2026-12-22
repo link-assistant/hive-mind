@@ -21,7 +21,7 @@ import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
 import { limitReset, retryLimits, networkAttemptLimit } from '../runtime/errors/retry-config.mjs';
-import { routeRunner, runShell, runTemplate } from '../git-hosting/routing.mjs';
+import { runShell, runTemplate } from '../git-hosting/routing.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './operation-retry.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from '../runtime/errors/transient-errors.mjs';
@@ -527,7 +527,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
  * @returns {(command: string, args: string[], options?: object) => Promise<R>}
  */
 export const wrapRunnerWithGitHubRetry = (run, options = {}) =>
-  wrapRunnerWithTransientRetry(routeRunner(run), {
+  wrapRunnerWithTransientRetry(run, {
     ...options,
     retryGh: (fn, retryOptions) => ghWithRateLimitRetry(fn, retryOptions),
     retryGit: async (fn, retryOptions) => {

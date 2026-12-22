@@ -147,10 +147,11 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     }
     // A /stop can arrive while this session is waiting. Recheck the mutable
     // tracked record before either resume path so cancellation wins (#2498).
-    if (sessionInfo?.stopRequestedByUser === true) {
+    const stopped = async () => {
       await notify({ phase: 'stopped', attempt: plan.attempt, reason: 'Stopped before launch by the operator.' });
       return fail('stopped-by-user');
-    }
+    };
+    if (sessionInfo?.stopRequestedByUser) return stopped();
     await notify({ phase: 'launching', attempt: plan.attempt });
     // Preferred path: re-enter the container the work already happened in.
     const recoveryStartedAt = new Date().toISOString();
@@ -162,10 +163,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       : null;
     const check = async () => {
       const blocked = await recoveryBlocked({ sessionName, sessionInfo, runner, others });
-      if (blocked) await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery skipped because ' + blocked });
+      if (blocked && !sessionInfo.stopRequestedByUser) await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery skipped because ' + blocked });
       return blocked || sessionInfo.stopRequestedByUser;
     };
-    if (await check()) return fail(sessionInfo.stopRequestedByUser ? 'stopped-by-user' : 'task-active');
+    if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
     const inPlace = skipInPlace ? { resumed: false, reason: 'previous-in-place-start-failed', error: skipInPlace, sessionId: null, executionUuid: null, mode: null } : await resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify, snapshotGuard, verbose });
     let newSessionId = inPlace.sessionId;
     let executionUuid = inPlace.executionUuid;
@@ -176,6 +177,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     let freshResume = null;
 
     if (!inPlace.resumed) {
+      if (sessionInfo.stopRequestedByUser) return stopped();
       if (inPlace.error) await notify({ phase: 'launching', attempt: plan.attempt, reason: `${inPlace.error} Starting a fresh isolated session.` });
       // Issue #2888: a new container resumes only a tool session it can reach.
       const fresh = await resolveFreshCommand({ sessionName, sessionInfo, command: plan.command, runner, verbose });
@@ -185,7 +187,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       else if (fresh?.detail) console.log(`[session-kill-resume] ${sessionName}: ${fresh.detail}`);
       newSessionId = runner.generateSessionId();
       const tool = sessionInfo?.tool || 'claude';
-      if (await check()) return fail(sessionInfo.stopRequestedByUser ? 'stopped-by-user' : 'task-active');
+      if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
       const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, killRecovery: true, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
       if (!result?.success) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: result?.error || 'Automatic recovery could not start a fresh isolated session.' });

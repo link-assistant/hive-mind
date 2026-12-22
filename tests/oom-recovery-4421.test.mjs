@@ -223,3 +223,28 @@ test('a refused launch records the prior kill and a distinct failure with no inv
   assert.equal(sessionInfo.recoveryLifecycle.outerTerminal, true);
   assert.equal(sessionInfo.recoveryLifecycle.exitCode, null);
 });
+
+test('a stop during launch preparation closes the pending attempt without a process exit', async () => {
+  const { startKillRecoverySession } = await import('../src/session-kill-resume.lib.mjs');
+  const { recoveryLifecycleCallback } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const sessionInfo = { isolationBackend: 'screen' };
+  const events = [];
+  const result = await startKillRecoverySession({
+    sessionInfo,
+    sessionName: 'prior',
+    plan: { shouldResume: true, attempt: 1, maxAttempts: 5, command: { args: [] } },
+    onLifecycle: recoveryLifecycleCallback({ sessionInfo, sessionName: 'prior', previousExitCode: 137, logEvent: (_, event) => events.push(event) }),
+    runner: { generateSessionId: () => 'next', executeWithIsolation: async () => assert.fail('never launched') },
+    resolveFreshCommand: async () => {
+      sessionInfo.stopRequestedByUser = true;
+      return null;
+    },
+    sleep: async () => {},
+    trackSession: () => assert.fail('never tracked'),
+  });
+  assert.equal(result.reason, 'stopped-by-user');
+  assert.deepEqual(
+    events.filter(e => e.outerTerminal).map(e => [e.attempt, e.phase, e.exitCode]),
+    [[1, 'stopped', null]]
+  );
+});

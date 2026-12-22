@@ -13,6 +13,8 @@ import { exec, execSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createNetworkRetryWindow } from '../src/network-retry-window.lib.mjs';
+import { describeTransientError } from '../src/transient-errors.lib.mjs';
 import { installAliasWithoutBinLinks, USE_M_PACKAGE_VERSIONS } from '../src/use-with-retry.lib.mjs';
 
 const execAsync = promisify(exec);
@@ -35,32 +37,52 @@ const debug = (message, ...rest) => {
 
 export const aliasForPackage = (packageName, version = USE_M_PACKAGE_VERSIONS[packageName] ?? 'latest') => `${packageName.replace('@', '').replace('/', '-')}-v-${version}`;
 
-export const isRetryableNpmError = error => {
-  if (!error) return false;
-  const haystack = `${error.stderr || ''}${error.stdout || ''}${error.message || ''}`;
-  return /ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|ECONNRESET|ENETUNREACH|ETIMEDOUT|EAI_AGAIN|429|503/i.test(haystack);
-};
+function npmFailureKind(error) {
+  const { text, category } = describeTransientError(error);
+  if (category === 'network') return 'network';
+  if (/ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|429|503/i.test(text)) return 'temporary';
+  return null;
+}
+
+export const isRetryableNpmError = error => npmFailureKind(error) !== null;
 
 export const computeBackoffMs = (attempt, baseDelayMs = BASE_DELAY_MS) => baseDelayMs * 2 ** (attempt - 1);
 
+// Keep short retry limits for filesystem races and registry responses.
+// An explicit attempt limit also applies to connection failures.
+export function createNpmRetry({ attempts, fallbackAttempts, networkRetryBudgetMs, baseDelayMs, sleeper, logRetry }) {
+  const window = createNetworkRetryWindow({ networkRetryBudgetMs });
+  return async (error, attempt) => {
+    const kind = npmFailureKind(error);
+    if (!kind || (attempts !== undefined && attempt >= attempts)) return false;
+    const transport = kind === 'network';
+    if (!transport && attempt >= (attempts ?? fallbackAttempts)) return false;
+    const delayMs = transport ? window.next(attempt, baseDelayMs) : computeBackoffMs(attempt, baseDelayMs);
+    if (delayMs === null) return false;
+    logRetry(`Transient npm failure, retrying in ${delayMs}ms`);
+    await sleeper(delayMs);
+    return !transport || !window.expired();
+  };
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export const installWithRetry = async ({ packageName, version = USE_M_PACKAGE_VERSIONS[packageName] ?? 'latest', alias, globalRoot, runner = execAsync, repairBinLinkConflict = installAliasWithoutBinLinks, attempts = MAX_ATTEMPTS, baseDelayMs = BASE_DELAY_MS, sleeper = sleep }) => {
+export const installWithRetry = async ({ packageName, version = USE_M_PACKAGE_VERSIONS[packageName] ?? 'latest', alias, globalRoot, runner = execAsync, repairBinLinkConflict = installAliasWithoutBinLinks, attempts, networkRetryBudgetMs, baseDelayMs = BASE_DELAY_MS, sleeper = sleep }) => {
   const specifier = `${packageName}@${version}`;
   // use-m imports modules and never needs their global CLI links. Disabling
   // bin links lets pinned aliases coexist with an older `-v-latest` alias
   // during upgrades (otherwise npm fails with EEXIST for packages such as zx).
   const command = `npm install -g --no-bin-links ${alias}@npm:${specifier}`;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  const retry = createNpmRetry({ attempts, fallbackAttempts: MAX_ATTEMPTS, networkRetryBudgetMs, baseDelayMs, sleeper, logRetry: debug });
+  for (let attempt = 1; ; attempt++) {
     try {
-      debug(`attempt ${attempt}/${attempts}: ${command}`);
+      debug(`attempt ${attempt}: ${command}`);
       await runner(command);
       log(`✅ installed ${specifier} as ${alias} (attempt ${attempt})`);
       return { ok: true, attempt };
     } catch (error) {
-      const retryable = isRetryableNpmError(error);
       const installed = globalRoot && existsSync(join(globalRoot, alias, 'package.json'));
-      log(`⚠️  attempt ${attempt}/${attempts} failed for ${packageName}: ${error.message?.split('\n')[0] || error}`);
+      log(`⚠️  attempt ${attempt} failed for ${packageName}: ${error.message?.split('\n')[0] || error}`);
       debug('stderr:', error.stderr || '(none)');
       debug('stdout:', error.stdout || '(none)');
       if (/\bEEXIST\b/.test(`${error.stderr || ''}${error.message || ''}`)) {
@@ -76,16 +98,12 @@ export const installWithRetry = async ({ packageName, version = USE_M_PACKAGE_VE
         log(`ℹ️  ${alias} already present in ${globalRoot}; treating as success despite npm error`);
         return { ok: true, attempt, recovered: true };
       }
-      if (!retryable || attempt === attempts) {
+      if (!(await retry(error, attempt))) {
         log(`❌ giving up on ${specifier} after ${attempt} attempt(s)`);
         return { ok: false, attempt, error };
       }
-      const delayMs = computeBackoffMs(attempt, baseDelayMs);
-      debug(`retrying in ${delayMs}ms`);
-      await sleeper(delayMs);
     }
   }
-  return { ok: false, attempt: attempts };
 };
 
 const getNpmGlobalRoot = () => {

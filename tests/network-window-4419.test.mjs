@@ -100,3 +100,38 @@ test('CLI connection probes retry both command failure shapes and recheck admiss
   const stop = createRouterConnectionRunner({ $: () => () => failure, tool: 'claude', env: () => ({}), networkRetryBudgetMs: 0, sleep: assert.fail });
   assert.equal(await stop`claude -p hi`, failure);
 });
+
+test('npm setup scripts wait for transport recovery and respect explicit limits', async () => {
+  const { installWithRetry: npm } = await import('../scripts/npm-install-with-retry.mjs');
+  const { installWithRetry: preinstall } = await import('../scripts/preinstall-use-m-packages.mjs');
+  for (const install of [npm, preinstall]) {
+    let calls = 0;
+    const runner = async () => {
+      if (++calls === 7) return { code: 0 };
+      const failure = { code: 1, stderr: 'npm error code ECONNRESET' };
+      if (install === preinstall) throw failure;
+      return failure;
+    };
+    const options = { args: ['ci'], packageName: 'example', alias: 'example-v-latest', runner, sleeper: quiet };
+    assert.equal((await install(options)).ok, true);
+    assert.equal(calls, 7);
+    calls = 0;
+    assert.equal((await install({ ...options, attempts: 2 })).attempt, 2);
+    calls = 0;
+    assert.equal((await install({ ...options, networkRetryBudgetMs: 0 })).attempt, 1);
+  }
+});
+
+test('Telegram startup does not restart an exhausted network retry window', async () => {
+  const { launchBotWithRetry } = await import('../src/telegram-bot-launcher.lib.mjs');
+  const reset = new Error('ECONNRESET');
+  let calls = 0;
+  const bot = {
+    telegram: { deleteWebhook: quiet },
+    launch() {
+      if (++calls === 1) throw reset;
+    },
+  };
+  await assert.rejects(launchBotWithRetry(bot, {}, { networkRetryBudgetMs: 0, baseDelayMs: 1 }), error => error === reset);
+  assert.equal(calls, 1);
+});

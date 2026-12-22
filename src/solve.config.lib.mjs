@@ -1,4 +1,5 @@
 import { endpointOption, normalizeRouting } from './orchestrator/lib/options.mjs';
+import { CLOSED_ISSUE_MERGE_OPTIONS } from './solve.closed-issue.lib.mjs';
 import { DEFAULT_TOOL } from './default-tool.lib.mjs';
 import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
 // CLI configuration module for solve command
@@ -359,21 +360,7 @@ export const SOLVE_OPTION_DEFINITIONS = {
     description: 'Automatically merge the pull request when the working session is finished and all CI/CD statuses pass and PR is mergeable. Implies --auto-restart-until-mergeable.',
     default: false,
   },
-  'auto-merge-completed-issues': {
-    type: 'boolean',
-    description: 'Allow --auto-merge when the linked issue was closed as completed.',
-    default: true,
-  },
-  'auto-merge-duplicate-issues': {
-    type: 'boolean',
-    description: 'Allow --auto-merge when the linked issue was closed as a duplicate.',
-    default: true,
-  },
-  'auto-merge-not-planned-issues': {
-    type: 'boolean',
-    description: 'Allow --auto-merge when the linked issue was closed as not planned.',
-    default: false,
-  },
+  ...CLOSED_ISSUE_MERGE_OPTIONS,
   'auto-restart-until-mergeable': {
     type: 'boolean',
     description: 'Auto-restart until PR becomes mergeable (no iteration limit). Restarts on new comments from non-bot users, CI failures, merge conflicts, or other issues. Does NOT auto-merge.',

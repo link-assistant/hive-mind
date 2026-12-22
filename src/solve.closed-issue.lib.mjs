@@ -1,8 +1,26 @@
+export const CLOSED_ISSUE_MERGE_OPTIONS = {
+  'auto-merge-completed-issues': {
+    type: 'boolean',
+    description: 'Allow --auto-merge when the linked issue was closed as completed.',
+    default: true,
+  },
+  'auto-merge-duplicate-issues': {
+    type: 'boolean',
+    description: 'Allow --auto-merge when the linked issue was closed as a duplicate.',
+    default: true,
+  },
+  'auto-merge-not-planned-issues': {
+    type: 'boolean',
+    description: 'Allow --auto-merge when the linked issue was closed as not planned.',
+    default: false,
+  },
+};
+
 /** The policy only gates an already requested automatic merge. */
 export const closedIssueMergePolicy = (argv = {}) => ({
-  completed: argv.autoMergeCompletedIssues ?? argv['auto-merge-completed-issues'] ?? true,
-  duplicate: argv.autoMergeDuplicateIssues ?? argv['auto-merge-duplicate-issues'] ?? true,
-  not_planned: argv.autoMergeNotPlannedIssues ?? argv['auto-merge-not-planned-issues'] ?? false,
+  completed: argv.autoMergeCompletedIssues ?? argv['auto-merge-completed-issues'] ?? CLOSED_ISSUE_MERGE_OPTIONS['auto-merge-completed-issues'].default,
+  duplicate: argv.autoMergeDuplicateIssues ?? argv['auto-merge-duplicate-issues'] ?? CLOSED_ISSUE_MERGE_OPTIONS['auto-merge-duplicate-issues'].default,
+  not_planned: argv.autoMergeNotPlannedIssues ?? argv['auto-merge-not-planned-issues'] ?? CLOSED_ISSUE_MERGE_OPTIONS['auto-merge-not-planned-issues'].default,
 });
 
 /** GitHub REST uses state_reason, GraphQL and gh issue view use stateReason. */

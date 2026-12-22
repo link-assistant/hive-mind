@@ -227,16 +227,7 @@ const runWatchLoop = async (params, watch) => {
       await log('');
       return await stopWatch('watch_timeout', watchTimeout.message, watchTimeout.details);
     }
-    const terminalState = await checkGitHubTerminalState({
-      argv,
-      log,
-      owner,
-      repo,
-      issueNumber,
-      prNumber,
-      sourceBranchName: prBranch || branchName,
-      commandRunner: quietProbe($),
-    });
+    const terminalState = await checkGitHubTerminalState({ argv, log, owner, repo, issueNumber, prNumber, sourceBranchName: prBranch || branchName, commandRunner: quietProbe($) });
     if (terminalState.terminal && terminalState.success) {
       await log('');
       await log(formatAligned('🎉', 'PR MERGED!', 'Stopping auto-restart-until-mergeable mode'));

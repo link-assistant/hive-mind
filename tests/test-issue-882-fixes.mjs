@@ -29,7 +29,7 @@ test('Model mapping - Claude tool should not accept grok-code', () => {
 test('Model mapping - Agent tool should accept sonnet', () => {
   const mapped = mapModelForTool('agent', 'sonnet');
   // Issue #2591: agent's sonnet follows the newest Claude Sonnet (anthropic/claude-3-5-sonnet is gone from models.dev)
-  assert.strictEqual(mapped, 'anthropic/claude-sonnet-5-5', 'sonnet should map to anthropic/claude-sonnet-5-5 for agent');
+  assert.strictEqual(mapped, 'anthropic/claude-sonnet-5-6', 'sonnet should map to anthropic/claude-sonnet-5-6 for agent');
 
   const isCompatible = isModelCompatibleWithTool('agent', 'sonnet');
   assert.strictEqual(isCompatible, true, 'sonnet should be compatible with agent tool');
@@ -38,7 +38,7 @@ test('Model mapping - Agent tool should accept sonnet', () => {
 test('Model mapping - Claude tool should accept sonnet', () => {
   const mapped = mapModelForTool('claude', 'sonnet');
   // Updated for Issue #2771: sonnet now maps to Sonnet 5.5
-  assert.strictEqual(mapped, 'claude-sonnet-5-5', 'sonnet should map to claude-sonnet-5-5 for claude');
+  assert.strictEqual(mapped, 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6 for claude');
 
   const isCompatible = isModelCompatibleWithTool('claude', 'sonnet');
   assert.strictEqual(isCompatible, true, 'sonnet should be compatible with claude tool');

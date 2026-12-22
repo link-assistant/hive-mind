@@ -10,7 +10,7 @@
  * 4. Per-model cost display in budget stats string
  */
 
-import { buildBudgetStatsString, accumulateModelUsage } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString, accumulateModelUsage } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 
 // Test framework
 let testsPassed = 0;

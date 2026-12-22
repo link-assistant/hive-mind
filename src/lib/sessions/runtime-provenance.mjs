@@ -7,7 +7,7 @@
  * v2.28.1 was published and all three ran v2.22.0 (line 6 of every log:
  * `🚀 solve v2.22.0`). The drift itself is fixed where it is caused - the task
  * image is refreshed before the container is created
- * (`lib/tasks/image-refresh.mjs`) - but it stayed invisible for a second reason:
+ * (`lib/cli/tasks/image-refresh.mjs`) - but it stayed invisible for a second reason:
  * nothing published which `solve`, which image, or which Formal AI release the
  * session used. A reader of those three pull requests could not have told.
  *
@@ -20,7 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2247
  */
 
-import { describeTaskImage, readTaskImageProvenance } from '../tasks/image-refresh.mjs';
+import { describeTaskImage, readTaskImageProvenance } from '../cli/tasks/image-refresh.mjs';
 import { getVersion } from '../version/index.mjs';
 
 /** The backend probe is a health check on a local sidecar, not a model call. */

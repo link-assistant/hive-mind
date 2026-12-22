@@ -33,9 +33,9 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { classifyAnthropicDebugRateLimit, classifyClaudeRateLimitEvent, createClaudeUsageLimitEvidence, formatEpochResetTimeUtc, readClaudeTranscriptApiError, resolveClaudeUsageLimit } = await import('../src/lib/claude/runtime/usage-limit-sources.mjs');
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+const { classifyAnthropicDebugRateLimit, classifyClaudeRateLimitEvent, createClaudeUsageLimitEvidence, formatEpochResetTimeUtc, readClaudeTranscriptApiError, resolveClaudeUsageLimit } = await import('../src/lib/agents/claude/runtime/usage-limit-sources.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
 const { parseResetTime } = await import('../src/lib/limits/usage-limit.mjs');
 
 const SESSION_ID = '84101e53-d3a4-4b69-a82a-b20b2819f791';

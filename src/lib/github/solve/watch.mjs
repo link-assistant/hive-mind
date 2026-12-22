@@ -62,7 +62,7 @@ const { recordLoopToolFailure } = await import('../../automation/automation-fail
 // Issue #1574: Interruptible sleep so CTRL+C is never blocked by a lingering timer
 const { interruptibleSleep, parkIfShuttingDown } = await import('../../runtime/interruptible-sleep.mjs');
 import { captureAttemptLog } from '../../../recovery/attempt-log.mjs';
-import { resumeAfterToolKill } from '../../solve/tool-kill-resume.mjs'; // Issue #2408
+import { resumeAfterToolKill } from '../../cli/solve/tool-kill-resume.mjs'; // Issue #2408
 // Issue #2119: one auto-restart budget shared with lib/github/merge/auto-merge.mjs, so
 // a limit of 5 means 5 AI sessions in total rather than 5 per subsystem, and
 // every label renders in the same `N/M` form.
@@ -414,7 +414,7 @@ export const watchForFeedback = async params => {
           let tokenUsage = null;
           if (latestSessionId && tempDir) {
             try {
-              const { calculateSessionTokens } = await import('../../tools/claude.mjs');
+              const { calculateSessionTokens } = await import('../../agents/tools/claude.mjs');
               tokenUsage = await calculateSessionTokens(latestSessionId, tempDir, latestResultModelUsage);
             } catch (tokenError) {
               await log(`   ⚠️  Could not calculate token usage for auto-resume decision: ${tokenError.message}`, { verbose: true });
@@ -440,7 +440,7 @@ export const watchForFeedback = async params => {
 
           if (!autoResumeOnUncommittedChanges && argv.verbose) {
             try {
-              const { calculateSessionTokens } = await import('../../tools/claude.mjs');
+              const { calculateSessionTokens } = await import('../../agents/tools/claude.mjs');
               const tokenUsage = await calculateSessionTokens(resumeSessionId, tempDir);
               if (tokenUsage?.totalTokens) {
                 await log(formatAligned('', `Previous session tokens: ${tokenUsage.totalTokens.toLocaleString()}`, '', 2));
@@ -450,7 +450,7 @@ export const watchForFeedback = async params => {
             }
           }
 
-          const { generateMinimalRestartPrompt } = await import('../../solve/minimal-restart-prompt.mjs');
+          const { generateMinimalRestartPrompt } = await import('../../cli/solve/minimal-restart-prompt.mjs');
           const minimalPrompt = await generateMinimalRestartPrompt(tempDir, $);
           restartFeedbackLines = [minimalPrompt];
           restartArgv = {
@@ -661,7 +661,7 @@ export const watchForFeedback = async params => {
           // the log in PR comment chronological order. The summary acts as a
           // human-readable header for the (potentially very long) log that
           // follows, and reordering matches the top-level flow in
-          // src/solve.mjs (which calls maybeAttachWorkingSessionSummary
+          // src/cli/solve.mjs (which calls maybeAttachWorkingSessionSummary
           // before verifyResults / attachLogToGitHub).
           //
           // Issue #1728: Attach a "Working session summary" comment for this

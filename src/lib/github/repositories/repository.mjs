@@ -30,8 +30,8 @@ const { log, formatAligned } = lib;
 import { safeExit } from '../../runtime/exit-handler.mjs';
 import { ensureAiToolScratchIgnored } from '../../agents/ai-tool-scratch.mjs';
 import { parseForkFullNameFromGhOutput } from './repository-names.mjs';
-import { checkReplacementRepositoryBranchSafety } from '../../solve/repository-safety.mjs';
-import { buildForkReplacementBlockedReason, buildForkReplacementSafetyCheckDescription } from '../../solve/repository-recovery-message.mjs';
+import { checkReplacementRepositoryBranchSafety } from '../../cli/solve/repository-safety.mjs';
+import { buildForkReplacementBlockedReason, buildForkReplacementSafetyCheckDescription } from '../../cli/solve/repository-recovery-message.mjs';
 // Issue #2192: GitHub throttles *anonymous* git downloads; a token must be sent
 // preemptively (a credential helper is never consulted for a public repository).
 import { GIT_AUTH_TRANSPORT_DISABLE, ensureAuthenticatedGitTransport } from './git-auth-transport.mjs';
@@ -917,7 +917,7 @@ import { assertEmptyCloneTarget, preservePartialClone } from '../../git/fresh-cl
 import { setTimeout as wait } from 'node:timers/promises';
 import { commandOutput, describeTransientError } from '../../runtime/errors/transient-errors.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
-import { classifyCloneError, cleanPartialClone } from '../../solve/clone-errors.mjs';
+import { classifyCloneError, cleanPartialClone } from '../../cli/solve/clone-errors.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 export { classifyCloneError, cleanPartialClone };
@@ -1291,4 +1291,4 @@ export const checkoutPrBranch = async (tempDir, branchName, prForkRemote, prFork
 // Issue #2187: the success-path cleanup helpers moved to their own module when
 // docker-image reclamation pushed this file back over the 1350-line warning
 // threshold. Re-exported so existing importers keep working unchanged.
-export { cleanupAgentSnapshotStores, cleanupSupersededDockerImages, cleanupTempDirectory } from '../../solve/cleanup.mjs';
+export { cleanupAgentSnapshotStores, cleanupSupersededDockerImages, cleanupTempDirectory } from '../../cli/solve/cleanup.mjs';

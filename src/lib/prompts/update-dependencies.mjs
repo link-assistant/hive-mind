@@ -16,7 +16,7 @@ import { promptText, localizePromptConstant } from './prompt-text.mjs';
  */
 
 import { KEEP_WORKING_PROMPT } from '../github/solve/keep-working.detect.mjs';
-import { buildStandardPromptParagraphs } from '../fix/update-dependencies.mjs';
+import { buildStandardPromptParagraphs } from '../cli/fix/update-dependencies.mjs';
 
 /**
  * `/solve` options whose own prompts already carry a paragraph of the standard

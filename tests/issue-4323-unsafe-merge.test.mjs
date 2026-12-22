@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { attemptUnsafeMerge } from '../src/lib/github/merge/unsafe-merge.mjs';
 
 const headRefOid = 'a'.repeat(40);

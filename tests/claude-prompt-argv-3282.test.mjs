@@ -3,7 +3,7 @@
  * Issue #3282: Claude Code receives the system prompt and the user prompt
  * verbatim.
  *
- * `lib/tools/claude.mjs` escaped `"` and `$` itself and wrapped the result in "..."
+ * `lib/agents/tools/claude.mjs` escaped `"` and `$` itself and wrapped the result in "..."
  * inside command-stream's `$`, which already shell-quotes every value:
  *
  * - with command-stream 0.18.0 (docs/case-studies/issue-2169) the extra quotes
@@ -47,9 +47,9 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand, validateClaudeConnection } = await import('../src/lib/tools/claude.mjs');
+const { executeClaudeCommand, validateClaudeConnection } = await import('../src/lib/agents/tools/claude.mjs');
 const { USE_M_PACKAGE_VERSIONS } = await import('../src/lib/runtime/modules/use-with-retry.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
 
 const SESSION = '3282aaaa-0000-4000-8000-000000000000';
 const STREAM = [

@@ -32,7 +32,7 @@ test('solve CLI submits one LINO task, keeping options and stripping routing bef
   const token = randomUUID();
   const { address, queue, client } = await fixture(t, { token });
   const argv = ['--tool', 'codex', issue(1), '--log-dir', 'keep the spaces'];
-  const { stdout } = await promisify(execFile)(process.execPath, ['src/solve.mjs', '--use-orchestrator', address, ...argv], { env: { ...process.env, HIVE_ORCHESTRATOR_TOKEN: token } });
+  const { stdout } = await promisify(execFile)(process.execPath, ['src/cli/solve.mjs', '--use-orchestrator', address, ...argv], { env: { ...process.env, HIVE_ORCHESTRATOR_TOKEN: token } });
   assert.match(stdout, /Accepted solve/);
   assert.deepEqual(queue.queues.codex[0].args, argv);
   const { pending } = await clientFor(`${address}/api/v0`, token).snapshot();

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Quick experiment to validate parseResetTime() formats
 
-import { parseResetTime, calculateWaitTime } from '../src/lib/solve/validation.mjs';
+import { parseResetTime, calculateWaitTime } from '../src/lib/cli/solve/validation.mjs';
 
 const samples = ['5:30am', '11:45pm', '12:16 PM', '07:05 Am', '5am', '9:00PM', '09:00 pm', 'bad-format'];
 

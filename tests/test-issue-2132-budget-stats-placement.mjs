@@ -75,7 +75,7 @@ for (const file of ['src/lib/github/solve/watch.mjs', 'src/lib/github/merge/auto
 
 // The only place that renders budget stats into a GitHub comment is the log comment.
 const renderers = [];
-for (const file of ['src/lib/github/solve/results.mjs', 'src/lib/github/index.mjs', 'src/lib/github/solve/watch.mjs', 'src/lib/github/merge/auto-merge.mjs', 'src/solve.mjs']) {
+for (const file of ['src/lib/github/solve/results.mjs', 'src/lib/github/index.mjs', 'src/lib/github/solve/watch.mjs', 'src/lib/github/merge/auto-merge.mjs', 'src/cli/solve.mjs']) {
   if ((await read(file)).includes('buildBudgetStatsString(')) renderers.push(file);
 }
 assert.deepEqual(renderers, ['src/lib/github/index.mjs'], `only the log comment renders budget stats, found: ${renderers.join(', ')}`);

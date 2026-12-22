@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Read the hive.mjs file and check if it has model choices
-const hiveContent = readFileSync(join(__dirname, 'src/hive.mjs'), 'utf8');
+const hiveContent = readFileSync(join(__dirname, 'src/cli/hive.mjs'), 'utf8');
 
 console.log('🔍 Checking hive.mjs for model choice restrictions...\n');
 

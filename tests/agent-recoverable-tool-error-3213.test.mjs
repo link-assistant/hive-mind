@@ -26,9 +26,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
-import { detectAgentErrorsInOutput, executeAgentCommand } from '../src/lib/tools/agent.mjs';
+import { detectAgentErrorsInOutput, executeAgentCommand } from '../src/lib/agents/tools/agent.mjs';
 import { isRecoverableAgentToolError } from '../src/lib/agents/error-events.mjs';
-import { summarizeAgentCommanderResult } from '../src/lib/tools/agent-commander.mjs';
+import { summarizeAgentCommanderResult } from '../src/lib/agents/tools/agent-commander.mjs';
 
 const SESSION = 'ses_ec8b1d927ffez7CvpMTog8SRq4';
 const MISSING = '/tmp/gh-issue-solver-1791929210941/e.g';

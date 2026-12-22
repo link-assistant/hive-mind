@@ -4,15 +4,15 @@ import { prepareTaskDatabases, taskDatabaseDirectory } from '../../../codex-stat
 import os from 'node:os';
 import path from 'node:path';
 import { getRouterSuppressedCredentialPaths } from '../../router/isolation.mjs';
-import { prepareToolDataMount, toolDataMount } from '../../tools/runtime/data-mounts.mjs';
+import { prepareToolDataMount, toolDataMount } from '../../agents/tools/runtime/data-mounts.mjs';
 import { prepareStorageDirectory } from '../../runtime/storage-directory.mjs';
-import { nativeAuthDockerProjection } from '../../native/native-auth-docker.mjs';
-import { resolveClaudeConfigDirectory } from '../../claude/paths.mjs';
-import { ensureClaudeAuthAuthority } from '../../claude/auth/authority.mjs';
+import { nativeAuthDockerProjection } from '../../agents/native/native-auth-docker.mjs';
+import { resolveClaudeConfigDirectory } from '../../agents/claude/paths.mjs';
+import { ensureClaudeAuthAuthority } from '../../agents/claude/auth/authority.mjs';
 import { DOCKER_CONTAINER_HOME, pathExists, planDockerGitConfig } from './git-config.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from '../../../codex-state/shared.mjs';
-import { CODEX_SESSION_DIRECTORIES } from '../../codex/sessions.mjs';
-import { prepareCodexRolloutAliases } from '../../codex/task-scope.mjs';
+import { CODEX_SESSION_DIRECTORIES } from '../../agents/codex/sessions.mjs';
+import { prepareCodexRolloutAliases } from '../../agents/codex/task-scope.mjs';
 
 export { DOCKER_CONTAINER_HOME, pathExists };
 function normalizeTool(tool) {

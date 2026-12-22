@@ -7,9 +7,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { resolveCleanupLogPaths } from '../src/lib/cleanup/index.mjs';
-import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
-import { runHiveModels } from '../src/lib/hive/models.mjs';
+import { resolveCleanupLogPaths } from '../src/lib/cli/cleanup/index.mjs';
+import { classifyTaskFailure } from '../src/lib/cli/tasks/failure-signature.mjs';
+import { runHiveModels } from '../src/lib/cli/hive/models.mjs';
 import { mergeArgsWithOverrides } from '../src/lib/cli/args-overrides.mjs';
 import { createSessionStore, readLaunchFailedEvents } from '../src/lib/sessions/store.mjs';
 import { groupTaskFailures, groupTaskFailuresBySignature, inspectTasks } from '../src/hive-manager/task/lib/inspection.mjs';
@@ -31,7 +31,7 @@ test('resolveCleanupLogPaths places cleanup logs in ~/.hive-mind/logs (never scr
   assert.equal(paths.fallbackPath, '/tmp/cleanup-2026-12-10.log');
 
   const customState = resolveCleanupLogPaths({ homeDir: '/home/box', tmpDir: '/tmp', env: { HIVE_MIND_STATE_DIR: '/var/lib/hive' }, timestamp: 't' });
-  assert.equal(customState.primaryPath, '/var/lib/hive/logs/cleanup-t.log');
+  assert.equal(customState.primaryPath, '/var/lib/cli/hive/logs/cleanup-t.log');
 });
 
 test('hive-manager tasks <action> --help and deploy --dry-run cover all actions and tool mounts', async () => {

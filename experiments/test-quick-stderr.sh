@@ -8,7 +8,7 @@ echo ""
 cd /tmp
 
 # Run solve.mjs and capture only the first 50 lines before the long output starts
-timeout 5 node /tmp/gh-issue-solver-1760621682805/src/solve.mjs https://github.com/test/test/issues/1 --dry-run --skip-tool-check 2>&1 | head -50 > /tmp/solve-test-output.log 2>&1 &
+timeout 5 node /tmp/gh-issue-solver-1760621682805/src/cli/solve.mjs https://github.com/test/test/issues/1 --dry-run --skip-tool-check 2>&1 | head -50 > /tmp/solve-test-output.log 2>&1 &
 PID=$!
 
 # Wait for timeout or completion

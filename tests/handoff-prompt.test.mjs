@@ -151,13 +151,13 @@ try {
     rmSync(repoDir, { recursive: true, force: true });
   }
 
-  // 7. Option registration in lib/solve/config.mjs
-  log('\n7️⃣  Testing lib/solve/config.mjs registration...', 'yellow');
-  const solveConfig = readFileSync(join(__dirname, '../src/lib/solve/config.mjs'), 'utf-8');
-  assert(solveConfig.includes("'use-handoff'"), 'lib/solve/config.mjs defines --use-handoff option');
-  assert(/'use-handoff':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'lib/solve/config.mjs sets --use-handoff default to false');
-  assert(solveConfig.includes('[EXPERIMENTAL]') && solveConfig.includes('HANDOFF.md continuity'), 'lib/solve/config.mjs marks --use-handoff as EXPERIMENTAL');
-  assert(solveConfig.includes('Agent Skills') || solveConfig.includes('SKILL.md'), 'lib/solve/config.mjs describes the native Agent Skill');
+  // 7. Option registration in lib/cli/solve/config.mjs
+  log('\n7️⃣  Testing lib/cli/solve/config.mjs registration...', 'yellow');
+  const solveConfig = readFileSync(join(__dirname, '../src/lib/cli/solve/config.mjs'), 'utf-8');
+  assert(solveConfig.includes("'use-handoff'"), 'lib/cli/solve/config.mjs defines --use-handoff option');
+  assert(/'use-handoff':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'lib/cli/solve/config.mjs sets --use-handoff default to false');
+  assert(solveConfig.includes('[EXPERIMENTAL]') && solveConfig.includes('HANDOFF.md continuity'), 'lib/cli/solve/config.mjs marks --use-handoff as EXPERIMENTAL');
+  assert(solveConfig.includes('Agent Skills') || solveConfig.includes('SKILL.md'), 'lib/cli/solve/config.mjs describes the native Agent Skill');
 
   // 8. Option-suggestions registration (so typos suggest it)
   log('\n8️⃣  Testing lib/cli/option-suggestions.mjs registration...', 'yellow');
@@ -166,7 +166,7 @@ try {
 
   // 9. Hive auto-forwards the option (SOLVE_OPTION_DEFINITIONS passthrough)
   log('\n9️⃣  Testing hive forwards --use-handoff to solve...', 'yellow');
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert(Object.prototype.hasOwnProperty.call(SOLVE_OPTION_DEFINITIONS, 'use-handoff'), 'use-handoff is in SOLVE_OPTION_DEFINITIONS (auto-forwarded by hive)');
 } catch (error) {
   log(`\n❌ Test error: ${error.message}`, 'red');

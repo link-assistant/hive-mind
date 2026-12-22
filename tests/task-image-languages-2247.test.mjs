@@ -27,7 +27,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { isLanguageSupportedByTaskImage, LANGUAGES_WITHOUT_TASK_IMAGE_TOOLCHAIN, listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE, TASK_IMAGE_LANGUAGES } from '../src/lib/tasks/image-languages.mjs';
+import { isLanguageSupportedByTaskImage, LANGUAGES_WITHOUT_TASK_IMAGE_TOOLCHAIN, listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE, TASK_IMAGE_LANGUAGES } from '../src/lib/cli/tasks/image-languages.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 

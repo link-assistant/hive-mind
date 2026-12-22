@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectSubscriptionError, isSubscriptionBlockedError, isTransientAuthError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, SUBSCRIPTION_BLOCKED_MARKER, SUBSCRIPTION_ERROR_KINDS } from '../src/lib/limits/subscription-error.mjs';
-import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
+import { classifyRetryableError } from '../src/lib/agents/tools/runtime/retry.mjs';
 import { isUsageLimitError } from '../src/lib/limits/usage-limit.mjs';
 import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/lib/telegram/subscription-block-telegram.mjs';
 import { buildSubscriptionBlockedExtraSection } from '../src/lib/sessions/monitor/index.mjs';
@@ -202,17 +202,17 @@ test('the one-line summary names the tool and the cause', () => {
 
 const read = name => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', name), 'utf8');
 
-test('lib/tools/claude.mjs reads the machine-readable error code, not just the text', () => {
-  const source = read('lib/tools/claude.mjs');
-  const events = read('lib/claude/runtime/stream-events.mjs');
+test('lib/agents/tools/claude.mjs reads the machine-readable error code, not just the text', () => {
+  const source = read('lib/agents/tools/claude.mjs');
+  const events = read('lib/agents/claude/runtime/stream-events.mjs');
   assert.match(source, /detectSubscriptionError\(\{[^}]+\.\.\.getClaudeApiErrorMetadata\(data\)/, 'must pass stream metadata through');
   assert.match(events, /errorCode: typeof data\.error === 'string'/, 'must preserve the legacy code');
   assert.ok(events.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
   assert.ok(source.includes('subscriptionError, // Issue #2161'), 'must propagate the classification to the caller');
 });
 
-test('lib/tools/claude.mjs never retries a subscription block', () => {
-  const source = read('lib/tools/claude.mjs');
+test('lib/agents/tools/claude.mjs never retries a subscription block', () => {
+  const source = read('lib/agents/tools/claude.mjs');
   assert.ok(source.includes('isTransientError && !subscriptionError'), 'the transient retry path must be short-circuited');
 });
 

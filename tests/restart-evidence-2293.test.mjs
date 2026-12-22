@@ -154,6 +154,6 @@ test('the stop is a terminal failure: named checks on the PR, draft kept, work p
   assert.match(loop, /if \(restartEvidence\.stop\) \{\n\s+const stop = await failOnRepeatedCiFailure\(/);
   const progress = readFileSync(new URL('../src/lib/sessions/progress.mjs', import.meta.url), 'utf8');
   assert.match(progress, /export const failOnRepeatedCiFailure = [^;]*stopWithoutProgress\(/);
-  const finalize = readFileSync(new URL('../src/lib/solve/finalize.mjs', import.meta.url), 'utf8');
+  const finalize = readFileSync(new URL('../src/lib/cli/solve/finalize.mjs', import.meta.url), 'utf8');
   assert.match(finalize, /safeExit\(1, repeatedCi \? 'Same CI failure repeated' : 'No progress between sessions'\)/);
 });

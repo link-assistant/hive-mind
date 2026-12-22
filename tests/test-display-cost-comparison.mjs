@@ -4,14 +4,14 @@
  * Unit tests for displayCostComparison terminal output (Issue #1557, #1703).
  *
  * displayCostComparison renders the cost summary in the live console / log file
- * (see src/lib/claude/runtime/budget-stats.mjs). It mirrors buildCostInfoString and
+ * (see src/lib/agents/claude/runtime/budget-stats.mjs). It mirrors buildCostInfoString and
  * therefore must collapse to the short form whenever the public and Anthropic
  * costs agree to within display precision (Issue #1703).
  *
  * @hive-mind-test-suite default
  */
 
-import { displayCostComparison } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { displayCostComparison } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

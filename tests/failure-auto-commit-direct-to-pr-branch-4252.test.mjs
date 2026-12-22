@@ -225,11 +225,11 @@ test('every failure path uses the shared filtered helper; the opt-in is wired an
   const solve = await source('solve.mjs');
   assert.match(solve, /if \(argv\.autoCommitToRecoveryBranch\) process\.env\.HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH = 'true'/);
   assert.match(solve, /shouldAutoCommit && !argv\['auto-commit-uncommitted-changes'\][\s\S]{0,600}commitUncommittedChangesOnCriticalError\(\{ tempDir, branchName, \$, log, reason: limitReached \? 'usage limit reached'/, 'limit-reached and failed sessions no longer run the unfiltered `git add -A`');
-  const options = await source('lib/solve/config.mjs');
+  const options = await source('lib/cli/solve/config.mjs');
   assert.match(options, /'auto-commit-to-recovery-branch': \{\s*type: 'boolean',[^}]*default: false,/);
   const config = await source('lib/config/config.mjs');
   assert.match(config, /useRecoveryBranch: getenv\('HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH', 'false'\)/);
-  for (const file of ['lib/automation/auto-restart-exhaustion.mjs', 'lib/sessions/progress.mjs', 'lib/github/solve/error-handlers.mjs', 'lib/claude/runtime/thinking-block-recovery.mjs']) {
+  for (const file of ['lib/automation/auto-restart-exhaustion.mjs', 'lib/sessions/progress.mjs', 'lib/github/solve/error-handlers.mjs', 'lib/agents/claude/runtime/thinking-block-recovery.mjs']) {
     assert.match(await source(file), /commitUncommittedChangesOnCriticalError\(/, `${file} preserves work through the shared helper`);
   }
 });
@@ -323,7 +323,7 @@ test('a filtered snapshot preserves earlier commits and lists them separately', 
 });
 
 test('offline fallback reports cached evidence to the issue and PR, even without attached logs', async () => {
-  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/lib/solve/pre-pr-failure-notifier.mjs');
+  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/lib/cli/solve/pre-pr-failure-notifier.mjs');
   const { work } = await prBranch();
   const commits = commitWork(work, 2);
   const offline = options => {

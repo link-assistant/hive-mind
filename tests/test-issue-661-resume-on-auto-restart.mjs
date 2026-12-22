@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { buildSystemPrompt, buildUserPrompt } from '../src/lib/prompts/claude.mjs';
-import { generateMinimalRestartPrompt } from '../src/lib/solve/minimal-restart-prompt.mjs';
+import { generateMinimalRestartPrompt } from '../src/lib/cli/solve/minimal-restart-prompt.mjs';
 import { ISSUE_COMPLETION_GOAL } from '../src/lib/prompts/issue-completion.mjs';
 
 const tests = [];

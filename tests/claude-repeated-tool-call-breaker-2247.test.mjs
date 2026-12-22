@@ -141,8 +141,8 @@ assert.ok(describeRepeatedToolCall({ tool: 'Bash', input: { command: 'x'.repeat(
 // 2. The Claude runner reports the loop as the failure reason.
 // ---------------------------------------------------------------------------
 
-const claudeSource = await readFile(join(repoRoot, 'src', 'lib/tools/claude.mjs'), 'utf8');
-assert.ok(claudeSource.includes("from '../agents/repeated-tool-call-breaker.mjs'"), 'lib/tools/claude.mjs wires the breaker');
+const claudeSource = await readFile(join(repoRoot, 'src', 'lib/agents/tools/claude.mjs'), 'utf8');
+assert.ok(claudeSource.includes("from '../agents/repeated-tool-call-breaker.mjs'"), 'lib/agents/tools/claude.mjs wires the breaker');
 assert.ok(claudeSource.includes('repeatedToolCallBreaker.observe(data)'), 'every stream event is offered to the breaker');
 assert.ok(/if \(repeatedToolCallFailure\) \{\n\s+commandFailed = true;\n\s+lastMessage = repeatedToolCallFailure\.reason;/.test(claudeSource), 'a tripped breaker fails the session with the loop as the reason');
 assert.ok(claudeSource.includes('repeatedToolCall: repeatedToolCallFailure'), 'the verdict is carried out to the caller for failure classification');

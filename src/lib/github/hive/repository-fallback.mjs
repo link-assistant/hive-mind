@@ -1,7 +1,7 @@
 /**
  * Repository-by-repository issue fetching fallback for the hive.
  *
- * Extracted from src/hive.mjs (issue #2175) so the entry point stays under the
+ * Extracted from src/cli/hive.mjs (issue #2175) so the entry point stays under the
  * 1350-line early-warning threshold that protects concurrent merges (#1593).
  * The logic is unchanged; it now takes its collaborators as parameters instead
  * of closing over the dynamically imported bindings in hive.mjs, which also

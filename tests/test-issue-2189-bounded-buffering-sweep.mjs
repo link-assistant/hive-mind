@@ -29,8 +29,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 import { writeDevelopmentLogArtifacts } from '../src/lib/github/logs/development-log.mjs';
-import { repairCorruptedThinkingBlocks, resolveSessionTranscriptPath } from '../src/lib/claude/runtime/session-transcript-repair.mjs';
-import { calculateSessionTokens } from '../src/lib/tools/claude.mjs';
+import { repairCorruptedThinkingBlocks, resolveSessionTranscriptPath } from '../src/lib/agents/claude/runtime/session-transcript-repair.mjs';
+import { calculateSessionTokens } from '../src/lib/agents/tools/claude.mjs';
 import { forEachLogLine, fileEndsWithNewline } from '../src/lib/logging/bounded-read.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

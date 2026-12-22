@@ -18,17 +18,17 @@ import { getActiveDevelopmentLogRepositoryPath } from './logs/development-log.fi
 import { forgetLogUploadFailureReports, formatLogLinkLines, formatLogLocationConsoleLines, postLogUploadFailureComment } from './logs/log-upload-failure.mjs'; // Issue #2301, #2400
 import { recordLogAttached, rememberLogUsage, withLatestLogUsage } from '../logging/attach-state.mjs'; // Issue #2563
 import { noteUploadedLogSize, statLogSize } from './logs/log-upload-snapshot.mjs'; // Issue #4091
-import { emitSolveProgress, getLastSolveProgress } from '../solve/progress.mjs'; // Issue #4091
+import { emitSolveProgress, getLastSolveProgress } from '../cli/solve/progress.mjs'; // Issue #4091
 // Issue #2189: bracket the log-upload phase with resource samples. The incident
 // log's last sample was `after_agent`, ten minutes before the heap OOM, so the
 // phase that actually died left no telemetry at all.
-import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../solve/resource-diagnostics.mjs';
+import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../cli/solve/resource-diagnostics.mjs';
 import { formatResetTimeWithRelative } from '../limits/usage-limit.mjs'; // See: https://github.com/link-assistant/hive-mind/issues/1236
 // Import model info helpers (Issue #1225)
 import { getToolDisplayName, getModelInfoForComment } from '../../models/index.mjs';
 import { getObservedModelIds } from '../models/observed-models.mjs'; // Issue #2840
 export { getToolDisplayName }; // Re-export for use by other modules
-import { buildBudgetStatsString } from '../claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString } from '../agents/claude/runtime/budget-stats.mjs';
 import { hideCompactionSettings } from '../logging/compaction-report.mjs';
 import { buildCostInfoString, isFreeModelPricing } from './cost-info.mjs';
 export { buildCostInfoString };
@@ -618,7 +618,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     let modelUsageForComment = null;
     if (totalCostUSD === null && sessionId && tempDir && !errorMessage) {
       try {
-        const { calculateSessionTokens } = await import('../tools/claude.mjs');
+        const { calculateSessionTokens } = await import('../agents/tools/claude.mjs');
         const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
         if (tokenUsage) {
           if (tokenUsage.totalCostUSD !== null && tokenUsage.totalCostUSD !== undefined) {
@@ -1217,7 +1217,7 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
       await log('', { level: 'error' });
       const commandParts = [`solve https://github.com/${owner}/${repo}/issues/${prNumber}`];
       // Issue #3190: suggest the SAME options the user ran with, not a hand-picked subset
-      const { getPreservedSolveCliArgs, SOLVE_RELAUNCH_STATE_OPTIONS } = await import('../solve/forwarded-args.mjs');
+      const { getPreservedSolveCliArgs, SOLVE_RELAUNCH_STATE_OPTIONS } = await import('../cli/solve/forwarded-args.mjs');
       commandParts.push(...getPreservedSolveCliArgs({ exclude: [...SOLVE_RELAUNCH_STATE_OPTIONS, 'attach-logs'] }));
       if (shouldAttachLogs || argv.attachLogs || argv['attach-logs']) commandParts.push('--attach-logs');
       await log(`   ${commandParts.join(' ')}`, { level: 'error' });

@@ -13,7 +13,7 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fetchProviderStatus, formatProviderStatusSummary, getProviderStatusPageUrl } from '../src/lib/tools/provider-status.mjs';
+import { fetchProviderStatus, formatProviderStatusSummary, getProviderStatusPageUrl } from '../src/lib/agents/tools/provider-status.mjs';
 
 const saveIndex = process.argv.indexOf('--save');
 const saveDir = saveIndex > 0 ? process.argv[saveIndex + 1] : null;

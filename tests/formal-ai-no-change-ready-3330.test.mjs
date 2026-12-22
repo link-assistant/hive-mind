@@ -56,7 +56,7 @@ const diffSection = (path, lines) => [`diff --git a/${path} b/${path}`, 'new fil
 
 /** The pull request diff of the run: the placeholder and the development log. */
 const DEV_LOG_DIFF = [diffSection('.gitkeep', ['# .gitkeep file auto-generated at 2026-10-15T11:40:02.000Z for PR creation at branch issue-3326-eed8a6871a36 for issue https://github.com/link-assistant/hive-mind/issues/3326']), diffSection(`dev/log/issues/${ISSUE}/pulls/${PR}/session.md`, ['# Session', 'terminal_state "planned_not_executed"']), diffSection('.formal-ai/plan.lino', ['plan'])].join('\n');
-const CODE_DIFF = `${DEV_LOG_DIFF}\n${diffSection('src/fix.mjs', ['export const fixed = true;'])}`;
+const CODE_DIFF = `${DEV_LOG_DIFF}\n${diffSection('src/cli/fix.mjs', ['export const fixed = true;'])}`;
 
 /**
  * A command-stream style `$` over a fake repository and a fake GitHub that
@@ -118,7 +118,7 @@ const log = async message => {
 
 const draftRepo = () => ({
   commits: [
-    { sha: 'base000', subject: 'Merge pull request #3325', files: ['src/solve.mjs'] },
+    { sha: 'base000', subject: 'Merge pull request #3325', files: ['src/cli/solve.mjs'] },
     { sha: 'init001', subject: 'Initial commit with task details', files: ['.gitkeep'] },
   ],
   upstream: 1,
@@ -198,7 +198,7 @@ test('replay of run 38728898890: 403 on /user, a dev-log commit, planned_not_exe
 test('a real code commit still marks the pull request ready, even with /user forbidden', async () => {
   const state = { ...draftRepo(), diff: CODE_DIFF };
   const $ = await startRun(state, { logText: '{"type":"result","result":"terminal_state \\"executed\\""}\n' });
-  state.commits.push({ sha: 'work001', subject: 'Fix the readiness gate', files: ['src/fix.mjs'] });
+  state.commits.push({ sha: 'work001', subject: 'Fix the readiness gate', files: ['src/cli/fix.mjs'] });
   devLogCommit(state);
   state.upstream = state.commits.length - 1;
 
@@ -214,7 +214,7 @@ test('a real code commit still marks the pull request ready, even with /user for
 test('a planned_not_executed state does not override a real commit', async () => {
   const state = { ...draftRepo(), diff: CODE_DIFF };
   const $ = await startRun(state, { logText: PLANNED_NOT_EXECUTED_LOG });
-  state.commits.push({ sha: 'work001', subject: 'Fix the readiness gate', files: ['src/fix.mjs'] });
+  state.commits.push({ sha: 'work001', subject: 'Fix the readiness gate', files: ['src/cli/fix.mjs'] });
   const outcome = await evaluateSessionChanges({ $, owner: OWNER, repo: REPO, prNumber: PR, issueNumber: ISSUE, log });
   assert.equal(outcome.evidence, 'commit');
   assert.equal(outcome.noChanges, false);
@@ -279,7 +279,7 @@ test('the readiness gate does not count the development log or AI tool scratch',
 
   const withCode = measureDiff(CODE_DIFF);
   assert.equal(withCode.filesChanged, 1);
-  assert.deepEqual(withCode.files, ['src/fix.mjs']);
+  assert.deepEqual(withCode.files, ['src/cli/fix.mjs']);
   assert.equal(withCode.additions, 1);
 
   // A tracked file under `data/cache/derivations/` is the user's work (#2119).
@@ -291,7 +291,7 @@ test('the session verdict and the readiness gate share one bookkeeping predicate
     assert.equal(isSolverBookkeepingFile(path), true, path);
     assert.equal(isSolverCommit({ subject: 'Update notes', files: [path] }), true, path);
   }
-  for (const path of ['src/fix.mjs', 'docs/dev/log/notes.md', 'data/cache/derivations/answer_1.lino']) {
+  for (const path of ['src/cli/fix.mjs', 'docs/dev/log/notes.md', 'data/cache/derivations/answer_1.lino']) {
     assert.equal(isSolverBookkeepingFile(path), false, path);
     assert.equal(isSolverCommit({ subject: 'Update notes', files: [path] }), false, path);
   }

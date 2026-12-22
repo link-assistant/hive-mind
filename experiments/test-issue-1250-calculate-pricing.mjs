@@ -9,7 +9,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 // Import the agent pricing functions
-const agentLib = await import('../src/lib/tools/agent.mjs');
+const agentLib = await import('../src/lib/agents/tools/agent.mjs');
 const { calculateAgentPricing, parseAgentTokenUsage } = agentLib;
 
 console.log('🧪 Issue #1250 calculateAgentPricing Test\n');

@@ -36,7 +36,7 @@ Line 358: handleSuccess - attach_success_log
 Line 374: handleSuccess - close_success_pr
 EOF
 
-# lib/solve/validation.mjs catch blocks
+# lib/cli/solve/validation.mjs catch blocks
 cat << 'EOF' > /tmp/validation_edits.txt
 Line 143: validateEnvironmentAndInputs - validation_error
 Line 147: validateEnvironmentAndInputs - log_dir_creation

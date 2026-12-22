@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { criticalErrorRecovery } from '../src/lib/config/config.mjs';
-import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
+import { classifyRetryableError } from '../src/lib/agents/tools/runtime/retry.mjs';
 
 const incidentMessages = ["Falling back from WebSockets to HTTPS transport. We're currently experiencing high demand, which may cause temporary errors.", "We're currently experiencing high demand, which may cause temporary errors.", 'Falling back from WebSockets to HTTPS transport. unexpected status 503 Service Unavailable: {"error":"Too many concurrent requests","detail":{"code":"throttled","source":"concurrency_limit"}}'];
 
@@ -22,7 +22,7 @@ for (const message of incidentMessages) {
 
 assert.equal(criticalErrorRecovery.autoCommitUncommittedChanges, true, 'catastrophic-failure recovery must preserve uncommitted work by default');
 
-const solveSource = fs.readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+const solveSource = fs.readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
 const failureBranch = solveSource.slice(solveSource.indexOf('if ((!success || errorDuringExecution)'), solveSource.indexOf('// Clean up .playwright-mcp/'));
 assert(failureBranch.indexOf('commitUncommittedChangesOnCriticalError') < failureBranch.indexOf('attachLogToGitHub'), 'emergency commit must run before the potentially slow/failing log upload');
 

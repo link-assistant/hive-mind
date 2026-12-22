@@ -44,18 +44,18 @@ console.log('\n=================================================================
 console.log('Unit Tests: Solution Summary Attachment (Issue #1263)');
 console.log('================================================================================\n');
 
-// Test that the option definitions exist in lib/solve/config.mjs
+// Test that the option definitions exist in lib/cli/solve/config.mjs
 console.log('📋 Option Definition Tests\n');
 
 await runTest('SOLVE_OPTION_DEFINITIONS includes attach-solution-summary', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assertTrue(SOLVE_OPTION_DEFINITIONS['attach-solution-summary'], 'Option should exist');
   assertEqual(SOLVE_OPTION_DEFINITIONS['attach-solution-summary'].type, 'boolean', 'Type should be boolean');
   assertEqual(SOLVE_OPTION_DEFINITIONS['attach-solution-summary'].default, false, 'Default should be false');
 });
 
 await runTest('SOLVE_OPTION_DEFINITIONS includes auto-attach-solution-summary', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assertTrue(SOLVE_OPTION_DEFINITIONS['auto-attach-solution-summary'], 'Option should exist');
   assertEqual(SOLVE_OPTION_DEFINITIONS['auto-attach-solution-summary'].type, 'boolean', 'Type should be boolean');
   // Issue #1694: stabilized — default flipped from false to true (use --no-auto-attach-solution-summary to disable)
@@ -85,34 +85,34 @@ await runTest('lib/github/solve/results.mjs exports maybeAttachWorkingSessionSum
 // Test that resultSummary is included in tool return types
 console.log('\n📋 Tool Return Type Tests\n');
 
-await runTest('lib/tools/claude.mjs exports resultSummary in return type (by checking variable initialization)', async () => {
+await runTest('lib/agents/tools/claude.mjs exports resultSummary in return type (by checking variable initialization)', async () => {
   // We can't easily test the return type without running the function,
   // but we can verify that the code was modified by checking if the variable is declared
   const fs = await import('fs');
-  const claudeLib = fs.readFileSync('./src/lib/tools/claude.mjs', 'utf-8');
+  const claudeLib = fs.readFileSync('./src/lib/agents/tools/claude.mjs', 'utf-8');
   assertTrue(claudeLib.includes('let resultSummary = null'), 'resultSummary variable should be declared');
   assertTrue(claudeLib.includes('resultSummary, // Issue #1263'), 'resultSummary should be in return statements');
 });
 
-await runTest('lib/tools/agent.mjs includes resultSummary in return type', async () => {
+await runTest('lib/agents/tools/agent.mjs includes resultSummary in return type', async () => {
   const fs = await import('fs');
-  const agentLib = fs.readFileSync('./src/lib/tools/agent.mjs', 'utf-8');
+  const agentLib = fs.readFileSync('./src/lib/agents/tools/agent.mjs', 'utf-8');
   // Issue #1263: Agent now extracts lastTextContent from JSON output stream
   assertTrue(agentLib.includes('resultSummary: lastTextContent || null') || agentLib.includes('resultSummary: null'), 'resultSummary should be in return statements');
   assertTrue(agentLib.includes('lastTextContent'), 'lastTextContent variable should be declared for result summary');
 });
 
-await runTest('lib/tools/codex.mjs includes resultSummary in return type', async () => {
+await runTest('lib/agents/tools/codex.mjs includes resultSummary in return type', async () => {
   const fs = await import('fs');
-  const codexLib = fs.readFileSync('./src/lib/tools/codex.mjs', 'utf-8');
+  const codexLib = fs.readFileSync('./src/lib/agents/tools/codex.mjs', 'utf-8');
   // Issue #1263: Codex now extracts lastTextContent from JSON output stream
   assertTrue(codexLib.includes('resultSummary: lastTextContent || null') || codexLib.includes('resultSummary: null'), 'resultSummary should be in return statements');
   assertTrue(codexLib.includes('lastTextContent'), 'lastTextContent variable should be declared for result summary');
 });
 
-await runTest('lib/tools/opencode.mjs includes resultSummary in return type', async () => {
+await runTest('lib/agents/tools/opencode.mjs includes resultSummary in return type', async () => {
   const fs = await import('fs');
-  const opencodeLib = fs.readFileSync('./src/lib/tools/opencode.mjs', 'utf-8');
+  const opencodeLib = fs.readFileSync('./src/lib/agents/tools/opencode.mjs', 'utf-8');
   // Issue #1263: OpenCode now extracts lastTextContent from JSON output stream
   assertTrue(opencodeLib.includes('resultSummary: lastTextContent || null') || opencodeLib.includes('resultSummary: null'), 'resultSummary should be in return statements');
   assertTrue(opencodeLib.includes('lastTextContent'), 'lastTextContent variable should be declared for result summary');
@@ -132,7 +132,7 @@ await runTest('maybeAttachWorkingSessionSummary uses checkForAiCreatedComments a
   const helperSrc = resultsLibSrc.slice(helperStart);
   assertTrue(/await checkForAiCreatedComments\(workStartTime,/.test(helperSrc), 'helper should scope the AI-comment check to workStartTime');
   assertTrue(/await attachSolutionSummary\(/.test(helperSrc), 'helper should post through attachSolutionSummary');
-  const solveMjs = fs.readFileSync('./src/solve.mjs', 'utf-8');
+  const solveMjs = fs.readFileSync('./src/cli/solve.mjs', 'utf-8');
   assertTrue(/const \{[^}]*\bmaybeAttachWorkingSessionSummary\b[^}]*\} = results;/.test(solveMjs), 'solve.mjs should take maybeAttachWorkingSessionSummary from lib/github/solve/results.mjs');
 });
 
@@ -150,7 +150,7 @@ await runTest('maybeAttachWorkingSessionSummary skips attachment without posting
 
 await runTest('solve.mjs extracts resultSummary from toolResult', async () => {
   const fs = await import('fs');
-  const solveMjs = fs.readFileSync('./src/solve.mjs', 'utf-8');
+  const solveMjs = fs.readFileSync('./src/cli/solve.mjs', 'utf-8');
   assertTrue(solveMjs.includes('let resultSummary = toolResult.resultSummary'), 'resultSummary should be extracted from toolResult');
 });
 
@@ -161,7 +161,7 @@ await runTest('solve.mjs extracts resultSummary from toolResult', async () => {
 // looking for inline argv references in solve.mjs.
 await runTest('solve.mjs delegates summary attachment to maybeAttachWorkingSessionSummary (Issue #1728)', async () => {
   const fs = await import('fs');
-  const solveMjs = fs.readFileSync('./src/solve.mjs', 'utf-8');
+  const solveMjs = fs.readFileSync('./src/cli/solve.mjs', 'utf-8');
   assertTrue(solveMjs.includes('maybeAttachWorkingSessionSummary'), 'maybeAttachWorkingSessionSummary should be invoked from solve.mjs');
 });
 
@@ -178,7 +178,7 @@ await runTest('maybeAttachWorkingSessionSummary handles --attach-solution-summar
 // and forwards it to checkForAiCreatedComments.
 await runTest('solve.mjs forwards workStartTime to summary helper (Issues #1647, #1728)', async () => {
   const fs = await import('fs');
-  const solveMjs = fs.readFileSync('./src/solve.mjs', 'utf-8');
+  const solveMjs = fs.readFileSync('./src/cli/solve.mjs', 'utf-8');
   assertTrue(solveMjs.includes('const workStartTime = await startWorkSession'), 'startWorkSession return value should be captured');
   assertTrue(/maybeAttachWorkingSessionSummary\([^)]*workStartTime/.test(solveMjs), 'maybeAttachWorkingSessionSummary should be called with workStartTime');
   assertFalse(solveMjs.includes('checkForAiCreatedComments(referenceTime'), 'auto-attach must not use feedback referenceTime as the session comment scan boundary');
@@ -252,7 +252,7 @@ await runTest('lib/github/merge/auto-merge.mjs posts summary BEFORE log per iter
 
 await runTest('solve.mjs (top-level) posts summary BEFORE log (Issue #1761 reference)', async () => {
   const fs = await import('fs');
-  const solveMjs = fs.readFileSync('./src/solve.mjs', 'utf-8');
+  const solveMjs = fs.readFileSync('./src/cli/solve.mjs', 'utf-8');
   const summaryIdx = findIterationCallIndex(solveMjs, 'maybeAttachWorkingSessionSummary');
   // On success solve.mjs uploads the log via verifyResults (which calls
   // attachLogToGitHub internally); the direct attachLogToGitHub calls earlier

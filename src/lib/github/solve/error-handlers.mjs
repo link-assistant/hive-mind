@@ -14,7 +14,7 @@ import { reportError } from '../../telemetry/sentry.mjs';
 import { handleErrorWithIssueCreation } from '../error-reporter.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation } from '../../router/auth-guard.mjs';
-import { emptyRepositoryFailure } from '../../tasks/failure-signature.mjs';
+import { emptyRepositoryFailure } from '../../cli/tasks/failure-signature.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
 export const isErrorIssueAutoCreationDisabled = argv => !!(argv?.disableReportIssue || argv?.disableIssueAutoCreationOnError);

@@ -4,7 +4,7 @@
  * (`lib/github/solve/restart-shared.mjs`).
  *
  * When the repeated-tool-call breaker ended the session (any adapter - see
- * `lib/tools/runtime/call-loop-guard.mjs`), the session:
+ * `lib/agents/tools/runtime/call-loop-guard.mjs`), the session:
  *   - ends with the `repeated_tool_call` reason naming the repeated call,
  *   - has that reason posted to the pull request,
  *   - and, when a restart loop follows, is not a terminal failure: the loop runs
@@ -17,7 +17,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2316
  */
 
-import { REPEATED_TOOL_CALL_REASON, takeRepeatedToolCallVerdict } from '../tools/runtime/call-loop-guard.mjs';
+import { REPEATED_TOOL_CALL_REASON, takeRepeatedToolCallVerdict } from '../agents/tools/runtime/call-loop-guard.mjs';
 import { describeObservedToolCallLoop, takeObservedToolCallLoop } from '../agents/repeated-tool-call-breaker.mjs';
 import { postTrackedComment } from '../github/comments/tool-comments.mjs';
 import { logProcessesSurvivingSession } from './survivors.mjs';

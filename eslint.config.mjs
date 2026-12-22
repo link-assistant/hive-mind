@@ -94,7 +94,7 @@ const readBaseline = name => JSON.parse(readFileSync(new URL(`./eslint-rules/bas
 // Every module reachable from the bot entry point through relative imports.
 // Computed on each lint run, so a module the bot starts importing is covered
 // without editing a list.
-const botProcessFiles = computeImportClosure(fileURLToPath(new URL('./src/telegram-bot.mjs', import.meta.url)), {
+const botProcessFiles = computeImportClosure(fileURLToPath(new URL('./src/cli/telegram-bot.mjs', import.meta.url)), {
   rootDir: fileURLToPath(new URL('.', import.meta.url)),
 });
 
@@ -282,7 +282,7 @@ export default [
     // that latency is felt by users waiting for a reply. A loop that must stay
     // sequential (polling, retries, ordered sends) says why in its
     // `eslint-disable` comment; `npm run lint` fails on any warning.
-    files: ['src/telegram-bot.mjs', 'src/lib/telegram/**/*.{js,mjs,cjs}', 'src/lib/github/auth/telegram-*.mjs'],
+    files: ['src/cli/telegram-bot.mjs', 'src/lib/telegram/**/*.{js,mjs,cjs}', 'src/lib/github/auth/telegram-*.mjs'],
     rules: {
       'no-await-in-loop': 'warn',
     },

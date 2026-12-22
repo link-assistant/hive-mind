@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readCgroupMemory, captureResourceSnapshot, buildResourceMarker, parseResourceMarkers, formatResourceSnapshotForLog } from '../src/lib/solve/resource-diagnostics.mjs';
+import { readCgroupMemory, captureResourceSnapshot, buildResourceMarker, parseResourceMarkers, formatResourceSnapshotForLog } from '../src/lib/cli/solve/resource-diagnostics.mjs';
 
 const LIMIT = 3_135_373_312; // 25% of the 11.7 GB host, as seen in the incident containers.
 

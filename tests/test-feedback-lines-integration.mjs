@@ -64,7 +64,7 @@ try {
   await gh(['repo', 'clone', repository, directory, '--', '--branch', head, '--single-branch', '--depth', '2']);
   await execute('git', ['-C', directory, 'config', 'user.name', 'Hive Mind integration']);
   await execute('git', ['-C', directory, 'config', 'user.email', 'hive-mind-integration@users.noreply.github.com']);
-  const solve = new URL('../src/solve.mjs', import.meta.url).pathname;
+  const solve = new URL('../src/cli/solve.mjs', import.meta.url).pathname;
   let output;
   try {
     const result = await execute(process.execPath, [solve, pr.html_url, '--base-branch', baseBranch, '--dry-run', '--verbose', '--skip-tool-connection-check'], { cwd: directory, env: process.env, maxBuffer: 64 * 1024 * 1024 });

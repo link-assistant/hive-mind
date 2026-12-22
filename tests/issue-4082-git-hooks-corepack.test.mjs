@@ -111,7 +111,7 @@ test('case 7: the probe runs from solve and logs what it found', async () => {
     assert.ok(result.promptLines.length > 0);
     assert.match(logs.join('\n'), /Git hooks: package\.json pins/);
   });
-  const solveSource = readFileSync(join(root, 'src', 'solve.mjs'), 'utf8');
+  const solveSource = readFileSync(join(root, 'src', 'cli/solve.mjs'), 'utf8');
   assert.match(solveSource, /const cloneStatusLines = \[\.\.\.\(cloneStatus\?\.promptLines \|\| \[\]\), \.\.\.\(await \(await import\('\.\/lib\/git\/hooks-preflight\.mjs'\)\)\.runGitHooksPreflight\(\{ tempDir, log \}\)\)\.promptLines\];/);
 });
 

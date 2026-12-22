@@ -21,9 +21,9 @@ import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-import { SOLVE_OPTION_DEFINITIONS as yargsOptions } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS as yargsOptions } from '../src/lib/cli/solve/config.mjs';
 import { createBidirectionalHandler, validateBidirectionalModeConfig } from '../src/lib/github/comments/bidirectional-interactive.mjs';
-import { ISSUE_2007_REQUIRED_EVENT_IDS, getLiveInputCapability, getLiveInputMode, isLiveInputAvailable, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../src/lib/tools/runtime/live-input-capabilities.mjs';
+import { ISSUE_2007_REQUIRED_EVENT_IDS, getLiveInputCapability, getLiveInputMode, isLiveInputAvailable, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../src/lib/agents/tools/runtime/live-input-capabilities.mjs';
 import { checkForIssueMetadataChanges } from '../src/lib/github/merge/auto-merge-helpers.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -87,7 +87,7 @@ assert(isLiveInputSupported('agent') === true, 'isLiveInputSupported (streaming 
 assert(isLiveInputAvailable('agent') === true, 'isLiveInputAvailable is true for Agent');
 assertIncludes(agentCapability.protocol, '--input-format stream-json', 'Agent capability records input stream-json protocol');
 assertIncludes(agentCapability.protocol, '--output-format stream-json', 'Agent capability records output stream-json protocol');
-assertIncludes(agentCapability.currentRunner, 'src/lib/tools/agent.mjs', 'Agent capability records the live runner');
+assertIncludes(agentCapability.currentRunner, 'src/lib/agents/tools/agent.mjs', 'Agent capability records the live runner');
 assertIncludes(agentCapability.agentIssue, 'link-assistant/agent/pull/274', 'Agent capability links the upstream merged live-stream contract PR');
 assertArrayIncludes(agentCapability.events, ISSUE_2007_REQUIRED_EVENT_IDS, 'Agent capability covers all issue #2007 required events');
 

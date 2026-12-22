@@ -12,8 +12,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup } from '../src/lib/cleanup/index.mjs';
-import { parseDockerPsJsonLines } from '../src/lib/cleanup/os.mjs';
+import { DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup } from '../src/lib/cli/cleanup/index.mjs';
+import { parseDockerPsJsonLines } from '../src/lib/cli/cleanup/os.mjs';
 
 let passed = 0;
 let failed = 0;

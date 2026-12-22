@@ -16,11 +16,11 @@
 set -euo pipefail
 
 echo "Testing telegram-bot.mjs basic execution..."
-timeout 10s ./src/telegram-bot.mjs --help
+timeout 10s ./src/cli/telegram-bot.mjs --help
 echo "telegram-bot.mjs executes without critical errors"
 echo ""
 echo "Testing telegram-bot.mjs --dry-run with issue #487 command..."
-timeout 10s ./src/telegram-bot.mjs \
+timeout 10s ./src/cli/telegram-bot.mjs \
   --token "test_token_123" \
   --allowed-chats "(-1002975819706 -1002861722681)" \
   --no-hive \

@@ -29,7 +29,7 @@ import { describeTransientError, isGitHubServerError, isTransientNetworkError } 
 import { wrapDollarWithGitRetry } from '../src/lib/git/retry.mjs';
 import { wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
 import { buildPushRejectionExplanation, classifyPushRejection, handleRejectedPushForAutoPr } from '../src/lib/github/repositories/branch-divergence.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 import { isNonFastForward, pushWithRebaseRetry } from '../scripts/lib/version-and-commit.mjs';
 import { pushWithTransientRetry } from '../scripts/lib/helm-release.mjs';
 

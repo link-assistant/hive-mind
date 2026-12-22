@@ -34,9 +34,9 @@ const updates = [
       { line: 374, context: 'close_success_pr', operation: 'close_pull_request' },
     ],
   },
-  // lib/solve/validation.mjs
+  // lib/cli/solve/validation.mjs
   {
-    file: 'src/lib/solve/validation.mjs',
+    file: 'src/lib/cli/solve/validation.mjs',
     edits: [
       { line: 143, context: 'environment_validation', operation: 'validate_environment' },
       { line: 147, context: 'create_log_directory', operation: 'mkdir_log_dir' },

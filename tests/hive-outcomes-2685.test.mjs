@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
-import { IssueQueue } from '../src/lib/hive/issue-queue.mjs';
-import { HiveRunReport } from '../src/lib/hive/run-outcome.mjs';
+import { IssueQueue } from '../src/lib/cli/hive/issue-queue.mjs';
+import { HiveRunReport } from '../src/lib/cli/hive/run-outcome.mjs';
 import { createRepositoryIssueFetcher } from '../src/lib/github/hive/repository-fallback.mjs';
 import { readFileSync } from 'node:fs';
 import { pullRequestClosesIssue } from '../src/lib/github/linking.mjs';
@@ -18,7 +18,7 @@ export function runHive(scenario, args = []) {
   return new Promise((resolve, reject) => {
     const checks = args.some(arg => ['--no-tool-check', '--skip-tool-check', '--skip-claude-check'].includes(arg)) ? [] : ['--skip-tool-connection-check'];
     const target = scenario === 'archived' ? 'https://github.com/link-assistant' : 'https://github.com/link-assistant/calculator';
-    const child = spawn(process.execPath, ['--max-old-space-size=256', '--import', fileURLToPath(new URL('hive-fixture-preload.mjs', fixture)), fileURLToPath(new URL('../src/hive.mjs', import.meta.url)), target, '--tool', 'codex', '--model', 'gpt-6.1-sol', '--once', '--all-issues', '--skip-issues-with-prs', ...checks, '--no-sentry', ...args], {
+    const child = spawn(process.execPath, ['--max-old-space-size=256', '--import', fileURLToPath(new URL('hive-fixture-preload.mjs', fixture)), fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), target, '--tool', 'codex', '--model', 'gpt-6.1-sol', '--once', '--all-issues', '--skip-issues-with-prs', ...checks, '--no-sentry', ...args], {
       cwd: fileURLToPath(fixture),
       env: { ...process.env, HIVE_FIXTURE_SCENARIO: scenario },
       stdio: ['ignore', 'pipe', 'pipe'],

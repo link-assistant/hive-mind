@@ -363,7 +363,7 @@ test('package and complete streamed script expose the same deployment interface'
   // The image provides a standalone copy on PATH alongside the package's hive link.
   const copied = join(cwd, 'image-manager');
   writeFileSync(copied, source, { mode: 0o700 });
-  symlinkSync(fileURLToPath(new URL('../src/hive.mjs', import.meta.url)), join(cwd, 'hive'));
+  symlinkSync(fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), join(cwd, 'hive'));
   assert.equal(run(['--version'], { entry: copied }).stdout.trim(), pkg.version);
   assert.match(run(['audit-config', '--help'], { entry: copied }).stdout, /Audit global agent settings/);
 

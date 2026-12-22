@@ -146,7 +146,7 @@ await asyncTest('Issue #1943: a pending registration is still left untouched (is
 });
 
 await asyncTest('Issue #1943: solve.mjs still wires the local Playwright MCP preflight before the working session', async () => {
-  const solveSource = await fsModule.promises.readFile(new URL('../src/solve.mjs', import.meta.url), 'utf-8');
+  const solveSource = await fsModule.promises.readFile(new URL('../src/cli/solve.mjs', import.meta.url), 'utf-8');
   assert.ok(solveSource.includes('ensureSolvePlaywrightMcpReady'), 'solve.mjs should keep running the preflight');
   assert.ok(solveSource.includes("await safeExit(1, 'Playwright MCP preflight failed')"), 'solve.mjs should still abort when the package itself is unavailable');
 });

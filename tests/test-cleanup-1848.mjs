@@ -3,7 +3,7 @@
  * Unit tests for the `hive-cleanup` command core logic (issue #1848).
  *
  * These tests exercise the pure, offline-safe classification/parsing helpers in
- * src/lib/cleanup/index.mjs — no network, no real filesystem, no /proc. They reproduce
+ * src/lib/cli/cleanup/index.mjs — no network, no real filesystem, no /proc. They reproduce
  * the manual workflow the maintainer used to free disk space:
  *   - keep the clone that belongs to the active solve task (matched by branch),
  *   - keep protected paths such as /tmp/start-command,
@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict';
 
-import { parseTaskUrl, extractTaskRefsFromCommand, parseRemoteUrl, buildActiveMatchers, folderMatchesActiveTask, matchHiveMindPattern, classifyEntry, classifyEntries, formatBytes, summarize, describeReason, formatEntryContext, formatTaskSummary, DEFAULT_PROTECTED_NAMES } from '../src/lib/cleanup/index.mjs';
+import { parseTaskUrl, extractTaskRefsFromCommand, parseRemoteUrl, buildActiveMatchers, folderMatchesActiveTask, matchHiveMindPattern, classifyEntry, classifyEntries, formatBytes, summarize, describeReason, formatEntryContext, formatTaskSummary, DEFAULT_PROTECTED_NAMES } from '../src/lib/cli/cleanup/index.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

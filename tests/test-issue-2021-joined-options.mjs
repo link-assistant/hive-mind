@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 
 import { parseCliArgumentsWithLino } from '../src/lib/cli/arguments.mjs';
-import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/cli/solve/config.mjs';
 import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/leaderstat/wb-part2/issues/169';

@@ -15,7 +15,7 @@ globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js'
 const use = globalThis.use;
 
 // Import config module
-const hiveConfigLib = await import('../src/lib/hive/config.mjs');
+const hiveConfigLib = await import('../src/lib/cli/hive/config.mjs');
 const { createYargsConfig } = hiveConfigLib;
 
 const yargsModule = await use('yargs@17.7.2');

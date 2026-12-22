@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { buildIssueRelationsQuery, createIssueRelationsFetcher, createIssueRelationsGate, describeWaitReasons, formatIssueRef, normalizeIssueRelations, parseIssueRef, planIssueQueue } from '../src/lib/github/hive/issue-relations.mjs';
-import { IssueQueue } from '../src/lib/hive/issue-queue.mjs';
+import { IssueQueue } from '../src/lib/cli/hive/issue-queue.mjs';
 
 let passed = 0;
 const test = async (name, fn) => {
@@ -296,14 +296,14 @@ await test('IssueQueue.defer releases an issue without completing it, so it can 
 });
 
 await test('hive.mjs wires the gate in before --max-issues, defers at dequeue and accepts /issues URLs', () => {
-  const hiveSrc = readFileSync(new URL('../src/hive.mjs', import.meta.url), 'utf8');
+  const hiveSrc = readFileSync(new URL('../src/cli/hive.mjs', import.meta.url), 'utf8');
   const filterAt = hiveSrc.indexOf('relationsGate.filterReadyIssues(issuesToProcess)');
   const limitAt = hiveSrc.indexOf('issuesToProcess.slice(0, argv.maxIssues)');
   assert(filterAt > 0 && limitAt > filterAt, 'relations are applied before the --max-issues slice');
   assert(/relationsGate\.checkIssueReady\(issueUrl\)[\s\S]{0,300}issueQueue\.defer\(issueUrl\)/.test(hiveSrc), 'workers defer issues that became blocked');
   assert(hiveSrc.includes("parsedUrl.type === 'issues_list' || parsedUrl.type === 'pulls_list'"), 'hive accepts owner/repo/issues URLs');
   assert(hiveSrc.includes('relationsGate.shouldStartAnotherOnceRound('), '--once re-polls after progress');
-  const configSrc = readFileSync(new URL('../src/lib/hive/config.mjs', import.meta.url), 'utf8');
+  const configSrc = readFileSync(new URL('../src/lib/cli/hive/config.mjs', import.meta.url), 'utf8');
   assert(configSrc.includes("'respect-issue-relations'"), 'option is registered as hive-only');
 });
 

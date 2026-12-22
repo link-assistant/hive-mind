@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { buildSystemPrompt } from '../src/lib/prompts/claude.mjs';
-import { createYargsConfig } from '../src/lib/solve/config.mjs';
+import { createYargsConfig } from '../src/lib/cli/solve/config.mjs';
 
 // Initialize use-m
 if (typeof globalThis.use === 'undefined') {

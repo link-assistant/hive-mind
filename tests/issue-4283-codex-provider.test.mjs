@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { getConfiguredCodexProvider } from '../src/models/codex-provider.mjs';
-import { resolveRuntimeCodexReasoningEffort } from '../src/lib/codex/runtime/reasoning.mjs';
-import { validateCodexLaunchModel } from '../src/lib/codex/launch-model.mjs';
+import { resolveRuntimeCodexReasoningEffort } from '../src/lib/agents/codex/runtime/reasoning.mjs';
+import { validateCodexLaunchModel } from '../src/lib/agents/codex/launch-model.mjs';
 import { buildModelInfoString, resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
 import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
 
@@ -157,7 +157,7 @@ test('Telegram sends concrete provider models and rejects an unadvertised model 
 
 test('Telegram passes safe model options through the hive parser when the provider has only one model', { timeout: 10_000 }, async t => {
   const { getLinoYargsFactory } = await import('../src/lib/cli/arguments.mjs');
-  const { createYargsConfig } = await import('../src/lib/hive/config.mjs');
+  const { createYargsConfig } = await import('../src/lib/cli/hive/config.mjs');
   const { parseArgsWithYargs } = await import('../src/lib/telegram/solve/command.mjs');
   const { env } = await fixture(t, { payload: nativeModels(['gpt-5.6-luna']) });
   useFixtureEnv(t, env);
@@ -170,9 +170,9 @@ test('Telegram passes safe model options through the hive parser when the provid
 
 test('Docker admission trusts the active provider and Telegram split passes only its supported flags', { timeout: 10_000 }, async t => {
   const { getLinoYargsFactory } = await import('../src/lib/cli/arguments.mjs');
-  const { createYargsConfig } = await import('../src/lib/tasks/config.mjs');
+  const { createYargsConfig } = await import('../src/lib/cli/tasks/config.mjs');
   const { parseArgsWithYargs } = await import('../src/lib/telegram/solve/command.mjs');
-  const { planToolProviderProjection } = await import('../src/lib/tools/runtime/provider-projection.mjs');
+  const { planToolProviderProjection } = await import('../src/lib/agents/tools/runtime/provider-projection.mjs');
   const { env, requests } = await fixture(t);
   const args = [target, '--split', '--tool', 'codex', '-m', 'astra'];
   assert.equal(await validateRuntimeModelInArgs(args, 'codex', { env, includeFallback: false }), null);
@@ -189,10 +189,10 @@ test('Docker admission trusts the active provider and Telegram split passes only
 });
 
 test('solve parses omitted and explicit models before cloning and retries only advertised fallbacks', { timeout: 15_000 }, async t => {
-  const { parseArguments } = await import('../src/lib/solve/config.mjs');
-  const { prepareSolveModels } = await import('../src/lib/solve/models.mjs');
-  const { maybeSwitchToFallbackModel } = await import('../src/lib/tools/runtime/retry.mjs');
-  const { resolveRuntimeCodexReasoningEffort } = await import('../src/lib/codex/runtime/reasoning.mjs');
+  const { parseArguments } = await import('../src/lib/cli/solve/config.mjs');
+  const { prepareSolveModels } = await import('../src/lib/cli/solve/models.mjs');
+  const { maybeSwitchToFallbackModel } = await import('../src/lib/agents/tools/runtime/retry.mjs');
+  const { resolveRuntimeCodexReasoningEffort } = await import('../src/lib/agents/codex/runtime/reasoning.mjs');
   const { env } = await fixture(t, { payload: nativeModels(catalogue.filter(id => id.startsWith('gpt-5.6'))) });
   useFixtureEnv(t, env);
   const parse = (...flags) => parseArguments(undefined, () => [target, '--tool', 'codex', '--think', 'xhigh', ...flags]);
@@ -244,13 +244,13 @@ test('configured endpoints can restrict the effort of a legacy model even in the
 });
 
 test('solve prefers the latest visible Astra over provider and standalone pins and preserves explicit choices', { timeout: 10000 }, async t => {
-  const { parseArguments } = await import('../src/lib/solve/config.mjs');
+  const { parseArguments } = await import('../src/lib/cli/solve/config.mjs');
   const pin = 'gpt-6.1-sol';
   const ids = [pin, 'gpt-6.2-sol', 'gpt-6.3-astra'];
   const { env } = await fixture(t, { model: pin, payload: nativeModels(ids) });
   useFixtureEnv(t, env);
   const parse = (...flags) => parseArguments(undefined, () => [target, '--tool', 'codex', ...flags]);
-  const { prepareSolveModels } = await import('../src/lib/solve/models.mjs');
+  const { prepareSolveModels } = await import('../src/lib/cli/solve/models.mjs');
   const solve = async (...flags) => {
     const argv = await parse(...flags);
     await prepareSolveModels(argv, () => assert.fail('model should pass solve preflight'));

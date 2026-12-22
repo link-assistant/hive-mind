@@ -3,7 +3,7 @@
 // count the "Solution Draft Failed" comments. Uses only APIs that existed before the fix,
 // so it can be run against both the old and the fixed code:
 //   git stash -- src/ && node experiments/issue-2397-replay-three-comments.mjs; git stash pop
-import { notifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { notifyIssueAboutPrePullRequestFailure } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 import { buildLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
 import { postTrackedComment } from '../src/lib/github/comments/tool-comments.mjs';
 

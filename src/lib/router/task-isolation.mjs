@@ -20,7 +20,7 @@ import { spawn as spawnChild } from 'node:child_process';
 import { FORMAL_AI_SIDECAR_NETWORK_NAME, resolveFormalAiSidecarBaseUrl } from '../formal-ai/sidecar.mjs';
 import { buildRouterFormalAiProviderArgs, describeRouterCoverageGaps, isRouterEnabled, resolveRouterBaseUrl, resolveRouterGitHubRouting, resolveRouterTaskRoute, ROUTER_FORMAL_AI_PROVIDER_NAME } from './isolation.mjs';
 import { acquireRouterSidecar, attachRouterToNetwork, attachTaskToRouterNetwork, registerRouterProvider, releaseRouterSidecar, wireRouterTaskContainer } from './sidecar.mjs';
-import { getDockerIsolationImage } from '../hive/mind-image.mjs';
+import { getDockerIsolationImage } from '../cli/hive/mind-image.mjs';
 import { resolveDockerIsolationMountSources } from '../docker/mount-namespace.mjs';
 
 const logToConsole = message => console.log(message);

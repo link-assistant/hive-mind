@@ -47,13 +47,13 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
-const { executeCodexCommand, calculateCodexPricing } = await import('../src/lib/tools/codex.mjs');
-const { executeAgentCommand, calculateAgentPricing } = await import('../src/lib/tools/agent.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
+const { executeCodexCommand, calculateCodexPricing } = await import('../src/lib/agents/tools/codex.mjs');
+const { executeAgentCommand, calculateAgentPricing } = await import('../src/lib/agents/tools/agent.mjs');
 const { ATTRIBUTION_CLIENTS, FORMAL_AI_TRAILER_KEYS, extractAttributionSessionId, parseCommitTrailers, resolveAttributionMode, resolveFormalAiAttributionSession } = await import('../src/lib/formal-ai/attribution.mjs');
 const { applyServedModelPricing, servedModelPricingInfo, FORMAL_AI_PROVIDER_NAME } = await import('../src/lib/formal-ai/pricing.mjs');
 const { buildCostInfoString } = await import('../src/lib/github/cost-info.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
 
 const VERSION = '0.355.0';
 const ISSUE = 3279;

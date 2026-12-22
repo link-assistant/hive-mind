@@ -33,7 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { executeCodexCommand, getCodexErrorEventSummary, parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
+import { executeCodexCommand, getCodexErrorEventSummary, parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
 import { resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
 import { extractToolErrorCore } from '../src/lib.mjs';
 
@@ -316,7 +316,7 @@ test('Issue #3212: the Model metadata warning alone does not fail a completed tu
 });
 
 test('Issue #3212: the pre-exec check refuses configs that would reach a vendor endpoint', async () => {
-  const { assertFormalAiCodexConfig } = await import('../src/lib/codex/runtime/formal-ai.mjs');
+  const { assertFormalAiCodexConfig } = await import('../src/lib/agents/codex/runtime/formal-ai.mjs');
   const root = await mkdtemp(path.join(os.tmpdir(), 'hive-3212-assert-'));
   const check = async config => {
     await writeFile(path.join(root, 'config.toml'), config);

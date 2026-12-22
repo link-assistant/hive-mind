@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { moveLogFileToLogDir } from '../src/lib/solve/log-dir.mjs';
+import { moveLogFileToLogDir } from '../src/lib/cli/solve/log-dir.mjs';
 
 const fixture = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'solve-log-dir-'));
@@ -67,7 +67,7 @@ test('a --log-dir that cannot be used keeps the original log and says why', asyn
 });
 
 test('solve applies --log-dir right after parsing its arguments, before the path is reported', () => {
-  const solve = fs.readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const solve = fs.readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   const parsed = solve.indexOf('argv = await parseArguments(yargs, hideBin);');
   const moved = solve.indexOf('.moveLogFileToLogDir(argv.logDir, { getLogFile, setLogFile, log })');
   const reported = solve.indexOf('const absoluteLogPath = path.resolve(getLogFile());');

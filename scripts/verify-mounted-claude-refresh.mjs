@@ -152,7 +152,7 @@ export function assertSharedRefresh(provider, outputs) {
   }
 }
 
-export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new URL('../src/hive.mjs', import.meta.url)), nativeBinary, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host', log = message => console.log(message) } = {}) {
+export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), nativeBinary, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host', log = message => console.log(message) } = {}) {
   const exec = promisify(execFile);
   const execute = (command, args, options) => {
     const pending = exec(command, args, { ...options, detached: true });
@@ -169,7 +169,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
   const settle = pending => pending.catch(error => (Number.isInteger(error.code) ? error : Promise.reject(new Error('Bounded native Claude process failed to complete.'))));
   const source = path.dirname(await fs.realpath(launcher));
   const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
-  const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await import(pathToFileURL(path.join(source, 'lib/claude/auth/authority.mjs')));
+  const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await import(pathToFileURL(path.join(source, 'lib/agents/claude/auth/authority.mjs')));
   const { getClaudeUsageLimits } = await import(pathToFileURL(path.join(source, 'lib/limits/index.mjs')));
   const binary = await fs.realpath(nativeBinary || (await execute('sh', ['-c', 'command -v claude'], { env: { PATH: process.env.PATH }, maxBuffer: 4096, signal: AbortSignal.timeout(5000) })).stdout.trim());
   assert.match(network, /^(host|container:[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/u);

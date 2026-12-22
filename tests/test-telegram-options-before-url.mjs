@@ -8,8 +8,8 @@
 
 import assert from 'assert/strict';
 import { applySolveToolAlias, getFirstParsedPositionalArg, getSolveToolAliasFromText, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
-import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/cli/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/cli/hive/config.mjs';
 import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 

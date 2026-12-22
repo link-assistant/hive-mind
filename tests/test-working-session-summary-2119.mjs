@@ -47,7 +47,7 @@ assert.equal(redactWorkspacePaths('cd /tmp/gh-issue-solver-resume-abc123-999 && 
 assert.equal(redactWorkspacePaths('/private/var/folders/aa/bb/T/gh-issue-solver-42'), WORKSPACE_PATH_PLACEHOLDER, 'the macOS temp directory layout is covered');
 
 // Paths that belong to the user's project must survive untouched.
-for (const kept of ['src/solve.mjs', '/home/user/projects/my-repo/src/index.ts', '/tmp/my-own-scratch-file.txt', 'See ./docs/case-studies/issue-2119/README.md']) {
+for (const kept of ['src/cli/solve.mjs', '/home/user/projects/my-repo/src/index.ts', '/tmp/my-own-scratch-file.txt', 'See ./docs/case-studies/issue-2119/README.md']) {
   assert.equal(redactWorkspacePaths(kept), kept, `unrelated path is left alone: ${kept}`);
 }
 

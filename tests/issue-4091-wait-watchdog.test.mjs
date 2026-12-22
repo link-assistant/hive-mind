@@ -17,7 +17,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_HEARTBEAT_MS, formatElapsed, startHeartbeat, withWatchdog } from '../src/lib/runtime/wait-watchdog.mjs';
-import { WATCH_CHECK_DEADLINE_MS, WATCH_STALLED_CHECKS_LIMIT, createWatchStallGuard } from '../src/lib/solve/watch-progress.mjs';
+import { WATCH_CHECK_DEADLINE_MS, WATCH_STALLED_CHECKS_LIMIT, createWatchStallGuard } from '../src/lib/cli/solve/watch-progress.mjs';
 import { LOG_SANITIZE_DEADLINE_MS, LOG_UPLOAD_ATTEMPT_DEADLINE_MS, describeSanitizeProgress, uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
 
 const T0 = Date.parse('2026-11-19T03:00:00Z');

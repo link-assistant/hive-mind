@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const solveSource = await readFile(join(here, '..', 'src', 'solve.mjs'), 'utf8');
+const solveSource = await readFile(join(here, '..', 'src', 'cli/solve.mjs'), 'utf8');
 
 // The success-path finalize call must exist and be attributed to this issue.
 const finalizeIndex = solveSource.indexOf('await finalizeDevelopmentLog();');

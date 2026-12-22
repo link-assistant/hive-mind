@@ -16,7 +16,7 @@
  * computes the percentage that the caller can log.
  */
 
-import { parseSubSessionSize } from '../tasks/sub-session-size.mjs';
+import { parseSubSessionSize } from '../cli/tasks/sub-session-size.mjs';
 
 export const DEFAULT_MAX_CONTEXT_USAGE_PERCENT = 50;
 

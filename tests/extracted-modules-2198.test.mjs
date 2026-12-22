@@ -3,7 +3,7 @@
  *
  * Issue #2198: the "Checks and release" run ended with two CI warnings —
  *
- *   ::warning file=src/telegram-bot.mjs::File has 1377 lines (approaching limit of 1500)
+ *   ::warning file=src/cli/telegram-bot.mjs::File has 1377 lines (approaching limit of 1500)
  *   ::warning file=src/lib/github/repositories/repository.mjs::File has 1373 lines (approaching limit of 1500)
  *
  * — the early-warning threshold scripts/check-file-line-limits.sh emits above
@@ -25,7 +25,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { classifyCloneError, cleanPartialClone } from '../src/lib/solve/clone-errors.mjs';
+import { classifyCloneError, cleanPartialClone } from '../src/lib/cli/solve/clone-errors.mjs';
 import { injectLanguageIfMissing, validateModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
 import { validateCommandOverrides } from '../src/lib/telegram/overrides-validation.mjs';
 
@@ -104,7 +104,7 @@ const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 {
   const { getLinoYargsFactory } = await import('../src/lib/cli/arguments.mjs');
-  const { createYargsConfig: createSolveYargsConfig } = await import('../src/lib/solve/config.mjs');
+  const { createYargsConfig: createSolveYargsConfig } = await import('../src/lib/cli/solve/config.mjs');
   const yargs = getLinoYargsFactory();
   const dummyUrl = 'https://github.com/test/test/issues/1';
 

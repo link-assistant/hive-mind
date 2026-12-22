@@ -27,7 +27,7 @@ import { TERMINAL_CI_BLOCKER_TYPES } from '../../../ci-state/lib/decision.mjs';
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 import { extractFrameText, logFinalPrompts } from '../../logging/prompt-log.mjs'; // PR #4083: print every live frame the tool receives
-import { getLiveInputCapability, getLiveInputCapabilityRows, getLiveInputMode, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../../tools/runtime/live-input-capabilities.mjs';
+import { getLiveInputCapability, getLiveInputCapabilityRows, getLiveInputMode, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../../agents/tools/runtime/live-input-capabilities.mjs';
 // Configuration constants
 const CONFIG = {
   // Minimum time between comment checks to avoid rate limiting (in ms)

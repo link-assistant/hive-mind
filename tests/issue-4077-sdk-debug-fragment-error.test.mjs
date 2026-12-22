@@ -22,10 +22,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { createClaudeUsageLimitEvidence } from '../src/lib/claude/runtime/usage-limit-sources.mjs';
+import { createClaudeUsageLimitEvidence } from '../src/lib/agents/claude/runtime/usage-limit-sources.mjs';
 import { isSourceFragmentErrorText } from '../src/lib/runtime/errors/error-text.mjs';
 import { isMeaningfulErrorText, buildToolErrorMessage, extractToolErrorCore, formatToolExecutionFailure } from '../src/lib.mjs';
-import { describeExitCode } from '../src/lib/claude/runtime/process-exit.mjs';
+import { describeExitCode } from '../src/lib/agents/claude/runtime/process-exit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CYCLE = readFileSync(path.join(here, 'fixtures/issue-4077/claude-stdout-sdk-debug-cycle.txt'), 'utf8').replace(/\n$/, '').split('\n');
@@ -33,7 +33,7 @@ const REPORTED = "} ReadableStream { locked: false, state: 'readable', supportsB
 // Node prints small Headers on one line (reproduced with experiments/issue-4077/sdk-stream-debug-log.mjs, @anthropic-ai/sdk 1.8.0).
 const NODE_ONE_LINE = "response 200  Headers { 'content-type': 'text/event-stream', 'request-id': 'req_example' } ReadableStream { locked: false, state: 'readable', supportsBYOB: true }";
 
-/** The stdout capture rule from src/lib/tools/claude.mjs: which non-JSON line becomes `lastMessage`. */
+/** The stdout capture rule from src/lib/agents/tools/claude.mjs: which non-JSON line becomes `lastMessage`. */
 const captureLastMessage = (lines, initial = '') => {
   const evidence = createClaudeUsageLimitEvidence();
   let lastMessage = initial;
@@ -101,7 +101,7 @@ test('the publishing boundary rejects the reported fragment for every tool', () 
 });
 
 test('source, inspection and debug fragments are not error text', () => {
-  const fragments = [REPORTED, NODE_ONE_LINE, '} catch (error) {', "} from '@features/wb/shared/product-position-search';", '}, {', ']);', '  "content-type": "text/event-stream; charset=utf-8",', "'content-type': 'text/event-stream',", '    toReadableStream: [Function: toReadableStream],', '    iterator: [AsyncGeneratorFunction: E],', '      messages: [Array ...],', '      metadata: [Object ...],', '[log_345fb5] response parsed {', '[log_345fb5, request-id: "req_EXAMPLE"] post https://api.anthropic.com/v1/messages succeeded with status 200 in 612ms', '    at processTicksAndRejections (node:internal/process/task_queues:105:5)', '    at async file:///app/src/lib/tools/claude.mjs:812:7', `${REPORTED}\nsecond line`];
+  const fragments = [REPORTED, NODE_ONE_LINE, '} catch (error) {', "} from '@features/wb/shared/product-position-search';", '}, {', ']);', '  "content-type": "text/event-stream; charset=utf-8",', "'content-type': 'text/event-stream',", '    toReadableStream: [Function: toReadableStream],', '    iterator: [AsyncGeneratorFunction: E],', '      messages: [Array ...],', '      metadata: [Object ...],', '[log_345fb5] response parsed {', '[log_345fb5, request-id: "req_EXAMPLE"] post https://api.anthropic.com/v1/messages succeeded with status 200 in 612ms', '    at processTicksAndRejections (node:internal/process/task_queues:105:5)', '    at async file:///app/src/lib/agents/tools/claude.mjs:812:7', `${REPORTED}\nsecond line`];
   for (const fragment of fragments) {
     assert.equal(isSourceFragmentErrorText(fragment), true, `expected ${JSON.stringify(fragment)} to be a fragment`);
     assert.equal(isMeaningfulErrorText(fragment), false, `expected ${JSON.stringify(fragment)} to be rejected`);

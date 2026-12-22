@@ -40,8 +40,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-const { parseCodexExecJsonOutput, getCodexCompletionHealth } = await import('../src/lib/tools/codex.mjs');
-const { buildCodexRunDiagnostics } = await import('../src/lib/codex/runtime/run-diagnostics.mjs');
+const { parseCodexExecJsonOutput, getCodexCompletionHealth } = await import('../src/lib/agents/tools/codex.mjs');
+const { buildCodexRunDiagnostics } = await import('../src/lib/agents/codex/runtime/run-diagnostics.mjs');
 const { log, setLogFile } = await import('../src/lib.mjs');
 
 let passed = 0;
@@ -210,10 +210,10 @@ await asyncTest('every tool integration tags the output it mirrors', async () =>
   // The defect was cross-codebase: all five tool integrations passed
   // `{ stream: 'stderr' }` into a `log()` that ignored it.
   for (const tool of ['codex', 'claude', 'gemini', 'opencode', 'qwen']) {
-    const source = await fs.readFile(new URL(`../src/lib/tools/${tool}.mjs`, import.meta.url), 'utf8');
-    assert.ok(source.includes("{ stream: 'stderr' }"), `lib/tools/${tool}.mjs must tag mirrored stderr`);
-    assert.ok(source.includes("{ stream: 'stdout' }"), `lib/tools/${tool}.mjs must tag mirrored stdout`);
-    assert.ok(!source.includes("{ stream: 'raw' }"), `lib/tools/${tool}.mjs must not use an unrecognised stream name`);
+    const source = await fs.readFile(new URL(`../src/lib/agents/tools/${tool}.mjs`, import.meta.url), 'utf8');
+    assert.ok(source.includes("{ stream: 'stderr' }"), `lib/agents/tools/${tool}.mjs must tag mirrored stderr`);
+    assert.ok(source.includes("{ stream: 'stdout' }"), `lib/agents/tools/${tool}.mjs must tag mirrored stdout`);
+    assert.ok(!source.includes("{ stream: 'raw' }"), `lib/agents/tools/${tool}.mjs must not use an unrecognised stream name`);
   }
 });
 

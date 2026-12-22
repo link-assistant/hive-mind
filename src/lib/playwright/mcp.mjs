@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { playwrightMcpOptions } from './mcp-options.mjs';
 import { parseConfigContent } from '../config/json-config.mjs';
-import { locateNativeCommand } from '../native/native-agent-command.mjs';
+import { locateNativeCommand } from '../agents/native/native-agent-command.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 // Playwright MCP session-level disable/restore utilities.
 if (typeof globalThis.use === 'undefined') {

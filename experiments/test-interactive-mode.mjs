@@ -128,7 +128,7 @@ const testEvents = [
           id: 'toolu_02DEF456',
           name: 'Read',
           input: {
-            file_path: '/tmp/gh-issue-solver/src/lib/solve/config.mjs',
+            file_path: '/tmp/gh-issue-solver/src/lib/cli/solve/config.mjs',
             offset: 100,
             limit: 50,
           },

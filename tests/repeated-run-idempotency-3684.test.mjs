@@ -13,8 +13,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { CI_CD_ISSUE_TITLE } from '../src/lib/fix/ci-cd.mjs';
-import { createCiCdIssue } from '../src/lib/fix/ci-cd-issue.mjs';
+import { CI_CD_ISSUE_TITLE } from '../src/lib/cli/fix/ci-cd.mjs';
+import { createCiCdIssue } from '../src/lib/cli/fix/ci-cd-issue.mjs';
 import { createOrReuseTaskIssue, findOpenIssueWithTitle } from '../src/lib/github/task/issue-creation.mjs';
 import { appendOrReplaceParentSplitSection, parseParentSplitSection } from '../src/lib/github/task/split.mjs';
 import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker } from '../src/lib/github/comments/tool-comments.mjs';

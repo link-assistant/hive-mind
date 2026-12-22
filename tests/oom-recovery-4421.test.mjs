@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { prepareRecoveryWorkspace } from '../src/recovery/workspace.mjs';
 import { announceKillOnPullRequest, argsIncludeAttachLogs } from '../src/lib/sessions/monitor/kill-sections.mjs';
-import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
+import { resumeAfterToolKill } from '../src/lib/cli/solve/tool-kill-resume.mjs';
 import { parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
-import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
+import { classifyTaskFailure } from '../src/lib/cli/tasks/failure-signature.mjs';
 
 async function temporary(t) {
   const dir = await fs.mkdtemp(join(tmpdir(), 'hm-recovery-'));
@@ -65,7 +65,7 @@ test('restricted procfs requires exclusive kernel access before moving a lock', 
 });
 
 test('finalization skips workspace cleanup after a blocked recovery preflight', async () => {
-  const { finalizeSolveProcess } = await import('../src/lib/solve/finalize.mjs');
+  const { finalizeSolveProcess } = await import('../src/lib/cli/solve/finalize.mjs');
   const noop = () => {};
   let cleaned = false;
   await finalizeSolveProcess({ tempDir: null, argv: { autoCleanup: true }, log: noop, closeSentry: noop, logActiveHandles: noop, getLogFile: noop, safeExit: noop, formalAiIdleDuties: noop, cleanupTempDirectory: () => (cleaned = true) });
@@ -73,7 +73,7 @@ test('finalization skips workspace cleanup after a blocked recovery preflight', 
 });
 
 test('a refused in-process recovery leaves the busy checkout untouched even with auto-cleanup', { timeout: 10000 }, async t => {
-  const { cleanupTempDirectory } = await import('../src/lib/solve/cleanup.mjs');
+  const { cleanupTempDirectory } = await import('../src/lib/cli/solve/cleanup.mjs');
   const { collectAndCommitDevelopmentLogArtifacts } = await import('../src/lib/github/logs/development-log.mjs');
   const { commitUncommittedChangesOnCriticalError } = await import('../src/lib/git/critical-error-commit.mjs');
   const dir = await temporary(t);

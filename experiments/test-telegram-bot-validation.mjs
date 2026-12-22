@@ -17,7 +17,7 @@ function runTest(testName, args, expectedSuccess) {
     console.log(`\n--- Test: ${testName} ---`);
     console.log('Args:', args.join(' '));
 
-    const proc = spawn('node', [join(projectRoot, 'src/telegram-bot.mjs'), ...args], {
+    const proc = spawn('node', [join(projectRoot, 'src/cli/telegram-bot.mjs'), ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 5000,
     });

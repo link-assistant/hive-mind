@@ -34,10 +34,10 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { createClaudeBackgroundTaskTracker, createClaudeResultCloseController, describeBackgroundTasks, isMainThreadAssistantEvent, planResultCloseTimeout } = await import('../src/lib/claude/runtime/result-close.mjs');
-const { assessClaudeTurnCompletion } = await import('../src/lib/claude/runtime/print-turn.mjs');
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+const { createClaudeBackgroundTaskTracker, createClaudeResultCloseController, describeBackgroundTasks, isMainThreadAssistantEvent, planResultCloseTimeout } = await import('../src/lib/agents/claude/runtime/result-close.mjs');
+const { assessClaudeTurnCompletion } = await import('../src/lib/agents/claude/runtime/print-turn.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const session = 'session-3015-bg';

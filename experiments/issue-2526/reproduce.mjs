@@ -2,7 +2,7 @@
 // Token-free reproduction using the retained CLI catalogue and pure resolver.
 import fs from 'node:fs';
 import { normalizeCataloguePayload } from '../../src/lib/models/catalogue-fetch.mjs';
-import { resolveCodexReasoningEffort } from '../../src/lib/codex/runtime/options.mjs';
+import { resolveCodexReasoningEffort } from '../../src/lib/agents/codex/runtime/options.mjs';
 
 const payload = JSON.parse(fs.readFileSync(new URL('../../docs/case-studies/issue-2526/data/codex-models.json', import.meta.url), 'utf8'));
 const catalogue = { sources: [{ id: 'codex-cli', status: 'ok', models: normalizeCataloguePayload({ shape: 'codex-cli', payload }) }] };

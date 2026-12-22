@@ -194,7 +194,7 @@ const drainHandles = async () => {
   //    child can continue executing (making commits, pushing to GitHub) after we've
   //    declared completion. Instead of silently killing them (which hides root causes),
   //    we log an error so each occurrence is investigated and the root cause is fixed.
-  //    The process group kill in lib/tools/claude.mjs (killProcessTree) should have already
+  //    The process group kill in lib/agents/tools/claude.mjs (killProcessTree) should have already
   //    terminated all children; if any survive, that's a bug we need to know about.
   try {
     for (const handle of process._getActiveHandles()) {

@@ -18,12 +18,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
 import { buildArgsFromParsedArgv, kebabToCamel } from '../src/lib/cli/option-forwarding.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HIVE_MJS = path.resolve(__dirname, '..', 'src', 'hive.mjs');
+const HIVE_MJS = path.resolve(__dirname, '..', 'src', 'cli/hive.mjs');
 // Issue #3190: hive's auto-forward loop moved into the shared forwarding module.
 const FORWARDING_LIB = path.resolve(__dirname, '..', 'src', 'lib/cli/option-forwarding.mjs');
 
@@ -74,7 +74,7 @@ const forwardingSource = fs.readFileSync(FORWARDING_LIB, 'utf8');
 
 test('hive.mjs forwards solve options through the shared buildArgsFromParsedArgv', () => {
   if (!/buildArgsFromParsedArgv\(\{[^}]*optionNames: getSolvePassthroughOptionNames\(\)/.test(hiveSource)) {
-    throw new Error('src/hive.mjs must forward solve options via buildArgsFromParsedArgv({ ..., optionNames: getSolvePassthroughOptionNames(), ... })');
+    throw new Error('src/cli/hive.mjs must forward solve options via buildArgsFromParsedArgv({ ..., optionNames: getSolvePassthroughOptionNames(), ... })');
   }
 });
 
@@ -99,7 +99,7 @@ test('hive.mjs calls safeExit(1, …) when finalStats.failed > 0', () => {
   // The fix must call safeExit with code 1 and reference issueQueue.getStats().failed.
   const blockRe = /issueQueue\.getStats\(\)[\s\S]{0,400}?finalStats\.failed > 0[\s\S]{0,400}?safeExit\(1,/;
   if (!blockRe.test(hiveSource)) {
-    throw new Error('src/hive.mjs must compute finalStats = issueQueue.getStats() and call safeExit(1, …) when finalStats.failed > 0');
+    throw new Error('src/cli/hive.mjs must compute finalStats = issueQueue.getStats() and call safeExit(1, …) when finalStats.failed > 0');
   }
 });
 

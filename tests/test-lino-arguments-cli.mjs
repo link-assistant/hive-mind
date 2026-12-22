@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const releaseWorkflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
 
-const CLI_ARGUMENT_SOURCES = ['src/hive.mjs', 'src/lib/solve/config.mjs', 'src/lib/tasks/config.mjs', 'src/lib/github/cli/review.mjs', 'src/lib/claude/configure-claude.mjs', 'src/start-screen.mjs', 'src/lib/hive/screens.mjs', 'src/telegram-bot.mjs', 'src/memory-check.mjs', 'src/lib/github/cli/reviewers-hive.mjs', 'do.mjs'];
+const CLI_ARGUMENT_SOURCES = ['src/cli/hive.mjs', 'src/lib/cli/solve/config.mjs', 'src/lib/cli/tasks/config.mjs', 'src/lib/github/cli/review.mjs', 'src/lib/agents/claude/configure-claude.mjs', 'src/cli/start-screen.mjs', 'src/lib/cli/hive/screens.mjs', 'src/cli/telegram-bot.mjs', 'src/memory-check.mjs', 'src/lib/github/cli/reviewers-hive.mjs', 'do.mjs'];
 const DISALLOWED_DIRECT_YARGS_PATTERNS = ["use('yargs", 'use("yargs', 'resolveYargsFactory'];
 
 let passed = 0;

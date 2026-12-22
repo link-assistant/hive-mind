@@ -204,7 +204,7 @@ const restartShared = await read('src/lib/github/solve/restart-shared.mjs');
 assert.ok(restartShared.includes("'../../sessions/progress.mjs'"), 'the shared restart chokepoint records every restart session');
 assert.ok(restartShared.includes('const sessionProgress = await captureSessionOutcome({ tempDir, toolResult, $, log'), 'it fingerprints the session it just ran');
 
-const solveMain = await read('src/solve.mjs');
+const solveMain = await read('src/cli/solve.mjs');
 assert.ok(/captureSessionOutcome\(\{ tempDir, toolResult, \$, log, logFile: getLogFile\(\), label: 'Primary session' \}\)/.test(solveMain), 'the primary session is fingerprinted too, so the first restart can already be refused');
 
 // Both loops ask the same question through the same helper, which reads the
@@ -226,7 +226,7 @@ for (const [file, mode] of [
   assert.ok(source.indexOf('stopWhenSessionRepeated({') < source.indexOf('consumeAutoRestartIteration();', source.indexOf('stopWhenSessionRepeated({')), `${file} stops before claiming another iteration`);
 }
 
-const finalize = await read('src/lib/solve/finalize.mjs');
+const finalize = await read('src/lib/cli/solve/finalize.mjs');
 assert.ok(finalize.includes('hasNoProgressFailure()'), 'the run exits non-zero: the task is unfinished');
 assert.ok(/safeExit\(1, [^)]*'No progress between sessions'\)/.test(finalize)); // #2293 shares the exit with the repeated-CI stop
 

@@ -50,12 +50,12 @@ async function testAutoInitRepository() {
   // Test 3: Verify implementation in source files
   log('\n=== Test 3: Implementation Verification ===');
 
-  // Check lib/solve/config.mjs
-  const configContent = readFileSync(join(srcDir, 'lib/solve/config.mjs'), 'utf-8');
+  // Check lib/cli/solve/config.mjs
+  const configContent = readFileSync(join(srcDir, 'lib/cli/solve/config.mjs'), 'utf-8');
   if (configContent.includes("'auto-init-repository'")) {
-    log('  ✅ Option defined in lib/solve/config.mjs');
+    log('  ✅ Option defined in lib/cli/solve/config.mjs');
   } else {
-    log('  ❌ Option NOT found in lib/solve/config.mjs');
+    log('  ❌ Option NOT found in lib/cli/solve/config.mjs');
   }
 
   // Check lib/cli/option-suggestions.mjs

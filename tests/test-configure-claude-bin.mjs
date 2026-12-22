@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Tests for the `configure-claude` bin command (src/configure-claude.mjs)
- * and its shared library (src/lib/claude/configure-claude.mjs).
+ * Tests for the `configure-claude` bin command (src/cli/configure-claude.mjs)
+ * and its shared library (src/lib/agents/claude/configure-claude.mjs).
  *
  * Covers the maintainer request on PR #1643: ship a reusable, readable,
  * deduplicated bin command that users and system administrators can run
@@ -17,13 +17,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_PERMISSIONS } from '../src/lib/claude/quiet-config.mjs';
+import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_PERMISSIONS } from '../src/lib/agents/claude/quiet-config.mjs';
 import { buildDisallowedToolsList } from '../src/lib/prompts/useless-tools.mjs';
-import { CONFIGURE_CLAUDE_HELP, formatVerifyReport, parseConfigureClaudeArgs, resolveSettingsPath, runConfigureClaude, verifyConfigureClaude } from '../src/lib/claude/configure-claude.mjs';
+import { CONFIGURE_CLAUDE_HELP, formatVerifyReport, parseConfigureClaudeArgs, resolveSettingsPath, runConfigureClaude, verifyConfigureClaude } from '../src/lib/agents/claude/configure-claude.mjs';
 
 const runBin = (args = [], { cwd } = {}) =>
   new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['src/configure-claude.mjs', ...args], {
+    const child = spawn(process.execPath, ['src/cli/configure-claude.mjs', ...args], {
       cwd: cwd || process.cwd(),
       stdio: 'pipe',
     });
@@ -41,8 +41,8 @@ const runBin = (args = [], { cwd } = {}) =>
 
 // --- package.json contract ---
 const pkg = JSON.parse(await fs.readFile(path.join(process.cwd(), 'package.json'), 'utf-8'));
-assert.equal(pkg.bin['configure-claude'], './src/configure-claude.mjs', 'package.json should expose configure-claude as a bin command');
-assert.ok(pkg.scripts['build:pre'].includes('chmod +x src/configure-claude.mjs'), 'build:pre should mark configure-claude.mjs executable');
+assert.equal(pkg.bin['configure-claude'], './src/cli/configure-claude.mjs', 'package.json should expose configure-claude as a bin command');
+assert.ok(pkg.scripts['build:pre'].includes('chmod +x src/cli/configure-claude.mjs'), 'build:pre should mark configure-claude.mjs executable');
 
 // --- arg parsing ---
 assert.deepEqual(parseConfigureClaudeArgs([]), { settingsPath: null, verify: false, help: false }, 'no args should yield defaults');

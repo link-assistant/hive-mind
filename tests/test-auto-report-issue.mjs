@@ -7,7 +7,7 @@
  */
 
 import { handleErrorWithIssueCreation, formatLogForIssue } from '../src/lib/github/error-reporter.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/cli/solve/config.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

@@ -13,9 +13,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { parse as parseToml } from 'smol-toml';
 
-import { CodexCapabilityPreflightError, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
-import { disableScopedCodexSkills } from '../src/lib/codex/repository-config.mjs';
-import { parseModelVisibleSkillCatalog, validateModelVisibleSkillCatalog } from '../src/lib/codex/skill-catalog.mjs';
+import { CodexCapabilityPreflightError, runCodexCapabilityPreflight } from '../src/lib/agents/codex/capability-preflight.mjs';
+import { disableScopedCodexSkills } from '../src/lib/agents/codex/repository-config.mjs';
+import { parseModelVisibleSkillCatalog, validateModelVisibleSkillCatalog } from '../src/lib/agents/codex/skill-catalog.mjs';
 
 const skill = name => `---\nname: ${name}\ndescription: synthetic skill\n---\nbody\n`;
 const write = async (file, content) => {

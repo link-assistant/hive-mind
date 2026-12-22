@@ -25,7 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { formatChangesSection, getPullRequestChangeStats } from '../src/lib/github/pulls/pull-request-changes.mjs';
-import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 import { buildCostInfoString, isFreeModelPricing } from '../src/lib/github/cost-info.mjs';
 import { buildFormalAiPricingInfo } from '../src/lib/formal-ai/pricing.mjs';
 

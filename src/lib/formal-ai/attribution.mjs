@@ -490,7 +490,7 @@ const redactedRecord = clientLabel => `${JSON.stringify({ type: 'hive-mind.redac
 /**
  * One `--model formal-ai` run's attribution.
  *
- * Lifecycle, as `lib/tools/agent.mjs` drives it:
+ * Lifecycle, as `lib/agents/tools/agent.mjs` drives it:
  *
  *   prepare()             before the CLI starts — hooks, staging, git env
  *   noteSessionId(id)     when the CLI reports its session — the bundle becomes
@@ -941,7 +941,7 @@ export const resolveAttributionMode = ({ attribution = 'auto', model = null } = 
  * The same shape as a real session, doing nothing.
  *
  * Every caller can then treat attribution as unconditional, which is what keeps
- * the wiring in `lib/tools/agent.mjs` free of `if (attribution)` at each of its return
+ * the wiring in `lib/agents/tools/agent.mjs` free of `if (attribution)` at each of its return
  * paths — the place a missed branch would silently stop attributing.
  */
 export const createDisabledAttributionSession = (reason = null) => ({
@@ -1012,9 +1012,9 @@ export const extractAttributionSessionId = (tool, record) => {
 };
 
 /**
- * Attribution for one client run, in the shape `lib/tools/claude.mjs` and
- * `lib/tools/codex.mjs` need (issue #3279): the same session, hooks, trailers and
- * evidence bundle `lib/tools/agent.mjs` drives by hand, fed from each client's own
+ * Attribution for one client run, in the shape `lib/agents/tools/claude.mjs` and
+ * `lib/agents/tools/codex.mjs` need (issue #3279): the same session, hooks, trailers and
+ * evidence bundle `lib/agents/tools/agent.mjs` drives by hand, fed from each client's own
  * stream. Every method is fail-open: attribution may leave a commit
  * unattributed, but it may never be the reason a run fails.
  */

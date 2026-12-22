@@ -18,9 +18,9 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { buildDependabotPullRequestsSection, compactError, describeBranchRules, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
 import { describeSupersession, evaluateSupersession, parseDependencyLine, parseUnifiedDiff } from '../src/lib/github/fix/dependabot-superseded.mjs';
-import { partitionFixArgs } from '../src/lib/fix/args.mjs';
+import { partitionFixArgs } from '../src/lib/cli/fix/args.mjs';
 import { resolveDependabotWaitTimeoutMs } from '../src/lib/telegram/commands/telegram-task-command.mjs';
-import { buildUpdateDependenciesIssueBody } from '../src/lib/fix/update-dependencies.mjs';
+import { buildUpdateDependenciesIssueBody } from '../src/lib/cli/fix/update-dependencies.mjs';
 
 const raw = new URL('../docs/case-studies/issue-4061/raw/', import.meta.url);
 const readRaw = name => readFile(new URL(name, raw), 'utf8');

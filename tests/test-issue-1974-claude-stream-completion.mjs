@@ -9,7 +9,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, shouldFailClaudeStreamWithoutResult } from '../src/lib/claude/runtime/stream-events.mjs';
+import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, shouldFailClaudeStreamWithoutResult } from '../src/lib/agents/claude/runtime/stream-events.mjs';
 
 const assistantToolUse = {
   type: 'assistant',

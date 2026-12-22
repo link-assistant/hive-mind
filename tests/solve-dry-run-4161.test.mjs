@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 const fixture = new URL('../experiments/issue-4161/', import.meta.url);
-const solver = fileURLToPath(new URL('../src/solve.mjs', import.meta.url));
+const solver = fileURLToPath(new URL('../src/cli/solve.mjs', import.meta.url));
 const root = mkdtempSync(path.join(os.tmpdir(), 'solve-dry-run-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 

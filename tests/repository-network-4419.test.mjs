@@ -8,8 +8,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { cloneRepository, classifyCloneError } from '../src/lib/github/repositories/repository.mjs';
 import { retryGitHubOperation, retryGitHubOperationSync } from '../src/lib/github/operation-retry.mjs';
-import { buildPrePullRequestFailureComment, buildExistingPullRequestFailureComment } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
-import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
+import { buildPrePullRequestFailureComment, buildExistingPullRequestFailureComment } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
+import { classifyTaskFailure } from '../src/lib/cli/tasks/failure-signature.mjs';
 import { retryNetwork } from '../src/lib/network/retry.mjs';
 import { commitUncommittedChangesOnCriticalError, describePreservedWork } from '../src/lib/git/critical-error-commit.mjs';
 
@@ -198,7 +198,7 @@ test('unborn working directories require a confirmed empty remote before initial
 
 test('the exhausted fetch reason survives log upload and fallback notifications', async () => {
   const { checkSetupFetch, RepositorySetupError } = await import('../src/lib/runtime/errors/repository-setup-failure.mjs');
-  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/lib/solve/pre-pr-failure-notifier.mjs');
+  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/lib/cli/solve/pre-pr-failure-notifier.mjs');
   checkSetupFetch(failed("fatal: couldn't find remote ref main"), 'origin');
   for (const [stderr, signature] of [
     [tls, 'repository-tls'],

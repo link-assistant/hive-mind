@@ -435,7 +435,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
 
 /**
  * Initialize progress monitoring if enabled. Returns null if disabled or missing PR info.
- * Logs status to the provided log function. Designed to minimize integration lines in lib/tools/claude.mjs.
+ * Logs status to the provided log function. Designed to minimize integration lines in lib/agents/tools/claude.mjs.
  *
  * @param {Object} argv - Parsed CLI arguments (needs workingSessionLiveProgress)
  * @param {Object} context - { owner, repo, prNumber, $, log }

@@ -158,7 +158,7 @@ if(args[0]==='run'){
 `,
       { mode: 0o700 }
     );
-    const pending = execute(process.execPath, [fileURLToPath(new URL('../scripts/verify-mounted-task-backing.mjs', import.meta.url)), fileURLToPath(new URL('../src/hive.mjs', import.meta.url))], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, [fileURLToPath(new URL('../scripts/verify-mounted-task-backing.mjs', import.meta.url)), fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url))], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else assert.match((await pending).stdout, /Installed-package mount backing verified/u);
     assert.equal(await fs.readFile(path.join(home, '.codex/sessions/task-1'), 'utf8'), 'persisted', 'the peer completes before the script returns, including on failure');

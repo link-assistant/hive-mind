@@ -9,7 +9,7 @@
 
 import path from 'node:path';
 
-import { extractTaskRefsFromCommand } from '../cleanup/index.mjs';
+import { extractTaskRefsFromCommand } from '../cli/cleanup/index.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 
 const AGENT_KINDS = ['claude', 'codex', 'gemini', 'qwen', 'opencode', 'antigravity'];

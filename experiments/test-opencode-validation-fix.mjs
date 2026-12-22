@@ -34,7 +34,7 @@ if (timeoutInSeconds && !isNaN(timeoutInSeconds) && timeoutInSeconds > 0) {
 
 // Test 3: Verify model mapping includes grok-code-fast-1
 console.log('\nTest 3: Verify model mapping');
-const opencodeLib = await import('../src/lib/tools/opencode.mjs');
+const opencodeLib = await import('../src/lib/agents/tools/opencode.mjs');
 const mappedModel = opencodeLib.mapModelToId('grok-code-fast-1');
 console.log('  Mapped model for grok-code-fast-1:', mappedModel);
 if (mappedModel === 'opencode/grok-code') {

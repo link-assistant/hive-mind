@@ -29,7 +29,7 @@ import * as codexPrompts from '../src/lib/prompts/codex.mjs';
 import * as geminiPrompts from '../src/lib/prompts/gemini.mjs';
 import * as opencodePrompts from '../src/lib/prompts/opencode.mjs';
 import * as qwenPrompts from '../src/lib/prompts/qwen.mjs';
-import { classifyToolResultError, collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/claude/runtime/stream-events.mjs';
+import { classifyToolResultError, collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/agents/claude/runtime/stream-events.mjs';
 import { buildUncommittedChangesFeedback } from '../src/lib/git/uncommitted-changes-feedback.mjs';
 import { noteSessionInput, recordSessionOutcome, resetSessionProgress, stopWhenSessionRepeated, takeRepeatedSessionFeedback } from '../src/lib/sessions/progress.mjs';
 
@@ -121,7 +121,7 @@ await test("the Kotlin restart's final `git commit` result is benign", () => {
   const facts = collectClaudeStreamEventFacts({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content }] } });
   assert.equal(facts.toolResultErrorCategory, 'nothing_to_commit');
   const terminal = updateTerminalToolResult(null, facts);
-  assert.equal(terminal.failed && !terminal.benign, false, 'lib/tools/claude.mjs must not report "Final tool result failed"');
+  assert.equal(terminal.failed && !terminal.benign, false, 'lib/agents/tools/claude.mjs must not report "Final tool result failed"');
   assert.equal(classifyToolResultError('Exit code 1\nOn branch main\nnothing to commit, working tree clean').category, 'nothing_to_commit');
 });
 

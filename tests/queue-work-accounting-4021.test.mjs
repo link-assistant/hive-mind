@@ -12,7 +12,7 @@ import { classifyToolProcesses, mergeToolWork, readToolProcessSnapshot } from '.
 import { getRunningProcesses } from '../src/lib/telegram/solve/queue.helpers.mjs';
 import { SolveQueue, QUEUE_CONFIG } from '../src/lib/telegram/solve/queue.mjs';
 import { getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resetLimitCache, resolveLimitsCredentialPaths } from '../src/lib/limits/index.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/claude/auth/authority.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/agents/claude/auth/authority.mjs';
 import { createSessionRegistryQueries } from '../src/lib/sessions/monitor/queries.mjs';
 
 const record = (pid, ppid, argv, extra = {}) => ({ pid, ppid, argv, state: 'S', ...extra });

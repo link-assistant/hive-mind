@@ -6,7 +6,7 @@
  *
  * 1. `📁 Keeping directory (--no-auto-cleanup): /tmp/gh-issue-solver-…` appeared 6 times, but
  *    `--no-auto-cleanup` was never passed on any command line. The workspaces were kept because
- *    solve defaults auto-cleanup to off for public repositories (src/solve.mjs), and naming a flag
+ *    solve defaults auto-cleanup to off for public repositories (src/cli/solve.mjs), and naming a flag
  *    nobody passed hid the real reason the disk was filling up.
  * 2. `⚠️  Log comment too long (… chars), GitHub limit is … chars` was reported as a warning even
  *    though the very next thing the code does is upload the log via gh-upload-log — the handled,
@@ -83,7 +83,7 @@ await test('an explicit --no-auto-cleanup is still reported as the flag', async 
 
 console.log('\nsrc/solve.mjs — the default records its own origin:\n');
 
-const solveSrc = readFileSync(join(__dirname, '..', 'src', 'solve.mjs'), 'utf8');
+const solveSrc = readFileSync(join(__dirname, '..', 'src', 'cli/solve.mjs'), 'utf8');
 
 await test('solve.mjs marks the visibility-based default', async () => {
   assert(solveSrc.includes("argv.autoCleanupSource = 'repository-visibility-default'"), 'solve.mjs should record that auto-cleanup was defaulted, not requested');

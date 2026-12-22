@@ -6,7 +6,7 @@
  * `$ --status <uuid>` for reliable completion detection.
  *
  * Uses command-stream library to invoke the globally-installed `$` CLI,
- * following the same pattern as lib/tools/claude.mjs, lib/tools/agent.mjs, etc.
+ * following the same pattern as lib/agents/tools/claude.mjs, lib/agents/tools/agent.mjs, etc.
  *
  * @see https://github.com/link-foundation/start
  * @see https://github.com/link-assistant/hive-mind/issues/380
@@ -23,14 +23,14 @@ import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormal
 // resolve the locally present Hive Mind image (which bakes `formal-ai`) without
 // importing this runner and creating a cycle. Re-exported here because callers
 // and tests have always reached them through the isolation runner. See #2154.
-import { getDockerIsolationImage } from '../../hive/mind-image.mjs';
+import { getDockerIsolationImage } from '../../cli/hive/mind-image.mjs';
 // Issue #2247 (H1): refresh a mutable task image before launch and record which one ran.
-import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../tasks/image-refresh.mjs';
+import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../cli/tasks/image-refresh.mjs';
 import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from '../../router/task-isolation.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from '../../git/push-guard.mjs';
 import { applyDockerContainerResourceLimits, hasContainerResourceLimits, normalizeContainerResourceLimits } from '../container-resource-limits.mjs';
-export { getDockerIsolationImage, resolveDockerIsolationImageTag } from '../../hive/mind-image.mjs';
+export { getDockerIsolationImage, resolveDockerIsolationImageTag } from '../../cli/hive/mind-image.mjs';
 // Re-export the shared status predicates so existing callers that reach them via the isolation-runner module (e.g. session-monitor's `runner.isExecutingSessionStatus`) keep working. The canonical definitions live in lib/sessions/status.mjs so the killed/terminated/oom vocabulary stays consistent everywhere (issue #1927).
 export { isExecutingSessionStatus, isTerminalSessionStatus, isKilledSessionStatus } from '../../sessions/status.mjs';
 // Issue #2175: the `$` output parsers live in their own module to keep this file
@@ -52,9 +52,9 @@ export { copyFromDockerContainer } from './docker-cp.mjs'; // Issue #2888
 import { checkDockerDiskSpace } from '../disk-space.mjs';
 import { checkDockerDaemonReachability } from '../daemon-preflight.mjs';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../mount-namespace.mjs';
-import { toolDataContainerEnv, toolDataPrivateMounts } from '../../tools/runtime/data-mounts.mjs';
-import { nativeAuthDockerProjection } from '../../native/native-auth-docker.mjs';
-import { buildClaudePromptCacheEnv } from '../../claude/prompt-cache.mjs';
+import { toolDataContainerEnv, toolDataPrivateMounts } from '../../agents/tools/runtime/data-mounts.mjs';
+import { nativeAuthDockerProjection } from '../../agents/native/native-auth-docker.mjs';
+import { buildClaudePromptCacheEnv } from '../../agents/claude/prompt-cache.mjs';
 export { resolveDockerIsolationMountSources };
 export { checkDockerDiskSpace, parseDfAvailableKb } from '../disk-space.mjs'; // Issue #3469
 // Issue #2189: `$ --resume` / `$ --resume-all`, added in start-command 0.33.0
@@ -69,7 +69,7 @@ export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_A
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './git-config.mjs';
-import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../tools/runtime/provider-projection.mjs';
+import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../agents/tools/runtime/provider-projection.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './mounts.mjs';
 export { resolveHostGitIdentityPaths };
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
@@ -442,7 +442,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
     if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter: options.useRouter === true || hasUseRouterFlag(args), env: hostEnv })) {
-      const { validateCodexLaunchModel } = await import('../../codex/launch-model.mjs');
+      const { validateCodexLaunchModel } = await import('../../agents/codex/launch-model.mjs');
       const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });
       if (error) return failLaunch(error);
     }

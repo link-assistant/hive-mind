@@ -1,10 +1,10 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
-import { normalizeAndValidateThink } from '../src/lib/solve/config.mjs';
+import { normalizeAndValidateThink } from '../src/lib/cli/solve/config.mjs';
 import { effectiveThinking, recordThinking } from '../src/lib/agents/effective-thinking.mjs';
 import { agentModels, antigravityModels, claudeModels, codexModels, geminiModels, opencodeModels, qwenModels } from '../src/models/catalog.mjs';
 import { buildModelInfoString } from '../src/models/index.mjs';
-import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/agents/codex/runtime/options.mjs';
 import { getClaudeEnv } from '../src/lib/config/config.mjs';
 
 const report = args => {

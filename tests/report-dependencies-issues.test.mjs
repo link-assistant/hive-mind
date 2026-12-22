@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
-import { createYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
-import { resolveFixDependencyReporting } from '../src/lib/fix/report-dependencies.mjs';
-import { buildSolveArgs, FIX_MODE_UPDATE_ALL_DEPENDENCIES, partitionFixArgs } from '../src/lib/fix/args.mjs';
-import { buildUpdateDependenciesIssueBody } from '../src/lib/fix/update-dependencies.mjs';
-import { createUpdateDependenciesIssue } from '../src/lib/fix/update-dependencies-issue.mjs';
+import { createYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
+import { resolveFixDependencyReporting } from '../src/lib/cli/fix/report-dependencies.mjs';
+import { buildSolveArgs, FIX_MODE_UPDATE_ALL_DEPENDENCIES, partitionFixArgs } from '../src/lib/cli/fix/args.mjs';
+import { buildUpdateDependenciesIssueBody } from '../src/lib/cli/fix/update-dependencies.mjs';
+import { createUpdateDependenciesIssue } from '../src/lib/cli/fix/update-dependencies-issue.mjs';
 import { registerTaskCommands } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 
 const reportHeading = 'Dependency issue reporting (--report-dependencies-issues).';

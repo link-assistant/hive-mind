@@ -12,12 +12,12 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { applyClaudePricingTierToEnv, applyGeminiFamilyPricingTier, buildCodexPricingTierConfigArgs, buildCodexServiceTierConfigArgs, buildGeminiFamilyCompactionSettings, capSubSessionSizeToShortContext, describePricingTier, getShortContextTokens, normalizeSpeed, resolveClaudeModelForContext, resolveLongContext, resolvePricingTier } from '../src/lib/models/pricing-tier.mjs';
-import { parseSubSessionSize } from '../src/lib/tasks/sub-session-size.mjs';
-import { parseArguments, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { parseSubSessionSize } from '../src/lib/cli/tasks/sub-session-size.mjs';
+import { parseArguments, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { getClaudeEnv } from '../src/lib/config/config.mjs';
-import { mapModelToId } from '../src/lib/claude/runtime/model-utils.mjs';
+import { mapModelToId } from '../src/lib/agents/claude/runtime/model-utils.mjs';
 import { claudeModels, MODELS_SUPPORTING_1M_CONTEXT } from '../src/models/catalog.mjs';
-import { buildAgentCommanderControllerOptions } from '../src/lib/tools/agent-commander.mjs';
+import { buildAgentCommanderControllerOptions } from '../src/lib/agents/tools/agent-commander.mjs';
 
 const tier = overrides => resolvePricingTier({ tool: 'claude', model: 'opus', modelId: 'claude-opus-5-5', disable1mContext: undefined, subSessionSize: '150k', speed: undefined, ...overrides });
 

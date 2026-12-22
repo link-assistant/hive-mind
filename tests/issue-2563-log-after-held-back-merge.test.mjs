@@ -20,7 +20,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { attachLogAfterAutoMergeBlocked } from '../src/lib/logging/attach-logs-guarantee.mjs';
 import { compactionReport } from '../src/lib/logging/compaction-report.mjs';
-import { buildAgentBudgetStats } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildAgentBudgetStats } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 import { attachLogToGitHub } from '../src/lib/github/index.mjs';
 import { isLatestAiWorkAttached, recordAiSessionFinished, recordLogAttached, rememberLogUsage, withLatestLogUsage } from '../src/lib/logging/attach-state.mjs';
 import { classifySessionResult } from '../src/lib/sessions/result.mjs';

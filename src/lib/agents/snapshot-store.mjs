@@ -12,14 +12,14 @@
  *
  * Agent 0.26.1 fixes both halves upstream — it shares the repository's objects
  * and prunes dead projects itself (link-assistant/agent#298) — and
- * `src/lib/tools/agent.mjs` refuses to run on anything older. That is not the whole
+ * `src/lib/agents/tools/agent.mjs` refuses to run on anything older. That is not the whole
  * story for Hive Mind, for three reasons:
  *
  *   - agent only prunes when agent runs, and the disk gate that decides whether
  *     a task may start at all runs *before* that (and before any `--tool codex`
  *     / `--tool claude` task, which never runs agent);
  *   - a host upgraded from 0.26.0 still carries whatever it leaked before;
- *   - `lib/resources/disk-guard.mjs`, `lib/cleanup/index.mjs` and the 10 GB pre-flight gate only
+ *   - `lib/resources/disk-guard.mjs`, `lib/cli/cleanup/index.mjs` and the 10 GB pre-flight gate only
  *     ever looked at `/tmp`, so this growth was invisible to every disk check
  *     Hive Mind owns — the exact blind spot issue #2186 reported.
  *
@@ -185,7 +185,7 @@ export const AGENT_SNAPSHOT_USAGE_ENTRY_LIMIT = 20_000;
 
 /**
  * How much disk the agent snapshot stores currently occupy, for the resource
- * snapshots in `lib/solve/resource-diagnostics.mjs`. Before issue #2186 the
+ * snapshots in `lib/cli/solve/resource-diagnostics.mjs`. Before issue #2186 the
  * `RESOURCE_PHASE_AFTER_AGENT` line only showed a flat `/` reading, so 5 GB/h of
  * growth under `~/.local/share` was invisible in the solve log.
  *

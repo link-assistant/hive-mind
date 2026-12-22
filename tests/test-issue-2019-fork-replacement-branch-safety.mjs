@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkReplacementRepositoryBranchSafety } from '../src/lib/solve/repository-safety.mjs';
+import { checkReplacementRepositoryBranchSafety } from '../src/lib/cli/solve/repository-safety.mjs';
 
 async function test(name, fn) {
   try {

@@ -1,5 +1,5 @@
 import { parseCliArgumentsWithLino } from '../../src/lib/cli/arguments.mjs';
-import { createYargsConfig } from '../../src/lib/hive/config.mjs';
+import { createYargsConfig } from '../../src/lib/cli/hive/config.mjs';
 
 const result = parseCliArgumentsWithLino({
   argv: ['node', 'hive', 'https://github.com/example/repo', '--concurrency', '3'],

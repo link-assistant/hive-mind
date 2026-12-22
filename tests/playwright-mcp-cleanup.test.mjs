@@ -68,7 +68,7 @@ async function runTests() {
   // Test: cleanup function exists and is exported
   await asyncTest('cleanup logic exists in solve.mjs', async () => {
     // Read the solve.mjs file and verify the cleanup code exists
-    const solveContent = await fs.readFile(path.join(process.cwd(), 'src/solve.mjs'), 'utf-8');
+    const solveContent = await fs.readFile(path.join(process.cwd(), 'src/cli/solve.mjs'), 'utf-8');
 
     assert.ok(solveContent.includes('.playwright-mcp'), 'solve.mjs should contain .playwright-mcp cleanup logic');
     assert.ok(solveContent.includes('playwrightMcpAutoCleanup'), 'solve.mjs should check playwrightMcpAutoCleanup option');
@@ -86,7 +86,7 @@ async function runTests() {
 
   await asyncTest('CLI option for playwright-mcp-auto-cleanup exists', async () => {
     // Read the config file and verify the CLI option exists
-    const configContent = await fs.readFile(path.join(process.cwd(), 'src/lib/solve/config.mjs'), 'utf-8');
+    const configContent = await fs.readFile(path.join(process.cwd(), 'src/lib/cli/solve/config.mjs'), 'utf-8');
 
     assert.ok(configContent.includes('playwright-mcp-auto-cleanup'), 'Config should have playwright-mcp-auto-cleanup option');
     assert.ok(configContent.includes('default: true'), 'playwright-mcp-auto-cleanup should default to true');

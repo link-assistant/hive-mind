@@ -174,7 +174,7 @@ await test('a non-continue session still converts the PR back to ready', async (
   global.owner = 'o';
   global.repo = 'r';
   try {
-    const { endWorkSession } = await import('../src/lib/solve/session.mjs');
+    const { endWorkSession } = await import('../src/lib/cli/solve/session.mjs');
     const state = { isDraft: true, state: 'OPEN' };
     const $ = makeFakeDollar(state);
     await endWorkSession({ isContinueMode: false, prNumber: 42, argv: {}, log: silentLog, formatAligned: (icon, key, value) => `${icon} ${key} ${value}`, $ });
@@ -196,7 +196,7 @@ await test('a non-continue session does not post work-session comments', async (
   global.owner = 'o';
   global.repo = 'r';
   try {
-    const { endWorkSession } = await import('../src/lib/solve/session.mjs');
+    const { endWorkSession } = await import('../src/lib/cli/solve/session.mjs');
     const $ = makeFakeDollar({ isDraft: true, state: 'OPEN' });
     await endWorkSession({ isContinueMode: false, prNumber: 42, argv: { watch: true }, log: silentLog, formatAligned: (icon, key, value) => `${icon} ${key} ${value}`, $ });
     assert(!$.commands.some(c => c.includes('gh pr comment') || c.includes('gh api')), `no session comment may be posted outside continue mode, got ${JSON.stringify($.commands)}`);
@@ -207,7 +207,7 @@ await test('a non-continue session does not post work-session comments', async (
 });
 
 await test('terminal watch outcomes skip the session comment and ready check', async () => {
-  const { endWorkSession } = await import('../src/lib/solve/session.mjs');
+  const { endWorkSession } = await import('../src/lib/cli/solve/session.mjs');
   for (const reason of ['mergeable', 'ready_for_review_blocked', 'ready_status_publish_failed', 'auto-merged', 'merged']) {
     const $ = makeFakeDollar({ isDraft: false, state: 'OPEN' });
     await endWorkSession({ isContinueMode: true, prNumber: 42, argv: { watch: true }, log: silentLog, formatAligned: (icon, key, value) => `${icon} ${key} ${value}`, $, autoMergeResult: { reason } });
@@ -217,10 +217,10 @@ await test('terminal watch outcomes skip the session comment and ready check', a
 
 console.log('\nWiring: every session-end path must restore "ready for review":\n');
 
-const sessionSrc = readSrc('lib/solve/session.mjs');
+const sessionSrc = readSrc('lib/cli/solve/session.mjs');
 const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
 const solveSrc = readSrc('solve.mjs');
-const interruptSrc = readSrc('lib/solve/interrupt.mjs');
+const interruptSrc = readSrc('lib/cli/solve/interrupt.mjs');
 const resultsSrc = readSrc('lib/github/solve/results.mjs');
 
 await test('endWorkSession no longer requires continue mode for the state transition', () => {
@@ -262,7 +262,7 @@ await test('no code path bypasses lib/github/pulls/pr-draft-state.mjs with an in
   const inlineReadyCall = /\$`gh pr ready/;
   assert(!inlineReadyCall.test(resultsSrc), 'lib/github/solve/results.mjs must use ensurePullRequestIsReady instead of an inline gh call');
   assert(resultsSrc.includes('ensurePullRequestIsReady('), 'lib/github/solve/results.mjs must use the shared helper');
-  assert(!inlineReadyCall.test(sessionSrc), 'lib/solve/session.mjs must use the shared helper');
+  assert(!inlineReadyCall.test(sessionSrc), 'lib/cli/solve/session.mjs must use the shared helper');
   assert(!inlineReadyCall.test(restartSrc), 'lib/github/solve/restart-shared.mjs must use the shared helper');
   assert(!inlineReadyCall.test(solveSrc), 'solve.mjs must use the shared helper');
 });

@@ -23,7 +23,7 @@
 // Reference: confusion in PR #1947's comment ("what does opus mean?").
 
 import assert from 'assert';
-import { classifyRetryableError, formatModelWithResolvedId, maybeSwitchToFallbackModel, prepareRetryAfterError } from '../src/lib/tools/runtime/retry.mjs';
+import { classifyRetryableError, formatModelWithResolvedId, maybeSwitchToFallbackModel, prepareRetryAfterError } from '../src/lib/agents/tools/runtime/retry.mjs';
 import { resolveModelId } from '../src/models/index.mjs';
 import { retryLimits } from '../src/lib/config/config.mjs';
 

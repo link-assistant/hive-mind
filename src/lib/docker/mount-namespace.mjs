@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { startDetachedDockerPull } from './pull-detached.mjs';
-import { TASK_IMAGE_PULL_TIMEOUT_MS } from '../tasks/image-refresh.mjs';
+import { TASK_IMAGE_PULL_TIMEOUT_MS } from '../cli/tasks/image-refresh.mjs';
 
 const execute = promisify(execFile);
 const validPath = value => typeof value === 'string' && path.posix.isAbsolute(value) && path.posix.normalize(value) === value && !/[\0\r\n,:]/u.test(value);

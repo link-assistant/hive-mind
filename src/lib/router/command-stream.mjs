@@ -5,7 +5,7 @@ import { collectErrorText } from '../runtime/errors/transient-errors.mjs';
 
 export async function isConnectionProbeInterruption(error) {
   if (error?.routerAuthViolation || error?.name === 'AbortError') return false;
-  const { classifyRetryableError } = await import('../tools/runtime/retry.mjs');
+  const { classifyRetryableError } = await import('../agents/tools/runtime/retry.mjs');
   return classifyRetryableError(collectErrorText(error)).network === true;
 }
 

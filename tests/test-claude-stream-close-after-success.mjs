@@ -42,7 +42,7 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
 
 let passed = 0;
 const check = async (name, fn) => {

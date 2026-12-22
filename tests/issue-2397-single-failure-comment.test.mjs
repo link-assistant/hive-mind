@@ -17,7 +17,7 @@
  */
 
 import assert from 'assert';
-import { notifyIssueAboutPrePullRequestFailure, resolvePreExitFailureNotificationTarget } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { notifyIssueAboutPrePullRequestFailure, resolvePreExitFailureNotificationTarget } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 import { buildLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
 import { buildAutomationStopComment } from '../src/lib/automation/automation-stop-reporting.mjs';
 import { isFailureAlreadyReportedOnTarget, isFailureReportCommentBody, postTrackedComment, resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';

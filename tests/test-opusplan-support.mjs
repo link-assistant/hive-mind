@@ -6,7 +6,7 @@ import assert from 'assert';
 
 // Import from consolidated models module (Issue #1473)
 const { CLAUDE_MODELS, validateModelName, getAvailableModelNames, claudeModels, isModelCompatibleWithTool } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/lib/tools/claude.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
 const { isOpus46OrLater, getMaxOutputTokensForModel, getDefaultMaxThinkingBudgetForModel, getClaudeEnv } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing opusplan Model Support (Issue #1223)\n');
@@ -35,7 +35,7 @@ test('opusplan alias exists in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['opusplan'], 'opusplan', 'opusplan should map to opusplan (passthrough)');
 });
 
-test('opusplan alias exists in availableModels (lib/tools/claude.mjs)', () => {
+test('opusplan alias exists in availableModels (lib/agents/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['opusplan'], 'opusplan', 'opusplan should map to opusplan');
 });
 
@@ -250,13 +250,13 @@ test('opuspan (typo) suggests opusplan', () => {
 console.log('\n=== 11. --worker-model Alias Tests ===');
 
 test('SOLVE_OPTION_DEFINITIONS includes worker-model option', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert('worker-model' in SOLVE_OPTION_DEFINITIONS, 'SOLVE_OPTION_DEFINITIONS should include worker-model');
   assert.strictEqual(SOLVE_OPTION_DEFINITIONS['worker-model'].type, 'string', 'worker-model should be a string option');
 });
 
 test('SOLVE_OPTION_DEFINITIONS includes plan-model option', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert('plan-model' in SOLVE_OPTION_DEFINITIONS, 'SOLVE_OPTION_DEFINITIONS should include plan-model');
   assert.strictEqual(SOLVE_OPTION_DEFINITIONS['plan-model'].type, 'string', 'plan-model should be a string option');
 });
@@ -318,28 +318,28 @@ test('Any valid Claude model can be used as execution/worker model', () => {
 console.log('\n=== 13. --plan Flag Tests ===');
 
 test('SOLVE_OPTION_DEFINITIONS includes plan option', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert('plan' in SOLVE_OPTION_DEFINITIONS, 'SOLVE_OPTION_DEFINITIONS should include plan');
   assert.strictEqual(SOLVE_OPTION_DEFINITIONS['plan'].type, 'boolean', 'plan should be a boolean option');
   assert.strictEqual(SOLVE_OPTION_DEFINITIONS['plan'].default, false, 'plan should default to false');
 });
 
 test('--plan flag description mentions opus and sonnet defaults', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   const desc = SOLVE_OPTION_DEFINITIONS['plan'].description;
   assert(desc.includes('opus'), 'plan description should mention opus');
   assert(desc.includes('sonnet'), 'plan description should mention sonnet');
 });
 
 test('--plan flag description mentions --tool claude restriction', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   const desc = SOLVE_OPTION_DEFINITIONS['plan'].description;
   assert(desc.includes('claude'), 'plan description should mention claude tool restriction');
 });
 
 test('getClaudeEnv works correctly with --plan defaults (opus plan, sonnet execution)', () => {
   // Simulate the env that would be created when --plan expands to
-  // --plan-model opus --model sonnet (mapped to model IDs by lib/tools/claude.mjs)
+  // --plan-model opus --model sonnet (mapped to model IDs by lib/agents/tools/claude.mjs)
   const env = getClaudeEnv({
     model: 'opusplan',
     planModel: 'claude-opus-4-6',

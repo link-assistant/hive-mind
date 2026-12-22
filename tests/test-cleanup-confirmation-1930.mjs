@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { isConfirmationYes, normalizeConfirmationInput } from '../src/lib/tasks/confirmation.mjs';
+import { isConfirmationYes, normalizeConfirmationInput } from '../src/lib/cli/tasks/confirmation.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -56,7 +56,7 @@ test('partial or extra visible text does not confirm', () => {
 
 test('package exposes hive-cleanup as the cleanup executable', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.bin['hive-cleanup'], './src/cleanup.mjs');
+  assert.equal(pkg.bin['hive-cleanup'], './src/cli/cleanup.mjs');
   assert.equal(Object.hasOwn(pkg.bin, 'cleanup'), false);
 });
 

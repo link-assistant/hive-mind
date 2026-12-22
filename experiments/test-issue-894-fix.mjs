@@ -12,7 +12,7 @@ console.log('🧪 Testing Issue #894 Fix: Final Log File Reference\n');
 // Test 1: Check that the code change is in place
 console.log('Test 1: Verify code change exists in solve.mjs');
 try {
-  const grepResult = await $`grep -A 5 "Show final log file reference" src/solve.mjs`.quiet();
+  const grepResult = await $`grep -A 5 "Show final log file reference" src/cli/solve.mjs`.quiet();
   if (grepResult.exitCode === 0) {
     console.log('✅ Code change found in solve.mjs');
     console.log('   Pattern: "Show final log file reference"');
@@ -28,7 +28,7 @@ try {
 // Test 2: Verify the log output pattern
 console.log('\nTest 2: Verify log output pattern in finally block');
 try {
-  const grepResult = await $`grep -A 3 "Complete log file:" src/solve.mjs`.quiet();
+  const grepResult = await $`grep -A 3 "Complete log file:" src/cli/solve.mjs`.quiet();
   if (grepResult.exitCode === 0 && grepResult.stdout.toString().includes('absoluteLogPath')) {
     console.log('✅ Log output pattern verified');
     console.log('   Uses: await log with absoluteLogPath');
@@ -44,7 +44,7 @@ try {
 // Test 3: Check placement in finally block
 console.log('\nTest 3: Verify placement after cleanupTempDirectory');
 try {
-  const content = await Bun.file('src/solve.mjs').text();
+  const content = await Bun.file('src/cli/solve.mjs').text();
   const finallyBlockMatch = content.match(/} finally \{[\s\S]*?cleanupTempDirectory[\s\S]*?Complete log file:[\s\S]*?\}/);
 
   if (finallyBlockMatch) {
@@ -91,7 +91,7 @@ try {
 
 console.log('\n✅ All tests passed! Issue #894 fix is correctly implemented.\n');
 console.log('Summary:');
-console.log('- Code change verified in src/solve.mjs');
+console.log('- Code change verified in src/cli/solve.mjs');
 console.log('- Final log file reference added in finally block');
 console.log('- Placed correctly after cleanupTempDirectory()');
 console.log('- Comprehensive case study documented');

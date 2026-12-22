@@ -25,7 +25,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const { runCodexCapabilityPreflight } = await import(path.resolve('src/lib/codex/capability-preflight.mjs'));
+const { runCodexCapabilityPreflight } = await import(path.resolve('src/lib/agents/codex/capability-preflight.mjs'));
 
 const binary = process.argv[2];
 const withHostSkill = process.argv.includes('--host-skill');

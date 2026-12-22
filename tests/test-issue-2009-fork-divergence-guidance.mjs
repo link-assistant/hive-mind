@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { FORK_DIVERGENCE_RESOLUTION_OPTION, buildForkDivergenceBlockedReason, buildForkDivergenceFailureActionSection } from '../src/lib/github/repositories/branch-divergence.mjs';
-import { notifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { notifyIssueAboutPrePullRequestFailure } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 import { resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 async function test(name, fn) {

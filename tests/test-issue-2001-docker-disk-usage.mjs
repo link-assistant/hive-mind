@@ -16,8 +16,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { DISK_PHASE_AFTER_AGENT, DISK_PHASE_AFTER_CLONE, buildDiskMarker } from '../src/lib/solve/disk-diagnostics.mjs';
-import { RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker } from '../src/lib/solve/resource-diagnostics.mjs';
+import { DISK_PHASE_AFTER_AGENT, DISK_PHASE_AFTER_CLONE, buildDiskMarker } from '../src/lib/cli/solve/disk-diagnostics.mjs';
+import { RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker } from '../src/lib/cli/solve/resource-diagnostics.mjs';
 import { __setIsolationRunnerForTests, buildDiskDiagnosticsExtraSection, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;

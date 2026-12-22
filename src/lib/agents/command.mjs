@@ -3,7 +3,7 @@
 /**
  * Pure Agent command/event policy helpers.
  *
- * Keeping argv construction out of lib/tools/agent.mjs makes it possible to test the
+ * Keeping argv construction out of lib/agents/tools/agent.mjs makes it possible to test the
  * exact process shape without loading use-m or starting an Agent process.
  */
 

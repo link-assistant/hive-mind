@@ -92,7 +92,7 @@ export const ensureAgenticCliFreshness = async ({ tools = [], env = process.env,
   const ignored = ignoreTasks.map(parseTaskRef).filter(Boolean);
   let activeTasks = getActiveTasksImpl;
   if (ignored.length > 0) {
-    const inner = getActiveTasksImpl ?? (await import('../../cleanup/os.mjs')).getActiveTasks;
+    const inner = getActiveTasksImpl ?? (await import('../../cli/cleanup/os.mjs')).getActiveTasks;
     activeTasks = async options => {
       const tasks = await inner(options);
       return tasks.filter(task => !ignored.some(ref => sameRef(ref, { owner: task.owner, repo: task.repo, number: Number(task.number) })));

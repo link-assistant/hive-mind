@@ -36,7 +36,7 @@ const githubLib = await import('../index.mjs');
 const { checkFileInBranch } = githubLib;
 
 // Import validation functions for time parsing
-import * as validation from '../../solve/validation.mjs';
+import * as validation from '../../cli/solve/validation.mjs';
 
 // Import usage limit formatting functions
 // See: https://github.com/link-assistant/hive-mind/issues/1152
@@ -56,10 +56,10 @@ import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep
 const { interruptibleSleep, parkIfShuttingDown } = await import('../../runtime/interruptible-sleep.mjs');
 
 // Issue #1886: cumulative Anthropic cost carried across cross-process resumes
-const { getCumulativeAnthropicCost } = await import('../../claude/pricing/cost-accumulator.mjs');
+const { getCumulativeAnthropicCost } = await import('../../agents/claude/pricing/cost-accumulator.mjs');
 
 // Issue #3190: carry every original option through the auto-resume/auto-restart relaunch
-const { getPreservedSolveCliArgs, SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS } = await import('../../solve/forwarded-args.mjs');
+const { getPreservedSolveCliArgs, SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS } = await import('../../cli/solve/forwarded-args.mjs');
 
 const { calculateWaitTime } = validation;
 

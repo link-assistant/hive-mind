@@ -16,7 +16,7 @@ const ENSURE_CALL = `  // Issue #2119: AI tools leave scratch state (.formal-ai/
   await ensureAiToolScratchIgnored(tempDir, log);
 `;
 
-const files = ['lib/tools/qwen.mjs', 'lib/tools/agent.mjs', 'lib/tools/gemini.mjs', 'lib/tools/opencode.mjs', 'lib/tools/claude.mjs', 'lib/tools/codex.mjs', 'lib/tools/agent-commander.mjs'];
+const files = ['lib/agents/tools/qwen.mjs', 'lib/agents/tools/agent.mjs', 'lib/agents/tools/gemini.mjs', 'lib/agents/tools/opencode.mjs', 'lib/agents/tools/claude.mjs', 'lib/agents/tools/codex.mjs', 'lib/agents/tools/agent-commander.mjs'];
 
 const anchorLog = "  await log('\\n🔍 Checking for uncommitted changes...');\n";
 const oldStatus = '      const statusOutput = gitStatusResult.stdout.toString().trim();\n';

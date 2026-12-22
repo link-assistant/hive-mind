@@ -439,7 +439,7 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
   assert.ok(successIndex > 0);
   assert.match(results.slice(successIndex - 200, successIndex), /noChanges/, '🎉 SUCCESS is conditional on progress');
 
-  const finalize = readSrc('lib/solve/finalize.mjs');
+  const finalize = readSrc('lib/cli/solve/finalize.mjs');
   assert.match(finalize, /reevaluateRunWithoutChanges/);
   assert.ok(finalize.indexOf('reevaluateRunWithoutChanges') < finalize.indexOf('cleanupTempDirectory(tempDir'), 're-measured before the workspace is deleted');
   assert.match(finalize, /safeExit\(getSolveNoChangesExitCode\(\)/);

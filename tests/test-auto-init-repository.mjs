@@ -36,10 +36,10 @@ function assert(condition, message) {
 console.log('🧪 Auto-Init Repository Tests (Issue #1230)\n');
 
 // =============================================
-// Test 1: Option is defined in lib/solve/config.mjs
+// Test 1: Option is defined in lib/cli/solve/config.mjs
 // =============================================
 runTest('--auto-init-repository option is defined in SOLVE_OPTION_DEFINITIONS', () => {
-  const configContent = readFileSync(join(srcDir, 'lib/solve/config.mjs'), 'utf-8');
+  const configContent = readFileSync(join(srcDir, 'lib/cli/solve/config.mjs'), 'utf-8');
   assert(configContent.includes("'auto-init-repository'"), 'auto-init-repository should be defined in SOLVE_OPTION_DEFINITIONS');
   assert(configContent.includes("type: 'boolean'"), 'Should be a boolean option');
   assert(configContent.includes('Automatically initialize empty repositories'), 'Should have descriptive help text');
@@ -115,7 +115,7 @@ runTest('handleBranchCreationError detects "is not a commit" empty repo pattern'
 // Test 9: solve.mjs passes required parameters including issueUrl
 // =============================================
 runTest('solve.mjs passes argv, owner, repo, issueUrl to verifyDefaultBranchAndStatus', () => {
-  const solveContent = readFileSync(join(srcDir, 'solve.mjs'), 'utf-8');
+  const solveContent = readFileSync(join(srcDir, 'cli/solve.mjs'), 'utf-8');
   // Check that the call includes argv, owner, repo, issueUrl
   assert(solveContent.includes('argv,\n    owner,\n    repo,\n    issueUrl,'), 'solve.mjs should pass argv, owner, repo, issueUrl to verifyDefaultBranchAndStatus');
 });

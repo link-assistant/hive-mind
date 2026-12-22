@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Test suite for command builder functions in lib/claude/runtime/command-builder.mjs
+ * Test suite for command builder functions in lib/agents/claude/runtime/command-builder.mjs
  * Tests that the Claude CLI resume and initial commands are generated correctly
  * using the (cd ... && claude ...) pattern
  *
@@ -12,10 +12,10 @@
  * Related issue: https://github.com/link-assistant/hive-mind/issues/942
  *
  * Note: These command builders are specifically designed for Claude CLI (--tool claude)
- * and are placed in the lib/claude/runtime/command-builder.mjs file as per user requirements.
+ * and are placed in the lib/agents/claude/runtime/command-builder.mjs file as per user requirements.
  */
 
-import { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, buildClaudeInitialCommand } from '../src/lib/claude/runtime/command-builder.mjs';
+import { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, buildClaudeInitialCommand } from '../src/lib/agents/claude/runtime/command-builder.mjs';
 import { buildSolveResumeCommand } from '../src/lib/github/solve/results.mjs';
 
 let testsPassed = 0;

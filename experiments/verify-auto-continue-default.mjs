@@ -9,9 +9,9 @@ console.log('Verifying --auto-continue default value change...\n');
 
 let allPassed = true;
 
-// Test 1: Check lib/hive/config.mjs
-console.log('Test 1: Checking lib/hive/config.mjs...');
-const hiveConfigPath = path.join(process.cwd(), 'src', 'lib/hive/config.mjs');
+// Test 1: Check lib/cli/hive/config.mjs
+console.log('Test 1: Checking lib/cli/hive/config.mjs...');
+const hiveConfigPath = path.join(process.cwd(), 'src', 'lib/cli/hive/config.mjs');
 const hiveConfigContent = fs.readFileSync(hiveConfigPath, 'utf8');
 
 // Find the auto-continue option definition
@@ -20,19 +20,19 @@ if (hiveAutoContMatch) {
   const defaultValue = hiveAutoContMatch[1];
   console.log(`  Found: default: ${defaultValue}`);
   if (defaultValue === 'true') {
-    console.log('  ✅ lib/hive/config.mjs default is true');
+    console.log('  ✅ lib/cli/hive/config.mjs default is true');
   } else {
-    console.log('  ❌ lib/hive/config.mjs default is NOT true');
+    console.log('  ❌ lib/cli/hive/config.mjs default is NOT true');
     allPassed = false;
   }
 } else {
-  console.log('  ❌ Could not find auto-continue option in lib/hive/config.mjs');
+  console.log('  ❌ Could not find auto-continue option in lib/cli/hive/config.mjs');
   allPassed = false;
 }
 
-// Test 2: Check lib/solve/config.mjs
-console.log('\nTest 2: Checking lib/solve/config.mjs...');
-const solveConfigPath = path.join(process.cwd(), 'src', 'lib/solve/config.mjs');
+// Test 2: Check lib/cli/solve/config.mjs
+console.log('\nTest 2: Checking lib/cli/solve/config.mjs...');
+const solveConfigPath = path.join(process.cwd(), 'src', 'lib/cli/solve/config.mjs');
 const solveConfigContent = fs.readFileSync(solveConfigPath, 'utf8');
 
 // Find the auto-continue option definition
@@ -41,29 +41,29 @@ if (solveAutoContMatch) {
   const defaultValue = solveAutoContMatch[1];
   console.log(`  Found: default: ${defaultValue}`);
   if (defaultValue === 'true') {
-    console.log('  ✅ lib/solve/config.mjs default is true');
+    console.log('  ✅ lib/cli/solve/config.mjs default is true');
   } else {
-    console.log('  ❌ lib/solve/config.mjs default is NOT true');
+    console.log('  ❌ lib/cli/solve/config.mjs default is NOT true');
     allPassed = false;
   }
 } else {
-  console.log('  ❌ Could not find auto-continue option in lib/solve/config.mjs');
+  console.log('  ❌ Could not find auto-continue option in lib/cli/solve/config.mjs');
   allPassed = false;
 }
 
 // Test 3: Verify boolean-negation is enabled
 console.log('\nTest 3: Checking boolean-negation support...');
 if (hiveConfigContent.includes("'boolean-negation': true")) {
-  console.log('  ✅ lib/hive/config.mjs has boolean-negation enabled');
+  console.log('  ✅ lib/cli/hive/config.mjs has boolean-negation enabled');
 } else {
-  console.log('  ❌ lib/hive/config.mjs does NOT have boolean-negation enabled');
+  console.log('  ❌ lib/cli/hive/config.mjs does NOT have boolean-negation enabled');
   allPassed = false;
 }
 
 if (solveConfigContent.includes("'boolean-negation': true")) {
-  console.log('  ✅ lib/solve/config.mjs has boolean-negation enabled');
+  console.log('  ✅ lib/cli/solve/config.mjs has boolean-negation enabled');
 } else {
-  console.log('  ❌ lib/solve/config.mjs does NOT have boolean-negation enabled');
+  console.log('  ❌ lib/cli/solve/config.mjs does NOT have boolean-negation enabled');
   allPassed = false;
 }
 

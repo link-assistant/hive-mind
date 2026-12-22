@@ -2,8 +2,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveClaudeSettingsPath } from '../claude/quiet-config.mjs';
-import { mergeRepositoryMcpServers, readRepositoryMcpServers } from '../claude/repository-config.mjs';
+import { resolveClaudeSettingsPath } from '../agents/claude/quiet-config.mjs';
+import { mergeRepositoryMcpServers, readRepositoryMcpServers } from '../agents/claude/repository-config.mjs';
 // Useless Claude Code tools and MCP servers for autonomous headless workflows.
 //
 // Hive-mind runs `claude` inside Docker with `--print --dangerously-skip-permissions`
@@ -126,7 +126,7 @@ export const buildFilteredMcpConfig = async ({ excludePlaywright = false, filter
  *   - disallowedToolsList (string[]): values for `--disallowedTools`
  *
  * Callers are expected to append the returned values to the Claude command.
- * Extracted from lib/tools/claude.mjs to keep that file under the 1500-line cap.
+ * Extracted from lib/agents/tools/claude.mjs to keep that file under the 1500-line cap.
  */
 export const resolveClaudeSessionToolFlags = async ({ argv, log, fallbackBuildMcpConfigWithoutPlaywright, projectDir } = {}) => {
   const uselessToolsDisabled = argv?.uselessToolsDisabled !== false;

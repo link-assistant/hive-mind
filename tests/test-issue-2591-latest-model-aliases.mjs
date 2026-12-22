@@ -13,8 +13,8 @@
 
 import assert from 'node:assert/strict';
 import { claudeModels, clearRuntimeModelAliases, CODEX_FAMILY_ALIASES, defaultModels, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, getAvailableModelNames, mapModelForTool, resolveDefaultFallbackModel, resolveModelId, supports1mContext, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
-import { mapModelToId as mapCodexModelToId } from '../src/lib/codex/runtime/options.mjs';
-import { mapModelToId as mapClaudeModelToId } from '../src/lib/claude/runtime/model-utils.mjs';
+import { mapModelToId as mapCodexModelToId } from '../src/lib/agents/codex/runtime/options.mjs';
+import { mapModelToId as mapClaudeModelToId } from '../src/lib/agents/claude/runtime/model-utils.mjs';
 import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
 
 // Codex CLI 0.161.0 `codex debug models` (docs/case-studies/issue-2591/data/codex/).

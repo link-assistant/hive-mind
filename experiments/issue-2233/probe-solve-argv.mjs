@@ -24,7 +24,7 @@
  */
 
 import { buildSolveArgv, DRAFT_SOLVE_FLAGS, FORBIDDEN_DRAFT_SOLVE_FLAGS } from '../../src/lib/github/automation/formal-ai-draft.mjs';
-import { createYargsConfig } from '../../src/lib/solve/config.mjs';
+import { createYargsConfig } from '../../src/lib/cli/solve/config.mjs';
 import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 import { resolveYargsFactory } from '../../src/lib/cli/yargs-factory.mjs';
 

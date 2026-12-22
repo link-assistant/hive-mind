@@ -57,7 +57,7 @@ import { ensureAuthenticatedGitTransport } from '../repositories/git-auth-transp
 import * as memoryCheck from '../../../memory-check.mjs';
 
 // Import Claude execution functions
-import { executeClaudeCommand } from '../../tools/claude.mjs';
+import { executeClaudeCommand } from '../../agents/tools/claude.mjs';
 import { defaultModels, getClaudeModelChoices, buildModelOptionDescription } from '../../../models/index.mjs';
 
 // Configure command line arguments - GitHub PR URL as positional argument
@@ -316,7 +316,7 @@ try {
   // Change to the temporary directory before executing
   process.chdir(tempDir);
 
-  // Use the shared executeClaudeCommand function from lib/tools/claude.mjs
+  // Use the shared executeClaudeCommand function from lib/agents/tools/claude.mjs
   // This ensures consistent NDJSON parsing, error handling, and retry logic across all commands
   const result = await executeClaudeCommand({
     tempDir,

@@ -346,10 +346,10 @@ runTest('--allow-force-non-fork-repository-deletion flag support (Issue #1518)',
 
 // Test 19: Verify --allow-force-non-fork-repository-deletion option defined in config
 runTest('--allow-force-non-fork-repository-deletion option in config', () => {
-  const configContent = readFileSync(`${srcDir}/lib/solve/config.mjs`, 'utf8');
+  const configContent = readFileSync(`${srcDir}/lib/cli/solve/config.mjs`, 'utf8');
 
   if (!configContent.includes("'allow-force-non-fork-repository-deletion'")) {
-    throw new Error('Missing allow-force-non-fork-repository-deletion option in lib/solve/config.mjs');
+    throw new Error('Missing allow-force-non-fork-repository-deletion option in lib/cli/solve/config.mjs');
   }
 
   // Check it has proper description mentioning data loss

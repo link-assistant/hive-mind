@@ -16,19 +16,19 @@ console.log('🧪 Testing Issue #453: Strict Option Validation\n');
 const tests = [
   {
     name: 'telegram-bot with em-dash (—fork)',
-    command: 'node src/telegram-bot.mjs —fork',
+    command: 'node src/cli/telegram-bot.mjs —fork',
     shouldFail: true,
     expectedError: 'Unknown option',
   },
   {
     name: 'telegram-bot with unknown option (--unknown)',
-    command: 'node src/telegram-bot.mjs --unknown',
+    command: 'node src/cli/telegram-bot.mjs --unknown',
     shouldFail: true,
     expectedError: 'Unknown option',
   },
   {
     name: 'telegram-bot with valid --no-solve',
-    command: 'node src/telegram-bot.mjs --no-solve 2>&1 | head -5',
+    command: 'node src/cli/telegram-bot.mjs --no-solve 2>&1 | head -5',
     shouldFail: true, // Will fail due to missing token, but not due to option validation
     expectedError: 'TELEGRAM_BOT_TOKEN',
   },

@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createCodexStderrLog } from '../src/lib/codex/stderr-log.mjs';
+import { createCodexStderrLog } from '../src/lib/agents/codex/stderr-log.mjs';
 import { redactTelemetryIdentity, redactTelemetryIdentityWithCount } from '../src/lib/telemetry/telemetry-identity-redaction.mjs';
 
 const EMAIL = 'operator@example.invalid';

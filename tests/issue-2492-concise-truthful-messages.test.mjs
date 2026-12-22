@@ -24,8 +24,8 @@ import { buildManualMergeNotice } from '../src/lib/github/merge/auto-merge-prefl
 import { buildNoChangesProducedComment } from '../src/lib/github/solve/session-comments.mjs';
 import { AUTO_MERGE_BLOCKED_MARKER, AUTO_RESTART_MARKER, READY_TO_MERGE_MARKER, SESSION_FORCE_KILLED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
 
-import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
-import { getSessionCommentContent, postWorkSessionStartComment, SESSION_TYPES, shouldPublishSessionRuntime } from '../src/lib/solve/session.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
+import { getSessionCommentContent, postWorkSessionStartComment, SESSION_TYPES, shouldPublishSessionRuntime } from '../src/lib/cli/solve/session.mjs';
 
 const AT = new Date('2026-10-04T12:00:55.290Z');
 const RUNTIME = '_Runtime: solve `v2.33.11` · tool `claude` · model `opus`_';
@@ -156,7 +156,7 @@ for (const body of [autoResume, buildUsageLimitSummary({ toolName: 'Claude' })])
   assert.doesNotMatch(body, /Limit Type|\n\*[^*]/, 'no restated limit type and no italic footer');
 }
 
-const solveSource = readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+const solveSource = readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
 assert.match(solveSource, /limitReached && \(argv\.autoResumeOnLimitReset \|\| argv\.autoRestartOnLimitReset\)/, '--auto-restart-on-limit-reset does what the comment promises instead of failing the run');
 assert.doesNotMatch(solveSource, /auto-resume is enabled\. \${/i);
 

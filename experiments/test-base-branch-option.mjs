@@ -12,7 +12,7 @@ console.log('Testing --base-branch option...');
 // Test 1: Check that --help shows the new option for solve.mjs
 console.log('\n1. Testing solve.mjs --help output...');
 try {
-  const helpOutput = execSync('./src/solve.mjs --help', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/solve.mjs --help', { encoding: 'utf8' });
   assert(helpOutput.includes('--base-branch'), 'solve.mjs --help should include --base-branch option');
   assert(helpOutput.includes('Target branch'), 'solve.mjs should show base-branch description');
   console.log('✓ solve.mjs --help shows --base-branch option');
@@ -38,7 +38,7 @@ try {
 // Test 3: Verify syntax is valid for both files
 console.log('\n3. Testing syntax validity...');
 try {
-  execSync('node --check ./src/solve.mjs', { encoding: 'utf8' });
+  execSync('node --check ./src/cli/solve.mjs', { encoding: 'utf8' });
   console.log('✓ solve.mjs has valid syntax');
 } catch (error) {
   console.error('✗ solve.mjs has syntax errors');

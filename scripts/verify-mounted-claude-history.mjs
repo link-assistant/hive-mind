@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-native-runtime.mjs';
 
-export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new URL('../src/hive.mjs', import.meta.url)), nativeBinary, legacy = false, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host' } = {}) {
+export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), nativeBinary, legacy = false, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host' } = {}) {
   const exec = promisify(execFile);
   const execute = (command, args, options) => {
     const pending = exec(command, args, { ...options, detached: true });

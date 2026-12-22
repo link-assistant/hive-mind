@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const repoRoot = join(__dirname, '..');
-const startScreenPath = join(repoRoot, 'src', 'start-screen.mjs');
+const startScreenPath = join(repoRoot, 'src', 'cli/start-screen.mjs');
 
 const npmPath = execSync('command -v npm', { encoding: 'utf8' }).trim();
 const noScreenBinDir = mkdtempSync(join(tmpdir(), 'hive-mind-no-screen-bin-'));
@@ -100,7 +100,7 @@ for (const testCase of testCases) {
 // Test help output
 console.log('Testing help output...');
 try {
-  const helpOutput = execSync('./src/start-screen.mjs 2>&1', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/start-screen.mjs 2>&1', { encoding: 'utf8' });
   const hasUsage = helpOutput.includes('Usage:');
   const hasSolve = helpOutput.includes('solve');
   const hasHive = helpOutput.includes('hive');
@@ -125,7 +125,7 @@ try {
 // Test invalid command handling
 console.log('Testing invalid command handling...');
 try {
-  execSync('./src/start-screen.mjs invalid-command https://github.com/test/repo 2>&1', { encoding: 'utf8' });
+  execSync('./src/cli/start-screen.mjs invalid-command https://github.com/test/repo 2>&1', { encoding: 'utf8' });
   console.log('  Invalid command: ✗ FAILED - Should have thrown error\n');
   allPassed = false;
 } catch (error) {
@@ -141,7 +141,7 @@ try {
 // Test --auto-terminate flag in help output
 console.log('Testing --auto-terminate flag in help output...');
 try {
-  execSync('./src/start-screen.mjs 2>&1', { encoding: 'utf8' });
+  execSync('./src/cli/start-screen.mjs 2>&1', { encoding: 'utf8' });
   console.log('  --auto-terminate in help: ✗ FAILED - Should have thrown error\n');
   allPassed = false;
 } catch (error) {
@@ -157,7 +157,7 @@ try {
 // Test --auto-terminate flag position (should be before command)
 console.log('Testing --auto-terminate flag position...');
 try {
-  const helpOutput = execSync('./src/start-screen.mjs --help 2>&1', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/start-screen.mjs --help 2>&1', { encoding: 'utf8' });
   if (helpOutput.includes('[--auto-terminate] <solve|hive>')) {
     console.log('  --auto-terminate position in usage: ✓ PASSED\n');
   } else {

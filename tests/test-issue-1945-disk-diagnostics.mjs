@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Tests for src/lib/solve/disk-diagnostics.mjs (issues #1945/#1988).
+ * Tests for src/lib/cli/solve/disk-diagnostics.mjs (issues #1945/#1988).
  *
  * Covers:
  *   - measureDirectorySize() returns a finite byte count on a real dir, null
@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { WARNING_THRESHOLD_BYTES, DISK_MARKER_PREFIX, DISK_PHASE_AFTER_CLONE, DISK_PHASE_AFTER_AGENT, measureDirectorySize, formatBytes, formatBytesDelta, buildDiskMarker, parseDiskMarkers, computeDiskWarnings, formatDiskDiagnosticsBlock, recordAfterCloneSize, recordAfterAgentSize } from '../src/lib/solve/disk-diagnostics.mjs';
+import { WARNING_THRESHOLD_BYTES, DISK_MARKER_PREFIX, DISK_PHASE_AFTER_CLONE, DISK_PHASE_AFTER_AGENT, measureDirectorySize, formatBytes, formatBytesDelta, buildDiskMarker, parseDiskMarkers, computeDiskWarnings, formatDiskDiagnosticsBlock, recordAfterCloneSize, recordAfterAgentSize } from '../src/lib/cli/solve/disk-diagnostics.mjs';
 
 let passed = 0;
 let failed = 0;

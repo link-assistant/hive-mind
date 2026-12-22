@@ -14,7 +14,7 @@
 
 import { DEFAULT_MAX_CONTEXT_USAGE_PERCENT, decideAutoResumeOnUncommittedChanges, getAutoResumeMaxContextUsage, isAutoResumeOnUncommittedChangesEnabled, pickWorstContextUtilisation } from '../src/lib/automation/auto-resume-uncommitted.mjs';
 import { readFileSync } from 'node:fs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

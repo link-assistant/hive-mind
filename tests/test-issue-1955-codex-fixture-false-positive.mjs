@@ -22,8 +22,8 @@
 
 import assert from 'node:assert/strict';
 
-const { parseCodexExecJsonOutput, getCodexErrorEventSummary, executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
-const { classifyRetryableError } = await import('../src/lib/tools/runtime/retry.mjs');
+const { parseCodexExecJsonOutput, getCodexErrorEventSummary, executeCodexCommand } = await import('../src/lib/agents/tools/codex.mjs');
+const { classifyRetryableError } = await import('../src/lib/agents/tools/runtime/retry.mjs');
 
 let passed = 0;
 let failed = 0;

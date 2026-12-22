@@ -115,7 +115,7 @@ test('No delay ever exceeds 30 minutes', () => {
 // ============================================================
 console.log('\n=== 3. Error Pattern Detection Tests ===');
 
-// Simulate the unified detection logic used in lib/tools/claude.mjs (Issue #1331)
+// Simulate the unified detection logic used in lib/agents/tools/claude.mjs (Issue #1331)
 const isTransientError = errorStr => {
   return (errorStr.includes('API Error: 500') && (errorStr.includes('Overloaded') || errorStr.includes('Internal server error'))) || (errorStr.includes('api_error') && errorStr.includes('Overloaded')) || errorStr.includes('API Error: 503') || (errorStr.includes('503') && (errorStr.includes('upstream connect error') || errorStr.includes('remote connection failure')));
 };

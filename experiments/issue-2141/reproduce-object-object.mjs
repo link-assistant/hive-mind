@@ -11,7 +11,7 @@
  * where `props.error` is `NamedError.toObject()` = `{name, data}`).
  */
 
-import { extractAgentErrorText } from '../../src/lib/tools/agent.mjs';
+import { extractAgentErrorText } from '../../src/lib/agents/tools/agent.mjs';
 import { formatToolExecutionFailure } from '../../src/lib.mjs';
 
 const raw = JSON.stringify({
@@ -22,7 +22,7 @@ const raw = JSON.stringify({
 });
 const data = JSON.parse(raw);
 
-// ── before the fix (src/lib/tools/agent.mjs:671 and :773 as of v2.11.11) ───────────
+// ── before the fix (src/lib/agents/tools/agent.mjs:671 and :773 as of v2.11.11) ───────────
 const before = data.message || data.error || raw.substring(0, 100);
 const beforeMessage = `Agent reported error: ${before}`;
 // What v2.11.11 published: the message was appended verbatim, with no guard.

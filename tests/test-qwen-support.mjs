@@ -26,7 +26,7 @@ globalThis.use = async name => {
 };
 
 const { defaultModels, getToolDisplayName, isModelCompatibleWithTool, mapModelForTool, resolveModelId, resolveRuntimeDefaultModel } = await import('../src/models/index.mjs');
-const { executeQwenCommand, parseQwenStreamJsonOutput } = await import('../src/lib/tools/qwen.mjs');
+const { executeQwenCommand, parseQwenStreamJsonOutput } = await import('../src/lib/agents/tools/qwen.mjs');
 
 let testsPassed = 0;
 let testsFailed = 0;

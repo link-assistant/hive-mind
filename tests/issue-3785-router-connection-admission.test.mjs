@@ -20,8 +20,8 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { validateClaudeConnection } = await import('../src/lib/claude/runtime/connection.mjs');
-const { validateCodexConnection } = await import('../src/lib/tools/codex.mjs');
+const { validateClaudeConnection } = await import('../src/lib/agents/claude/runtime/connection.mjs');
+const { validateCodexConnection } = await import('../src/lib/agents/tools/codex.mjs');
 const { createUncaughtExceptionHandler, createUnhandledRejectionHandler, handleMainExecutionError } = await import('../src/lib/github/solve/error-handlers.mjs');
 
 for (const throwsOnFailure of [false, true]) {

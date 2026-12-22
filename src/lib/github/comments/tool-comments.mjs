@@ -31,12 +31,12 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 // comments. Do NOT duplicate these literals elsewhere.
 // ----------------------------------------------------------------------------
 
-// lib/solve/session.mjs — startWorkSession() / endWorkSession()
+// lib/cli/solve/session.mjs — startWorkSession() / endWorkSession()
 export const AI_WORK_SESSION_STARTED_MARKER = 'AI Work Session Started';
 export const AI_WORK_SESSION_COMPLETED_MARKER = 'AI Work Session Completed';
 export const AI_WORK_SESSION_RESUMED_MARKER = 'AI Work Session Resumed';
 
-// lib/solve/session.mjs — auto-resume / auto-restart on limit reset
+// lib/cli/solve/session.mjs — auto-resume / auto-restart on limit reset
 export const AUTO_RESUME_ON_LIMIT_RESET_MARKER = 'Auto Resume (on limit reset)';
 export const AUTO_RESTART_ON_LIMIT_RESET_MARKER = 'Auto Restart (on limit reset)';
 
@@ -125,7 +125,7 @@ export const MAINTAINER_ACCESS_REQUEST_MARKER = 'Allow edits by maintainers';
 export const LIVE_PROGRESS_SECTION_START_MARKER = '<!-- LIVE-PROGRESS-START -->';
 export const LIVE_PROGRESS_SECTION_END_MARKER = '<!-- LIVE-PROGRESS-END -->';
 
-// lib/tools/claude.mjs — "session force-killed due to stream timeout" notifications
+// lib/agents/tools/claude.mjs — "session force-killed due to stream timeout" notifications
 export const SESSION_FORCE_KILLED_MARKER = 'Session Force-Killed';
 
 // Recovery status is bookkeeping, including after a bot restart.

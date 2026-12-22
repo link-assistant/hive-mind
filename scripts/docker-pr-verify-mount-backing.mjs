@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { startDetachedDockerPull } from '../src/lib/docker/pull-detached.mjs';
-import { TASK_IMAGE_PULL_TIMEOUT_MS } from '../src/lib/tasks/image-refresh.mjs';
+import { TASK_IMAGE_PULL_TIMEOUT_MS } from '../src/lib/cli/tasks/image-refresh.mjs';
 import { waitForPackagedDockerDaemon } from './lib/docker-pr-daemon-ready.mjs';
 import { resolveRouterSidecarImage } from '../src/lib/router/isolation.mjs';
 
@@ -134,7 +134,7 @@ try {
       const geminiCommand = `set -euo pipefail
         launcher=$(command -v hive)
         hive_source=$(dirname "$(readlink -f "$launcher")")
-        native_root=$(node --max-old-space-size=128 --input-type=module -e 'import {pathToFileURL} from "node:url";const {verifyNativeGeminiCommand}=await import(pathToFileURL(process.argv[1]+"/lib/native/native-gemini-command.mjs"));process.stdout.write((await verifyNativeGeminiCommand()).root)' "$hive_source")
+        native_root=$(node --max-old-space-size=128 --input-type=module -e 'import {pathToFileURL} from "node:url";const {verifyNativeGeminiCommand}=await import(pathToFileURL(process.argv[1]+"/lib/agents/native/native-gemini-command.mjs"));process.stdout.write((await verifyNativeGeminiCommand()).root)' "$hive_source")
         python3 /verify-gemini-storage-fixture/verify-gemini-tls-proxy.py
         python3 /verify-gemini-storage-fixture/probe-gemini-native-cli.py "$native_root" --history --docker-storage --docker-launcher "$launcher" --docker-network "$HIVE_MOUNT_TEST_NETWORK" --diagnostics /mount-fixture/gemini-native-storage.log`;
       const geminiResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_GEMINI_IMAGE=${geminiImage}`, '--env', `HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`, '--env', 'TMPDIR=/mount-fixture', '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'HIVE_MOUNT_TEST_DIAGNOSTICS=1', name, 'bash', '-lc', geminiCommand], 360_000).catch(async error => {

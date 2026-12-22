@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { shareScopedCodexSessions } from '../src/lib/codex/sessions.mjs';
+import { shareScopedCodexSessions } from '../src/lib/agents/codex/sessions.mjs';
 import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
 
 const directory = 'rollout-migrations';

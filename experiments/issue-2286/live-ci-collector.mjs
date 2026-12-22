@@ -9,8 +9,8 @@ import process from 'node:process';
  *   node experiments/issue-2286/live-ci-collector.mjs [owner/repository]
  */
 
-import { prepareCiCdIssue } from '../../src/lib/fix/ci-cd-issue.mjs';
-import { parseFixRepository } from '../../src/lib/fix/ci-cd.mjs';
+import { prepareCiCdIssue } from '../../src/lib/cli/fix/ci-cd-issue.mjs';
+import { parseFixRepository } from '../../src/lib/cli/fix/ci-cd.mjs';
 
 const target = process.argv[2] || 'link-assistant/hive-mind';
 const repository = parseFixRepository(target);

@@ -9,7 +9,7 @@ import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
 import { isFormalAiModel, resolveConfiguredCodexFallbackModel, validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from '../../../models/index.mjs';
 import { getConfiguredCodexProvider } from '../../../models/codex-provider.mjs';
 import { hasUseRouterFlag } from '../../router/isolation.mjs';
-import { needsAntigravityXhighForwarding } from '../../antigravity/runtime.mjs';
+import { needsAntigravityXhighForwarding } from '../../agents/antigravity/runtime.mjs';
 import { normalizeThinkLevel } from '../../agents/think-level.mjs';
 
 /**

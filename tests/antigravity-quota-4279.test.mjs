@@ -9,8 +9,8 @@ import { promisify } from 'node:util';
 import { getCachedAntigravityLimits } from '../src/lib/limits/index.mjs';
 import { QUEUE_CONFIG } from '../src/lib/queue/config.mjs';
 import { announceUsageLimitWait, evaluateWatchTimeout } from '../src/lib/github/merge/auto-merge-guards.mjs';
-import { calculateWaitTime } from '../src/lib/solve/validation.mjs';
-import { createWatchProgress } from '../src/lib/solve/watch-progress.mjs';
+import { calculateWaitTime } from '../src/lib/cli/solve/validation.mjs';
+import { createWatchProgress } from '../src/lib/cli/solve/watch-progress.mjs';
 import { checkApiLimits } from '../src/lib/telegram/solve/queue.throttling.mjs';
 import { detectUsageLimit, extractResetTime, formatResetTimeWithRelative, isUsageLimitError, parseResetTime } from '../src/lib/limits/usage-limit.mjs';
 

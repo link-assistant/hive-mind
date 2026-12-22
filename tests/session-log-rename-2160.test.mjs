@@ -9,7 +9,7 @@
  *
  * Root cause: src/lib/github/solve/restart-shared.mjs called executeClaude() without forwarding
  * `getLogFile`/`setLogFile`, and passed no-op stubs (`() => {}` / `() => ''`) to the other tool
- * executors. src/lib/tools/claude.mjs then called `getLogFile()` on `undefined`.
+ * executors. src/lib/agents/tools/claude.mjs then called `getLogFile()` on `undefined`.
  *
  * Fix: src/lib/sessions/log-rename.mjs is the single implementation (it reports a named reason
  * instead of throwing a TypeError), and lib/github/solve/restart-shared.mjs forwards the real accessors
@@ -114,11 +114,11 @@ await test('surfaces rename failures as rename_failed without throwing', async (
 console.log('\nWiring into every tool execution path:\n');
 
 const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
-const claudeSrc = readSrc('lib/tools/claude.mjs');
+const claudeSrc = readSrc('lib/agents/tools/claude.mjs');
 
-await test('lib/tools/claude.mjs uses the shared helper instead of inline rename logic', () => {
-  assert(claudeSrc.includes("from '../sessions/log-rename.mjs'"), 'lib/tools/claude.mjs should import lib/sessions/log-rename.mjs');
-  assert(claudeSrc.includes('renameLogToSessionId('), 'lib/tools/claude.mjs should call renameLogToSessionId');
+await test('lib/agents/tools/claude.mjs uses the shared helper instead of inline rename logic', () => {
+  assert(claudeSrc.includes("from '../sessions/log-rename.mjs'"), 'lib/agents/tools/claude.mjs should import lib/sessions/log-rename.mjs');
+  assert(claudeSrc.includes('renameLogToSessionId('), 'lib/agents/tools/claude.mjs should call renameLogToSessionId');
   assert(!claudeSrc.includes('await fs.rename(currentLogFile, sessionLogFile)'), 'the inline rename must be gone');
 });
 

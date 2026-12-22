@@ -29,7 +29,7 @@
 
 import { stuckCiRuns } from '../../config/config.mjs';
 import { createGhostRunState, decideGhostRunAction, describeConsensusDisagreement, formatDuration, retriggerGhostRuns, rerunSettledGhostRuns } from '../ci/ci-stuck-runs.mjs';
-import { fetchProviderIncidents, fetchProviderStatus, formatProviderStatusSummary } from '../../tools/provider-status.mjs';
+import { fetchProviderIncidents, fetchProviderStatus, formatProviderStatusSummary } from '../../agents/tools/provider-status.mjs';
 import { CI_WAIT_STUCK_MARKER } from '../comments/tool-comments.mjs';
 import { RUN_KINDS, buildUnstartedRunNoticeComment, classifyIncompleteRuns, decideGhostRunStop, decideUnstartedRunWait, describeIncompleteRun, isoMinute, summarizeUnstartedRuns } from '../ci/ci-unstarted-runs.mjs';
 import { splitRunsByRelevance } from '../../../ci-state/lib/states.mjs';

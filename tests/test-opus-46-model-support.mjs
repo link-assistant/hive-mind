@@ -8,7 +8,7 @@ import assert from 'assert';
 
 // Import the model validation module
 const { CLAUDE_MODELS, validateModelName, parseModelWith1mSuffix, supports1mContext, getAvailableModelNames, claudeModels } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/lib/tools/claude.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
 const { isOpus46OrLater, getMaxOutputTokensForModel, getDefaultMaxThinkingBudgetForModel, claudeCode, DEFAULT_MAX_THINKING_BUDGET_OPUS_46 } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing Claude Opus 4.5/4.6 Model Support (Issue #1221, Issue #1238)\n');
@@ -39,7 +39,7 @@ test('opus-4-6 alias maps to claude-opus-4-6 in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['opus-4-6'], 'claude-opus-4-6', 'opus-4-6 should map to claude-opus-4-6');
 });
 
-test('opus-4-6 alias maps to claude-opus-4-6 in availableModels (lib/tools/claude.mjs)', () => {
+test('opus-4-6 alias maps to claude-opus-4-6 in availableModels (lib/agents/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['opus-4-6'], 'claude-opus-4-6', 'opus-4-6 should map to claude-opus-4-6');
 });
 

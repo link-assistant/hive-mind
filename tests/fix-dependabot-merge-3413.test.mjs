@@ -12,9 +12,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { buildDependabotPullRequestsSection, buildMergeArgs, chooseMergeMethod, isDependabotAuthor, listOpenDependabotPullRequests, mergeDependabotPullRequests, shouldRetryWithAdmin, summarizeChecks, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
-import { partitionFixArgs, FIX_OWNED_BOOLEAN_FLAGS, buildSolveArgs } from '../src/lib/fix/args.mjs';
-import { buildUpdateDependenciesIssueBody } from '../src/lib/fix/update-dependencies.mjs';
-import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/lib/fix/update-dependencies-issue.mjs';
+import { partitionFixArgs, FIX_OWNED_BOOLEAN_FLAGS, buildSolveArgs } from '../src/lib/cli/fix/args.mjs';
+import { buildUpdateDependenciesIssueBody } from '../src/lib/cli/fix/update-dependencies.mjs';
+import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/lib/cli/fix/update-dependencies-issue.mjs';
 import { FIX_OWN_OPTIONS } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 import { registerTaskCommands, resolveMergeDependabotPrs } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 

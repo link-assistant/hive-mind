@@ -71,7 +71,7 @@ runTest('hive.mjs supports --sentry flag', () => {
   try {
     // Capture both stdout and stderr since yargs might output to stderr
     const output = execSync('node "$SCRIPT_PATH" --help 2>&1', {
-      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'hive.mjs') },
+      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'cli/hive.mjs') },
       encoding: 'utf8',
       cwd: projectRoot,
       stdio: 'pipe',
@@ -91,7 +91,7 @@ runTest('solve.mjs supports --sentry flag', () => {
   try {
     // Capture both stdout and stderr since yargs might output to stderr
     const output = execSync('node "$SCRIPT_PATH" --help 2>&1', {
-      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'solve.mjs') },
+      env: { ...process.env, SCRIPT_PATH: join(projectRoot, 'src', 'cli/solve.mjs') },
       encoding: 'utf8',
       cwd: projectRoot,
       stdio: 'pipe',
@@ -145,7 +145,7 @@ runTest('Disables Sentry in CI environment', () => {
 
 // Test 10: Test that hive.mjs imports instrument.mjs
 runTest('hive.mjs imports instrument.mjs', () => {
-  const hivePath = join(projectRoot, 'src', 'hive.mjs');
+  const hivePath = join(projectRoot, 'src', 'cli/hive.mjs');
   const content = fs.readFileSync(hivePath, 'utf8');
 
   return content.includes("import './instrument.mjs'");
@@ -153,7 +153,7 @@ runTest('hive.mjs imports instrument.mjs', () => {
 
 // Test 11: Test that solve.mjs imports instrument.mjs
 runTest('solve.mjs imports instrument.mjs', () => {
-  const solvePath = join(projectRoot, 'src', 'solve.mjs');
+  const solvePath = join(projectRoot, 'src', 'cli/solve.mjs');
   const content = fs.readFileSync(solvePath, 'utf8');
 
   return content.includes("import './instrument.mjs'");

@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { validateCodexLaunchModel } from '../src/lib/codex/launch-model.mjs';
-import { mapModelToId, resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { validateCodexLaunchModel } from '../src/lib/agents/codex/launch-model.mjs';
+import { mapModelToId, resolveCodexReasoningEffort } from '../src/lib/agents/codex/runtime/options.mjs';
 import { getBundledReasoningCapabilities, normalizeCodexReasoningCapabilities } from '../src/lib/models/reasoning.mjs';
 import { getRuntimeModelAlias } from '../src/models/aliases.mjs';
 import { isModelCompatibleWithTool, resolveDefaultFallbackModel, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
@@ -45,7 +45,7 @@ test('persistent effort survives both bundled and Codex catalogue resolution', (
 });
 
 test('detached attach-logs output includes the warning without a countdown', () => {
-  const validation = new URL('../src/lib/solve/validation.mjs', import.meta.url);
+  const validation = new URL('../src/lib/cli/solve/validation.mjs', import.meta.url);
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', `import { showAttachLogsWarning } from ${JSON.stringify(validation.href)}; await showAttachLogsWarning(true);`], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout + result.stderr, /SECURITY WARNING: --attach-logs is ENABLED/u);

@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { classifyCodexStderrLine, codexTracePathFor, createCodexStderrLog } from '../src/lib/codex/stderr-log.mjs';
+import { classifyCodexStderrLine, codexTracePathFor, createCodexStderrLog } from '../src/lib/agents/codex/stderr-log.mjs';
 
 const HEARTBEAT = minute => `2026-09-24T18:${String(minute).padStart(2, '0')}:00.583009Z DEBUG opentelemetry_sdk:  name="PeriodReaderThreadLoopAlive" Next export will happen after interval`;
 const MANIFEST = minute => `2026-09-24T18:${String(minute).padStart(2, '0')}:01.1Z  WARN codex_core_plugins::manifest: ignoring interface.defaultPrompt[0]: prompt must be at most 128 characters path=/tmp/x/.codex-plugin/plugin.json`;
@@ -54,7 +54,7 @@ test('an unwritable trace file is reported, never thrown, and the run still logs
 });
 
 test('wiring: verbose Codex stderr is logged through the filter, the diagnostics parser still sees every line', () => {
-  const codex = readFileSync(new URL('../src/lib/tools/codex.mjs', import.meta.url), 'utf8');
+  const codex = readFileSync(new URL('../src/lib/agents/tools/codex.mjs', import.meta.url), 'utf8');
   assert.match(codex, /createCodexStderrLog\(\{ tracePath: codexTracePathFor\(getLogFile\(\)\) \}\)/);
   assert.match(codex, /if \(argv\.verbose\) for \(const line of codexStderrLog\.write\(rawError\)\) await log\(line, \{ stream: 'stderr' \}\);/);
   assert.match(codex, /if \(argv\.verbose\) for \(const line of codexStderrLog\.end\(\)\) await log\(line, \{ stream: 'stderr' \}\);/);

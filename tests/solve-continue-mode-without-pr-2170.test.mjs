@@ -58,7 +58,7 @@ test('buildGitHubPullRequestUrl names the missing part so a stack trace is actio
 });
 
 test('solve.mjs builds the continue-mode PR URL through the non-throwing helper', () => {
-  const source = readFileSync(join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+  const source = readFileSync(join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
   assert.match(source, /prUrl = githubLib\.buildGitHubPullRequestUrlOrNull\(\{ owner, repo, number: prNumber \}\)/, 'the continue-mode branch must not use the throwing builder');
   assert.ok(!/prUrl = githubLib\.buildGitHubPullRequestUrl\(/.test(source), 'no continue-mode assignment may use the throwing builder');
 });

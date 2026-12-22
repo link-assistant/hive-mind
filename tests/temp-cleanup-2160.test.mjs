@@ -5,7 +5,7 @@
  *
  * Issue #2160, two defects in the `--auto-cleanup` path:
  *
- *  1. `src/hive.mjs` called `cleanupTempDirectories()` with no arguments in its non-`--once`
+ *  1. `src/cli/hive.mjs` called `cleanupTempDirectories()` with no arguments in its non-`--once`
  *     branch. The function starts with `if (!argv || !argv.autoCleanup) return;`, so that call
  *     could never clean anything — a silent no-op that hid the missing cleanup from the log.
  *
@@ -111,7 +111,7 @@ await test('a missing temp root is skipped rather than failing the cleanup', asy
 });
 
 await test('hive.mjs forwards argv to every cleanupTempDirectories call', () => {
-  const source = readSource('src/hive.mjs');
+  const source = readSource('src/cli/hive.mjs');
   const calls = source.match(/await cleanupTempDirectories\([^)]*\)/g) || [];
   assert.ok(calls.length >= 1, 'expected cleanup at shutdown');
   for (const call of calls) {

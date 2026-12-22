@@ -105,7 +105,7 @@ test('a binary outside any matching package (a native installer) falls back to -
 
 test('the git identity repair hint names the published package', () => {
   // `npm install -g @link-foundation/gh-setup-git-identity` is a 404: the package is unscoped.
-  const source = fs.readFileSync(new URL('../src/lib/solve/validation.mjs', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/lib/cli/solve/validation.mjs', import.meta.url), 'utf8');
   assert.ok(!source.includes('@link-foundation/gh-setup-git-identity'));
   assert.ok(source.includes('npm install -g gh-setup-git-identity'));
 });

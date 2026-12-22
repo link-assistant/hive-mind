@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
-import { assertSharedToolData, SHARED_TOOL_DATA_ENV } from '../src/lib/tools/runtime/data-mounts.mjs';
+import { assertSharedToolData, SHARED_TOOL_DATA_ENV } from '../src/lib/agents/tools/runtime/data-mounts.mjs';
 
 const containerData = '/home/box/.local/share';
 const apps = { agent: 'link-assistant-agent', opencode: 'opencode' };

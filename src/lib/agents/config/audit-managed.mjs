@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { assertApprovedPlaywrightRegistration } from '../mcp-baseline.mjs';
-import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from '../../claude/cloud-policy.mjs';
+import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from '../claude/cloud-policy.mjs';
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './audit-codex.mjs';
 
 const MAX_BYTES = 1024 * 1024;

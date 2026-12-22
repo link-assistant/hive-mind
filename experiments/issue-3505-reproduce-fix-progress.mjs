@@ -3,7 +3,7 @@
 // Telegram edit with the TDLib legacy-Markdown parser port.
 //
 // Usage: node experiments/issue-3505-reproduce-fix-progress.mjs
-import { fixProgressLogLine, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { fixProgressLogLine, reportFixProgress } from '../src/lib/cli/fix/progress.mjs';
 import { formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 

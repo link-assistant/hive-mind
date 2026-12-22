@@ -19,7 +19,7 @@ import fsPromises from 'fs/promises';
 import { findLabeledSessionPullRequestUrl } from '../github/pulls/session-own-pr.mjs';
 import { safeEditMessageText } from '../telegram/messages/telegram-safe-reply.mjs';
 import { appendPullRequestLine, formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
-import { formatLaunchedFixMessage } from '../fix/progress.mjs';
+import { formatLaunchedFixMessage } from '../cli/fix/progress.mjs';
 
 /** Bytes of new log text inspected per monitor tick. */
 export const LIVE_PR_SCAN_CHUNK_BYTES = 4 * 1024 * 1024;

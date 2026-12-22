@@ -6,12 +6,12 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { checkGitHubTerminalState } from '../src/lib/github/terminal-state.mjs';
-import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
-import { getLastSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/lib/solve/progress.mjs';
+import { finalizeSolveProcess } from '../src/lib/cli/solve/finalize.mjs';
+import { getLastSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/lib/cli/solve/progress.mjs';
 import { buildCiStopExtraSection } from '../src/lib/telegram/ci-stop-telegram.mjs';
 import { buildArgsFromParsedArgv } from '../src/lib/cli/option-forwarding.mjs';
-import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
-import { parseArguments, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
+import { parseArguments, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 
 const noop = () => {};
 const params = { owner: 'o', repo: 'ui', issueNumber: 337, prNumber: 341 };

@@ -38,7 +38,7 @@
  * changes on that evidence alone (#3330); its comments are not read, so a
  * token that cannot read `/user` cannot turn it into "unmeasured".
  *
- * Exit codes of `solve` are documented in lib/solve/exit-codes.mjs.
+ * Exit codes of `solve` are documented in lib/cli/solve/exit-codes.mjs.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/3211
  * @module session-changes
@@ -53,7 +53,7 @@ import { ensurePullRequestIsReady, getInitialDraftState, markPullRequestLeftInDr
 import { describeObservedToolCallLoop, getObservedToolCallLoopHistory } from '../../agents/repeated-tool-call-breaker.mjs';
 import { checkForAiCreatedComments } from '../solve/session-comments.mjs';
 import { FINISHED_WITHOUT_CHANGES_MARKER, postTrackedComment, SESSION_EFFECT_UNVERIFIED_MARKER } from './tool-comments.mjs';
-import { EXIT_CODE_SOLVE_NO_CHANGES, getSolveNoChangesExitCode } from '../../solve/exit-codes.mjs';
+import { EXIT_CODE_SOLVE_NO_CHANGES, getSolveNoChangesExitCode } from '../../cli/solve/exit-codes.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 
 export { EXIT_CODE_SOLVE_NO_CHANGES };

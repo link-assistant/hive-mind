@@ -12,7 +12,7 @@
 
 import assert from 'node:assert/strict';
 
-import { runSystemCleanup } from '../src/lib/cleanup/os.mjs';
+import { runSystemCleanup } from '../src/lib/cli/cleanup/os.mjs';
 import { parseDockerSystemDf, parseAptAutoremoveFreedBytes, parseJournalDiskUsageBytes } from '../src/lib/resources/system-cleanup-estimates.mjs';
 
 let passed = 0;

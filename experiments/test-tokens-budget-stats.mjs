@@ -13,7 +13,7 @@
  *   solve <issue-url> --tool claude --tokens-budget-stats
  */
 
-import { formatNumber } from '../src/lib/tools/claude.mjs';
+import { formatNumber } from '../src/lib/agents/tools/claude.mjs';
 
 console.log('🧪 Testing Token Budget Statistics Feature\n');
 console.log('This experiment demonstrates the --tokens-budget-stats output format.\n');

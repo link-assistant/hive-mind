@@ -76,7 +76,7 @@ test('Issue #1901: failed/error statuses are terminal failures', () => {
 });
 
 await asyncTest('Issue #1901: Claude stream handling does NOT abort pending Playwright MCP sessions', async () => {
-  const claudeSource = await read('src/lib/tools/claude.mjs');
+  const claudeSource = await read('src/lib/agents/tools/claude.mjs');
 
   // A pending Playwright MCP server uses Tool Search (tools load on demand), so
   // the session must not be hard-failed at system.init. Guard against the old
@@ -270,7 +270,7 @@ await asyncTest('Issue #1901: solve preflight honors --no-playwright-mcp', async
 });
 
 await asyncTest('Issue #1901: solve runs Playwright MCP preflight before starting a working session', async () => {
-  const solveSource = await read('src/solve.mjs');
+  const solveSource = await read('src/cli/solve.mjs');
   const preflightIndex = solveSource.indexOf('ensureSolvePlaywrightMcpReady');
   const beginSessionIndex = solveSource.indexOf('beginWorkingSession()');
 
@@ -281,7 +281,7 @@ await asyncTest('Issue #1901: solve runs Playwright MCP preflight before startin
 });
 
 await asyncTest('Issue #1901: skip-tool-connection-check does not skip local Playwright MCP preflight', async () => {
-  const solveSource = await read('src/solve.mjs');
+  const solveSource = await read('src/cli/solve.mjs');
 
   assert.doesNotMatch(solveSource, /if\s*\(!skipToolConnectionCheck\)\s*{\s*const playwrightMcpPreflight = await ensureSolvePlaywrightMcpReady/s);
   assert.match(solveSource, /const prepareOnly = isPrepareOnly\(argv\)/);

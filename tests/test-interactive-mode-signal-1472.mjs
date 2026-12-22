@@ -6,9 +6,9 @@
  * Verifies that:
  * 1. Stream startup timeout is properly configured in lib/config/config.mjs
  * 2. The timeout is configurable via environment variable
- * 3. lib/tools/claude.mjs contains the startup timeout implementation
- * 4. Interactive mode handler is still correctly created in lib/tools/claude.mjs
- * 5. validateInteractiveModeConfig remains exported (used by lib/tools/claude.mjs internally)
+ * 3. lib/agents/tools/claude.mjs contains the startup timeout implementation
+ * 4. Interactive mode handler is still correctly created in lib/agents/tools/claude.mjs
+ * 5. validateInteractiveModeConfig remains exported (used by lib/agents/tools/claude.mjs internally)
  */
 
 import { join, dirname } from 'node:path';
@@ -51,38 +51,38 @@ console.log('─'.repeat(60));
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Test Suite 2: lib/tools/claude.mjs contains startup timeout implementation
+// Test Suite 2: lib/agents/tools/claude.mjs contains startup timeout implementation
 // ═══════════════════════════════════════════════════════════════════
-console.log('\n🧪 Test Suite 2: lib/tools/claude.mjs startup timeout implementation');
+console.log('\n🧪 Test Suite 2: lib/agents/tools/claude.mjs startup timeout implementation');
 console.log('─'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: Startup timeout variables declared
-  assert(claudeLibContent.includes('firstChunkReceived'), 'lib/tools/claude.mjs declares firstChunkReceived tracking variable');
+  assert(claudeLibContent.includes('firstChunkReceived'), 'lib/agents/tools/claude.mjs declares firstChunkReceived tracking variable');
 
-  assert(claudeLibContent.includes('streamStartupMs'), 'lib/tools/claude.mjs uses streamStartupMs from timeouts config');
+  assert(claudeLibContent.includes('streamStartupMs'), 'lib/agents/tools/claude.mjs uses streamStartupMs from timeouts config');
 
-  assert(claudeLibContent.includes('startupTimeoutId'), 'lib/tools/claude.mjs declares startupTimeoutId for timeout management');
+  assert(claudeLibContent.includes('startupTimeoutId'), 'lib/agents/tools/claude.mjs declares startupTimeoutId for timeout management');
 
   // Test: Startup timeout is set with setTimeout
-  assert(claudeLibContent.includes('startupTimeoutId = setTimeout'), 'lib/tools/claude.mjs sets startup timeout via setTimeout');
+  assert(claudeLibContent.includes('startupTimeoutId = setTimeout'), 'lib/agents/tools/claude.mjs sets startup timeout via setTimeout');
 
   // Test: Startup timeout is cleared on first chunk
-  assert(claudeLibContent.includes('clearTimeout(startupTimeoutId)'), 'lib/tools/claude.mjs clears startup timeout when first chunk received');
+  assert(claudeLibContent.includes('clearTimeout(startupTimeoutId)'), 'lib/agents/tools/claude.mjs clears startup timeout when first chunk received');
 
   // Test: References Issue #1472/#1475
-  assert(claudeLibContent.includes('Issue #1472/#1475'), 'lib/tools/claude.mjs references Issue #1472/#1475 in comments');
+  assert(claudeLibContent.includes('Issue #1472/#1475'), 'lib/agents/tools/claude.mjs references Issue #1472/#1475 in comments');
 
   // Test: Calls forceExitOnTimeout when stuck
   assert(claudeLibContent.includes('await forceExitOnTimeout()'), 'Startup timeout triggers forceExitOnTimeout when no output received');
 
   // Test: Still creates interactive handler when enabled
-  assert(claudeLibContent.includes('createInteractiveHandler'), 'lib/tools/claude.mjs still creates interactive handler when interactiveMode is enabled');
+  assert(claudeLibContent.includes('createInteractiveHandler'), 'lib/agents/tools/claude.mjs still creates interactive handler when interactiveMode is enabled');
 
   // Test: Interactive handler processes events in stream loop
-  assert(claudeLibContent.includes('interactiveHandler.processEvent'), 'lib/tools/claude.mjs still calls interactiveHandler.processEvent for stream events');
+  assert(claudeLibContent.includes('interactiveHandler.processEvent'), 'lib/agents/tools/claude.mjs still calls interactiveHandler.processEvent for stream events');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -92,10 +92,10 @@ console.log('\n🧪 Test Suite 2b: Startup timeout retry integration');
 console.log('─'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: isStartupTimeout flag exists
-  assert(claudeLibContent.includes('isStartupTimeout'), 'lib/tools/claude.mjs declares isStartupTimeout flag for retry logic');
+  assert(claudeLibContent.includes('isStartupTimeout'), 'lib/agents/tools/claude.mjs declares isStartupTimeout flag for retry logic');
 
   // Test: isStartupTimeout is set when startup timeout fires
   assert(claudeLibContent.includes('isStartupTimeout = true'), 'isStartupTimeout is set to true when startup timeout fires');
@@ -121,16 +121,16 @@ console.log('\n🧪 Test Suite 2c: Interactive mode status tracking');
 console.log('─'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: First event logging for interactive mode
-  assert(claudeLibContent.includes('_firstEventLogged'), 'lib/tools/claude.mjs tracks first event received by interactive handler');
+  assert(claudeLibContent.includes('_firstEventLogged'), 'lib/agents/tools/claude.mjs tracks first event received by interactive handler');
 
   // Test: Warning when zero events received
-  assert(claudeLibContent.includes('No events received from Claude CLI'), 'lib/tools/claude.mjs warns when interactive mode received zero events');
+  assert(claudeLibContent.includes('No events received from Claude CLI'), 'lib/agents/tools/claude.mjs warns when interactive mode received zero events');
 
   // Test: First event log message
-  assert(claudeLibContent.includes('First event received'), 'lib/tools/claude.mjs logs when first interactive mode event arrives');
+  assert(claudeLibContent.includes('First event received'), 'lib/agents/tools/claude.mjs logs when first interactive mode event arrives');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -140,7 +140,7 @@ console.log('\n🧪 Test Suite 3: Telegram bot signal reverted per reviewer');
 console.log('─'.repeat(60));
 
 {
-  const telegramBotContent = await readFile(join(__dirname, '..', 'src', 'telegram-bot.mjs'), 'utf-8');
+  const telegramBotContent = await readFile(join(__dirname, '..', 'src', 'cli/telegram-bot.mjs'), 'utf-8');
 
   // Test: No redundant interactive mode signal (reviewer feedback: options already show it)
   assert(!telegramBotContent.includes('Interactive mode: ENABLED'), 'Telegram bot does NOT contain redundant "Interactive mode: ENABLED" signal');
@@ -156,7 +156,7 @@ console.log('\n🧪 Test Suite 4: solve.mjs reverted per reviewer');
 console.log('─'.repeat(60));
 
 {
-  const solveMjsContent = await readFile(join(__dirname, '..', 'src', 'solve.mjs'), 'utf-8');
+  const solveMjsContent = await readFile(join(__dirname, '..', 'src', 'cli/solve.mjs'), 'utf-8');
 
   // Test: solve.mjs does NOT import validateInteractiveModeConfig (reverted)
   assert(!solveMjsContent.includes('validateInteractiveModeConfig'), 'solve.mjs does NOT reference validateInteractiveModeConfig (reverted per reviewer)');
@@ -229,15 +229,15 @@ console.log('─'.repeat(60));
   // Test: Default value is 3600000ms (1 hour) — increased from 300000ms in Issue #1510
   assert(configLib.timeouts.streamActivityMs === 3600000, 'Default streamActivityMs is 3600000ms (1 hour)', `Got: ${configLib.timeouts.streamActivityMs}`);
 
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
   const configContent = await readFile(join(__dirname, '..', 'src', 'lib/config/config.mjs'), 'utf-8');
 
   // Test: Activity timeout variable declared
-  assert(claudeLibContent.includes('activityTimeoutId'), 'lib/tools/claude.mjs declares activityTimeoutId');
-  assert(claudeLibContent.includes('isActivityTimeout'), 'lib/tools/claude.mjs declares isActivityTimeout flag');
+  assert(claudeLibContent.includes('activityTimeoutId'), 'lib/agents/tools/claude.mjs declares activityTimeoutId');
+  assert(claudeLibContent.includes('isActivityTimeout'), 'lib/agents/tools/claude.mjs declares isActivityTimeout flag');
 
   // Test: Activity timeout reset on stdout
-  assert(claudeLibContent.includes('resetActivityTimeout'), 'lib/tools/claude.mjs has resetActivityTimeout helper');
+  assert(claudeLibContent.includes('resetActivityTimeout'), 'lib/agents/tools/claude.mjs has resetActivityTimeout helper');
 
   // Test: Activity timeout is included in transient error detection
   assert(claudeLibContent.includes('isActivityTimeout'), 'isActivityTimeout is used in transient error retry logic');
@@ -262,10 +262,10 @@ console.log('\n🧪 Test Suite 8: Remaining buffer forwarded to interactive hand
 console.log('─'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: Remaining buffer is forwarded to interactive handler
-  assert(claudeLibContent.includes('Interactive mode error (remaining buffer)'), 'lib/tools/claude.mjs forwards remaining buffer events to interactive handler');
+  assert(claudeLibContent.includes('Interactive mode error (remaining buffer)'), 'lib/agents/tools/claude.mjs forwards remaining buffer events to interactive handler');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -391,13 +391,13 @@ console.log('─'.repeat(60));
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Test Suite 12: Diagnostic summary in lib/tools/claude.mjs
+// Test Suite 12: Diagnostic summary in lib/agents/tools/claude.mjs
 // ═══════════════════════════════════════════════════════════════════
 console.log('\n🧪 Test Suite 12: Diagnostic summary logging');
 console.log('─'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: Summary includes event counts
   assert(claudeLibContent.includes('events processed'), 'Summary logs events processed count');

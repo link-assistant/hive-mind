@@ -2,7 +2,7 @@
 /**
  * Preload for tests/telegram-handler-nonblocking-3206.test.mjs (issue #3206).
  *
- * Runs the real src/telegram-bot.mjs against an in-process Telegram stand-in:
+ * Runs the real src/cli/telegram-bot.mjs against an in-process Telegram stand-in:
  *
  * - `globalThis.use` serves `telegraf` (the fake below) and `@dotenvx/dotenvx`
  *   (a no-op) and imports every other package from node_modules, so nothing is

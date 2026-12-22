@@ -135,7 +135,7 @@ runTest('code comments explain HTTP 403 issue', () => {
 
 // Test 9: Verify the auto-fork path already checks permissions.
 // Issue #2175: the only `autoFork` mentions left in solve.mjs were the two
-// fork-PR branches that moved into lib/solve/mode.mjs (so solve.mjs stays under
+// fork-PR branches that moved into lib/cli/solve/mode.mjs (so solve.mjs stays under
 // the 1350-line CI warning threshold). The --auto-fork decision itself has
 // always lived in handleAutoForkOption, so this test reads that module.
 runTest('auto-fork path checks write access before forking', () => {

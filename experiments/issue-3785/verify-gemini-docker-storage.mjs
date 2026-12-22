@@ -42,7 +42,7 @@ export async function verifyMountedGeminiStorage(options) {
   // nesting node_modules. Copy exactly the packages Node resolves for the
   // peer's admission entry and keep their layout relative to a shared base.
   const packageRoot = path.dirname(source);
-  const loaded = await execute(process.execPath, ['--max-old-space-size=128', '--input-type=module', '-e', 'import {registerHooks} from "node:module";const seen=new Set();registerHooks({resolve(s,c,n){const r=n(s,c);if(r.url.startsWith("file:"))seen.add(r.url);return r;}});await import(process.argv[1]);process.stdout.write(JSON.stringify([...seen]));', pathToFileURL(path.join(source, 'lib/gemini/storage-admission.mjs')).href], { cwd: packageRoot, maxBuffer: 262144, signal: AbortSignal.timeout(45_000), killSignal: 'SIGKILL' });
+  const loaded = await execute(process.execPath, ['--max-old-space-size=128', '--input-type=module', '-e', 'import {registerHooks} from "node:module";const seen=new Set();registerHooks({resolve(s,c,n){const r=n(s,c);if(r.url.startsWith("file:"))seen.add(r.url);return r;}});await import(process.argv[1]);process.stdout.write(JSON.stringify([...seen]));', pathToFileURL(path.join(source, 'lib/agents/gemini/storage-admission.mjs')).href], { cwd: packageRoot, maxBuffer: 262144, signal: AbortSignal.timeout(45_000), killSignal: 'SIGKILL' });
   const dependencies = new Set();
   for (const url of JSON.parse(loaded.stdout)) {
     const filename = fileURLToPath(url);
@@ -73,7 +73,7 @@ export async function verifyMountedGeminiStorage(options) {
     if (info.isFile()) assert.equal(await digest(path.join(runtimeSource, filename)), await digest(original), 'Peer runtime changed installed launcher bytes.');
   }
   const { prepareDockerIsolationHostPaths, buildDockerIsolationStartArgs, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
-  const { admitNativeGeminiStorage } = await import(pathToFileURL(path.join(source, 'lib/gemini/storage-admission.mjs')));
+  const { admitNativeGeminiStorage } = await import(pathToFileURL(path.join(source, 'lib/agents/gemini/storage-admission.mjs')));
   const nativeCommand = path.join(nativePackage, 'bundle/gemini.js');
   const dockerEnv = { PATH: process.env.PATH, DOCKER_HOST: 'unix:///var/run/docker.sock' };
   const docker = args => execute('docker', args, { env: dockerEnv, maxBuffer: 262144, signal: AbortSignal.timeout(45_000), killSignal: 'SIGKILL' });
@@ -110,7 +110,7 @@ export async function verifyMountedGeminiStorage(options) {
   if (process.env.HIVE_MOUNT_TEST_DIAGNOSTICS === '1') childEnv.GEMINI_HISTORY_DEBUG = '1';
   delete childEnv.GEMINI_AUTH_HOME;
   delete childEnv.GEMINI_HISTORY_HOME;
-  const admissionCode = `import {admitNativeGeminiStorage} from ${JSON.stringify(`${peerSource}/lib/gemini/storage-admission.mjs`)};const a=await admitNativeGeminiStorage({command:"/__gemini_runtime/bundle/gemini.js"});process.stdout.write(a.command);`;
+  const admissionCode = `import {admitNativeGeminiStorage} from ${JSON.stringify(`${peerSource}/lib/agents/gemini/storage-admission.mjs`)};const a=await admitNativeGeminiStorage({command:"/__gemini_runtime/bundle/gemini.js"});process.stdout.write(a.command);`;
   const childScript = 'set -eu; mkdir -p -m 700 /home/box/.gemini; printf "%s" "$SYNTHETIC_GEMINI_SETTINGS" > /home/box/.gemini/settings.json; cd "$SYNTHETIC_GEMINI_WORKSPACE"; admitted=$(node --max-old-space-size=128 --input-type=module -e "$SYNTHETIC_GEMINI_ADMISSION"); exec node --max-old-space-size=256 "$admitted" "$@"';
   const childInvoke = (index, flags, overrides = {}) => docker(['exec', '-i', ...Object.entries({ ...childEnv, SYNTHETIC_GEMINI_SETTINGS: JSON.stringify(settings), SYNTHETIC_GEMINI_WORKSPACE: workspace, SYNTHETIC_GEMINI_ADMISSION: admissionCode, ...overrides }).flatMap(([key, value]) => ['--env', `${key}=${value}`]), names[index], 'sh', '-c', childScript, 'sh', ...nativeArgs(flags)]);
   // A nested box-dind daemon's delegated cgroup v2 parent is threaded and refuses

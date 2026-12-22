@@ -24,9 +24,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { calculateAgentPricing } from '../src/lib/tools/agent.mjs';
-import { buildGeminiPricingInfo, parseGeminiJsonOutput } from '../src/lib/tools/gemini.mjs';
-import { buildQwenPricingInfo, parseQwenStreamJsonOutput } from '../src/lib/tools/qwen.mjs';
+import { calculateAgentPricing } from '../src/lib/agents/tools/agent.mjs';
+import { buildGeminiPricingInfo, parseGeminiJsonOutput } from '../src/lib/agents/tools/gemini.mjs';
+import { buildQwenPricingInfo, parseQwenStreamJsonOutput } from '../src/lib/agents/tools/qwen.mjs';
 import { FORMAL_AI_SUPPORTED_TOOLS } from '../src/lib/formal-ai/index.mjs';
 import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION, isFormalAiVersionAtLeast } from '../src/lib/formal-ai/version.mjs';
 
@@ -135,7 +135,7 @@ assert.deepEqual(FORMAL_AI_SUPPORTED_TOOLS, ['claude', 'agent', 'opencode', 'cod
 // Every tool that parses a JSON event stream must share one framing
 // implementation, so a fix lands on all of them at once instead of being
 // rediscovered per tool - which is exactly how gemini and qwen were missed.
-const streamParsingLibs = ['lib/tools/gemini.mjs', 'lib/tools/qwen.mjs', 'lib/tools/agent.mjs', 'lib/tools/opencode.mjs', 'lib/tools/codex.mjs', 'lib/tools/antigravity.mjs'];
+const streamParsingLibs = ['lib/agents/tools/gemini.mjs', 'lib/agents/tools/qwen.mjs', 'lib/agents/tools/agent.mjs', 'lib/agents/tools/opencode.mjs', 'lib/agents/tools/codex.mjs', 'lib/agents/tools/antigravity.mjs'];
 for (const file of streamParsingLibs) {
   const source = await readFile(path.join(repoRoot, 'src', file), 'utf8');
   assert.ok(source.includes("from '../runtime/json-stream.mjs'"), `${file} frames its stream with the shared scanner`);
@@ -143,7 +143,7 @@ for (const file of streamParsingLibs) {
 
 // Every tool must route `--model formal-ai` through the same dispatcher and
 // reach the same pricing helper, so provider and cost are reported identically.
-// `opencode` reaches it indirectly: it prices through lib/tools/agent.mjs, which is
+// `opencode` reaches it indirectly: it prices through lib/agents/tools/agent.mjs, which is
 // where the formal-ai short-circuit lives for both tools.
 const PRICING_ENTRY_POINT_BY_TOOL = {
   claude: 'applyServedModelPricing', // Issue #3279: one served-model registry
@@ -156,9 +156,9 @@ const PRICING_ENTRY_POINT_BY_TOOL = {
 };
 
 for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {
-  const source = await readFile(path.join(repoRoot, 'src', `lib/tools/${tool}.mjs`), 'utf8');
-  assert.ok(source.includes('resolveFormalAiToolExecution'), `lib/tools/${tool}.mjs dispatches through lib/formal-ai/index.mjs`);
-  assert.ok(source.includes(PRICING_ENTRY_POINT_BY_TOOL[tool]), `lib/tools/${tool}.mjs prices formal-ai sessions through ${PRICING_ENTRY_POINT_BY_TOOL[tool]}`);
+  const source = await readFile(path.join(repoRoot, 'src', `lib/agents/tools/${tool}.mjs`), 'utf8');
+  assert.ok(source.includes('resolveFormalAiToolExecution'), `lib/agents/tools/${tool}.mjs dispatches through lib/formal-ai/index.mjs`);
+  assert.ok(source.includes(PRICING_ENTRY_POINT_BY_TOOL[tool]), `lib/agents/tools/${tool}.mjs prices formal-ai sessions through ${PRICING_ENTRY_POINT_BY_TOOL[tool]}`);
 }
 
 // The shared entry point opencode relies on must itself be free of the

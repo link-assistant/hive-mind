@@ -74,7 +74,7 @@ test('a rejected transfer is retried and a subsequent permission failure stops t
 
 test('shared readers recover from EOF without replaying uncertain writes', async () => {
   const { retryNetwork } = await import('../src/lib/network/retry.mjs');
-  const { classifyRetryableError } = await import('../src/lib/tools/runtime/retry.mjs');
+  const { classifyRetryableError } = await import('../src/lib/agents/tools/runtime/retry.mjs');
   const { commandOutput } = await import('../src/lib/runtime/errors/transient-errors.mjs');
   assert.equal(classifyRetryableError(eof).isRetryable, true);
   assert.equal(commandOutput({ stdout: git + '\n' + eof, stderr: eof }), git + '\n' + eof);

@@ -1,4 +1,4 @@
-import { parseSubSessionSize } from '../tasks/sub-session-size.mjs';
+import { parseSubSessionSize } from '../cli/tasks/sub-session-size.mjs';
 
 const positive = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
 const tokens = value => (value % 1000 === 0 ? `${value / 1000}k tokens` : `${value.toLocaleString('en-US')} tokens`);

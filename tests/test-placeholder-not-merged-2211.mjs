@@ -113,7 +113,7 @@ assert.equal(mixed.placeholderSections, 1, 'the leftover placeholder is still re
 
 // --- the placeholder is reverted before the merge can happen -----------------
 
-const solveSource = await readFile(path.join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+const solveSource = await readFile(path.join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
 const cleanupPos = solveSource.indexOf('await cleanupClaudeFile(tempDir, branchName, claudeCommitHash, argv)');
 const verifyPos = solveSource.indexOf('const verifyResult = await verifyResults(');
 const watchPos = solveSource.indexOf('startAutoRestartUntilMergeable(');

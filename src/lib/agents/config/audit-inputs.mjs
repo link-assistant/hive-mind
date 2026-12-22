@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import { CodexStockBaselineError, validateCodexStockSkills, validatePreviousCodexStockSkills } from '../../codex/stock/skills.mjs';
+import { CodexStockBaselineError, validateCodexStockSkills, validatePreviousCodexStockSkills } from '../codex/stock/skills.mjs';
 import { agentConfigAuditScopes, codexProfileConfigPaths, selectedXdgToolConfig } from './audit-paths.mjs';
 import { auditManagedAgentConfig } from './audit-managed.mjs';
 import { readAgenticCliState } from '../cli/agentic-cli-updater.mjs';

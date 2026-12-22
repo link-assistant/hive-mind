@@ -80,7 +80,7 @@ for (const keep of AGENT_SUMMARIZATION_KEEP_FLAGS) {
 // --- The runner is wired to the flag, not to a hardcoded true -------------
 
 {
-  const agentLib = readSrc('lib/tools/agent.mjs');
+  const agentLib = readSrc('lib/agents/tools/agent.mjs');
   assert.ok(agentLib.includes('auxiliaryModelCallsDisabled: isAuxiliaryModelCallsDisabled(argv)'), 'agent.lib must build the argv from argv, not unconditionally');
   assert.equal(isAuxiliaryModelCallsDisabled({}), true, 'an argv that predates the flag still gets the policy');
   assert.equal(isAuxiliaryModelCallsDisabled({ auxiliaryModelCallsDisabled: false }), false);

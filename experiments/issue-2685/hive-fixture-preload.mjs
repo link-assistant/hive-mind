@@ -34,9 +34,9 @@ export const setLogFile = ${noop}, cleanupTempDirectories = ${noop}, setupVerbos
 );
 stub('lib/telemetry/sentry.mjs', `export const initializeSentry = ${noop}, addBreadcrumb = ${noop}, reportError = ${noop}; export const withSentry = fn => fn;`);
 stub('lib/runtime/exit-handler.mjs', `export const initializeExitHandler = ${noop}, installGlobalExitHandlers = ${noop}, delegateSignalHandling = ${noop}; export const safeExit = async (code, reason) => { console.log('EXIT:', code, reason); process.exit(code); };`);
-stub('lib/tools/claude.mjs', 'export const validateClaudeConnection = async () => true;');
+stub('lib/agents/tools/claude.mjs', 'export const validateClaudeConnection = async () => true;');
 stub('memory-check.mjs', 'export const checkSystem = async () => ({ success: true });');
-stub('lib/tools/runtime/connection-validation.mjs', "export const validateToolConnection = async () => { console.log('FIXTURE_TOOL_CHECK'); return true; };");
+stub('lib/agents/tools/runtime/connection-validation.mjs', "export const validateToolConnection = async () => { console.log('FIXTURE_TOOL_CHECK'); return true; };");
 stub('lib/agents/config/audit.mjs', `export const isAgentConfigAutoRepairEnabled = () => false, runAgentConfigAudit = ${noop};`);
 stub('lib/resources/disk-guard.mjs', `export const EXIT_CODE_INSUFFICIENT_DISK_SPACE = 75, ensureDiskSpaceForWorker = async () => ({ ok: ${scenario !== 'disk-halt'}, freeMB: ${scenario === 'disk-halt' ? 0 : 99999} }), extractSolverWorkspacePaths = () => [];`);
 stub('lib/resources/reclaimable-space.mjs', `export const logReclaimableSpace = ${noop}, formatReclaimableSpaceLines = () => [];`);

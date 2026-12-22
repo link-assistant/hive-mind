@@ -12,7 +12,7 @@
  *   1. `classifyRetryableError()` matched a bare three-digit `52x` anywhere in the text, so the
  *      agent's own success summary ("PR: .../pull/524", "issue #523", "(`463c5ca`, PR #522)")
  *      was read as a Cloudflare gateway error.
- *   2. `lib/tools/claude.mjs` applied the transient-retry gate even when the run had succeeded
+ *   2. `lib/agents/tools/claude.mjs` applied the transient-retry gate even when the run had succeeded
  *      (`(commandFailed || isTransientError) && isTransientError`), so a matching pattern in a
  *      *successful* result restarted the whole session.
  *
@@ -39,8 +39,8 @@ globalThis.use = async name => {
 };
 
 const { retryLimits } = await import('../src/lib/config/config.mjs');
-const { classifyRetryableError, createTransientRetryBudget, describeClassificationEvidence, formatRetryDuration, getRetryDelayMs, matchesHttpStatus } = await import('../src/lib/tools/runtime/retry.mjs');
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { classifyRetryableError, createTransientRetryBudget, describeClassificationEvidence, formatRetryDuration, getRetryDelayMs, matchesHttpStatus } = await import('../src/lib/agents/tools/runtime/retry.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
 
 let passed = 0;
 let failed = 0;

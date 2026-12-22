@@ -15,7 +15,7 @@ import path from 'node:path';
 import { getSessionIssueContext, parseIssueUrlContext, reportLivePullRequestLink, scanLogForLivePullRequestUrl } from '../src/lib/sessions/live-pr-link.mjs';
 import { findLabeledSessionPullRequestUrl } from '../src/lib/github/pulls/session-own-pr.mjs';
 import { appendPullRequestLine, insertInfoBlockUrlLine } from '../src/lib/logging/work-session-formatting.mjs';
-import { fixProgressLogLine, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { fixProgressLogLine, reportFixProgress } from '../src/lib/cli/fix/progress.mjs';
 import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;

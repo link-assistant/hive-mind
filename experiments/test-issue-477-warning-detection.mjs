@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test for issue #477: Ensure warnings in stderr are not treated as errors
 // Updated for issue #1337: Also handle JSON-structured log messages
-// This simulates the stderr error detection logic from lib/tools/claude.mjs
+// This simulates the stderr error detection logic from lib/agents/tools/claude.mjs
 
 const testCases = [
   // === Emoji-prefixed warnings (Issue #477) ===
@@ -63,7 +63,7 @@ const testCases = [
   },
 ];
 
-// Simulate the detection logic from lib/tools/claude.mjs (after Issue #1337 fix)
+// Simulate the detection logic from lib/agents/tools/claude.mjs (after Issue #1337 fix)
 function shouldBeDetectedAsError(message) {
   const trimmed = message.trim();
 

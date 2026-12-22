@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict';
 
 import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/cli/hive/config.mjs';
 import { defaultModels } from '../src/models/index.mjs';
-import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/cli/solve/config.mjs';
 import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/link-assistant/hive-mind/issues/2033';

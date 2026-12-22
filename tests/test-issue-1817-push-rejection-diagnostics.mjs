@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { buildBranchSubjectLinks, buildPushRejectionFailureActionSection, buildPushRejectionExplanation, classifyPushRejection, handleRejectedPushForAutoPr, shouldTreatPushRejectionAsRemoteSynchronized } from '../src/lib/github/repositories/branch-divergence.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 
 const incidentOutput = `To https://github.com/ideav/crm.git
  ! [remote rejected]   issue-2746-7b9af1dbec7d -> issue-2746-7b9af1dbec7d (cannot lock ref 'refs/heads/issue-2746-7b9af1dbec7d': reference already exists)

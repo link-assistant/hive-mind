@@ -211,7 +211,7 @@ try {
 //    restart chokepoint (watch, auto-restart-until-mergeable, keep-working,
 //    escalation, auto-ensure) and by every exit path.
 {
-  const solveSource = await readFile(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const solveSource = await readFile(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   assert.ok(solveSource.includes('createDevelopmentLogFinalizer({'), 'solve.mjs must create (and thereby publish) the development-log finalizer');
 
   const restartSource = await readFile(new URL('../src/lib/github/solve/restart-shared.mjs', import.meta.url), 'utf8');

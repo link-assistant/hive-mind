@@ -31,7 +31,7 @@ const { log, cleanErrorMessage, formatAligned, formatToolExecutionFailure, extra
 const { reportError } = await import('../../telemetry/sentry.mjs');
 const { mergePullRequest, getDetailedCIStatus, rerunWorkflowRun, cancelWorkflowRun, getWorkflowRunsForSha, getWorkflowRunJobsCount, getAllActiveRepoRuns, checkCIConsensus } = await import('./merge.mjs');
 const { createStuckCiMonitor } = await import('./auto-merge-stuck-ci.mjs'); // Issue #4048: explain stuck CI waits, recover ghost runs
-const { createWatchProgress, createWatchStallGuard, runWatchWithProgress } = await import('../../solve/watch-progress.mjs'); // Issue #4091: phase markers, stalled checks, final decision
+const { createWatchProgress, createWatchStallGuard, runWatchWithProgress } = await import('../../cli/solve/watch-progress.mjs'); // Issue #4091: phase markers, stalled checks, final decision
 // Issue #2182: guard rails for this loop (wall-clock ceiling, draft self-heal,
 // classified merge failures). See lib/github/merge/auto-merge-guards.mjs.
 const autoMergeGuards = await import('./auto-merge-guards.mjs');
@@ -61,9 +61,9 @@ const { checkClosingReferencesBeforeMerge } = await import('../solve/ensure-sub-
 const { ensureIssueLinkBeforeMerge } = await import('../pulls/pr-issue-link-merge-gate.mjs');
 const { isRestartWithFeedback, reportSessionStoppedForFeedback } = await import('./auto-merge-session-stop.mjs');
 import { captureAttemptLog } from '../../../recovery/attempt-log.mjs';
-const { resumeAfterToolKill } = await import('../../solve/tool-kill-resume.mjs'); // Issue #2408
+const { resumeAfterToolKill } = await import('../../cli/solve/tool-kill-resume.mjs'); // Issue #2408
 // Import validation functions for time parsing (used for usage limit wait)
-const { calculateWaitTime } = await import('../../solve/validation.mjs');
+const { calculateWaitTime } = await import('../../cli/solve/validation.mjs');
 // Import configuration (used for limit reset buffer and jitter)
 import { commitUncommittedChangesOnCriticalError, preservationNote, preserveFailedIteration } from '../../git/critical-error-commit.mjs';
 import { ciFailureRepeat, limitReset } from '../../config/config.mjs';
@@ -76,7 +76,7 @@ const { buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopF
 const { READY_FOR_REVIEW_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, AUTO_MERGED_MARKER, postTrackedComment } = await import('../comments/tool-comments.mjs');
 // Issue #2148: in-process usage-limit continuations bypass startWorkSession,
 // so post their session boundary explicitly before invoking `--resume`.
-const { postWorkSessionStartComment, SESSION_TYPES } = await import('../../solve/session.mjs');
+const { postWorkSessionStartComment, SESSION_TYPES } = await import('../../cli/solve/session.mjs');
 const { buildReadyForReviewComment } = await import('../reviews/external-review-limit.mjs');
 // Issue #1728: Per-iteration working session summary attachment helper
 // Issue #1763: Per-iteration PR ↔ issue link verification (so a clobbered
@@ -1108,7 +1108,7 @@ const runWatchLoop = async (params, watch) => {
           // the log in PR comment chronological order. The summary acts as a
           // human-readable header for the (potentially very long) log that
           // follows, and reordering matches the top-level flow in
-          // src/solve.mjs (which calls maybeAttachWorkingSessionSummary
+          // src/cli/solve.mjs (which calls maybeAttachWorkingSessionSummary
           // before verifyResults / attachLogToGitHub).
           //
           // Issue #1728: Attach a "Working session summary" comment for this

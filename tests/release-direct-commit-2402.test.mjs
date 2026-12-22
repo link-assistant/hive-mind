@@ -152,7 +152,7 @@ function createHarness({ pushResult, version = '2.33.4' }) {
 // --- 5. Release commit contents --------------------------------------------
 
 assert.doesNotThrow(() => assertReleaseMetadataOnly(['package.json', 'package-lock.json', 'CHANGELOG.md', '.changeset/fair-owls-release.md']), 'generated release metadata is allowed');
-assert.throws(() => assertReleaseMetadataOnly(['package.json', 'src/solve.mjs']), /unvalidated source changes: src\/solve\.mjs/, 'a release must fail closed on unvalidated source changes');
+assert.throws(() => assertReleaseMetadataOnly(['package.json', 'src/cli/solve.mjs']), /unvalidated source changes: src\/solve\.mjs/, 'a release must fail closed on unvalidated source changes');
 
 // --- 6. Workflow and helper ------------------------------------------------
 

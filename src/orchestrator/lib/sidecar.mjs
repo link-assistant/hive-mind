@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { getDockerIsolationImage } from '../../lib/hive/mind-image.mjs';
+import { getDockerIsolationImage } from '../../lib/cli/hive/mind-image.mjs';
 import { resolveDockerIsolationMountSources } from '../../lib/docker/mount-namespace.mjs';
 import { clientFor } from './client.mjs';
 

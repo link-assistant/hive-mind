@@ -26,11 +26,11 @@ import fs from 'node:fs';
 
 import { describeFreshnessResult, ensureAgenticCliFreshness, parseTaskRef, resolveFreshnessTools } from '../src/lib/agents/cli/agentic-cli-freshness.mjs';
 import { listAgenticCliUpdateTargets } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
-import { buildSolveArgs, partitionFixArgs } from '../src/lib/fix/ci-cd.mjs';
-import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { parseTaskArguments } from '../src/lib/tasks/config.mjs';
-import { parseHiveModelsArgs, runHiveModels } from '../src/lib/hive/models.mjs';
+import { buildSolveArgs, partitionFixArgs } from '../src/lib/cli/fix/ci-cd.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { parseTaskArguments } from '../src/lib/cli/tasks/config.mjs';
+import { parseHiveModelsArgs, runHiveModels } from '../src/lib/cli/hive/models.mjs';
 import { MODEL_CATALOGUE_TOOLS } from '../src/lib/models/catalogue.mjs';
 import { describeCatalogueSources, formatAge, formatModelCatalogueTelegram, formatModelCatalogueText, formatModelSpec, formatTokenCount, groupHeading } from '../src/lib/models/catalogue-render.mjs';
 import { parseModelsCommandArgs, registerModelsCommand } from '../src/lib/telegram/commands/telegram-models-command.mjs';
@@ -483,10 +483,10 @@ check('/solve, /hive and /task expose the same opt-out', () => {
 check('the run excludes its own task from the idle gate', () => {
   // A regression here is silent: the check would still run, find the calling
   // solve in the process list, and defer every single time.
-  const solve = fs.readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const solve = fs.readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   assert.match(solve, /await ensureAgenticCliFreshness\(.*ignoreTasks: \[issueUrl\]/, 'solve must not count itself as a busy task');
   assert.match(solve, /!prepareOnly && argv\.toolUpdate !== false/, 'a dry run must not install anything');
-  const task = fs.readFileSync(new URL('../src/task.mjs', import.meta.url), 'utf8');
+  const task = fs.readFileSync(new URL('../src/cli/task.mjs', import.meta.url), 'utf8');
   assert.match(task, /ensureAgenticCliFreshness\(/, 'task drives a CLI too');
   assert.match(task, /!argv\.dryRun && argv\.toolUpdate !== false/, 'a task dry run drives no CLI, so it installs nothing either');
 });

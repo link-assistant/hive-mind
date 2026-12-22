@@ -2,10 +2,10 @@
   "name": "@link-assistant/hive-mind",
   "version": "2.62.0",
   "description": "AI-powered issue solver and hive mind for collaborative problem solving",
-  "main": "src/hive.mjs",
+  "main": "src/cli/hive.mjs",
   "type": "module",
   "exports": {
-    ".": "./src/hive.mjs",
+    ".": "./src/cli/hive.mjs",
     "./hive-manager": {
       "types": "./src/hive-manager/index.d.mts",
       "default": "./src/hive-manager/index.mjs"
@@ -13,21 +13,21 @@
     "./*": "./*"
   },
   "bin": {
-    "hive": "./src/hive.mjs",
-    "orchestrator": "./src/orchestrator.mjs",
-    "solve": "./src/solve.mjs",
-    "task": "./src/task.mjs",
-    "fix": "./src/fix.mjs",
-    "hive-cleanup": "./src/cleanup.mjs",
-    "review": "./src/review.mjs",
-    "configure-claude": "./src/configure-claude.mjs",
-    "start-screen": "./src/start-screen.mjs",
-    "hive-screens": "./src/hive-screens.mjs",
+    "hive": "./src/cli/hive.mjs",
+    "orchestrator": "./src/cli/orchestrator.mjs",
+    "solve": "./src/cli/solve.mjs",
+    "task": "./src/cli/task.mjs",
+    "fix": "./src/cli/fix.mjs",
+    "hive-cleanup": "./src/cli/cleanup.mjs",
+    "review": "./src/cli/review.mjs",
+    "configure-claude": "./src/cli/configure-claude.mjs",
+    "start-screen": "./src/cli/start-screen.mjs",
+    "hive-screens": "./src/cli/hive-screens.mjs",
     "hive-manager": "./src/hive-manager/cli.sh",
-    "hive-models": "./src/hive-models.mjs",
-    "hive-telegram-bot": "./src/telegram-bot.mjs",
-    "hive-x-bot": "./src/x-bot.mjs",
-    "close-linked-issues": "./src/close-linked-issues.mjs"
+    "hive-models": "./src/cli/hive-models.mjs",
+    "hive-telegram-bot": "./src/cli/telegram-bot.mjs",
+    "hive-x-bot": "./src/cli/x-bot.mjs",
+    "close-linked-issues": "./src/cli/close-linked-issues.mjs"
   },
   "scripts": {
     "test": "node scripts/run-tests.mjs --suite default",
@@ -43,7 +43,7 @@
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:publish": "npm run build:pre && bash scripts/publish-custom-codex.sh && changeset publish",
-    "build:pre": "chmod +x src/orchestrator.mjs && chmod +x src/hive.mjs && chmod +x src/solve.mjs && chmod +x src/task.mjs && chmod +x src/fix.mjs && chmod +x src/cleanup.mjs && chmod +x src/review.mjs && chmod +x src/configure-claude.mjs && chmod +x src/start-screen.mjs && chmod +x src/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/hive-models.mjs && chmod +x src/telegram-bot.mjs && chmod +x src/x-bot.mjs && chmod +x src/close-linked-issues.mjs",
+    "build:pre": "chmod +x src/cli/orchestrator.mjs && chmod +x src/cli/hive.mjs && chmod +x src/cli/solve.mjs && chmod +x src/cli/task.mjs && chmod +x src/cli/fix.mjs && chmod +x src/cli/cleanup.mjs && chmod +x src/cli/review.mjs && chmod +x src/cli/configure-claude.mjs && chmod +x src/cli/start-screen.mjs && chmod +x src/cli/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/cli/hive-models.mjs && chmod +x src/cli/telegram-bot.mjs && chmod +x src/cli/x-bot.mjs && chmod +x src/cli/close-linked-issues.mjs",
     "prepare": "husky"
   },
   "repository": {

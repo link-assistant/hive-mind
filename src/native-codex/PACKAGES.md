@@ -38,7 +38,7 @@ Each platform has its own npm package. This follows the approach used by
 - **Variants run nothing on install.** A variant has no `scripts`, `bin` or
   dependencies.
 - **The runtime refuses a mismatched variant.**
-  `src/lib/native/native-codex-runtime.mjs` resolves the alias from the main package.
+  `src/lib/agents/native/native-codex-runtime.mjs` resolves the alias from the main package.
   It admits the variant only if its `name` matches the main package and its
   `version` is `<main version>-native-codex-<platform>`. The manifest records
   the size and SHA-256 of `codex` and `codex-code-mode-host`, built together
@@ -139,7 +139,7 @@ node experiments/issue-4169/probe-stock-codex.mjs VERSION /absolute/path/to/code
 ```
 
 Use the generated JSON for the versioned stock-skills manifest. Update its
-import in `src/lib/codex/stock/skills.mjs` and its packaging check in
+import in `src/lib/agents/codex/stock/skills.mjs` and its packaging check in
 `scripts/install-image-package.sh` alongside the recipe change.
 The installed-runtime workflow compares that manifest with the native npm
 artifact, checks that `codex debug models` advertises `gpt-6.2-sol`, and runs

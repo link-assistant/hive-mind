@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Experiment: Test if command-stream can stream Claude CLI output in real-time
-// This reproduces the setup used in lib/tools/claude.mjs to check for stuck streaming
+// This reproduces the setup used in lib/agents/tools/claude.mjs to check for stuck streaming
 
 if (typeof globalThis.use === 'undefined') {
   globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;

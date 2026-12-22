@@ -8,7 +8,7 @@
 // comment that reportAutomationStop posts.
 
 import { CLOSED_ISSUE_HOLD_STATUS } from '../github/solve/closed-issue.mjs';
-import { parseSolveProgressEvent } from '../solve/progress.mjs';
+import { parseSolveProgressEvent } from '../cli/solve/progress.mjs';
 import { readLogTextBounded } from '../logging/bounded-read.mjs';
 import { AUTOMATION_STOP_LOG_PREFIX, AUTOMATION_STOP_LOG_MESSAGE_PREFIX, describeStopReason } from '../automation/automation-stop-reporting.mjs';
 

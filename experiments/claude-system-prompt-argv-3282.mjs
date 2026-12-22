@@ -1,4 +1,4 @@
-// Issue #3282: reproduce src/lib/tools/claude.mjs:399/401 — the system prompt is
+// Issue #3282: reproduce src/lib/agents/tools/claude.mjs:399/401 — the system prompt is
 // pre-escaped with \" and interpolated inside "..." into command-stream's $,
 // which shell-quotes it again. A fake `claude` prints the argv it receives.
 import { $ } from 'command-stream';

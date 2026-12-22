@@ -59,7 +59,7 @@ test('keeps private repository uploads on a stable repository page URL', () => {
 });
 
 test('failure-log terminal status is not rendered with a green check mark', () => {
-  const solveSource = readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const solveSource = readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   const githubSource = readFileSync(new URL('../src/lib/github/index.mjs', import.meta.url), 'utf8');
 
   assert.equal(solveSource.includes('✅ Failure logs uploaded'), false);

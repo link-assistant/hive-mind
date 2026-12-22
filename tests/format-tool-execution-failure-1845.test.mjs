@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import { formatToolExecutionFailure, extractToolErrorCore } from '../src/lib.mjs';
-import { getCodexErrorEventSummary } from '../src/lib/tools/codex.mjs';
+import { getCodexErrorEventSummary } from '../src/lib/agents/tools/codex.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -180,7 +180,7 @@ test('ignores non-string error values', () => {
 console.log('\n📋 Cross-tool result shape Tests\n');
 
 test('claude.lib failure shape -> includes the API error', () => {
-  // Shape returned by lib/tools/claude.mjs main commandFailed return.
+  // Shape returned by lib/agents/tools/claude.mjs main commandFailed return.
   const toolResult = {
     success: false,
     sessionId: 'abc',
@@ -191,7 +191,7 @@ test('claude.lib failure shape -> includes the API error', () => {
 });
 
 test('codex.lib failure shape (getCodexErrorEventSummary) -> includes the event message', () => {
-  // Shape returned by lib/tools/codex.mjs commandFailed return.
+  // Shape returned by lib/agents/tools/codex.mjs commandFailed return.
   const summary = getCodexErrorEventSummary({
     itemErrors: [],
     turnFailures: [{ message: 'context length exceeded' }],

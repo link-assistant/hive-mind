@@ -16,7 +16,7 @@
  * - Issue #1165: "command not found" (exit 127) error detection
  */
 
-import { isStderrError } from '../src/lib/tools/claude.mjs';
+import { isStderrError } from '../src/lib/agents/tools/claude.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

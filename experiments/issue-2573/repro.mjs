@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const [root = `${here}../..`, languagesFile = `${here}interfaces-languages.json`] = process.argv.slice(2);
-const lib = await import(pathToFileURL(`${root}/src/lib/fix/ci-cd.mjs`).href);
+const lib = await import(pathToFileURL(`${root}/src/lib/cli/fix/ci-cd.mjs`).href);
 const languages = JSON.parse(readFileSync(languagesFile, 'utf8'));
 const { sortedTemplates, unmatchedLanguages } = lib.mapLanguagesToTemplates(languages);
 console.log(

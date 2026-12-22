@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import assert from 'assert';
-import { buildExistingPullRequestFailureComment, buildPrePullRequestFailureActionSection, buildPrePullRequestFailureComment, notifyIssueAboutPrePullRequestFailure, resolvePreExitFailureNotificationTarget, shouldNotifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildExistingPullRequestFailureComment, buildPrePullRequestFailureActionSection, buildPrePullRequestFailureComment, notifyIssueAboutPrePullRequestFailure, resolvePreExitFailureNotificationTarget, shouldNotifyIssueAboutPrePullRequestFailure } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 import { resetTrackedToolCommentIds, SOLUTION_DRAFT_FAILED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
 
 let passed = 0;

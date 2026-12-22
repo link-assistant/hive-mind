@@ -26,7 +26,7 @@ const yargs = yargsModule.default || yargsModule;
 const { hideBin } = await use(`yargs@${USE_M_PACKAGE_VERSIONS.yargs}/helpers`);
 
 // Import Claude library functions
-const claudeLib = await import('./src/lib/tools/claude.mjs');
+const claudeLib = await import('./src/lib/agents/tools/claude.mjs');
 const { handleClaudeRuntimeSwitch } = claudeLib;
 
 // Configure command line arguments

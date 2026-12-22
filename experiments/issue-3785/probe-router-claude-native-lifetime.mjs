@@ -21,7 +21,7 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { executeClaudeCommand } = await import('../../src/lib/tools/claude.mjs');
+const { executeClaudeCommand } = await import('../../src/lib/agents/tools/claude.mjs');
 const fixture = fileURLToPath(new URL('./router-lifetime-native-fixture.mjs', import.meta.url));
 
 for (const security of [true, false])

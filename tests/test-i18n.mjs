@@ -183,13 +183,13 @@ await test('preloadAllLocales does not throw', async () => {
 // 5. CLI --language integration
 console.log('\n5) CLI --language integration');
 await test('task.mjs parser accepts --language ru', async () => {
-  const { parseTaskArguments } = await import('../src/lib/tasks/config.mjs');
+  const { parseTaskArguments } = await import('../src/lib/cli/tasks/config.mjs');
   const argv = parseTaskArguments(['node', 'task.mjs', 'do something', '--language', 'ru']);
   assert.strictEqual(argv.language, 'ru');
 });
 
 await test('task.mjs parser rejects unsupported language', async () => {
-  const { parseTaskArguments } = await import('../src/lib/tasks/config.mjs');
+  const { parseTaskArguments } = await import('../src/lib/cli/tasks/config.mjs');
   // yargs prints to stderr/stdout on validation; suppress for test cleanliness
   const origStderrWrite = process.stderr.write;
   const origStdoutWrite = process.stdout.write;
@@ -210,13 +210,13 @@ await test('task.mjs parser rejects unsupported language', async () => {
 });
 
 await test('hive auto-registers language via passthrough', async () => {
-  const { getSolvePassthroughOptionNames } = await import('../src/lib/hive/config.mjs');
+  const { getSolvePassthroughOptionNames } = await import('../src/lib/cli/hive/config.mjs');
   const names = getSolvePassthroughOptionNames();
   assert.ok(names.includes('language'), 'expected language in hive passthrough list');
 });
 
 await test('SOLVE_OPTION_DEFINITIONS exposes language option', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert.ok(SOLVE_OPTION_DEFINITIONS.language, 'expected language in SOLVE_OPTION_DEFINITIONS');
   assert.deepStrictEqual(SOLVE_OPTION_DEFINITIONS.language.choices, ['en', 'ru', 'zh', 'hi']);
 });

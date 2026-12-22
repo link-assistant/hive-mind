@@ -11,7 +11,7 @@
  */
 
 const { parseGitHubUrl } = await import('../src/lib/github/index.mjs');
-const { validateGitHubUrl, parseUrlComponents } = await import('../src/lib/solve/validation.mjs');
+const { validateGitHubUrl, parseUrlComponents } = await import('../src/lib/cli/solve/validation.mjs');
 
 console.log('===========================================');
 console.log('Unit Tests: URL Hash Fragment Handling');

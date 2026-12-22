@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
-import { readCanonicalCodexAuth, selectedCodexAuthHome } from '../src/lib/codex/canonical-auth.mjs';
+import { readCanonicalCodexAuth, selectedCodexAuthHome } from '../src/lib/agents/codex/canonical-auth.mjs';
 
 const target = '/home/box/.hive-mind/canonical/codex-auth';
 const marker = 'HIVE_MIND_CODEX_AUTH_IDENTITY';

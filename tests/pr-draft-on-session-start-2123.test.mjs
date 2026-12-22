@@ -171,12 +171,12 @@ await test('getPullRequestDraftState parses gh JSON output', async () => {
 
 console.log('\nWiring into every session-start path:\n');
 
-const sessionSrc = readSrc('lib/solve/session.mjs');
+const sessionSrc = readSrc('lib/cli/solve/session.mjs');
 const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
 const autoContinueSrc = readSrc('lib/github/solve/auto-continue.mjs');
 
 await test('startWorkSession uses the shared draft helper', () => {
-  assert(sessionSrc.includes("from '../github/pulls/pr-draft-state.mjs'"), 'lib/solve/session.mjs should import lib/github/pulls/pr-draft-state.mjs');
+  assert(sessionSrc.includes("from '../github/pulls/pr-draft-state.mjs'"), 'lib/cli/solve/session.mjs should import lib/github/pulls/pr-draft-state.mjs');
   assert(sessionSrc.includes('ensurePullRequestIsDraft('), 'startWorkSession should call ensurePullRequestIsDraft');
   assert(sessionSrc.includes('ensurePullRequestIsReady('), 'endWorkSession should call ensurePullRequestIsReady');
 });

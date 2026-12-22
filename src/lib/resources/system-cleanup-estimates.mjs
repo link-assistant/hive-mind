@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { formatBytes } from '../cleanup/index.mjs';
+import { formatBytes } from '../cli/cleanup/index.mjs';
 
 const APT_ARCHIVES_PATH = '/var/cache/apt/archives';
 const JOURNAL_ROOTS = ['/var/log/journal', '/run/log/journal'];

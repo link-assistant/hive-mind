@@ -239,7 +239,7 @@ export default {
 /**
  * Issue #2211: revert a solver placeholder that survived into the pull request diff.
  *
- * `src/solve.mjs` reverts the placeholder before this loop starts, so reaching
+ * `src/cli/solve.mjs` reverts the placeholder before this loop starts, so reaching
  * here means the session that created it crashed, was resumed from a different
  * working directory, or was restarted inside the loop. Merging anyway publishes
  * hive-mind's own scaffolding to the default branch, which is what happened to

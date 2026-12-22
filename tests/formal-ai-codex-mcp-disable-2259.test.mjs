@@ -20,7 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { executeCodexCommand } from '../src/lib/tools/codex.mjs';
+import { executeCodexCommand } from '../src/lib/agents/tools/codex.mjs';
 import { getCodexPlaywrightMcpDisableConfigArgs } from '../src/lib/playwright/mcp.mjs';
 
 const OPERATOR_CONFIG = ['model = "gpt-5.5"', '', '[mcp_servers.playwright]', 'command = "npx"', 'args = ["-y", "@playwright/mcp@latest"]', ''].join('\n');

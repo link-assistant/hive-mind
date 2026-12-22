@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveSolveMode } from '../src/lib/solve/mode.mjs';
+import { resolveSolveMode } from '../src/lib/cli/solve/mode.mjs';
 
 const fork = { headRefName: 'fix/links', body: 'Fixes #298', state: 'OPEN', headRepositoryOwner: { login: 'contributor' }, headRepository: { name: 'ui' }, isCrossRepository: true, maintainerCanModify: false };
 const target = { owner: 'upstream', repo: 'ui', prNumber: 300 };

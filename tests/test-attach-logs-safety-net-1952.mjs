@@ -93,7 +93,7 @@ await test('attachLogToGitHub does NOT set global.logAttachedToGitHub when there
 // ---------------------------------------------------------------------------
 
 const githubSrc = readFileSync(join(repoRoot, 'src', 'lib/github/index.mjs'), 'utf8');
-const solveSrc = readFileSync(join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+const solveSrc = readFileSync(join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
 const errorHandlersSrc = readFileSync(join(repoRoot, 'src', 'lib/github/solve/error-handlers.mjs'), 'utf8');
 
 await test('attachLogToGitHub marks the global flag on a successful upload (both branches)', () => {

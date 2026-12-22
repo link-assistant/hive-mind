@@ -38,7 +38,7 @@
  */
 
 import { AGENT_AUXILIARY_DISABLE_ARGS } from './command.mjs'; // Issue #2247 (H5)
-import { ensureGeminiFamilySettings } from '../gemini/family-settings.mjs';
+import { ensureGeminiFamilySettings } from './gemini/family-settings.mjs';
 
 /** Tools `solve --tool` accepts that this policy has something to say about. */
 export const AUXILIARY_MODEL_CALLS_POLICY_TOOLS = Object.freeze(['claude', 'codex', 'gemini', 'qwen', 'opencode', 'agent', 'antigravity']);

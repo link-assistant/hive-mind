@@ -5,10 +5,10 @@ import { fetchJsonWithRetry } from '../network/retry.mjs';
  * Provides functions to fetch and parse Claude usage limits via OAuth API
  */
 
-import { resolveClaudeCredentialDirectory } from '../claude/paths.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../claude/auth/authority.mjs';
-import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../claude/canonical-auth.mjs';
-import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, selectedCodexAuthHome } from '../codex/canonical-auth.mjs';
+import { resolveClaudeCredentialDirectory } from '../agents/claude/paths.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
+import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../agents/claude/canonical-auth.mjs';
+import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { selectedDisk, selectedMetric } from '../resources/resource-scope.mjs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -16,7 +16,7 @@ import { join } from 'node:path';
 
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
-import { classifyCodexRateLimitWindows } from '../codex/rate-limit-windows.mjs';
+import { classifyCodexRateLimitWindows } from '../agents/codex/rate-limit-windows.mjs';
 import { queryRateLimit } from '../github/rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. execGhWithRetry adds transient-network retry (#1756).
 import { formatLimitResetsAt, formatLimitResetsIn, formatLocalizedCurrentTime, formatLocalizedResetTime, lt, resolveLimitLocale } from './i18n.mjs';
 import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubscription, getCachedCodexSubscription, getClaudeSubscriptionInfo, getCodexSubscriptionInfo } from './subscription.mjs';

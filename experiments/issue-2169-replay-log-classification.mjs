@@ -20,9 +20,9 @@ globalThis.use = async name => {
   return await import(packageName);
 };
 
-const { classifyRetryableError } = await import('../src/lib/tools/runtime/retry.mjs');
+const { classifyRetryableError } = await import('../src/lib/agents/tools/runtime/retry.mjs');
 
-// The pre-fix predicate, verbatim from `git show main:src/lib/tools/runtime/retry.mjs` line 166.
+// The pre-fix predicate, verbatim from `git show main:src/lib/agents/tools/runtime/retry.mjs` line 166.
 const oldIsGatewayError = lower => lower.includes('502 bad gateway') || lower.includes('bad gateway') || lower.includes('504 gateway timeout') || lower.includes('gateway time-out') || lower.includes('gateway timeout') || lower.includes('api error: 502') || lower.includes('api error: 504') || /\b52[0-4]\b/.test(lower);
 
 const logPath = pathModule.join(process.cwd(), 'docs/case-studies/issue-2169/data/run.log.txt');

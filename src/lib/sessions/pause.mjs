@@ -6,7 +6,7 @@ import { readLogMarkerLines } from '../logging/bounded-read.mjs';
 import { getCarriedContainerDiskUsage, IN_PLACE_SKIP_REASONS, resumeKilledSessionInPlace } from './kill/resume.in-place.mjs';
 import { isFormalAiTask } from '../formal-ai/sidecar.mjs';
 import { hasUseRouterFlag } from '../router/isolation.mjs';
-import { TASK_PAUSE_MARKER } from '../tasks/pause-marker.mjs';
+import { TASK_PAUSE_MARKER } from '../cli/tasks/pause-marker.mjs';
 import { COMPLETION_STATE_FIELDS } from './completion-state.mjs';
 
 export const isSessionPaused = info => info?.paused === true;

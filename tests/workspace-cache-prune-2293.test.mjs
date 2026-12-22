@@ -90,7 +90,7 @@ test('outside a task container, or kept for a resume, nothing is checked or prun
 });
 
 test('the kept-workspace step passes the run state to the prune, and a failing prune is not fatal', async () => {
-  const { cleanupKeptWorkspaceCaches } = await import('../src/lib/solve/cleanup.mjs');
+  const { cleanupKeptWorkspaceCaches } = await import('../src/lib/cli/solve/cleanup.mjs');
   await cleanupKeptWorkspaceCaches('/nowhere', {}, false, {
     prune: async () => {
       throw new Error('boom');

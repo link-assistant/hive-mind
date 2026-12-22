@@ -34,9 +34,9 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { classifyToolResultError, collectClaudeStreamEventFacts, describeFinalToolResultFailure, updateTerminalToolResult } = await import('../src/lib/claude/runtime/stream-events.mjs');
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+const { classifyToolResultError, collectClaudeStreamEventFacts, describeFinalToolResultFailure, updateTerminalToolResult } = await import('../src/lib/agents/claude/runtime/stream-events.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
 
 const fixturePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'issue-3922-gh-pr-checks-no-checks.jsonl');
 const fixtureEvents = fs

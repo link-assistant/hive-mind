@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { command } from 'command-stream';
-import { buildAntigravityInvocation, runAntigravitySession } from '../src/lib/tools/antigravity.mjs';
+import { buildAntigravityInvocation, runAntigravitySession } from '../src/lib/agents/tools/antigravity.mjs';
 import { fetchAntigravityCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
 import { mapModelForTool, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
 import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
@@ -126,7 +126,7 @@ const setupCatalogueFixture = async t => {
 test('solve rejects an unknown model and resolves valid arguments before its system checks', { timeout: 15000, skip: process.platform === 'win32' }, async t => {
   const { cwd, env } = await setupCatalogueFixture(t);
   const fixture = fileURLToPath(new URL('../experiments/issue-4274/solve-fixture-preload.mjs', import.meta.url));
-  const solve = fileURLToPath(new URL('../src/solve.mjs', import.meta.url));
+  const solve = fileURLToPath(new URL('../src/cli/solve.mjs', import.meta.url));
   const run = args => execFileAsync(process.execPath, ['--import', fixture, solve, 'https://github.com/hive-fixture/example/issues/1', '--tool', 'antigravity', '--dry-run', '--no-auto-language', '--no-sentry', '--log-dir', cwd, ...args], { cwd, env });
   await assert.rejects(run(['--model=hygrogen', '--think=high']), error => {
     assert.equal(error.code, 1);
@@ -142,7 +142,7 @@ test('hive validates before selecting issues and forwards resolved worker argume
   const { cwd, env } = await setupCatalogueFixture(t);
   const fixture = fileURLToPath(new URL('../experiments/issue-2685/hive-fixture-preload.mjs', import.meta.url));
   await symlink(fileURLToPath(new URL('../experiments/issue-2685/solve.mjs', import.meta.url)), join(cwd, 'solve.mjs'));
-  const hive = fileURLToPath(new URL('../src/hive.mjs', import.meta.url));
+  const hive = fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url));
   const run = args => execFileAsync(process.execPath, ['--import', fixture, hive, 'https://github.com/link-assistant/calculator', '--tool', 'antigravity', '--once', '--all-issues', '--skip-tool-connection-check', '--no-sentry', ...args], { cwd, env: { ...env, HIVE_FIXTURE_SCENARIO: 'success' } });
   await assert.rejects(run(['--model=hygrogen', '--think=high']), error => {
     assert.equal(error.code, 1);

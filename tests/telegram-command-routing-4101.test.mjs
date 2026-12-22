@@ -195,7 +195,7 @@ test('the running bot gates Telegraf commands and entity-less fallback before di
     atMs: index * 20,
     updates: [{ update_id: index + 1, message: { ...update.message, chat, from: human, message_id: index + 1 } }],
   }));
-  const child = spawn(process.execPath, ['--import', fileURLToPath(new URL('./fixtures/issue-3206/telegraf-harness.mjs', import.meta.url)), fileURLToPath(new URL('../src/telegram-bot.mjs', import.meta.url)), '--isolation', '', '--no-solve', '--no-auto-close-linked-issues'], {
+  const child = spawn(process.execPath, ['--import', fileURLToPath(new URL('./fixtures/issue-3206/telegraf-harness.mjs', import.meta.url)), fileURLToPath(new URL('../src/cli/telegram-bot.mjs', import.meta.url)), '--isolation', '', '--no-solve', '--no-auto-close-linked-issues'], {
     cwd: home,
     env: {
       HOME: home,
@@ -248,7 +248,7 @@ test('the running bot discovers an ordinary peer across polling batches before d
     peer
   );
   const batches = [{ updates: [incoming(1, command('/help').message)] }, { afterFile: whoSent, updates: [proof] }, { atMs: 3_000, updates: [incoming(3, command('/who@hive_test_bot', { entity: null }).message)] }];
-  const child = spawn(process.execPath, ['--import', fileURLToPath(new URL('./fixtures/issue-3206/telegraf-harness.mjs', import.meta.url)), fileURLToPath(new URL('../src/telegram-bot.mjs', import.meta.url)), '--isolation', '', '--no-solve', '--no-auto-close-linked-issues'], {
+  const child = spawn(process.execPath, ['--import', fileURLToPath(new URL('./fixtures/issue-3206/telegraf-harness.mjs', import.meta.url)), fileURLToPath(new URL('../src/cli/telegram-bot.mjs', import.meta.url)), '--isolation', '', '--no-solve', '--no-auto-close-linked-issues'], {
     cwd: home,
     env: { HOME: home, PATH: process.env.PATH, TELEGRAM_BOT_TOKEN: '4101:test-token', HIVE_HARNESS_BATCHES: JSON.stringify(batches), HIVE_HARNESS_MEMBER_COUNT: '3' },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],

@@ -14,7 +14,7 @@ import { initI18n } from '../src/lib/i18n/i18n.mjs';
 import { parseTelegramLegacyMarkdown, validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 import { formatRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
 import { formatTokenList } from '../src/lib/telegram/commands/telegram-tokens-command.mjs';
-import { formatFixProgressMessage, addFixIssueToInfoBlock } from '../src/lib/fix/progress.mjs';
+import { formatFixProgressMessage, addFixIssueToInfoBlock } from '../src/lib/cli/fix/progress.mjs';
 import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
 import { buildSolveQueuedMessage, buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';

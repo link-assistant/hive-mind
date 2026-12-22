@@ -403,7 +403,7 @@ test('large status JSON stays complete through the token-free CLI', { timeout: 2
   await store.update(state => {
     state.tasks = tasks;
   });
-  const cli = ['src/telegram-bot.mjs', '--state-dir', store.paths.dir, '--json'];
+  const cli = ['src/cli/telegram-bot.mjs', '--state-dir', store.paths.dir, '--json'];
   const options = { env: { ...env, HIVE_MIND_CLINK: 'off', TELEGRAM_BOT_TOKEN: '' } };
   const status = await run(process.execPath, [...cli, '--status'], options);
   assert.equal(JSON.parse(status.stdout).counts.queued, 160);

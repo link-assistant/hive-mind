@@ -48,7 +48,7 @@ for (const key of telegramEnvKeys) {
   delete env[key];
 }
 
-const proc = spawn(process.execPath, [join(projectRoot, 'src/telegram-bot.mjs'), '--configuration', configuration, '--dry-run'], {
+const proc = spawn(process.execPath, [join(projectRoot, 'src/cli/telegram-bot.mjs'), '--configuration', configuration, '--dry-run'], {
   env,
   stdio: ['ignore', 'pipe', 'pipe'],
 });

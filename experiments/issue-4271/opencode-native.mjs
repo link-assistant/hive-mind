@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { buildOpenCodePrivateConfig, configureOpenCodeTask } from '../../src/lib/opencode/task-config.mjs';
+import { buildOpenCodePrivateConfig, configureOpenCodeTask } from '../../src/lib/agents/opencode/task-config.mjs';
 
 const [, , executable, legacyExecutable] = process.argv;
 assert.ok(executable, 'Pass the OpenCode 2.x executable and optionally the 1.x executable.');

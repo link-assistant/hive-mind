@@ -3,7 +3,7 @@
     "count": 9,
     "reason": "runAgentConfigAudit runs only from solve.mjs and hive.mjs at task start; the bot reaches this module through imports but never calls it from a handler."
   },
-  "src/lib/cleanup/os.mjs": {
+  "src/lib/cli/cleanup/os.mjs": {
     "count": 17,
     "reason": "Filesystem sweeps of the hive-cleanup CLI command; the bot only uses the async getActiveTasks/listSessionTasks helpers of this module."
   },
@@ -11,7 +11,7 @@
     "count": 1,
     "reason": "A single statfs syscall on the host disk, answered from kernel memory without blocking I/O."
   },
-  "src/lib/fix/report-dependencies.mjs": {
+  "src/lib/cli/fix/report-dependencies.mjs": {
     "count": 1,
     "reason": "yargs parseSync parses an argv array in memory and does no I/O."
   },
@@ -19,7 +19,7 @@
     "count": 4,
     "reason": "Synchronous Router admission and its runtime guard execute in solve, not the bot; nonblocking no-follow opens and bounded regular-file reads reject FIFOs and oversized credential surfaces before command creation."
   },
-  "src/lib/solve/resource-diagnostics.mjs": {
+  "src/lib/cli/solve/resource-diagnostics.mjs": {
     "count": 16,
     "reason": "procfs, cgroupfs and statfs reads that the kernel serves from memory (no disk or network wait), used by the heartbeat and the solve process."
   },

@@ -1,11 +1,11 @@
 import { buildUserMention } from '../buildUserMention.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
 import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
-import { createYargsConfig as createTaskYargsConfig } from '../../tasks/config.mjs';
-import { createCiCdIssue } from '../../fix/ci-cd-issue.mjs';
-import { createUpdateDependenciesIssue } from '../../fix/update-dependencies-issue.mjs';
-import { resolveFixDependencyReporting } from '../../fix/report-dependencies.mjs';
-import { FIX_DEPENDABOT_WAIT_DEFAULT_TIMEOUT_MINUTES, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, parseFixRepository } from '../../fix/args.mjs';
+import { createYargsConfig as createTaskYargsConfig } from '../../cli/tasks/config.mjs';
+import { createCiCdIssue } from '../../cli/fix/ci-cd-issue.mjs';
+import { createUpdateDependenciesIssue } from '../../cli/fix/update-dependencies-issue.mjs';
+import { resolveFixDependencyReporting } from '../../cli/fix/report-dependencies.mjs';
+import { FIX_DEPENDABOT_WAIT_DEFAULT_TIMEOUT_MINUTES, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, parseFixRepository } from '../../cli/fix/args.mjs';
 import { createTaskIssue, parseTaskIssueCreationInput, resolveTaskIssueCreationInput } from '../../github/task/issue-creation.mjs';
 import { parseTaskIssueUrl } from '../../github/task/split.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../messages/telegram-markdown.mjs';

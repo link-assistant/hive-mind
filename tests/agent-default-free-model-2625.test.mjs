@@ -74,7 +74,7 @@ test('models Agent already knows need no overlay', () => {
 });
 
 test('the task run hands the overlay to Agent', () => {
-  const agentLib = source('src/lib/tools/agent.mjs');
+  const agentLib = source('src/lib/agents/tools/agent.mjs');
   assert.match(agentLib, /const validationEnv = \{ \.\.\.process\.env, \.\.\.getAgentModelOverlayEnv\(\{ mappedModel \}\), \.\.\.buildGeolocationEnv\(\) \};/);
   assert.match(agentLib, /createRouterConnectionRunner\(\{ \$, tool: 'agent', useRouter: options\.useRouter, log, env: \(\) => validationEnv \}\)/);
   assert.match(agentLib, /runValidation`printf %s \$\{promptText\('prompt\.templates\.connection\.greeting'/);

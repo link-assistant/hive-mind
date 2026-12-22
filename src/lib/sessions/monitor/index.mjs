@@ -20,8 +20,8 @@
  */
 import { sessionLogStartBytes } from '../recovery-footer.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from '../recovery-lifecycle.mjs';
-import { reportFixProgress } from '../../fix/progress.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
-import { reportSolveProgress } from '../../solve/progress.mjs'; // Issue #4091: show /solve's watch phase.
+import { reportFixProgress } from '../../cli/fix/progress.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
+import { reportSolveProgress } from '../../cli/solve/progress.mjs'; // Issue #4091: show /solve's watch phase.
 import { getSessionIssueContext, reportLivePullRequestLink } from '../live-pr-link.mjs'; // Issue #3469: PR link while running.
 import { getIsolationSessionState as getIsolationSessionStateImpl } from './isolation-state.mjs';
 // Issue #2303: a docker exit docker never observed is a kill, and the host disk is sampled while the session runs.
@@ -431,7 +431,7 @@ async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = fal
 export async function buildDiskDiagnosticsExtraSection(logPath, { verbose = false, readFile = fs.readFile, isolationBackend = null, containerFilesystemStartBytes = null, containerFilesystemAfterBytes = null } = {}) {
   if (!logPath && !Number.isFinite(containerFilesystemStartBytes) && !Number.isFinite(containerFilesystemAfterBytes)) return '';
   try {
-    const diskLib = await import('../../solve/disk-diagnostics.mjs');
+    const diskLib = await import('../../cli/solve/disk-diagnostics.mjs');
     let logText = '';
     if (logPath) {
       try {

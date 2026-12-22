@@ -6,7 +6,7 @@ import assert from 'assert';
 
 // Import the model validation module
 const { CLAUDE_MODELS, MODELS_SUPPORTING_1M_CONTEXT, validateModelName, supports1mContext, getAvailableModelNames, claudeModels } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/lib/tools/claude.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
 const { getMaxOutputTokensForModel, getDefaultMaxThinkingBudgetForModel, claudeCode } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing Claude Sonnet 4.6 Model Support (Issue #1329)\n');
@@ -37,7 +37,7 @@ test('sonnet alias maps to claude-sonnet-5 in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['sonnet'], 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 
-test('sonnet alias maps to claude-sonnet-5 in availableModels (lib/tools/claude.mjs)', () => {
+test('sonnet alias maps to claude-sonnet-5 in availableModels (lib/agents/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['sonnet'], 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 

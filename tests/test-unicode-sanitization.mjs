@@ -4,8 +4,8 @@
  * Unit tests for lib/logging/sanitize/unicode-sanitization.mjs
  *
  * Tests the shared Unicode sanitization module that is used across all
- * CLI output parsing paths (lib/tools/claude.mjs, lib/tools/agent.mjs, lib/tools/codex.mjs,
- * lib/tools/opencode.mjs, lib/github/comments/interactive-mode.mjs) to prevent orphaned UTF-16
+ * CLI output parsing paths (lib/agents/tools/claude.mjs, lib/agents/tools/agent.mjs, lib/agents/tools/codex.mjs,
+ * lib/agents/tools/opencode.mjs, lib/github/comments/interactive-mode.mjs) to prevent orphaned UTF-16
  * surrogates from causing Anthropic API 400 errors.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1324
@@ -523,7 +523,7 @@ await runTest('pathological input: all low surrogate code units', () => {
 console.log('\n=== Simulated Regular Claude Command NDJSON Parsing ===\n');
 
 await runTest('simulated NDJSON line parsing with sanitization', () => {
-  // This simulates what happens in lib/tools/claude.mjs at lines 977-986:
+  // This simulates what happens in lib/agents/tools/claude.mjs at lines 977-986:
   //   const data = sanitizeObjectStrings(JSON.parse(line));
   //   await log(JSON.stringify(data, null, 2));
   const ndjsonLine = '{"type":"assistant","message":{"content":[{"type":"text","text":"Output with emoji \\ud83e\\udd16 and orphan \\ud83e"}]},"session_id":"test-123"}';

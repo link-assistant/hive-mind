@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { resolveStreamingErrorRecovery } from '../src/lib/agents/command.mjs';
-import { detectAgentErrorsInOutput } from '../src/lib/tools/agent.mjs';
+import { detectAgentErrorsInOutput } from '../src/lib/agents/tools/agent.mjs';
 
 // The error record from run 37959364207, trimmed to its text, followed by the agent's own reply.
 // Without its tool part it reads as a session error, which still fails the run;

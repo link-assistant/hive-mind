@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Test script to verify that hive now accepts any model
-import { createYargsConfig } from './src/lib/solve/config.mjs';
+import { createYargsConfig } from './src/lib/cli/solve/config.mjs';
 
 // Mock yargs instance to test configuration
 const mockYargs = {

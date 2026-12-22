@@ -72,7 +72,7 @@ for (const testCase of testCases) {
 // Test help output
 console.log('Testing help output...');
 try {
-  const helpOutput = execSync('./src/start-screen.mjs 2>&1', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/start-screen.mjs 2>&1', { encoding: 'utf8' });
   const hasUsage = helpOutput.includes('Usage:');
   const hasSolve = helpOutput.includes('solve');
   const hasHive = helpOutput.includes('hive');
@@ -97,7 +97,7 @@ try {
 // Test invalid command handling
 console.log('Testing invalid command handling...');
 try {
-  execSync('./src/start-screen.mjs invalid-command https://github.com/test/repo 2>&1', { encoding: 'utf8' });
+  execSync('./src/cli/start-screen.mjs invalid-command https://github.com/test/repo 2>&1', { encoding: 'utf8' });
   console.log('  Invalid command: ✗ FAILED - Should have thrown error\n');
   allPassed = false;
 } catch (error) {
@@ -113,7 +113,7 @@ try {
 // Test --auto-terminate flag in help output
 console.log('Testing --auto-terminate flag in help output...');
 try {
-  execSync('./src/start-screen.mjs 2>&1', { encoding: 'utf8' });
+  execSync('./src/cli/start-screen.mjs 2>&1', { encoding: 'utf8' });
   console.log('  --auto-terminate in help: ✗ FAILED - Should have thrown error\n');
   allPassed = false;
 } catch (error) {
@@ -129,7 +129,7 @@ try {
 // Test --auto-terminate flag position (should be before command)
 console.log('Testing --auto-terminate flag position...');
 try {
-  const helpOutput = execSync('./src/start-screen.mjs --help 2>&1', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/start-screen.mjs --help 2>&1', { encoding: 'utf8' });
   if (helpOutput.includes('[--auto-terminate] <solve|hive>')) {
     console.log('  --auto-terminate position in usage: ✓ PASSED\n');
   } else {
@@ -149,7 +149,7 @@ try {
 // Test --dry-run mode for solve command with issue URL
 console.log('Testing --dry-run mode for solve command...');
 try {
-  const output = execSync('./src/start-screen.mjs solve https://github.com/link-assistant/hive-mind/issues/539 --dry-run 2>&1', {
+  const output = execSync('./src/cli/start-screen.mjs solve https://github.com/link-assistant/hive-mind/issues/539 --dry-run 2>&1', {
     encoding: 'utf8',
     env: { ...process.env, PATH: process.env.PATH },
   });
@@ -184,7 +184,7 @@ try {
 // Test --dry-run mode for hive command with user URL (the issue from #539)
 console.log('Testing --dry-run mode for hive command with user URL...');
 try {
-  const output = execSync('./src/start-screen.mjs hive https://github.com/konard --dry-run --once --verbose 2>&1', {
+  const output = execSync('./src/cli/start-screen.mjs hive https://github.com/konard --dry-run --once --verbose 2>&1', {
     encoding: 'utf8',
     env: { ...process.env, PATH: process.env.PATH },
   });
@@ -219,7 +219,7 @@ try {
 // Test --dry-run mode for hive command with repo URL
 console.log('Testing --dry-run mode for hive command with repo URL...');
 try {
-  const output = execSync('./src/start-screen.mjs hive https://github.com/link-assistant/hive-mind --dry-run --once 2>&1', {
+  const output = execSync('./src/cli/start-screen.mjs hive https://github.com/link-assistant/hive-mind --dry-run --once 2>&1', {
     encoding: 'utf8',
     env: { ...process.env, PATH: process.env.PATH },
   });

@@ -46,7 +46,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/817
  */
 
-import { SOLVE_OPTION_DEFINITIONS as yargsOptions } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS as yargsOptions } from '../src/lib/cli/solve/config.mjs';
 import { validateBidirectionalModeConfig, createBidirectionalHandler } from '../src/lib/github/comments/bidirectional-interactive.mjs';
 
 let passed = 0;

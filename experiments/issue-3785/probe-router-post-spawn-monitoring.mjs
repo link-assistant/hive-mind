@@ -33,7 +33,7 @@ for (const [tool, suffix, model] of [
   ['gemini', 'Gemini', 'gemini-2.5-pro'],
   ['qwen', 'Qwen', 'qwen3-coder-plus'],
 ]) {
-  const execute = (await import(`../../src/lib/tools/${tool}.mjs`))[`execute${suffix}Command`];
+  const execute = (await import(`../../src/lib/agents/tools/${tool}.mjs`))[`execute${suffix}Command`];
   for (const resume of [false, true])
     for (const useRouter of [false, true])
       for (const disposition of ['persistent', 'removed', 'ordinary']) {

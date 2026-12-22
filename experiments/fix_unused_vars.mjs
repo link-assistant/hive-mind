@@ -8,7 +8,7 @@ import path from 'path';
 const fixes = [
   // solve.mjs - remove unused imports
   {
-    file: 'src/solve.mjs',
+    file: 'src/cli/solve.mjs',
     fixes: [
       {
         line: 59,
@@ -68,7 +68,7 @@ const fixes = [
   },
   // hive.mjs - remove unused imports
   {
-    file: 'src/hive.mjs',
+    file: 'src/cli/hive.mjs',
     fixes: [
       {
         line: 21,

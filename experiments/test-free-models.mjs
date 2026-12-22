@@ -32,7 +32,7 @@ console.log('\n2️⃣ Testing agent CLI model validation...');
 for (const model of FREE_MODELS) {
   try {
     // Just validate the argument parsing, don't actually run the full solve
-    const output = execSync(`node src/solve.mjs --tool agent --model ${model} --dry-run --skip-tool-connection-check https://github.com/test/test/issues/1 2>&1`, {
+    const output = execSync(`node src/cli/solve.mjs --tool agent --model ${model} --dry-run --skip-tool-connection-check https://github.com/test/test/issues/1 2>&1`, {
       timeout: 30000,
       stdio: 'pipe',
     }).toString();

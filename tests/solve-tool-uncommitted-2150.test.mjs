@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { resolveUncommittedChangesTool } from '../src/lib/solve/tool-uncommitted.mjs';
+import { resolveUncommittedChangesTool } from '../src/lib/cli/solve/tool-uncommitted.mjs';
 
 const loaded = [];
 const handlers = new Map();

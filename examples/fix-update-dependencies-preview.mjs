@@ -23,7 +23,7 @@
  */
 
 import { execFileSync } from 'child_process';
-import { buildAutomationSection, buildEcosystemsSection, mapRepositoryToEcosystems, resolveDependabotEntries } from '../src/lib/fix/update-dependencies.mjs';
+import { buildAutomationSection, buildEcosystemsSection, mapRepositoryToEcosystems, resolveDependabotEntries } from '../src/lib/cli/fix/update-dependencies.mjs';
 
 const root = process.argv[2] || '.';
 

@@ -11,7 +11,7 @@ globalThis.use = use;
 const { $ } = await use('command-stream');
 
 // Import codex validation function
-const codexLib = await import('../src/lib/tools/codex.mjs');
+const codexLib = await import('../src/lib/agents/tools/codex.mjs');
 const { validateCodexConnection, mapModelToId } = codexLib;
 
 console.log('🧪 Testing Codex Integration\n');

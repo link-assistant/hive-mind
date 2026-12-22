@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describeTransientError, isTransientNetworkError } from '../src/lib/runtime/errors/transient-errors.mjs';
 import { markMonitoringStarted, monitoringFollowsSession, NOW_WORKING_SESSION_IS_ENDED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
-import { getLastSolveProgress, solveProgressLogLine } from '../src/lib/solve/progress.mjs';
+import { getLastSolveProgress, solveProgressLogLine } from '../src/lib/cli/solve/progress.mjs';
 import { buildCiStopExtraSection } from '../src/lib/telegram/ci-stop-telegram.mjs';
 import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
-import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { finalizeSolveProcess } from '../src/lib/cli/solve/finalize.mjs';
 import { attachFinalLogIfMissing, attachLogAfterAutoMergeBlocked } from '../src/lib/logging/attach-logs-guarantee.mjs';
-import { runWatchWithProgress } from '../src/lib/solve/watch-progress.mjs';
+import { runWatchWithProgress } from '../src/lib/cli/solve/watch-progress.mjs';
 import { wrapRunnerWithTransientRetry } from '../src/lib/github/operation-retry.mjs';
 import { retryLimits } from '../src/lib/config/config.mjs';
 

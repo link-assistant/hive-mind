@@ -127,7 +127,7 @@ const QUIETED_PROBES = [
   ['src/lib/github/solve/auto-continue.mjs', 'branches'],
   ['src/lib/github/comments/bidirectional-interactive.mjs', '--paginate --slurp'],
   ['src/lib/github/solve/progress-monitoring.mjs', 'gh pr view'],
-  ['src/lib/solve/minimal-restart-prompt.mjs', 'git diff'],
+  ['src/lib/cli/solve/minimal-restart-prompt.mjs', 'git diff'],
   ['src/lib/github/repositories/contributing-guidelines.mjs', 'gh api repos'],
   ['src/lib/github/index.mjs', 'gh pr view'],
 ];
@@ -219,10 +219,10 @@ test('a spawn failure keeps the message it always had', () => {
 });
 
 test('every spawner reports the signal rather than interpolating a null code', async () => {
-  // lib/fix/ci-cd-issue.mjs used to own the `gh` spawner; issue #2184 moved it to
+  // lib/cli/fix/ci-cd-issue.mjs used to own the `gh` spawner; issue #2184 moved it to
   // lib/github/fix/github.mjs so both /fix modes share it, and the guard moved with it.
   // Issue #3552: task.mjs dropped its copy and uses that shared spawner too.
-  for (const file of ['src/hive.mjs', 'src/fix.mjs', 'src/lib/github/fix/github.mjs', 'src/lib/docker/isolation/index.mjs', 'src/lib/docker/isolation/resume.mjs', 'src/lib/telegram/messages/telegram-command-execution.mjs', 'src/lib/sessions/kill/recovery.mjs']) {
+  for (const file of ['src/cli/hive.mjs', 'src/cli/fix.mjs', 'src/lib/github/fix/github.mjs', 'src/lib/docker/isolation/index.mjs', 'src/lib/docker/isolation/resume.mjs', 'src/lib/telegram/messages/telegram-command-execution.mjs', 'src/lib/sessions/kill/recovery.mjs']) {
     const source = await readFile(join(repoRoot, file), 'utf8');
     assert.ok(/describeChildExit|attachChildExitHandlers/.test(source), `${file} describes how its child ended`);
     assert.ok(!/exited with code \$\{code\}/.test(source), `${file} no longer hard-codes "exited with code ${'${code}'}"`);

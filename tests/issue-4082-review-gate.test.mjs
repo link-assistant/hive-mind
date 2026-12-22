@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_REVIEW_WINDOW_MINUTES, READY_FOR_REVIEW_BLOCKED_SIGNATURE, buildReadyForReviewBlockedComment, createReviewGate, normalizeReviewWindowMinutes, resolveReviewGateOptions } from '../src/lib/github/merge/auto-merge-review-gate.mjs';
 import { checkMergePrerequisites, checkReferenceState, extractReferences, findMergePrerequisiteDeclarations, formatPrerequisitesForComment, latestSessionSummary, stripHtmlComments } from '../src/lib/github/merge/merge-prerequisites.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { buildReadyForReviewComment } from '../src/lib/github/reviews/external-review-limit.mjs';
 import { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } from '../src/lib/github/merge/auto-merge-ready-comment.mjs';
 

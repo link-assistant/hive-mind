@@ -2,8 +2,8 @@
 /** Activate this installed package's admitted native Codex executables. */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installNativeCodexCommand } from './lib/native/native-codex-command.mjs';
-import { NATIVE_CODEX_HOST_MISSING } from './lib/native/native-codex-runtime.mjs';
+import { installNativeCodexCommand } from './lib/agents/native/native-codex-command.mjs';
+import { NATIVE_CODEX_HOST_MISSING } from './lib/agents/native/native-codex-runtime.mjs';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {

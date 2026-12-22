@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
 import { verifyAgentRuntimeBaseline as verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
 import { createHash } from 'node:crypto';
-import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../src/lib/codex/stock/skills.mjs';
-import { assertCodexStockSkillDiscovery } from '../src/lib/codex/stock/catalog.mjs';
+import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../src/lib/agents/codex/stock/skills.mjs';
+import { assertCodexStockSkillDiscovery } from '../src/lib/agents/codex/stock/catalog.mjs';
 import { auditConfig, auditPublishedCodex } from '../src/hive-manager/audit-config.mjs';
 
 async function fixture(t) {

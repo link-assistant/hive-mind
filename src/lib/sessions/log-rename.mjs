@@ -5,7 +5,7 @@
  *
  * When an AI tool reports its session id, the run log is renamed to `<sessionId>.log` so that
  * the log file can be correlated with the tool session. The logic used to live inline in
- * src/lib/tools/claude.mjs and depended on `getLogFile`/`setLogFile` being forwarded through every
+ * src/lib/agents/tools/claude.mjs and depended on `getLogFile`/`setLogFile` being forwarded through every
  * caller. Restart/watch iterations (src/lib/github/solve/restart-shared.mjs) either omitted those
  * parameters or passed no-op stubs, which produced this on every restart iteration:
  *

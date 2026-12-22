@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { detectRequiredCodexCapabilities } from '../../src/lib/codex/capability-preflight.mjs';
+import { detectRequiredCodexCapabilities } from '../../src/lib/agents/codex/capability-preflight.mjs';
 
 const dataDir = path.join(import.meta.dirname, '..', '..', 'docs', 'case-studies', 'issue-2102', 'data');
 for (const file of ['gcs-ts-AGENTS.md', 'gcs-ts-packages-gcs-engine-AGENTS.md']) {

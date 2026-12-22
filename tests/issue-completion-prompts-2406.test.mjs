@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ISSUE_COMPLETION_GOAL } from '../src/lib/prompts/issue-completion.mjs';
 import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, describeAuxiliaryModelCallsPolicy } from '../src/lib/agents/auxiliary-model-calls-policy.mjs';
-import { buildAgentCommanderToolOptions } from '../src/lib/tools/agent-commander.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/agents/tools/agent-commander.mjs';
 import { readFile } from 'node:fs/promises';
 
 const tools = ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen'];
@@ -50,8 +50,8 @@ test('codex: native goals stay enabled whether or not auxiliary calls are disabl
 });
 
 test('codex: the direct executor appends the goals flag outside the auxiliary policy', async () => {
-  const source = await readFile(new URL('../src/lib/tools/codex.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/lib/agents/tools/codex.mjs', import.meta.url), 'utf8');
   const goals = source.indexOf('buildCodexEssentialFeatureConfigArgs()');
-  assert.ok(goals > 0, 'lib/tools/codex.mjs appends the essential feature flags');
+  assert.ok(goals > 0, 'lib/agents/tools/codex.mjs appends the essential feature flags');
   assert.ok(source.lastIndexOf('if (', goals) < source.lastIndexOf('// Issue #2406', goals), 'the flags are not behind a policy condition');
 });

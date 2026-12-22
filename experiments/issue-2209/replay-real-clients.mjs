@@ -67,7 +67,7 @@ const runSolve = async ({ task, sidecar }) => {
   const logFile = path.join(logDir, `${task.tool}-${task.language.toLowerCase()}.log`);
   const stream = fs.createWriteStream(logFile);
   const taskEnv = buildFormalAiTaskEnv({ sidecar, env });
-  const args = ['src/solve.mjs', `https://github.com/${task.repo}/issues/1`, '--tool', task.tool, '--model', 'formal-ai', '--verbose', '--no-tool-update'];
+  const args = ['src/cli/solve.mjs', `https://github.com/${task.repo}/issues/1`, '--tool', task.tool, '--model', 'formal-ai', '--verbose', '--no-tool-update'];
   stream.write(`$ node ${args.join(' ')}\nHIVE_MIND_FORMAL_AI_BASE_URL=${taskEnv.HIVE_MIND_FORMAL_AI_BASE_URL}\nHIVE_MIND_FORMAL_AI_SIDECAR_VERSION=${taskEnv.HIVE_MIND_FORMAL_AI_SIDECAR_VERSION}\nHIVE_MIND_FORMAL_AI_SIDECAR_DIGEST=${taskEnv.HIVE_MIND_FORMAL_AI_SIDECAR_DIGEST}\n\n`);
   const child = spawn('node', args, { env: taskEnv, cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.pipe(stream, { end: false });

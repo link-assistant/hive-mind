@@ -13,7 +13,7 @@ import { execSync } from 'child_process';
 
 console.log('Testing auto-continue behavior with -s flag (Issue #454)...\n');
 
-const hivePath = './src/hive.mjs';
+const hivePath = './src/cli/hive.mjs';
 let testsPassed = 0;
 let testsFailed = 0;
 

@@ -38,7 +38,8 @@ import { resolveFailedSessionPullRequestState } from './github-pr-state.lib.mjs'
 import { buildCiStopExtraSection } from './ci-stop-telegram.lib.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
 import { sessionStartMs } from './session-monitor.stale-executing.lib.mjs';
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
-import { buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './session-monitor.kill-sections.lib.mjs';
+import { captureAttemptLog } from './recovery/attempt-log.mjs';
+import { argsIncludeAttachLogs, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './session-monitor.kill-sections.lib.mjs';
 import { runKillRecoveryForCompletion } from './session-kill-resume.lib.mjs';
 import { isDiskRefusedRecovery } from './session-kill-resume.disk-retry.lib.mjs';
 import { detectFailedInPlaceStart } from './session-kill-resume.start-failure.lib.mjs';
@@ -977,13 +978,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
-        const decision = { exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
+        const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
         logEvent('session_kill_recovery_decision', { sessionName, ...decision, diskLimitExceeded: Boolean(sessionInfo?.containerResourceLimitExceeded), attemptRecovery: shouldAttemptKillRecovery });
       }
+      const attemptLog = (killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args) ? await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionInfo.killRecoveryLogStartBytes) : null;
       // Issue #2888: a recovery session solve refused for disk space is relaunched;
       // issue #2887: so is an in-place recovery whose command never started (126/127).
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
-        if (killReport.sections.length) sessionInfo.recoveryContext = { diagnostics: `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` };
+        const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
         const recovered = await runKillRecoveryForCompletion({
           exitCode: finalExitCode,
           sessionName,
@@ -995,7 +997,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           others: () => activeSessions.values(),
           trackSession: options.trackSession || trackSession,
           persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
-          onLifecycle: recoveryLifecycleCallback({ bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
+          onLifecycle: recoveryLifecycleCallback({ previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
           // Issue #2189: reuse the id already read above instead of scanning
           // the same (possibly multi-gigabyte) log a second time.
           readLastSessionId: logPath => resolveLastToolSessionId(logPath),
@@ -1016,7 +1018,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         }
         if (recovered.section) killReport.sections.push(recovered.section);
       }
-      if (!killRecovery.resumed) {
+      if (!killRecovery.resumed && !sessionInfo.recoveryLifecycle?.outerTerminal) {
         const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
         if (lifecycle) killReport.sections.push(lifecycle);
       }
@@ -1065,6 +1067,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           sessionName,
           sessionInfo,
           ...killReport,
+          attemptLog,
           exitCode: finalExitCode,
           recovered: killReport.survived,
           resumed: killRecovery.resumed,

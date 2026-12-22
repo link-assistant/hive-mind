@@ -142,7 +142,8 @@ export async function startWorkSession({ isContinueMode, prNumber, argv, log, fo
     if (isContinueMode && prNumber) await log('🧪 Dry run: skipping session-start comment and draft conversion.', { verbose: true });
     return workStartTime;
   }
-  const shouldPostSessionComment = argv.watch || argv.autoContinue;
+  // The monitor publishes the restart and outcome on one card per attempt.
+  const shouldPostSessionComment = (argv.watch || argv.autoContinue) && !process.env.HIVE_MIND_KILL_RECOVERY;
   if (isContinueMode && prNumber) {
     await log(`\n${formatAligned('🚀', 'Starting work session:', workStartTime.toISOString())}`);
 

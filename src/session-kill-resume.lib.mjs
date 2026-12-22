@@ -8,7 +8,7 @@
  * returned facts into the Telegram completion message AND into the pull request
  * notice, so a reader of either surface knows a recovery session exists.
  *
- * The restart is bounded by `--session-kill-resume-attempts` (default 3), so a
+ * The restart is bounded by `--session-kill-resume-attempts` (default 5), so a
  * job that reliably runs the host out of memory cannot storm the queue.
  *
  * Issue #2189 made `resume` the default: a killed session that is only ever
@@ -147,7 +147,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     }
     // A /stop can arrive while this session is waiting. Recheck the mutable
     // tracked record before either resume path so cancellation wins (#2498).
-    if (sessionInfo?.stopRequestedByUser === true) return fail('stopped-by-user');
+    if (sessionInfo?.stopRequestedByUser === true) {
+      await notify({ phase: 'stopped', attempt: plan.attempt, reason: 'Stopped before launch by the operator.' });
+      return fail('stopped-by-user');
+    }
     await notify({ phase: 'launching', attempt: plan.attempt });
     // Preferred path: re-enter the container the work already happened in.
     const recoveryStartedAt = new Date().toISOString();
@@ -183,7 +186,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId = runner.generateSessionId();
       const tool = sessionInfo?.tool || 'claude';
       if (await check()) return fail(sessionInfo.stopRequestedByUser ? 'stopped-by-user' : 'task-active');
-      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
+      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, killRecovery: true, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
       if (!result?.success) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: result?.error || 'Automatic recovery could not start a fresh isolated session.' });
         return fail('start-failed');
@@ -196,7 +199,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     const containerName = backend === 'docker' ? inPlace.containerName || newSessionId : undefined;
     const recoveryNote = inPlace.resumed ? `Resume accepted (${inPlace.mode || 'mode unknown'}) in ${containerName}.` : backend === 'docker' ? `In-place resume unavailable (${inPlace.reason}). Fresh container ${containerName} uses published work. Unpushed edits and caches may remain only in ${sessionInfo.dockerContainerName || sessionName}.` : null;
-    sessionInfo.recoveryContext = { ...sessionInfo.recoveryContext, note: recoveryNote };
+    sessionInfo.recoveryContext = { ...sessionInfo.recoveryContext, note: recoveryNote, restart: `⚠️ Working session restarted automatically (recovery ${plan.attempt}/${plan.maxAttempts}).` };
     trackSession(
       newSessionId,
       {
@@ -282,6 +285,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     if (verbose) {
       console.log(`[VERBOSE] Could not start recovery session for ${sessionName}: ${error?.message || error}`);
     }
+    await notify({ phase: 'failed', attempt: plan.attempt, reason: error?.message || 'Automatic recovery could not start.' });
     return fail('start-error');
   }
 }

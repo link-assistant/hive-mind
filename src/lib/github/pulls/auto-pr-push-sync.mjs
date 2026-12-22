@@ -1,3 +1,4 @@
+import { currentHost } from '../../git-hosting/context.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 /**
  * Post-push GitHub synchronization for auto-PR creation.
@@ -52,7 +53,7 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
     // For fork mode, we need to use forkUser:branchName format for the head
     let headRef;
     if (argv.fork && forkedRepo) {
-      const forkUser = forkedRepo.split('/')[0];
+      const forkUser = currentHost().name === 'github' ? forkedRepo.split('/')[0] : forkedRepo;
       headRef = `${forkUser}:${branchName}`;
     } else {
       headRef = branchName;

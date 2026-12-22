@@ -516,3 +516,78 @@ test('Review feedback keeps native thread IDs, bot signals and explicit edits se
     });
   }
 });
+
+test('Comparisons use the right project in both directions for renamed forks', async () => {
+  for (const name of ['gitlab', 'bitbucket']) {
+    const seen = [];
+    const p = getProvider(name, {
+      run: missing,
+      fetch: async url => {
+        const { pathname, searchParams: q } = new URL(url);
+        const fork = pathname.includes('renamed');
+        if (pathname.includes('/refs/branches/')) return response({ target: { hash: fork ? 'sha2' : 'sha1' } });
+        if (pathname.endsWith('/commits')) {
+          seen.push([fork, q.get('include'), q.get('exclude')]);
+          return response({ values: fork ? [{ hash: 'sha2' }] : [] });
+        }
+        if (pathname.endsWith('/compare')) {
+          seen.push([fork, q.get('from_project_id'), q.get('to')]);
+          return response({ commits: fork ? [{ id: 'sha2' }] : [] });
+        }
+        return response({ id: fork ? 2 : 1 });
+      },
+    });
+    const result = JSON.parse(await dispatch(p, ['api', 'repos/team/project/compare/main...author/renamed:topic/test']));
+    assert.equal(result.ahead_by, 1);
+    assert.equal(result.behind_by, 0);
+    assert.deepEqual(
+      seen,
+      name === 'gitlab'
+        ? [
+            [true, '1', 'topic/test'],
+            [false, '2', 'main'],
+          ]
+        : [
+            [true, 'sha2', 'sha1'],
+            [false, 'sha1', 'sha2'],
+          ]
+    );
+  }
+});
+
+test('GitLab resolves assignees and filters the source of a same-named branch', async () => {
+  const provider = getProvider('gitlab', {
+    run: missing,
+    fetch: async (url, opts) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith('/users')) return response([{ id: 88, username: 'bot' }]);
+      if (opts.method === 'POST') {
+        assert.equal(JSON.parse(opts.body).assignee_id, 88);
+        return response({ iid: 13 });
+      }
+      if (u.pathname.endsWith('/projects/2')) return response({ path_with_namespace: 'author/renamed' });
+      assert.equal(u.searchParams.get('source_branch'), 'task');
+      return response([1, 2].map(id => ({ iid: id, state: 'opened', source_branch: 'task', target_project_id: 1, source_project_id: id })));
+    },
+  });
+  assert.equal(await dispatch(provider, ['pr', 'create', '--repo', gl, '--assignee', 'bot', '--head', 'task', '--base', 'main']), gl + '/-/merge_requests/13');
+  const results = JSON.parse(await dispatch(provider, ['pr', 'list', '--repo', gl, '--head', 'author/renamed:task']));
+  assert.deepEqual(
+    results.map(row => row.number),
+    [2]
+  );
+});
+
+test('GitHub API fallback requests all PR states and maps run IDs', async () => {
+  const p = getProvider('github', {
+    run: missing,
+    fetch: async url => {
+      const u = new URL(url);
+      if (u.pathname.endsWith('/actions/runs')) return response({ workflow_runs: [{ id: 7, head_sha: 'sha', html_url: 'link' }] });
+      assert.equal(u.searchParams.get('state'), 'all');
+      return response([{ number: 42, state: 'closed', merged_at: '2026-01-02T00:00:00Z' }]);
+    },
+  });
+  assert.equal(JSON.parse(await dispatch(p, ['pr', 'list', '-R', 'team/project', '--state', 'all']))[0].state, 'MERGED');
+  assert.equal(JSON.parse(await dispatch(p, ['run', 'list', '-R', 'team/project']))[0].databaseId, 7);
+});

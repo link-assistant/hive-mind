@@ -10,14 +10,17 @@ export function workflowRun(data) {
   const id = data.id ?? data.uuid ?? data.build_number;
   const url = web(data);
   const name = data.name || data.target?.selector?.pattern || 'Pipeline';
-  return { id, databaseId: id, name, workflowName: name, workflow_id: name, html_url: url, url, head_sha: sha, headSha: sha, head_branch: branch, headBranch: branch, status: conclusion ? 'completed' : status === 'running' || status === 'in_progress' ? 'in_progress' : 'queued', conclusion, created_at: data.created_at || data.created_on, createdAt: data.created_at || data.created_on, updated_at: data.updated_at || data.completed_on };
+  return { id, databaseId: id, name, workflowName: name, workflow_id: name, html_url: url, url, head_sha: sha, headSha: sha, head_branch: branch, headBranch: branch, status: conclusion ? 'completed' : status === 'running' || status === 'in_progress' || status === 'inprogress' ? 'in_progress' : 'queued', conclusion, created_at: data.created_at || data.created_on, createdAt: data.created_at || data.created_on, updated_at: data.updated_at || data.completed_on };
 }
 export async function runs(provider, target, { sha, branch, limit } = {}) {
   const base = provider.path(target);
   const params = new globalThis.URLSearchParams();
   if (sha) params.set(provider.bb ? 'target.commit.hash' : provider.gl ? 'sha' : 'head_sha', sha);
   if (branch) params.set(provider.bb ? 'target.ref_name' : provider.gl ? 'ref' : 'branch', branch);
-  if (provider.name === 'github') return provider.client.list(`${base}/actions/runs?${params}`, { limit, key: 'workflow_runs' });
+  if (provider.name === 'github') {
+    const items = await provider.client.list(`${base}/actions/runs?${params}`, { limit, key: 'workflow_runs' });
+    return items.map(row => ({ ...row, databaseId: row.id, workflowName: row.name, headSha: row.head_sha, headBranch: row.head_branch, url: row.html_url, createdAt: row.created_at, updatedAt: row.updated_at }));
+  }
   const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });
   return data.map(workflowRun).filter(run => (!sha || run.head_sha === sha) && (!branch || run.head_branch === branch));
 }

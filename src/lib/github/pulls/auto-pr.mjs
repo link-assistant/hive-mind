@@ -580,7 +580,7 @@ Proceed.
         let currentUser = null;
         let canAssign = false;
 
-        if (currentUserResult.code === 0) {
+        if (currentUserResult.code === 0 && currentHost().name !== 'bitbucket' && /^[\w.-]+$/.test(currentUserResult.stdout.toString().trim())) {
           currentUser = currentUserResult.stdout.toString().trim();
           await log(`   Current user: ${currentUser}`, { verbose: true });
 

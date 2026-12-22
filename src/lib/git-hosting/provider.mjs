@@ -171,9 +171,9 @@ export class GitHostingProvider {
         for (const s of states) query.append('state', s);
       } else if (state !== 'all') query.set('q', `state ${state === 'closed' ? 'NOT ' : ''}IN ("new","open","on hold")`);
     } else {
-      if (state !== 'all') query.set('state', this.gl && state === 'open' ? 'opened' : state === 'merged' && !this.gl ? 'closed' : state);
+      if (state !== 'all' || !this.gl) query.set('state', this.gl && state === 'open' ? 'opened' : state === 'merged' && !this.gl ? 'closed' : state);
       if (label || labels) query.set('labels', label || labels);
-      if (head) query.set(this.gl ? 'source_branch' : 'head', head);
+      if (head) query.set(this.gl ? 'source_branch' : 'head', this.gl ? head.split(':').at(-1) : head);
     }
     const url = `${this.route({ ...target, number: null })}?${query}`;
     const list = await this.client.list(url, { limit: head || requested.length || state === 'merged' ? undefined : limit });
@@ -182,7 +182,12 @@ export class GitHostingProvider {
     for (const data of list) {
       // GitHub's repository issue list also returns PRs.
       if (type === 'issue' && data.pull_request) continue;
+      if (this.gl && head?.includes(':') && data.source_project_id && data.source_project_id !== data.target_project_id) data.sourceProject = await this.client.request('projects/' + data.source_project_id);
       const row = entity(data, { ...target, provider: this.name });
+      if (head?.includes(':') && this.name !== 'github') {
+        const source = head.split(':')[0];
+        if (source !== row.headRepositoryOwner?.login && source !== row.headRepository?.nameWithOwner) continue;
+      }
       if (head && row.headRefName !== head.split(':').at(-1)) continue;
       if (state !== 'all' && row.state !== state.toUpperCase()) continue;
       if (account) {
@@ -261,7 +266,23 @@ export class GitHostingProvider {
   }
   async save(target, body) {
     const method = target.number ? (this.name === 'github' ? 'PATCH' : 'PUT') : 'POST';
+    const { assignee } = target;
+    if (assignee && this.gl) {
+      const actor = assignee === '@me' ? await this.getCurrentUser() : (await this.client.request('users?username=' + encode(assignee)))[0];
+      if (!actor?.id) throw new Error('Could not assign user');
+      body.assignee_id = actor.id;
+    }
+    if (assignee && this.name === 'github' && target.type === 'issue') body.assignees = [assignee];
     const result = entity(await this.client.request(this.route(target), { method, body }), { ...target, provider: this.name });
+    if (assignee && this.name === 'github' && target.type === 'pull') {
+      try {
+        await this.client.request(this.path(target) + '/issues/' + result.number + '/assignees', { method: 'POST', body: { assignees: [assignee] } });
+      } catch {
+        // gh's caller can retry creation after assignment errors. Once
+        // the PR exists, report its URL without ever repeating the POST.
+        console.error('Pull request saved but assignment failed: ' + result.url);
+      }
+    }
     if (target.labels && (this.bb || (!this.gl && target.type === 'pull'))) result.labels = await this.setLabels({ ...target, number: result.number }, target.labels);
     return result;
   }

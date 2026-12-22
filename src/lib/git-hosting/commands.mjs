@@ -71,7 +71,9 @@ async function run(p, defaultRepo, values, o, fields) {
     return data.map(item => entity(item, { ...project(new URL(item.repository_url).pathname.slice(7)), provider: p.name, type }));
   }
   const url = p.isProviderUrl(id) && /^https:\/\//.test(id) ? p.parseUrl(id) : null;
-  const repo = url || project(o.repo || (kind === 'repo' && id) || defaultRepo);
+  const repository = o.repo?.startsWith('https://') ? p.parseUrl(o.repo) : null;
+  if (repository && (!repository.valid || repository.type !== 'repo')) throw new Error('Invalid repository URL');
+  const repo = url || repository || project(o.repo || (kind === 'repo' && id) || defaultRepo);
   p.path(repo);
   if (kind === 'repo') {
     if (action === 'view') return p.getRepository(repo);
@@ -147,7 +149,7 @@ async function run(p, defaultRepo, values, o, fields) {
       return p.buildUrl(target);
     }
     const fork = o['fork-project'] && project(o['fork-project']);
-    const change = { ...target, forkRepo: fork?.repo, kind: p.bb ? o.type : undefined, title: o.title, body: o.body, base: o.base, head: fork ? fork.owner + ':' + o.head.split(':').at(-1) : o.head, draft: o.draft, labels, state };
+    const change = { ...target, assignee: o.assignee, forkRepo: fork?.repo, kind: p.bb ? o.type : undefined, title: o.title, body: o.body, base: o.base, head: fork ? fork.owner + ':' + o.head.split(':').at(-1) : o.head, draft: o.draft, labels, state };
     if (o.comment) await p.addComment({ ...target, body: o.comment });
     const result = await (kind === 'pr' ? p.savePull(change) : p.saveIssue(change));
     return result.url;

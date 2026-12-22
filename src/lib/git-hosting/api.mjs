@@ -25,19 +25,31 @@ function splitPath(path, defaultRepo) {
 async function compare(p, target, refs) {
   const [from, to] = refs.split('...');
   if (!from || !to) throw new Error('Expected base...head');
-  const root = p.path(target);
-  const ref = arg => encode(arg.split(':').at(-1));
+  function source(arg) {
+    const [branch, path] = arg.split(':').reverse();
+    const repo = !path ? target : path.includes('/') ? project(path) : { ...target, owner: path };
+    return { branch, repo, root: p.path(repo) };
+  }
+  const left = source(from),
+    right = source(to);
+  if (p.bb && left.root !== right.root) {
+    // Branch names are scoped to a repository. Use commit hashes when
+    // either side refers to a different fork, including renamed forks.
+    for (const entry of [left, right]) {
+      const row = await p.getBranch({ ...entry.repo, branch: entry.branch });
+      entry.branch = row.commit.sha;
+      if (!entry.branch) throw new Error('Missing comparison commit');
+    }
+  }
   async function changes(base, head) {
-    if (p.bb) return p.client.list(`${root}/commits?include=${ref(head)}&exclude=${ref(base)}`);
-    const fork = head.includes(':') ? head.split(':')[0] : null;
-    const dest = fork && fork !== target.owner ? p.path({ ...target, owner: fork }) : root;
-    const upstream = dest !== root ? '&from_project_id=' + (await p.getRepository(target)).id : '';
-    const result = await p.client.request(`${dest}/repository/compare?from=${ref(base)}&to=${ref(head)}${upstream}`);
+    if (p.bb) return p.client.list(`${head.root}/commits?include=${encode(head.branch)}&exclude=${encode(base.branch)}`);
+    const upstream = head.root !== base.root ? '&from_project_id=' + (await p.getRepository(base.repo)).id : '';
+    const result = await p.client.request(`${head.root}/repository/compare?from=${encode(base.branch)}&to=${encode(head.branch)}${upstream}`);
     if (result.compare_timeout) throw new Error('GitLab comparison timed out');
     return result.commits;
   }
-  const commits = await changes(from, to);
-  const behind = await changes(to, from);
+  const commits = await changes(left, right);
+  const behind = await changes(right, left);
   return { ahead_by: commits.length, behind_by: behind.length, total_commits: commits.length, commits: commits.map(c => ({ ...c, sha: c.id || c.hash })), status: commits.length ? (behind.length ? 'diverged' : 'ahead') : behind.length ? 'behind' : 'identical' };
 }
 export async function reviews(p, target) {

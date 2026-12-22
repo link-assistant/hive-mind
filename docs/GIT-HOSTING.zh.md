@@ -42,12 +42,19 @@ hive https://bitbucket.org/workspace/project --all-issues --once --dry-run
 - Bitbucket 的议题流程需要可访问的议题跟踪器。缺少此 API 的工作区仍可直接处理拉取请求。整理工具使用组件和类型，拆分任务在描述中相互引用。
 - Bitbucket 没有原生拉取请求标签。标签队列读取登录账号的一条评论，例如 `Hive Mind labels: ["ready"]`。只有该账号的 UUID 能授权标签。相同描述、他人评论或名为 `ready` 的组件都不能授权合并。设置和读取标签须使用同一账号。
 - 日志以代码片段形式发布到对应平台。清理后直接上传的上限为 1 MiB。较大的日志沿用附件流程。公开日志中请勿包含私有仓库信息。
+- 在 GitLab 和 Bitbucket 上，工作进程在自己发布的评论中记录已修复的子议题链接。如果有人删除该链接，工作进程下次运行时将保留这一改动。
 
 ## 实现与测试
 
 入口在 `src/cli`，可复用的命令代码在 `src/lib/cli`，智能体集成在 `src/lib/agents`。旧的顶层命令路径转发到新入口。
 
 从 `src/lib/git-hosting/index.mjs` 导入 `parseUrl`、`getProvider` 和 `getProviderForUrl`。调用前验证解析结果。异步机器人任务使用 `context.mjs` 的 `withTarget`。旧流程通过共享运行器转换 GitHub CLI 参数。适配器仅实现 Hive Mind 使用的操作，不解释任意 Shell 或 GitHub GraphQL 查询。
+
+在源码目录中运行以下只读示例，查看议题或合并请求。`--anonymous` 跳过凭据和 CLI，`--api-only` 使用环境变量中的凭据。省略这两个参数时优先使用 CLI。
+
+```sh
+node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_items/1 --anonymous
+```
 
 ```sh
 node tests/test-git-hosting-providers.mjs

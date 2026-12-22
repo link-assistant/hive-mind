@@ -42,12 +42,19 @@ Set `HIVE_MIND_HOSTING_DEBUG=1` to trace the adapter's host, method and choice o
 - Bitbucket issue workflows require a repository with an accessible issue tracker. A workspace without that API can still process pull requests directly. The organizer uses issue components and kinds. Split tasks use reciprocal references in the descriptions.
 - Bitbucket has no native pull request labels. For label-based queues the worker reads a single comment owned by the authenticated account, such as `Hive Mind labels: ["ready"]`. Only that account's UUID can authorize the label. A matching description, another user's comment or a component called `ready` cannot authorize merging. Use the same account to set and read the label.
 - A log published on GitLab or Bitbucket goes to a snippet on that host. Inline snippet uploads are limited to 1 MiB after sanitizing. Larger logs use the existing attachment fallback. Keep private repository details out of public logs.
+- For GitLab and Bitbucket, a comment owned by the worker records which sub-issue links it repaired. If someone removes a repaired link, the worker leaves it out on the next run.
 
 ## Implementation and tests
 
 The entry points live in `src/cli`. Reusable command code lives in `src/lib/cli` and agent integrations in `src/lib/agents`. The old top-level command paths forward to the entry points.
 
 New callers can import `parseUrl`, `getProvider` and `getProviderForUrl` from `src/lib/git-hosting/index.mjs`. Validate the parsed target before invoking a method. Use `withTarget` from `context.mjs` around asynchronous bot work. Older workflows still construct GitHub CLI arguments and use the shared runner to translate them. That adapter implements the operations used by Hive Mind. It is not a general shell or a translator for arbitrary GitHub GraphQL queries.
+
+To inspect an issue or review from a source checkout, run this read-only example. The `--anonymous` option skips credentials and the CLI. Use `--api-only` to keep environment credentials, or omit both flags to prefer the CLI.
+
+```sh
+node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_items/1 --anonymous
+```
 
 ```sh
 node tests/test-git-hosting-providers.mjs

@@ -3,13 +3,13 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { execFileSync } from 'child_process';
+import { historicalModule } from '../issue-1422/historical-module.mjs';
 import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../../src/lib/claude/runtime/stream-events.mjs';
 import { assessClaudeTurnCompletion, createClaudePrintTurnTracker } from '../../src/lib/claude/runtime/print-turn.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const oldPath = path.join(os.tmpdir(), `claude.stream-events.main-${process.pid}.mjs`);
-fs.writeFileSync(oldPath, execFileSync('git', ['show', 'origin/main:src/lib/claude/runtime/stream-events.mjs'], { cwd: root }));
+fs.writeFileSync(oldPath, historicalModule('origin/main', 'src/claude.stream-events.lib.mjs'));
 const before = await import(oldPath);
 
 for (const name of ['links-notation-315-sweep.jsonl', 'browser-commander-106-sweep.jsonl', 'browser-commander-106-rerun-sweep.jsonl']) {

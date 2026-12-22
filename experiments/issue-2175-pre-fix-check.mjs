@@ -10,19 +10,17 @@
  * Usage: node experiments/issue-2175-pre-fix-check.mjs [git-ref]
  */
 
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, cpSync, rmSync } from 'node:fs';
+import { historicalModule } from './issue-1422/historical-module.mjs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ref = process.argv[2] || 'origin/main';
 const dir = mkdtempSync(join(tmpdir(), 'issue-2175-'));
 try {
-  // The pre-fix library imports ./lib/run-command.mjs, so keep them together.
-  cpSync('src/lib/ci/run-command.mjs', join(dir, 'lib/run-command.mjs'));
-  writeFileSync(join(dir, 'lib/version-and-commit.mjs'), execFileSync('git', ['show', `${ref}:scripts/lib/version-and-commit.mjs`]));
+  writeFileSync(join(dir, 'version-and-commit.mjs'), historicalModule(ref, 'scripts/version-and-commit.lib.mjs'));
 
-  const { versionAndCommit, isNonFastForward } = await import(join(dir, 'lib/version-and-commit.mjs'));
+  const { versionAndCommit, isNonFastForward } = await import(join(dir, 'version-and-commit.mjs'));
 
   const RULE_VIOLATION = {
     code: 1,

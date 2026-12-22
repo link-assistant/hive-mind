@@ -16,10 +16,10 @@ for (const [key, value] of Object.entries(all)) {
   }
   if (key.startsWith('prompt.system.') && /task\.runClarifyOrDecomposeMode\.text[14]$|organize-prompts\.buildOrganizationPrompts|handoff-prompts\.(?:HANDOFF_SKILL_DESCRIPTION|buildHandoffSkillBody|buildHandoffSkillFile)|fix-ci-cd\./.test(key)) changes.set(key, key.replace('prompt.system.', 'prompt.'));
 }
-for (const name of (await readdir('src')).filter(name => name.endsWith('.mjs'))) {
+for (const name of (await readdir('src', { recursive: true })).filter(name => name.endsWith('.mjs'))) {
   const file = `src/${name}`;
   let source = await readFile(file, 'utf8');
-  if (!source.includes("from './prompt-text.lib.mjs'")) continue;
+  if (!source.includes("/prompt-text.mjs'")) continue;
   const ast = parse(source, { sourceType: 'module' });
   const edits = [];
   function walk(node) {

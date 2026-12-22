@@ -40,11 +40,11 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { attachChildExitHandlers, describeChildExit, isLikelyOutOfMemoryExit } from '../src/child-exit.lib.mjs';
-import { collectAndCommitDevelopmentLogArtifacts, discardUnpublishedDevelopmentLog } from '../src/development-log.lib.mjs';
-import { createLogGrowthTracker } from '../src/log-growth.lib.mjs';
-import { getPullRequestChangeStats } from '../src/pull-request-changes.lib.mjs';
-import { QUIET_PROBE } from '../src/quiet-probe.lib.mjs';
+import { attachChildExitHandlers, describeChildExit, isLikelyOutOfMemoryExit } from '../src/lib/runtime/child-exit.mjs';
+import { collectAndCommitDevelopmentLogArtifacts, discardUnpublishedDevelopmentLog } from '../src/lib/github/logs/development-log.mjs';
+import { createLogGrowthTracker } from '../src/lib/logging/growth.mjs';
+import { getPullRequestChangeStats } from '../src/lib/github/pulls/pull-request-changes.mjs';
+import { QUIET_PROBE } from '../src/lib/runtime/quiet-probe.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -117,19 +117,19 @@ test('an ordinary diff produces no size warning', async () => {
 // into the session log. The check is deliberately source-level: a probe that
 // regains `mirror: true` is exactly the regression this issue is about.
 const QUIETED_PROBES = [
-  ['src/pull-request-changes.lib.mjs', 'gh pr diff'],
-  ['src/review.mjs', 'gh pr diff'],
-  ['src/solve.keep-working.lib.mjs', '/files --paginate'],
-  ['src/solve.preparation.lib.mjs', '/comments --paginate'],
-  ['src/solve.results.lib.mjs', 'gh pr list'],
-  ['src/solve.repository.lib.mjs', 'forks --paginate'],
-  ['src/github-entity-validation.lib.mjs', 'branches --paginate'],
-  ['src/solve.auto-continue.lib.mjs', 'branches'],
-  ['src/bidirectional-interactive.lib.mjs', '--paginate --slurp'],
-  ['src/solve.progress-monitoring.lib.mjs', 'gh pr view'],
-  ['src/solve.minimal-restart-prompt.lib.mjs', 'git diff'],
-  ['src/contributing-guidelines.lib.mjs', 'gh api repos'],
-  ['src/github.lib.mjs', 'gh pr view'],
+  ['src/lib/github/pulls/pull-request-changes.mjs', 'gh pr diff'],
+  ['src/lib/github/cli/review.mjs', 'gh pr diff'],
+  ['src/lib/github/solve/keep-working.mjs', '/files --paginate'],
+  ['src/lib/github/solve/preparation.mjs', '/comments --paginate'],
+  ['src/lib/github/solve/results.mjs', 'gh pr list'],
+  ['src/lib/github/repositories/repository.mjs', 'forks --paginate'],
+  ['src/lib/github/entity-validation.mjs', 'branches --paginate'],
+  ['src/lib/github/solve/auto-continue.mjs', 'branches'],
+  ['src/lib/github/comments/bidirectional-interactive.mjs', '--paginate --slurp'],
+  ['src/lib/github/solve/progress-monitoring.mjs', 'gh pr view'],
+  ['src/lib/solve/minimal-restart-prompt.mjs', 'git diff'],
+  ['src/lib/github/repositories/contributing-guidelines.mjs', 'gh api repos'],
+  ['src/lib/github/index.mjs', 'gh pr view'],
 ];
 
 for (const [file, probe] of QUIETED_PROBES) {
@@ -145,7 +145,7 @@ test('contributing guidelines are read from the result, not from a chained .raw(
   // for `gh` commands. `.raw()` on it threw a TypeError that the surrounding
   // `catch` swallowed, so every repository looked as if it had no guidelines -
   // while the un-quieted probe still dumped ~70 KB of base64 into the log.
-  const source = await readFile(join(repoRoot, 'src/contributing-guidelines.lib.mjs'), 'utf8');
+  const source = await readFile(join(repoRoot, 'src/lib/github/repositories/contributing-guidelines.mjs'), 'utf8');
   const code = source
     .split('\n')
     .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
@@ -219,10 +219,10 @@ test('a spawn failure keeps the message it always had', () => {
 });
 
 test('every spawner reports the signal rather than interpolating a null code', async () => {
-  // fix.ci-cd-issue.lib.mjs used to own the `gh` spawner; issue #2184 moved it to
-  // fix.github.lib.mjs so both /fix modes share it, and the guard moved with it.
+  // lib/fix/ci-cd-issue.mjs used to own the `gh` spawner; issue #2184 moved it to
+  // lib/github/fix/github.mjs so both /fix modes share it, and the guard moved with it.
   // Issue #3552: task.mjs dropped its copy and uses that shared spawner too.
-  for (const file of ['src/hive.mjs', 'src/fix.mjs', 'src/fix.github.lib.mjs', 'src/isolation-runner.lib.mjs', 'src/isolation-runner.resume.lib.mjs', 'src/telegram-command-execution.lib.mjs', 'src/session-kill-recovery.lib.mjs']) {
+  for (const file of ['src/hive.mjs', 'src/fix.mjs', 'src/lib/github/fix/github.mjs', 'src/lib/docker/isolation/index.mjs', 'src/lib/docker/isolation/resume.mjs', 'src/lib/telegram/messages/telegram-command-execution.mjs', 'src/lib/sessions/kill/recovery.mjs']) {
     const source = await readFile(join(repoRoot, file), 'utf8');
     assert.ok(/describeChildExit|attachChildExitHandlers/.test(source), `${file} describes how its child ended`);
     assert.ok(!/exited with code \$\{code\}/.test(source), `${file} no longer hard-codes "exited with code ${'${code}'}"`);

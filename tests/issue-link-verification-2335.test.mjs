@@ -9,16 +9,16 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosingReferencesGate } from '../src/solve.ensure-sub-issues.detect.lib.mjs';
-import { checkIssueLinksBeforeMerge, fetchPullRequestIssueScope, fetchRequiredIssueScope, ghJson, issueKey } from '../src/issue-link-verification.lib.mjs';
-import { repairRequiredIssueLinks } from '../src/pr-issue-link-repair.lib.mjs';
-import { prepareRepositoryModeIssue } from '../src/solve.repository-mode.run.lib.mjs';
-import { parseRequiredClosingReferences, REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING } from '../src/solve.repository-mode.lib.mjs';
-import { resolvePrimaryIssueNumber } from '../src/github-linking.lib.mjs';
-import { MergeQueueProcessor } from '../src/telegram-merge-queue.lib.mjs';
-import { fetchRequirementSources } from '../src/issue-completion.lib.mjs';
-import { createRequirementsReportTemplate, formatRequirementsReport } from '../src/issue-requirements.lib.mjs';
-import { closeIntendedIssuesAfterMerge } from '../src/post-merge-issue-closing.lib.mjs';
+import { evaluateClosingReferencesGate } from '../src/lib/github/solve/ensure-sub-issues.detect.mjs';
+import { checkIssueLinksBeforeMerge, fetchPullRequestIssueScope, fetchRequiredIssueScope, ghJson, issueKey } from '../src/lib/github/issues/issue-link-verification.mjs';
+import { repairRequiredIssueLinks } from '../src/lib/github/pulls/pr-issue-link-repair.mjs';
+import { prepareRepositoryModeIssue } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { parseRequiredClosingReferences, REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING } from '../src/lib/github/repositories/repository-mode.mjs';
+import { resolvePrimaryIssueNumber } from '../src/lib/github/linking.mjs';
+import { MergeQueueProcessor } from '../src/lib/telegram/merge/queue.mjs';
+import { fetchRequirementSources } from '../src/lib/github/issues/completion.mjs';
+import { createRequirementsReportTemplate, formatRequirementsReport } from '../src/lib/github/issues/issue-requirements.mjs';
+import { closeIntendedIssuesAfterMerge } from '../src/lib/github/issues/post-merge-issue-closing.mjs';
 
 const headSha = 'a'.repeat(40);
 const repository = { owner: 'link-assistant', repo: 'agent' };
@@ -364,7 +364,7 @@ test('the actual shared merge boundary blocks missing links and merges once they
     const invoke = async (method = 'merge') => {
       await writeFile(fixtureFile, JSON.stringify(Object.fromEntries(f.responses)));
       await writeFile(callsFile, '');
-      const moduleUrl = new URL('../src/github-merge.lib.mjs', import.meta.url).href;
+      const moduleUrl = new URL('../src/lib/github/merge/merge.mjs', import.meta.url).href;
       const code = `import { mergePullRequest, getLinkedPRsFromTimeline } from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify(await ${method === 'merge' ? "mergePullRequest('link-assistant', 'agent', 326, {issueNumber:322})" : "getLinkedPRsFromTimeline('link-assistant', 'agent', 322)"}));`;
       const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, ISSUE_2335_GH_FIXTURE: fixtureFile, ISSUE_2335_GH_CALLS: callsFile }, maxBuffer: 1024 * 1024 });
       const calls = (await readFile(callsFile, 'utf8'))

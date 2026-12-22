@@ -2,10 +2,10 @@
 
 /**
  * Test suite for branch name validation functions
- * Tests solve.branch.lib.mjs functions for validating and parsing branch names
+ * Tests lib/github/repositories/branch.mjs functions for validating and parsing branch names
  */
 
-import { isValidIssueBranchName, parseIssueBranchName, getIssueBranchPrefix, matchesIssuePattern, detectBranchFormat } from '../src/solve.branch.lib.mjs';
+import { isValidIssueBranchName, parseIssueBranchName, getIssueBranchPrefix, matchesIssuePattern, detectBranchFormat } from '../src/lib/github/repositories/branch.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

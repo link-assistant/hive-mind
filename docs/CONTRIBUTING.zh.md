@@ -18,6 +18,7 @@
 - **测试**：关键路径 100% 测试覆盖率
 - **文档**：机器可读，节省 token
 - **源码布局**：将涉及多个文件的新功能放在 `src/<feature>/` 下，并将该功能共享的内部模块放在 `lib/` 下。采用 `src/hive-manager/task/report.mjs` 这样的路径，无需在文件名中重复功能名称。维护功能时逐步迁移现有代码，并保留其公开入口。
+- 将 GitHub CLI 命令、REST 和 GraphQL 操作放在 `src/lib/github/` 下。模块使用 `index.mjs` 等简洁的名称。运行 `node scripts/check-source-layout.mjs` 检查 `src/` 下的每个目录。目录直接包含的文件超过 15 个时会发出警告，超过 50 个时检查失败。
 
 ### 使用 Changesets 进行版本管理
 

@@ -19,8 +19,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { isAttachLogsEnabled, isTokensBudgetStatsEnabled, shouldPublishBudgetStats } from '../src/budget-stats-policy.lib.mjs';
-import { buildWorkingSessionSummaryDetails, buildSessionBudgetStatsData } from '../src/solve.results.lib.mjs';
+import { isAttachLogsEnabled, isTokensBudgetStatsEnabled, shouldPublishBudgetStats } from '../src/lib/limits/budget-stats-policy.mjs';
+import { buildWorkingSessionSummaryDetails, buildSessionBudgetStatsData } from '../src/lib/github/solve/results.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => readFile(path.join(repoRoot, relative), 'utf8');
@@ -59,7 +59,7 @@ assert.equal(await buildSessionBudgetStatsData({ argv: { tokensBudgetStats: fals
 
 assert.equal(buildWorkingSessionSummaryDetails(), '', 'the summary details block is always empty');
 
-const results = await read('src/solve.results.lib.mjs');
+const results = await read('src/lib/github/solve/results.mjs');
 const summaryComment = results.slice(results.indexOf('export const attachSolutionSummary'), results.indexOf('export const maybeAttachWorkingSessionSummary'));
 assert.ok(!summaryComment.includes('buildCostInfoString'), 'attachSolutionSummary must not render cost info');
 assert.ok(!summaryComment.includes('buildBudgetStatsString'), 'attachSolutionSummary must not render budget stats');
@@ -67,7 +67,7 @@ assert.ok(!summaryComment.includes('usageDetails'), 'attachSolutionSummary must 
 
 // --- one shared implementation for every working session ---------------------
 
-for (const file of ['src/solve.watch.lib.mjs', 'src/solve.auto-merge.lib.mjs']) {
+for (const file of ['src/lib/github/solve/watch.mjs', 'src/lib/github/merge/auto-merge.mjs']) {
   const source = await read(file);
   assert.ok(source.includes('buildSessionBudgetStatsData'), `${file} reuses the shared budget stats builder`);
   assert.ok(!/argv\.tokensBudgetStats && \w*[sS]essionId/.test(source), `${file} must not re-implement the budget stats gate`);
@@ -75,9 +75,9 @@ for (const file of ['src/solve.watch.lib.mjs', 'src/solve.auto-merge.lib.mjs']) 
 
 // The only place that renders budget stats into a GitHub comment is the log comment.
 const renderers = [];
-for (const file of ['src/solve.results.lib.mjs', 'src/github.lib.mjs', 'src/solve.watch.lib.mjs', 'src/solve.auto-merge.lib.mjs', 'src/solve.mjs']) {
+for (const file of ['src/lib/github/solve/results.mjs', 'src/lib/github/index.mjs', 'src/lib/github/solve/watch.mjs', 'src/lib/github/merge/auto-merge.mjs', 'src/solve.mjs']) {
   if ((await read(file)).includes('buildBudgetStatsString(')) renderers.push(file);
 }
-assert.deepEqual(renderers, ['src/github.lib.mjs'], `only the log comment renders budget stats, found: ${renderers.join(', ')}`);
+assert.deepEqual(renderers, ['src/lib/github/index.mjs'], `only the log comment renders budget stats, found: ${renderers.join(', ')}`);
 
 console.log('Issue #2132 budget stats placement tests passed');

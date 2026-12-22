@@ -16,11 +16,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_REVIEW_WINDOW_MINUTES, READY_FOR_REVIEW_BLOCKED_SIGNATURE, buildReadyForReviewBlockedComment, createReviewGate, normalizeReviewWindowMinutes, resolveReviewGateOptions } from '../src/solve.auto-merge-review-gate.lib.mjs';
-import { checkMergePrerequisites, checkReferenceState, extractReferences, findMergePrerequisiteDeclarations, formatPrerequisitesForComment, latestSessionSummary, stripHtmlComments } from '../src/merge-prerequisites.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { buildReadyForReviewComment } from '../src/external-review-limit.lib.mjs';
-import { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } from '../src/solve.auto-merge-ready-comment.lib.mjs';
+import { DEFAULT_REVIEW_WINDOW_MINUTES, READY_FOR_REVIEW_BLOCKED_SIGNATURE, buildReadyForReviewBlockedComment, createReviewGate, normalizeReviewWindowMinutes, resolveReviewGateOptions } from '../src/lib/github/merge/auto-merge-review-gate.mjs';
+import { checkMergePrerequisites, checkReferenceState, extractReferences, findMergePrerequisiteDeclarations, formatPrerequisitesForComment, latestSessionSummary, stripHtmlComments } from '../src/lib/github/merge/merge-prerequisites.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { buildReadyForReviewComment } from '../src/lib/github/reviews/external-review-limit.mjs';
+import { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } from '../src/lib/github/merge/auto-merge-ready-comment.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER = 'link-foundation';
@@ -140,7 +140,7 @@ test('case 6: unmet prerequisites replace "Ready to merge" with "Ready for revie
 });
 
 test('case 6: the external-review-limit "Ready for review" dedup does not mistake the blocked comment for its own', () => {
-  const source = readFileSync(join(root, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+  const source = readFileSync(join(root, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
   const signature = '## 🟡 Ready for review\n';
   assert.ok(source.includes('const commentSignature = `## 🟡 ${READY_FOR_REVIEW_MARKER}\\n`;'));
   assert.ok(buildReadyForReviewComment({ blocker: { details: [] }, ciStatus: {} }).includes(signature));
@@ -245,7 +245,7 @@ test('case 6: the ready comment is posted once per head SHA, and the blocked one
 });
 
 test('cases 1–3: the watch loop wiring', () => {
-  const source = readFileSync(join(root, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+  const source = readFileSync(join(root, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
   const windowStart = source.indexOf('let lastCheckTime = new Date();');
   const cooldown = source.indexOf('await interruptibleSleep(INITIAL_COOLDOWN_SECONDS * 1000);');
   assert.ok(windowStart !== -1 && cooldown !== -1 && windowStart < cooldown, 'comments posted during the initial cooldown are seen (case 1)');

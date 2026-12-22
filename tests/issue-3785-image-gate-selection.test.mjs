@@ -19,7 +19,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
   await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-m', 'base']);
   const base = (await git(['rev-parse', 'HEAD'])).stdout.trim();
   for (const [file, docker, otherOutputs = {}] of [
-    ['src/isolation-runner.lib.mjs', true],
+    ['src/lib/docker/isolation/index.mjs', true],
     ['src/codex-stock-skills-0.164.0.json', true],
     ['src/codex-stock-skills-0.172.0.json', true],
     ['package.json', true],
@@ -46,9 +46,9 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['experiments/issue-4289/start-command-terminal-evidence.mjs', false, { workflow: true }],
     // Issue #4029: helpers docker-pr-check mounts into the image under test.
     ['scripts/verify-capability-lifecycle.mjs', true],
-    ['scripts/capability-lifecycle-state.lib.mjs', true],
-    ['scripts/capability-lifecycle-provider.lib.mjs', true],
-    ['scripts/mounted-native-runtime.lib.mjs', true],
+    ['scripts/lib/capability-lifecycle-state.mjs', true],
+    ['scripts/lib/capability-lifecycle-provider.mjs', true],
+    ['scripts/lib/mounted-native-runtime.mjs', true],
     ['.github/actions/assemble-native-codex/action.yml', false, { workflow: true }],
     ['scripts/test-docker-task-pause.sh', false, { code: true }],
     ['scripts/test-hive-dry-run-integration.sh', false, { code: true }],

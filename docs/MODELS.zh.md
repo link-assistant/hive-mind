@@ -106,7 +106,7 @@ Live answers are cached for 1h 0m; pass --refresh to ignore the cache.
 
 Issue #2202 把这条写成硬性约束：_“模型提取绝不应触发任何令牌开销，否则此类方法
 必须从我们的代码库中排除。”_ 这是**来源**的属性，因此在声明来源的地方强制执行，
-而不是在每个调用点依赖信任（`src/model-catalogue-sources.lib.mjs`）。两道冗余的
+而不是在每个调用点依赖信任（`src/lib/models/catalogue-sources.mjs`）。两道冗余的
 防线：
 
 1. **`assertTokenFreeSource`** 拒绝任何未显式声明 `billable: false` 的来源。

@@ -18,14 +18,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { buildArgsFromParsedArgv, kebabToCamel } from '../src/cli-option-forwarding.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { buildArgsFromParsedArgv, kebabToCamel } from '../src/lib/cli/option-forwarding.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HIVE_MJS = path.resolve(__dirname, '..', 'src', 'hive.mjs');
 // Issue #3190: hive's auto-forward loop moved into the shared forwarding module.
-const FORWARDING_LIB = path.resolve(__dirname, '..', 'src', 'cli-option-forwarding.lib.mjs');
+const FORWARDING_LIB = path.resolve(__dirname, '..', 'src', 'lib/cli/option-forwarding.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -67,7 +67,7 @@ test('working-session-live-progress is on the hive auto-forward list', () => {
 
 // ---------------------------------------------------------------------------
 // 2. The fix is present in the shared forwarder hive uses (issue #3190 moved
-//    hive's auto-forward loop into src/cli-option-forwarding.lib.mjs).
+//    hive's auto-forward loop into src/lib/cli/option-forwarding.mjs).
 // ---------------------------------------------------------------------------
 const hiveSource = fs.readFileSync(HIVE_MJS, 'utf8');
 const forwardingSource = fs.readFileSync(FORWARDING_LIB, 'utf8');
@@ -82,13 +82,13 @@ test('shared forwarder guards against value === false for string/number options'
   // The fixed branch must include `value !== false` next to `value !== undefined`.
   const re = /\(def\.type === 'string' \|\| def\.type === 'number'\)\s*&&\s*value !== undefined\s*&&\s*value !== false/;
   if (!re.test(forwardingSource)) {
-    throw new Error("src/cli-option-forwarding.lib.mjs must read `(def.type === 'string' || def.type === 'number') && value !== undefined && value !== false`");
+    throw new Error("src/lib/cli/option-forwarding.mjs must read `(def.type === 'string' || def.type === 'number') && value !== undefined && value !== false`");
   }
 });
 
 test('shared forwarder cites issue #1718 next to the guard', () => {
   if (!forwardingSource.includes('Issue #1718') && !forwardingSource.includes('issue #1718')) {
-    throw new Error('src/cli-option-forwarding.lib.mjs should mention issue #1718 next to the guard');
+    throw new Error('src/lib/cli/option-forwarding.mjs should mention issue #1718 next to the guard');
   }
 });
 

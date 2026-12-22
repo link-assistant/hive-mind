@@ -21,12 +21,12 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkCIConsensus, checkAllPRCommitsCI } from '../src/github-merge-repo-actions.lib.mjs';
-import { decideGhostRunAction, describeConsensusDisagreement, dropOutOfBandChecks, findGhostQueuedRuns, partitionOutOfBandChecks, queuedForMs, retriggerGhostRuns, rerunSettledGhostRuns, createGhostRunState } from '../src/github-ci-stuck-runs.lib.mjs';
-import { findIncidentsOverlapping, fetchProviderIncidents, parseStatuspageSummary, getProviderStatusPageUrl } from '../src/provider-status.lib.mjs';
-import { buildStuckCiNoticeComment, createStuckCiMonitor } from '../src/solve.auto-merge-stuck-ci.lib.mjs';
-import { CI_WAIT_STUCK_MARKER, isToolGeneratedComment, isToolStatusComment } from '../src/tool-comments.lib.mjs';
-import { interruptibleSleep, isShutdownInProgress, markShutdownInProgress, parkIfShuttingDown, resetShutdownStateForTests } from '../src/interruptible-sleep.lib.mjs';
+import { checkCIConsensus, checkAllPRCommitsCI } from '../src/lib/github/merge/repo-actions.mjs';
+import { decideGhostRunAction, describeConsensusDisagreement, dropOutOfBandChecks, findGhostQueuedRuns, partitionOutOfBandChecks, queuedForMs, retriggerGhostRuns, rerunSettledGhostRuns, createGhostRunState } from '../src/lib/github/ci/ci-stuck-runs.mjs';
+import { findIncidentsOverlapping, fetchProviderIncidents, parseStatuspageSummary, getProviderStatusPageUrl } from '../src/lib/tools/provider-status.mjs';
+import { buildStuckCiNoticeComment, createStuckCiMonitor } from '../src/lib/github/merge/auto-merge-stuck-ci.mjs';
+import { CI_WAIT_STUCK_MARKER, isToolGeneratedComment, isToolStatusComment } from '../src/lib/github/comments/tool-comments.mjs';
+import { interruptibleSleep, isShutdownInProgress, markShutdownInProgress, parkIfShuttingDown, resetShutdownStateForTests } from '../src/lib/runtime/interruptible-sleep.mjs';
 
 const dataDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'case-studies', 'issue-4048', 'data');
 const ghostEvidence = JSON.parse(readFileSync(join(dataDir, 'public-link-cli-pr175-ghost-runs.json'), 'utf8'));
@@ -35,7 +35,7 @@ const incidentEvidence = JSON.parse(readFileSync(join(dataDir, 'githubstatus-inc
 const CLEAN = { mergeable: true, mergeableState: 'MERGEABLE', mergeStateStatus: 'CLEAN' };
 const quiet = { verbose: false };
 
-// getWorkflowRunsForSha shape (src/github-merge.lib.mjs)
+// getWorkflowRunsForSha shape (src/lib/github/merge/merge.mjs)
 const toRun = raw => ({ id: raw.id, name: raw.name, status: raw.status, conclusion: raw.conclusion, html_url: raw.html_url, event: raw.event, checkSuiteId: raw.check_suite_id, createdAt: raw.created_at, runStartedAt: raw.run_started_at, updatedAt: raw.updated_at });
 
 // ---------------------------------------------------------------- case A ---
@@ -180,7 +180,7 @@ test('case A, /merge queue: checkPRCIStatus drops out-of-band checks before deci
   assert.equal((await dropOutOfBandChecks([caseA.ciStatus.checks[2]], loadRuns)).checks.length, 1);
   const pullRequestFailure = [{ name: 'test', status: 'completed', conclusion: 'failure', checkSuiteId: 101 }];
   assert.equal((await dropOutOfBandChecks(pullRequestFailure, loadRuns)).checks, pullRequestFailure);
-  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'github-merge.lib.mjs'), 'utf8');
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'lib/github/merge/merge.mjs'), 'utf8');
   const body = source.slice(source.indexOf('export async function checkPRCIStatus'), source.indexOf('export async function checkPRCIStatus') + 6000);
   assert.match(body, /checkSuiteId: check\.check_suite\?\.id/);
   assert.match(body, /dropOutOfBandChecks\(allChecks/);

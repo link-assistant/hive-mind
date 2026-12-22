@@ -20,7 +20,7 @@ const PAT = 'custompatvalue-0123456789abcdef';
 process.env.TELEGRAM_OWNER_CHAT_ID = CHAT_ID;
 process.env.GITHUB_PAT = PAT;
 
-const { containsKnownToken, sanitizeForPublication, sanitizeOutput } = await import('../src/token-sanitization.lib.mjs');
+const { containsKnownToken, sanitizeForPublication, sanitizeOutput } = await import('../src/lib/logging/sanitize/token-sanitization.mjs');
 
 let passed = 0;
 let failed = 0;

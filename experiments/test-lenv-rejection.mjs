@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { LenvReader } from '../src/lenv-reader.lib.mjs';
+import { LenvReader } from '../src/lib/config/lenv-reader.mjs';
 
 const lenvReader = new LenvReader();
 

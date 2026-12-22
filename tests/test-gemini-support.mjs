@@ -10,9 +10,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildSystemPrompt, buildUserPrompt } from '../src/gemini.prompts.lib.mjs';
-import { buildGeminiArgs, detectGeminiPlainTextError, executeGeminiCommand, parseGeminiJsonOutput } from '../src/gemini.lib.mjs';
-import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
+import { buildSystemPrompt, buildUserPrompt } from '../src/lib/prompts/gemini.mjs';
+import { buildGeminiArgs, detectGeminiPlainTextError, executeGeminiCommand, parseGeminiJsonOutput } from '../src/lib/tools/gemini.mjs';
+import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
 import { buildModelOptionDescription, defaultModels, getToolDisplayName, primaryModelNames, resolveModelId, validateModelName } from '../src/models/index.mjs';
 
 let testsPassed = 0;

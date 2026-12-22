@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { buildUserMention } from '../src/buildUserMention.lib.mjs';
+import { buildUserMention } from '../src/lib/telegram/buildUserMention.mjs';
 
 console.log('Testing buildUserMention function...\n');
 

@@ -1,10 +1,10 @@
 // Run a log file through sanitizeLogFileToFile (default publication sanitizer)
 // and print the error.cause chain if it is blocked.
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
 const src = process.argv[2];
 const t0 = Date.now();
 let blockNo = 0;
-const { sanitizeForPublication } = (await import('../src/token-sanitization.lib.mjs')).default;
+const { sanitizeForPublication } = (await import('../src/lib/logging/sanitize/token-sanitization.mjs')).default;
 try {
   const r = await sanitizeLogFileToFile({
     sourcePath: src,

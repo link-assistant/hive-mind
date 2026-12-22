@@ -11,7 +11,7 @@
 import { strict as assert } from 'assert';
 
 // Import the actual detection function
-const { detectMalformedFlags } = await import('../src/option-suggestions.lib.mjs');
+const { detectMalformedFlags } = await import('../src/lib/cli/option-suggestions.mjs');
 
 let testsPassed = 0;
 let testsFailed = 0;

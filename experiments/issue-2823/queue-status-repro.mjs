@@ -7,8 +7,8 @@
  *
  * Run: node experiments/issue-2823/queue-status-repro.mjs
  */
-import { SolveQueue } from '../../src/telegram-solve-queue.lib.mjs';
-import { preloadAllLocales } from '../../src/i18n.lib.mjs';
+import { SolveQueue } from '../../src/lib/telegram/solve/queue.mjs';
+import { preloadAllLocales } from '../../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 const ROUTER = n => `https://github.com/link-assistant/router/issues/${n}`;

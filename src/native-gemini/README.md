@@ -1,7 +1,7 @@
 # Pinned native Gemini package recipe
 
 This directory ships with the Hive Mind npm package. The adjacent
-`native-gemini-package.lib.mjs` installs the verified Gemini 0.65.0 adapter into a
+`lib/native/native-gemini-package.mjs` installs the verified Gemini 0.65.0 adapter into a
 separate executable generation. Both image variants activate it from the
 installed npm artifact. The installed runtime verifier requires its complete
 native byte inventory. Default canonical storage selection, launcher admission

@@ -19,7 +19,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1914
  */
 
-import { buildStartCommandArgs, buildDockerIsolationStartArgs, checkDockerContainerRunning } from '../src/isolation-runner.lib.mjs';
+import { buildStartCommandArgs, buildDockerIsolationStartArgs, checkDockerContainerRunning } from '../src/lib/docker/isolation/index.mjs';
 
 let passed = 0;
 let failed = 0;

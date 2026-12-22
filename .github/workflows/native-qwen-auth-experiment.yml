@@ -11,7 +11,7 @@ on:
       - 'experiments/issue-3785/probe-qwen-native-cli.mjs'
       - 'experiments/issue-3785/probe-qwen-native-history.py'
       - 'experiments/issue-3785/native_process_group.py'
-      - 'src/shared-auth-refresh-lock.lib.mjs'
+      - 'src/lib/auth/shared-auth-refresh-lock.mjs'
       - 'scripts/npm-install-with-retry.mjs'
       - 'scripts/preinstall-use-m-packages.mjs'
       - '.github/workflows/native-qwen-auth-experiment.yml'

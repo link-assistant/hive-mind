@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
 /**
- * Test suite for lino.lib.mjs
+ * Test suite for lib/config/lino.mjs
  * Tests LINO (Links Notation) parsing and formatting functionality
  *
  * Related to issue #1086: Validation of LINO configuration for command-line options
  */
 
 // Import the lino library
-const linoModule = await import('../src/lino.lib.mjs');
+const linoModule = await import('../src/lib/config/lino.mjs');
 const { LinksNotationManager, lino, CACHE_FILES } = linoModule;
 
 let testsPassed = 0;
@@ -335,7 +335,7 @@ runTest('cacheExists for non-existent file', async () => {
 await Promise.all(pendingTests);
 
 console.log('\n' + '='.repeat(50));
-console.log(`Test Results for lino.lib.mjs:`);
+console.log(`Test Results for lib/config/lino.mjs:`);
 console.log(`  ✅ Passed: ${testsPassed}`);
 console.log(`  ❌ Failed: ${testsFailed}`);
 console.log('='.repeat(50));

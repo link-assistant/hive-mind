@@ -8,10 +8,10 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { resolveClaudeAuthorityCredentialsPath } from '../src/claude-auth-authority.lib.mjs';
-import { formatCodexLimitsSection, formatUsageMessage, getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resolveLimitsCredentialPaths, resetLimitCache } from '../src/limits.lib.mjs';
-import { DISPLAY_THRESHOLDS, QUEUE_CONFIG, resolveWeeklyQueueThreshold } from '../src/queue-config.lib.mjs';
-import { checkApiLimits, checkSystemResources } from '../src/telegram-solve-queue.throttling.lib.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/claude/auth/authority.mjs';
+import { formatCodexLimitsSection, formatUsageMessage, getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resolveLimitsCredentialPaths, resetLimitCache } from '../src/lib/limits/index.mjs';
+import { DISPLAY_THRESHOLDS, QUEUE_CONFIG, resolveWeeklyQueueThreshold } from '../src/lib/queue/config.mjs';
+import { checkApiLimits, checkSystemResources } from '../src/lib/telegram/solve/queue.throttling.mjs';
 
 const fixtureHome = await mkdtemp(join(tmpdir(), 'queue-thresholds-4190-'));
 after(() => rm(fixtureHome, { recursive: true, force: true }));
@@ -58,7 +58,7 @@ test('links notation and environment overrides take precedence over the default 
       '--input-type=module',
       '-e',
       `
-    import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold } from './src/queue-config.lib.mjs';
+    import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold } from './src/lib/queue/config.mjs';
     console.log(JSON.stringify({
       disk: QUEUE_CONFIG.thresholds.disk, diskDisplay: DISPLAY_THRESHOLDS.DISK,
       github: QUEUE_CONFIG.thresholds.githubApi, legacyGithub: QUEUE_CONFIG.GITHUB_API_THRESHOLD,

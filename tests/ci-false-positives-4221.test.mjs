@@ -55,11 +55,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolveNpmLatest, satisfiesNodeRange } from '../scripts/dependency-freshness.lib.mjs';
-import { isInstallationToken } from '../src/github-write-access.lib.mjs';
-import { uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
-import { postTrackedComment } from '../src/tool-comments.lib.mjs';
-import { autoAcceptInviteForRepo } from '../src/solve.accept-invite.lib.mjs';
+import { resolveNpmLatest, satisfiesNodeRange } from '../src/lib/github/automation/dependency-freshness.mjs';
+import { isInstallationToken } from '../src/lib/github/repositories/write-access.mjs';
+import { uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
+import { postTrackedComment } from '../src/lib/github/comments/tool-comments.mjs';
+import { autoAcceptInviteForRepo } from '../src/lib/github/repositories/accept-invite.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(join(repoRoot, path), 'utf8');
@@ -303,13 +303,13 @@ test('F11: npm-audit covers every committed npm lockfile', () => {
 });
 
 test('F8: a failed gh-upload-log attempt is a warning, not an error', () => {
-  const source = read('src/log-upload.lib.mjs');
+  const source = read('src/lib/github/logs/log-upload.mjs');
   assert.doesNotMatch(source, /❌ gh-upload-log failed \(\$\{label\}/);
   assert.doesNotMatch(source, /❌ gh-upload-log exited 0 but printed no log URL/);
   assert.doesNotMatch(source, /❌ Uploading the log as parts stopped/);
   assert.match(source, /⚠️ {2}gh-upload-log failed \(\$\{label\}, attempt/);
   // The final outcome, after every fallback, is still reported as an error.
-  assert.match(read('src/github.lib.mjs'), /❌ gh-upload-log failed'/);
+  assert.match(read('src/lib/github/index.mjs'), /❌ gh-upload-log failed'/);
 });
 
 /** Four README siblings at `initial`, then `steps` of [file, content] commits; returns every head. */
@@ -401,7 +401,7 @@ test('F14: an installation token publishes the log on the branch without running
     assert.equal(tried.calls.length, 1, 'any other token still tries gh-upload-log first');
     assert.equal(tried.value.success, true);
     // The caller decides from GH_TOKEN, only when the branch fallback exists.
-    assert.match(read('src/github.lib.mjs'), /publishToBranch: [^\n]+installationToken: isInstallationToken\(\)/);
+    assert.match(read('src/lib/github/index.mjs'), /publishToBranch: [^\n]+installationToken: isInstallationToken\(\)/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -442,7 +442,7 @@ test('F15: no read-only gh probe mirrors its raw answer into the log', () => {
   walk('src');
   assert.deepEqual(offenders, [], 'bind QUIET_PROBE (`$(QUIET_PROBE)` or `quietProbe($)`) so the answer is captured, not mirrored');
   // The issue-link repair reads the issue and the pull request as JSON.
-  assert.match(read('src/solve.results.lib.mjs'), /const quiet = quietProbe\(command\);/);
+  assert.match(read('src/lib/github/solve/results.mjs'), /const quiet = quietProbe\(command\);/);
 });
 
 test('F16: --auto-accept-invite skips an installation token instead of claiming nothing is pending', async () => {
@@ -489,7 +489,7 @@ const permissionsCheck = (tokenLine, env) => {
     writeFileSync(join(bin, 'gh'), `#!/bin/sh\nprintf 'github.com\\n  - Active account: true\\n  - Token: ${tokenLine}\\n'\n`, { mode: 0o755 });
     const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...base } = process.env;
     // Warnings go to stderr, so both streams are read.
-    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(join(repoRoot, 'src/github.lib.mjs'))}); console.log('RESULT', await m.checkGitHubPermissions());`], { cwd: bin, env: { ...base, ...env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8', timeout: 60_000 });
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(join(repoRoot, 'src/lib/github/index.mjs'))}); console.log('RESULT', await m.checkGitHubPermissions());`], { cwd: bin, env: { ...base, ...env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8', timeout: 60_000 });
     return `${run.stdout}${run.stderr}`;
   } finally {
     rmSync(bin, { recursive: true, force: true });

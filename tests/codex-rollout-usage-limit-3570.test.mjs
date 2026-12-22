@@ -19,8 +19,8 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { executeCodexCommand } = await import('../src/codex.lib.mjs');
-const { classifyCodexRateLimitSnapshot, readCodexRolloutLimitFacts } = await import('../src/codex-rollout-usage-limit.lib.mjs');
+const { executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
+const { classifyCodexRateLimitSnapshot, readCodexRolloutLimitFacts } = await import('../src/lib/codex/rollout-usage-limit.mjs');
 
 const THREAD_ID = '019a3570-0000-7000-8000-000000003570';
 // 2026-10-20 11:00 UTC, the reset of the issue #3570 weekly window.

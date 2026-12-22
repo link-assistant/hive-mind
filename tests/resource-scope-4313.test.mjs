@@ -1,11 +1,11 @@
 /** @hive-mind-test-suite default,pr-essential */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpuCapacity, cpuTime, filesystem, linuxTicks, macAvailable, memoryProbe, parseLoad, storage } from '../src/resource-probes.lib.mjs';
-import { selectDisk, snapshotMetric } from '../src/resource-scope.lib.mjs';
-import { getLimitCache, resetLimitCache, formatUsageMessage } from '../src/limits.lib.mjs';
-import { checkSystemResources } from '../src/telegram-solve-queue.throttling.lib.mjs';
-import { QUEUE_CONFIG } from '../src/queue-config.lib.mjs';
+import { cpuCapacity, cpuTime, filesystem, linuxTicks, macAvailable, memoryProbe, parseLoad, storage } from '../src/lib/resources/resource-probes.mjs';
+import { selectDisk, snapshotMetric } from '../src/lib/resources/resource-scope.mjs';
+import { getLimitCache, resetLimitCache, formatUsageMessage } from '../src/lib/limits/index.mjs';
+import { checkSystemResources } from '../src/lib/telegram/solve/queue.throttling.mjs';
+import { QUEUE_CONFIG } from '../src/lib/queue/config.mjs';
 
 const GiB = 2 ** 30;
 const docker = {
@@ -112,7 +112,7 @@ test('reject inconsistent snapshots and malformed CPU inputs', () => {
 });
 
 test('Docker socket preflight uses labelled host space if daemon path is hidden', async () => {
-  const { checkDockerDiskSpace } = await import('../src/docker-disk-space.lib.mjs');
+  const { checkDockerDiskSpace } = await import('../src/lib/docker/disk-space.mjs');
   const getDollar = async () => () => async () => ({ code: 1, stdout: '' });
   const result = await checkDockerDiskSpace(false, { getDollar, snapshot: async () => ({ availableBytes: 3 * GiB }) });
   assert.equal(result.availableGiB, 3);
@@ -120,7 +120,7 @@ test('Docker socket preflight uses labelled host space if daemon path is hidden'
 });
 
 test('expired cached host data cannot extend the snapshot lifetime', async t => {
-  const { getCachedMemoryInfo } = await import('../src/limits.lib.mjs');
+  const { getCachedMemoryInfo } = await import('../src/lib/limits/index.mjs');
   t.after(resetLimitCache);
   const stale = { success: true, memory: { scope: 'host', expiresAt: Date.now() - 1 } };
   getLimitCache().set('memory', stale);

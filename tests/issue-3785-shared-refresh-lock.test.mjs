@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { withSharedAuthRefreshLock } from '../src/shared-auth-refresh-lock.lib.mjs';
+import { withSharedAuthRefreshLock } from '../src/lib/auth/shared-auth-refresh-lock.mjs';
 
 const helper = fileURLToPath(new URL('../experiments/issue-3785/shared-refresh-lock-worker.mjs', import.meta.url));
 const workers = new Map();

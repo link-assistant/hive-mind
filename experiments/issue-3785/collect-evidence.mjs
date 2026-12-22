@@ -5,8 +5,8 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { sanitizeForPublication } from '../../src/token-sanitization.lib.mjs';
-import { sanitizeLogFileToFile, findResidualCredentialBlock } from '../../src/log-sanitize-stream.lib.mjs';
+import { sanitizeForPublication } from '../../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeLogFileToFile, findResidualCredentialBlock } from '../../src/lib/logging/sanitize-stream.mjs';
 
 const dest = 'docs/case-studies/issue-3785/evidence';
 await mkdir(dest, { recursive: true });

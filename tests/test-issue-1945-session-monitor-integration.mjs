@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Integration test: the captured solve log markers from
- * `solve.disk-diagnostics.lib.mjs` are recovered by
- * `session-monitor.lib.mjs` and turned into the expected Telegram extraSection
+ * `lib/solve/disk-diagnostics.mjs` are recovered by
+ * `lib/sessions/monitor/index.mjs` and turned into the expected Telegram extraSection
  * with the right warnings on (issues #1945/#1988).
  *
  * This test does NOT spawn a real solve run or attach to Telegram. It writes a
@@ -22,8 +22,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildDiskMarker, parseDiskMarkers, formatDiskDiagnosticsBlock, WARNING_THRESHOLD_BYTES, DISK_PHASE_AFTER_CLONE, DISK_PHASE_AFTER_AGENT } from '../src/solve.disk-diagnostics.lib.mjs';
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
+import { buildDiskMarker, parseDiskMarkers, formatDiskDiagnosticsBlock, WARNING_THRESHOLD_BYTES, DISK_PHASE_AFTER_CLONE, DISK_PHASE_AFTER_AGENT } from '../src/lib/solve/disk-diagnostics.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 
 let passed = 0;
 let failed = 0;

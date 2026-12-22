@@ -2,7 +2,7 @@
 /**
  * Version Parsing Unit Tests
  *
- * Tests for the parseVersion() and normalizeDate() functions in version-info.lib.mjs
+ * Tests for the parseVersion() and normalizeDate() functions in lib/version/info.mjs
  * Validates that all raw --version output strings are normalized to uniform format:
  *   <version> (<commit>, <date>, etc.)
  *
@@ -20,7 +20,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { parseVersion, formatVersionMessage, normalizeDate } from '../src/version-info.lib.mjs';
+import { parseVersion, formatVersionMessage, normalizeDate } from '../src/lib/version/info.mjs';
 import { test, printSummary, getFailCount } from './test-helpers.mjs';
 
 // ============================================================================

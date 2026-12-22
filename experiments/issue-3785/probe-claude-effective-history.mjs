@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../../src/isolation-runner.mounts.lib.mjs';
+import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../../src/lib/docker/isolation/mounts.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-effective-history-'));

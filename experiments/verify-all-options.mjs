@@ -15,7 +15,7 @@ console.log('='.repeat(80));
 
 const readmeContent = fs.readFileSync('README.md', 'utf8');
 const hiveContent = fs.readFileSync('src/hive.mjs', 'utf8');
-const solveConfigContent = fs.readFileSync('src/solve.config.lib.mjs', 'utf8');
+const solveConfigContent = fs.readFileSync('src/lib/solve/config.mjs', 'utf8');
 
 // Extract solve options from README
 console.log('\n📋 SOLVE COMMAND OPTIONS FROM README:');
@@ -36,7 +36,7 @@ if (hiveSection) {
 }
 
 // Extract solve options from code
-console.log('\n💻 SOLVE COMMAND OPTIONS FROM CODE (solve.config.lib.mjs):');
+console.log('\n💻 SOLVE COMMAND OPTIONS FROM CODE (lib/solve/config.mjs):');
 console.log('-'.repeat(80));
 const solveOptionMatches = solveConfigContent.matchAll(/\.option\('([^']+)',\s*\{[^}]*description:\s*['"`]([^'"`]+)['"`][^}]*default:\s*([^,}]+)[^}]*\}/g);
 for (const match of solveOptionMatches) {
@@ -69,7 +69,7 @@ if (hiveAutoContMatch) {
   console.log(`  "${hiveAutoContMatch[1].trim()}"`);
 }
 
-console.log('\nIn CODE (solve.config.lib.mjs):');
+console.log('\nIn CODE (lib/solve/config.mjs):');
 const solveCodeMatch = solveConfigContent.match(/\.option\('auto-continue',\s*\{[^}]*description:\s*[`']([^`']+)[`']/);
 if (solveCodeMatch) {
   console.log(`  "${solveCodeMatch[1]}"`);

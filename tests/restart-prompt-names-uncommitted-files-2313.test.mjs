@@ -23,15 +23,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import * as agentPrompts from '../src/agent.prompts.lib.mjs';
-import * as claudePrompts from '../src/claude.prompts.lib.mjs';
-import * as codexPrompts from '../src/codex.prompts.lib.mjs';
-import * as geminiPrompts from '../src/gemini.prompts.lib.mjs';
-import * as opencodePrompts from '../src/opencode.prompts.lib.mjs';
-import * as qwenPrompts from '../src/qwen.prompts.lib.mjs';
-import { classifyToolResultError, collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/claude.stream-events.lib.mjs';
-import { buildUncommittedChangesFeedback } from '../src/uncommitted-changes-feedback.lib.mjs';
-import { noteSessionInput, recordSessionOutcome, resetSessionProgress, stopWhenSessionRepeated, takeRepeatedSessionFeedback } from '../src/session-progress.lib.mjs';
+import * as agentPrompts from '../src/lib/prompts/agent.mjs';
+import * as claudePrompts from '../src/lib/prompts/claude.mjs';
+import * as codexPrompts from '../src/lib/prompts/codex.mjs';
+import * as geminiPrompts from '../src/lib/prompts/gemini.mjs';
+import * as opencodePrompts from '../src/lib/prompts/opencode.mjs';
+import * as qwenPrompts from '../src/lib/prompts/qwen.mjs';
+import { classifyToolResultError, collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/claude/runtime/stream-events.mjs';
+import { buildUncommittedChangesFeedback } from '../src/lib/git/uncommitted-changes-feedback.mjs';
+import { noteSessionInput, recordSessionOutcome, resetSessionProgress, stopWhenSessionRepeated, takeRepeatedSessionFeedback } from '../src/lib/sessions/progress.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -101,13 +101,13 @@ await test('Formal AI gets the same system prompt as every other model (no empty
 await test('the Formal AI prompt dialect is gone', () => {
   assert.equal(existsSync(join(root, 'src', 'formal-ai-prompt.lib.mjs')), false);
   for (const [tool] of promptModules) {
-    const source = readFileSync(join(root, 'src', `${tool}.prompts.lib.mjs`), 'utf8');
-    assert.doesNotMatch(source, /isFormalAiModel|buildFormalAiRepositoryPrompt/, `${tool}.prompts.lib.mjs`);
+    const source = readFileSync(join(root, 'src', `lib/prompts/${tool}.mjs`), 'utf8');
+    assert.doesNotMatch(source, /isFormalAiModel|buildFormalAiRepositoryPrompt/, `lib/prompts/${tool}.mjs`);
   }
 });
 
 await test('all three uncommitted-changes paths build the same feedback', () => {
-  for (const file of ['solve.auto-merge.lib.mjs', 'solve.preparation.lib.mjs', 'solve.watch.lib.mjs']) {
+  for (const file of ['lib/github/merge/auto-merge.mjs', 'lib/github/solve/preparation.mjs', 'lib/github/solve/watch.mjs']) {
     const source = readFileSync(join(root, 'src', file), 'utf8');
     assert.match(source, /buildUncommittedChangesFeedback\(/, file);
     assert.doesNotMatch(source, /REVERTING them if they are not needed/, `${file} must not keep its own wording`);
@@ -121,7 +121,7 @@ await test("the Kotlin restart's final `git commit` result is benign", () => {
   const facts = collectClaudeStreamEventFacts({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content }] } });
   assert.equal(facts.toolResultErrorCategory, 'nothing_to_commit');
   const terminal = updateTerminalToolResult(null, facts);
-  assert.equal(terminal.failed && !terminal.benign, false, 'claude.lib.mjs must not report "Final tool result failed"');
+  assert.equal(terminal.failed && !terminal.benign, false, 'lib/tools/claude.mjs must not report "Final tool result failed"');
   assert.equal(classifyToolResultError('Exit code 1\nOn branch main\nnothing to commit, working tree clean').category, 'nothing_to_commit');
 });
 
@@ -160,7 +160,7 @@ await test('changed input + same outcome -> the no-progress verdict stands', asy
 });
 
 await test('every restart records its input and appends the escalation (executeToolIteration)', () => {
-  const source = readFileSync(join(root, 'src', 'solve.restart-shared.lib.mjs'), 'utf8');
+  const source = readFileSync(join(root, 'src', 'lib/github/solve/restart-shared.mjs'), 'utf8');
   // #2316 appends the repeated-tool-call breaker's reason to the same input, so it counts as a changed input too.
   assert.match(source, /const feedbackLines = \[\.\.\.\(params\.feedbackLines \|\| \[\]\), \.\.\.takeRepeatedSessionFeedback\(\)(, \.\.\.takeRepeatedToolCallFeedback\(\))?\];[^\n]*\n\s+noteSessionInput\(feedbackLines\);/);
 });

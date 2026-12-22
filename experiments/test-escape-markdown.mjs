@@ -4,7 +4,7 @@
  * Test script for escapeMarkdownV2 function
  */
 
-import { escapeMarkdownV2 } from '../src/telegram-markdown.lib.mjs';
+import { escapeMarkdownV2 } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 // Test cases with default behavior (preserveCodeBlocks: false - full escape)
 const testCasesDefault = [

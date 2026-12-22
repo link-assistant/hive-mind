@@ -15,11 +15,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { MAX_SUB_ISSUES_PER_PARENT, REPOSITORY_MODE_MARKER, buildClosingKeywordBlock, buildCombinedIssueBody, buildCombinedIssueTitle, buildOpenIssuesApiArgs, buildRepositoryModeSummaryLines, isPullRequestEntry, normalizeOpenIssueEntry, selectOldestOpenIssues } from '../src/solve.repository-mode.lib.mjs';
-import { SUB_ISSUE_ATTACH_BACKOFF_MS, SUB_ISSUE_ATTACH_DELAY_MS, attachSubIssues, parseRepositoryModeUrl, prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
-import { DEFAULT_ENSURE_SUB_ISSUES_LIMIT, buildEnsureSubIssuesFeedback, buildMissingReferenceBlock, findMissingSubIssueReferences, formatEnsureSubIssuesLimit, normalizeEnsureSubIssuesLimit, normalizeSubIssueEntry } from '../src/solve.ensure-sub-issues.detect.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/solve.config.lib.mjs';
-import { validateGitHubUrl } from '../src/solve.validation.lib.mjs';
+import { MAX_SUB_ISSUES_PER_PARENT, REPOSITORY_MODE_MARKER, buildClosingKeywordBlock, buildCombinedIssueBody, buildCombinedIssueTitle, buildOpenIssuesApiArgs, buildRepositoryModeSummaryLines, isPullRequestEntry, normalizeOpenIssueEntry, selectOldestOpenIssues } from '../src/lib/github/repositories/repository-mode.mjs';
+import { SUB_ISSUE_ATTACH_BACKOFF_MS, SUB_ISSUE_ATTACH_DELAY_MS, attachSubIssues, parseRepositoryModeUrl, prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { DEFAULT_ENSURE_SUB_ISSUES_LIMIT, buildEnsureSubIssuesFeedback, buildMissingReferenceBlock, findMissingSubIssueReferences, formatEnsureSubIssuesLimit, normalizeEnsureSubIssuesLimit, normalizeSubIssueEntry } from '../src/lib/github/solve/ensure-sub-issues.detect.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
+import { validateGitHubUrl } from '../src/lib/solve/validation.mjs';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -531,7 +531,7 @@ test('solve.mjs runs the sub-issue check after the other post-solve loops', () =
 });
 
 test('the restart iteration cannot recurse into itself', async () => {
-  const loopSource = await readFile(new URL('../src/solve.ensure-sub-issues.lib.mjs', import.meta.url), 'utf8');
+  const loopSource = await readFile(new URL('../src/lib/github/solve/ensure-sub-issues.mjs', import.meta.url), 'utf8');
   assert.match(loopSource, /ensureAllSubIssuesAddressed: 0/);
   assert.match(loopSource, /'ensure-all-sub-issues-addressed': 0/);
 });

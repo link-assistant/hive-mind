@@ -5,7 +5,7 @@
 // The tool-failure chokepoint in solve.mjs already auto-commits, but the EXCEPTION paths
 // (uncaught exception, unhandled rejection, and the top-level catch via
 // handleMainExecutionError) used to exit WITHOUT preserving the work the agent left on disk.
-// handleFailure() in solve.error-handlers.lib.mjs now performs the same guarded auto-commit
+// handleFailure() in lib/github/solve/error-handlers.mjs now performs the same guarded auto-commit
 // at the start, gated by criticalErrorRecovery.autoCommitUncommittedChanges and the presence
 // of cleanupContext.tempDir.
 //
@@ -17,8 +17,8 @@
 
 import assert from 'assert';
 
-const { handleFailure } = await import('../src/solve.error-handlers.lib.mjs');
-const { criticalErrorRecovery } = await import('../src/config.lib.mjs');
+const { handleFailure } = await import('../src/lib/github/solve/error-handlers.mjs');
+const { criticalErrorRecovery } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing failure-path auto-commit (Issue #1845, R2)\n');
 

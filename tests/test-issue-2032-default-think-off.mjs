@@ -5,10 +5,10 @@
 
 import assert from 'node:assert/strict';
 
-const { parseArguments } = await import('../src/solve.config.lib.mjs');
-const { resolveThinkingSettings, setClaudeVersion } = await import('../src/claude.lib.mjs');
-const { getClaudeEnv } = await import('../src/config.lib.mjs');
-const { resolveCodexReasoningEffort } = await import('../src/codex.options.lib.mjs');
+const { parseArguments } = await import('../src/lib/solve/config.mjs');
+const { resolveThinkingSettings, setClaudeVersion } = await import('../src/lib/tools/claude.mjs');
+const { getClaudeEnv } = await import('../src/lib/config/config.mjs');
+const { resolveCodexReasoningEffort } = await import('../src/lib/codex/runtime/options.mjs');
 
 const issueUrl = 'https://github.com/link-assistant/hive-mind/issues/2032';
 

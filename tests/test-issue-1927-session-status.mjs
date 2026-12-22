@@ -11,7 +11,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
-import { normalizeExitCode, classifyExitStatus, describeExitSignal, isExecutingSessionStatus, isTerminalSessionStatus, isKilledSessionStatus, isFailureSessionStatus, RUNNING_SESSION_STATUSES, KILLED_SESSION_STATUSES, FAILURE_SESSION_STATUSES, TERMINAL_SESSION_STATUSES } from '../src/session-status.lib.mjs';
+import { normalizeExitCode, classifyExitStatus, describeExitSignal, isExecutingSessionStatus, isTerminalSessionStatus, isKilledSessionStatus, isFailureSessionStatus, RUNNING_SESSION_STATUSES, KILLED_SESSION_STATUSES, FAILURE_SESSION_STATUSES, TERMINAL_SESSION_STATUSES } from '../src/lib/sessions/status.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: session-status vocabulary & exit-code classification');

@@ -16,10 +16,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { DEFAULT_REVIEW_BOTS, REVIEW_BOT_ACTIVITY_QUERY, buildReviewBotFindingLines, createReviewBotFindingsTracker, createReviewBotMatcher, evaluateReviewBotActivity, isReviewBotFeedback, normalizeBotLogin, parseCodexReviewState, parseReviewBotsOption, reviewBotSignal } from '../src/review-bots.lib.mjs';
-import { getReviewBotsSubPrompt } from '../src/review-bots.prompts.lib.mjs';
-import { checkForNonBotComments, reviewsAsFeedbackComments } from '../src/solve.auto-merge-helpers.lib.mjs';
-import { createReviewGate, resolveReviewGateOptions } from '../src/solve.auto-merge-review-gate.lib.mjs';
+import { DEFAULT_REVIEW_BOTS, REVIEW_BOT_ACTIVITY_QUERY, buildReviewBotFindingLines, createReviewBotFindingsTracker, createReviewBotMatcher, evaluateReviewBotActivity, isReviewBotFeedback, normalizeBotLogin, parseCodexReviewState, parseReviewBotsOption, reviewBotSignal } from '../src/lib/github/reviews/review-bots.mjs';
+import { getReviewBotsSubPrompt } from '../src/lib/prompts/review-bots.mjs';
+import { checkForNonBotComments, reviewsAsFeedbackComments } from '../src/lib/github/merge/auto-merge-helpers.mjs';
+import { createReviewGate, resolveReviewGateOptions } from '../src/lib/github/merge/auto-merge-review-gate.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'example';
@@ -306,7 +306,7 @@ test('review gate: unreadable activity fails open, and --review-bots none reads 
 });
 
 test('watch loop wiring: review app findings block "Ready to merge", and pending review apps are waited for first', async () => {
-  const source = await readFile(new URL('../src/solve.auto-merge.lib.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');
   assert.match(source, /!hasNewReviewThreads && !hasNewReviewBotFindings &&/);
   const waitIndex = source.indexOf("'Waiting for review bots:'");
   assert.ok(waitIndex > 0 && waitIndex < source.indexOf("'PR IS MERGEABLE!'"), 'the wait comes before "Ready to merge" and auto-merge');
@@ -337,7 +337,7 @@ test('prompt: the review-app instruction names the apps, the signals and a bound
 
 for (const tool of tools) {
   test(`prompt: the ${tool} system prompt tells the AI about review apps`, async () => {
-    const prompts = await import(`../src/${tool}.prompts.lib.mjs`);
+    const prompts = await import(`../src/lib/prompts/${tool}.mjs`);
     const system = prompts.buildSystemPrompt(params);
     assert.ok(system.includes(getReviewBotsSubPrompt(params).trim()), tool);
     assert.doesNotMatch(prompts.buildSystemPrompt({ ...params, argv: { reviewBots: 'none' } }), /review apps such as/, `${tool} with --review-bots none`);

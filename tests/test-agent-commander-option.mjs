@@ -6,13 +6,13 @@
 import assert from 'node:assert/strict';
 import { stdout } from 'node:process';
 
-import { buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { AGENT_COMMANDER_TOOLS, buildAgentCommanderControllerOptions, buildAgentCommanderToolOptions, executeWithAgentCommander, summarizeAgentCommanderResult, validateAgentCommanderConnection } from '../src/agent-commander.lib.mjs';
-import { CLAUDE_MEMORY_DISABLE_ENV, buildCodexMemoryDisableConfigArgs } from '../src/agent-memory-policy.lib.mjs';
-import { buildCodexAuxiliaryDisableConfigArgs } from '../src/auxiliary-model-calls-policy.lib.mjs';
-import { buildAgentBudgetStats, buildBudgetStatsString } from '../src/claude.budget-stats.lib.mjs';
+import { buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { AGENT_COMMANDER_TOOLS, buildAgentCommanderControllerOptions, buildAgentCommanderToolOptions, executeWithAgentCommander, summarizeAgentCommanderResult, validateAgentCommanderConnection } from '../src/lib/tools/agent-commander.mjs';
+import { CLAUDE_MEMORY_DISABLE_ENV, buildCodexMemoryDisableConfigArgs } from '../src/lib/agents/memory-policy.mjs';
+import { buildCodexAuxiliaryDisableConfigArgs } from '../src/lib/agents/auxiliary-model-calls-policy.mjs';
+import { buildAgentBudgetStats, buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 const logs = [];
 const log = async message => {

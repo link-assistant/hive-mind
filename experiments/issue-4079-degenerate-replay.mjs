@@ -6,7 +6,7 @@
 // header is put back before every record, as in issue-4079-stderr-replay.mjs.
 // Prints positions and counts only, never log content.
 import { readFileSync } from 'node:fs';
-import { createDegenerateOutputDetector } from '../src/codex-turn-guard.lib.mjs';
+import { createDegenerateOutputDetector } from '../src/lib/codex/turn-guard.mjs';
 
 const lines = readFileSync(process.argv[2], 'utf8').split('\n');
 const detector = createDegenerateOutputDetector({ limit: Number(process.env.LIMIT || 200) });

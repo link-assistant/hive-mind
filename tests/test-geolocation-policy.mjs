@@ -4,15 +4,15 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildCodexGeolocationConfigArgs, buildGeolocationEnv, isGeolocationSharingEnabled, SHARE_GEOLOCATION_OPTION, withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
-import { getWorkLocale, setWorkLocale } from '../src/i18n.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { getPreservedSolveCliArgs } from '../src/solve.forwarded-args.lib.mjs';
-import { buildArgsFromParsedArgv } from '../src/cli-option-forwarding.lib.mjs';
-import { buildAgentCommanderControllerOptions } from '../src/agent-commander.lib.mjs';
-import { parseTaskArguments } from '../src/task.config.lib.mjs';
-import { buildStartAgentArgs } from '../src/task.agent-command.lib.mjs';
+import { buildCodexGeolocationConfigArgs, buildGeolocationEnv, isGeolocationSharingEnabled, SHARE_GEOLOCATION_OPTION, withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { getWorkLocale, setWorkLocale } from '../src/lib/i18n/i18n.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { getPreservedSolveCliArgs } from '../src/lib/solve/forwarded-args.mjs';
+import { buildArgsFromParsedArgv } from '../src/lib/cli/option-forwarding.mjs';
+import { buildAgentCommanderControllerOptions } from '../src/lib/tools/agent-commander.mjs';
+import { parseTaskArguments } from '../src/lib/tasks/config.mjs';
+import { buildStartAgentArgs } from '../src/lib/tasks/agent-command.mjs';
 
 const tools = ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen'];
 const privateArgs = ['-c', 'tools.web_search.location={country="",region="",city="",timezone=""}'];
@@ -37,7 +37,7 @@ test('all six system prompt builders apply the selected policy', async () => {
   setWorkLocale('en');
   try {
     for (const tool of tools) {
-      const { buildSystemPrompt } = await import(`../src/${tool}.prompts.lib.mjs`);
+      const { buildSystemPrompt } = await import(`../src/lib/prompts/${tool}.mjs`);
       for (const shareGeolocation of [false, true]) {
         const params = { owner: 'example', repo: 'project', issueNumber: 1, prNumber: 2, branchName: 'test', argv: { tool, shareGeolocation } };
         const prompt = buildSystemPrompt(params);

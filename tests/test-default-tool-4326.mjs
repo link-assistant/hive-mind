@@ -1,12 +1,12 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
-import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig as solve } from '../src/solve.config.lib.mjs';
-import { createYargsConfig as hive } from '../src/hive.config.lib.mjs';
-import { createYargsConfig as task } from '../src/task.config.lib.mjs';
-import { parseArgsWithYargs } from '../src/telegram-solve-command.lib.mjs';
-import { getCommandTool } from '../src/telegram-command-args.lib.mjs';
-import { parseOrganizeRequest } from '../src/telegram-organize-command.lib.mjs';
+import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig as solve } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as hive } from '../src/lib/hive/config.mjs';
+import { createYargsConfig as task } from '../src/lib/tasks/config.mjs';
+import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
+import { getCommandTool } from '../src/lib/telegram/messages/telegram-command-args.mjs';
+import { parseOrganizeRequest } from '../src/lib/telegram/commands/telegram-organize-command.mjs';
 
 for (const [args, expected] of [
   [[], 'codex'],

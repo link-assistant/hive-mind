@@ -34,9 +34,9 @@ globalThis.use = async name => {
   return await import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
-const { buildMissingClaudeResultMessage } = await import('../src/claude.stream-events.lib.mjs');
-const { classifyRetryableError } = await import('../src/tool-retry.lib.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { buildMissingClaudeResultMessage } = await import('../src/lib/claude/runtime/stream-events.mjs');
+const { classifyRetryableError } = await import('../src/lib/tools/runtime/retry.mjs');
 
 let passed = 0;
 let failed = 0;

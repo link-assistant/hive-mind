@@ -18,7 +18,7 @@
  *   - Suite 1: exit-handler exposes delegateSignalHandling() and it is reset by resetExitHandler().
  *   - Suite 2: hive.mjs spawns solve detached, owns signals via delegation, tracks children for
  *              force-kill, and no longer blanket-tags stderr as ERROR.
- *   - Suite 3: exit-handler.lib.mjs guards SIGINT/SIGTERM with the delegation flag.
+ *   - Suite 3: lib/runtime/exit-handler.mjs guards SIGINT/SIGTERM with the delegation flag.
  *   - Suite 4: (integration) when delegation is enabled, the global SIGINT handler stands down
  *              and an external graceful handler completes and exits 0 (vs. 130 by default).
  *   - Suite 5: (integration) a detached child does NOT receive a process-group SIGINT and runs
@@ -34,7 +34,7 @@ import { spawn } from 'node:child_process';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
-const exitHandlerPath = join(repoRoot, 'src', 'exit-handler.lib.mjs');
+const exitHandlerPath = join(repoRoot, 'src', 'lib/runtime/exit-handler.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -87,7 +87,7 @@ console.log('─'.repeat(60));
 
 {
   const hive = await readFile(join(repoRoot, 'src', 'hive.mjs'), 'utf-8');
-  const shutdown = await readFile(join(repoRoot, 'src', 'hive.shutdown.lib.mjs'), 'utf-8');
+  const shutdown = await readFile(join(repoRoot, 'src', 'lib/hive/shutdown.mjs'), 'utf-8');
 
   // hive.mjs owns: signal delegation, detached spawn, child tracking, neutral stderr tagging,
   // and wiring the shutdown manager.
@@ -102,7 +102,7 @@ console.log('─'.repeat(60));
   assert(hive.includes('worker-${workerId} stderr]'), 'hive.mjs tags solve stderr with a neutral "stderr" marker');
   assert(hive.includes('Issue #1823'), 'hive.mjs references Issue #1823 in comments');
 
-  // hive.shutdown.lib.mjs owns: the uncapped graceful wait + the second-interrupt force-kill.
+  // lib/hive/shutdown.mjs owns: the uncapped graceful wait + the second-interrupt force-kill.
   assert(shutdown.includes('forceKillActiveSolveChildren'), 'shutdown lib has a force-kill helper for a second interrupt');
   assert(shutdown.includes('process.kill(-child.pid'), 'force-kill targets the whole process group via negative pid');
   assert(shutdown.includes('Received second'), 'a second interrupt triggers force-stop messaging');
@@ -114,7 +114,7 @@ console.log('─'.repeat(60));
   assert(shutdown.includes("process.kill(child.pid, 'SIGTERM')"), 'forwarding targets the solve PROCESS via positive pid (command-stream ignores SIGTERM)');
 
   // hive enables the working-session guard for every solve worker by default (the one CTRL+C change).
-  const hiveConfig = await readFile(join(repoRoot, 'src', 'hive.config.lib.mjs'), 'utf-8');
+  const hiveConfig = await readFile(join(repoRoot, 'src', 'lib/hive/config.mjs'), 'utf-8');
   assert(hiveConfig.includes("'do-not-shutdown-in-the-middle-of-working-session'"), 'hive registers the working-session option');
   assert(/do-not-shutdown-in-the-middle-of-working-session'[\s\S]*?default: true/.test(hiveConfig), 'hive defaults the working-session guard to true (forwarded to each /solve)');
 
@@ -124,9 +124,9 @@ console.log('─'.repeat(60));
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Test Suite 3: exit-handler.lib.mjs guards signals with the flag
+// Test Suite 3: lib/runtime/exit-handler.mjs guards signals with the flag
 // ═══════════════════════════════════════════════════════════════════
-console.log('\n🧪 Test Suite 3: exit-handler.lib.mjs delegation guard');
+console.log('\n🧪 Test Suite 3: lib/runtime/exit-handler.mjs delegation guard');
 console.log('─'.repeat(60));
 
 {
@@ -314,7 +314,7 @@ console.log('\n🧪 Test Suite 6: createShutdownManager runtime behavior');
 console.log('─'.repeat(60));
 
 {
-  const { createShutdownManager } = await import(join(repoRoot, 'src', 'hive.shutdown.lib.mjs'));
+  const { createShutdownManager } = await import(join(repoRoot, 'src', 'lib/hive/shutdown.mjs'));
 
   // Mock process.kill so we can observe force-kill calls without touching real processes.
   const realKill = process.kill;

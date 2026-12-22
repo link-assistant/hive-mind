@@ -1,11 +1,14 @@
 /** Offline reproduction using the exact pre-fix process counter from main. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { getLimitCache } from '../../src/limits.lib.mjs';
-import { SolveQueue } from '../../src/telegram-solve-queue.lib.mjs';
-import { classifyToolProcesses } from '../../src/queue-work.lib.mjs';
+import { historicalModule } from '../issue-1422/historical-module.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getCachedCodexLimits, getLimitCache } from '../../src/lib/limits/index.mjs';
+import { SolveQueue } from '../../src/lib/telegram/solve/queue.mjs';
+import { classifyToolProcesses } from '../../src/lib/queue/work.mjs';
 
-const source = execFileSync('git', ['show', 'b92e0596b:src/telegram-solve-queue.helpers.lib.mjs'], { encoding: 'utf8' });
+const source = historicalModule('b92e0596b', 'src/telegram-solve-queue.helpers.lib.mjs');
 const original = source.slice(source.indexOf('export async function getRunningProcesses('), source.indexOf('/**\n * Count running claude processes.')).replace('export ', '');
 // The actual old counter consumes synthetic pgrep output; no provider requests,
 // subprocesses representing vendors, credentials or service termination.
@@ -17,7 +20,15 @@ const records = [
 const queue = new SolveQueue({ autoStart: false, getToolProcessSnapshot: async () => classifyToolProcesses(records), getRunningSessionItems: async () => [] });
 queue.checkSystemResources = async () => ({ ok: true, reasons: [] });
 const cache = getLimitCache();
-cache.set('codex', { success: true, usage: { currentSession: { percentage: 10 }, allModels: { percentage: 98 } } });
+// The usage cache partitions results by credential path and generation.
+const home = mkdtempSync(join(tmpdir(), 'queue-work-4021-'));
+process.once('exit', () => rmSync(home, { recursive: true, force: true }));
+process.env.CODEX_HOME = home;
+delete process.env.CODEX_AUTH_HOME;
+delete process.env.HIVE_MIND_CODEX_AUTH_IDENTITY;
+process.env.HIVE_MIND_USE_ROUTER = '0';
+writeFileSync(join(home, 'auth.json'), '{}');
+await getCachedCodexLimits(false, { fetchLimits: async () => ({ success: true, usage: { currentSession: { percentage: 10 }, allModels: { percentage: 98 } } }) });
 cache.set('github', { success: true, githubRateLimit: { usedPercentage: 10 } });
 const before = await oldCounter('codex');
 assert.equal(before.count, 2);

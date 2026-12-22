@@ -1,5 +1,5 @@
 /* global console, process */
-for (const f of ['session-kill-diagnostics.lib.mjs', 'solve-progress.lib.mjs', 'solve.watch-progress.lib.mjs', 'log-upload.lib.mjs', 'github.lib.mjs', 'log-upload-failure.lib.mjs', 'session-monitor.lib.mjs', 'solve.auto-merge-stuck-ci.lib.mjs', 'solve.interrupt.lib.mjs', 'session-kill-recovery.lib.mjs', 'solve.auto-merge.lib.mjs']) {
+for (const f of ['lib/sessions/kill/diagnostics.mjs', 'lib/solve/progress.mjs', 'lib/solve/watch-progress.mjs', 'lib/github/logs/log-upload.mjs', 'lib/github/index.mjs', 'lib/github/logs/log-upload-failure.mjs', 'lib/sessions/monitor/index.mjs', 'lib/github/merge/auto-merge-stuck-ci.mjs', 'lib/solve/interrupt.mjs', 'lib/sessions/kill/recovery.mjs', 'lib/github/merge/auto-merge.mjs']) {
   try {
     await import(`../src/${f}`);
     console.log('ok', f);

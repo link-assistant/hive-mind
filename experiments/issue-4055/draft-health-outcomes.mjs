@@ -4,8 +4,8 @@
  * to findRepeatedFailure, newest first, so a missed streak can be explained.
  * Usage: GITHUB_REPOSITORY=owner/repo node experiments/issue-4055/draft-health-outcomes.mjs [untilIso]
  */
-import { ghApi, ghList } from '../../scripts/github-actions.lib.mjs';
-import { DRAFT_STEP, findRepeatedFailure, runOutcomeFromAnnotations } from '../../scripts/formal-ai-draft-health.lib.mjs';
+import { ghApi, ghList } from '../../src/lib/github/automation/actions.mjs';
+import { DRAFT_STEP, findRepeatedFailure, runOutcomeFromAnnotations } from '../../src/lib/github/automation/formal-ai-draft-health.mjs';
 const repository = process.env.GITHUB_REPOSITORY || 'link-assistant/hive-mind';
 const until = process.argv[2] ? new Date(process.argv[2]) : new Date();
 const since = new Date(until.getTime() - 7 * 24 * 3600_000).toISOString();

@@ -28,10 +28,10 @@ let modules;
 
 try {
   modules = {
-    claude: await import('../src/claude.prompts.lib.mjs'),
-    agent: await import('../src/agent.prompts.lib.mjs'),
-    codex: await import('../src/codex.prompts.lib.mjs'),
-    opencode: await import('../src/opencode.prompts.lib.mjs'),
+    claude: await import('../src/lib/prompts/claude.mjs'),
+    agent: await import('../src/lib/prompts/agent.mjs'),
+    codex: await import('../src/lib/prompts/codex.mjs'),
+    opencode: await import('../src/lib/prompts/opencode.mjs'),
   };
 } catch (e) {
   console.error(`Failed to import prompt modules: ${e.message}`);
@@ -53,7 +53,7 @@ const baseParams = {
 for (const [name, mod] of Object.entries(modules)) {
   const buildSystemPrompt = mod.buildSystemPrompt;
 
-  console.log(`\n📋 Tests for ${name}.prompts.lib.mjs\n`);
+  console.log(`\n📋 Tests for lib/prompts/${name}.mjs\n`);
 
   test(`[${name}] Vision model → screenshot section uses github.com/blob/?raw=true URL format`, () => {
     const prompt = buildSystemPrompt({ ...baseParams, modelSupportsVision: true });
@@ -82,7 +82,7 @@ for (const name of ['claude', 'agent']) {
 console.log('\n📋 Source code verification tests\n');
 
 for (const name of Object.keys(modules)) {
-  test(`${name}.prompts.lib.mjs: uses github.com/blob/?raw=true URL format via screenshotRepoPath`, () => {
+  test(`lib/prompts/${name}.mjs: uses github.com/blob/?raw=true URL format via screenshotRepoPath`, () => {
     const content = modules[name].buildSystemPrompt({ ...baseParams, modelSupportsVision: true });
     const urls = [...content.matchAll(/https:\/\/[^\s)]+/g)].map(([url]) => new URL(url));
     assert.ok(
@@ -93,18 +93,18 @@ for (const name of Object.keys(modules)) {
     assert.ok(!/raw\.githubusercontent\.com/.test(content), 'Should NOT use raw.githubusercontent.com');
   });
 
-  test(`${name}.prompts.lib.mjs: does NOT have repoIsPrivate parameter (simplified approach)`, () => {
-    const content = readFileSync(join(__dirname, `../src/${name}.prompts.lib.mjs`), 'utf-8');
+  test(`lib/prompts/${name}.mjs: does NOT have repoIsPrivate parameter (simplified approach)`, () => {
+    const content = readFileSync(join(__dirname, `../src/lib/prompts/${name}.mjs`), 'utf-8');
     assert.ok(!content.includes('repoIsPrivate'), 'Should NOT have repoIsPrivate parameter (no longer needed)');
   });
 }
 
 // Lib files should not use getRepoVisibility
 for (const name of ['claude', 'agent']) {
-  test(`${name}.lib.mjs: does NOT import or use getRepoVisibility (simplified approach)`, () => {
-    const content = readFileSync(join(__dirname, `../src/${name}.lib.mjs`), 'utf-8');
-    assert.ok(!content.includes('getRepoVisibility'), `${name}.lib.mjs should NOT import getRepoVisibility (no longer needed)`);
-    assert.ok(!content.includes('repoIsPrivate'), `${name}.lib.mjs should NOT use repoIsPrivate`);
+  test(`lib/tools/${name}.mjs: does NOT import or use getRepoVisibility (simplified approach)`, () => {
+    const content = readFileSync(join(__dirname, `../src/lib/tools/${name}.mjs`), 'utf-8');
+    assert.ok(!content.includes('getRepoVisibility'), `lib/tools/${name}.mjs should NOT import getRepoVisibility (no longer needed)`);
+    assert.ok(!content.includes('repoIsPrivate'), `lib/tools/${name}.mjs should NOT use repoIsPrivate`);
   });
 }
 

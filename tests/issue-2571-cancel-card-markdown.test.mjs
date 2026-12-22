@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { updateQueueCardForCancellation } from '../src/telegram-start-stop-command.lib.mjs';
-import { parseTelegramLegacyMarkdown, validateTelegramText } from '../src/telegram-markdown-validator.lib.mjs';
+import { updateQueueCardForCancellation } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
+import { parseTelegramLegacyMarkdown, validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 
 function cardItem() {
   const edits = [];

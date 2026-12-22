@@ -27,7 +27,7 @@ for path, lines in sorted(sites.items()):
         needs_import = True
     body = '\n'.join(src)
     if needs_import and not re.search(r'\bquietProbe\b[^\n]*from', body) and 'quietProbe } = await import' not in body:
-        rel = os.path.relpath('src/quiet-probe.lib.mjs', os.path.dirname(path))
+        rel = os.path.relpath('src/lib/runtime/quiet-probe.mjs', os.path.dirname(path))
         rel = rel if rel.startswith('.') else './' + rel
         stmt = f"import {{ quietProbe }} from '{rel}'; // issue #4221: keep read-only probe answers out of the attached log"
         last = max((i for i, l in enumerate(src) if re.match(r"^import .* from '[^']+';", l) or re.match(r"^import '[^']+';", l)), default=None)

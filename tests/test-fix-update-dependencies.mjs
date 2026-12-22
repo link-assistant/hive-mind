@@ -10,16 +10,16 @@
 import assert from 'assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildAutomationSection, buildDependabotConfig, buildEcosystemsSection, buildStandardPrompt, buildStandardPromptParagraphs, buildUpdateDependenciesIssueBody, buildUpdateDependenciesIssueTitle, DEPENDENCY_ECOSYSTEMS, mapRepositoryToEcosystems, matchesEcosystem, MAX_DEPENDABOT_DIRECTORIES, REPORT_UPSTREAM_PARAGRAPH, resolveDependabotEntries, UPDATE_DEPENDENCIES_FORWARDED_SOLVE_OPTIONS, UPDATE_DEPENDENCIES_ISSUE_LABELS, UPDATE_DEPENDENCIES_ISSUE_TITLE, UPDATE_DEPENDENCIES_ISSUE_TYPE } from '../src/fix.update-dependencies.lib.mjs';
-import { buildSolveArgs, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, FIX_SOLVE_OPTIONS, partitionFixArgs, solveOptionsForMode } from '../src/fix.args.lib.mjs';
-import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/fix.update-dependencies-issue.lib.mjs';
-import { getRepositoryFiles } from '../src/fix.github.lib.mjs';
-import { buildUpdateAllDependenciesSubPrompt, getUpdateAllDependenciesSubPrompt } from '../src/update-dependencies.prompts.lib.mjs';
-import { KEEP_WORKING_PROMPT } from '../src/solve.keep-working.detect.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { applyFixCommandDefaults, FIX_OWN_OPTIONS } from '../src/telegram-fix-command.lib.mjs';
-import { findTaskGeneratedIssueMode, TASK_GENERATED_ISSUE_MODES } from '../src/telegram-task-command.lib.mjs';
+import { buildAutomationSection, buildDependabotConfig, buildEcosystemsSection, buildStandardPrompt, buildStandardPromptParagraphs, buildUpdateDependenciesIssueBody, buildUpdateDependenciesIssueTitle, DEPENDENCY_ECOSYSTEMS, mapRepositoryToEcosystems, matchesEcosystem, MAX_DEPENDABOT_DIRECTORIES, REPORT_UPSTREAM_PARAGRAPH, resolveDependabotEntries, UPDATE_DEPENDENCIES_FORWARDED_SOLVE_OPTIONS, UPDATE_DEPENDENCIES_ISSUE_LABELS, UPDATE_DEPENDENCIES_ISSUE_TITLE, UPDATE_DEPENDENCIES_ISSUE_TYPE } from '../src/lib/fix/update-dependencies.mjs';
+import { buildSolveArgs, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, FIX_SOLVE_OPTIONS, partitionFixArgs, solveOptionsForMode } from '../src/lib/fix/args.mjs';
+import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/lib/fix/update-dependencies-issue.mjs';
+import { getRepositoryFiles } from '../src/lib/github/fix/github.mjs';
+import { buildUpdateAllDependenciesSubPrompt, getUpdateAllDependenciesSubPrompt } from '../src/lib/prompts/update-dependencies.mjs';
+import { KEEP_WORKING_PROMPT } from '../src/lib/github/solve/keep-working.detect.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { applyFixCommandDefaults, FIX_OWN_OPTIONS } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
+import { findTaskGeneratedIssueMode, TASK_GENERATED_ISSUE_MODES } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -506,7 +506,7 @@ await test('every tool system prompt includes the sub-prompt when the option is 
   // the option as a silent no-op for anyone using --tool <that one>.
   const params = { owner: 'owner', repo: 'repo', issueNumber: 1, branchName: 'issue-1' };
   for (const tool of ['claude', 'codex', 'opencode', 'agent', 'qwen', 'gemini']) {
-    const { buildSystemPrompt } = await import(`../src/${tool}.prompts.lib.mjs`);
+    const { buildSystemPrompt } = await import(`../src/lib/prompts/${tool}.mjs`);
     const enabled = buildSystemPrompt({ ...params, argv: { updateAllDependencies: true } });
     const disabled = buildSystemPrompt({ ...params, argv: {} });
     assert.match(enabled, /Dependency updates \(--update-all-dependencies\)/, `${tool} includes the sub-prompt`);

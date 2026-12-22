@@ -11,7 +11,7 @@
 //   current   allowed= a-one,a-two,c-one | violations= 0
 import process from 'node:process';
 import console from 'node:console';
-import { execFileSync } from 'node:child_process';
+import { historicalModule } from '../issue-1422/historical-module.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,11 +22,11 @@ const repoRoot = process.cwd();
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4057-compare-'));
 try {
   // The old module imports a sibling by relative path; rewrite it to the current file.
-  const oldSource = execFileSync('git', ['show', `${oldRef}:src/codex-skill-catalog.lib.mjs`], { cwd: repoRoot, encoding: 'utf8' }).replaceAll("from './", `from '${pathToFileURL(path.join(repoRoot, 'src')).href}/`);
+  const oldSource = historicalModule(oldRef, 'src/codex-skill-catalog.lib.mjs');
   const oldModule = path.join(root, 'old-codex-skill-catalog.mjs');
   await fs.writeFile(oldModule, oldSource);
   const old = await import(pathToFileURL(oldModule).href);
-  const current = await import(pathToFileURL(path.join(repoRoot, 'src', 'codex-skill-catalog.lib.mjs')).href);
+  const current = await import(pathToFileURL(path.join(repoRoot, 'src', 'lib/codex/skill-catalog.mjs')).href);
 
   const projectDir = path.join(root, 'checkout');
   const codexHome = path.join(root, 'codex-home');

@@ -125,7 +125,7 @@ Issue #2202 states it as a hard constraint: _"models extraction should never
 trigger any tokens expense, otherwise such methods must be excluded from our
 codebase."_ That is a property of the **sources**, so it is enforced where a
 source is declared rather than trusted at each call site
-(`src/model-catalogue-sources.lib.mjs`). Two redundant guards:
+(`src/lib/models/catalogue-sources.mjs`). Two redundant guards:
 
 1. **`assertTokenFreeSource`** rejects any source that has not explicitly
    declared `billable: false`. A source cannot become billable by omission.

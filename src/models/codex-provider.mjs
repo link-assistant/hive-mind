@@ -1,10 +1,10 @@
-import { fetchJsonWithRetry } from '../network-retry.lib.mjs';
+import { fetchJsonWithRetry } from '../lib/network/retry.mjs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
-import { normalizeCataloguePayload } from '../model-catalogue-fetch.lib.mjs';
-import { isRouterEnabled } from '../router-isolation.lib.mjs';
+import { normalizeCataloguePayload } from '../lib/models/catalogue-fetch.mjs';
+import { isRouterEnabled } from '../lib/router/isolation.mjs';
 import { traceModelResolution } from './aliases.mjs';
 
 const CACHE_TTL_MS = 60_000;

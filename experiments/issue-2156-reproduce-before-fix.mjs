@@ -3,7 +3,7 @@
  * Synthetic token only.
  */
 const SYNTHETIC_GHO = `gho_SYNTHETIC0000NotARealToken1111111111`;
-const { sanitizeCredentialText } = await import('./src/credential-sanitization-core.lib.mjs');
+const { sanitizeCredentialText } = await import('./src/lib/logging/sanitize/credential-sanitization-core.mjs');
 
 const escaped = `{\\"token\\":\\"SYNTHETIC_ESCAPED_JSON_VALUE_9999\\"}`;
 console.log('root cause 2 — escaped JSON assignment');

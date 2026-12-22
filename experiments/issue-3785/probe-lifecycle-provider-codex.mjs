@@ -21,7 +21,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { startSyntheticVendorProvider } from '../../scripts/capability-lifecycle-provider.lib.mjs';
+import { startSyntheticVendorProvider } from '../../scripts/lib/capability-lifecycle-provider.mjs';
 
 const codex = process.argv[2] || 'codex';
 const features = process.argv[3] || 'remote_plugin = false';

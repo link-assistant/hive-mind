@@ -24,11 +24,11 @@
 
 import assert from 'node:assert/strict';
 
-import { assertSupportedFormalAiBackend } from '../src/formal-ai-runtime.lib.mjs';
-import { assertSupportedHiveMindVersion, HIVE_MIND_MIN_VERSION_ENV, isHiveMindVersionAtLeast, readRequiredHiveMindVersion } from '../src/formal-ai-version.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
-import { formatSessionRuntimeLine, resolveSessionRuntime } from '../src/session-runtime-provenance.lib.mjs';
-import { buildTaskImageProvenanceEnv, describeTaskImage, isMutableImageReference, parseImageReference, readTaskImageDigest, readTaskImageProvenance, refreshTaskImage, resetTaskImageRefreshCache, shouldPullTaskImage, TASK_IMAGE_ENV, TASK_IMAGE_PULL_POLICY_ENV } from '../src/task-image-refresh.lib.mjs';
+import { assertSupportedFormalAiBackend } from '../src/lib/formal-ai/runtime.mjs';
+import { assertSupportedHiveMindVersion, HIVE_MIND_MIN_VERSION_ENV, isHiveMindVersionAtLeast, readRequiredHiveMindVersion } from '../src/lib/formal-ai/version.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
+import { formatSessionRuntimeLine, resolveSessionRuntime } from '../src/lib/sessions/runtime-provenance.mjs';
+import { buildTaskImageProvenanceEnv, describeTaskImage, isMutableImageReference, parseImageReference, readTaskImageDigest, readTaskImageProvenance, refreshTaskImage, resetTaskImageRefreshCache, shouldPullTaskImage, TASK_IMAGE_ENV, TASK_IMAGE_PULL_POLICY_ENV } from '../src/lib/tasks/image-refresh.mjs';
 
 const DIGEST = 'sha256:1111111111111111111111111111111111111111111111111111111111111111';
 

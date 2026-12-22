@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import os from 'node:os';
 import path from 'node:path';
-import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../../src/codex-stock-skills.lib.mjs';
-import { runAgentConfigAudit } from '../../src/agent-config-audit.lib.mjs';
+import { CODEX_STOCK_SKILLS, validateCodexStockSkills } from '../../src/lib/codex/stock/skills.mjs';
+import { runAgentConfigAudit } from '../../src/lib/agents/config/audit.mjs';
 
 const execute = promisify(execFile);
 const root = await mkdtemp(path.join(os.tmpdir(), 'hive-3785-pristine-'));

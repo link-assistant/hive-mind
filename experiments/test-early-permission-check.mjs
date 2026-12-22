@@ -13,7 +13,7 @@
  */
 
 // Dynamically import the permission check function
-const githubLib = await import('../src/github.lib.mjs');
+const githubLib = await import('../src/lib/github/index.mjs');
 const { checkRepositoryWritePermission } = githubLib;
 
 // Mock log function to capture output

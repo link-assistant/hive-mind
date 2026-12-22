@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Queue isolation test for issue #1551: agent queue should be independent from claude queue
 import assert from 'node:assert/strict';
-import { createIsolationAwareQueueCallback } from '../src/telegram-isolation.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { createIsolationAwareQueueCallback } from '../src/lib/telegram/isolation.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 const q = new SolveQueue({ verbose: false, autoStart: false });
 const mk = (n, tool) => ({ url: `https://github.com/t/r/issues/${n}`, args: '', requester: 'u', infoBlock: 'T', tool });

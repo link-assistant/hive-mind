@@ -28,8 +28,8 @@
 
 import { createRequire } from 'node:module';
 
-import { detectSecretsWithSecretlint } from '../src/token-sanitization.lib.mjs';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { detectSecretsWithSecretlint } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const require = createRequire(import.meta.url);
 

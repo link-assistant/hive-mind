@@ -21,11 +21,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { FORMAL_AI_IMAGE_REPOSITORY } from '../../src/formal-ai-image.lib.mjs';
-import { buildFormalAiTaskEnv } from '../../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY } from '../../src/lib/formal-ai/image.mjs';
+import { buildFormalAiTaskEnv } from '../../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../../src/lib/formal-ai/version.mjs';
 
 const execFileAsync = promisify(execFile);
 const docker = async args => (await execFileAsync('docker', args, { maxBuffer: 32 * 1024 * 1024 })).stdout.trim();

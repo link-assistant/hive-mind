@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { readBinaryPackageVersion, updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
+import { readBinaryPackageVersion, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
 
 /** A Bun-style global install: bin/<name> links to node_modules/<package>/<entry>. */
 const makeInstall = (root, { binary, packageName, version, entry }) => {
@@ -105,7 +105,7 @@ test('a binary outside any matching package (a native installer) falls back to -
 
 test('the git identity repair hint names the published package', () => {
   // `npm install -g @link-foundation/gh-setup-git-identity` is a 404: the package is unscoped.
-  const source = fs.readFileSync(new URL('../src/solve.validation.lib.mjs', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/lib/solve/validation.mjs', import.meta.url), 'utf8');
   assert.ok(!source.includes('@link-foundation/gh-setup-git-identity'));
   assert.ok(source.includes('npm install -g gh-setup-git-identity'));
 });

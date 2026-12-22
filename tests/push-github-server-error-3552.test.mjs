@@ -25,13 +25,13 @@
 
 import assert from 'node:assert/strict';
 
-import { describeTransientError, isGitHubServerError, isTransientNetworkError } from '../src/transient-errors.lib.mjs';
-import { wrapDollarWithGitRetry } from '../src/git-retry.lib.mjs';
-import { wrapDollarWithGhRetry } from '../src/github-rate-limit.lib.mjs';
-import { buildPushRejectionExplanation, classifyPushRejection, handleRejectedPushForAutoPr } from '../src/solve.branch-divergence.lib.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { isNonFastForward, pushWithRebaseRetry } from '../scripts/version-and-commit.lib.mjs';
-import { pushWithTransientRetry } from '../scripts/helm-release.lib.mjs';
+import { describeTransientError, isGitHubServerError, isTransientNetworkError } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { wrapDollarWithGitRetry } from '../src/lib/git/retry.mjs';
+import { wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
+import { buildPushRejectionExplanation, classifyPushRejection, handleRejectedPushForAutoPr } from '../src/lib/github/repositories/branch-divergence.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { isNonFastForward, pushWithRebaseRetry } from '../scripts/lib/version-and-commit.mjs';
+import { pushWithTransientRetry } from '../scripts/lib/helm-release.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

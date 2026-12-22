@@ -22,8 +22,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { archiveFormalAiSidecarLogs, checkFormalAiSidecarLogging } from '../src/formal-ai-sidecar-logs.lib.mjs';
-import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, ensureFormalAiMemoryVolume } from '../src/formal-ai-sidecar.lib.mjs';
+import { archiveFormalAiSidecarLogs, checkFormalAiSidecarLogging } from '../src/lib/formal-ai/sidecar-logs.mjs';
+import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, ensureFormalAiMemoryVolume } from '../src/lib/formal-ai/sidecar.mjs';
 
 const IMAGE = 'hive-mind-issue-3583-box:test';
 const CONTAINER = 'hive-mind-issue-3583-sidecar';

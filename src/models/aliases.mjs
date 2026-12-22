@@ -12,12 +12,12 @@
  * introduced after this release gets its alias without a code change.
  *
  * This is a leaf module with no imports so ./catalog.mjs and
- * ../codex.options.lib.mjs can use it without the `use-m` bootstrap.
+ * ../lib/codex/runtime/options.mjs can use it without the `use-m` bootstrap.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2591
  */
 
-import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId } from '../antigravity-runtime.lib.mjs';
+import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId } from '../lib/antigravity/runtime.mjs';
 
 // gpt-<generation>-<family>: gpt-6-astra, gpt-6.1-sol, gpt-5.6-terra
 const CODEX_FAMILY_MODEL_PATTERN = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/;

@@ -76,17 +76,17 @@ async function runTests() {
 
   await asyncTest('cleanup logic exists in shared restart module used by watch mode', async () => {
     // Read the shared restart module and verify the cleanup code exists
-    const restartSharedContent = await fs.readFile(path.join(process.cwd(), 'src/solve.restart-shared.lib.mjs'), 'utf-8');
-    const watchContent = await fs.readFile(path.join(process.cwd(), 'src/solve.watch.lib.mjs'), 'utf-8');
+    const restartSharedContent = await fs.readFile(path.join(process.cwd(), 'src/lib/github/solve/restart-shared.mjs'), 'utf-8');
+    const watchContent = await fs.readFile(path.join(process.cwd(), 'src/lib/github/solve/watch.mjs'), 'utf-8');
 
-    assert.ok(restartSharedContent.includes('.playwright-mcp'), 'solve.restart-shared.lib.mjs should contain .playwright-mcp cleanup logic');
-    assert.ok(restartSharedContent.includes('cleanupPlaywrightMcpFolder'), 'solve.restart-shared.lib.mjs should have cleanupPlaywrightMcpFolder function');
-    assert.ok(watchContent.includes('checkForUncommittedChanges'), 'solve.watch.lib.mjs should use shared uncommitted-change checks');
+    assert.ok(restartSharedContent.includes('.playwright-mcp'), 'lib/github/solve/restart-shared.mjs should contain .playwright-mcp cleanup logic');
+    assert.ok(restartSharedContent.includes('cleanupPlaywrightMcpFolder'), 'lib/github/solve/restart-shared.mjs should have cleanupPlaywrightMcpFolder function');
+    assert.ok(watchContent.includes('checkForUncommittedChanges'), 'lib/github/solve/watch.mjs should use shared uncommitted-change checks');
   });
 
   await asyncTest('CLI option for playwright-mcp-auto-cleanup exists', async () => {
     // Read the config file and verify the CLI option exists
-    const configContent = await fs.readFile(path.join(process.cwd(), 'src/solve.config.lib.mjs'), 'utf-8');
+    const configContent = await fs.readFile(path.join(process.cwd(), 'src/lib/solve/config.mjs'), 'utf-8');
 
     assert.ok(configContent.includes('playwright-mcp-auto-cleanup'), 'Config should have playwright-mcp-auto-cleanup option');
     assert.ok(configContent.includes('default: true'), 'playwright-mcp-auto-cleanup should default to true');

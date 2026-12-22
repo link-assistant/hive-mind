@@ -14,7 +14,7 @@ def resolve(path, resolutions):
 ours = lambda a, b: a
 theirs = lambda a, b: b
 
-resolve('src/agent.lib.mjs', [
+resolve('src/lib/tools/agent.mjs', [
 """      const validationEnv = { ...process.env, ...getAgentModelOverlayEnv({ mappedModel }), ...buildGeolocationEnv() }; // Issue #2625: models Agent's provider table lacks
       await assertSharedToolData({ tool: 'agent', env: validationEnv });
       assertRouterTaskAuthentication({ tool: 'agent', env: { ...validationEnv, ...(options.useRouter === true ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
@@ -28,7 +28,7 @@ resolve('src/agent.lib.mjs', [
     await assertSharedToolData({ tool: 'agent', env: agentEnv });
 """,
 ])
-resolve('src/claude.connection.lib.mjs', [
+resolve('src/lib/claude/runtime/connection.mjs', [
 """        checkRouter();
         result = await runConnection`printf hi | claude --model ${mappedModel} -p --append-system-prompt ${withGeolocationPolicy('')}`;
 """,
@@ -36,8 +36,8 @@ resolve('src/claude.connection.lib.mjs', [
           result = await runConnection`timeout ${Math.floor(timeouts.claudeCli / 1000)} claude --model ${mappedModel} -p ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })} --append-system-prompt ${withGeolocationPolicy('')}`;
 """,
 ])
-resolve('src/claude.lib.mjs', [lambda a, b: a.replace('...toolInvocation.env };', '...toolInvocation.env, ...buildGeolocationEnv(argv) };')])
-resolve('src/codex.lib.mjs', [
+resolve('src/lib/tools/claude.mjs', [lambda a, b: a.replace('...toolInvocation.env };', '...toolInvocation.env, ...buildGeolocationEnv(argv) };')])
+resolve('src/lib/tools/codex.mjs', [
 """    const connectionEnv = { ...getCodexExecEnv(verbose), ...buildGeolocationEnv() };
     checkRouter(connectionEnv);
     const geolocationArgs = buildCodexGeolocationConfigArgs();
@@ -49,8 +49,8 @@ resolve('src/codex.lib.mjs', [
     let isResumeMode = !!argv.resume;
 """,
 ])
-resolve('src/formal-ai-version.lib.mjs', [theirs])
-resolve('src/gemini.lib.mjs', [
+resolve('src/lib/formal-ai/version.mjs', [theirs])
+resolve('src/lib/tools/gemini.mjs', [
 """    const command = await admittedCommand();
     const testResult = await runConnection`printf %s ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })} | timeout ${Math.floor(timeouts.geminiCli / 1000)} ${command} --prompt ${promptText('prompt.templates.connection.gemini')} --output-format json --model ${mappedModel}`;
 """,
@@ -61,7 +61,7 @@ resolve('src/gemini.lib.mjs', [
 """,
 lambda a, b: a.replace('const geminiEnv = { ...process.env, ...toolInvocation.env };', 'const geminiEnv = { ...process.env, ...toolInvocation.env, ...buildGeolocationEnv(argv) };'),
 ])
-resolve('src/opencode.lib.mjs', [
+resolve('src/lib/tools/opencode.mjs', [
 """      assertRouterTaskAuthentication({ tool: 'opencode', env: guardEnv() });
       const testResult = await runConnection`printf %s ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })} | timeout ${Math.floor(timeouts.opencodeCli / 1000)} opencode run --format json --model ${mappedModel}`;
 """,
@@ -72,5 +72,5 @@ resolve('src/opencode.lib.mjs', [
     await assertSharedToolData({ tool: 'opencode', env: opencodeEnv });
 """,
 ])
-resolve('src/qwen.lib.mjs', [ours])
-resolve('src/use-with-retry.lib.mjs', [theirs])
+resolve('src/lib/tools/qwen.mjs', [ours])
+resolve('src/lib/runtime/modules/use-with-retry.mjs', [theirs])

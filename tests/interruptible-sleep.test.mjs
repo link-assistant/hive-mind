@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Tests for interruptible-sleep.lib.mjs
+ * Tests for lib/runtime/interruptible-sleep.mjs
  *
  * Verifies that:
  * - interruptibleSleep resolves after the specified duration
@@ -13,7 +13,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { interruptibleSleep } from '../src/interruptible-sleep.lib.mjs';
+import { interruptibleSleep } from '../src/lib/runtime/interruptible-sleep.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

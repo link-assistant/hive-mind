@@ -12,14 +12,14 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildResumeCommand, formatResumeSection } from '../src/session-resume.lib.mjs';
-import { recoverKilledSession, runKillRecoveryForCompletion } from '../src/session-kill-resume.lib.mjs';
-import { detectFailedInPlaceStart } from '../src/session-kill-resume.start-failure.lib.mjs';
-import { describeCommandStartFailure } from '../src/session-status.lib.mjs';
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
-import { resolveOomKilledState } from '../src/session-monitor.oom.lib.mjs';
+import { buildResumeCommand, formatResumeSection } from '../src/lib/sessions/resume.mjs';
+import { recoverKilledSession, runKillRecoveryForCompletion } from '../src/lib/sessions/kill/resume.mjs';
+import { detectFailedInPlaceStart } from '../src/lib/sessions/kill/resume.start-failure.mjs';
+import { describeCommandStartFailure } from '../src/lib/sessions/status.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
+import { resolveOomKilledState } from '../src/lib/sessions/monitor/oom.mjs';
 
 // The incident's values (issue #2887).
 const ISSUE_URL = 'https://github.com/link-assistant/router/issues/728';

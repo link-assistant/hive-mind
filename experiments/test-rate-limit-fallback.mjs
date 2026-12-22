@@ -4,7 +4,7 @@
  * This simulates the scenario from issue #269
  */
 
-import { fetchAllIssuesWithPagination, isRateLimitError } from '../src/github.lib.mjs';
+import { fetchAllIssuesWithPagination, isRateLimitError } from '../src/lib/github/index.mjs';
 
 // Mock a rate limit error for testing
 class RateLimitError extends Error {

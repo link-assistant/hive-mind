@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { cpuProbe, hostDisk, inContainer, memoryProbe, probes, snapshotPath } from './resource-probes.lib.mjs';
+import { cpuProbe, hostDisk, inContainer, memoryProbe, probes, snapshotPath } from './lib/resources/resource-probes.mjs';
 
 if (inContainer) throw new Error('Run host-metrics on the host outside Docker');
 const path = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || snapshotPath);

@@ -1,6 +1,6 @@
 // Runs the gate's delegated-cgroup memory probe against the selected daemon.
 import { spawn } from 'node:child_process';
-import { peerMemoryArgs } from '../../scripts/mounted-native-runtime.lib.mjs';
+import { peerMemoryArgs } from '../../scripts/lib/mounted-native-runtime.mjs';
 const docker = args =>
   new Promise((resolve, reject) => {
     const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });

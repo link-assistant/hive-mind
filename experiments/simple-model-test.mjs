@@ -32,12 +32,12 @@ if (modelOptionMatch) {
   process.exit(1);
 }
 
-// Check config.lib.mjs as well
-console.log('\n🔍 Checking config.lib.mjs for model configuration...');
-const configContent = readFileSync(join(__dirname, 'src/config.lib.mjs'), 'utf8');
+// Check lib/config/config.mjs as well
+console.log('\n🔍 Checking lib/config/config.mjs for model configuration...');
+const configContent = readFileSync(join(__dirname, 'src/lib/config/config.mjs'), 'utf8');
 
 if (configContent.includes('restrictModels')) {
-  console.log('✅ SUCCESS: Added restrictModels configuration to config.lib.mjs');
+  console.log('✅ SUCCESS: Added restrictModels configuration to lib/config/config.mjs');
 } else {
   console.log('❌ FAIL: restrictModels configuration not found');
   process.exit(1);

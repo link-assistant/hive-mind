@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Tests for `hive-screens` (src/hive-screens.mjs + src/hive-screens.lib.mjs).
+ * Tests for `hive-screens` (src/hive-screens.mjs + src/lib/hive/screens.mjs).
  *
  * Covers issue #1649: the JS port of the `hive-screens.sh` script embedded
  * in README.md. The critical invariant under test is that `--list`,
@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { HIVE_SCREENS_HELP, captureSessionScrollback, closeScreenSession, findMatchingSessions, listDetachedSessions, parseHiveScreensArgs, runHiveScreens, selectMatches, sessionMatches } from '../src/hive-screens.lib.mjs';
+import { HIVE_SCREENS_HELP, captureSessionScrollback, closeScreenSession, findMatchingSessions, listDetachedSessions, parseHiveScreensArgs, runHiveScreens, selectMatches, sessionMatches } from '../src/lib/hive/screens.mjs';
 
 // --- package.json contract ---
 const pkg = JSON.parse(await fs.readFile(path.join(process.cwd(), 'package.json'), 'utf-8'));

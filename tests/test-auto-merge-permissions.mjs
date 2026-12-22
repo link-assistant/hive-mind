@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { checkMergePermissions } from '../src/github-merge.lib.mjs';
+import { checkMergePermissions } from '../src/lib/github/merge/merge.mjs';
 
 // Test utilities
 let testsPassed = 0;

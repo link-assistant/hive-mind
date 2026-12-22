@@ -1,6 +1,6 @@
 // Finite synthetic Basic-header probe for native callback verification.
 import { createSyncSanitizer, redact } from '@link-foundation/sensitive-data-sanitizer/credentials';
-import { buildAuthorizationHeader, buildGitAuthConfigEnv } from '../../src/git-auth-transport.lib.mjs';
+import { buildAuthorizationHeader, buildGitAuthConfigEnv } from '../../src/lib/github/repositories/git-auth-transport.mjs';
 const token = ['ghp_', '0123456789abcdefghijklmnopqrstuvwxyzAB'].join('');
 for (const [name, input] of Object.entries({
   header: buildAuthorizationHeader(token),

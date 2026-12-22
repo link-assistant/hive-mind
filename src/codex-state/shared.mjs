@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
-import { withSharedAuthRefreshLock } from '../shared-auth-refresh-lock.lib.mjs';
+import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
+import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.mjs';
 
 export const CODEX_AUTH_FILES = ['auth.json', 'auth.lock'];
 const routerAuthSuffixes = ['router-transaction.lock', 'router-rollback', 'router-commit'];

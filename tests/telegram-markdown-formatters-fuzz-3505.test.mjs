@@ -10,17 +10,17 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { parseTelegramLegacyMarkdown, validateTelegramText } from '../src/telegram-markdown-validator.lib.mjs';
-import { formatRecoveryLifecycle } from '../src/session-recovery-lifecycle.lib.mjs';
-import { formatTokenList } from '../src/telegram-tokens-command.lib.mjs';
-import { formatFixProgressMessage, addFixIssueToInfoBlock } from '../src/fix-progress.lib.mjs';
-import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { validateTelegramGitHubUrl } from '../src/telegram-url-validation.lib.mjs';
-import { buildSolveQueuedMessage, buildTelegramInfoBlock } from '../src/telegram-ui-messages.lib.mjs';
-import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../src/telegram-markdown.lib.mjs';
-import { formatSuggestions } from '../src/option-suggestions.lib.mjs';
-import { t } from '../src/i18n.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { parseTelegramLegacyMarkdown, validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
+import { formatRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
+import { formatTokenList } from '../src/lib/telegram/commands/telegram-tokens-command.mjs';
+import { formatFixProgressMessage, addFixIssueToInfoBlock } from '../src/lib/fix/progress.mjs';
+import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
+import { buildSolveQueuedMessage, buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
+import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { formatSuggestions } from '../src/lib/cli/option-suggestions.mjs';
+import { t } from '../src/lib/i18n/i18n.mjs';
 
 await initI18n('en');
 

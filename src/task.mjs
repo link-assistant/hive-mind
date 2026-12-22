@@ -1,29 +1,28 @@
 #!/usr/bin/env node
-import { SHARE_GEOLOCATION_OPTION } from './geolocation-policy.lib.mjs';
-import { promptText } from './prompt-text.lib.mjs';
-import { logFinalPrompts } from './prompt-log.lib.mjs';
+import { SHARE_GEOLOCATION_OPTION } from './lib/prompts/geolocation-policy.mjs';
+import { promptText } from './lib/prompts/prompt-text.mjs';
+import { logFinalPrompts } from './lib/logging/prompt-log.mjs';
 
 import crypto from 'crypto';
 import path from 'path';
 // Issue #3552: the shared runner retries every gh call through the one GitHub retry loop.
-import { commandOutput, runCommand } from './fix.github.lib.mjs';
-import { createTaskIssue } from './task.issue-creation.lib.mjs';
+import { runCommand } from './lib/github/fix/github.mjs';
+import { fetchIssue, createChildIssue, linkChildIssue, updateParentIssue } from './lib/github/task/children.mjs';
 import { promises as fs } from 'fs';
-import { buildStartAgentArgs, resolveStartAgentCommand } from './task.agent-command.lib.mjs';
-import { parseTaskArguments } from './task.config.lib.mjs';
+import { buildStartAgentArgs, resolveStartAgentCommand } from './lib/tasks/agent-command.mjs';
+import { parseTaskArguments } from './lib/tasks/config.mjs';
 import { resolveRuntimeDefaultModel, validateRuntimeModelName } from './models/index.mjs';
-import { appendOrReplaceParentSplitSection, buildAddSubIssueApiArgs, buildIssueRestIdApiArgs, buildTaskSplitPrompt, buildTaskSplitSystemPrompt, extractTaskSplitJson, formatChildIssueBody, normalizeSplitTasks, parseParentSplitSection, parseTaskIssueUrl } from './task.split.lib.mjs';
+import { buildTaskSplitPrompt, buildTaskSplitSystemPrompt, extractTaskSplitJson, normalizeSplitTasks, parseParentSplitSection, parseTaskIssueUrl } from './lib/github/task/split.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
-import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication } from './token-sanitization.lib.mjs';
-import { planTaskWithAntigravity } from './antigravity-planning.lib.mjs';
+import { sanitizeCredentialText } from './lib/logging/sanitize/credential-sanitization-core.mjs';
+import { planTaskWithAntigravity } from './lib/antigravity/planning.mjs';
 
 setupStdioLogInterceptor();
 
 const earlyArgs = process.argv.slice(2);
 
 if (earlyArgs.includes('--version')) {
-  const { getVersion } = await import('./version.lib.mjs');
+  const { getVersion } = await import('./lib/version/index.mjs');
   try {
     console.log(await getVersion());
   } catch {
@@ -65,7 +64,7 @@ try {
 }
 
 // Initialize i18n based on --language / --ui-language / --work-language
-const { initI18n } = await import('./i18n.lib.mjs');
+const { initI18n } = await import('./lib/i18n/i18n.mjs');
 await initI18n({
   language: argv.language,
   uiLanguage: argv.uiLanguage,
@@ -139,61 +138,6 @@ async function runAgentPrompt(prompt, systemPrompt, issue = null) {
     throw new Error(output || `start-agent exited with code ${result.code}`);
   }
   return output;
-}
-
-async function fetchIssue(issue) {
-  const issueJson = await commandOutput(runCommand, 'gh', ['issue', 'view', String(issue.number), '--repo', `${issue.owner}/${issue.repo}`, '--json', 'title,body,number,url,labels']);
-  const data = JSON.parse(issueJson);
-  return {
-    owner: issue.owner,
-    repo: issue.repo,
-    number: data.number,
-    url: data.url,
-    title: data.title,
-    body: data.body || '',
-    labels: Array.isArray(data.labels) ? data.labels.map(label => label.name).filter(Boolean) : [],
-  };
-}
-
-async function fetchIssueRestId(issue) {
-  const id = Number(await commandOutput(runCommand, 'gh', buildIssueRestIdApiArgs(issue)));
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error(`Could not resolve REST id for issue #${issue.number}`);
-  }
-  return id;
-}
-
-async function createChildIssue(parentIssue, task, index, splitCount) {
-  // createTaskIssue sanitizes title and body, retries transient failures and
-  // never retries into a duplicate (issues #3326, #3552).
-  const created = await createTaskIssue({
-    repository: { owner: parentIssue.owner, repo: parentIssue.repo, fullName: `${parentIssue.owner}/${parentIssue.repo}` },
-    title: task.title,
-    body: formatChildIssueBody({ parentIssue, task, index, splitCount }),
-    labels: parentIssue.labels,
-  });
-  const restId = await fetchIssueRestId(created);
-  return {
-    owner: created.owner,
-    repo: created.repo,
-    number: created.number,
-    restId,
-    url: created.url,
-    title: task.title,
-  };
-}
-
-async function linkChildIssue(parentIssue, childIssue) {
-  await commandOutput(runCommand, 'gh', buildAddSubIssueApiArgs({ parentIssue, subIssueId: childIssue.restId }));
-}
-
-async function updateParentIssue(parentIssue, childIssues) {
-  const body = appendOrReplaceParentSplitSection(parentIssue.body, childIssues);
-  const safeBody = await sanitizeForPublication(body);
-  await commandOutput(runCommand, 'gh', ['issue', 'edit', String(parentIssue.number), '--repo', `${parentIssue.owner}/${parentIssue.repo}`, '--body', safeBody]);
-  const childList = childIssues.map(issue => `- #${issue.number} ${issue.title}`).join('\n');
-  const safeComment = await sanitizeForPublication(`Split into ${childIssues.length} tasks:\n\n${childList}`);
-  await commandOutput(runCommand, 'gh', ['issue', 'comment', String(parentIssue.number), '--repo', `${parentIssue.owner}/${parentIssue.repo}`, '--body', safeComment]);
 }
 
 async function runSplitMode() {
@@ -272,7 +216,7 @@ try {
   await log(formatAligned('🔒', 'Isolation:', argv.isolation));
   await log(formatAligned('✂️', 'Split mode:', argv.split ? `enabled (count: ${argv.splitCount})` : 'disabled'));
 
-  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
+  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./lib/agents/config/audit.mjs');
   await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
 
   // Issue #2202 (R6): refresh the agentic CLI before the run drives it, for the
@@ -280,13 +224,13 @@ try {
   // drives no CLI at all. Never fatal: a registry outage must not cost the
   // operator their task.
   if (!argv.dryRun && argv.toolUpdate !== false) {
-    const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./agentic-cli-freshness.lib.mjs');
+    const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./lib/agents/cli/agentic-cli-freshness.mjs');
     const freshness = await ensureAgenticCliFreshness({ tools: [argv.tool], verbose: argv.verbose, log: message => log(message, { verbose: true }), ignoreTasks: argv.split ? [taskInput] : [] });
     const freshnessLine = describeFreshnessResult(freshness);
     if (freshnessLine) await log(`🔄 ${freshnessLine}`);
   }
 
-  const { readConfiguredProviderModel } = await import('./tool-provider-projection.lib.mjs');
+  const { readConfiguredProviderModel } = await import('./lib/tools/runtime/provider-projection.mjs');
   const modelOptions = { useRouter: argv.useRouter === true };
   modelOptions.configuredModel = await readConfiguredProviderModel(argv.tool, modelOptions);
   selectedModel = argv.model || (argv.tool === 'codex' ? 'default' : modelOptions.configuredModel || (await resolveRuntimeDefaultModel(argv.tool, { ...modelOptions, log })));

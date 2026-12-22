@@ -19,7 +19,7 @@ import { mkdtemp, mkdir, writeFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { wrapUseWithRetry } from '../../src/use-with-retry.lib.mjs';
+import { wrapUseWithRetry } from '../../src/lib/runtime/modules/use-with-retry.mjs';
 
 const root = await mkdtemp(path.join(tmpdir(), 'issue-2092-'));
 const aliasDir = path.join(root, 'command-stream-v-latest');

@@ -7,11 +7,11 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_SESSION_KILL_RESUME_DELAY_RANGE, SESSION_KILL_RESUME_DELAY_ENV_VAR, resolveSessionKillResumeDelayRange, pickSessionKillResumeDelayMs } from '../src/session-kill-policy.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { resumeAfterToolKill } from '../src/solve.tool-kill-resume.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
+import { DEFAULT_SESSION_KILL_RESUME_DELAY_RANGE, SESSION_KILL_RESUME_DELAY_ENV_VAR, resolveSessionKillResumeDelayRange, pickSessionKillResumeDelayMs } from '../src/lib/sessions/kill/policy.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
 
 const PR_URL = 'https://github.com/link-foundation/meta-language/pull/196';
 const TOOL_SESSION = '48959e41-0000-4000-8000-000000000196';

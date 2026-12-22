@@ -40,7 +40,7 @@ const streamingTokenUsage = {
   stepCount: 0,
 };
 
-// Copy of accumulateTokenUsage from agent.lib.mjs
+// Copy of accumulateTokenUsage from lib/tools/agent.mjs
 const accumulateTokenUsage = data => {
   console.log('accumulateTokenUsage called with type:', data.type);
   console.log('data.part?.tokens:', data.part?.tokens);

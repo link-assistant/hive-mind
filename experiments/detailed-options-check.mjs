@@ -9,7 +9,7 @@ import fs from 'fs';
 
 const readmeContent = fs.readFileSync('README.md', 'utf8');
 const hiveContent = fs.readFileSync('src/hive.mjs', 'utf8');
-const solveConfigContent = fs.readFileSync('src/solve.config.lib.mjs', 'utf8');
+const solveConfigContent = fs.readFileSync('src/lib/solve/config.mjs', 'utf8');
 
 console.log('='.repeat(80));
 console.log('DETAILED OPTIONS CHECK');

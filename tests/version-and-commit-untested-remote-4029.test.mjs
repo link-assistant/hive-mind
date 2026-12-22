@@ -15,7 +15,7 @@
 
 import assert from 'node:assert/strict';
 
-import { untestedSourcePaths, versionAndCommit } from '../scripts/version-and-commit.lib.mjs';
+import { untestedSourcePaths, versionAndCommit } from '../scripts/lib/version-and-commit.mjs';
 
 function harness({ diff, mode = 'changeset', changesets = 1 }) {
   const calls = [];

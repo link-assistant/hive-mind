@@ -1,6 +1,6 @@
 // Raw links-notation 0.31.8 behaviours that shaped the bot state quoting rules
 // (issue #4143). Run: node experiments/issue-4143/links-notation-quirks.mjs
-import { loadLinoParser } from '../../src/bot-state-lino.lib.mjs';
+import { loadLinoParser } from '../../src/lib/telegram/state/state-lino.mjs';
 const parser = await loadLinoParser();
 const show = l => (l && typeof l === 'object' ? (l.values?.length ? [l.id, ...l.values.map(show)] : l.id) : l);
 const cases = {
@@ -34,4 +34,4 @@ const lnVersion = await import('node:fs').then(fs => {
     return 'unknown';
   }
 });
-console.log(`(node_modules links-notation ${lnVersion}; the parser above is loaded through use-m as in src/lino.lib.mjs)`);
+console.log(`(node_modules links-notation ${lnVersion}; the parser above is loaded through use-m as in src/lib/config/lino.mjs)`);

@@ -19,7 +19,7 @@
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { reconcileWatchCompletion, watchTerminalLogSession, formatTerminalWatchMessage } from '../src/telegram-terminal-watch-command.lib.mjs';
+import { reconcileWatchCompletion, watchTerminalLogSession, formatTerminalWatchMessage } from '../src/lib/telegram/commands/telegram-terminal-watch-command.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 const isTerminalSessionStatus = status => ['executed', 'killed', 'terminated', 'failed', 'completed'].includes(status);

@@ -18,9 +18,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { pullDockerImage, startDetachedDockerPull } from '../src/docker-pull-detached.lib.mjs';
-import { FORMAL_AI_IMAGE_SOURCES, classifyDockerRegistryError, ensureFormalAiSidecarImage } from '../src/formal-ai-image.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { pullDockerImage, startDetachedDockerPull } from '../src/lib/docker/pull-detached.mjs';
+import { FORMAL_AI_IMAGE_SOURCES, classifyDockerRegistryError, ensureFormalAiSidecarImage } from '../src/lib/formal-ai/image.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 
 /** A `spawnImpl` that runs `script` with Node.js in place of `docker`; `scriptArgs` reach it as `process.argv[1..]`. */
 const fakeDocker =

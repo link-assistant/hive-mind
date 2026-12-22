@@ -19,8 +19,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { MergeQueueProcessor, MergeStatus, MergeItemStatus } from '../src/telegram-merge-queue.lib.mjs';
-import { evaluateBranchCIHealth } from '../src/github-branch-ci-health.lib.mjs';
+import { MergeQueueProcessor, MergeStatus, MergeItemStatus } from '../src/lib/telegram/merge/queue.mjs';
+import { evaluateBranchCIHealth } from '../src/lib/github/ci/branch-ci-health.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

@@ -20,7 +20,7 @@
  *     (d) otherwise delegated to the AI model by a prompt line ("use gh pr ready <n>") —
  *         a request, not a guarantee. In the failing run the model simply did not run it.
  *
- * The state machine is now symmetric: every draft handed out by pr-draft-state.lib.mjs is
+ * The state machine is now symmetric: every draft handed out by lib/github/pulls/pr-draft-state.mjs is
  * tracked, and every exit path (normal end, tool exception, CTRL+C, fatal error) restores it.
  *
  * @hive-mind-test-suite default
@@ -32,7 +32,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getOutstandingWorkingSessionDrafts, restorePullRequestsLeftInDraft, resetWorkingSessionDrafts } from '../src/pr-draft-state.lib.mjs';
+import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getOutstandingWorkingSessionDrafts, restorePullRequestsLeftInDraft, resetWorkingSessionDrafts } from '../src/lib/github/pulls/pr-draft-state.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -174,7 +174,7 @@ await test('a non-continue session still converts the PR back to ready', async (
   global.owner = 'o';
   global.repo = 'r';
   try {
-    const { endWorkSession } = await import('../src/solve.session.lib.mjs');
+    const { endWorkSession } = await import('../src/lib/solve/session.mjs');
     const state = { isDraft: true, state: 'OPEN' };
     const $ = makeFakeDollar(state);
     await endWorkSession({ isContinueMode: false, prNumber: 42, argv: {}, log: silentLog, formatAligned: (icon, key, value) => `${icon} ${key} ${value}`, $ });
@@ -196,7 +196,7 @@ await test('a non-continue session does not post work-session comments', async (
   global.owner = 'o';
   global.repo = 'r';
   try {
-    const { endWorkSession } = await import('../src/solve.session.lib.mjs');
+    const { endWorkSession } = await import('../src/lib/solve/session.mjs');
     const $ = makeFakeDollar({ isDraft: true, state: 'OPEN' });
     await endWorkSession({ isContinueMode: false, prNumber: 42, argv: { watch: true }, log: silentLog, formatAligned: (icon, key, value) => `${icon} ${key} ${value}`, $ });
     assert(!$.commands.some(c => c.includes('gh pr comment') || c.includes('gh api')), `no session comment may be posted outside continue mode, got ${JSON.stringify($.commands)}`);
@@ -207,7 +207,7 @@ await test('a non-continue session does not post work-session comments', async (
 });
 
 await test('terminal watch outcomes skip the session comment and ready check', async () => {
-  const { endWorkSession } = await import('../src/solve.session.lib.mjs');
+  const { endWorkSession } = await import('../src/lib/solve/session.mjs');
   for (const reason of ['mergeable', 'ready_for_review_blocked', 'ready_status_publish_failed', 'auto-merged', 'merged']) {
     const $ = makeFakeDollar({ isDraft: false, state: 'OPEN' });
     await endWorkSession({ isContinueMode: true, prNumber: 42, argv: { watch: true }, log: silentLog, formatAligned: (icon, key, value) => `${icon} ${key} ${value}`, $, autoMergeResult: { reason } });
@@ -217,11 +217,11 @@ await test('terminal watch outcomes skip the session comment and ready check', a
 
 console.log('\nWiring: every session-end path must restore "ready for review":\n');
 
-const sessionSrc = readSrc('solve.session.lib.mjs');
-const restartSrc = readSrc('solve.restart-shared.lib.mjs');
+const sessionSrc = readSrc('lib/solve/session.mjs');
+const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
 const solveSrc = readSrc('solve.mjs');
-const interruptSrc = readSrc('solve.interrupt.lib.mjs');
-const resultsSrc = readSrc('solve.results.lib.mjs');
+const interruptSrc = readSrc('lib/solve/interrupt.mjs');
+const resultsSrc = readSrc('lib/github/solve/results.mjs');
 
 await test('endWorkSession no longer requires continue mode for the state transition', () => {
   const start = sessionSrc.indexOf('export async function endWorkSession');
@@ -258,12 +258,12 @@ await test('CTRL+C restores pull requests left in draft, before the slow log upl
   assert(restore < upload, 'restoring the PR must not be starved by a multi-MB log upload that SIGKILL can cut off (#2052)');
 });
 
-await test('no code path bypasses pr-draft-state.lib.mjs with an inline gh pr ready', () => {
+await test('no code path bypasses lib/github/pulls/pr-draft-state.mjs with an inline gh pr ready', () => {
   const inlineReadyCall = /\$`gh pr ready/;
-  assert(!inlineReadyCall.test(resultsSrc), 'solve.results.lib.mjs must use ensurePullRequestIsReady instead of an inline gh call');
-  assert(resultsSrc.includes('ensurePullRequestIsReady('), 'solve.results.lib.mjs must use the shared helper');
-  assert(!inlineReadyCall.test(sessionSrc), 'solve.session.lib.mjs must use the shared helper');
-  assert(!inlineReadyCall.test(restartSrc), 'solve.restart-shared.lib.mjs must use the shared helper');
+  assert(!inlineReadyCall.test(resultsSrc), 'lib/github/solve/results.mjs must use ensurePullRequestIsReady instead of an inline gh call');
+  assert(resultsSrc.includes('ensurePullRequestIsReady('), 'lib/github/solve/results.mjs must use the shared helper');
+  assert(!inlineReadyCall.test(sessionSrc), 'lib/solve/session.mjs must use the shared helper');
+  assert(!inlineReadyCall.test(restartSrc), 'lib/github/solve/restart-shared.mjs must use the shared helper');
   assert(!inlineReadyCall.test(solveSrc), 'solve.mjs must use the shared helper');
 });
 

@@ -4,16 +4,16 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
-import { getLinoYargsFactory, parseCliArgumentsWithLino } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig, parseArguments } from '../src/solve.config.lib.mjs';
-import { parseArgsWithYargs } from '../src/telegram-solve-command.lib.mjs';
-import { validateTelegramGitHubUrl } from '../src/telegram-url-validation.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { detectMalformedFlags } from '../src/option-suggestions.lib.mjs';
-import { enhanceArgumentError, formatCaretSnippet, formatInputLocationMarkdown } from '../src/input-diagnostics.lib.mjs';
-import { formatTaskUrlError } from '../src/telegram-task-command.lib.mjs';
-import { parseTaskIssueUrl } from '../src/task.split.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
+import { getLinoYargsFactory, parseCliArgumentsWithLino } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig, parseArguments } from '../src/lib/solve/config.mjs';
+import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
+import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { detectMalformedFlags } from '../src/lib/cli/option-suggestions.mjs';
+import { enhanceArgumentError, formatCaretSnippet, formatInputLocationMarkdown } from '../src/lib/runtime/errors/input-diagnostics.mjs';
+import { formatTaskUrlError } from '../src/lib/telegram/commands/telegram-task-command.mjs';
+import { parseTaskIssueUrl } from '../src/lib/github/task/split.mjs';
 
 await initI18n();
 

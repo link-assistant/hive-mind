@@ -1,11 +1,13 @@
 /** One-off, deterministic AST extraction; production has no parser dependency. */
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { moves } from './issue-1422/historical-module.mjs';
+import { posix } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, URL } from 'node:url';
 import process from 'node:process';
 import console from 'node:console';
 import { parse } from '@babel/parser';
 import { formatLinoCatalog } from 'lino-i18n';
-import { loadLocaleTree } from '../src/locale-catalogs.lib.mjs';
+import { loadLocaleTree } from '../src/lib/i18n/locale-catalogs.mjs';
 
 const root = new URL('../', import.meta.url);
 const catalogues = await loadLocaleTree(fileURLToPath(new URL('../locales', import.meta.url)), { compatibilityAliases: ['collapseTail', 'parentLabel'] });
@@ -46,11 +48,14 @@ const liveTargets = {
 const remainingTargets = { 'solve.restart-shared.lib.mjs': ['buildAutoRestartInstructions'], 'solve.auto-merge-guards.lib.mjs': ['buildDeliberateDraftFeedback'], 'solve.tool-kill-resume.lib.mjs': ['TOOL_KILL_RESUME_FEEDBACK'], 'codex.process-exit.lib.mjs': ['buildCodexMemoryBudgetPrompt'], 'claude.print-turn.lib.mjs': ['buildIncompleteTurnContinuationPrompt'], 'issue-requirements.lib.mjs': ['createRequirementsReportTemplate', 'buildRequirementsBlocker', 'evaluateRequirementsReport'] };
 if (remaining) Object.assign(targets, remainingTargets);
 const extraNames = ['review.mjs', 'task.mjs', 'solve.feedback.lib.mjs', 'solve.issue-completion.lib.mjs', 'solve.auto-merge.lib.mjs', 'agent-commander.lib.mjs'];
-const names = live ? Object.keys(liveTargets) : remaining ? Object.keys(remainingTargets) : additional ? extraNames : (await readdir(new URL('../src', import.meta.url))).filter(name => name.endsWith('.prompts.lib.mjs') || Object.hasOwn(targets, name));
+// Keep the pre-migration module names in catalog keys.
+const promptModules = [...moves.keys()].filter(file => file.startsWith('src/') && file.endsWith('.prompts.lib.mjs')).map(file => file.slice(4));
+const names = live ? Object.keys(liveTargets) : remaining ? Object.keys(remainingTargets) : additional ? extraNames : [...promptModules, ...Object.keys(targets)];
 const additions = { system: {}, user: {} };
 const report = [];
 for (const name of names) {
-  const file = new URL(`../src/${name}`, import.meta.url);
+  const current = moves.get(`src/${name}`) ?? `src/${name}`;
+  const file = new URL(current, root);
   const source = await readFile(file, 'utf8');
   const ast = parse(source, { sourceType: 'module' });
   const ranges = [];
@@ -150,7 +155,9 @@ for (const name of names) {
     const imports = [];
     if (/\bpromptText\(/.test(transformed)) imports.push('promptText');
     if (/\blocalizePromptConstant\(/.test(transformed)) imports.push('localizePromptConstant');
-    const declaration = source.includes("from './prompt-text.lib.mjs'") ? '' : `import { ${imports.join(', ')} } from './prompt-text.lib.mjs';\n`;
+    const relative = posix.relative(posix.dirname(current), 'src/lib/prompts/prompt-text.mjs');
+    const specifier = relative.startsWith('.') ? relative : `./${relative}`;
+    const declaration = source.includes(`from '${specifier}'`) ? '' : `import { ${imports.join(', ')} } from '${specifier}';\n`;
     transformed = transformed.startsWith('#!') ? transformed.replace(/^(#![^\n]*\n)/, '$1' + declaration) : declaration + transformed;
     await writeFile(file, transformed);
     report.push({ name, templates: sequence });

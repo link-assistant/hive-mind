@@ -16,8 +16,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { CODEX_TURN_GUARD_DEFAULTS, buildCodexContinuationPrompt, createCodexTurnBudget, createCodexTurnGuard, createDegenerateOutputDetector, decideCodexContinuation, isFillerLine, isMaxOutputTokensFailure, resolveCodexTurnLimits } from '../src/codex-turn-guard.lib.mjs';
-import { promptText } from '../src/prompt-text.lib.mjs';
+import { CODEX_TURN_GUARD_DEFAULTS, buildCodexContinuationPrompt, createCodexTurnBudget, createCodexTurnGuard, createDegenerateOutputDetector, decideCodexContinuation, isFillerLine, isMaxOutputTokensFailure, resolveCodexTurnLimits } from '../src/lib/codex/turn-guard.mjs';
+import { promptText } from '../src/lib/prompts/prompt-text.mjs';
 
 const MINUTE = 60_000;
 const ndjson = (...events) => events.map(event => JSON.stringify(event)).join('\n') + '\n';
@@ -193,7 +193,7 @@ globalThis.use ??= async name => {
 };
 
 async function runCodex(attempts) {
-  const { executeCodexCommand } = await import('../src/codex.lib.mjs');
+  const { executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'hive-4079-'));
   const calls = [];
   const prompts = [];
@@ -278,8 +278,8 @@ test('executeCodexCommand gives up after the configured resumes and reports the 
   }
 });
 
-test('codex.lib.mjs wires the guard into the stream loop and the retry path', () => {
-  const source = fs.readFileSync(new URL('../src/codex.lib.mjs', import.meta.url), 'utf8');
+test('lib/tools/codex.mjs wires the guard into the stream loop and the retry path', () => {
+  const source = fs.readFileSync(new URL('../src/lib/tools/codex.mjs', import.meta.url), 'utf8');
   assert.match(source, /createCodexTurnGuard\(\{ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async \(\) => execCommand\?\.kill\?\.\('SIGTERM'\)/);
   assert.match(source, /await codexTurnGuard\.observeStdout\(output\);/);
   assert.match(source, /await codexTurnGuard\.observeStderr\(errorOutput\);/);

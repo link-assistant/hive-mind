@@ -9,7 +9,7 @@
  *   ℹ️  .gitkeep existed before this session — keeping pre-existing file
  * The warning and the "this is fine" explanation were emitted back to back — a false positive.
  *
- * Root cause: in src/solve.results.lib.mjs the post-cleanup verification logged the WARNING as
+ * Root cause: in src/lib/github/solve/results.mjs the post-cleanup verification logged the WARNING as
  * soon as `git ls-files <file>` still listed the file, and only afterwards ran the
  * `git cat-file -e <commit>~1:<file>` pre-existence test that decides whether anything is wrong.
  *
@@ -92,7 +92,7 @@ const buildRepo = ({ preExisting }) => {
 
 /** Run cleanupClaudeFile() while capturing everything it logs. */
 const runCleanup = async ({ workDir, branchName, claudeCommitHash }) => {
-  const { cleanupClaudeFile } = await import('../src/solve.results.lib.mjs');
+  const { cleanupClaudeFile } = await import('../src/lib/github/solve/results.mjs');
   global.verboseMode = true;
   const output = [];
   const originalWrite = process.stdout.write.bind(process.stdout);

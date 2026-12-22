@@ -12,8 +12,8 @@ import { promisify } from 'node:util';
 import { zstdCompressSync } from 'node:zlib';
 import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
-import { shareScopedCodexSessions } from '../../src/codex-sessions.lib.mjs';
-import { restoreCodexRolloutFromContainer } from '../../src/session-kill-resume.fresh-session.lib.mjs';
+import { shareScopedCodexSessions } from '../../src/lib/codex/sessions.mjs';
+import { restoreCodexRolloutFromContainer } from '../../src/lib/sessions/kill/resume.fresh-session.mjs';
 
 const execute = promisify(execFile);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-3785-native-rollout-'));

@@ -13,7 +13,7 @@
 
 // Test the shipped functions, not a copy: the copy drifted from src and kept
 // an escaper without the backslash (issue #4025, CodeQL js/incomplete-sanitization).
-import { buildProgressMessage } from '../src/telegram-accept-invitations.lib.mjs';
+import { buildProgressMessage } from '../src/lib/github/auth/telegram-accept-invitations.mjs';
 
 const testCases = [
   {

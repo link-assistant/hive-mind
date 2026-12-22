@@ -26,8 +26,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describeVerdict, getLastSessionProgress, getRecordedSessions, hasNoProgressFailure, recordSessionOutcome, resetNoProgressFailure, resetSessionProgress, stopWhenSessionRepeated } from '../src/session-progress.lib.mjs';
-import { runIssueCompletionUntilVerified } from '../src/solve.issue-completion.lib.mjs';
+import { describeVerdict, getLastSessionProgress, getRecordedSessions, hasNoProgressFailure, recordSessionOutcome, resetNoProgressFailure, resetSessionProgress, stopWhenSessionRepeated } from '../src/lib/sessions/progress.mjs';
+import { runIssueCompletionUntilVerified } from '../src/lib/solve/issue-completion.mjs';
 
 const PRIMARY_HEAD = '2ba2553397e8cdaf9adf092cc894533670672861';
 const GITKEEP_REVERT_HEAD = '18cf114c0bf4c7afd0f5d335e7b7f823d348c045';

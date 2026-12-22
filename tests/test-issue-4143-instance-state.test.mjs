@@ -11,11 +11,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { assert, asyncTest, printSummary, getFailCount } from './test-helpers.mjs';
-import { createBotStateStore } from '../src/bot-state-store.lib.mjs';
-import { createBotInstanceState, restoreQueuedTasks, snapshotTasks } from '../src/bot-instance-state.lib.mjs';
-import { describeInstanceState, formatStatusText, runInstanceStateCommand } from '../src/bot-instance-status.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { getSubscribers, onSubscribersChanged, resetSubscribersForTests, restoreSubscribers, addSubscriber } from '../src/telegram-subscribers.lib.mjs';
+import { createBotStateStore } from '../src/lib/telegram/state/state-store.mjs';
+import { createBotInstanceState, restoreQueuedTasks, snapshotTasks } from '../src/lib/telegram/state/instance-state.mjs';
+import { describeInstanceState, formatStatusText, runInstanceStateCommand } from '../src/lib/telegram/state/instance-status.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { getSubscribers, onSubscribersChanged, resetSubscribersForTests, restoreSubscribers, addSubscriber } from '../src/lib/telegram/subscribers.mjs';
 
 process.env.HIVE_MIND_CLINK = 'off'; // .lino only; link-cli is covered by the store test
 const newStore = () => createBotStateStore({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'hm-4143-i-')), log: () => {} });

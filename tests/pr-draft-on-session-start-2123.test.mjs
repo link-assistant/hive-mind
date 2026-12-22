@@ -11,9 +11,9 @@
  * Root cause: the only draft conversion lived inline in startWorkSession() and was gated behind
  * `isContinueMode && prNumber && (argv.watch || argv.autoContinue)`. Restart iterations do not
  * go through startWorkSession at all — they go through executeToolIteration() in
- * solve.restart-shared.lib.mjs, which had no draft handling.
+ * lib/github/solve/restart-shared.mjs, which had no draft handling.
  *
- * Fix: src/pr-draft-state.lib.mjs is the single implementation, called from startWorkSession()
+ * Fix: src/lib/github/pulls/pr-draft-state.mjs is the single implementation, called from startWorkSession()
  * (for every continue-mode session) and from executeToolIteration() (for every restart/resume
  * iteration of watch, auto-restart-until-mergeable, escalate, keep-working and auto-ensure).
  *
@@ -25,7 +25,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestDraftState } from '../src/pr-draft-state.lib.mjs';
+import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestDraftState } from '../src/lib/github/pulls/pr-draft-state.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -95,7 +95,7 @@ console.log('===================================================================
 console.log('Regression: working sessions must put the PR into draft (Issue #2123)');
 console.log('================================================================================\n');
 
-console.log('Behavior of src/pr-draft-state.lib.mjs:\n');
+console.log('Behavior of src/lib/github/pulls/pr-draft-state.mjs:\n');
 
 await test('converts a ready PR to draft', async () => {
   const state = { isDraft: false, state: 'OPEN' };
@@ -171,12 +171,12 @@ await test('getPullRequestDraftState parses gh JSON output', async () => {
 
 console.log('\nWiring into every session-start path:\n');
 
-const sessionSrc = readSrc('solve.session.lib.mjs');
-const restartSrc = readSrc('solve.restart-shared.lib.mjs');
-const autoContinueSrc = readSrc('solve.auto-continue.lib.mjs');
+const sessionSrc = readSrc('lib/solve/session.mjs');
+const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
+const autoContinueSrc = readSrc('lib/github/solve/auto-continue.mjs');
 
 await test('startWorkSession uses the shared draft helper', () => {
-  assert(sessionSrc.includes("from './pr-draft-state.lib.mjs'"), 'solve.session.lib.mjs should import pr-draft-state.lib.mjs');
+  assert(sessionSrc.includes("from '../github/pulls/pr-draft-state.mjs'"), 'lib/solve/session.mjs should import lib/github/pulls/pr-draft-state.mjs');
   assert(sessionSrc.includes('ensurePullRequestIsDraft('), 'startWorkSession should call ensurePullRequestIsDraft');
   assert(sessionSrc.includes('ensurePullRequestIsReady('), 'endWorkSession should call ensurePullRequestIsReady');
 });
@@ -187,12 +187,12 @@ await test('the draft conversion is no longer gated behind --watch/--auto-contin
 });
 
 await test('startWorkSession no longer contains an inline gh pr ready call', () => {
-  assert(!sessionSrc.includes('gh pr ready'), 'draft/ready transitions must live only in pr-draft-state.lib.mjs');
+  assert(!sessionSrc.includes('gh pr ready'), 'draft/ready transitions must live only in lib/github/pulls/pr-draft-state.mjs');
 });
 
 await test('executeToolIteration drafts the PR before every restart iteration', () => {
   // Issue #3469: a static import; Node 26 resolves a top-level import() too early.
-  assert(restartSrc.includes("from './pr-draft-state.lib.mjs'"), 'solve.restart-shared.lib.mjs should import pr-draft-state.lib.mjs');
+  assert(restartSrc.includes("from '../pulls/pr-draft-state.mjs'"), 'lib/github/solve/restart-shared.mjs should import lib/github/pulls/pr-draft-state.mjs');
   const iterationStart = restartSrc.indexOf('export const executeToolIteration');
   const draftCall = restartSrc.indexOf('ensurePullRequestIsDraft(', iterationStart);
   assert(iterationStart !== -1 && draftCall !== -1, 'executeToolIteration should call ensurePullRequestIsDraft');

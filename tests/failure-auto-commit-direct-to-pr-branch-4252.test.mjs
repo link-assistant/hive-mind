@@ -28,9 +28,9 @@ import { after, test } from 'node:test';
 
 import { $ } from 'command-stream';
 
-import { commitUncommittedChangesOnCriticalError, describePreservedWork, preservationNote, RECOVERY_BRANCH_ENV, recoveryBranchRequested } from '../src/critical-error-commit.lib.mjs';
-import { buildResumeCommand, planKilledSessionResume, resumablePullRequestUrl } from '../src/session-resume.lib.mjs';
-import { formatSubscriptionErrorReport } from '../src/subscription-error.lib.mjs';
+import { commitUncommittedChangesOnCriticalError, describePreservedWork, preservationNote, RECOVERY_BRANCH_ENV, recoveryBranchRequested } from '../src/lib/git/critical-error-commit.mjs';
+import { buildResumeCommand, planKilledSessionResume, resumablePullRequestUrl } from '../src/lib/sessions/resume.mjs';
+import { formatSubscriptionErrorReport } from '../src/lib/limits/subscription-error.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const source = name => readFile(join(__dirname, '..', 'src', name), 'utf8');
@@ -225,11 +225,11 @@ test('every failure path uses the shared filtered helper; the opt-in is wired an
   const solve = await source('solve.mjs');
   assert.match(solve, /if \(argv\.autoCommitToRecoveryBranch\) process\.env\.HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH = 'true'/);
   assert.match(solve, /shouldAutoCommit && !argv\['auto-commit-uncommitted-changes'\][\s\S]{0,600}commitUncommittedChangesOnCriticalError\(\{ tempDir, branchName, \$, log, reason: limitReached \? 'usage limit reached'/, 'limit-reached and failed sessions no longer run the unfiltered `git add -A`');
-  const options = await source('solve.config.lib.mjs');
+  const options = await source('lib/solve/config.mjs');
   assert.match(options, /'auto-commit-to-recovery-branch': \{\s*type: 'boolean',[^}]*default: false,/);
-  const config = await source('config.lib.mjs');
+  const config = await source('lib/config/config.mjs');
   assert.match(config, /useRecoveryBranch: getenv\('HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH', 'false'\)/);
-  for (const file of ['auto-restart-exhaustion.lib.mjs', 'session-progress.lib.mjs', 'solve.error-handlers.lib.mjs', 'claude.thinking-block-recovery.lib.mjs']) {
+  for (const file of ['lib/automation/auto-restart-exhaustion.mjs', 'lib/sessions/progress.mjs', 'lib/github/solve/error-handlers.mjs', 'lib/claude/runtime/thinking-block-recovery.mjs']) {
     assert.match(await source(file), /commitUncommittedChangesOnCriticalError\(/, `${file} preserves work through the shared helper`);
   }
 });
@@ -323,7 +323,7 @@ test('a filtered snapshot preserves earlier commits and lists them separately', 
 });
 
 test('offline fallback reports cached evidence to the issue and PR, even without attached logs', async () => {
-  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/solve.pre-pr-failure-notifier.lib.mjs');
+  const { notifyIssueAboutPrePullRequestFailure } = await import('../src/lib/solve/pre-pr-failure-notifier.mjs');
   const { work } = await prBranch();
   const commits = commitWork(work, 2);
   const offline = options => {

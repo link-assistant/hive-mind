@@ -21,9 +21,9 @@
 
 import assert from 'node:assert/strict';
 
-import { checkForNonBotComments, trackAuthenticatedUserCommentsSince, nextMonotonicCheckTime } from '../src/solve.auto-merge-helpers.lib.mjs';
-import { detectAndCountFeedback } from '../src/solve.feedback.lib.mjs';
-import { trackToolCommentId, getTrackedToolCommentIds, resetTrackedToolCommentIds, isToolTrackedCommentId } from '../src/tool-comments.lib.mjs';
+import { checkForNonBotComments, trackAuthenticatedUserCommentsSince, nextMonotonicCheckTime } from '../src/lib/github/merge/auto-merge-helpers.mjs';
+import { detectAndCountFeedback } from '../src/lib/github/solve/feedback.mjs';
+import { trackToolCommentId, getTrackedToolCommentIds, resetTrackedToolCommentIds, isToolTrackedCommentId } from '../src/lib/github/comments/tool-comments.mjs';
 
 const response = value => ({
   code: 0,

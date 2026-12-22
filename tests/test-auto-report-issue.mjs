@@ -6,8 +6,8 @@
  * Tests the error reporting behavior with different flag combinations
  */
 
-import { handleErrorWithIssueCreation, formatLogForIssue } from '../src/github-error-reporter.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/solve.config.lib.mjs';
+import { handleErrorWithIssueCreation, formatLogForIssue } from '../src/lib/github/error-reporter.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

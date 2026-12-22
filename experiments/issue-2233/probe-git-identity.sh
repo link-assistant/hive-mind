@@ -4,7 +4,7 @@
 #
 # The draft workflow has to leave "no human commit on its branch" (issue #2233),
 # and `solve` refuses to run at all unless git has a user.name/user.email
-# (src/git.lib.mjs:244). Both facts are satisfied at once only if git reads the
+# (src/lib/git/index.mjs:244). Both facts are satisfied at once only if git reads the
 # identity from the environment, so this measures that rather than assuming it.
 set -euo pipefail
 

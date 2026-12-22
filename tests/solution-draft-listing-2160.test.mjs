@@ -24,8 +24,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { listSolutionDrafts } from '../src/list-solution-drafts.lib.mjs';
-import { extractLinkedPullRequestsForIssue } from '../src/github.batch.lib.mjs';
+import { listSolutionDrafts } from '../src/lib/github/pulls/list-solution-drafts.mjs';
+import { extractLinkedPullRequestsForIssue } from '../src/lib/github/batch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(here, '..');
@@ -144,7 +144,7 @@ await test('listSolutionDrafts handles both a Set and an Array of completed issu
 });
 
 await test('the batch helper keeps openPRCount limited to open pull requests', () => {
-  const source = readSource('src/github.batch.lib.mjs');
+  const source = readSource('src/lib/github/batch.mjs');
   assert.match(source, /openPRCount:\s*linkedPRs\.filter\(pr => pr\.state === 'OPEN'\)\.length/, 'openPRCount drives --skip-issues-with-prs and must count only OPEN pull requests');
 });
 

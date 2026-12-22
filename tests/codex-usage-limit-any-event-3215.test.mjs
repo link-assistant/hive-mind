@@ -8,8 +8,8 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findCodexUsageLimitMessage, getCodexErrorEventSummary } from '../src/codex-health.lib.mjs';
-import { detectUsageLimit } from '../src/usage-limit.lib.mjs';
+import { findCodexUsageLimitMessage, getCodexErrorEventSummary } from '../src/lib/codex/health.mjs';
+import { detectUsageLimit } from '../src/lib/limits/usage-limit.mjs';
 
 const LIMIT = "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Jun 11th, 2026 12:27 AM.";
 

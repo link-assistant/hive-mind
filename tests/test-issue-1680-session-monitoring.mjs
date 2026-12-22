@@ -7,7 +7,7 @@
  * Telegram message is successfully updated.
  */
 
-import { getActiveSessionCount, getSessionStats, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
+import { getActiveSessionCount, getSessionStats, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1680: in-memory screen isolation monitoring');

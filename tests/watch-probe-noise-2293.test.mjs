@@ -33,8 +33,8 @@ esac
 `;
 
 const CHILD = `
-const helpers = await import(${JSON.stringify(pathToFileURL(new URL('solve.auto-merge-helpers.lib.mjs', SRC).pathname).href)});
-const shared = await import(${JSON.stringify(pathToFileURL(new URL('solve.restart-shared.lib.mjs', SRC).pathname).href)});
+const helpers = await import(${JSON.stringify(pathToFileURL(new URL('lib/github/merge/auto-merge-helpers.mjs', SRC).pathname).href)});
+const shared = await import(${JSON.stringify(pathToFileURL(new URL('lib/github/solve/restart-shared.mjs', SRC).pathname).href)});
 const comments = await helpers.checkForNonBotComments('o', 'r', 1, 2, new Date('2000-01-01T00:00:00Z'), false);
 const merged = await shared.checkPRMerged('o', 'r', 1);
 const closed = await shared.checkPRClosed('o', 'r', 1);

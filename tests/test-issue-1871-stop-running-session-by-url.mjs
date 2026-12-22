@@ -26,8 +26,8 @@
  * @hive-mind-test-suite default
  */
 
-import { registerStartStopCommands } from '../src/telegram-start-stop-command.lib.mjs';
-import { trackSession, findStoppableSessionByUrl, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
+import { trackSession, findStoppableSessionByUrl, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: /stop <url> for immediately-started sessions (Issue #1871)');

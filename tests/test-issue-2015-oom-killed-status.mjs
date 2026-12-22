@@ -12,9 +12,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2015
  */
 
-import { parseSessionStatusOutput } from '../src/isolation-runner.lib.mjs';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS, DOCKER_BACKEND_GONE_GRACE_MS } from '../src/session-monitor.lib.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/index.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS, DOCKER_BACKEND_GONE_GRACE_MS } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2015: oomKilled status terminates Telegram sessions');

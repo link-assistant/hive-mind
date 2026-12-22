@@ -17,9 +17,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { cancellableSleep } from '../src/interruptible-sleep.lib.mjs';
-import { MergeQueueProcessor } from '../src/telegram-merge-queue.lib.mjs';
-import { waitForPRReady } from '../src/telegram-merge-wait.lib.mjs';
+import { cancellableSleep } from '../src/lib/runtime/interruptible-sleep.mjs';
+import { MergeQueueProcessor } from '../src/lib/telegram/merge/queue.mjs';
+import { waitForPRReady } from '../src/lib/telegram/merge/wait.mjs';
 
 // A delay long enough that sleeping it out is unmistakable in the timings below.
 const LONG_DELAY_MS = 30_000;

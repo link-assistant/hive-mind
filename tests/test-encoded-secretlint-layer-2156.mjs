@@ -29,8 +29,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-import { findCredentialResiduals, maskToken, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
+import { findCredentialResiduals, maskToken, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 // Reading the machine's real tokens is neither needed nor wanted here; these
 // cases are about pattern layers, not about the known-token list.

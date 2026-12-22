@@ -1,6 +1,6 @@
 // Print the Telegram Markdown (legacy) URL validation replies for a few inputs; no Telegram API calls.
-import { initI18n } from '../../src/i18n.lib.mjs';
-import { validateTelegramGitHubUrl } from '../../src/telegram-url-validation.lib.mjs';
+import { initI18n } from '../../src/lib/i18n/i18n.mjs';
+import { validateTelegramGitHubUrl } from '../../src/lib/telegram/url-validation.mjs';
 
 await initI18n();
 const inputs = process.argv.slice(2);

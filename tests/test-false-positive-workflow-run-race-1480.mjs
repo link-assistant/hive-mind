@@ -63,7 +63,7 @@ const WORKFLOW_RUN_GRACE_PERIOD_SECONDS = 120;
  * Simulates the fixed getMergeBlockers logic specifically for the path:
  * no_checks → mergeable → has workflows → 0 workflow runs → multi-layer defense
  *
- * This mirrors the actual logic in src/solve.auto-merge.lib.mjs after the Issue #1480 fix.
+ * This mirrors the actual logic in src/lib/github/merge/auto-merge.mjs after the Issue #1480 fix.
  *
  * @param {Object} params
  * @param {Array} params.workflowRuns - Workflow runs returned by getWorkflowRunsForSha

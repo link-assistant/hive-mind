@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { cleanupBranchFixture } from '../scripts/task-fixture.lib.mjs';
+import { cleanupBranchFixture } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const fixture = { repository: 'o/r', pullRequestNumber: 2, issueNumber: 1, branches: ['e2e/integration/run/base', 'issue-1-solver'] };
 const ruleError = 'gh: Repository rule violations found\n\nCannot delete this branch\n\n (HTTP 422)';

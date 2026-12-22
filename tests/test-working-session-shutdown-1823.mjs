@@ -12,9 +12,9 @@
  * only added behavior is auto-commit on SIGTERM — a bug-fix so "all paths" preserve work).
  *
  * Suites:
- *   1. working-session.lib.mjs unit API (state machine + force-kill helper).
- *   2. Static wiring checks across solve.mjs, exit-handler.lib.mjs, interruptible-sleep.lib.mjs,
- *      solve.config.lib.mjs and hive.config.lib.mjs.
+ *   1. lib/sessions/working-session.mjs unit API (state machine + force-kill helper).
+ *   2. Static wiring checks across solve.mjs, lib/runtime/exit-handler.mjs, lib/runtime/interruptible-sleep.mjs,
+ *      lib/solve/config.mjs and lib/hive/config.mjs.
  *   3. Integration: a deferred interrupt during a protected session does NOT exit; the process
  *      auto-commits and exits with the signal's code only AFTER the session ends.
  *   4. Integration: a SECOND interrupt during a protected session force-stops (auto-commit + exit).
@@ -31,8 +31,8 @@ import { spawn } from 'node:child_process';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
-const wsPath = join(repoRoot, 'src', 'working-session.lib.mjs');
-const exitHandlerPath = join(repoRoot, 'src', 'exit-handler.lib.mjs');
+const wsPath = join(repoRoot, 'src', 'lib/sessions/working-session.mjs');
+const exitHandlerPath = join(repoRoot, 'src', 'lib/runtime/exit-handler.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -48,9 +48,9 @@ function assert(condition, testName, details = '') {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Suite 1: working-session.lib.mjs unit API
+// Suite 1: lib/sessions/working-session.mjs unit API
 // ═══════════════════════════════════════════════════════════════════
-console.log('\n🧪 Suite 1: working-session.lib.mjs unit API');
+console.log('\n🧪 Suite 1: lib/sessions/working-session.mjs unit API');
 console.log('─'.repeat(60));
 
 {
@@ -137,14 +137,14 @@ console.log('─'.repeat(60));
   const sigtermBlock = eh.slice(sigtermStart, eh.indexOf('process.on(', sigtermStart + 1));
   assert(sigtermBlock.includes('interruptFunction') && sigtermBlock.includes('interruptHandlerRan'), 'SIGTERM handler runs the interrupt (auto-commit) handler');
 
-  const sleep = await readFile(join(repoRoot, 'src', 'interruptible-sleep.lib.mjs'), 'utf-8');
+  const sleep = await readFile(join(repoRoot, 'src', 'lib/runtime/interruptible-sleep.mjs'), 'utf-8');
   assert(sleep.includes("process.on('SIGTERM', onInterrupt)"), 'interruptible-sleep resolves early on SIGTERM (idle/CI-wait stops immediately)');
   assert(sleep.includes("process.on('SIGINT', onInterrupt)"), 'interruptible-sleep still resolves early on SIGINT');
 
-  const solveConfig = await readFile(join(repoRoot, 'src', 'solve.config.lib.mjs'), 'utf-8');
+  const solveConfig = await readFile(join(repoRoot, 'src', 'lib/solve/config.mjs'), 'utf-8');
   assert(/'do-not-shutdown-in-the-middle-of-working-session':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'solve defines the option with default false (standalone behavior unchanged)');
 
-  const hiveConfig = await readFile(join(repoRoot, 'src', 'hive.config.lib.mjs'), 'utf-8');
+  const hiveConfig = await readFile(join(repoRoot, 'src', 'lib/hive/config.mjs'), 'utf-8');
   assert(/'do-not-shutdown-in-the-middle-of-working-session':\s*\{[\s\S]*?default:\s*true/.test(hiveConfig), 'hive overrides the option default to true (forwarded to each /solve worker)');
 }
 

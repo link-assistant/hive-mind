@@ -5,7 +5,7 @@
 import assert from 'assert';
 
 // Import the configuration module
-const { retryLimits } = await import('../src/config.lib.mjs');
+const { retryLimits } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing Request Timeout Retry Logic (Issue #1353)\n');
 
@@ -105,7 +105,7 @@ test('No delay ever exceeds 1 hour', () => {
 // ============================================================
 console.log('\n=== 3. Timeout Error Pattern Detection Tests ===');
 
-// Simulate the detection logic used in claude.lib.mjs (Issue #1353)
+// Simulate the detection logic used in lib/tools/claude.mjs (Issue #1353)
 const isRequestTimeout = (lastMessage, isRequestTimeoutFlag) => {
   return isRequestTimeoutFlag || lastMessage === 'Request timed out' || lastMessage.includes('Request timed out');
 };

@@ -12,8 +12,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mentionsGitHubHost } from '../src/telegram-message-filters.lib.mjs';
-import { MergeQueueProcessor, MergeStatus } from '../src/telegram-merge-queue.lib.mjs';
+import { mentionsGitHubHost } from '../src/lib/telegram/messages/telegram-message-filters.mjs';
+import { MergeQueueProcessor, MergeStatus } from '../src/lib/telegram/merge/queue.mjs';
 
 test('a command argument names github.com, or it is not a GitHub URL', () => {
   for (const text of ['https://github.com/o/r/issues/1', 'http://www.github.com/o/r/pull/2', 'github.com/o/r/issues/3', 'GitHub.com/o/r', 'git@github.com:o/r.git', 'https://github.com']) {

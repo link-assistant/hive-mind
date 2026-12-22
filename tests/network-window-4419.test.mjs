@@ -1,13 +1,13 @@
 // @hive-mind-test-suite default,pr-essential
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createNetworkRetryWindow } from '../src/network-retry-window.lib.mjs';
-import { retryNetwork } from '../src/network-retry.lib.mjs';
-import { retryGitHubOperation, wrapRunnerWithTransientRetry } from '../src/github-operation-retry.lib.mjs';
-import { installTelegramRateLimitTracker, TelegramRateLimitTracker } from '../src/telegram-rate-limit.lib.mjs';
-import { useWithRetry } from '../src/use-with-retry.lib.mjs';
-import { classifyRetryableError, createTransientRetryBudget } from '../src/tool-retry.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
+import { createNetworkRetryWindow } from '../src/lib/network/retry-window.mjs';
+import { retryNetwork } from '../src/lib/network/retry.mjs';
+import { retryGitHubOperation, wrapRunnerWithTransientRetry } from '../src/lib/github/operation-retry.mjs';
+import { installTelegramRateLimitTracker, TelegramRateLimitTracker } from '../src/lib/telegram/rate-limit.mjs';
+import { useWithRetry } from '../src/lib/runtime/modules/use-with-retry.mjs';
+import { classifyRetryableError, createTransientRetryBudget } from '../src/lib/tools/runtime/retry.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
 
 const quiet = () => {};
 const env = { HIVE_MIND_NETWORK_RETRY_BUDGET_MS: '12345', HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS: '900', HIVE_MIND_NETWORK_DEBUG: '1' };
@@ -74,7 +74,7 @@ test('cancelled Git backoff never starts a second request', async () => {
 });
 
 test('CLI connection probes retry both command failure shapes and recheck admission on each attempt', async () => {
-  const { createRouterConnectionRunner } = await import('../src/router-command-stream.lib.mjs');
+  const { createRouterConnectionRunner } = await import('../src/lib/router/command-stream.mjs');
   const attempts = [];
   let generation = 0;
   let interrupted = true;
@@ -123,7 +123,7 @@ test('npm setup scripts wait for transport recovery and respect explicit limits'
 });
 
 test('Telegram startup does not restart an exhausted network retry window', async () => {
-  const { launchBotWithRetry } = await import('../src/telegram-bot-launcher.lib.mjs');
+  const { launchBotWithRetry } = await import('../src/lib/telegram/bot-launcher.mjs');
   const reset = new Error('ECONNRESET');
   let calls = 0;
   const bot = {

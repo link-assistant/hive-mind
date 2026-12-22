@@ -1,6 +1,6 @@
 // Prints sanitizer output for the cases pinned by
 // tests/issue-3739-sensitive-data-sanitizer-migration.test.mjs (synthetic data).
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const o = { includeEnvironmentCredentials: false };
 const gh = ['ghp_', 'Zx9Qw7Er5Ty3Ui1Op0As', '2Df4Gh6Jk8Lz0Xc2Vb4N'].join('');
 const opaque = ['f3a9', 'c2e1b7d4', '9a0e6f12', 'c4b8d3e5'].join('');

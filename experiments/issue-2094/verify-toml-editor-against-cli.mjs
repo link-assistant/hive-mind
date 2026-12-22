@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 
-import { setTomlTableBoolean } from '../../src/codex-capability-preflight.lib.mjs';
+import { setTomlTableBoolean } from '../../src/lib/codex/capability-preflight.mjs';
 
 const OPERATOR_CONFIGS = [
   ['dotted key (the spelling Codex’s own CLI documents)', 'features.remote_plugin = true\nmodel = "gpt-5"\n'],

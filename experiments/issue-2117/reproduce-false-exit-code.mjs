@@ -40,7 +40,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { parseSessionExitFooter } from '../../src/isolation-runner.lib.mjs';
+import { parseSessionExitFooter } from '../../src/lib/docker/isolation/index.mjs';
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-2117-'));
 const appFolder = path.join(tmpRoot, 'start-command');

@@ -15,10 +15,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus, isAiToolScratchPath } from '../src/ai-tool-scratch.lib.mjs';
-import { classifyUntrackedFiles, describePreservedWork } from '../src/critical-error-commit.lib.mjs';
-import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/formal-ai-runtime.lib.mjs';
-import { isSolverCommit } from '../src/session-changes.lib.mjs';
+import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus, isAiToolScratchPath } from '../src/lib/agents/ai-tool-scratch.mjs';
+import { classifyUntrackedFiles, describePreservedWork } from '../src/lib/git/critical-error-commit.mjs';
+import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
+import { isSolverCommit } from '../src/lib/github/comments/session-changes.mjs';
 
 test('Formal AI derivations are tool state for the uncommitted-changes check', () => {
   assert.equal(isAiToolScratchPath('?? data/cache/derivations/'), true);

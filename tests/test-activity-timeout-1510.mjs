@@ -39,7 +39,7 @@ console.log('\n\ud83e\uddea Test Suite 1: Activity timeout configuration (Issue 
 console.log('\u2500'.repeat(60));
 
 {
-  const configLib = await import(join(__dirname, '..', 'src', 'config.lib.mjs'));
+  const configLib = await import(join(__dirname, '..', 'src', 'lib/config/config.mjs'));
 
   // Test: streamActivityMs exists and is a number
   assert(typeof configLib.timeouts.streamActivityMs === 'number', 'timeouts.streamActivityMs is a number', `Got: ${typeof configLib.timeouts.streamActivityMs}`);
@@ -64,7 +64,7 @@ console.log('\n\ud83e\uddea Test Suite 2: lastEventTime tracking fix (Issue #151
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
 
   // Test: lastEventTime is set before/outside the interactiveHandler block
   // The fix moves lastEventTime = Date.now() to before the if (interactiveHandler) check
@@ -76,7 +76,7 @@ console.log('\u2500'.repeat(60));
   assert(!interactiveBlock.includes('lastEventTime = Date.now()'), 'lastEventTime is NOT inside interactiveHandler block', 'Found lastEventTime assignment still inside interactiveHandler');
 
   // Test: Issue #1510 comment present
-  assert(claudeLibContent.includes('Issue #1510'), 'claude.lib.mjs references Issue #1510 in comments');
+  assert(claudeLibContent.includes('Issue #1510'), 'lib/tools/claude.mjs references Issue #1510 in comments');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -86,7 +86,7 @@ console.log('\n\ud83e\uddea Test Suite 3: Idle seconds display fix (Issue #1510)
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
 
   // Test: The idle seconds formatting avoids 'unknowns' concatenation
   // Old code: `idle: ${idleSeconds}s` where idleSeconds='unknown' → 'idle: unknowns'
@@ -106,7 +106,7 @@ console.log('\n\ud83e\uddea Test Suite 4: Graceful kill improvements (Issue #151
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
 
   // Issue #1516 (commit 50e3e4334) routed the signals through killProcessTree(),
   // which signals the whole process group (-pid) and falls back to execCommand.kill().
@@ -143,9 +143,9 @@ console.log('\n\ud83e\uddea Test Suite 5: PR comment on force-kill (Issue #1510)
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
   // Issue #2492: the comment body is built in its own module.
-  const { buildSessionForceKilledComment } = await import('../src/session-force-killed-comment.lib.mjs');
+  const { buildSessionForceKilledComment } = await import('../src/lib/sessions/force-killed-comment.mjs');
   const resumed = buildSessionForceKilledComment({ timeoutType: 'activity', silentSeconds: 600, attempt: 1, delayLabel: '30s', resumeSessionId: 'abc' });
   const fresh = buildSessionForceKilledComment({ timeoutType: 'startup', silentSeconds: 120, attempt: 2, delayLabel: '1 min', resumeSessionId: null });
 
@@ -168,22 +168,22 @@ console.log('\u2500'.repeat(60));
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Test Suite 6: config.lib.mjs has Issue #1510 reference
+// Test Suite 6: lib/config/config.mjs has Issue #1510 reference
 // ═══════════════════════════════════════════════════════════════════
 console.log('\n\ud83e\uddea Test Suite 6: Config documentation (Issue #1510)');
 console.log('\u2500'.repeat(60));
 
 {
-  const configContent = await readFile(join(__dirname, '..', 'src', 'config.lib.mjs'), 'utf-8');
+  const configContent = await readFile(join(__dirname, '..', 'src', 'lib/config/config.mjs'), 'utf-8');
 
   // Test: Issue #1510 reference in config
-  assert(configContent.includes('Issue #1510'), 'config.lib.mjs references Issue #1510');
+  assert(configContent.includes('Issue #1510'), 'lib/config/config.mjs references Issue #1510');
 
   // Test: Documentation mentions the reason for increase
-  assert(configContent.includes('docker builds') || configContent.includes('CI polls') || configContent.includes('long-running'), 'config.lib.mjs documents reason for timeout increase');
+  assert(configContent.includes('docker builds') || configContent.includes('CI polls') || configContent.includes('long-running'), 'lib/config/config.mjs documents reason for timeout increase');
 
   // Test: Documentation mentions previous value
-  assert(configContent.includes('300000ms') || configContent.includes('5 min'), 'config.lib.mjs documents previous timeout value');
+  assert(configContent.includes('300000ms') || configContent.includes('5 min'), 'lib/config/config.mjs documents previous timeout value');
 }
 
 // ═══════════════════════════════════════════════════════════════════

@@ -13,12 +13,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-import { registerAuthCommand } from '../src/telegram-auth-command.lib.mjs';
-import { detachHandler } from '../src/telegram-background-task.lib.mjs';
-import { registerLogCommand } from '../src/telegram-log-command.lib.mjs';
-import { registerModelsCommand } from '../src/telegram-models-command.lib.mjs';
-import { registerStartStopCommands } from '../src/telegram-start-stop-command.lib.mjs';
-import { registerTerminalWatchCommand } from '../src/telegram-terminal-watch-command.lib.mjs';
+import { registerAuthCommand } from '../src/lib/telegram/commands/telegram-auth-command.mjs';
+import { detachHandler } from '../src/lib/telegram/background-task.mjs';
+import { registerLogCommand } from '../src/lib/telegram/commands/telegram-log-command.mjs';
+import { registerModelsCommand } from '../src/lib/telegram/commands/telegram-models-command.mjs';
+import { registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
+import { registerTerminalWatchCommand } from '../src/lib/telegram/commands/telegram-terminal-watch-command.mjs';
 
 /** A slow step that stays pending until `release()` is called. */
 function pendingStep() {

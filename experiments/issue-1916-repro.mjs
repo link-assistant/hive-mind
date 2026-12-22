@@ -1,4 +1,4 @@
-import { resolveTaskIssueCreationInput, parseTaskIssueCreationInput } from '../src/task.issue-creation.lib.mjs';
+import { resolveTaskIssueCreationInput, parseTaskIssueCreationInput } from '../src/lib/github/task/issue-creation.mjs';
 
 const cases = [
   { name: 'reply: repo inline, issue text in reply', commandText: '/task https://github.com/link-assistant/formal-ai', replyText: 'Issue text here\nSecond line.' },

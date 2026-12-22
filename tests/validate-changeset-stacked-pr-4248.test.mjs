@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'scripts', 'validate-changeset.mjs');
 // The script imports the retry helper and its dependencies relative to itself.
-const scriptLibs = ['github-operation-retry.lib.mjs', 'transient-errors.lib.mjs', 'network-retry-window.lib.mjs', 'env-config.lib.mjs'];
+const scriptLibs = ['lib/github/operation-retry.mjs', 'lib/runtime/errors/transient-errors.mjs', 'lib/network/retry-window.mjs', 'lib/config/env-config.mjs'];
 
 async function stackedRepository(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-changeset-stacked-'));
@@ -28,9 +28,12 @@ async function stackedRepository(t) {
   };
   git('init', '-q', '-b', 'main');
   await fs.mkdir(path.join(root, 'scripts'));
-  await fs.mkdir(path.join(root, 'src'));
   await fs.copyFile(script, path.join(root, 'scripts', 'validate-changeset.mjs'));
-  for (const lib of scriptLibs) await fs.copyFile(path.join(repoRoot, 'src', lib), path.join(root, 'src', lib));
+  for (const lib of scriptLibs) {
+    const target = path.join(root, 'src', lib);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.copyFile(path.join(repoRoot, 'src', lib), target);
+  }
   await commit('README.md', 'base\n', 'base');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('checkout', '-q', '-b', 'feature');

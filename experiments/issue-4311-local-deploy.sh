@@ -60,7 +60,7 @@ if ! $fixture_image; then
   ' <<'AUDIT'
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
-import { auditAgentConfig, repairAgentConfig } from './agent-config-audit.lib.mjs';
+import { auditAgentConfig, repairAgentConfig } from './lib/agents/config/audit.mjs';
 for (const tool of ['claude', 'codex']) {
   const marker = `/home/box/.${tool}/skills/repair-me`;
   writeFileSync(marker, 'test');

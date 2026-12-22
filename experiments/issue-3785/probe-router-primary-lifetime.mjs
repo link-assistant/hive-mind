@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
+import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'router-primary-lifetime-'));
 const inherited = { ...process.env };
@@ -31,7 +31,7 @@ for (const [tool, suffix, model] of [
   ['claude', 'Claude', 'claude-sonnet-4-6'],
   ['codex', 'Codex', 'gpt-6.1-sol'],
 ]) {
-  const execute = (await import(`../../src/${tool}.lib.mjs`))[`execute${suffix}Command`];
+  const execute = (await import(`../../src/lib/tools/${tool}.mjs`))[`execute${suffix}Command`];
   for (const resume of [false, true])
     for (const useRouter of [false, true])
       for (const disposition of ['persistent', 'removed', 'ordinary', 'healthy']) {

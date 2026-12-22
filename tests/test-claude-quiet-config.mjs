@@ -5,8 +5,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ensureClaudeQuietConfig, REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_PERMISSIONS } from '../src/claude-quiet-config.lib.mjs';
-import { getClaudeEnv } from '../src/config.lib.mjs';
+import { ensureClaudeQuietConfig, REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_PERMISSIONS } from '../src/lib/claude/quiet-config.mjs';
+import { getClaudeEnv } from '../src/lib/config/config.mjs';
 
 const claudeEnv = getClaudeEnv();
 for (const [name, value] of Object.entries(REQUIRED_CLAUDE_QUIET_ENV)) {
@@ -18,7 +18,7 @@ for (const [name, value] of Object.entries(REQUIRED_CLAUDE_QUIET_ENV)) {
 // The includeGitInstructions setting is what turns it on.
 assert.ok(!Object.prototype.hasOwnProperty.call(REQUIRED_CLAUDE_QUIET_ENV, 'CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS'), 'REQUIRED_CLAUDE_QUIET_ENV must not disable git instructions — includeGitInstructions keeps them on');
 
-const claudeLibContent = await fs.readFile(path.join(process.cwd(), 'src/claude.lib.mjs'), 'utf-8');
+const claudeLibContent = await fs.readFile(path.join(process.cwd(), 'src/lib/tools/claude.mjs'), 'utf-8');
 // Issue #378: claude.lib now also threads the resolved work locale into the
 // ensureClaudeQuietConfig call so Claude Code's own `language` setting follows
 // --work-language. The call must still be present and start with `log`.
@@ -95,7 +95,7 @@ for (const file of ['Dockerfile', 'coolify/Dockerfile']) {
   assert.ok(content.includes('configure-claude --settings-path /home/box/.claude/settings.json --verify'), `${file} should verify the seeded Claude settings`);
   assert.ok(!content.includes('/workspace/.hive-mind-bake'), `${file} should not copy repo source into a bake directory`);
   assert.ok(!content.includes('scripts/configure-claude-quiet-defaults.mjs'), `${file} should not invoke the old repo-local wrapper script`);
-  assert.ok(!content.includes('src/claude-quiet-config.lib.mjs'), `${file} should not COPY quiet config source libs`);
+  assert.ok(!content.includes('src/lib/claude/quiet-config.mjs'), `${file} should not COPY quiet config source libs`);
   assert.ok(content.includes('issue #1642'), `${file} should reference issue #1642`);
 }
 

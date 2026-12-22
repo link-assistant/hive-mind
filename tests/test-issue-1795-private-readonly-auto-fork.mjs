@@ -38,7 +38,7 @@ function runTest(name, testFn) {
   }
 }
 
-const forkDetectionContent = readFileSync(`${srcDir}/solve.fork-detection.lib.mjs`, 'utf8');
+const forkDetectionContent = readFileSync(`${srcDir}/lib/github/repositories/fork-detection.mjs`, 'utf8');
 
 runTest('detectAllowForking helper is defined', () => {
   if (!/async function detectAllowForking\(/.test(forkDetectionContent)) {

@@ -27,9 +27,9 @@ import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
 
-import { classifyCloneError, cleanPartialClone } from '../src/solve.repository.lib.mjs';
+import { classifyCloneError, cleanPartialClone } from '../src/lib/github/repositories/repository.mjs';
 import { isTransientNetworkError } from '../src/lib.mjs';
-import { verifyDefaultBranchAndStatus } from '../src/solve.repo-setup.lib.mjs';
+import { verifyDefaultBranchAndStatus } from '../src/lib/github/repositories/repo-setup.mjs';
 
 let passed = 0;
 const check = (label, condition) => {

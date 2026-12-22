@@ -14,12 +14,12 @@
  */
 
 import assert from 'assert/strict';
-import { fixProgressLogLine, formatFixProgressMessage, formatLaunchedFixMessage, reportFixProgress } from '../src/fix-progress.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { formatLivePullRequestMessage } from '../src/session-live-pr-link.lib.mjs';
-import { validateTelegramText } from '../src/telegram-markdown-validator.lib.mjs';
-import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
+import { fixProgressLogLine, formatFixProgressMessage, formatLaunchedFixMessage, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { formatLivePullRequestMessage } from '../src/lib/sessions/live-pr-link.mjs';
+import { validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
+import { formatExecutingWorkSessionMessage, formatSessionCompletionMessage, formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
 
 let passed = 0;
 let failed = 0;

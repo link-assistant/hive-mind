@@ -13,7 +13,7 @@
  *            delegated to the AI ("use gh pr ready 142" in the prompt); in the
  *            production run the AI complied in session 1 and not in the restart
  *            session, so the PR stayed a draft. Modelled against the real
- *            pr-draft-state.lib.mjs with a fake `gh`.
+ *            lib/github/pulls/pr-draft-state.mjs with a fake `gh`.
  *
  *   Part 2 — the consequence. One monitoring check against a draft PR, with the
  *            pre-fix mergeability logic and the shipped one. The GitHub answers
@@ -26,8 +26,8 @@
  * @see docs/case-studies/issue-2182/README.md
  */
 
-import { classifyMergeError, evaluatePullRequestMergeability, MAX_CONSECUTIVE_MERGE_FAILURES } from '../src/merge-error-classification.lib.mjs';
-import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getOutstandingWorkingSessionDrafts, resetWorkingSessionDrafts, restorePullRequestsLeftInDraft } from '../src/pr-draft-state.lib.mjs';
+import { classifyMergeError, evaluatePullRequestMergeability, MAX_CONSECUTIVE_MERGE_FAILURES } from '../src/lib/github/merge/merge-error-classification.mjs';
+import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getOutstandingWorkingSessionDrafts, resetWorkingSessionDrafts, restorePullRequestsLeftInDraft } from '../src/lib/github/pulls/pr-draft-state.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'js-ai-driven-development-pipeline-template';
@@ -38,7 +38,7 @@ const OBSERVED_DURATION = '4d 12h 13m 35s'; // wall clock, from the issue title
 
 /**
  * A fake `gh` that keeps the pull request's draft flag in memory and answers the
- * two commands pr-draft-state.lib.mjs issues: `gh pr view --json isDraft,state`
+ * two commands lib/github/pulls/pr-draft-state.mjs issues: `gh pr view --json isDraft,state`
  * and `gh pr ready [--undo]`.
  */
 const makeFakeGh = state => {

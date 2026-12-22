@@ -1,7 +1,7 @@
 // Reproduce the Telegram /limits report with synthetic quota data.
 import { mock } from 'node:test';
-import { getCachedAntigravityLimits } from '../../src/limits.lib.mjs';
-import { formatTelegramLimitsMessage } from '../../src/telegram-limits-command.lib.mjs';
+import { getCachedAntigravityLimits } from '../../src/lib/limits/index.mjs';
+import { formatTelegramLimitsMessage } from '../../src/lib/telegram/commands/telegram-limits-command.mjs';
 
 mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-14T08:38:00Z') });
 const queue = { formatStatus: async () => 'Queues\ncodex (pending: 0, processing: 1)\nantigravity (pending: 0, processing: 1)' };

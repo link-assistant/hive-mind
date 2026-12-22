@@ -7,8 +7,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { parseCliArgumentsWithLino } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig } from '../src/hive.config.lib.mjs';
+import { parseCliArgumentsWithLino } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig } from '../src/lib/hive/config.mjs';
 
 for (const args of [[], ['-c', '3'], ['-c3'], ['-vc3'], ['--concurrency', '3']]) {
   test(`Hive preserves its concurrency alias: ${args.join(' ') || 'defaults'}`, { timeout: 10000 }, () => {

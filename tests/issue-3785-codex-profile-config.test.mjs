@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { codexProfileConfigPaths } from '../src/agent-config-audit-paths.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { codexProfileConfigPaths } from '../src/lib/agents/config/audit-paths.mjs';
 
 async function fixture(t, selected = false) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-native-profile-'));

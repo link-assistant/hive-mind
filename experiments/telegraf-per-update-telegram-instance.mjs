@@ -18,7 +18,7 @@
  * Run: node experiments/telegraf-per-update-telegram-instance.mjs
  */
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { Telegraf } = await use('telegraf@4.16.3');

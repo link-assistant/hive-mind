@@ -20,16 +20,16 @@
 import path from 'path';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, buildSolveArgs, partitionFixArgs } from './fix.args.lib.mjs';
-import { summarizeRunFailures } from './fix.ci-cd.lib.mjs';
-import { describeChildExit } from './child-exit.lib.mjs';
-import { createCiCdIssue, prepareCiCdIssue } from './fix.ci-cd-issue.lib.mjs';
-import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from './fix.update-dependencies-issue.lib.mjs';
+import { FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, buildSolveArgs, partitionFixArgs } from './lib/fix/args.mjs';
+import { summarizeRunFailures } from './lib/fix/ci-cd.mjs';
+import { describeChildExit } from './lib/runtime/child-exit.mjs';
+import { createCiCdIssue, prepareCiCdIssue } from './lib/fix/ci-cd-issue.mjs';
+import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from './lib/fix/update-dependencies-issue.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
-import { resolveFixDependencyReporting } from './fix.report-dependencies.lib.mjs';
-import { commentCiWaitResult, waitForDefaultBranchCi } from './fix.ci-wait.lib.mjs';
-import { fixProgressLogLine, formatDurationShort } from './fix-progress.lib.mjs';
-import { summarizeDependabotPullRequests } from './fix.dependabot-merge.lib.mjs';
+import { resolveFixDependencyReporting } from './lib/fix/report-dependencies.mjs';
+import { commentCiWaitResult, waitForDefaultBranchCi } from './lib/github/fix/ci-wait.mjs';
+import { fixProgressLogLine, formatDurationShort } from './lib/fix/progress.mjs';
+import { summarizeDependabotPullRequests } from './lib/github/fix/dependabot-merge.mjs';
 
 setupStdioLogInterceptor();
 
@@ -116,7 +116,7 @@ async function main() {
   const rawArgs = process.argv.slice(2);
 
   if (rawArgs.includes('--version')) {
-    const { getVersion } = await import('./version.lib.mjs');
+    const { getVersion } = await import('./lib/version/index.mjs');
     try {
       console.log(await getVersion());
     } catch {
@@ -252,7 +252,7 @@ async function main() {
 main().catch(async error => {
   // Issue #2092: printing only error.message hid the SyntaxError cause of the
   // use-m load failure, leaving the run log undiagnosable.
-  const { formatFatalError } = await import('./error-formatting.lib.mjs');
+  const { formatFatalError } = await import('./lib/runtime/errors/error-formatting.mjs');
   console.error(formatFatalError(error));
   process.exit(1);
 });

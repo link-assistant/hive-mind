@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
-import { inspectRouterAuthSurface } from '../../src/router-auth-guard.lib.mjs';
+import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
+import { inspectRouterAuthSurface } from '../../src/lib/router/auth-guard.mjs';
 
 for (const tool of ['claude', 'agent', 'codex', 'opencode', 'qwen', 'gemini']) {
   test(`Router factory forwards the selected native dialect for ${tool}`, { timeout: 10_000 }, () => {

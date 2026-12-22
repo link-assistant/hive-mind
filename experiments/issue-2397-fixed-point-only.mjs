@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const src = readFileSync(new URL('../src/credential-sanitization-core.lib.mjs', import.meta.url), 'utf8').replace("const ASSIGNMENT_SEPARATOR = '(?:=>|[:=](?!>))';", "const ASSIGNMENT_SEPARATOR = '(?:=>|[:=])';");
+const src = readFileSync(new URL('../src/lib/logging/sanitize/credential-sanitization-core.mjs', import.meta.url), 'utf8').replace("const ASSIGNMENT_SEPARATOR = '(?:=>|[:=](?!>))';", "const ASSIGNMENT_SEPARATOR = '(?:=>|[:=])';");
 const dir = mkdtempSync(join(tmpdir(), 'issue-2397-'));
 const file = join(dir, 'core.mjs');
 writeFileSync(file, src.replaceAll("from './", `from '${new URL('../src/', import.meta.url).pathname}`));

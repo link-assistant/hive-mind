@@ -2,7 +2,7 @@
 /**
  * Merge Queue Unit Tests
  *
- * Test suite for the github-merge.lib.mjs and telegram-merge-queue.lib.mjs modules.
+ * Test suite for the lib/github/merge/merge.mjs and lib/telegram/merge/queue.mjs modules.
  * Tests URL parsing, label operations, queue processing, and edge cases.
  *
  * Run with: node tests/test-merge-queue.mjs
@@ -11,8 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { parseRepositoryUrl, READY_LABEL, syncReadyTags } from '../src/github-merge.lib.mjs';
-import { MergeStatus, MergeItemStatus, MERGE_QUEUE_CONFIG, MergeQueueProcessor } from '../src/telegram-merge-queue.lib.mjs';
+import { parseRepositoryUrl, READY_LABEL, syncReadyTags } from '../src/lib/github/merge/merge.mjs';
+import { MergeStatus, MergeItemStatus, MERGE_QUEUE_CONFIG, MergeQueueProcessor } from '../src/lib/telegram/merge/queue.mjs';
 // Test utilities
 let testsPassed = 0;
 let testsFailed = 0;
@@ -950,7 +950,7 @@ test('Issue #1339: checkPRMergeable function has MAX_UNKNOWN_RETRIES constant be
   // Verify the fix exists in the source code by checking the export
   // Since checkPRMergeable is async and calls GitHub API, we verify it exists
   // and returns the expected structure format
-  import('../src/github-merge.lib.mjs')
+  import('../src/lib/github/merge/merge.mjs')
     .then(m => {
       assert.ok(typeof m.checkPRMergeable === 'function', 'checkPRMergeable should be a function');
     })
@@ -1125,17 +1125,17 @@ test('MergeQueueProcessor formatFinalMessage shows CI failure details', () => {
   assert.ok(message.includes('View'), 'Should include View link');
 });
 
-test('github-merge.lib.mjs exports waitForCommitCI function', async () => {
-  const module = await import('../src/github-merge.lib.mjs');
+test('lib/github/merge/merge.mjs exports waitForCommitCI function', async () => {
+  const module = await import('../src/lib/github/merge/merge.mjs');
   assert.ok(typeof module.waitForCommitCI === 'function', 'waitForCommitCI should be a function');
 });
-test('github-merge.lib.mjs exports checkBranchCIHealth function', async () => {
-  const module = await import('../src/github-merge.lib.mjs');
+test('lib/github/merge/merge.mjs exports checkBranchCIHealth function', async () => {
+  const module = await import('../src/lib/github/merge/merge.mjs');
   assert.ok(typeof module.checkBranchCIHealth === 'function', 'checkBranchCIHealth should be a function');
 });
 
-test('github-merge.lib.mjs exports getMergeCommitSha function', async () => {
-  const module = await import('../src/github-merge.lib.mjs');
+test('lib/github/merge/merge.mjs exports getMergeCommitSha function', async () => {
+  const module = await import('../src/lib/github/merge/merge.mjs');
   assert.ok(typeof module.getMergeCommitSha === 'function', 'getMergeCommitSha should be a function');
 });
 // ============================================================================
@@ -1143,7 +1143,7 @@ test('github-merge.lib.mjs exports getMergeCommitSha function', async () => {
 // ============================================================================
 console.log('\n📋 Issue #1367: syncReadyTags Export Tests\n');
 
-test('github-merge.lib.mjs exports syncReadyTags function', () => {
+test('lib/github/merge/merge.mjs exports syncReadyTags function', () => {
   assert.equal(typeof syncReadyTags, 'function', 'syncReadyTags should be exported as a function');
 });
 test('MergeQueueProcessor.initialize calls syncReadyTags (integration check via import)', () => {
@@ -1185,7 +1185,7 @@ test('Issue #1367: syncReadyTags returns expected structure', async () => {
   // In a real scenario, syncReadyTags() is called with a real repo and:
   // - Returns { synced: number, errors: number, details: Array, errorDetails: Array }
   assert.equal(typeof syncReadyTags, 'function', 'syncReadyTags should be a function');
-  // The return value structure is validated via the implementation in github-merge.lib.mjs
+  // The return value structure is validated via the implementation in lib/github/merge/merge.mjs
 });
 
 // ============================================================================
@@ -1303,10 +1303,10 @@ test('Issue #1407: Document cancel button hide behavior', () => {
   assert.ok(true, 'Issue #1407 cancel button behavior documented');
 });
 
-test('Issue #1407: waitForCI should support isCancelled option (via github-merge.lib.mjs)', async () => {
+test('Issue #1407: waitForCI should support isCancelled option (via lib/github/merge/merge.mjs)', async () => {
   // Test that waitForCI accepts and uses the isCancelled option
   // Since waitForCI makes real API calls, we test via the module import only
-  const module = await import('../src/github-merge.lib.mjs');
+  const module = await import('../src/lib/github/merge/merge.mjs');
   assert.ok(typeof module.waitForCI === 'function', 'waitForCI should be a function');
   // The isCancelled option is validated by reading the source code where it checks
   // options.isCancelled before each poll iteration (Issue #1407 fix)

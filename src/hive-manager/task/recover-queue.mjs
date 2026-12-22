@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { parseGitHubUrl } from '../../github-url-parser.lib.mjs';
+import { parseGitHubUrl } from '../../lib/github/urls/url-parser.mjs';
 import { readBoundedFile } from '../lib/files.mjs';
 
 const usage = `Usage: hive-manager tasks recover-queue --previous LOG [--current LOG] [--include-commands]

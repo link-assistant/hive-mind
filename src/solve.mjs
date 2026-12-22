@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Import Sentry instrumentation first (must be before other imports)
 import './instrument.mjs';
-import { commandOutput } from './transient-errors.lib.mjs';
-import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+import { commandOutput } from './lib/runtime/errors/transient-errors.mjs';
+import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
 const earlyArgs = process.argv.slice(2);
-const { handleSolveEarlyExit, resolveStartupLogDirectory } = await import('./solve.bootstrap.lib.mjs');
+const { handleSolveEarlyExit, resolveStartupLogDirectory } = await import('./lib/solve/bootstrap.mjs');
 await handleSolveEarlyExit(earlyArgs);
-const { promptText } = await import('./prompt-text.lib.mjs');
+const { promptText } = await import('./lib/prompts/prompt-text.mjs');
 const use = (globalThis.use = await ensureUseM());
 const { $: __rawDollar$ } = await use('command-stream');
-const { configureGitHubRateLimitLogging, wrapDollarWithGhRetry } = await import('./github-rate-limit.lib.mjs');
+const { configureGitHubRateLimitLogging, wrapDollarWithGhRetry } = await import('./lib/github/rate-limit.mjs');
 const $ = wrapDollarWithGhRetry(__rawDollar$);
-const config = await import('./solve.config.lib.mjs');
+const config = await import('./lib/solve/config.mjs');
 const { initializeConfig, parseArguments } = config;
-const sentryLib = await import('./sentry.lib.mjs');
+const sentryLib = await import('./lib/telemetry/sentry.mjs');
 const { initializeSentry, addBreadcrumb, reportError, closeSentry } = sentryLib;
 const { yargs, hideBin } = await initializeConfig(use);
 const path = (await use('path')).default;
@@ -23,59 +23,59 @@ const memoryCheck = await import('./memory-check.mjs');
 const lib = await import('./lib.mjs');
 const { log, setLogFile, getLogFile, getAbsoluteLogPath, cleanErrorMessage, formatAligned, formatToolExecutionFailure, extractToolErrorCore, getVersionInfo, logSolveStartup, setupVerboseLogInterceptor, setupStdioLogInterceptor } = lib;
 // Issue #2161: terminal subscription/account-access blocks.
-const { detectSubscriptionError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, formatSubscriptionFailureActions, SUBSCRIPTION_BLOCKED_MARKER } = await import('./subscription-error.lib.mjs');
-const githubLib = await import('./github.lib.mjs');
+const { detectSubscriptionError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, formatSubscriptionFailureActions, SUBSCRIPTION_BLOCKED_MARKER } = await import('./lib/limits/subscription-error.mjs');
+const githubLib = await import('./lib/github/index.mjs');
 const { sanitizeLogContent, attachLogToGitHub, getToolDisplayName } = githubLib;
-const validation = await import('./solve.validation.lib.mjs');
+const validation = await import('./lib/solve/validation.mjs');
 const { validateGitHubUrl, showAttachLogsWarning, initializeLogFile, validateUrlRequirement, validateContinueOnlyOnFeedback, performSystemChecks } = validation;
-const autoContinue = await import('./solve.auto-continue.lib.mjs');
+const autoContinue = await import('./lib/github/solve/auto-continue.mjs');
 const { processAutoContinueForIssue } = autoContinue;
-const repository = await import('./solve.repository.lib.mjs');
+const repository = await import('./lib/github/repositories/repository.mjs');
 const { setupTempDirectory, cleanupTempDirectory } = repository;
-const results = await import('./solve.results.lib.mjs');
+const results = await import('./lib/github/solve/results.mjs');
 const { cleanupClaudeFile, showSessionSummary, verifyResults, buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, buildSolveResumeCommand, maybeAttachWorkingSessionSummary, verifyPullRequestIssueLinkAfterAutoRestart } = results;
-const claudeLib = await import('./claude.lib.mjs');
+const claudeLib = await import('./lib/tools/claude.mjs');
 const { executeClaude } = claudeLib;
-const usageLimitLib = await import('./usage-limit.lib.mjs');
+const usageLimitLib = await import('./lib/limits/usage-limit.mjs');
 const { formatResetTimeWithRelative } = usageLimitLib;
-const errorHandlers = await import('./solve.error-handlers.lib.mjs');
+const errorHandlers = await import('./lib/github/solve/error-handlers.mjs');
 const { createUncaughtExceptionHandler, createUnhandledRejectionHandler, exitOnRouterAuthViolation, handleMainExecutionError, handleNoPrAvailableError } = errorHandlers;
-const { notifyIssueAboutPrePullRequestFailure } = await import('./solve.pre-pr-failure-notifier.lib.mjs');
-const watchLib = await import('./solve.watch.lib.mjs');
+const { notifyIssueAboutPrePullRequestFailure } = await import('./lib/solve/pre-pr-failure-notifier.mjs');
+const watchLib = await import('./lib/github/solve/watch.mjs');
 const { startWatchMode } = watchLib;
-const { startAutoRestartUntilMergeable } = await import('./solve.auto-merge.lib.mjs');
-const { runAutoEnsureRequirements } = await import('./solve.auto-ensure.lib.mjs');
-const { runKeepWorkingUntilDone } = await import('./solve.keep-working.lib.mjs');
-const { runEscalation } = await import('./solve.escalate.lib.mjs');
-const { runEnsureAllSubIssuesAddressed } = await import('./solve.ensure-sub-issues.lib.mjs');
-const { finalizeSolveProcess } = await import('./solve.finalize.lib.mjs');
-const exitHandler = await import('./exit-handler.lib.mjs');
+const { startAutoRestartUntilMergeable } = await import('./lib/github/merge/auto-merge.mjs');
+const { runAutoEnsureRequirements } = await import('./lib/github/solve/auto-ensure.mjs');
+const { runKeepWorkingUntilDone } = await import('./lib/github/solve/keep-working.mjs');
+const { runEscalation } = await import('./lib/github/solve/escalate.mjs');
+const { runEnsureAllSubIssuesAddressed } = await import('./lib/github/solve/ensure-sub-issues.mjs');
+const { finalizeSolveProcess } = await import('./lib/solve/finalize.mjs');
+const exitHandler = await import('./lib/runtime/exit-handler.mjs');
 const { initializeExitHandler, installGlobalExitHandlers, safeExit: baseSafeExit, logActiveHandles } = exitHandler;
-const { RESOURCE_PHASE_AFTER_AGENT, RESOURCE_PHASE_AFTER_CLONE, RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, recordResourceSnapshot } = await import('./solve.resource-diagnostics.lib.mjs');
-const { createInterruptWrapper } = await import('./solve.interrupt.lib.mjs');
+const { RESOURCE_PHASE_AFTER_AGENT, RESOURCE_PHASE_AFTER_CLONE, RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, recordResourceSnapshot } = await import('./lib/solve/resource-diagnostics.mjs');
+const { createInterruptWrapper } = await import('./lib/solve/interrupt.mjs');
 // Issue #1823: working-session guard for --do-not-shutdown-in-the-middle-of-working-session.
-const { configureWorkingSession, beginWorkingSession, endWorkingSession } = await import('./working-session.lib.mjs');
+const { configureWorkingSession, beginWorkingSession, endWorkingSession } = await import('./lib/sessions/working-session.mjs');
 const getResourceSnapshot = memoryCheck.getResourceSnapshot;
-const { handleAutoPrCreation } = await import('./solve.auto-pr.lib.mjs');
-const { ensurePullRequestBaseBranch } = await import('./solve.pr-base-guard.lib.mjs');
-const { setupRepositoryAndClone, verifyDefaultBranchAndStatus } = await import('./solve.repo-setup.lib.mjs');
-const { recordAfterCloneSize, recordAfterAgentSize } = await import('./solve.disk-diagnostics.lib.mjs');
-const { createOrCheckoutBranch } = await import('./solve.branch.lib.mjs');
-const { startWorkSession, endWorkSession, SESSION_TYPES } = await import('./solve.session.lib.mjs');
-const { attachFinalLogIfMissing, attachLogAfterPostSolveRestarts, attachLogAfterAutoMergeBlocked } = await import('./attach-logs-guarantee.lib.mjs'); // Issue #1952, #2306, #2395
-const { collectAndCommitDevelopmentLogArtifacts, fetchIssueType, isDevelopmentLogEnabled, isIssueTypeAwarePromptEnabled } = await import('./development-log.lib.mjs');
-const { createDevelopmentLogFinalizer } = await import('./development-log.finalize.lib.mjs');
+const { handleAutoPrCreation } = await import('./lib/github/pulls/auto-pr.mjs');
+const { ensurePullRequestBaseBranch } = await import('./lib/github/pulls/pr-base-guard.mjs');
+const { setupRepositoryAndClone, verifyDefaultBranchAndStatus } = await import('./lib/github/repositories/repo-setup.mjs');
+const { recordAfterCloneSize, recordAfterAgentSize } = await import('./lib/solve/disk-diagnostics.mjs');
+const { createOrCheckoutBranch } = await import('./lib/github/repositories/branch.mjs');
+const { startWorkSession, endWorkSession, SESSION_TYPES } = await import('./lib/solve/session.mjs');
+const { attachFinalLogIfMissing, attachLogAfterPostSolveRestarts, attachLogAfterAutoMergeBlocked } = await import('./lib/logging/attach-logs-guarantee.mjs'); // Issue #1952, #2306, #2395
+const { collectAndCommitDevelopmentLogArtifacts, fetchIssueType, isDevelopmentLogEnabled, isIssueTypeAwarePromptEnabled } = await import('./lib/github/logs/development-log.mjs');
+const { createDevelopmentLogFinalizer } = await import('./lib/github/logs/development-log.finalize.mjs');
 // Issue #1625: centralized markers + tracked comment posting for solve.mjs's own usage-limit notifications (so they're excluded from the "did the AI post anything?" check in --auto-attach-solution-summary).
-const { postTrackedComment, USAGE_LIMIT_REACHED_MARKER } = await import('./tool-comments.lib.mjs');
-const { prepareFeedbackAndTimestamps, checkUncommittedChanges, checkForkActions } = await import('./solve.preparation.lib.mjs');
-const { autoAcceptInviteForRepo } = await import('./solve.accept-invite.lib.mjs');
-const { withForkSecurityNote, recheckForkSession } = await import('./solve.fork-access.lib.mjs');
-const { handleAutoForkOption } = await import('./solve.fork-detection.lib.mjs');
-const { resolveUncommittedChangesTool } = await import('./solve.tool-uncommitted.lib.mjs');
-const { classifySessionResult } = await import('./session-result.lib.mjs'); // Issue #2316
-const { isPrepareOnly } = await import('./formal-ai.lib.mjs');
+const { postTrackedComment, USAGE_LIMIT_REACHED_MARKER } = await import('./lib/github/comments/tool-comments.mjs');
+const { prepareFeedbackAndTimestamps, checkUncommittedChanges, checkForkActions } = await import('./lib/github/solve/preparation.mjs');
+const { autoAcceptInviteForRepo } = await import('./lib/github/repositories/accept-invite.mjs');
+const { withForkSecurityNote, recheckForkSession } = await import('./lib/github/repositories/fork-access.mjs');
+const { handleAutoForkOption } = await import('./lib/github/repositories/fork-detection.mjs');
+const { resolveUncommittedChangesTool } = await import('./lib/solve/tool-uncommitted.mjs');
+const { classifySessionResult } = await import('./lib/sessions/result.mjs'); // Issue #2316
+const { isPrepareOnly } = await import('./lib/formal-ai/index.mjs');
 await initializeLogFile(null);
-await (await import('./solve.log-dir.lib.mjs')).moveLogFileToLogDir(resolveStartupLogDirectory(earlyArgs), { getLogFile, setLogFile, log });
+await (await import('./lib/solve/log-dir.mjs')).moveLogFileToLogDir(resolveStartupLogDirectory(earlyArgs), { getLogFile, setLogFile, log });
 const versionInfo = await getVersionInfo();
 const rawCommand = await logSolveStartup(versionInfo);
 let finalResourceSnapshotRecorded = false;
@@ -99,8 +99,8 @@ try {
 const prepareOnly = isPrepareOnly(argv);
 if (argv.autoCommitToRecoveryBranch) process.env.HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH = 'true'; // Issue #4252: opt-in; failure auto-commits go to the PR branch by default
 global.verboseMode = argv.verbose;
-argv._solveResumeExtraArgs = (await import('./solve.forwarded-args.lib.mjs')).getManualResumeSolveCliArgs(); // Issue #3190: printed resume commands keep every original option
-await (await import('./solve.log-dir.lib.mjs')).moveLogFileToLogDir(argv.logDir, { getLogFile, setLogFile, log }); // Issue #2625: --log-dir was parsed but never applied
+argv._solveResumeExtraArgs = (await import('./lib/solve/forwarded-args.mjs')).getManualResumeSolveCliArgs(); // Issue #3190: printed resume commands keep every original option
+await (await import('./lib/solve/log-dir.mjs')).moveLogFileToLogDir(argv.logDir, { getLogFile, setLogFile, log }); // Issue #2625: --log-dir was parsed but never applied
 setupVerboseLogInterceptor(); // Issue #1466: capture [VERBOSE] output in log files
 setupStdioLogInterceptor(); // Issue #1549: capture ALL terminal output in log file
 configureGitHubRateLimitLogging({
@@ -139,7 +139,7 @@ const cleanupWrapper = async () => {
 };
 const interruptWrapper = prepareOnly ? null : createInterruptWrapper({ cleanupContext, checkForUncommittedChanges, shouldAttachLogs, attachLogToGitHub, getLogFile, sanitizeLogContent, $, log });
 initializeExitHandler(getAbsoluteLogPath, log, cleanupWrapper, interruptWrapper, ({ code, reason, failureActionSection }) => notifyIssueAboutPrePullRequestFailure({ code, reason, failureActionSection, argv, globalState: global, $, log, getLogFile, shouldAttachLogs, attachLogToGitHub, sanitizeLogContent, rawCommand }));
-if (!prepareOnly) exitHandler.setRunEndHook(async ({ reason }) => (await import('./pr-draft-state.lib.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reason: `run end (${reason})`, reportError })); // #2312: never leave a PR in draft at run end
+if (!prepareOnly) exitHandler.setRunEndHook(async ({ reason }) => (await import('./lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reason: `run end (${reason})`, reportError })); // #2312: never leave a PR in draft at run end
 installGlobalExitHandlers({ handleProcessErrors: false }); // #2117: solve's richer process-error handlers below must not race a duplicate pair.
 // Issue #1823: Configure the working-session guard. When the experimental --do-not-shutdown-in-the-middle-of-working-session flag is set (hive passes it to every worker), an interrupt received during an AI working session is deferred: solve lets the AI finish, auto-commits, then shuts down gracefully instead of aborting the AI tool mid-run.
 configureWorkingSession({ enabled: argv['do-not-shutdown-in-the-middle-of-working-session'] === true, log });
@@ -166,8 +166,8 @@ if (!issueUrl) {
 // Issue #3108: with exactly one open issue, that issue is solved directly.
 // Never select or create an issue on the administrative merge path.
 if (argv.unsafeForcedAutoMerge !== true) {
-  const { resolveRepositoryModeTarget } = await import('./solve.repository-mode.run.lib.mjs');
-  const { repositoryModeSelectionFromArgv } = await import('./solve.repository-mode.lib.mjs');
+  const { resolveRepositoryModeTarget } = await import('./lib/github/repositories/repository-mode.run.mjs');
+  const { repositoryModeSelectionFromArgv } = await import('./lib/github/repositories/repository-mode.mjs');
   // Issue #3176: bot-maintained status pages and skip-labeled issues are not work.
   const repositoryMode = await resolveRepositoryModeTarget({ url: issueUrl, log, selection: repositoryModeSelectionFromArgv(argv), dryRun: prepareOnly, verbose: argv.verbose, resumeId: argv.resume || null });
   if (repositoryMode.handled) {
@@ -191,7 +191,7 @@ if (argv.unsafeForcedAutoMerge !== true) {
 // Validate GitHub URL using validation module (more thorough check)
 const urlValidation = validateGitHubUrl(issueUrl);
 if (argv.unsafeForcedAutoMerge === true) {
-  const { attemptUnsafeMerge } = await import('./solve.unsafe-merge.lib.mjs');
+  const { attemptUnsafeMerge } = await import('./lib/github/merge/unsafe-merge.mjs');
   const result = await attemptUnsafeMerge({ target: urlValidation, argv, githubLib, $, log });
   await safeExit(result.code, result.message, { skipPreExit: true });
 }
@@ -209,11 +209,11 @@ if (isIssueUrl) {
 cleanupContext.owner = owner;
 cleanupContext.repo = repo;
 if (argv.autoLanguage) {
-  const { applyAutoLanguageToArgv } = await import('./auto-language.lib.mjs');
+  const { applyAutoLanguageToArgv } = await import('./lib/i18n/auto-language.mjs');
   await applyAutoLanguageToArgv({ argv, githubLib, owner, repo, number: urlNumber, isIssueUrl, isPrUrl, log });
 }
 // Initialize i18n from --language / --ui-language / --work-language (or system locale).
-const { initI18n } = await import('./i18n.lib.mjs');
+const { initI18n } = await import('./lib/i18n/i18n.mjs');
 await initI18n({
   language: argv.language,
   uiLanguage: argv.uiLanguage,
@@ -248,7 +248,7 @@ if (!(await validateContinueOnlyOnFeedback(argv, isPrUrl, isIssueUrl))) {
 const tool = argv.tool || 'claude';
 // Check before model discovery, CLI freshness and connection probes can launch a native tool.
 try {
-  const { assertRouterTaskAuthentication } = await import('./router-auth-guard.lib.mjs');
+  const { assertRouterTaskAuthentication } = await import('./lib/router/auth-guard.mjs');
   assertRouterTaskAuthentication({ tool, env: { ...process.env, ...(argv.useRouter === true ? { HIVE_MIND_USE_ROUTER: '1' } : {}) } });
 } catch (error) {
   if (!(await exitOnRouterAuthViolation(error, { log, safeExit }))) throw error;
@@ -256,7 +256,7 @@ try {
 // Enforce the audited global surfaces before any native CLI connection probe.
 // Disabling repair does not permit execution with known contamination.
 {
-  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./agent-config-audit.lib.mjs');
+  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('./lib/agents/config/audit.mjs');
   await runAgentConfigAudit({ tool, env: process.env, autoRepair: !prepareOnly && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !prepareOnly, log, verbose: argv.verbose });
 }
 // Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the
@@ -266,20 +266,20 @@ try {
 // are running. This run's own issue is excluded, because the idle gate detects
 // tasks by scanning process command lines and would otherwise find us.
 if (!prepareOnly && argv.toolUpdate !== false) {
-  const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./agentic-cli-freshness.lib.mjs');
+  const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('./lib/agents/cli/agentic-cli-freshness.mjs');
   const freshness = await ensureAgenticCliFreshness({ tools: [tool], verbose: argv.verbose, log: message => log(message, { verbose: true }), ignoreTasks: [issueUrl] });
   const freshnessLine = describeFreshnessResult(freshness);
   if (freshnessLine) await log(`🔄 ${freshnessLine}`);
 }
-await (await import('./solve.models.lib.mjs')).prepareSolveModels(argv, safeExit);
+await (await import('./lib/solve/models.mjs')).prepareSolveModels(argv, safeExit);
 // Perform all system checks (skip tool connection check in dry-run or when --skip-tool-connection-check; model validation always runs)
 const skipToolConnectionCheck = prepareOnly || argv.skipToolConnectionCheck || argv.toolConnectionCheck === false;
-const { cascadePlaywrightMcpDisable, ensureSolvePlaywrightMcpReady } = await import('./playwright-mcp.lib.mjs');
+const { cascadePlaywrightMcpDisable, ensureSolvePlaywrightMcpReady } = await import('./lib/playwright/mcp.mjs');
 await cascadePlaywrightMcpDisable(argv, log);
 if (!(await performSystemChecks(argv.minDiskSpace || 10240, skipToolConnectionCheck, argv.model, argv))) {
   // Issue #2160: an exhausted host disk is an environment condition. Requeue via EX_TEMPFAIL.
   if (argv.systemCheckFailure?.check === 'disk-space') {
-    const { EXIT_CODE_INSUFFICIENT_DISK_SPACE } = await import('./disk-guard.lib.mjs');
+    const { EXIT_CODE_INSUFFICIENT_DISK_SPACE } = await import('./lib/resources/disk-guard.mjs');
     const { availableMB, requiredMB } = argv.systemCheckFailure;
     await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `Insufficient disk space on this host (${availableMB}MB available, ${requiredMB}MB required) — the issue itself was not attempted`, { skipPreExit: true });
   }
@@ -320,7 +320,7 @@ if (!prepareOnly && !hasWriteAccess) {
   await safeExit(1, 'Permission check failed');
 }
 // Issue #1552: Validate entity existence AFTER permissions (cascade: user/org → repo → issue/PR)
-const entityCheck = await (await import('./github-entity-validation.lib.mjs')).validateGitHubEntityExistence({ owner, repo, number: urlNumber, type: isIssueUrl ? 'issue' : isPrUrl ? 'pull' : undefined, baseBranch: argv.baseBranch, verbose: argv.verbose, autoAcceptInvite: !!autoAcceptInvite });
+const entityCheck = await (await import('./lib/github/entity-validation.mjs')).validateGitHubEntityExistence({ owner, repo, number: urlNumber, type: isIssueUrl ? 'issue' : isPrUrl ? 'pull' : undefined, baseBranch: argv.baseBranch, verbose: argv.verbose, autoAcceptInvite: !!autoAcceptInvite });
 if (!entityCheck.valid) {
   await log(`\n❌ ${entityCheck.error}\n`, { level: 'error' });
   await safeExit(1, `GitHub entity not found (${entityCheck.level})`);
@@ -343,7 +343,7 @@ if (argv.autoCleanup === undefined) {
 // Issue #1716: When the upstream repository is private and the user has direct write access, fork-based workflows should be skipped — even if the existing PR was originally created from a fork. Forks of private repositories often become inaccessible (renamed, deleted, parent re-private'd) and there's no reason to use them when we can push branches and PRs to the upstream repo.
 const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess;
 // Issue #2175: resolve mode, fork and linked issue together.
-const solveMode = await import('./solve.mode.lib.mjs');
+const solveMode = await import('./lib/solve/mode.mjs');
 const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, $, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
@@ -546,11 +546,11 @@ try {
   });
   // Initialize feedback lines: auto-merge feedback, prepared feedback, then uncommitted changes
   // Issues #4063/#4082: the after-clone notice and the git hooks that cannot run here go in cloneStatusLines (feedbackLines only reach the prompt in continue mode)
-  const cloneStatusLines = [...(cloneStatus?.promptLines || []), ...(await (await import('./git-hooks-preflight.lib.mjs')).runGitHooksPreflight({ tempDir, log })).promptLines];
+  const cloneStatusLines = [...(cloneStatus?.promptLines || []), ...(await (await import('./lib/git/hooks-preflight.mjs')).runGitHooksPreflight({ tempDir, log })).promptLines];
   let feedbackLines = null;
   if (autoMergeFeedbackLines?.length > 0) (feedbackLines ??= []).push(...autoMergeFeedbackLines);
   if (preparedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...preparedFeedbackLines);
-  if (isContinueMode) feedbackLines = await (await import('./recovery-branch-restore.lib.mjs')).withRestoredRecoveryBranchWork(feedbackLines, { tempDir, branchName, $, log }); // Issue #4079: before the uncommitted-changes check
+  if (isContinueMode) feedbackLines = await (await import('./lib/recovery/recovery-branch-restore.mjs')).withRestoredRecoveryBranchWork(feedbackLines, { tempDir, branchName, $, log }); // Issue #4079: before the uncommitted-changes check
   const uncommittedFeedbackLines = await checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus: cloneStatus?.statusOutput });
   if (uncommittedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...uncommittedFeedbackLines);
   feedbackLines = withForkSecurityNote(argv, feedbackLines);
@@ -566,15 +566,15 @@ try {
   // Execute tool command with all prompts and settings
   let toolResult;
   if (!prepareOnly) {
-    await (await import('./session-changes.lib.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
+    await (await import('./lib/github/comments/session-changes.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
-    (await import('./solve-progress.lib.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
+    (await import('./lib/solve/progress.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
   }
   if (argv.useAgentCommander && argv.tool === 'antigravity') await log('[agent-commander] Antigravity uses the native adapter because start-agent does not support agy.');
   if (argv.useAgentCommander && argv.tool !== 'antigravity') {
     // Ensure agent-commander is available
     if (!agentCommanderLib) {
-      agentCommanderLib = await import('./agent-commander.lib.mjs');
+      agentCommanderLib = await import('./lib/tools/agent-commander.mjs');
     }
     const isAvailable = await agentCommanderLib.isAgentCommanderAvailable();
     if (!isAvailable) {
@@ -610,12 +610,12 @@ try {
     });
   } else if (['opencode', 'codex', 'agent', 'gemini', 'qwen', 'antigravity'].includes(argv.tool)) {
     const toolDispatch = {
-      opencode: { lib: './opencode.lib.mjs', execFn: 'executeOpenCode', envVar: 'OPENCODE_PATH', defaultBin: 'opencode', pathKey: 'opencodePath' },
-      codex: { lib: './codex.lib.mjs', execFn: 'executeCodex', envVar: 'CODEX_PATH', defaultBin: 'codex', pathKey: 'codexPath' },
-      agent: { lib: './agent.lib.mjs', execFn: 'executeAgent', envVar: 'AGENT_PATH', defaultBin: 'agent', pathKey: 'agentPath' },
-      antigravity: { lib: './antigravity.lib.mjs', execFn: 'executeAntigravity', envVar: 'ANTIGRAVITY_PATH', defaultBin: 'agy', pathKey: 'antigravityPath' },
-      gemini: { lib: './gemini.lib.mjs', execFn: 'executeGemini', envVar: 'GEMINI_PATH', defaultBin: 'gemini', pathKey: 'geminiPath' },
-      qwen: { lib: './qwen.lib.mjs', execFn: 'executeQwen', envVar: 'QWEN_PATH', defaultBin: 'qwen', pathKey: 'qwenPath' },
+      opencode: { lib: './lib/tools/opencode.mjs', execFn: 'executeOpenCode', envVar: 'OPENCODE_PATH', defaultBin: 'opencode', pathKey: 'opencodePath' },
+      codex: { lib: './lib/tools/codex.mjs', execFn: 'executeCodex', envVar: 'CODEX_PATH', defaultBin: 'codex', pathKey: 'codexPath' },
+      agent: { lib: './lib/tools/agent.mjs', execFn: 'executeAgent', envVar: 'AGENT_PATH', defaultBin: 'agent', pathKey: 'agentPath' },
+      antigravity: { lib: './lib/tools/antigravity.mjs', execFn: 'executeAntigravity', envVar: 'ANTIGRAVITY_PATH', defaultBin: 'agy', pathKey: 'antigravityPath' },
+      gemini: { lib: './lib/tools/gemini.mjs', execFn: 'executeGemini', envVar: 'GEMINI_PATH', defaultBin: 'gemini', pathKey: 'geminiPath' },
+      qwen: { lib: './lib/tools/qwen.mjs', execFn: 'executeQwen', envVar: 'QWEN_PATH', defaultBin: 'qwen', pathKey: 'qwenPath' },
     }[argv.tool];
     const toolLib = await import(toolDispatch.lib);
     toolResult = await toolLib[toolDispatch.execFn]({
@@ -678,7 +678,7 @@ try {
   // Issue #2190: the router auth guard killed the CLI (the task used a credential other than its router token).
   // Not a tool failure to retry — a security stop, with its own exit code so the supervisor can tell it apart.
   if (toolResult?.routerAuthViolation) {
-    const { EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation } = await import('./router-auth-guard.lib.mjs');
+    const { EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation } = await import('./lib/router/auth-guard.mjs');
     await log(`❌ ${formatRouterAuthViolation(toolResult.routerAuthViolation)}`, { level: 'error' });
     await safeExit(EXIT_CODE_ROUTER_AUTH_VIOLATION, 'Router auth guard: the task tried to use a credential other than its router token (issue #2190)');
   }
@@ -715,7 +715,7 @@ try {
   // Issue #2247 (H3): fingerprint the primary session too, so the very first
   // auto-restart is refused when it reproduces this session exactly, instead of
   // needing two restarts to notice.
-  const { captureSessionOutcome } = await import('./session-progress.lib.mjs');
+  const { captureSessionOutcome } = await import('./lib/sessions/progress.mjs');
   await captureSessionOutcome({ tempDir, toolResult, $, log, logFile: getLogFile(), label: 'Primary session' });
   const applyRestartResult = result => {
     if (!result) return;
@@ -747,8 +747,8 @@ try {
     const shouldAutoContinueOnReset = shouldAutoResumeOnReset || shouldAutoRestartOnReset;
     // If limit was reached but neither auto-resume nor auto-restart is enabled, fail immediately
     if (!shouldAutoContinueOnReset) {
-      const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./critical-error-commit.lib.mjs');
-      const { criticalErrorRecovery } = await import('./config.lib.mjs');
+      const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./lib/git/critical-error-commit.mjs');
+      const { criticalErrorRecovery } = await import('./lib/config/config.mjs');
       if (criticalErrorRecovery.autoCommitUncommittedChanges || argv.tool === 'antigravity') global.failurePreservationNote = preservationNote(await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: 'usage limit reached' }));
       await log('\n❌ USAGE LIMIT REACHED!');
       await log('   The AI tool has reached its usage limit.');
@@ -887,7 +887,7 @@ try {
           // Fallback: Post simple waiting comment if logs are not attached
           try {
             // Calculate wait time in d:h:m:s format
-            const validation = await import('./solve.validation.lib.mjs');
+            const validation = await import('./lib/solve/validation.mjs');
             const { calculateWaitTime } = validation;
             const waitMs = calculateWaitTime(global.limitResetTime, global.limitTimezone || null);
             const formatWaitTime = ms => {
@@ -933,7 +933,7 @@ try {
     const failureActionSection = subscriptionInfo ? formatSubscriptionFailureActions(subscriptionInfo, { resumableSessionId: resumableAccessSessionId }) : null;
     // Issue #2263: record failure before recovery so later safety nets cannot mark the PR ready.
     if (prNumber) {
-      const { ensurePullRequestStaysDraftAfterFailure } = await import('./pr-draft-state.lib.mjs');
+      const { ensurePullRequestStaysDraftAfterFailure } = await import('./lib/github/pulls/pr-draft-state.mjs');
       await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber, $, log, formatAligned, reason: toolFailureMessage, reportError });
     }
     if (sessionId && !subscriptionInfo) {
@@ -952,9 +952,9 @@ try {
     // Preserve work before remote diagnostics; issue #2101 ended during log upload.
     let preservedWork = null;
     try {
-      const { criticalErrorRecovery } = await import('./config.lib.mjs');
+      const { criticalErrorRecovery } = await import('./lib/config/config.mjs');
       if (criticalErrorRecovery.autoCommitUncommittedChanges || (limitReached && argv.tool === 'antigravity')) {
-        const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./critical-error-commit.lib.mjs');
+        const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('./lib/git/critical-error-commit.mjs');
         // Issue #2161: a lost subscription may not return soon, so this emergency commit is what saves hours of work — name it as such.
         preservedWork = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo ? formatSubscriptionErrorSummary(subscriptionInfo, { tool: toolForFailure }) : toolFailureMessage });
         global.failurePreservationNote = preservationNote(preservedWork);
@@ -1051,12 +1051,12 @@ try {
     await log('ℹ️  Playwright MCP auto-cleanup disabled via --no-playwright-mcp-auto-cleanup', { verbose: true });
   }
   // When limit is reached, force auto-commit of any uncommitted changes to preserve work. Issue #1834 (PR #1835 feedback): "on all critical errors we auto commit uncommitted changes by default." A failed/errored session is a critical error, so auto-commit (and push) to preserve any work the agent left on disk. On by default; disable via HIVE_MIND_AUTO_COMMIT_ON_CRITICAL_ERROR=false.
-  const { criticalErrorRecovery } = await import('./config.lib.mjs');
+  const { criticalErrorRecovery } = await import('./lib/config/config.mjs');
   const criticalError = (success === false || errorDuringExecution === true) && !toolResult.restartWithFeedback;
   const shouldAutoCommit = argv['auto-commit-uncommitted-changes'] || limitReached || (criticalError && criticalErrorRecovery.autoCommitUncommittedChanges);
   const autoRestartEnabled = argv['autoRestartOnUncommittedChanges'] !== false;
   const useSharedAutoCommit = shouldAutoCommit && !argv['auto-commit-uncommitted-changes']; // Issue #4252: limit/failure auto-commits use the shared filtered helper (PR branch first), not the tool's unfiltered `git add -A`
-  if (useSharedAutoCommit) await (await import('./critical-error-commit.lib.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
+  if (useSharedAutoCommit) await (await import('./lib/git/critical-error-commit.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
   const shouldRestart = useSharedAutoCommit ? false : await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
   // Issue #1516: cleanupClaudeFile() moved to after completion signals (before endWorkSession) Show summary of session and log file
   await showSessionSummary(sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs);
@@ -1095,7 +1095,7 @@ try {
     await log('   Restarting tool to give agent another chance to update...');
     await log('');
     // Import executeToolIteration for re-execution
-    const { executeToolIteration } = await import('./solve.restart-shared.lib.mjs');
+    const { executeToolIteration } = await import('./lib/github/solve/restart-shared.mjs');
     // Re-execute tool with hint as feedback lines
     const restartResult = await executeToolIteration({
       issueUrl,
@@ -1135,7 +1135,7 @@ try {
   // request description, so the closing references are verified against its final state.
   applyPostSolveRestart(await runEnsureAllSubIssuesAddressed({ issueUrl, owner, repo, issueNumber, prNumber, branchName, tempDir, workspaceTmpDir, argv, cleanupClaudeFile }));
   // Issue #2406: bounded completion restarts until the requirements report satisfies the merge guard; only with the experimental --requirements-report (#3469).
-  const { runIssueCompletionUntilVerified } = await import('./solve.issue-completion.lib.mjs');
+  const { runIssueCompletionUntilVerified } = await import('./lib/solve/issue-completion.mjs');
   applyPostSolveRestart(await runIssueCompletionUntilVerified({ issueUrl, owner, repo, issueNumber, prNumber, branchName, tempDir, workspaceTmpDir, argv, cleanupClaudeFile }, { logger: log }));
   await attachLogAfterPostSolveRestarts({ restartIterationsRan: postSolveRestarts.filter(Boolean).length, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage });
   // Start watch mode if enabled OR if we need to handle uncommitted changes
@@ -1271,7 +1271,7 @@ try {
   // Issue #2182: restore "ready for review" before the auto-merge watch starts.
   // A draft left by an auto-restart blocked every merge attempt until that watch stopped.
   if (prNumber) {
-    const { ensurePullRequestIsReady } = await import('./pr-draft-state.lib.mjs');
+    const { ensurePullRequestIsReady } = await import('./lib/github/pulls/pr-draft-state.mjs');
     await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, formatAligned, reason: 'AI working session finished', reportError });
   }
 
@@ -1304,7 +1304,7 @@ try {
     // Issue #2395: a held-back merge is a failure too — publish the log that explains it.
     logsAttached = (await attachLogAfterAutoMergeBlocked({ autoMergeResult, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
   }
-  // Issue #1952: Final --attach-logs safety net + logsAttached reconciliation. See attach-logs-guarantee.lib.mjs.
+  // Issue #1952: Final --attach-logs safety net + logsAttached reconciliation. See lib/logging/attach-logs-guarantee.mjs.
   logsAttached = (await attachFinalLogIfMissing({ shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
   await finalizeDevelopmentLog(); // Issue #1596/#2048: idempotent no-op on the success path (already committed before readiness signal); still preserves late/error work.
   await endWorkSession({ isContinueMode, prNumber, argv, log, formatAligned, $, logsAttached, autoMergeResult });
@@ -1313,7 +1313,7 @@ try {
   // Issue #2182: a failed session is still a finished session. Restore every pull request
   // this process put into draft, otherwise the failure leaves it permanently unmergeable.
   try {
-    if (!prepareOnly) await (await import('./pr-draft-state.lib.mjs')).restorePullRequestsLeftInDraft({ $, log, formatAligned, reason: 'working session failed', reportError });
+    if (!prepareOnly) await (await import('./lib/github/pulls/pr-draft-state.mjs')).restorePullRequestsLeftInDraft({ $, log, formatAligned, reason: 'working session failed', reportError });
   } catch (restoreError) {
     await log(`Warning: Could not restore pull request draft state: ${restoreError.message}`, { level: 'warning' });
   }

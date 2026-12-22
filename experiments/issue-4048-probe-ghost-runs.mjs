@@ -13,8 +13,8 @@
  * Needs an authenticated `gh` CLI. Read-only: it never cancels or re-runs.
  */
 import { execFileSync } from 'node:child_process';
-import { findGhostQueuedRuns, formatDuration } from '../src/github-ci-stuck-runs.lib.mjs';
-import { fetchProviderIncidents, fetchProviderStatus, formatProviderStatusSummary } from '../src/provider-status.lib.mjs';
+import { findGhostQueuedRuns, formatDuration } from '../src/lib/github/ci/ci-stuck-runs.mjs';
+import { fetchProviderIncidents, fetchProviderStatus, formatProviderStatusSummary } from '../src/lib/tools/provider-status.mjs';
 
 const [repoArg = 'link-foundation/link-cli', prArg = '175'] = process.argv.slice(2);
 const gh = args => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));

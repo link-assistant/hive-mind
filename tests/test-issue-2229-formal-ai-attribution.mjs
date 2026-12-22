@@ -25,8 +25,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { executeAgentCommand } from '../src/agent.lib.mjs';
-import { buildAttributionGitEnv, buildAttributionTrailers, buildEvidenceDirectory, buildModelTrailerValue, buildSessionEvidence, collectModelIdentities, createFormalAiAttributionSession, detectHostedModel, ensureEvidenceExcluded, isCanonicalPullRequestUrl, parseCommitTrailers, parseGitConfigEnv, resolveAttributionMode, resolveFormalAiAttributionSession, validateEvidencePath, FORMAL_AI_TRAILER_KEYS } from '../src/formal-ai-attribution.lib.mjs';
+import { executeAgentCommand } from '../src/lib/tools/agent.mjs';
+import { buildAttributionGitEnv, buildAttributionTrailers, buildEvidenceDirectory, buildModelTrailerValue, buildSessionEvidence, collectModelIdentities, createFormalAiAttributionSession, detectHostedModel, ensureEvidenceExcluded, isCanonicalPullRequestUrl, parseCommitTrailers, parseGitConfigEnv, resolveAttributionMode, resolveFormalAiAttributionSession, validateEvidencePath, FORMAL_AI_TRAILER_KEYS } from '../src/lib/formal-ai/attribution.mjs';
 
 let passed = 0;
 let failed = 0;

@@ -13,7 +13,7 @@
  * 6. Result: "Result: Error 📤 Output" -> "📤 Output (❌ fail)"
  */
 
-import { createInteractiveHandler } from '../src/interactive-mode.lib.mjs';
+import { createInteractiveHandler } from '../src/lib/github/comments/interactive-mode.mjs';
 
 // Mock functions
 const mockLog = async (msg, opts) => {

@@ -15,8 +15,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
-import { sanitizeLogFileInWorker, sanitizeLogFileToFileBounded } from '../src/log-sanitize-worker.lib.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
+import { sanitizeLogFileInWorker, sanitizeLogFileToFileBounded } from '../src/lib/logging/sanitize-worker.mjs';
 
 const sizeMb = Number(process.argv[2] || 24);
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'issue-2189-worker-'));

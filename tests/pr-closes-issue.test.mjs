@@ -11,7 +11,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { prClosesIssue } from '../src/github-linking.lib.mjs';
+import { prClosesIssue } from '../src/lib/github/linking.mjs';
 
 // Test utilities
 let testsPassed = 0;

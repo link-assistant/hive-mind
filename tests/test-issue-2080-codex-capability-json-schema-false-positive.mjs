@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 
-import { detectRequiredCodexCapabilities } from '../src/codex-capability-preflight.lib.mjs';
+import { detectRequiredCodexCapabilities } from '../src/lib/codex/capability-preflight.mjs';
 
 const originalIssueExcerpt = `
 The server must emit only the key(s) the advertised tool declares.

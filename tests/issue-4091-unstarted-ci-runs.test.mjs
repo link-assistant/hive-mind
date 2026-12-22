@@ -16,12 +16,12 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStuckCiMonitor } from '../src/solve.auto-merge-stuck-ci.lib.mjs';
-import { RUN_KINDS, buildUnstartedRunNoticeComment, classifyIncompleteRun, decideUnstartedRunWait, summarizeUnstartedRuns } from '../src/github-ci-unstarted-runs.lib.mjs';
-import { STOP_REASONS, describeStopReason } from '../src/automation-stop-reporting.lib.mjs';
-import { CI_WAIT_STUCK_MARKER, isToolGeneratedComment } from '../src/tool-comments.lib.mjs';
-import { createWatchProgress } from '../src/solve.watch-progress.lib.mjs';
-import { stuckCiRuns } from '../src/config.lib.mjs';
+import { createStuckCiMonitor } from '../src/lib/github/merge/auto-merge-stuck-ci.mjs';
+import { RUN_KINDS, buildUnstartedRunNoticeComment, classifyIncompleteRun, decideUnstartedRunWait, summarizeUnstartedRuns } from '../src/lib/github/ci/ci-unstarted-runs.mjs';
+import { STOP_REASONS, describeStopReason } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { CI_WAIT_STUCK_MARKER, isToolGeneratedComment } from '../src/lib/github/comments/tool-comments.mjs';
+import { createWatchProgress } from '../src/lib/solve/watch-progress.mjs';
+import { stuckCiRuns } from '../src/lib/config/config.mjs';
 
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const HEAD = 'abcdef1234567890';
@@ -177,12 +177,12 @@ test('the watch progress marker carries the unstarted-run blocker and its stop t
 });
 
 test('wiring: the watch loop reports the stop decision and passes quietProbe to the metadata check', () => {
-  const src = readFileSync(join(srcDir, 'solve.auto-merge.lib.mjs'), 'utf8');
+  const src = readFileSync(join(srcDir, 'lib/github/merge/auto-merge.mjs'), 'utf8');
   assert.match(src, /stuckCiMonitor\.onPendingWorkflowRuns\(/);
   assert.match(src, /unstarted\?\.action === 'stop'[\s\S]{0,300}stopWatch\(unstarted\.reason, unstarted\.message, unstarted\.details\)/);
   assert.match(src, /checkForIssueMetadataChanges\([\s\S]{0,200}quietProbe\(\$\)/, '(g) the metadata probe stays quiet');
   assert.match(src, /`Check #\$\{iteration\}:`, currentTime\.toISOString\(\)/, '(g) check lines use ISO-8601 UTC');
-  const monitorSrc = readFileSync(join(srcDir, 'solve.auto-merge-stuck-ci.lib.mjs'), 'utf8');
+  const monitorSrc = readFileSync(join(srcDir, 'lib/github/merge/auto-merge-stuck-ci.mjs'), 'utf8');
   const unstartedBlock = monitorSrc.slice(monitorSrc.indexOf('const handleUnstartedRuns'), monitorSrc.indexOf('return {', monitorSrc.indexOf('const handleUnstartedRuns')));
   assert.doesNotMatch(unstartedBlock, /cancelWorkflowRun|rerunWorkflowRun/, 'the unstarted-run path never cancels or re-runs');
 });

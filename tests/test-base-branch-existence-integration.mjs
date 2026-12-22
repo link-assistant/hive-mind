@@ -21,7 +21,7 @@
  * @hive-mind-integration
  */
 
-import { checkBaseBranchExists, validateGitHubEntityExistence } from '../src/github-entity-validation.lib.mjs';
+import { checkBaseBranchExists, validateGitHubEntityExistence } from '../src/lib/github/entity-validation.mjs';
 import { skipUnlessIntegration } from './integration-guard.mjs';
 
 skipUnlessIntegration(import.meta.url);

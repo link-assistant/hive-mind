@@ -1,6 +1,6 @@
 /** Preview dependency reporting settings and issue text without GitHub writes. */
-import { resolveFixDependencyReporting } from '../src/fix.report-dependencies.lib.mjs';
-import { buildUpdateDependenciesIssueBody } from '../src/fix.update-dependencies.lib.mjs';
+import { resolveFixDependencyReporting } from '../src/lib/fix/report-dependencies.mjs';
+import { buildUpdateDependenciesIssueBody } from '../src/lib/fix/update-dependencies.mjs';
 
 const reportDependenciesIssues = resolveFixDependencyReporting(process.argv.slice(2));
 console.log(

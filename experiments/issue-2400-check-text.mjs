@@ -3,8 +3,8 @@
 // which check (if any) blocks it. Run it from the checkout you want to test.
 //   node experiments/issue-2400-check-text.mjs <file>
 import fs from 'node:fs/promises';
-import { findCredentialResiduals } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication, detectSecretsWithSecretlint, containsKnownToken, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
+import { findCredentialResiduals } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication, detectSecretsWithSecretlint, containsKnownToken, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const text = await fs.readFile(process.argv[2], 'utf8');
 try {

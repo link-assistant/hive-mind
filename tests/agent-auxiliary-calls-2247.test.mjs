@@ -36,8 +36,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { AGENT_AUXILIARY_DISABLE_ARGS, buildAgentArgs } from '../src/agent-command.lib.mjs';
-import { AGENT_AUXILIARY_DISABLE_FLAGS, AGENT_SUMMARIZATION_KEEP_FLAGS, AUXILIARY_MODEL_CALLS_POLICY_TOOLS, TOOLS_ALREADY_COMPLIANT, describeAuxiliaryModelCallsPolicy, isAuxiliaryModelCallsDisabled } from '../src/auxiliary-model-calls-policy.lib.mjs';
+import { AGENT_AUXILIARY_DISABLE_ARGS, buildAgentArgs } from '../src/lib/agents/command.mjs';
+import { AGENT_AUXILIARY_DISABLE_FLAGS, AGENT_SUMMARIZATION_KEEP_FLAGS, AUXILIARY_MODEL_CALLS_POLICY_TOOLS, TOOLS_ALREADY_COMPLIANT, describeAuxiliaryModelCallsPolicy, isAuxiliaryModelCallsDisabled } from '../src/lib/agents/auxiliary-model-calls-policy.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const readSrc = name => readFileSync(join(__dirname, '..', 'src', name), 'utf8');
@@ -80,7 +80,7 @@ for (const keep of AGENT_SUMMARIZATION_KEEP_FLAGS) {
 // --- The runner is wired to the flag, not to a hardcoded true -------------
 
 {
-  const agentLib = readSrc('agent.lib.mjs');
+  const agentLib = readSrc('lib/tools/agent.mjs');
   assert.ok(agentLib.includes('auxiliaryModelCallsDisabled: isAuxiliaryModelCallsDisabled(argv)'), 'agent.lib must build the argv from argv, not unconditionally');
   assert.equal(isAuxiliaryModelCallsDisabled({}), true, 'an argv that predates the flag still gets the policy');
   assert.equal(isAuxiliaryModelCallsDisabled({ auxiliaryModelCallsDisabled: false }), false);

@@ -12,7 +12,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildBudgetStatsString, getCumulativeContextInputTokens } from '../src/claude.budget-stats.lib.mjs';
+import { buildBudgetStatsString, getCumulativeContextInputTokens } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

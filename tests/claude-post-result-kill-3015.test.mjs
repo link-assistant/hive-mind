@@ -38,8 +38,8 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/anthropic-cost-accumulator.lib.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
 const { formatToolExecutionFailure } = await import('../src/lib.mjs');
 
 // Shortened from the reported log (line 55765 of the gist).

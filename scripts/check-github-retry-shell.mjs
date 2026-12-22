@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { classifyGitHubCommand } from '../src/github-operation-retry.lib.mjs';
+import { classifyGitHubCommand } from '../src/lib/github/operation-retry.mjs';
 
 export const ESCAPE_COMMENT = 'github-retry-ok:';
 const RETRY_CLI = 'github-retry.mjs';

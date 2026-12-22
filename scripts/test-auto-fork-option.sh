@@ -67,8 +67,8 @@ STUB
 chmod +x "$fixture/gh"
 PATH="$fixture:$PATH" GH_TOKEN='' GITHUB_TOKEN='' timeout 60s node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
-import { parseArguments } from './src/solve.config.lib.mjs';
-import { handleAutoForkOption } from './src/solve.fork-detection.lib.mjs';
+import { parseArguments } from './src/lib/solve/config.mjs';
+import { handleAutoForkOption } from './src/lib/github/repositories/fork-detection.mjs';
 for (const enabled of [false, true]) {
   const argv = await parseArguments(undefined, () => ['https://github.com/test/repo/issues/1', enabled ? '--auto-fork' : '--no-auto-fork']);
   assert.equal(argv.autoFork, enabled);

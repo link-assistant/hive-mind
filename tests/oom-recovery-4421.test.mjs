@@ -10,10 +10,10 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { prepareRecoveryWorkspace } from '../src/recovery/workspace.mjs';
-import { announceKillOnPullRequest, argsIncludeAttachLogs } from '../src/session-monitor.kill-sections.lib.mjs';
-import { resumeAfterToolKill } from '../src/solve.tool-kill-resume.lib.mjs';
-import { parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
-import { classifyTaskFailure } from '../src/task-failure-signature.lib.mjs';
+import { announceKillOnPullRequest, argsIncludeAttachLogs } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
+import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
 
 async function temporary(t) {
   const dir = await fs.mkdtemp(join(tmpdir(), 'hm-recovery-'));
@@ -65,7 +65,7 @@ test('restricted procfs requires exclusive kernel access before moving a lock', 
 });
 
 test('finalization skips workspace cleanup after a blocked recovery preflight', async () => {
-  const { finalizeSolveProcess } = await import('../src/solve.finalize.lib.mjs');
+  const { finalizeSolveProcess } = await import('../src/lib/solve/finalize.mjs');
   const noop = () => {};
   let cleaned = false;
   await finalizeSolveProcess({ tempDir: null, argv: { autoCleanup: true }, log: noop, closeSentry: noop, logActiveHandles: noop, getLogFile: noop, safeExit: noop, formalAiIdleDuties: noop, cleanupTempDirectory: () => (cleaned = true) });
@@ -73,9 +73,9 @@ test('finalization skips workspace cleanup after a blocked recovery preflight', 
 });
 
 test('a refused in-process recovery leaves the busy checkout untouched even with auto-cleanup', { timeout: 10000 }, async t => {
-  const { cleanupTempDirectory } = await import('../src/solve.cleanup.lib.mjs');
-  const { collectAndCommitDevelopmentLogArtifacts } = await import('../src/development-log.lib.mjs');
-  const { commitUncommittedChangesOnCriticalError } = await import('../src/critical-error-commit.lib.mjs');
+  const { cleanupTempDirectory } = await import('../src/lib/solve/cleanup.mjs');
+  const { collectAndCommitDevelopmentLogArtifacts } = await import('../src/lib/github/logs/development-log.mjs');
+  const { commitUncommittedChangesOnCriticalError } = await import('../src/lib/git/critical-error-commit.mjs');
   const dir = await temporary(t);
   execFileSync('git', ['init', '-q'], { cwd: dir });
   const lock = join(dir, '.git/index.lock');
@@ -197,8 +197,8 @@ test('a Git writer that dies mid-index update leaves a recoverable lock', { time
 });
 
 test('a refused launch records the prior kill and a distinct failure with no invented process exit', async () => {
-  const { startKillRecoverySession } = await import('../src/session-kill-resume.lib.mjs');
-  const { recoveryLifecycleCallback } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const { startKillRecoverySession } = await import('../src/lib/sessions/kill/resume.mjs');
+  const { recoveryLifecycleCallback } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const sessionInfo = { startTime: new Date(0), killRecoveryResumed: true, killRecoveryAttempts: 1, isolationBackend: 'screen', recoveryLifecycle: { kind: 'container', phase: 'running', attempt: 1 } };
   const events = [];
   const result = await startKillRecoverySession({
@@ -225,8 +225,8 @@ test('a refused launch records the prior kill and a distinct failure with no inv
 });
 
 test('a stop during launch preparation closes the pending attempt without a process exit', async () => {
-  const { startKillRecoverySession } = await import('../src/session-kill-resume.lib.mjs');
-  const { recoveryLifecycleCallback } = await import('../src/session-recovery-lifecycle.lib.mjs');
+  const { startKillRecoverySession } = await import('../src/lib/sessions/kill/resume.mjs');
+  const { recoveryLifecycleCallback } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const sessionInfo = { isolationBackend: 'screen' };
   const events = [];
   const result = await startKillRecoverySession({

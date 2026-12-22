@@ -38,13 +38,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildFinishedWithoutChangesComment, captureSessionChangeBaseline, evaluateSessionChanges, EXIT_CODE_SOLVE_NO_CHANGES, extractFormalAiTerminalState, isSolverCommit, NO_SESSION_CHANGES_DRAFT_KIND, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/session-changes.lib.mjs';
-import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/pr-draft-state.lib.mjs';
-import { createRepeatedToolCallBreaker, resetRepeatedToolCallState } from '../src/repeated-tool-call-breaker.lib.mjs';
-import { buildDeliberateDraftFeedback } from '../src/solve.auto-merge-guards.lib.mjs';
-import { FINISHED_WITHOUT_CHANGES_MARKER, TOOL_GENERATED_COMMENT_MARKERS } from '../src/tool-comments.lib.mjs';
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
+import { buildFinishedWithoutChangesComment, captureSessionChangeBaseline, evaluateSessionChanges, EXIT_CODE_SOLVE_NO_CHANGES, extractFormalAiTerminalState, isSolverCommit, NO_SESSION_CHANGES_DRAFT_KIND, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/lib/github/comments/session-changes.mjs';
+import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/lib/github/pulls/pr-draft-state.mjs';
+import { createRepeatedToolCallBreaker, resetRepeatedToolCallState } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
+import { buildDeliberateDraftFeedback } from '../src/lib/github/merge/auto-merge-guards.mjs';
+import { FINISHED_WITHOUT_CHANGES_MARKER, TOOL_GENERATED_COMMENT_MARKERS } from '../src/lib/github/comments/tool-comments.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const readSrc = name => readFileSync(join(__dirname, '..', 'src', name), 'utf8');
@@ -254,7 +254,7 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   const { $ } = await freshRun(state);
   const breaker = createRepeatedToolCallBreaker({ limit: 0 });
   for (let index = 0; index < 12; index++) breaker.recordCall({ tool: 'shell', input: { command: '/bin/bash -lc "gh issue view \'https://github.com/o/r/issues/1\' --json title --jq .title"' }, output: 'Implement Hello World in Rust\n' });
-  const { classifySessionResult } = await import('../src/session-result.lib.mjs');
+  const { classifySessionResult } = await import('../src/lib/sessions/result.mjs');
   await classifySessionResult({ toolResult: { success: true }, argv: {}, log });
   const outcome = await evaluateSessionChanges({ $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log });
   assert.equal(outcome.noChanges, true);
@@ -407,9 +407,9 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
 }
 {
   // #3330: solve never announces 🎉 SUCCESS for a run it could not verify.
-  const results = readFileSync(new URL('../src/solve.results.lib.mjs', import.meta.url), 'utf8');
+  const results = readFileSync(new URL('../src/lib/github/solve/results.mjs', import.meta.url), 'utf8');
   assert.match(results, /if \(effectUnverified\) await log\([^)]*could not be verified[^)]*\);\s*else if \(!noChanges\) await log\('\\n🎉 SUCCESS/);
-  const e2e = readFileSync(new URL('../scripts/e2e-hello-world.mjs', import.meta.url), 'utf8');
+  const e2e = readFileSync(new URL('../src/lib/github/automation/commands/e2e-hello-world.mjs', import.meta.url), 'utf8');
   assert.match(e2e, /forwardEnv: \[[^\]]*'GITHUB_ACTIONS'/);
 }
 
@@ -432,14 +432,14 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
   assert.match(solve, /captureSessionChangeBaseline\(/, 'the baseline is taken when the session starts');
   assert.ok(solve.indexOf('captureSessionChangeBaseline(') < solve.indexOf('beginWorkingSession();'), 'before the AI tool runs');
 
-  const results = readSrc('solve.results.lib.mjs');
+  const results = readSrc('lib/github/solve/results.mjs');
   assert.match(results, /reportSessionWithoutChanges\(/);
   assert.match(results, /safeExit\(getSolveNoChangesExitCode\(\)/, 'verifyResults exits 5, not 0, when nothing changed');
   const successIndex = results.indexOf("'\\n🎉 SUCCESS: A solution draft has been prepared as a pull request'");
   assert.ok(successIndex > 0);
   assert.match(results.slice(successIndex - 200, successIndex), /noChanges/, '🎉 SUCCESS is conditional on progress');
 
-  const finalize = readSrc('solve.finalize.lib.mjs');
+  const finalize = readSrc('lib/solve/finalize.mjs');
   assert.match(finalize, /reevaluateRunWithoutChanges/);
   assert.ok(finalize.indexOf('reevaluateRunWithoutChanges') < finalize.indexOf('cleanupTempDirectory(tempDir'), 're-measured before the workspace is deleted');
   assert.match(finalize, /safeExit\(getSolveNoChangesExitCode\(\)/);

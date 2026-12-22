@@ -11,8 +11,8 @@
  *
  * Run: node experiments/verify-image-url-survives-sanitizer.mjs
  */
-import { sanitizeCommentBody } from '../src/token-sanitization.lib.mjs';
-import { buildRawBlobUrl, createImageUploader } from '../src/interactive-image-upload.lib.mjs';
+import { sanitizeCommentBody } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { buildRawBlobUrl, createImageUploader } from '../src/lib/github/comments/interactive-image-upload.mjs';
 import { createHash } from 'node:crypto';
 
 let failures = 0;

@@ -24,12 +24,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { FORMAL_AI_IMAGE_REPOSITORY, FORMAL_AI_IMAGE_SOURCES } from '../src/formal-ai-image.lib.mjs';
-import { buildFormalAiTaskEnv } from '../src/formal-ai-isolation.lib.mjs';
-import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/formal-ai-runtime.lib.mjs';
-import { acquireFormalAiSidecar, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY, FORMAL_AI_IMAGE_SOURCES } from '../src/lib/formal-ai/image.mjs';
+import { buildFormalAiTaskEnv } from '../src/lib/formal-ai/isolation.mjs';
+import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
+import { acquireFormalAiSidecar, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const BOOTSTRAP_IMAGE = `${FORMAL_AI_IMAGE_REPOSITORY}:${FORMAL_AI_BOOTSTRAP_VERSION}`;

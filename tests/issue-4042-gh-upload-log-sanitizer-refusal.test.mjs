@@ -14,9 +14,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { TextDecoder } from 'node:util';
-import { detectGhUploadLogSanitizerRefusal, GH_UPLOAD_LOG_MAX_RECORD_BYTES, LOG_UPLOAD_ISOLATED_RUN_BYTES, LOG_UPLOAD_MAX_PART_BYTES, splitLogIntoLineAlignedParts, uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
-import { GH_UPLOAD_LOG_LONG_RUN_ISSUE_URL, GH_UPLOAD_LOG_REFUSAL_ISSUE_URL } from '../src/gh-upload-log-refusal.lib.mjs';
-import { buildLogUploadFailureComment } from '../src/log-upload-failure.lib.mjs';
+import { detectGhUploadLogSanitizerRefusal, GH_UPLOAD_LOG_MAX_RECORD_BYTES, LOG_UPLOAD_ISOLATED_RUN_BYTES, LOG_UPLOAD_MAX_PART_BYTES, splitLogIntoLineAlignedParts, uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
+import { GH_UPLOAD_LOG_LONG_RUN_ISSUE_URL, GH_UPLOAD_LOG_REFUSAL_ISSUE_URL } from '../src/lib/github/logs/gh-upload-log-refusal.mjs';
+import { buildLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
 
 // gh-upload-log 0.13.1 output quoted in the router#785 failure comments.
 const REFUSAL_OUTPUT = `❌ Error: Sanitization failed (ERR_LIMIT) (record exceeds 64 MiB or detector limit); nothing was uploaded

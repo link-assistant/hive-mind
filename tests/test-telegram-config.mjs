@@ -3,7 +3,7 @@
 /**
  * @hive-mind-test-suite default
  *
- * Telegram bot CLI configuration (src/telegram.config.lib.mjs).
+ * Telegram bot CLI configuration (src/lib/telegram/config.mjs).
  *
  * The option surface was extracted from telegram-bot.mjs so it can be parsed
  * without starting the bot; these tests pin the command toggles, including the
@@ -11,8 +11,8 @@
  */
 
 import assert from 'assert/strict';
-import { getLinoYargsFactory, hideBin } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig } from '../src/telegram.config.lib.mjs';
+import { getLinoYargsFactory, hideBin } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig } from '../src/lib/telegram/config.mjs';
 
 let passed = 0;
 let failed = 0;

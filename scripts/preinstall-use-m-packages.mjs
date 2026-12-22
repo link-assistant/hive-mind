@@ -13,9 +13,9 @@ import { exec, execSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createNetworkRetryWindow } from '../src/network-retry-window.lib.mjs';
-import { describeTransientError } from '../src/transient-errors.lib.mjs';
-import { installAliasWithoutBinLinks, USE_M_PACKAGE_VERSIONS } from '../src/use-with-retry.lib.mjs';
+import { createNetworkRetryWindow } from '../src/lib/network/retry-window.mjs';
+import { describeTransientError } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { installAliasWithoutBinLinks, USE_M_PACKAGE_VERSIONS } from '../src/lib/runtime/modules/use-with-retry.mjs';
 
 const execAsync = promisify(exec);
 

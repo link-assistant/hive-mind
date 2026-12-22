@@ -3,9 +3,9 @@
 // count the "Solution Draft Failed" comments. Uses only APIs that existed before the fix,
 // so it can be run against both the old and the fixed code:
 //   git stash -- src/ && node experiments/issue-2397-replay-three-comments.mjs; git stash pop
-import { notifyIssueAboutPrePullRequestFailure } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { buildLogUploadFailureComment } from '../src/log-upload-failure.lib.mjs';
-import { postTrackedComment } from '../src/tool-comments.lib.mjs';
+import { notifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
+import { postTrackedComment } from '../src/lib/github/comments/tool-comments.mjs';
 
 const reason = "CODEX execution failed with The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account.";
 const posts = [];

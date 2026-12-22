@@ -7,11 +7,11 @@
  */
 
 import assert from 'assert/strict';
-import { applySolveToolAlias, getFirstParsedPositionalArg, getSolveToolAliasFromText, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
-import { createYargsConfig as createSolveYargsConfig } from '../src/solve.config.lib.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/hive.config.lib.mjs';
-import { resolveYargsFactory } from '../src/yargs-factory.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { applySolveToolAlias, getFirstParsedPositionalArg, getSolveToolAliasFromText, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
+import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const yargsModule = await use('yargs@17.7.2');

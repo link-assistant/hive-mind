@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { initI18n, preloadAllLocales, t } from '../src/i18n.lib.mjs';
-import { checkRepositoryModeWork, replyIfRepositoryHasNoWork } from '../src/telegram-solve-repository-preflight.lib.mjs';
+import { initI18n, preloadAllLocales, t } from '../src/lib/i18n/i18n.mjs';
+import { checkRepositoryModeWork, replyIfRepositoryHasNoWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
 
 const repositoryTarget = {
   type: 'repo',

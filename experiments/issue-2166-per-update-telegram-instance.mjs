@@ -15,10 +15,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2166
  */
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-import { installTelegramFormattingFallback } from '../src/telegram-safe-reply.lib.mjs';
-import { installTelegramContextSafety } from '../src/telegram-context-safety.lib.mjs';
-import { parseTelegramLegacyMarkdown } from '../src/telegram-markdown-validator.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
+import { installTelegramFormattingFallback } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
+import { installTelegramContextSafety } from '../src/lib/telegram/messages/telegram-context-safety.mjs';
+import { parseTelegramLegacyMarkdown } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 
 if (typeof globalThis.use === 'undefined') await ensureUseM();
 const { Telegraf } = await globalThis.use('telegraf');

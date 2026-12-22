@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { updateFormalAiSidecarWhenIdle } from '../../src/formal-ai-updater.lib.mjs';
-import { acquireFormalAiSidecar, readFormalAiSidecarState, writeFormalAiSidecarState } from '../../src/formal-ai-sidecar.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../../src/formal-ai-version.lib.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../../src/lib/formal-ai/updater.mjs';
+import { acquireFormalAiSidecar, readFormalAiSidecarState, writeFormalAiSidecarState } from '../../src/lib/formal-ai/sidecar.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from '../../tests/formal-ai-docker-simulator.mjs';
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-update-acquire-'));

@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { isFormalAiModel } from '../src/formal-ai-model.lib.mjs';
+import { isFormalAiModel } from '../src/lib/formal-ai/model.mjs';
 import { codexModels, getLatestCodexGenerationAliases, getValidModelsForTool, resolveModelId, validateModelName } from '../src/models/index.mjs';
 
 const assertValidCodexModel = (input, expected) => {

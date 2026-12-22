@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const commentsPath = process.argv[2] || path.join(root, 'docs/case-studies/issue-3469/data/pr-3470-comments.json');
 const trackedId = process.argv[3] || '6233039365'; // "🤖 AI Work Session Started", posted by the solve that ran the guard
-const { requirementFeedback, requirementSourceDigest } = await import(path.join(root, 'src/issue-requirements.lib.mjs'));
-const { trackToolCommentId, resetTrackedToolCommentIds } = await import(path.join(root, 'src/tool-comments.lib.mjs'));
+const { requirementFeedback, requirementSourceDigest } = await import(path.join(root, 'src/lib/github/issues/issue-requirements.mjs'));
+const { trackToolCommentId, resetTrackedToolCommentIds } = await import(path.join(root, 'src/lib/github/comments/tool-comments.mjs'));
 const issue = JSON.parse(fs.readFileSync(path.join(root, 'docs/case-studies/issue-3469/data/issue-3469.json'), 'utf8'));
 const feedback = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
 const source = { title: issue.title, body: issue.body || '', comments: [], feedback };

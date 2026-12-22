@@ -7,7 +7,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { detectRequiredCodexCapabilities } from '../../src/codex-capability-preflight.lib.mjs';
+import { detectRequiredCodexCapabilities } from '../../src/lib/codex/capability-preflight.mjs';
 
 const corpusDir = path.join(import.meta.dirname, 'corpus');
 const files = (await fs.readdir(corpusDir)).sort();

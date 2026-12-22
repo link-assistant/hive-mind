@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './mounted-native-runtime.lib.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime } from './lib/mounted-native-runtime.mjs';
 const OAUTH_ORIGINS = new Set(['platform.claude.com:443', 'api.anthropic.com:443']);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -168,9 +168,9 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
   };
   const settle = pending => pending.catch(error => (Number.isInteger(error.code) ? error : Promise.reject(new Error('Bounded native Claude process failed to complete.'))));
   const source = path.dirname(await fs.realpath(launcher));
-  const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'isolation-runner.lib.mjs')));
-  const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await import(pathToFileURL(path.join(source, 'claude-auth-authority.lib.mjs')));
-  const { getClaudeUsageLimits } = await import(pathToFileURL(path.join(source, 'limits.lib.mjs')));
+  const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
+  const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await import(pathToFileURL(path.join(source, 'lib/claude/auth/authority.mjs')));
+  const { getClaudeUsageLimits } = await import(pathToFileURL(path.join(source, 'lib/limits/index.mjs')));
   const binary = await fs.realpath(nativeBinary || (await execute('sh', ['-c', 'command -v claude'], { env: { PATH: process.env.PATH }, maxBuffer: 4096, signal: AbortSignal.timeout(5000) })).stdout.trim());
   assert.match(network, /^(host|container:[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/u);
   const root = await fs.mkdtemp(path.join(fixtureParent, 'claude-docker-refresh-'));

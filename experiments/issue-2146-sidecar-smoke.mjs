@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 
-import { acquireFormalAiSidecar, attachTaskToFormalAiNetwork, buildFormalAiSidecarRunArgs, isFormalAiTask, readFormalAiSidecarState, releaseFormalAiSidecar, resolveFormalAiSidecarBaseUrl, resolveFormalAiSidecarImage } from '../src/formal-ai-sidecar.lib.mjs';
+import { acquireFormalAiSidecar, attachTaskToFormalAiNetwork, buildFormalAiSidecarRunArgs, isFormalAiTask, readFormalAiSidecarState, releaseFormalAiSidecar, resolveFormalAiSidecarBaseUrl, resolveFormalAiSidecarImage } from '../src/lib/formal-ai/sidecar.mjs';
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-sidecar-'));
 const env = { HIVE_MIND_STATE_DIR: stateDir };

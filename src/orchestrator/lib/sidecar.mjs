@@ -6,8 +6,8 @@ import { join } from 'node:path';
 
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { getDockerIsolationImage } from '../../hive-mind-image.lib.mjs';
-import { resolveDockerIsolationMountSources } from '../../docker-mount-namespace.lib.mjs';
+import { getDockerIsolationImage } from '../../lib/hive/mind-image.mjs';
+import { resolveDockerIsolationMountSources } from '../../lib/docker/mount-namespace.mjs';
 import { clientFor } from './client.mjs';
 
 const present = path =>

@@ -6,8 +6,8 @@
  *
  *   node experiments/issue-2187-docker-image-reclaim.mjs [mode]
  */
-import { collectDockerImageReclaimPlan, describeDockerImageReclaimReason, formatDockerImageReclaimSummary, measureDockerReclaimableBytes } from '../src/docker-image-reclaim.lib.mjs';
-import { formatBytes } from '../src/cleanup.lib.mjs';
+import { collectDockerImageReclaimPlan, describeDockerImageReclaimReason, formatDockerImageReclaimSummary, measureDockerReclaimableBytes } from '../src/lib/docker/image-reclaim.mjs';
+import { formatBytes } from '../src/lib/cleanup/index.mjs';
 
 const mode = process.argv[2] || 'superseded';
 const reclaimable = await measureDockerReclaimableBytes({});

@@ -12,8 +12,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { MODEL_ESCALATION_ORDER, DEFAULT_ESCALATE_LOWER, DEFAULT_ESCALATE_UPPER, DEFAULT_ESCALATE_RANGE, DEFAULT_ESCALATE_STEPS, canonicalTier, parseEscalateRange, parseEscalateFrom, normalizeEscalateSteps, buildEscalationPlan, resolveEscalationModel, isEscalateEnabled, resolveEscalationConfig, formatEscalationPlan } from '../src/solve.escalate.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/solve.config.lib.mjs';
+import { MODEL_ESCALATION_ORDER, DEFAULT_ESCALATE_LOWER, DEFAULT_ESCALATE_UPPER, DEFAULT_ESCALATE_RANGE, DEFAULT_ESCALATE_STEPS, canonicalTier, parseEscalateRange, parseEscalateFrom, normalizeEscalateSteps, buildEscalationPlan, resolveEscalationModel, isEscalateEnabled, resolveEscalationConfig, formatEscalationPlan } from '../src/lib/github/solve/escalate.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });

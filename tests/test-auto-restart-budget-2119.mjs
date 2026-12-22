@@ -21,9 +21,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getAutoRestartIterationsUsed, getAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget, resetAutoRestartBudget } from '../src/auto-restart-budget.lib.mjs';
-import { AUTO_RESTART_LIMIT_REACHED_REASON, failOnAutoRestartBudgetExhausted, getAutoRestartLimitFailure, hasAutoRestartLimitFailure, resetAutoRestartLimitFailure } from '../src/auto-restart-exhaustion.lib.mjs';
-import { DEFAULT_AUTO_ITERATION_LIMIT } from '../src/auto-iteration-limits.lib.mjs';
+import { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getAutoRestartIterationsUsed, getAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget, resetAutoRestartBudget } from '../src/lib/automation/auto-restart-budget.mjs';
+import { AUTO_RESTART_LIMIT_REACHED_REASON, failOnAutoRestartBudgetExhausted, getAutoRestartLimitFailure, hasAutoRestartLimitFailure, resetAutoRestartLimitFailure } from '../src/lib/automation/auto-restart-exhaustion.mjs';
+import { DEFAULT_AUTO_ITERATION_LIMIT } from '../src/lib/automation/auto-iteration-limits.mjs';
 
 const srcDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const noopLog = async () => {};
@@ -175,9 +175,9 @@ resetAutoRestartLimitFailure();
 resetAutoRestartBudget();
 
 // --- the duplicated counters are gone ---------------------------------------
-const watchSource = await readFile(path.join(srcDir, 'solve.watch.lib.mjs'), 'utf8');
-const autoMergeSource = await readFile(path.join(srcDir, 'solve.auto-merge.lib.mjs'), 'utf8');
-const finalizeSource = await readFile(path.join(srcDir, 'solve.finalize.lib.mjs'), 'utf8');
+const watchSource = await readFile(path.join(srcDir, 'lib/github/solve/watch.mjs'), 'utf8');
+const autoMergeSource = await readFile(path.join(srcDir, 'lib/github/merge/auto-merge.mjs'), 'utf8');
+const finalizeSource = await readFile(path.join(srcDir, 'lib/solve/finalize.mjs'), 'utf8');
 
 assert.ok(!/let\s+autoRestartCount\s*=\s*0/.test(watchSource), 'the watch loop no longer owns a private restart counter');
 assert.ok(!/let\s+restartCount\s*=\s*0/.test(autoMergeSource), 'the auto-merge loop no longer owns a private restart counter');

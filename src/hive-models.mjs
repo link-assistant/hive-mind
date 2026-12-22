@@ -11,7 +11,7 @@
  * See issue #2202.
  */
 
-import { runHiveModels } from './hive-models.lib.mjs';
+import { runHiveModels } from './lib/hive/models.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
 
 setupStdioLogInterceptor();

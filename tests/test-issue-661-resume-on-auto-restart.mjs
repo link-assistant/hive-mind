@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { buildSystemPrompt, buildUserPrompt } from '../src/claude.prompts.lib.mjs';
-import { generateMinimalRestartPrompt } from '../src/solve.minimal-restart-prompt.lib.mjs';
-import { ISSUE_COMPLETION_GOAL } from '../src/issue-completion.prompts.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { buildSystemPrompt, buildUserPrompt } from '../src/lib/prompts/claude.mjs';
+import { generateMinimalRestartPrompt } from '../src/lib/solve/minimal-restart-prompt.mjs';
+import { ISSUE_COMPLETION_GOAL } from '../src/lib/prompts/issue-completion.mjs';
 
 const tests = [];
 
@@ -67,15 +67,15 @@ test('minimal restart context suppresses the full system prompt', () => {
 
 test('minimal restart prompt lists status plus staged and unstaged summaries', async () => {
   const dollar = createMockDollar({
-    'git status --porcelain': ' M src/solve.watch.lib.mjs\nA  tests/test-issue-661-resume-on-auto-restart.mjs\n?? notes.txt\n',
-    'git diff --stat': ' src/solve.watch.lib.mjs | 12 +++++++++++-\n 1 file changed, 11 insertions(+), 1 deletion(-)\n',
+    'git status --porcelain': ' M src/lib/github/solve/watch.mjs\nA  tests/test-issue-661-resume-on-auto-restart.mjs\n?? notes.txt\n',
+    'git diff --stat': ' src/lib/github/solve/watch.mjs | 12 +++++++++++-\n 1 file changed, 11 insertions(+), 1 deletion(-)\n',
     'git diff --cached --stat': ' tests/test-issue-661-resume-on-auto-restart.mjs | 75 +++++++++++++++++++++++++\n 1 file changed, 75 insertions(+)\n',
   });
 
   const prompt = await generateMinimalRestartPrompt('/tmp/work', dollar);
 
   assert.match(prompt, /Uncommitted files \(3\):/);
-  assert.match(prompt, /M src\/solve\.watch\.lib\.mjs/);
+  assert.match(prompt, /M src\/lib\/github\/solve\/watch\.mjs/);
   assert.match(prompt, /Staged changes:/);
   assert.match(prompt, /Unstaged changes:/);
   assert.equal(dollar.calls.length, 3);

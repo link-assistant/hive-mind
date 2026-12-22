@@ -1,8 +1,8 @@
 /** @hive-mind-test-suite default */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { attemptUnsafeMerge } from '../src/solve.unsafe-merge.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { attemptUnsafeMerge } from '../src/lib/github/merge/unsafe-merge.mjs';
 
 const headRefOid = 'a'.repeat(40);
 async function run({ argv = {}, isPrUrl = true, state = 'OPEN', after = 'MERGED', head = headRefOid, mergeCode = 0 } = {}) {

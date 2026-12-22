@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { extractLinkedPullRequestsForIssue } from '../src/github.batch.lib.mjs';
+import { extractLinkedPullRequestsForIssue } from '../src/lib/github/batch.mjs';
 
 const silentLog = async () => {};
 

@@ -1,3 +1,4 @@
+import { readArchiveVisibility } from '../../lib/github/manager/archive.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -5,7 +6,7 @@ import { lstat, mkdir, mkdtemp, open, opendir, readdir, rename, rm, writeFile } 
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { ghWithRateLimitRetry } from '../../github-rate-limit.lib.mjs';
+import { ghWithRateLimitRetry } from '../../lib/github/rate-limit.mjs';
 import { archiveRepo, archiveRepoPattern, publishedArchiveRevisions, publishedRevisionName } from './lib/git.mjs';
 import { ArchiveLimitError, archiveArtifactBytes, archiveBatchBytes, archiveManifestBytes, archiveMaxArtifacts, transcriptPartBytes } from './lib/limits.mjs';
 import { stageTranscriptParts } from './lib/parts.mjs';
@@ -13,8 +14,8 @@ import { excludedArchiveRepository, redactArchiveIdentity } from './lib/privacy.
 import { archiveRedactionReceipt, loadArchiveRedactions } from './lib/redactions.mjs';
 import { importLegacy } from './import.mjs';
 import { publishArchive } from './publish.mjs';
-import { sanitizeLogFileToFileBounded } from '../../log-sanitize-worker.lib.mjs';
-import { sanitizeForPublication } from '../../token-sanitization.lib.mjs';
+import { sanitizeLogFileToFileBounded } from '../../lib/logging/sanitize-worker.mjs';
+import { sanitizeForPublication } from '../../lib/logging/sanitize/token-sanitization.mjs';
 
 const execFileAsync = promisify(execFile);
 const metadataBytes = 256 * 1024;
@@ -119,7 +120,7 @@ async function attributedRepository(file, tool, checkoutCache, parent) {
 async function requirePublic(repository) {
   const visibility = await ghWithRateLimitRetry(
     async () => {
-      const { stdout } = await execFileAsync('gh', ['api', '--hostname', 'github.com', `repos/${repository}`, '--jq', '.visibility'], { timeout: 15_000, maxBuffer: 4096 });
+      const { stdout } = await readArchiveVisibility(execFileAsync, repository);
       return stdout.trim();
     },
     { retryTruncatedReply: true }

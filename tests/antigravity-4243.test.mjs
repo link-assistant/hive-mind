@@ -8,20 +8,20 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/antigravity.lib.mjs';
-import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
+import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/lib/tools/antigravity.mjs';
+import { getLiveInputCapability } from '../src/lib/tools/runtime/live-input-capabilities.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
-import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/antigravity-planning.lib.mjs';
-import { resolveFormalAiToolExecution } from '../src/formal-ai.lib.mjs';
-import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
-import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
-import { createInteractiveHandler, isInteractiveModeSupported } from '../src/interactive-mode.lib.mjs';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
-import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
-import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
-import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/telegram-show-limits.lib.mjs';
+import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/lib/router/routes.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
+import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/lib/antigravity/planning.mjs';
+import { resolveFormalAiToolExecution } from '../src/lib/formal-ai/index.mjs';
+import { inspectRouterTaskEnvironment } from '../src/lib/router/task-auth.mjs';
+import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { createInteractiveHandler, isInteractiveModeSupported } from '../src/lib/github/comments/interactive-mode.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/index.mjs';
+import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/lib/organize/ai.mjs';
+import { getCachedAntigravityLimits } from '../src/lib/limits/index.mjs';
+import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/lib/telegram/show-limits.mjs';
 
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
@@ -55,7 +55,7 @@ else {
 }
 `;
   await writeFile(executable, fake, { mode: 0o700 });
-  const restartModule = new URL('../src/solve.restart-shared.lib.mjs', import.meta.url).href;
+  const restartModule = new URL('../src/lib/github/solve/restart-shared.mjs', import.meta.url).href;
   const script = `
     import assert from 'node:assert/strict';
     globalThis.use = name => import(name.replace(/@[^/]+$/, ''));

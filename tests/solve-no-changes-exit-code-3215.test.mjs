@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXIT_CODE_SOLVE_NO_CHANGES, getSolveNoChangesExitCode } from '../src/solve.exit-codes.lib.mjs';
+import { EXIT_CODE_SOLVE_NO_CHANGES, getSolveNoChangesExitCode } from '../src/lib/solve/exit-codes.mjs';
 
 test('a run without changes exits 5 unless the operator chooses another code', () => {
   assert.equal(EXIT_CODE_SOLVE_NO_CHANGES, 5);

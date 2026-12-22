@@ -19,10 +19,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { DEFAULT_SKIP_ISSUE_LABELS, REPOSITORY_MODE_SKIP_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING, buildCombinedIssueBody, buildRepositoryModeSummaryLines, getRepositoryModeExclusionReason, parseRequiredClosingReferences, parseSkipIssueLabels, repositoryModeSelectionFromArgv, selectOldestOpenIssues } from '../src/solve.repository-mode.lib.mjs';
-import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
-import { checkRepositoryModeWork } from '../src/telegram-solve-repository-preflight.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/solve.config.lib.mjs';
+import { DEFAULT_SKIP_ISSUE_LABELS, REPOSITORY_MODE_SKIP_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING, buildCombinedIssueBody, buildRepositoryModeSummaryLines, getRepositoryModeExclusionReason, parseRequiredClosingReferences, parseSkipIssueLabels, repositoryModeSelectionFromArgv, selectOldestOpenIssues } from '../src/lib/github/repositories/repository-mode.mjs';
+import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { checkRepositoryModeWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
 
 const repository = { owner: 'link-assistant', repo: 'calculator', fullName: 'link-assistant/calculator', url: 'https://github.com/link-assistant/calculator' };
 

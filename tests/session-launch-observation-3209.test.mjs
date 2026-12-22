@@ -29,13 +29,13 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3209
  */
 
-import { initI18n } from '../src/i18n.lib.mjs';
-import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/session-status.lib.mjs';
-import { formatStartingWorkSessionMessage, formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { serializeSessionInfo, deserializeSessionInfo } from '../src/session-store.lib.mjs';
-import { __setIsolationRunnerForTests, getActiveSessionCount, getTrackedSessionInfo, hasActiveSessionForUrlAsync, monitorSessions, resetSessionMonitorForTests, setSessionLogger, setSessionStore, trackSession, untrackSession } from '../src/session-monitor.lib.mjs';
-import { LAUNCH_APPEAR_GRACE_MS, LAUNCH_PENDING_GRACE_MS } from '../src/session-monitor.launch-state.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/lib/sessions/status.mjs';
+import { formatStartingWorkSessionMessage, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { serializeSessionInfo, deserializeSessionInfo } from '../src/lib/sessions/store.mjs';
+import { __setIsolationRunnerForTests, getActiveSessionCount, getTrackedSessionInfo, hasActiveSessionForUrlAsync, monitorSessions, resetSessionMonitorForTests, setSessionLogger, setSessionStore, trackSession, untrackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { LAUNCH_APPEAR_GRACE_MS, LAUNCH_PENDING_GRACE_MS } from '../src/lib/sessions/monitor/launch-state.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #3209: an isolated session is not finished before its execution was observed');

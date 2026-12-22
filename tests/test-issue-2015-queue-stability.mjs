@@ -12,8 +12,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
-import { QUEUE_CONFIG, SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { resetLimitCache, CACHE_TTL } from '../src/limits.lib.mjs';
+import { QUEUE_CONFIG, SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { resetLimitCache, CACHE_TTL } from '../src/lib/limits/index.mjs';
 
 let assertions = 0;
 
@@ -82,14 +82,14 @@ await test('queue startup interval defaults to a 10-minute minimum', async () =>
 });
 
 await test('an explicit queue startup interval is authoritative', async () => {
-  const value = readSpawnedNumber('src/queue-config.lib.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
+  const value = readSpawnedNumber('src/lib/queue/config.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
     HIVE_MIND_MIN_START_INTERVAL_MS: '60000',
   });
   assertEqual(value, 60 * 1000, 'configured startup interval should not be clamped to the default');
 });
 
 await test('matching deprecated floor preserves existing configurations', async () => {
-  const value = readSpawnedNumber('src/queue-config.lib.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
+  const value = readSpawnedNumber('src/lib/queue/config.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
     HIVE_MIND_MIN_START_INTERVAL_MS: '300000',
     HIVE_MIND_MIN_START_INTERVAL_FLOOR_MS: '300000',
   });
@@ -97,7 +97,7 @@ await test('matching deprecated floor preserves existing configurations', async 
 });
 
 await test('queue startup interval takes precedence over the deprecated floor', async () => {
-  const value = readSpawnedNumber('src/queue-config.lib.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
+  const value = readSpawnedNumber('src/lib/queue/config.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
     HIVE_MIND_MIN_START_INTERVAL_MS: '60000',
     HIVE_MIND_MIN_START_INTERVAL_FLOOR_MS: '300000',
   });
@@ -105,7 +105,7 @@ await test('queue startup interval takes precedence over the deprecated floor', 
 });
 
 await test('deprecated floor remains a fallback for existing configurations', async () => {
-  const value = readSpawnedNumber('src/queue-config.lib.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
+  const value = readSpawnedNumber('src/lib/queue/config.mjs', 'mod.QUEUE_CONFIG.MIN_START_INTERVAL_MS', {
     HIVE_MIND_MIN_START_INTERVAL_FLOOR_MS: '300000',
   });
   assertEqual(value, 5 * 60 * 1000, 'legacy floor should supply the interval when the authoritative variable is absent');
@@ -198,7 +198,7 @@ await test('system metric cache TTL defaults to one minute', async () => {
 });
 
 await test('system metric cache TTL cannot be configured above one minute', async () => {
-  const value = readSpawnedNumber('src/limits.lib.mjs', 'mod.CACHE_TTL.SYSTEM', {
+  const value = readSpawnedNumber('src/lib/limits/index.mjs', 'mod.CACHE_TTL.SYSTEM', {
     HIVE_MIND_SYSTEM_CACHE_TTL_MS: String(5 * 60 * 1000),
   });
   assertEqual(value, 60 * 1000, 'system metric cache TTL should be capped to 1 minute');

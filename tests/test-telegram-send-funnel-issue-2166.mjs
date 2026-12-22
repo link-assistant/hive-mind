@@ -15,7 +15,7 @@
 import assert from 'assert/strict';
 import { Linter } from 'eslint';
 import noUnsafeTelegramSend from '../eslint-rules/no-unsafe-telegram-send.mjs';
-import { buildSafeCaptionOptions, safeReplyWithDocument, safeSendDocument, safeSendMessage, TELEGRAM_CAPTION_LIMIT } from '../src/telegram-safe-reply.lib.mjs';
+import { buildSafeCaptionOptions, safeReplyWithDocument, safeSendDocument, safeSendMessage, TELEGRAM_CAPTION_LIMIT } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -182,7 +182,7 @@ await test('rule allows plain-text sends and the safe helpers', () => {
 });
 
 await test('rule exempts the funnel implementation itself', () => {
-  assert.deepEqual(lint("await telegram.sendMessage(id, text, { parse_mode: 'Markdown' });", 'src/telegram-safe-reply.lib.mjs'), []);
+  assert.deepEqual(lint("await telegram.sendMessage(id, text, { parse_mode: 'Markdown' });", 'src/lib/telegram/messages/telegram-safe-reply.mjs'), []);
 });
 
 await test('rule flags media captions that are parsed as entities', () => {

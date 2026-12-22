@@ -81,7 +81,7 @@ try {
   console.log('Has stderr:', stderrContent.length > 0);
   console.log('Has stdout:', stdoutContent.length > 0);
 
-  // Simulate the detection logic from claude.lib.mjs
+  // Simulate the detection logic from lib/tools/claude.mjs
   const messageCount = 0; // No JSON parsed
   const toolUseCount = 0; // No tool uses
   const stderrErrors = [];
@@ -110,7 +110,7 @@ try {
 
 console.log('\n=== Test: Mirror mode with command not found ===');
 try {
-  // This is how claude.lib.mjs calls it - mirror: false
+  // This is how lib/tools/claude.mjs calls it - mirror: false
   const execCommand = $({ mirror: false })`nonexistent_cmd_xyz_456`;
   let exitCode = null;
   let chunkTypes = [];

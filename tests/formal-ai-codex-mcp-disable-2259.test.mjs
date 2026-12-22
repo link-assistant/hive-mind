@@ -20,8 +20,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { executeCodexCommand } from '../src/codex.lib.mjs';
-import { getCodexPlaywrightMcpDisableConfigArgs } from '../src/playwright-mcp.lib.mjs';
+import { executeCodexCommand } from '../src/lib/tools/codex.mjs';
+import { getCodexPlaywrightMcpDisableConfigArgs } from '../src/lib/playwright/mcp.mjs';
 
 const OPERATOR_CONFIG = ['model = "gpt-5.5"', '', '[mcp_servers.playwright]', 'command = "npx"', 'args = ["-y", "@playwright/mcp@latest"]', ''].join('\n');
 const FORMAL_AI_CONFIG = ['model = "formal-ai"', 'model_provider = "formal-ai"', '', '[model_providers.formal-ai]', 'base_url = "http://127.0.0.1:41235/api/openai/v1"', 'wire_api = "responses"', ''].join('\n');

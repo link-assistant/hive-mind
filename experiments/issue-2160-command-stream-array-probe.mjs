@@ -18,7 +18,7 @@
  * Conclusion: `$`sudo rm -rf ${paths}`` is safe — each element becomes its own argv entry and
  * no word splitting happens inside an element.
  */
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 await ensureUseM();
 const { $ } = await use('command-stream');
 

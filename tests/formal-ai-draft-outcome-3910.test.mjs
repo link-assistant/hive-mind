@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { draftRunLinks, stageDraftEvidence } from '../scripts/formal-ai-draft-evidence.lib.mjs';
-import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../scripts/formal-ai-draft-health.lib.mjs';
-import { draftChangeEvidence, FINAL_OUTCOME_ANNOTATION, makeDraftOutcome, OUTCOME_ANNOTATION, OUTCOME_FILE, parseDraftOutcome, withActionsEvidence } from '../scripts/formal-ai-draft-outcome.lib.mjs';
-import { DRAFT_FAILURE_ANNOTATION_TITLE } from '../scripts/formal-ai-draft.lib.mjs';
+import { draftRunLinks, stageDraftEvidence } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
+import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
+import { draftChangeEvidence, FINAL_OUTCOME_ANNOTATION, makeDraftOutcome, OUTCOME_ANNOTATION, OUTCOME_FILE, parseDraftOutcome, withActionsEvidence } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
+import { DRAFT_FAILURE_ANNOTATION_TITLE } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const run = 'https://github.com/link-assistant/hive-mind/actions/runs/41081977243';
 const job = `${run}/job/124153176671`;

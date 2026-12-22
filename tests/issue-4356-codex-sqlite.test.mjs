@@ -11,7 +11,7 @@ import { codexStatePaths } from '../src/codex-state/shared.mjs';
 import { createCodexStorageScope } from '../src/codex-state/scope.mjs';
 import { ensureCodexHistory, restoreHistory } from '../src/codex-state/sqlite.mjs';
 import { finishCodexTask, forkPaths, mergeTaskDatabases, prepareTaskDatabases, taskDatabaseDirectory } from '../src/codex-state/forks.mjs';
-import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
+import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
 
 const history = 'thread_history_1.sqlite';
 const state = 'state_5.sqlite';
@@ -104,7 +104,7 @@ test('direct and routed Docker mounts see independent WAL snapshots and merge be
 });
 
 test('a snapshot recovery keeps its SQLite mount until the last writer has merged and stopped', async t => {
-  const { applyDockerTaskContainerCompletionAction } = await import('../src/session-monitor.lib.mjs');
+  const { applyDockerTaskContainerCompletionAction } = await import('../src/lib/sessions/monitor/index.mjs');
   const { homeDir, sqlite, task } = await fixture(t);
   const work = await prepareTaskDatabases(task('killed'));
   execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES('before')");

@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultModels, invalidateInstalledCodexModels, resolveRuntimeDefaultModel, validateRuntimeModelName } from '../src/models/index.mjs';
 import { clearRuntimeModelAliases } from '../src/models/aliases.mjs';
-import { mapModelToId, resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
-import { mergeModelCatalogue } from '../src/model-catalogue.lib.mjs';
-import { parseArguments } from '../src/solve.config.lib.mjs';
-import { prepareSolveModels } from '../src/solve.models.lib.mjs';
-import { maybeSwitchToFallbackModel } from '../src/tool-retry.lib.mjs';
+import { mapModelToId, resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { mergeModelCatalogue } from '../src/lib/models/catalogue.mjs';
+import { parseArguments } from '../src/lib/solve/config.mjs';
+import { prepareSolveModels } from '../src/lib/solve/models.mjs';
+import { maybeSwitchToFallbackModel } from '../src/lib/tools/runtime/retry.mjs';
 
 const astra = 'gpt-6.3-astra';
 const sol = 'gpt-6.2-sol';

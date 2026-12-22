@@ -1,6 +1,6 @@
 // Finite synthetic candidates; only boolean/count results are printed.
-import { sanitizeCredentialText } from '../../src/credential-sanitization-core.lib.mjs';
-import { detectSecretsWithSecretlint } from '../../src/token-sanitization.lib.mjs';
+import { sanitizeCredentialText } from '../../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { detectSecretsWithSecretlint } from '../../src/lib/logging/sanitize/token-sanitization.mjs';
 const candidates = {
   shopify: `shpat_synthetic${'0'.repeat(23)}`,
   notion: `ntn_${'a'.repeat(46)}`,

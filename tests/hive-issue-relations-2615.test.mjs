@@ -15,8 +15,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { buildIssueRelationsQuery, createIssueRelationsFetcher, createIssueRelationsGate, describeWaitReasons, formatIssueRef, normalizeIssueRelations, parseIssueRef, planIssueQueue } from '../src/hive.issue-relations.lib.mjs';
-import { IssueQueue } from '../src/hive.issue-queue.lib.mjs';
+import { buildIssueRelationsQuery, createIssueRelationsFetcher, createIssueRelationsGate, describeWaitReasons, formatIssueRef, normalizeIssueRelations, parseIssueRef, planIssueQueue } from '../src/lib/github/hive/issue-relations.mjs';
+import { IssueQueue } from '../src/lib/hive/issue-queue.mjs';
 
 let passed = 0;
 const test = async (name, fn) => {
@@ -303,7 +303,7 @@ await test('hive.mjs wires the gate in before --max-issues, defers at dequeue an
   assert(/relationsGate\.checkIssueReady\(issueUrl\)[\s\S]{0,300}issueQueue\.defer\(issueUrl\)/.test(hiveSrc), 'workers defer issues that became blocked');
   assert(hiveSrc.includes("parsedUrl.type === 'issues_list' || parsedUrl.type === 'pulls_list'"), 'hive accepts owner/repo/issues URLs');
   assert(hiveSrc.includes('relationsGate.shouldStartAnotherOnceRound('), '--once re-polls after progress');
-  const configSrc = readFileSync(new URL('../src/hive.config.lib.mjs', import.meta.url), 'utf8');
+  const configSrc = readFileSync(new URL('../src/lib/hive/config.mjs', import.meta.url), 'utf8');
   assert(configSrc.includes("'respect-issue-relations'"), 'option is registered as hive-only');
 });
 

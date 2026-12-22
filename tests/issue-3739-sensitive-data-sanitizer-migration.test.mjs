@@ -15,7 +15,7 @@
  * sanitizer and the local redactors). Hive Mind keeps its policy on top of it:
  * credentials only (emails, account ids and logins stay), readable format
  * context, the #1745 carve-out, and workarounds for the library gaps reported
- * upstream (see UPSTREAM in src/sensitive-data-sanitizer.lib.mjs).
+ * upstream (see UPSTREAM in src/lib/logging/sanitize/sensitive-data-sanitizer.mjs).
  *
  * Every secret below is synthetic and assembled at runtime.
  *
@@ -23,15 +23,15 @@
  */
 
 import assert from 'node:assert/strict';
-import { createCredentialStreamSanitizer, findCredentialResiduals, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { SENSITIVE_DATA_SANITIZER_PACKAGE, UPSTREAM, credentialEnvironmentValues, loadSensitiveDataSanitizer } from '../src/sensitive-data-sanitizer.lib.mjs';
-import { KNOWN_LOCAL_TOKEN_ENV_VARS, getEnvironmentTokens, getGitHubTokensFromFiles, sanitizeForPublication, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
+import { createCredentialStreamSanitizer, findCredentialResiduals, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { SENSITIVE_DATA_SANITIZER_PACKAGE, UPSTREAM, credentialEnvironmentValues, loadSensitiveDataSanitizer } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
+import { KNOWN_LOCAL_TOKEN_ENV_VARS, getEnvironmentTokens, getGitHubTokensFromFiles, sanitizeForPublication, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { redactProcessText } from '../src/process-debug.lib.mjs';
-import { redactAuthOutput } from '../src/telegram-auth-command.lib.mjs';
-import { dockerErrorMessage } from '../src/docker-sidecar.lib.mjs';
+import { redactProcessText } from '../src/lib/runtime/process-debug.mjs';
+import { redactAuthOutput } from '../src/lib/telegram/commands/telegram-auth-command.mjs';
+import { dockerErrorMessage } from '../src/lib/docker/sidecar.mjs';
 
 let passed = 0;
 let failed = 0;

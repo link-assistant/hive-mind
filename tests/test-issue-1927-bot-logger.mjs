@@ -18,7 +18,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createBotLogger, resolveBotLogDir, formatLogTimestamp, formatLogLine } from '../src/bot-logger.lib.mjs';
+import { createBotLogger, resolveBotLogDir, formatLogTimestamp, formatLogLine } from '../src/lib/telegram/state/logger.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: durable bot logger');

@@ -10,14 +10,14 @@
 
 import assert from 'node:assert/strict';
 
-import { getFixCommandNameFromText } from '../src/telegram-fix-command.lib.mjs';
-import { extractCommandFromText, extractGitHubUrl } from '../src/telegram-message-filters.lib.mjs';
-import { registerMergeCommand } from '../src/telegram-merge-command.lib.mjs';
-import { parseModelsCommandArgs } from '../src/telegram-models-command.lib.mjs';
-import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
-import { extractStopTarget, registerStartStopCommands } from '../src/telegram-start-stop-command.lib.mjs';
-import { getTaskCommandNameFromText } from '../src/telegram-task-command.lib.mjs';
-import { parseTerminalWatchArgs } from '../src/telegram-terminal-watch-command.lib.mjs';
+import { getFixCommandNameFromText } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
+import { extractCommandFromText, extractGitHubUrl } from '../src/lib/telegram/messages/telegram-message-filters.mjs';
+import { registerMergeCommand } from '../src/lib/telegram/merge/command.mjs';
+import { parseModelsCommandArgs } from '../src/lib/telegram/commands/telegram-models-command.mjs';
+import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
+import { extractStopTarget, registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
+import { getTaskCommandNameFromText } from '../src/lib/telegram/commands/telegram-task-command.mjs';
+import { parseTerminalWatchArgs } from '../src/lib/telegram/commands/telegram-terminal-watch-command.mjs';
 
 const issueUrl = 'https://github.com/G-Ivan-A/hybrid-Intelligence-lab/issues/577';
 

@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { SALES_SCRIPT_ASSET_DIR, SALES_SCRIPT_BOXES, SALES_SCRIPT_LANGUAGES, SALES_SCRIPT_ORIGINAL_SVG, SALES_SCRIPT_PNG_SCALE, SALES_SCRIPT_SIZE, SALES_SCRIPT_TEXT, buildSalesScriptSvg, readPngSize, salesScriptAssetName } from '../scripts/sales-script-diagram.lib.mjs';
+import { SALES_SCRIPT_ASSET_DIR, SALES_SCRIPT_BOXES, SALES_SCRIPT_LANGUAGES, SALES_SCRIPT_ORIGINAL_SVG, SALES_SCRIPT_PNG_SCALE, SALES_SCRIPT_SIZE, SALES_SCRIPT_TEXT, buildSalesScriptSvg, readPngSize, salesScriptAssetName } from '../scripts/lib/sales-script-diagram.mjs';
 
 const ORIGINAL_PNG = 'docs/case-studies/issue-4236/evidence/sales-2400.png';
 const ORIGINAL_SHA256 = {

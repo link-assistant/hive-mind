@@ -23,7 +23,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { CodexCapabilityPreflightError, detectRequiredCodexCapabilities, isCapabilityName, resolveRequiredPlugins, runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
+import { CodexCapabilityPreflightError, detectRequiredCodexCapabilities, isCapabilityName, resolveRequiredPlugins, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
 
 // 1. The exact line from suenot/marketmaker-images#81 that broke the run.
 const heroPromptLine = '**hero** — A premium dark abstract contrasting a slippage constant with a slippage curve. An order sliding along the curve pays a cost that clearly depends on where it sits. Deep navy-to-black, glassmorphism, glowing particles, depth of field, subtle grid. 16:9. No text.';

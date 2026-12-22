@@ -17,10 +17,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { postWorkSessionStartComment, SESSION_TYPES } from '../src/solve.session.lib.mjs';
+import { postWorkSessionStartComment, SESSION_TYPES } from '../src/lib/solve/session.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 
 const usageLimitStart = autoMergeSource.indexOf('// Issue #1356: Check for usage limit errors FIRST');
 const iterationReportingStart = autoMergeSource.indexOf('// Success - capture latest session data', usageLimitStart);

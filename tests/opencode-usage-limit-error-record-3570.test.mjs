@@ -20,7 +20,7 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { executeOpenCodeCommand } = await import('../src/opencode.lib.mjs');
+const { executeOpenCodeCommand } = await import('../src/lib/tools/opencode.mjs');
 
 const LIMIT = "You've hit your weekly limit · resets 11am (UTC)";
 const errorRecord = message => JSON.stringify({ type: 'error', timestamp: 1792437517000, sessionID: 'ses_3570', error: { name: 'APIError', data: { message } } });

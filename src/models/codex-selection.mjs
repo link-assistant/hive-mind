@@ -1,6 +1,6 @@
 import { codexVersionSpelling, compareNumericVersions, deriveCodexFamilyAliases, findCodexModelId, traceModelResolution } from './aliases.mjs';
 import { CODEX_HIDDEN_MODELS, defaultModels } from './catalog.mjs';
-import { isFormalAiModel } from '../formal-ai-model.lib.mjs';
+import { isFormalAiModel } from '../lib/formal-ai/model.mjs';
 
 export const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
 

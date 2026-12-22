@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test script for start-screen command
 
-import { parseGitHubUrl } from '../src/github.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/index.mjs';
 import { execSync, spawnSync } from 'child_process';
 import { mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';

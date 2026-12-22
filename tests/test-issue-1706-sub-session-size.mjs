@@ -10,12 +10,12 @@
  *   - buildCodexSubSessionSizeConfigArgs: -c model_auto_compact_token_limit=...
  *   - buildCodexDisable1mContextConfigArgs: -c model_context_window=...
  *   - SOLVE_OPTION_DEFINITIONS: defaults are 150k and auto/undefined (disable-1m-context, issue #2771)
- *   - getClaudeEnv: integration via config.lib.mjs
+ *   - getClaudeEnv: integration via lib/config/config.mjs
  */
 
-import { parseSubSessionSize, applySubSessionSizeToClaudeEnv, applyDisable1mContextToClaudeEnv, buildCodexSubSessionSizeConfigArgs, buildCodexDisable1mContextConfigArgs } from '../src/sub-session-size.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getClaudeEnv } from '../src/config.lib.mjs';
+import { parseSubSessionSize, applySubSessionSizeToClaudeEnv, applyDisable1mContextToClaudeEnv, buildCodexSubSessionSizeConfigArgs, buildCodexDisable1mContextConfigArgs } from '../src/lib/tasks/sub-session-size.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getClaudeEnv } from '../src/lib/config/config.mjs';
 
 let passed = 0;
 let failed = 0;

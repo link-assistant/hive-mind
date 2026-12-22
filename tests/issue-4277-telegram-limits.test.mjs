@@ -4,11 +4,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { getCachedAntigravityLimits, getCachedCodexLimits, getClaudeUsageLimits, getCodexUsageLimits } from '../src/limits.lib.mjs';
-import { getSelectedRouterLimits } from '../src/limits-router.lib.mjs';
-import { describeAuthenticatedLimitsFailure } from '../src/limits-unavailable.lib.mjs';
-import { formatTelegramLimitsMessage } from '../src/telegram-limits-command.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { getCachedAntigravityLimits, getCachedCodexLimits, getClaudeUsageLimits, getCodexUsageLimits } from '../src/lib/limits/index.mjs';
+import { getSelectedRouterLimits } from '../src/lib/limits/router.mjs';
+import { describeAuthenticatedLimitsFailure } from '../src/lib/limits/unavailable.mjs';
+import { formatTelegramLimitsMessage } from '../src/lib/telegram/commands/telegram-limits-command.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 const render = (limits, queue = makeQueue()) => formatTelegramLimitsMessage(limits, queue, { locale: 'en' });
 const unavailable = { success: false, failureKind: 'auth', error: 'Please re-authenticate.' };

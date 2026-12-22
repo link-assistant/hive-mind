@@ -22,12 +22,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { buildKillCompletionSections, announceKillOnPullRequest } from '../src/session-monitor.kill-sections.lib.mjs';
-import { buildKillRecoveryNotice } from '../src/session-kill-recovery.lib.mjs';
-import { describeKillCause, formatKillDiagnosticsSection, UPSTREAM_CONTAINER_FLAG_REASON } from '../src/session-kill-diagnostics.lib.mjs';
-import { findDeliberateSolveStop } from '../src/session-kill-attribution.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { buildKillCompletionSections, announceKillOnPullRequest } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { buildKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
+import { describeKillCause, formatKillDiagnosticsSection, UPSTREAM_CONTAINER_FLAG_REASON } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { findDeliberateSolveStop } from '../src/lib/sessions/kill/attribution.mjs';
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'issue-2498', 'session-log-tail.txt');
 const PR_URL = 'https://github.com/link-foundation/package-registry-manager/pull/27';

@@ -4,16 +4,16 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { describeTransientError, isTransientNetworkError } from '../src/transient-errors.lib.mjs';
-import { markMonitoringStarted, monitoringFollowsSession, NOW_WORKING_SESSION_IS_ENDED_MARKER } from '../src/tool-comments.lib.mjs';
-import { getLastSolveProgress, solveProgressLogLine } from '../src/solve-progress.lib.mjs';
-import { buildCiStopExtraSection } from '../src/ci-stop-telegram.lib.mjs';
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
-import { attachFinalLogIfMissing, attachLogAfterAutoMergeBlocked } from '../src/attach-logs-guarantee.lib.mjs';
-import { runWatchWithProgress } from '../src/solve.watch-progress.lib.mjs';
-import { wrapRunnerWithTransientRetry } from '../src/github-operation-retry.lib.mjs';
-import { retryLimits } from '../src/config.lib.mjs';
+import { describeTransientError, isTransientNetworkError } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { markMonitoringStarted, monitoringFollowsSession, NOW_WORKING_SESSION_IS_ENDED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
+import { getLastSolveProgress, solveProgressLogLine } from '../src/lib/solve/progress.mjs';
+import { buildCiStopExtraSection } from '../src/lib/telegram/ci-stop-telegram.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { attachFinalLogIfMissing, attachLogAfterAutoMergeBlocked } from '../src/lib/logging/attach-logs-guarantee.mjs';
+import { runWatchWithProgress } from '../src/lib/solve/watch-progress.mjs';
+import { wrapRunnerWithTransientRetry } from '../src/lib/github/operation-retry.mjs';
+import { retryLimits } from '../src/lib/config/config.mjs';
 
 test('Go EOF is transient, ordinary API denials are terminal and git retains its transport category', () => {
   for (const error of ['EOF', 'Get "https://api.github.com/user": EOF', 'Post "https://api.github.com/graphql": EOF', 'unexpected EOF', '403 denied', '404 not found']) {
@@ -49,10 +49,10 @@ const finish = async (autoMergeResult, verificationError) => {
 };
 
 test('PR #154: retry verification and permissions, report a lost notice and attach one terminal log', async t => {
-  const { runAutoMergePreflight } = await import('../src/solve.auto-merge-preflight.lib.mjs');
-  const { checkMergePermissions } = await import('../src/github-merge.lib.mjs');
-  const { verifyResults } = await import('../src/solve.results.lib.mjs');
-  const { attachLogToGitHub } = await import('../src/github.lib.mjs');
+  const { runAutoMergePreflight } = await import('../src/lib/github/merge/auto-merge-preflight.mjs');
+  const { checkMergePermissions } = await import('../src/lib/github/merge/merge.mjs');
+  const { verifyResults } = await import('../src/lib/github/solve/results.mjs');
+  const { attachLogToGitHub } = await import('../src/lib/github/index.mjs');
   const { setLogFile, log } = await import('../src/lib.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'eof-'));
   const file = name => join(dir, name);
@@ -146,7 +146,7 @@ esac
     assert.equal(monitoringFollowsSession(argv), false);
   }
   writeFileSync(file('accept'), '');
-  const { attemptAutoMerge } = await import('../src/solve.auto-merge-attempt.lib.mjs');
+  const { attemptAutoMerge } = await import('../src/lib/github/merge/auto-merge-attempt.mjs');
   const oneShot = await attemptAutoMerge(params);
   assert.equal(oneShot.reason, 'permission_check_unavailable');
   assert.equal(oneShot.notice.posted, true);

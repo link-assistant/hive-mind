@@ -4,7 +4,7 @@
  * Tests the detectUsageLimit function with various error message patterns
  */
 
-import { detectUsageLimit, formatUsageLimitMessage } from '../src/usage-limit.lib.mjs';
+import { detectUsageLimit, formatUsageLimitMessage } from '../src/lib/limits/usage-limit.mjs';
 
 console.log('🧪 Testing Usage Limit Detection\n');
 

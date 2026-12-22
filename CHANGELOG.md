@@ -4521,7 +4521,7 @@ message cannot be modified`, permanently poisoning the on-disk session — so an
 
   Two combining root causes:
   1. **`getActiveRepoWorkflows()` swallowed exceptions** in
-     [`src/github-merge.lib.mjs`](./src/github-merge.lib.mjs) and returned
+     [`src/github-merge.lib.mjs`](./src/lib/github/merge/merge.mjs) and returned
      `[]`. Rate-limit responses became "this repo has no workflows", which the
      merge gate treated as "no CI configured, safe to merge".
   2. **No gh API call site had rate-limit retry**. The existing
@@ -4532,13 +4532,13 @@ message cannot be modified`, permanently poisoning the on-disk session — so an
 
   Fix:
   - **New rate-limit module**
-    [`src/github-rate-limit.lib.mjs`](./src/github-rate-limit.lib.mjs) with
+    [`src/github-rate-limit.lib.mjs`](./src/lib/github/rate-limit.mjs) with
     `isRateLimitError`, `parseRateLimitReset`, `fetchNextRateLimitReset`,
     `computeRateLimitWait`, `ghWithRateLimitRetry`, `execGhWithRetry`,
     `wrapDollarWithGhRetry`. Applies the issue's policy:
     `wait = (resetTime − now) + bufferMs (10 min) + random(0..jitterMs) (0..5 min)`,
     reusing `limitReset.bufferMs` / `limitReset.jitterMs` from
-    [`src/config.lib.mjs`](./src/config.lib.mjs) (introduced in #1236).
+    [`src/config.lib.mjs`](./src/lib/config/config.mjs) (introduced in #1236).
   - **Propagate errors instead of swallowing**. `getActiveRepoWorkflows()`
     no longer wraps the gh call in try/catch that returns `[]`. Errors bubble
     up; the merge gate sees the failure and stops.
@@ -4554,14 +4554,14 @@ message cannot be modified`, permanently poisoning the on-disk session — so an
   - **Marker imports** in 17 callee files that receive `$` as a parameter,
     declaring rate-limit awareness for the ESLint rule.
   - **Queue threshold lowered** from 75% to 50% in
-    [`src/queue-config.lib.mjs`](./src/queue-config.lib.mjs).
+    [`src/queue-config.lib.mjs`](./src/lib/queue/config.mjs).
   - **Custom ESLint rule**
     [`eslint-rules/no-direct-gh-exec.mjs`](./eslint-rules/no-direct-gh-exec.mjs)
     flags any unsafe `gh` exec call site; files that import a known-safe
     wrapper are exempted at file scope.
 
   Tests:
-  - [`tests/github-rate-limit.test.mjs`](./tests/github-rate-limit.test.mjs)
+  - [`tests/github-rate-limit.test.mjs`](./tests/github/rate-limit.test.mjs)
     — 22 unit tests covering `isRateLimitError` (primary, secondary,
     abuse-detection, stderr, cause-chain), `parseRateLimitReset` (header
     variants), `computeRateLimitWait` (future / null / past reset, jitter
@@ -4635,9 +4635,9 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   ```
 
   Two compounding root causes in
-  [`src/github-merge.lib.mjs`](./src/github-merge.lib.mjs)
+  [`src/github-merge.lib.mjs`](./src/lib/github/merge/merge.mjs)
   `getActiveBranchRuns()` (and the parallel
-  [`src/github-merge-repo-actions.lib.mjs`](./src/github-merge-repo-actions.lib.mjs)
+  [`src/github-merge-repo-actions.lib.mjs`](./src/lib/github/merge/repo-actions.mjs)
   `getAllActiveRepoRuns()` introduced by issue #1503):
   1. **No `maxBuffer` override on `gh api --paginate --slurp`.** Node's default
      `child_process.exec` buffer is 1 MB; the unfiltered `actions/runs` response
@@ -5029,14 +5029,14 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   Resolves the four "strange things" the issue reported by changing both the
   public-pricing math and the rendered output:
   - **R1 — `$0.040000` residual eliminated.** `calculateModelCost`
-    ([`src/claude.lib.mjs`](./src/claude.lib.mjs)) now bills Anthropic
+    ([`src/claude.lib.mjs`](./src/lib/tools/claude.mjs)) now bills Anthropic
     server-side tools. `web_search` is charged at the documented
     $10 / 1 000 requests rate (= $0.01 / req) via the new constants module
-    [`src/anthropic-server-tool-pricing.lib.mjs`](./src/anthropic-server-tool-pricing.lib.mjs).
+    [`src/anthropic-server-tool-pricing.lib.mjs`](./src/lib/claude/pricing/server-tool-pricing.mjs).
     For the issue's PR #1707 run that comes out to exactly the previously-shown
     $0.040000 / +0.16% delta, so the public-pricing total now reconciles with
     Anthropic's reported `total_cost_usd`. `accumulateModelUsage`
-    ([`src/claude.budget-stats.lib.mjs`](./src/claude.budget-stats.lib.mjs))
+    ([`src/claude.budget-stats.lib.mjs`](./src/lib/claude/runtime/budget-stats.mjs))
     also picks up `usage.server_tool_use.web_search_requests` from JSONL.
   - **R2 — Haiku sub-session line includes input information.** Sub-agent
     models never appear as the responding model in the parent JSONL, so
@@ -5064,7 +5064,7 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   (PR-comment renderer) share the helper, so the two paths render identically.
 
   Also adds **`dumpBudgetTrace`**
-  ([`src/claude.budget-stats.lib.mjs`](./src/claude.budget-stats.lib.mjs)),
+  ([`src/claude.budget-stats.lib.mjs`](./src/lib/claude/runtime/budget-stats.mjs)),
   a verbose-only structured per-model trace (peak request, cumulative
   input/cache_write 5m+1h split/cache_read/output, server-tool counts with
   implied dollar cost, public and Anthropic-reported costs, and the data

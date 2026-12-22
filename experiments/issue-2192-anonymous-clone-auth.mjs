@@ -33,7 +33,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { buildGitAuthConfigEnv, resolveGitHubToken } from '../src/git-auth-transport.lib.mjs';
+import { buildGitAuthConfigEnv, resolveGitHubToken } from '../src/lib/github/repositories/git-auth-transport.mjs';
 
 const run = promisify(execFile);
 const repo = process.argv[2] || 'link-assistant/hive-mind';

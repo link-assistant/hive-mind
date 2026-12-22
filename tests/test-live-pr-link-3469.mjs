@@ -12,11 +12,11 @@ import assert from 'assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getSessionIssueContext, parseIssueUrlContext, reportLivePullRequestLink, scanLogForLivePullRequestUrl } from '../src/session-live-pr-link.lib.mjs';
-import { findLabeledSessionPullRequestUrl } from '../src/session-own-pr.lib.mjs';
-import { appendPullRequestLine, insertInfoBlockUrlLine } from '../src/work-session-formatting.lib.mjs';
-import { fixProgressLogLine, reportFixProgress } from '../src/fix-progress.lib.mjs';
-import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { getSessionIssueContext, parseIssueUrlContext, reportLivePullRequestLink, scanLogForLivePullRequestUrl } from '../src/lib/sessions/live-pr-link.mjs';
+import { findLabeledSessionPullRequestUrl } from '../src/lib/github/pulls/session-own-pr.mjs';
+import { appendPullRequestLine, insertInfoBlockUrlLine } from '../src/lib/logging/work-session-formatting.mjs';
+import { fixProgressLogLine, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;
 let failed = 0;

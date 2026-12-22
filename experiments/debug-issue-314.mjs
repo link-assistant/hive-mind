@@ -24,7 +24,7 @@ console.log('   - FAILS: branch not found\n');
 
 console.log('CODE LOCATIONS:');
 console.log('--------------');
-console.log('1. src/solve.auto-continue.lib.mjs:251');
+console.log('1. src/lib/github/solve/auto-continue.mjs:251');
 console.log('   - Detects fork PR: isForkPR = prData.headRepositoryOwner.login !== owner');
 console.log('   - Returns isForkPR in processPRMode()');
 console.log('');
@@ -37,7 +37,7 @@ console.log('   - setupRepository(argv, owner, repo)');
 console.log('   - Only checks argv.fork flag');
 console.log("   - Doesn't know about fork PR from auto-continue");
 console.log('');
-console.log('4. src/solve.repository.lib.mjs:75-204');
+console.log('4. src/lib/github/repositories/repository.mjs:75-204');
 console.log('   - setupRepository() only checks argv.fork');
 console.log('   - No logic to handle existing fork PR scenario');
 console.log('');

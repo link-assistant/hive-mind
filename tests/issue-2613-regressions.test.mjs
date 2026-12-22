@@ -10,11 +10,11 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { execVersionCommand, VERSION_COMMAND_CONCURRENCY } from '../src/version-command.lib.mjs';
-import { uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
-import { publishLogToPullRequestBranch } from '../src/log-upload-branch.lib.mjs';
-import { resolveStartupLogDirectory } from '../src/solve.bootstrap.lib.mjs';
-import { buildSolveArgv, labelDraftPullRequest } from '../scripts/formal-ai-draft.lib.mjs';
+import { execVersionCommand, VERSION_COMMAND_CONCURRENCY } from '../src/lib/version/command.mjs';
+import { uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
+import { publishLogToPullRequestBranch } from '../src/lib/github/logs/log-upload-branch.mjs';
+import { resolveStartupLogDirectory } from '../src/lib/solve/bootstrap.mjs';
+import { buildSolveArgv, labelDraftPullRequest } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const execFileAsync = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));

@@ -15,7 +15,7 @@ target = root / "chunks/chunk-KZQDCUQR.js"
 source = target.read_text()
 if hashlib.sha256(source.encode()).hexdigest() != PIN:
     raise SystemExit("Refusing changed native Qwen read-patched source.")
-lock = (here.parents[2] / "src/shared-auth-refresh-lock.lib.mjs").read_text()
+lock = (here.parents[2] / "src/lib/auth/shared-auth-refresh-lock.mjs").read_text()
 if hashlib.sha256(lock.encode()).hexdigest() != LOCK_PIN:
     raise SystemExit("Refusing changed shared refresh-lock implementation.")
 
@@ -153,11 +153,11 @@ replace('return path2.join(Storage.getGlobalQwenDir(),QWEN_CREDENTIAL_FILENAME2)
 source = 'import { nativeQwenCredentialPath, nativeQwenTransactionActive, withNativeQwenTransaction } from "./hive-qwen-transaction.mjs";\n' + source
 transaction = (here / "transaction.mjs").read_text().replace("../native-oauth-transaction.mjs", "./hive-native-oauth-transaction.mjs").replace("./read_credentials.mjs", "./hive-read-credentials.mjs")
 engine = (here.parent / "native-oauth-transaction.mjs").read_text()
-if hashlib.sha256(engine.encode()).hexdigest() != "d8c3408738e965afbc53b8354dcab7745421a11f7744a119545931b61b88d174":
+if hashlib.sha256(engine.encode()).hexdigest() != "e42d23f243b5731d4ffb80d2030fde023eddafe3be00f7a1545593c01027cb62":
     raise SystemExit("Refusing changed inspected native OAuth transactions.")
 if hashlib.sha256((target.parent / "hive-read-credentials.mjs").read_bytes()).hexdigest() != "c3556a57278413d39e0b2cf0b8a3de1fefc2e1b0cd6f4f489fb0a722bfc43672":
     raise SystemExit("Refusing changed inspected canonical credential reads.")
-engine = engine.replace("../../src/shared-auth-refresh-lock.lib.mjs", "./hive-shared-refresh-lock.mjs")
+engine = engine.replace("../../src/lib/auth/shared-auth-refresh-lock.mjs", "./hive-shared-refresh-lock.mjs")
 outputs = {
     target: source,
     target.parent / "hive-qwen-transaction.mjs": transaction,

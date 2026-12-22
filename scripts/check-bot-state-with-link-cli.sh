@@ -9,6 +9,6 @@ PATH="$PATH:$install_dir/bin" CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_OPT_LEVEL
 export HIVE_MIND_CLINK="$install_dir/bin/clink"
 export HIVE_MIND_REQUIRE_CLINK=1
 node --test --test-concurrency=1 --experimental-test-coverage \
-  --test-coverage-include='src/bot-instance-*.lib.mjs' \
-  --test-coverage-include='src/bot-state-*.lib.mjs' \
-  --test-coverage-include='src/state-lock.lib.mjs' tests/test-issue-4143-*.test.mjs
+  --test-coverage-include='src/lib/telegram/state/instance-*.mjs' \
+  --test-coverage-include='src/lib/telegram/state/state-*.mjs' \
+  --test-coverage-include='src/lib/runtime/state-lock.mjs' tests/test-issue-4143-*.test.mjs

@@ -6,8 +6,8 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import { assertApprovedPlaywrightRegistration } from '../../src/agent-mcp-baseline.lib.mjs';
-import { runAgentConfigAudit } from '../../src/agent-config-audit.lib.mjs';
+import { assertApprovedPlaywrightRegistration } from '../../src/lib/agents/mcp-baseline.mjs';
+import { runAgentConfigAudit } from '../../src/lib/agents/config/audit.mjs';
 
 const execute = promisify(execFile);
 const root = await mkdtemp(path.join(os.tmpdir(), 'hive-3785-native-mcp-'));

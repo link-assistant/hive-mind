@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { runCloseLinkedIssues } from '../src/close-linked-issues.lib.mjs';
-import { loadSweeperState, startMergedPullRequestSweeper, sweepMergedPullRequests, sweepScope } from '../src/merged-pr-sweeper.lib.mjs';
+import { runCloseLinkedIssues } from '../src/lib/github/issues/close-linked-issues.mjs';
+import { loadSweeperState, startMergedPullRequestSweeper, sweepMergedPullRequests, sweepScope } from '../src/lib/github/pulls/merged-pr-sweeper.mjs';
 
 const NOW = Date.parse('2026-10-15T12:00:00Z');
 const minutesAgo = minutes => new Date(NOW - minutes * 60_000).toISOString();

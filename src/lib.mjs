@@ -1,24 +1,24 @@
 #!/usr/bin/env node
-import { describeExitCode } from './claude.process-exit.lib.mjs';
+import { describeExitCode } from './lib/claude/runtime/process-exit.mjs';
 import * as fsModule from 'node:fs';
 import path from 'node:path';
-import { ensureUseM } from './use-m-bootstrap.lib.mjs';
-import { createCredentialStreamSanitizer, maskToken, sanitizeTerminalText } from './credential-sanitization-core.lib.mjs';
-import { recordLogBytes, resetLogGrowth } from './log-growth.lib.mjs'; // issue #2135: notice a session log that is running away
-import { isPlaceholderErrorText, isOpaqueErrorText, isSourceFragmentErrorText } from './error-text.lib.mjs'; // issue #2141/#3759/#4077: reject placeholders, opaque dumps and source/debug fragments
-import { isTransientNetworkError as isTransientNetworkErrorShared } from './transient-errors.lib.mjs'; // issue #2168: one shared transient-fault vocabulary for git + gh
-import { retryGitHubOperation } from './github-operation-retry.lib.mjs'; // issue #3552: one retry loop for every GitHub operation
+import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
+import { createCredentialStreamSanitizer, maskToken, sanitizeTerminalText } from './lib/logging/sanitize/credential-sanitization-core.mjs';
+import { recordLogBytes, resetLogGrowth } from './lib/logging/growth.mjs'; // issue #2135: notice a session log that is running away
+import { isPlaceholderErrorText, isOpaqueErrorText, isSourceFragmentErrorText } from './lib/runtime/errors/error-text.mjs'; // issue #2141/#3759/#4077: reject placeholders, opaque dumps and source/debug fragments
+import { isTransientNetworkError as isTransientNetworkErrorShared } from './lib/runtime/errors/transient-errors.mjs'; // issue #2168: one shared transient-fault vocabulary for git + gh
+import { createCommandRetries } from './lib/github/command-retry.mjs'; // issue #3552: one retry loop for every GitHub operation
 
 export { maskToken };
 
 // Shared library functions for hive-mind project
 
-// Try to import reportError and reportWarning from sentry.lib.mjs, but make it optional
+// Try to import reportError and reportWarning from lib/telemetry/sentry.mjs, but make it optional
 // This allows the module to work even when @sentry/node is not installed
 let reportError = null;
 let reportWarning = null;
 try {
-  const sentryModule = await import('./sentry.lib.mjs');
+  const sentryModule = await import('./lib/telemetry/sentry.mjs');
   reportError = sentryModule.reportError;
   reportWarning = sentryModule.reportWarning;
 } catch (_error) {
@@ -191,7 +191,7 @@ export const log = async (message, options = {}) => {
 /**
  * Issue #1466: Intercept console.log to capture [VERBOSE] output in the log file.
  *
- * Functions in github-merge.lib.mjs and github-merge-ci.lib.mjs use console.log()
+ * Functions in lib/github/merge/merge.mjs and lib/github/merge/ci.mjs use console.log()
  * directly for verbose output (e.g., `console.log('[VERBOSE] /merge: ...')`).
  * This means verbose diagnostic data only appears in the terminal, not in log files,
  * making debugging harder.
@@ -560,7 +560,7 @@ export const retry = async (fn, options = {}) => {
  * Issue #1536 added 'unexpected eof' (gh CLI dropping mid-response);
  * issue #1957 added the git fetch-pack/sideband disconnect patterns;
  * issue #2168 moved the whole vocabulary into
- * `src/transient-errors.lib.mjs` so `github-rate-limit.lib.mjs` and this
+ * `src/lib/runtime/errors/transient-errors.mjs` so `lib/github/rate-limit.mjs` and this
  * module can no longer drift apart. This re-export is kept so the many
  * existing `lib.isTransientNetworkError(...)` call sites keep working.
  *
@@ -569,165 +569,7 @@ export const retry = async (fn, options = {}) => {
  */
 export const isTransientNetworkError = error => isTransientNetworkErrorShared(error);
 
-/**
- * Retry a GitHub CLI / API operation with exponential backoff on transient network errors.
- * Unlike the generic `retry()`, this function:
- * - Retries on transient network errors (TCP reset, TLS timeout, etc.)
- * - Retries on GitHub API rate-limit errors, sleeping until reset + buffer + jitter
- *   (issue #1726 — see src/github-rate-limit.lib.mjs)
- * - Immediately rethrows non-transient errors (404, 403 non-rate-limit, auth failures)
- * - Logs stderr to the log file when a command fails (fixing terminal/log parity)
- *
- * Issue #1536: Most gh commands had no retry logic, causing solve to abort on
- * intermittent network issues.
- * Issue #1726: Rate limit errors silently surfaced as command failure with no retry,
- *              causing the merge subsystem to swallow them as "no workflows found".
- *
- * @param {Function} fn - Async function to execute (should call gh CLI or GitHub API)
- * @param {Object} [options] - Options
- * @param {number} [options.maxAttempts=3] - Maximum number of attempts
- * @param {number} [options.delay=1000] - Initial delay between retries in ms
- * @param {number} [options.backoff=2] - Backoff multiplier
- * @param {string} [options.label='gh command'] - Label for log messages
- * @param {boolean} [options.retryTruncatedReply=false] - `fn` only reads; also retry GitHub's lost reply body (issue #4149)
- * @returns {Promise<*>} Result of successful function execution
- * @throws {Error} Last error if all attempts fail or error is non-transient
- */
-export const ghRetry = async (fn, options = {}) => {
-  const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply = false } = options;
-  return retryGitHubOperation(fn, { label, noun: '', maxAttempts, networkMaxAttempts: options.maxAttempts ?? Infinity, networkRetryBudgetMs: options.networkRetryBudgetMs, signal: options.signal, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
-};
-
-/**
- * The historical `ghRetry`/`ghCmdRetry` rate-limit policy: wait for the reset
- * window, counting the wait against the same attempt budget.
- *
- * @param {string} label
- */
-const sharedBudgetRateLimit = async label => {
-  const { isRateLimitError, parseRateLimitReset, fetchNextRateLimitReset, computeRateLimitWait } = await import('./github-rate-limit.lib.mjs');
-  return {
-    isRateLimited: isRateLimitError,
-    wait: async (failure, attempt, maxAttempts) => {
-      const reset = parseRateLimitReset(failure) || (await fetchNextRateLimitReset());
-      const { waitMs, deadline, bufferMs, jitterMs } = computeRateLimitWait(reset);
-      const resetSummary = reset ? `reset at ${reset.toISOString()}` : 'reset time unknown';
-      await log(`⏳ ${label}: GitHub API rate limit hit (attempt ${attempt}/${maxAttempts}). Waiting ${Math.round(waitMs / 60000)} min (${resetSummary}; buffer ${Math.round(bufferMs / 60000)} min + jitter ${Math.round(jitterMs / 1000)}s) until ${deadline.toISOString()}.`, { level: 'warn' });
-      await sleep(waitMs);
-    },
-  };
-};
-
-/**
- * Adapt this module's `log(message, { level, verbose })` to the
- * `retryGitHubOperation` logger contract.
- *
- * @param {Function} logFn
- */
-const retryLog =
-  logFn =>
-  (message, { level } = {}) =>
-    level === 'verbose' ? logFn(message, { verbose: true }) : logFn(message, { level: level === 'error' ? 'error' : 'warn' });
-
-/** `ghCmdRetry`/`gitCmdRetry` contract: anything but `code === 0` is a failure. */
-const isNonZeroResult = result => result?.code !== 0;
-
-/**
- * Execute a command-stream `$` call with retry on transient network errors.
- * This wraps the pattern: call $`gh ...`, check exit code, handle errors.
- * On failure, stderr is logged to the log file (fixing terminal/log parity from issue #1536).
- *
- * @param {Function} cmdFn - Function that returns a command-stream result (e.g., () => $`gh api ...`)
- * @param {Object} [options] - Options
- * @param {number} [options.maxAttempts=3] - Maximum number of attempts
- * @param {number} [options.delay=1000] - Initial delay between retries in ms
- * @param {number} [options.backoff=2] - Backoff multiplier
- * @param {string} [options.label='gh command'] - Label for log messages
- * @param {boolean} [options.retryTruncatedReply=false] - the command only reads; also retry GitHub's lost reply body (issue #4149)
- * @returns {Promise<{stdout: string, stderr: string, code: number}>} Command result
- */
-export const ghCmdRetry = async (cmdFn, options = {}) => {
-  const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply = false } = options;
-  return retryGitHubOperation(cmdFn, {
-    label,
-    noun: '',
-    // Issue #4149: set by callers whose command only reads.
-    retryTruncatedReply,
-    maxAttempts,
-    networkMaxAttempts: options.maxAttempts ?? Infinity,
-    networkRetryBudgetMs: options.networkRetryBudgetMs,
-    signal: options.signal,
-    delayMs: delay,
-    backoff,
-    sharedBudget: true,
-    isFailedResult: isNonZeroResult,
-    sleep,
-    log: retryLog(log),
-    rateLimit: await sharedBudgetRateLimit(label),
-    // Log stderr to log file for parity (issue #1536)
-    afterAttempt: async ({ outcome, threw }) => {
-      const stderr = threw ? '' : outcome?.stderr?.toString().trim();
-      if (stderr && outcome.code !== 0) await log(`   [stderr] ${stderr}`, { level: 'warn' });
-    },
-  });
-};
-
-/**
- * Execute a git command-stream `$` call with retry on transient transport
- * errors. The git analogue of `ghCmdRetry`.
- *
- * Issue #2168: `gh` calls have been retry-wrapped since #1536/#1726/#1756, but
- * the network-facing *git* operations (`git push`, `git fetch`, `git clone`)
- * were still single-shot — a dropped pack transfer or a GitHub 5xx on the
- * smart-HTTP endpoint aborted the run exactly like the GraphQL error did.
- *
- * Semantics match `ghCmdRetry` deliberately so call sites need only wrap the
- * existing expression in a thunk: the resolved command-stream result object is
- * returned unchanged for success, for non-transient failures, and for the
- * final attempt. Nothing throws that would not have thrown before.
- *
- * Retries are only issued for errors classified as transient by
- * `src/transient-errors.lib.mjs`, so genuinely terminal outcomes
- * (`non-fast-forward`, `Permission ... denied`, `repository is archived`)
- * still surface immediately and keep their existing dedicated handling.
- *
- * @param {Function} cmdFn - Thunk returning a command-stream result, e.g. `() => $({ cwd })\`git push origin main\``
- * @param {Object} [options]
- * @param {number} [options.maxAttempts] - Maximum number of attempts (default `retryLimits.maxGitRetries`)
- * @param {number} [options.delay=2000] - Initial delay between retries in ms
- * @param {number} [options.backoff] - Backoff multiplier (default `retryLimits.retryBackoffMultiplier`)
- * @param {string} [options.label='git command'] - Label for log messages
- * @returns {Promise<{stdout: *, stderr: *, code: number}>} Command result
- */
-export const gitCmdRetry = async (cmdFn, options = {}) => {
-  const { retryLimits, networkAttemptLimit } = await import('./retry-config.lib.mjs');
-  const { maxAttempts = retryLimits.maxGitRetries, delay = 2000, backoff = retryLimits.retryBackoffMultiplier, label = 'git command', log: logFn = log } = options;
-  // `2>&1` is the prevailing idiom at these call sites, so the diagnosis text
-  // can be on either stream - `describeTransientError` reads both.
-  return retryGitHubOperation(cmdFn, {
-    label,
-    noun: 'git',
-    maxAttempts,
-    networkMaxAttempts: options.maxAttempts ?? networkAttemptLimit('maxGitRetries'),
-    networkRetryBudgetMs: options.networkRetryBudgetMs,
-    signal: options.signal,
-    delayMs: delay,
-    backoff,
-    sharedBudget: true,
-    isFailedResult: isNonZeroResult,
-    sleep,
-    log: retryLog(logFn),
-    beforeRetry: async ({ description }) => {
-      // Issue #2192: GitHub rejected the request because it arrived
-      // *unauthenticated*. Waiting does not change that, so authenticate the
-      // transport (repairing the gh state if needed) before the next attempt.
-      if (description.category === 'github-anonymous-rate-limit') {
-        const { ensureAuthenticatedGitTransport } = await import('./git-auth-transport.lib.mjs');
-        await ensureAuthenticatedGitTransport({ log: logFn, repair: true, reason: `${label} rejected as unauthenticated` });
-      }
-    },
-  });
-};
+export const { ghRetry, ghCmdRetry, gitCmdRetry } = createCommandRetries({ log, sleep });
 
 /**
  * Format bytes to human readable string
@@ -1048,7 +890,7 @@ export const cleanupTempDirectories = async argv => {
 
   const use = globalThis.use ?? (await ensureUseM());
   const { $ } = await use('command-stream');
-  const { listCleanableTempEntries } = await import('./disk-guard.lib.mjs');
+  const { listCleanableTempEntries } = await import('./lib/resources/disk-guard.mjs');
 
   try {
     await log('\n🧹 Auto-cleanup enabled, removing temporary directories...');
@@ -1141,14 +983,14 @@ export const logSolveStartup = async versionInfo => {
 export const getVersionInfo = async () => {
   const use = globalThis.use ?? (await ensureUseM());
   const $ = (await use('zx')).$;
-  const { getGitVersionAsync } = await import('./git.lib.mjs');
+  const { getGitVersionAsync } = await import('./lib/git/index.mjs');
 
   try {
     const packagePath = path.join(path.dirname(path.dirname(new globalThis.URL(import.meta.url).pathname)), 'package.json');
     const packageJson = JSON.parse(await fs.readFile(packagePath, 'utf8'));
     const currentVersion = packageJson.version;
 
-    // Use git.lib.mjs to get version with proper git error handling
+    // Use lib/git/index.mjs to get version with proper git error handling
     return await getGitVersionAsync($, currentVersion);
   } catch {
     // Fallback to hardcoded version if all else fails

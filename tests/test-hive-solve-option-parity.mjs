@@ -8,8 +8,8 @@
 // to verify option parity, instead of regex parsing. This makes the test
 // resilient to the auto-registration approach (issue #1209).
 
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
 
 console.log('Testing hive-solve option parity...\n');
 

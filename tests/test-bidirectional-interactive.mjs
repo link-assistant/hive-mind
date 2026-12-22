@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Unit tests for bidirectional-interactive.lib.mjs
+ * Unit tests for lib/github/comments/bidirectional-interactive.mjs
  *
  * Tests the bidirectional interactive mode library with proper mocking
  * to avoid actual GitHub API calls.
@@ -14,7 +14,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Import the module under test
-const bidirectionalLib = await import(join(__dirname, '..', 'src', 'bidirectional-interactive.lib.mjs'));
+const bidirectionalLib = await import(join(__dirname, '..', 'src', 'lib/github/comments/bidirectional-interactive.mjs'));
 const { createBidirectionalHandler, isBidirectionalModeSupported, validateBidirectionalModeConfig, utils } = bidirectionalLib;
 
 let testsPassed = 0;
@@ -992,7 +992,7 @@ await runAsyncTest('validateBidirectionalModeConfig disables accept-incomming wh
 console.log('\n=== Testing getClaudeEnv exit-after-stop-delay wiring (Issue #817) ===\n');
 
 await runAsyncTest('getClaudeEnv sets CLAUDE_CODE_EXIT_AFTER_STOP_DELAY_MS when requested', async () => {
-  const { getClaudeEnv } = await import(join(__dirname, '..', 'src', 'config.lib.mjs'));
+  const { getClaudeEnv } = await import(join(__dirname, '..', 'src', 'lib/config/config.mjs'));
   const env = getClaudeEnv({ exitAfterStopDelayMs: 60_000 });
   if (env.CLAUDE_CODE_EXIT_AFTER_STOP_DELAY_MS !== '60000') {
     throw new Error(`Expected CLAUDE_CODE_EXIT_AFTER_STOP_DELAY_MS='60000', got ${env.CLAUDE_CODE_EXIT_AFTER_STOP_DELAY_MS}`);
@@ -1335,7 +1335,7 @@ await runAsyncTest('getState reports new fields for issue #1708', async () => {
 
 // Summary
 console.log('\n' + '='.repeat(50));
-console.log(`Test Results for bidirectional-interactive.lib.mjs:`);
+console.log(`Test Results for lib/github/comments/bidirectional-interactive.mjs:`);
 console.log(`  ✅ Passed: ${testsPassed}`);
 console.log(`  ❌ Failed: ${testsFailed}`);
 console.log('='.repeat(50));

@@ -21,12 +21,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING, buildCombinedIssueBody, isRepositoryModeIssueBody, parseRequiredClosingReferences } from '../src/solve.repository-mode.lib.mjs';
-import { attachSubIssues, isAlreadyHasParentError, shouldReplaceSubIssueParent } from '../src/solve.repository-mode.run.lib.mjs';
-import { buildAddSubIssueApiArgs, buildParentIssueApiArgs } from '../src/task.split.lib.mjs';
-import { MISSING_CLOSING_REFERENCES_REASON, buildMissingClosingReferencesBlocker, evaluateClosingReferencesGate, mergeRequiredSubIssues } from '../src/solve.ensure-sub-issues.detect.lib.mjs';
-import { STOP_REASONS, buildAutoMergeBlockedComment } from '../src/automation-stop-reporting.lib.mjs';
-import { attachLogAfterPostSolveRestarts } from '../src/attach-logs-guarantee.lib.mjs';
+import { REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING, buildCombinedIssueBody, isRepositoryModeIssueBody, parseRequiredClosingReferences } from '../src/lib/github/repositories/repository-mode.mjs';
+import { attachSubIssues, isAlreadyHasParentError, shouldReplaceSubIssueParent } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { buildAddSubIssueApiArgs, buildParentIssueApiArgs } from '../src/lib/github/task/split.mjs';
+import { MISSING_CLOSING_REFERENCES_REASON, buildMissingClosingReferencesBlocker, evaluateClosingReferencesGate, mergeRequiredSubIssues } from '../src/lib/github/solve/ensure-sub-issues.detect.mjs';
+import { STOP_REASONS, buildAutoMergeBlockedComment } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { attachLogAfterPostSolveRestarts } from '../src/lib/logging/attach-logs-guarantee.mjs';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -254,11 +254,11 @@ test('the blocked-merge comment explains the missing references instead of askin
 });
 
 test('both auto-merge paths run the closing-references gate before merging', async () => {
-  const watch = await readSrc('solve.auto-merge.lib.mjs');
-  const attempt = await readSrc('solve.auto-merge-attempt.lib.mjs');
+  const watch = await readSrc('lib/github/merge/auto-merge.mjs');
+  const attempt = await readSrc('lib/github/merge/auto-merge-attempt.mjs');
   for (const [name, src, mergeCall] of [
-    ['solve.auto-merge.lib.mjs', watch, 'mergePullRequest('],
-    ['solve.auto-merge-attempt.lib.mjs', attempt, 'await mergePullRequest('],
+    ['lib/github/merge/auto-merge.mjs', watch, 'mergePullRequest('],
+    ['lib/github/merge/auto-merge-attempt.mjs', attempt, 'await mergePullRequest('],
   ]) {
     const gate = src.indexOf('await checkClosingReferencesBeforeMerge(');
     assert.ok(gate > 0, `${name} must call checkClosingReferencesBeforeMerge`);

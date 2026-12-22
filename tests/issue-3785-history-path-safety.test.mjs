@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
+import { prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
 
 const layouts = { claude: ['.claude', 'projects'], codex: ['.codex', 'sessions'], agent: ['selected-data', 'link-assistant-agent'], opencode: ['selected-data', 'opencode'] };
 

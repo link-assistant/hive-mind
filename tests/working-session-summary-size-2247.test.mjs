@@ -19,7 +19,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { capWorkingSessionSummary, SUMMARY_MAX_CHARACTERS } from '../src/working-session-summary.lib.mjs';
+import { capWorkingSessionSummary, SUMMARY_MAX_CHARACTERS } from '../src/lib/sessions/working-session-summary.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FENCE = '`'.repeat(3);
@@ -76,11 +76,11 @@ assert.ok(SUMMARY_MAX_CHARACTERS < 65536, "the cap leaves room for the heading a
 // 3. The comment builder applies the cap.
 // ---------------------------------------------------------------------------
 
-const resultsSource = await readFile(join(repoRoot, 'src', 'solve.results.lib.mjs'), 'utf8');
+const resultsSource = await readFile(join(repoRoot, 'src', 'lib/github/solve/results.mjs'), 'utf8');
 assert.ok(/capWorkingSessionSummary\(formatWorkingSessionSummaryMarkdown\(redactWorkspacePaths\(resultSummary\)\), \{ logUrl \}\)/.test(resultsSource), 'the cap is applied after redaction and formatting');
 assert.ok(resultsSource.includes('const summaryBody = capped.body;'), 'and the capped body is what goes into the comment');
 
-const librarySource = await readFile(join(repoRoot, 'src', 'working-session-summary.lib.mjs'), 'utf8');
+const librarySource = await readFile(join(repoRoot, 'src', 'lib/sessions/working-session-summary.mjs'), 'utf8');
 assert.ok(!librarySource.includes('<summary>Rest of'), 'the "Rest of the working session summary" fold is gone');
 
 console.log('PASS: issue #2247/#2492 working session summary is shown in full');

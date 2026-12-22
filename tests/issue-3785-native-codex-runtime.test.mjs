@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { nativeCodexPackagingFixture as packagingFixture } from './helpers/native-codex-fixture.mjs';
-import { installNativeCodexRuntime, verifyNativeCodexRuntime } from '../src/native-codex-runtime.lib.mjs';
+import { installNativeCodexRuntime, verifyNativeCodexRuntime } from '../src/lib/native/native-codex-runtime.mjs';
 
 const supported = process.platform === 'linux' && ['x64', 'arm64'].includes(process.arch);
 

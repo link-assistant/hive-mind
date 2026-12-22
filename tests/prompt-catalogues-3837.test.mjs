@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { initI18n, loadTranslations, tWork } from '../src/i18n.lib.mjs';
+import { initI18n, loadTranslations, tWork } from '../src/lib/i18n/i18n.mjs';
 import '../experiments/issue-3837-installed-dependencies.mjs';
 
 test('UI, user prompts, and system prompts merge from the requested locale tree', { timeout: 10000 }, async () => {
@@ -27,10 +27,10 @@ test('UI, user prompts, and system prompts merge from the requested locale tree'
 test('all backend prompts prefer bulk drafting before verification', { timeout: 10000 }, async () => {
   await initI18n('en');
   for (const backend of ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']) {
-    const { buildSystemPrompt } = await import(`../src/${backend}.prompts.lib.mjs`);
+    const { buildSystemPrompt } = await import(`../src/lib/prompts/${backend}.mjs`);
     const prompt = buildSystemPrompt({ owner: 'example', repo: 'project', issueNumber: 1, prNumber: 2, branchName: 'issue-1', argv: {} });
     assert.ok(/prefer drafting code for all requirements before starting verification/.test(prompt), `${backend}: missing bulk-drafting preference`);
-    const source = await readFile(new URL(`../src/${backend}.prompts.lib.mjs`, import.meta.url), 'utf8');
+    const source = await readFile(new URL(`../src/lib/prompts/${backend}.mjs`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /You are an AI issue solver|Issue to solve:|When you execute commands/);
   }
 });
@@ -39,7 +39,7 @@ test('nested catalogs merge with aliases and reject conflicting definitions', { 
   const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');
-  const { loadLocaleTree } = await import('../src/locale-catalogs.lib.mjs');
+  const { loadLocaleTree } = await import('../src/lib/i18n/locale-catalogs.mjs');
   const directory = await mkdtemp(path.join(tmpdir(), 'hive-prompt-catalogues-'));
   try {
     await mkdir(path.join(directory, 'prompts/system'), { recursive: true });
@@ -80,15 +80,15 @@ test('catalog files separate UI, user messages, and system instructions', { time
 });
 
 test('work locale changes rendered prompts independently of the UI, with English fallback', { timeout: 10000 }, async () => {
-  const { promptText } = await import('../src/prompt-text.lib.mjs');
-  const { t, getUiLocale } = await import('../src/i18n.lib.mjs');
+  const { promptText } = await import('../src/lib/prompts/prompt-text.mjs');
+  const { t, getUiLocale } = await import('../src/lib/i18n/i18n.mjs');
   const english = await loadTranslations('en');
   for (const locale of ['ru', 'zh', 'hi']) {
     await initI18n({ uiLanguage: 'en', workLanguage: locale });
     assert.equal(getUiLocale(), 'en');
     assert.equal(t('error'), 'Error');
     for (const backend of ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']) {
-      const { buildSystemPrompt, buildUserPrompt } = await import(`../src/${backend}.prompts.lib.mjs`);
+      const { buildSystemPrompt, buildUserPrompt } = await import(`../src/lib/prompts/${backend}.mjs`);
       const params = { owner: 'example', repo: 'project', issueUrl: 'https://github.com/example/project/issues/1', issueNumber: 1, prNumber: 2, branchName: 'feature/$& {{branchName}}', argv: {} };
       assert.ok(buildUserPrompt(params).includes(tWork('prompt.user.prepared.branch', { branchName: params.branchName })));
       const identityKey = 'prompt.system.templates.resource-aware-testing-prompts.RESOURCE_AWARE_SOLVER_IDENTITY.text1';
@@ -112,7 +112,7 @@ test('catalog extraction preserves the English backend corpus alongside the loca
 async function assertLiteralPromptReferences(catalog) {
   const { readdir } = await import('node:fs/promises');
   let references = 0;
-  for (const file of await readdir(new URL('../src/', import.meta.url))) {
+  for (const file of await readdir(new URL('../src/', import.meta.url), { recursive: true })) {
     if (!file.endsWith('.mjs')) continue;
     const source = await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
     for (const [, key] of source.matchAll(/promptText\(['"]([^'"]+)['"]/g)) {
@@ -131,7 +131,7 @@ test('the E2E candidate image stages every catalogue used by literal prompt refe
   const { cp, mkdtemp, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');
-  const { loadLocaleTree } = await import('../src/locale-catalogs.lib.mjs');
+  const { loadLocaleTree } = await import('../src/lib/i18n/locale-catalogs.mjs');
   const dockerfile = await readFile(new URL('../Dockerfile.e2e', import.meta.url), 'utf8');
   assert.equal(dockerfile.split('\n').filter(line => line === 'COPY --chown=box:box locales /opt/hive-e2e/locales').length, 1, 'The candidate solve source must carry its complete runtime locale tree');
   const staged = await mkdtemp(path.join(tmpdir(), 'hive-e2e-catalogues-'));

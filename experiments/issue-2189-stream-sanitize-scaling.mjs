@@ -10,7 +10,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
 
 const sizeMb = Number(process.argv[2] || 32);
 const chunkMb = Number(process.argv[3] || 1);

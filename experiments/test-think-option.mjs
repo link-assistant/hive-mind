@@ -4,7 +4,7 @@
  * Test script to verify the --think option behavior with different levels
  */
 
-import { buildUserPrompt, buildSystemPrompt } from '../src/claude.prompts.lib.mjs';
+import { buildUserPrompt, buildSystemPrompt } from '../src/lib/prompts/claude.mjs';
 
 // Test cases
 const testCases = [

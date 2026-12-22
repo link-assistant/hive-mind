@@ -23,10 +23,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { REPOSITORY_MODE_COMBINED_ISSUE_REASON, buildCombinedIssueBody, findRepositoryModeIssues, getRepositoryModeExclusionReason, parseRequiredClosingReferences, selectOldestOpenIssues, selectReusableRepositoryModeIssue } from '../src/solve.repository-mode.lib.mjs';
-import { attachSubIssues, prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
-import { checkRepositoryModeWork } from '../src/telegram-solve-repository-preflight.lib.mjs';
-import { buildListSubIssuesApiArgs } from '../src/task.split.lib.mjs';
+import { REPOSITORY_MODE_COMBINED_ISSUE_REASON, buildCombinedIssueBody, findRepositoryModeIssues, getRepositoryModeExclusionReason, parseRequiredClosingReferences, selectOldestOpenIssues, selectReusableRepositoryModeIssue } from '../src/lib/github/repositories/repository-mode.mjs';
+import { attachSubIssues, prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { checkRepositoryModeWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
+import { buildListSubIssuesApiArgs } from '../src/lib/github/task/split.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'browser-commander';

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Test script for special character handling in telegram-markdown.lib.mjs
+ * Test script for special character handling in lib/telegram/messages/telegram-markdown.mjs
  * Tests cleanNonPrintableChars and makeSpecialCharsVisible functions
  */
 
-import { cleanNonPrintableChars, makeSpecialCharsVisible } from '../src/telegram-markdown.lib.mjs';
+import { cleanNonPrintableChars, makeSpecialCharsVisible } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 console.log('Testing special character handling...\n');
 

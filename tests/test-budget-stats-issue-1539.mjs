@@ -14,7 +14,7 @@
  * Output tokens and cumulative totals on the "Total:" line are unaffected.
  */
 
-import { buildBudgetStatsString, displayBudgetStats, mergeResultModelUsage } from '../src/claude.budget-stats.lib.mjs';
+import { buildBudgetStatsString, displayBudgetStats, mergeResultModelUsage } from '../src/lib/claude/runtime/budget-stats.mjs';
 
 // Test framework
 let testsPassed = 0;

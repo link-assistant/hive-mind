@@ -51,7 +51,7 @@ console.log('This will be verified through config loading...');
 // We can't easily test this without actually running solve.mjs
 try {
   const { readFileSync } = await import('fs');
-  const configContent = readFileSync('./src/solve.config.lib.mjs', 'utf8');
+  const configContent = readFileSync('./src/lib/solve/config.mjs', 'utf8');
   if (configContent.includes('default: undefined')) {
     console.log('✅ Default value set to undefined in config (visibility-based)');
   } else {
@@ -76,7 +76,7 @@ console.log('');
 console.log('Test 4: Code inspection of cleanupTempDirectory');
 try {
   const { readFileSync } = await import('fs');
-  const repoLibContent = readFileSync('./src/solve.repository.lib.mjs', 'utf8');
+  const repoLibContent = readFileSync('./src/lib/github/repositories/repository.mjs', 'utf8');
 
   if (repoLibContent.includes('argv.autoCleanup')) {
     console.log('✅ cleanupTempDirectory uses argv.autoCleanup');
@@ -96,7 +96,7 @@ console.log('');
 console.log('Test 5: Code inspection of exit-handler integration');
 try {
   const { readFileSync } = await import('fs');
-  const exitHandlerContent = readFileSync('./src/exit-handler.lib.mjs', 'utf8');
+  const exitHandlerContent = readFileSync('./src/lib/runtime/exit-handler.mjs', 'utf8');
 
   if (exitHandlerContent.includes('cleanupFunction')) {
     console.log('✅ exit-handler accepts cleanup function');
@@ -131,7 +131,7 @@ console.log('');
 console.log('Test 6: Code inspection of resume recommendation logic');
 try {
   const { readFileSync } = await import('fs');
-  const resultsLibContent = readFileSync('./src/solve.results.lib.mjs', 'utf8');
+  const resultsLibContent = readFileSync('./src/lib/github/solve/results.mjs', 'utf8');
 
   if (resultsLibContent.includes('argv.autoCleanup === false')) {
     console.log('✅ Resume recommendation checks argv.autoCleanup');

@@ -6,14 +6,14 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import { CODEX_STOCK_SKILLS } from './codex-stock-skills.lib.mjs';
-import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from './agent-runtime-probe.lib.mjs';
-import { probeCodexStock } from './codex-runtime-probe.lib.mjs';
-import { runAgentConfigAudit } from './agent-config-audit.lib.mjs';
-import { verifyNativeGeminiCommand } from './native-gemini-command.lib.mjs';
-import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './native-codex-command.lib.mjs';
-import { parseCliVersion, rememberInstalledCodexStock } from './agentic-cli-updater.lib.mjs';
-import { agentCliPrunesOrphanSnapshots } from './agent.version-gates.lib.mjs';
+import { CODEX_STOCK_SKILLS } from './lib/codex/stock/skills.mjs';
+import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from './lib/agents/runtime-probe.mjs';
+import { probeCodexStock } from './lib/codex/runtime-probe.mjs';
+import { runAgentConfigAudit } from './lib/agents/config/audit.mjs';
+import { verifyNativeGeminiCommand } from './lib/native/native-gemini-command.mjs';
+import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './lib/native/native-codex-command.mjs';
+import { parseCliVersion, rememberInstalledCodexStock } from './lib/agents/cli/agentic-cli-updater.mjs';
+import { agentCliPrunesOrphanSnapshots } from './lib/agents/version-gates.mjs';
 
 const require = createRequire(import.meta.url);
 const geminiRecipe = require('./native-gemini/recipe/manifest.json');
@@ -22,9 +22,9 @@ export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
     [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.30.0'],
-    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.6'],
+    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.7'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
-    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.30.9'],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.31.0'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     const version = command === opencodeCommand ? stdout.trim().replace(/^opencode v/u, '') : stdout.trim();

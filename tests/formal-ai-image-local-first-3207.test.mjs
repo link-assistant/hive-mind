@@ -17,10 +17,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
-import { FORMAL_AI_IMAGE_SOURCES, classifyDockerRegistryError, ensureFormalAiSidecarImage, readFormalAiImageCommand, resolveFormalAiSidecarImageCandidates } from '../src/formal-ai-image.lib.mjs';
-import { buildFormalAiSidecarRunArgs, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_SOURCES, classifyDockerRegistryError, ensureFormalAiSidecarImage, readFormalAiImageCommand, resolveFormalAiSidecarImageCandidates } from '../src/lib/formal-ai/image.mjs';
+import { buildFormalAiSidecarRunArgs, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const REPOSITORY = 'ghcr.io/link-assistant/formal-ai';

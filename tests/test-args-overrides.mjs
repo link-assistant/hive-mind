@@ -5,13 +5,13 @@
  *
  * Unit tests for the shared `mergeArgsWithOverrides` helper (issue #2085).
  *
- * The helper was extracted from telegram-bot.mjs into src/args-overrides.lib.mjs
+ * The helper was extracted from telegram-bot.mjs into src/lib/cli/args-overrides.mjs
  * so `/solve`, `/hive` and `/fix` share the exact same merge semantics. These
  * tests exercise the real exported implementation (not a copied replica).
  */
 
 import assert from 'assert/strict';
-import { mergeArgsWithOverrides } from '../src/args-overrides.lib.mjs';
+import { mergeArgsWithOverrides } from '../src/lib/cli/args-overrides.mjs';
 
 let passed = 0;
 let failed = 0;

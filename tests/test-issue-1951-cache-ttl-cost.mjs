@@ -14,7 +14,7 @@
 
 import assert from 'node:assert/strict';
 import Decimal from 'decimal.js-light';
-import { calculateModelCost } from '../src/claude.cost.lib.mjs';
+import { calculateModelCost } from '../src/lib/claude/runtime/cost.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

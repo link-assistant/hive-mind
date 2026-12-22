@@ -11,7 +11,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1618
  */
 
-import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs, SOLVE_COMMAND_NAMES, TOOL_SOLVE_COMMAND_ALIASES } from '../src/telegram-solve-command.lib.mjs';
+import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs, SOLVE_COMMAND_NAMES, TOOL_SOLVE_COMMAND_ALIASES } from '../src/lib/telegram/solve/command.mjs';
 
 const tests = [
   {

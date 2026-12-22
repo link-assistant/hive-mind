@@ -6,21 +6,21 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { codexStatePaths, linkCodexTaskAuth, prepareCodexOperatorAuth } from '../src/codex-state/shared.mjs';
-import { CODEX_DOCKER_AUTH_HOME, codexAuthDockerProjection } from '../src/codex-auth-docker.lib.mjs';
-import { dockerCodexExecutionHome } from '../src/codex-task-scope.lib.mjs';
-import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/claude-auth-authority.lib.mjs';
-import { claudeAuthDockerProjection } from '../src/claude-auth-docker.lib.mjs';
-import { geminiStorageDockerProjection } from '../src/gemini-auth-docker.lib.mjs';
-import { planToolProviderProjection, readConfiguredProviderModel } from '../src/tool-provider-projection.lib.mjs';
-import { buildOpenCodePrivateConfig, configureOpenCodeTask } from '../src/opencode-task-config.lib.mjs';
-import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
+import { CODEX_DOCKER_AUTH_HOME, codexAuthDockerProjection } from '../src/lib/codex/auth-docker.mjs';
+import { dockerCodexExecutionHome } from '../src/lib/codex/task-scope.mjs';
+import { CLAUDE_AUTHORITY_NAME, CLAUDE_AUTHORITY_PARENT_NAME } from '../src/lib/claude/auth/authority.mjs';
+import { claudeAuthDockerProjection } from '../src/lib/claude/auth/docker.mjs';
+import { geminiStorageDockerProjection } from '../src/lib/gemini/auth-docker.mjs';
+import { planToolProviderProjection, readConfiguredProviderModel } from '../src/lib/tools/runtime/provider-projection.mjs';
+import { buildOpenCodePrivateConfig, configureOpenCodeTask } from '../src/lib/opencode/task-config.mjs';
+import { inspectRouterTaskEnvironment } from '../src/lib/router/task-auth.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { parseArguments } from '../src/solve.config.lib.mjs';
-import { DockerMountBackingError, mapDockerMountSources } from '../src/docker-mount-namespace.lib.mjs';
-import { prepareDockerIsolationHostPaths } from '../src/isolation-runner.mounts.lib.mjs';
-import { buildDockerIsolationStartArgs, shouldRunPrivilegedDockerIsolation } from '../src/isolation-runner.lib.mjs';
-import { acquireRouterSidecar } from '../src/router-sidecar.lib.mjs';
-import { AUDITABLE_TOOLS, auditAgentConfig, repairAgentConfig, runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
+import { parseArguments } from '../src/lib/solve/config.mjs';
+import { DockerMountBackingError, mapDockerMountSources } from '../src/lib/docker/mount-namespace.mjs';
+import { prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
+import { buildDockerIsolationStartArgs, shouldRunPrivilegedDockerIsolation } from '../src/lib/docker/isolation/index.mjs';
+import { acquireRouterSidecar } from '../src/lib/router/sidecar.mjs';
+import { AUDITABLE_TOOLS, auditAgentConfig, repairAgentConfig, runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
 import { REQUIRED_DOOD_MOUNT_RELATIVE_PATHS, verifyCodexAuthLink, verifyDoodMountBacking } from '../src/verify-agent-runtime.mjs';
 
 async function makeTempDir(t, prefix = 'hive-4271-') {

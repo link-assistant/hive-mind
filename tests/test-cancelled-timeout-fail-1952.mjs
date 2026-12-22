@@ -17,7 +17,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyCancelledCIByWorkflowRuns, getFailedWorkflowRuns, getIncompleteWorkflowRuns, FAILURE_LIKE_WORKFLOW_RUN_CONCLUSIONS } from '../src/cancelled-ci-rerun.lib.mjs';
+import { classifyCancelledCIByWorkflowRuns, getFailedWorkflowRuns, getIncompleteWorkflowRuns, FAILURE_LIKE_WORKFLOW_RUN_CONCLUSIONS } from '../src/lib/github/ci/cancelled-ci-rerun.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -121,8 +121,8 @@ test('empty run list classifies as cancelled (no failure/no pending signal)', ()
 // Wiring assertions — the fix is actually used in the decision paths
 // ---------------------------------------------------------------------------
 
-const helpersSrc = readFileSync(join(repoRoot, 'src', 'solve.auto-merge-helpers.lib.mjs'), 'utf8');
-const autoMergeSrc = readFileSync(join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+const helpersSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/auto-merge-helpers.mjs'), 'utf8');
+const autoMergeSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 
 test('getMergeBlockers cross-references workflow runs in the cancelled branch', () => {
   assert(helpersSrc.includes('classifyCancelledCIByWorkflowRuns'), 'getMergeBlockers should classify cancelled CI by workflow-run conclusions');

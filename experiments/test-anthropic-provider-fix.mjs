@@ -8,7 +8,7 @@
  * for public price calculation.
  */
 
-import { fetchModelInfo } from '../src/claude.lib.mjs';
+import { fetchModelInfo } from '../src/lib/tools/claude.mjs';
 
 async function testProviderSelection() {
   console.log('Testing provider selection for Claude models...\n');

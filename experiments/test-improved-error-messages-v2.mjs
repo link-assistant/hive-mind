@@ -4,7 +4,7 @@
  * Test script to verify improved error messages with repository and PR links
  */
 
-import { handleBranchCheckoutError, handleBranchCreationError, handleBranchVerificationError } from '../src/solve.branch-errors.lib.mjs';
+import { handleBranchCheckoutError, handleBranchCreationError, handleBranchVerificationError } from '../src/lib/github/repositories/branch-errors.mjs';
 
 // Mock dependencies - $ needs to handle cwd option
 const $ = options => {

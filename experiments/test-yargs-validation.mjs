@@ -8,7 +8,7 @@ const yargsModule = await use('yargs@17.7.2');
 const yargs = yargsModule.default || yargsModule;
 
 // Import hive config
-const { createYargsConfig: createHiveYargsConfig } = await import('../src/hive.config.lib.mjs');
+const { createYargsConfig: createHiveYargsConfig } = await import('../src/lib/hive/config.mjs');
 
 // Test options
 const testCases = [

@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { command as createCommand } from 'command-stream';
-import { runAntigravitySession } from '../../src/antigravity.lib.mjs';
-import { fetchAntigravityCatalogue } from '../../src/model-catalogue-fetch.lib.mjs';
-import { findProcessesInDirectory } from '../../src/session-survivors.lib.mjs';
+import { runAntigravitySession } from '../../src/lib/tools/antigravity.mjs';
+import { fetchAntigravityCatalogue } from '../../src/lib/models/catalogue-fetch.mjs';
+import { findProcessesInDirectory } from '../../src/lib/sessions/survivors.mjs';
 
 const run = promisify(execFile);
 const command = process.argv[2] ?? 'agy';

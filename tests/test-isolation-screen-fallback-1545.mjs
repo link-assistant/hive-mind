@@ -11,8 +11,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1545
  */
 
-import { checkScreenSessionRunning, isSessionRunning } from '../src/isolation-runner.lib.mjs';
-import { trackSession, getActiveSessionCount } from '../src/session-monitor.lib.mjs';
+import { checkScreenSessionRunning, isSessionRunning } from '../src/lib/docker/isolation/index.mjs';
+import { trackSession, getActiveSessionCount } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing isolation screen fallback (issue #1545)');

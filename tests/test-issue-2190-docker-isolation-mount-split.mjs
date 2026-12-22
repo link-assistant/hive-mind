@@ -22,8 +22,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { buildDockerIsolationStartArgs, DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
-import { getRouterSuppressedCredentialPaths } from '../src/router-isolation.lib.mjs';
+import { buildDockerIsolationStartArgs, DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
+import { getRouterSuppressedCredentialPaths } from '../src/lib/router/isolation.mjs';
 
 let passed = 0;
 let failed = 0;

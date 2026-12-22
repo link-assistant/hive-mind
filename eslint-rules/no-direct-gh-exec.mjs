@@ -24,12 +24,12 @@ export default {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Disallow `gh` calls that do not run under the shared GitHub retry loop (rate limits, 5xx, network faults). See src/github-operation-retry.lib.mjs and issues #1726, #3552.',
+      description: 'Disallow `gh` calls that do not run under the shared GitHub retry loop (rate limits, 5xx, network faults). See src/lib/github/operation-retry.mjs and issues #1726, #3552.',
       category: 'Possible Errors',
       recommended: true,
     },
     messages: {
-      directGhExec: '`{{label}}` is not retried. Run it through a `$`/runner built by wrapDollarWithGhRetry/wrapRunnerWithGitHubRetry, or inside ghWithRateLimitRetry(() => ...) (src/github-rate-limit.lib.mjs). For a deliberately single-shot call add `// github-retry-ok: <reason>`. See issues #1726 and #3552.',
+      directGhExec: '`{{label}}` is not retried. Run it through a `$`/runner built by wrapDollarWithGhRetry/wrapRunnerWithGitHubRetry, or inside ghWithRateLimitRetry(() => ...) (src/lib/github/rate-limit.mjs). For a deliberately single-shot call add `// github-retry-ok: <reason>`. See issues #1726 and #3552.',
     },
     schema: [],
   },

@@ -25,10 +25,10 @@
 
 import assert from 'node:assert/strict';
 
-import { describeTransientError, parseGitHubRequestId, isTransientNetworkError, isGitHubServerError, formatTransientDiagnostics } from '../src/transient-errors.lib.mjs';
-import { matchGitNetworkCommand, wrapDollarWithGitRetry } from '../src/git-retry.lib.mjs';
-import { ghWithRateLimitRetry, wrapDollarWithGhRetry } from '../src/github-rate-limit.lib.mjs';
-import { isPullRequestAlreadyExistsError, findExistingPullRequestUrl } from '../src/github-pr-idempotency.lib.mjs';
+import { describeTransientError, parseGitHubRequestId, isTransientNetworkError, isGitHubServerError, formatTransientDiagnostics } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { matchGitNetworkCommand, wrapDollarWithGitRetry } from '../src/lib/git/retry.mjs';
+import { ghWithRateLimitRetry, wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
+import { isPullRequestAlreadyExistsError, findExistingPullRequestUrl } from '../src/lib/github/pulls/pr-idempotency.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

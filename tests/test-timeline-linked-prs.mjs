@@ -11,8 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { getLinkedPRsFromTimeline } from '../src/github-merge.lib.mjs';
-import { extractLinkedIssueNumber } from '../src/github-linking.lib.mjs';
+import { getLinkedPRsFromTimeline } from '../src/lib/github/merge/merge.mjs';
+import { extractLinkedIssueNumber } from '../src/lib/github/linking.mjs';
 
 // Test utilities
 let testsPassed = 0;
@@ -36,7 +36,7 @@ function test(name, fn) {
 
 console.log('\n📋 Issue #1413: getLinkedPRsFromTimeline Tests\n');
 
-test('github-merge.lib.mjs exports getLinkedPRsFromTimeline function', () => {
+test('lib/github/merge/merge.mjs exports getLinkedPRsFromTimeline function', () => {
   assert.equal(typeof getLinkedPRsFromTimeline, 'function', 'getLinkedPRsFromTimeline should be exported as a function');
 });
 
@@ -50,7 +50,7 @@ test('Issue #1413: Document the false positive problem with text search', () => 
   // though PR #843 only closes issue #817, NOT issue #1411.
   //
   // The false positive occurred because PR #843's body contains a code snippet
-  // from src/claude.lib.mjs showing source code with line number "1411→" adjacent
+  // from src/lib/tools/claude.mjs showing source code with line number "1411→" adjacent
   // to other code, which the GitHub full-text index matched as "fixes #1411".
   //
   // IMPACT:

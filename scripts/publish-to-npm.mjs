@@ -333,7 +333,7 @@ export async function runPublishFlow({ runner, shouldPull, version, output = set
 
 async function main() {
   // Parse CLI arguments using lino-arguments (loaded via use-m).
-  const { ensureUseM } = await import('../src/use-m-bootstrap.lib.mjs');
+  const { ensureUseM } = await import('../src/lib/runtime/modules/use-m-bootstrap.mjs');
   const use = await ensureUseM();
   const { makeConfig } = await use('lino-arguments');
 

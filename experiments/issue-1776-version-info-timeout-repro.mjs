@@ -11,7 +11,7 @@
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { getVersionInfo } from '../src/version-info.lib.mjs';
+import { getVersionInfo } from '../src/lib/version/info.mjs';
 
 const tempDir = await mkdtemp(join(tmpdir(), 'hive-mind-issue-1776-'));
 const originalPath = process.env.PATH || '';

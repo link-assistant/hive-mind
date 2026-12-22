@@ -2,7 +2,7 @@
 // Test script for haiku model support (issue #577)
 // This script tests that the haiku model alias is correctly mapped to the full model ID
 
-import { mapModelToId } from '../src/claude.lib.mjs';
+import { mapModelToId } from '../src/lib/tools/claude.mjs';
 
 console.log('Testing haiku model support...\n');
 

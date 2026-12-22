@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { backup, DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import { prepareStorageDirectory } from '../storage-directory.lib.mjs';
-import { withSharedAuthRefreshLock } from '../shared-auth-refresh-lock.lib.mjs';
+import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
+import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.mjs';
 
 export const databaseName = /^[a-z][a-z0-9_]*_[0-9]+\.sqlite$/u;
 const historyName = /^thread_history_\d+\.sqlite$/u;

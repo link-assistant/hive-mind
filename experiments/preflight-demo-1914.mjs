@@ -1,4 +1,4 @@
-import { preflightDockerIsolation } from '../src/isolation-runner.lib.mjs';
+import { preflightDockerIsolation } from '../src/lib/docker/isolation/index.mjs';
 // Simulate the bot's dind startup against THIS host's real docker daemon.
 const result = await preflightDockerIsolation({
   env: { HIVE_MIND_IMAGE_VARIANT: 'dind' },

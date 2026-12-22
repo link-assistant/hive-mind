@@ -3,9 +3,9 @@
 // percentages/fractions/0|1) and adaptive support validation.
 
 import assert from 'node:assert';
-import { normalizeThinkLevel, fractionToThinkLevel, parseNumericThinkValue, CANONICAL_THINK_LEVELS } from '../src/think-level.lib.mjs';
-import { thinkLevelToEffortLevel, getThinkingLevelToTokens, supportsAdaptiveThinking } from '../src/config.lib.mjs';
-import { resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
+import { normalizeThinkLevel, fractionToThinkLevel, parseNumericThinkValue, CANONICAL_THINK_LEVELS } from '../src/lib/agents/think-level.mjs';
+import { thinkLevelToEffortLevel, getThinkingLevelToTokens, supportsAdaptiveThinking } from '../src/lib/config/config.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
 
 // --- Off synonyms all fold to 'off' ---
 for (const syn of ['off', 'OFF', 'disable', 'Disabled', 'no', 'none', 'false', ' none ']) {

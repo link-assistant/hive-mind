@@ -33,11 +33,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { STOP_REASONS } from '../src/automation-stop-reporting.lib.mjs';
-import * as preExistingCiModule from '../src/ci-pre-existing-failure.lib.mjs';
-import { buildCiFailureGuidance, buildPreExistingCiFeedback, classifyPreExistingCiFailures, detectPreExistingCiFailures, findPlaceholderCommitSha, summarizeCommitChecks } from '../src/ci-pre-existing-failure.lib.mjs';
-import { buildAutoRestartInstructions } from '../src/solve.restart-shared.lib.mjs';
-import { buildSessionFingerprint, noteSessionInput, recordSessionOutcome, resetNoProgressFailure, resetSessionProgress, stopWhenSessionRepeated, takeRepeatedSessionFeedback } from '../src/session-progress.lib.mjs';
+import { STOP_REASONS } from '../src/lib/automation/automation-stop-reporting.mjs';
+import * as preExistingCiModule from '../src/lib/github/ci/ci-pre-existing-failure.mjs';
+import { buildCiFailureGuidance, buildPreExistingCiFeedback, classifyPreExistingCiFailures, detectPreExistingCiFailures, findPlaceholderCommitSha, summarizeCommitChecks } from '../src/lib/github/ci/ci-pre-existing-failure.mjs';
+import { buildAutoRestartInstructions } from '../src/lib/github/solve/restart-shared.mjs';
+import { buildSessionFingerprint, noteSessionInput, recordSessionOutcome, resetNoProgressFailure, resetSessionProgress, stopWhenSessionRepeated, takeRepeatedSessionFeedback } from '../src/lib/sessions/progress.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -218,9 +218,9 @@ await test('a CI failure on the base branch is not a reason to stop the loop', (
   for (const name of Object.keys(preExistingCiModule)) assert.doesNotMatch(name, /stop/i, `${name} must not stop the loop`);
 });
 
-console.log('\nIssue #2839: wiring in solve.auto-merge.lib.mjs\n');
+console.log('\nIssue #2839: wiring in lib/github/merge/auto-merge.mjs\n');
 
-const autoMergeSource = readFileSync(join(root, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+const autoMergeSource = readFileSync(join(root, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 
 await test('the CI feedback carries the guidance and the evidence, and nothing stops the restart', () => {
   const detect = autoMergeSource.indexOf('await detectPreExistingCiFailures(');
@@ -234,7 +234,7 @@ await test('a human comment or an issue edit skips the no-progress check (the me
   assert.match(autoMergeSource, /const stall = hasNewComments \|\| hasIssueMetadataChanges \|\| hasNewReviewThreads \|\| hasNewReviewBotFindings \? null : await stopWhenSessionRepeated\(\{/);
 });
 
-const watchSource = readFileSync(join(root, 'src', 'solve.watch.lib.mjs'), 'utf8');
+const watchSource = readFileSync(join(root, 'src', 'lib/github/solve/watch.mjs'), 'utf8');
 
 await test('watch mode: a new human comment skips the no-progress check too', () => {
   assert.match(watchSource, /noProgressStop = hasNewHumanComments \? null : await stopWhenSessionRepeated\(\{/);
@@ -245,7 +245,7 @@ console.log('\nIssue #2839: every system prompt says pre-existing CI failures mu
 
 for (const backend of ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']) {
   await test(`${backend} asks for passing CI including checks that already fail on the default branch`, async () => {
-    const { buildSystemPrompt } = await import(`../src/${backend}.prompts.lib.mjs`);
+    const { buildSystemPrompt } = await import(`../src/lib/prompts/${backend}.mjs`);
     const prompt = buildSystemPrompt({ owner: 'example', repo: 'project', issueNumber: 1, prNumber: 2, branchName: 'issue-1', argv: {} });
     assert.match(prompt, /check that all CI checks are passing if they exist[^\n]*including checks that already fail on the default branch \(when a check needs a human action, make CI on the pull request pass without it and CI on the default branch fail with an explicit message saying what to do\)/);
   });

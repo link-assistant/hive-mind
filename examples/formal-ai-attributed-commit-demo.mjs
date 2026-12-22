@@ -18,8 +18,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createFormalAiAttributionSession, FORMAL_AI_TRAILER_KEYS } from '../src/formal-ai-attribution.lib.mjs';
-import { readFormalAiVersion } from '../src/formal-ai.lib.mjs';
+import { createFormalAiAttributionSession, FORMAL_AI_TRAILER_KEYS } from '../src/lib/formal-ai/attribution.mjs';
+import { readFormalAiVersion } from '../src/lib/formal-ai/index.mjs';
 
 const ISSUE = 2229;
 const SESSION = 'ses_demo0001';

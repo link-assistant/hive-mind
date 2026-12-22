@@ -9,7 +9,7 @@
  *
  * Usage: node experiments/issue-3108-single-issue-repro.mjs
  */
-import { resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
+import { resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
 
 const url = 'https://github.com/link-foundation/lino-objects-codec';
 const calls = [];

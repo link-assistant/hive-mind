@@ -205,7 +205,7 @@ test('public API runs the same smoke command and suppresses provider streams', a
 });
 
 test('the agent audit sees only the nested mounts from the deploy plan', async t => {
-  const { auditAgentConfig } = await import('../src/agent-config-audit.lib.mjs');
+  const { auditAgentConfig } = await import('../src/lib/agents/config/audit.mjs');
   const { home, run } = fixture(t);
   const root = join(home, '.claude', 'skills');
   mkdirSync(root, { recursive: true });

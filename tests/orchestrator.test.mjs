@@ -14,11 +14,11 @@ import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
 import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
 import { telegramRouting, queueView } from '../src/orchestrator/lib/telegram.mjs';
 import { localClient, sidecarPlan } from '../src/orchestrator/lib/sidecar.mjs';
-import { applySolveToolAlias } from '../src/telegram-solve-command.lib.mjs';
-import { spawnAutoResolveSolve } from '../src/telegram-merge-command.lib.mjs';
-import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
-import { createYargsConfig } from '../src/telegram.config.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { applySolveToolAlias } from '../src/lib/telegram/solve/command.mjs';
+import { spawnAutoResolveSolve } from '../src/lib/telegram/merge/command.mjs';
+import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
+import { createYargsConfig } from '../src/lib/telegram/config.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 const repo = 'https://github.com/example/project';
 const issue = n => `${repo}/issues/${n}`;

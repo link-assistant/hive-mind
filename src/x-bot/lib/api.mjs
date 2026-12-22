@@ -1,4 +1,4 @@
-import { fetchWithRetry } from '../../network-retry.lib.mjs';
+import { fetchWithRetry } from '../../lib/network/retry.mjs';
 
 export const isId = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
 

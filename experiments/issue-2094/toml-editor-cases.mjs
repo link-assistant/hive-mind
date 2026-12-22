@@ -1,4 +1,4 @@
-// Adversarial check of setTomlTableBoolean from src/codex-capability-preflight.lib.mjs.
+// Adversarial check of setTomlTableBoolean from src/lib/codex/capability-preflight.mjs.
 // Every produced document is parsed with python tomllib, so a duplicate key or a
 // mangled value is caught by a real TOML parser rather than by a regexp that
 // shares the editor's assumptions.
@@ -6,7 +6,7 @@ import { writeFile, mkdtemp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
-import { setTomlTableBoolean } from '../../src/codex-capability-preflight.lib.mjs';
+import { setTomlTableBoolean } from '../../src/lib/codex/capability-preflight.mjs';
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'toml-cases-'));
 let index = 0;

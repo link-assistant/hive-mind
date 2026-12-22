@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from '../src/codex-capability-preflight.lib.mjs';
+import { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } from '../src/lib/codex/capability-preflight.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-preflight-authority-'));

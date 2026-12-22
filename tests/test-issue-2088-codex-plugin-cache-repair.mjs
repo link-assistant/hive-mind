@@ -24,7 +24,7 @@ import { access, cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/prom
 import os from 'node:os';
 import path from 'node:path';
 
-import { CodexCapabilityPreflightError, buildPluginCachePath, detectRequiredCodexCapabilities, isExplicitRequirement, readMaterializedPluginSkills, runCodexCapabilityPreflight } from '../src/codex-capability-preflight.lib.mjs';
+import { CodexCapabilityPreflightError, buildPluginCachePath, detectRequiredCodexCapabilities, isExplicitRequirement, readMaterializedPluginSkills, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
 
 const PLUGIN_ID = 'superpowers@openai-curated';
 const VERSION = '5.1.3';

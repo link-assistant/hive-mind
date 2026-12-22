@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { loadTranslations } from '../src/i18n.lib.mjs';
-import { promptText } from '../src/prompt-text.lib.mjs';
+import { loadTranslations } from '../src/lib/i18n/i18n.mjs';
+import { promptText } from '../src/lib/prompts/prompt-text.mjs';
 import '../experiments/issue-3837-installed-dependencies.mjs';
 
 const backends = ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen'];
@@ -16,7 +16,7 @@ const baseline = JSON.parse(await readFile(new URL('../docs/case-studies/issue-3
 
 for (const backend of backends) {
   test(`${backend}: resource-aware defaults survive workspace and optional prompt sections`, { timeout: 10000 }, async () => {
-    const { buildSystemPrompt } = await import(`../src/${backend}.prompts.lib.mjs`);
+    const { buildSystemPrompt } = await import(`../src/lib/prompts/${backend}.mjs`);
     for (const options of [{}, { workspaceTmpDir: '/tmp/work', modelSupportsVision: true, argv: { promptPlaywrightMcp: true, promptEnsureAllRequirementsAreMet: true } }]) {
       const prompt = buildSystemPrompt({ ...params, ...options });
       assert.equal(/run all tests locally|run local CI checks first|npm test 2>&1/.test(prompt), false, 'local validation must consider existing CI coverage and build cost');

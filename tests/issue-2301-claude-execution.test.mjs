@@ -19,7 +19,7 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
 const sessionId = '85671f31-4459-422e-8fef-04ee03fd3aa0';
 const userRejection = "The user doesn't want to proceed with this tool use. STOP what you are doing and wait for the user to tell you how to proceed.";
 const initialEvents = [

@@ -26,8 +26,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1914
  */
 
-import { buildDockerIsolationStartArgs, getDockerIsolationImage, resolveDockerIsolationImageTag } from '../src/isolation-runner.lib.mjs';
-import { isDockerImageTag } from '../src/hive-mind-image.lib.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationImage, resolveDockerIsolationImageTag } from '../src/lib/docker/isolation/index.mjs';
+import { isDockerImageTag } from '../src/lib/hive/mind-image.mjs';
 
 let passed = 0;
 let failed = 0;

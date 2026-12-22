@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { buildPrePullRequestFailureActionSection, notifyIssueAboutPrePullRequestFailure } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { buildForkReplacementBlockedReason } from '../src/solve.repository-recovery-message.lib.mjs';
-import { resetTrackedToolCommentIds } from '../src/tool-comments.lib.mjs';
+import { buildPrePullRequestFailureActionSection, notifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildForkReplacementBlockedReason } from '../src/lib/solve/repository-recovery-message.mjs';
+import { resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 async function test(name, fn) {
   try {

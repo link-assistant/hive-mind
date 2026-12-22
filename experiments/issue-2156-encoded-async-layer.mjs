@@ -14,8 +14,8 @@ const logLine = `{"type":"tool_result","content":"token len ${SYNTHETIC.length}\
 
 process.env.GH_TOKEN = SYNTHETIC;
 
-const { sanitizeCommentBody, containsKnownToken, sanitizeForPublication } = await import('../src/token-sanitization.lib.mjs');
-const { sanitizeCredentialText } = await import('../src/credential-sanitization-core.lib.mjs');
+const { sanitizeCommentBody, containsKnownToken, sanitizeForPublication } = await import('../src/lib/logging/sanitize/token-sanitization.mjs');
+const { sanitizeCredentialText } = await import('../src/lib/logging/sanitize/credential-sanitization-core.mjs');
 
 const known = [{ source: 'gh-command', name: 'github', value: SYNTHETIC }];
 

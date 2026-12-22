@@ -19,10 +19,10 @@
 
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
+import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
-const exitHandlerUrl = new URL('../src/exit-handler.lib.mjs', import.meta.url).href;
+const exitHandlerUrl = new URL('../src/lib/runtime/exit-handler.mjs', import.meta.url).href;
 
 const runExitChild = source => spawnSync(process.execPath, ['--input-type=module', '--eval', source], { encoding: 'utf8' });
 
@@ -50,7 +50,7 @@ assert(noisySuccessChild.status === 0, 'Broken exit diagnostics cannot turn a su
 const solveSource = fs.readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
 assert(solveSource.includes('installGlobalExitHandlers({ handleProcessErrors: false })'), 'solve does not install a second pair of racing process-error handlers');
 
-const exitHandlerSource = fs.readFileSync(new URL('../src/exit-handler.lib.mjs', import.meta.url), 'utf8');
+const exitHandlerSource = fs.readFileSync(new URL('../src/lib/runtime/exit-handler.mjs', import.meta.url), 'utf8');
 assert(exitHandlerSource.includes('export const installGlobalExitHandlers = ({ handleProcessErrors = true } = {}) =>'), 'Other consumers keep the generic process-error handlers by default');
 assert(!/resolveInternalExitCode|confirmPullRequestMerged/.test(exitHandlerSource), 'No exit-code override survives in the exit path: a reported failure is always a real failure');
 

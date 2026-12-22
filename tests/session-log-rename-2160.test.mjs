@@ -7,12 +7,12 @@
  * Reported symptom (hive run 4c1dedd8-a645-479c-84ce-72a0f8d7d179, 4 occurrences):
  *   ⚠️ Could not rename log file: getLogFile is not a function
  *
- * Root cause: src/solve.restart-shared.lib.mjs called executeClaude() without forwarding
+ * Root cause: src/lib/github/solve/restart-shared.mjs called executeClaude() without forwarding
  * `getLogFile`/`setLogFile`, and passed no-op stubs (`() => {}` / `() => ''`) to the other tool
- * executors. src/claude.lib.mjs then called `getLogFile()` on `undefined`.
+ * executors. src/lib/tools/claude.mjs then called `getLogFile()` on `undefined`.
  *
- * Fix: src/session-log-rename.lib.mjs is the single implementation (it reports a named reason
- * instead of throwing a TypeError), and solve.restart-shared.lib.mjs forwards the real accessors
+ * Fix: src/lib/sessions/log-rename.mjs is the single implementation (it reports a named reason
+ * instead of throwing a TypeError), and lib/github/solve/restart-shared.mjs forwards the real accessors
  * exported by src/lib.mjs to every tool executor.
  *
  * @hive-mind-test-suite default
@@ -24,7 +24,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renameLogToSessionId } from '../src/session-log-rename.lib.mjs';
+import { renameLogToSessionId } from '../src/lib/sessions/log-rename.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -56,7 +56,7 @@ console.log('===================================================================
 console.log('Regression: session log renaming in every session path (Issue #2160)');
 console.log('================================================================================\n');
 
-console.log('Behavior of src/session-log-rename.lib.mjs:\n');
+console.log('Behavior of src/lib/sessions/log-rename.mjs:\n');
 
 await test('renames the current log file to <sessionId>.log and updates the accessor', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hm-2160-'));
@@ -113,16 +113,16 @@ await test('surfaces rename failures as rename_failed without throwing', async (
 
 console.log('\nWiring into every tool execution path:\n');
 
-const restartSrc = readSrc('solve.restart-shared.lib.mjs');
-const claudeSrc = readSrc('claude.lib.mjs');
+const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
+const claudeSrc = readSrc('lib/tools/claude.mjs');
 
-await test('claude.lib.mjs uses the shared helper instead of inline rename logic', () => {
-  assert(claudeSrc.includes("from './session-log-rename.lib.mjs'"), 'claude.lib.mjs should import session-log-rename.lib.mjs');
-  assert(claudeSrc.includes('renameLogToSessionId('), 'claude.lib.mjs should call renameLogToSessionId');
+await test('lib/tools/claude.mjs uses the shared helper instead of inline rename logic', () => {
+  assert(claudeSrc.includes("from '../sessions/log-rename.mjs'"), 'lib/tools/claude.mjs should import lib/sessions/log-rename.mjs');
+  assert(claudeSrc.includes('renameLogToSessionId('), 'lib/tools/claude.mjs should call renameLogToSessionId');
   assert(!claudeSrc.includes('await fs.rename(currentLogFile, sessionLogFile)'), 'the inline rename must be gone');
 });
 
-await test('solve.restart-shared.lib.mjs no longer passes no-op log-file stubs', () => {
+await test('lib/github/solve/restart-shared.mjs no longer passes no-op log-file stubs', () => {
   assert(!restartSrc.includes('setLogFile: () => {}'), 'no-op setLogFile stubs must be gone');
   assert(!restartSrc.includes("getLogFile: () => ''"), 'no-op getLogFile stubs must be gone');
   assert(restartSrc.includes('const { log, formatAligned, extractToolErrorCore, getLogFile, setLogFile } = lib;'), 'the real accessors must be imported from lib.mjs');

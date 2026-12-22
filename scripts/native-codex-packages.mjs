@@ -37,7 +37,7 @@ import { promisify } from 'node:util';
 
 import { findOversizedTarballs, formatOversizedReport, NPM_TARBALL_BUDGET_BYTES, parseNpmPackEntries } from './check-npm-tarball-size.mjs';
 import { describeNonRetryableFailure, isVersionConflict } from './publish-failure-classifier.mjs';
-import { waitUntilInstallable } from './npm-installable.lib.mjs';
+import { waitUntilInstallable } from './lib/npm-installable.mjs';
 import { analyzePublishResult, runCommand, sleep } from './publish-to-npm.mjs';
 
 const execute = promisify(execFile);

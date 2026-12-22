@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
-import { initI18n, t } from '../../src/i18n.lib.mjs';
-import { validateTelegramGitHubUrl } from '../../src/telegram-url-validation.lib.mjs';
-import { detectMalformedFlags } from '../../src/option-suggestions.lib.mjs';
+import { initI18n, t } from '../../src/lib/i18n/i18n.mjs';
+import { validateTelegramGitHubUrl } from '../../src/lib/telegram/url-validation.mjs';
+import { detectMalformedFlags } from '../../src/lib/cli/option-suggestions.mjs';
 
 await initI18n();
 const input = '/claude https://github.com/bpmbpm/mdld-test/issuese/1';

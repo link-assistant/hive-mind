@@ -229,13 +229,13 @@ await test('All cancelled → noCiTriggered (NOT ci_failure)', async () => {
 // ===== Test Suite 4: Verify the fix integrates with real source code =====
 console.log('\n📋 Test Suite 4: Helper export and integration\n');
 
-await test('getWorkflowRunJobsCount is exported from github-merge.lib.mjs', async () => {
-  const lib = await import('../src/github-merge.lib.mjs');
+await test('getWorkflowRunJobsCount is exported from lib/github/merge/merge.mjs', async () => {
+  const lib = await import('../src/lib/github/merge/merge.mjs');
   assert(typeof lib.getWorkflowRunJobsCount === 'function', 'getWorkflowRunJobsCount should be exported');
 });
 
 await test('Helper module exports default with the new helper too', async () => {
-  const lib = await import('../src/github-merge.lib.mjs');
+  const lib = await import('../src/lib/github/merge/merge.mjs');
   // The default export is built from named exports, so the helper appears there as well.
   assert(typeof lib.default === 'object' && lib.default !== null, 'default export should be an object');
   assert(typeof lib.default.getWorkflowRunJobsCount === 'function', 'default export should include getWorkflowRunJobsCount');

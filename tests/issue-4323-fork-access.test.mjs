@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveSolveMode } from '../src/solve.mode.lib.mjs';
+import { resolveSolveMode } from '../src/lib/solve/mode.mjs';
 
 const fork = { headRefName: 'fix/links', body: 'Fixes #298', state: 'OPEN', headRepositoryOwner: { login: 'contributor' }, headRepository: { name: 'ui' }, isCrossRepository: true, maintainerCanModify: false };
 const target = { owner: 'upstream', repo: 'ui', prNumber: 300 };
@@ -75,8 +75,8 @@ test('own forks, same-repo PRs and read-only previews do not request edits', asy
 });
 
 test('allowed fork keeps its clone target and receives a single regular prompt warning, then revocation stops a restart', async () => {
-  const { recheckForkSession, withForkSecurityNote, OUTSIDE_FORK_NOTE } = await import('../src/solve.fork-access.lib.mjs');
-  const { buildUserPrompt } = await import('../src/codex.prompts.lib.mjs');
+  const { recheckForkSession, withForkSecurityNote, OUTSIDE_FORK_NOTE } = await import('../src/lib/github/repositories/fork-access.mjs');
+  const { buildUserPrompt } = await import('../src/lib/prompts/codex.mjs');
   const { argv, exits, notices, mode } = await resolve({ data: { ...fork, maintainerCanModify: true } });
   assert.equal(argv.outsideFork, true);
   assert.equal(mode.forkOwner, 'contributor');

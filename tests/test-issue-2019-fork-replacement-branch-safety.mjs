@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkReplacementRepositoryBranchSafety } from '../src/solve.repository-safety.lib.mjs';
+import { checkReplacementRepositoryBranchSafety } from '../src/lib/solve/repository-safety.mjs';
 
 async function test(name, fn) {
   try {
@@ -105,7 +105,7 @@ await test('allows replacement deletion only when every replacement branch tip i
 });
 
 await test('repository setup calls the all-branch safety helper before auto-recovery deletion', async () => {
-  const source = readFileSync(new URL('../src/solve.repository.lib.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/lib/github/repositories/repository.mjs', import.meta.url), 'utf8');
 
   assert.match(source, /checkReplacementRepositoryBranchSafety/);
   assert.match(source, /Checking all replacement branches against upstream refs/);

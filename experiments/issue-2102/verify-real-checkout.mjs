@@ -12,7 +12,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { collectAgentInstructionFiles, collectCodexCapabilityRequirements } from '../../src/codex-capability-preflight.lib.mjs';
+import { collectAgentInstructionFiles, collectCodexCapabilityRequirements } from '../../src/lib/codex/capability-preflight.mjs';
 
 const projectDir = process.argv[2] ?? '/tmp/gcs-ts-e2e';
 const dataDir = path.join(import.meta.dirname, '..', '..', 'docs', 'case-studies', 'issue-2102', 'data');

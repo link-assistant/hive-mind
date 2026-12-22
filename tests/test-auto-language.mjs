@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 import assert from 'assert';
-import { applyAutoLanguageToArgv, detectIssueLanguageFromText, extractLanguageWords } from '../src/auto-language.lib.mjs';
-import { parseArguments } from '../src/solve.config.lib.mjs';
+import { applyAutoLanguageToArgv, detectIssueLanguageFromText, extractLanguageWords } from '../src/lib/i18n/auto-language.mjs';
+import { parseArguments } from '../src/lib/solve/config.mjs';
 
 let passed = 0;
 let failed = 0;

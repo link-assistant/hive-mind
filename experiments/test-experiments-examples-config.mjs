@@ -17,11 +17,11 @@ globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js'
 const use = globalThis.use;
 
 // Import config module
-const configLib = await import('../src/solve.config.lib.mjs');
+const configLib = await import('../src/lib/solve/config.mjs');
 const { initializeConfig, parseArguments } = configLib;
 
 // Import prompt helper
-const { getExperimentsExamplesSubPrompt } = await import('../src/experiments-examples.prompts.lib.mjs');
+const { getExperimentsExamplesSubPrompt } = await import('../src/lib/prompts/experiments-examples.mjs');
 
 // Initialize yargs
 const { yargs, hideBin } = await initializeConfig(use);

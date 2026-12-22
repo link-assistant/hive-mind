@@ -27,7 +27,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull } from '../src/github-url-parser.lib.mjs';
+import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull } from '../src/lib/github/urls/url-parser.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -77,7 +77,7 @@ test('auto-continue resumes a branch with no pull request and the solve.mjs guar
   const previousPath = process.env.PATH;
   process.env.PATH = `${binDir}:${previousPath}`;
   try {
-    const { processAutoContinueForIssue } = await import('../src/solve.auto-continue.lib.mjs');
+    const { processAutoContinueForIssue } = await import('../src/lib/github/solve/auto-continue.mjs');
     const result = await processAutoContinueForIssue({ autoContinue: true, fork: false, verbose: false }, true, 179, 'Payel-git-ol', 'Octra');
 
     assert.equal(result.isContinueMode, true, 'the leftover branch must be reused');

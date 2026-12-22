@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { macAvailable, memoryProbe, probes, inContainer } from './resource-probes.lib.mjs';
-import { ensureUseM } from './use-m-bootstrap.lib.mjs';
+import { macAvailable, memoryProbe, probes, inContainer } from './lib/resources/resource-probes.mjs';
+import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
 
 // Check if use is already defined (when imported from solve.mjs)
 // If not, fetch it (when running standalone)
@@ -8,7 +8,7 @@ if (typeof globalThis.use === 'undefined') {
   await ensureUseM();
 }
 const use = globalThis.use;
-const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('./cli-arguments.lib.mjs');
+const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('./lib/cli/arguments.mjs');
 
 // Temporarily unset CI to avoid command-stream trace logs
 const originalCI = process.env.CI;

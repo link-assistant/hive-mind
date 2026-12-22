@@ -10,7 +10,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1979
  */
 
-import { __setIsolationRunnerForTests, buildDockerTaskContainerCompletionAction, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, resolveDockerTaskContainerKeepPolicy, trackSession } from '../src/session-monitor.lib.mjs';
+import { __setIsolationRunnerForTests, buildDockerTaskContainerCompletionAction, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, resolveDockerTaskContainerKeepPolicy, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, getFailCount, printSummary } from './test-helpers.mjs';
 
 console.log('Testing issue #1979: docker task-container reaping');

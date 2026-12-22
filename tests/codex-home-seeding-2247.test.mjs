@@ -26,7 +26,7 @@
 
 import assert from 'node:assert/strict';
 
-import { CODEX_SEEDED_FILES, seedFormalAiClientHome, stripCodexMcpServers } from '../src/formal-ai-runtime.lib.mjs';
+import { CODEX_SEEDED_FILES, seedFormalAiClientHome, stripCodexMcpServers } from '../src/lib/formal-ai/runtime.mjs';
 
 // --- 1. stripCodexMcpServers removes every spelling of the declaration -------
 

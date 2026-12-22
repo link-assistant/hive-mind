@@ -1,9 +1,9 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkBundledModelCatalogues } from '../scripts/model-catalogue-freshness.lib.mjs';
-import { fetchPublishedCliCatalogue, fetchPublicProviderCatalogue } from '../src/model-catalogue-fetch.lib.mjs';
-import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/agent-model-overlay.lib.mjs';
+import { checkBundledModelCatalogues } from '../scripts/lib/model-catalogue-freshness.mjs';
+import { fetchPublishedCliCatalogue, fetchPublicProviderCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
+import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/lib/agents/model-overlay.mjs';
 import { CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, defaultModels } from '../src/models/catalog.mjs';
 
 const codex = CODEX_CURRENT_MODELS.map(slug => ({ slug, visibility: CODEX_HIDDEN_MODELS.includes(slug) ? 'hide' : 'list' }));

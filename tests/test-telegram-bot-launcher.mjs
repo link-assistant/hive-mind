@@ -9,7 +9,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1240
  */
 
-import { isRetryableError, calculateRetryDelay, formatDelay, launchBotWithRetry, LAUNCHER_DEFAULTS } from '../src/telegram-bot-launcher.lib.mjs';
+import { isRetryableError, calculateRetryDelay, formatDelay, launchBotWithRetry, LAUNCHER_DEFAULTS } from '../src/lib/telegram/bot-launcher.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: Telegram Bot Launcher with Retry (Issue #1240)');

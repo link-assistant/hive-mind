@@ -16,7 +16,7 @@
  * @hive-mind-test-suite default
  */
 
-import { extractStopTarget, registerStartStopCommands } from '../src/telegram-start-stop-command.lib.mjs';
+import { extractStopTarget, registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: /stop <url> command (Issue #1780)');

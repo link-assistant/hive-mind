@@ -4,9 +4,9 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { CODEX_STOCK_SKILLS } from '../src/codex-stock-skills.lib.mjs';
+import { CODEX_STOCK_SKILLS } from '../src/lib/codex/stock/skills.mjs';
 import { verifyAgentRuntimeBaseline as verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
-import { assertCodexStockSkillDiscovery } from '../src/codex-stock-catalog.lib.mjs';
+import { assertCodexStockSkillDiscovery } from '../src/lib/codex/stock/catalog.mjs';
 
 test('the pinned native stock catalog is accepted independently of discovery order', () => {
   const home = '/synthetic/private-home';

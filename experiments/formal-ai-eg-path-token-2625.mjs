@@ -42,7 +42,7 @@ const looksLikeLocalFilePath = token => {
 };
 const localFilePaths = prompt => [...new Set(prompt.split(/\s+/).map(peelSentencePunctuation).filter(looksLikeLocalFilePath))];
 
-// From Hive Mind's agent system prompt (src/agent.prompts.lib.mjs).
+// From Hive Mind's agent system prompt (src/lib/prompts/agent.mjs).
 const prompt = 'When WebFetch tool fails to retrieve expected content (e.g., returns empty content), read the file README.md instead (i.e. the docs).';
 console.log('tokens taken as local files:', localFilePaths(prompt));
 for (const abbreviation of ['(e.g.,', 'e.g.', '(i.e.', 'etc.', 'vs.', 'a.k.a.']) {

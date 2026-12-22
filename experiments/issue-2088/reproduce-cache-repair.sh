@@ -10,7 +10,7 @@
 #   - and zero `superpowers:*` skills in the prompt the model received.
 #
 # This script establishes the four facts the fix in
-# src/codex-capability-preflight.lib.mjs depends on:
+# src/lib/codex/capability-preflight.mjs depends on:
 #
 #   FACT 1  A scoped home with a materialised payload exposes <plugin>:<skill>.
 #   FACT 2  Deleting only plugins/cache leaves config.toml (enablement) intact

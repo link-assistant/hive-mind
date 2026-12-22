@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 const entry = await fs.realpath(process.argv[2]);
-const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(path.dirname(entry), 'isolation-runner.lib.mjs')));
+const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(path.dirname(entry), 'lib/docker/isolation/index.mjs')));
 const { mergeTaskDatabases } = await import(pathToFileURL(path.join(path.dirname(entry), 'codex-state/forks.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;
 const expectedHome = process.env.HIVE_MOUNT_TEST_EXPECTED_HOME;

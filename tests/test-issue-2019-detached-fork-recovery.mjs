@@ -13,9 +13,9 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GITHUB_FORK_SUPPORT_URL, buildDetachedForkRecoveryGuidance, buildForkReplacementBlockedReason } from '../src/solve.repository-recovery-message.lib.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { checkReplacementRepositoryBranchSafety } from '../src/solve.repository-safety.lib.mjs';
+import { GITHUB_FORK_SUPPORT_URL, buildDetachedForkRecoveryGuidance, buildForkReplacementBlockedReason } from '../src/lib/solve/repository-recovery-message.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { checkReplacementRepositoryBranchSafety } from '../src/lib/solve/repository-safety.mjs';
 
 async function test(name, fn) {
   try {
@@ -158,7 +158,7 @@ await test('branch-safety check does not flag a detached fork when no branch is 
 });
 
 await test('repository setup logs the detached-fork explanation and support recovery path', () => {
-  const source = readFileSync(new URL('../src/solve.repository.lib.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/lib/github/repositories/repository.mjs', import.meta.url), 'utf8');
 
   assert.match(source, /Detached fork:/);
   assert.match(source, /support\.github\.com\/request\/fork/);

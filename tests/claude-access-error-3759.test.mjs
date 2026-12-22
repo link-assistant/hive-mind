@@ -7,10 +7,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { replay, SESSION_ID } from '../experiments/issue-3759/replay.mjs';
 import { formatToolExecutionFailure, isMeaningfulErrorText } from '../src/lib.mjs';
-import { createClaudeUsageLimitEvidence } from '../src/claude.usage-limit-sources.lib.mjs';
-import { resolveClaudeAccessError } from '../src/claude.access-error.lib.mjs';
-import { formatSubscriptionErrorReport } from '../src/subscription-error.lib.mjs';
-import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/subscription-block-telegram.lib.mjs';
+import { createClaudeUsageLimitEvidence } from '../src/lib/claude/runtime/usage-limit-sources.mjs';
+import { resolveClaudeAccessError } from '../src/lib/claude/runtime/access-error.mjs';
+import { formatSubscriptionErrorReport } from '../src/lib/limits/subscription-error.mjs';
+import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/lib/telegram/subscription-block-telegram.mjs';
 
 const rawLines = JSON.parse(readFileSync(new URL('../docs/case-studies/issue-3759/data/replay.json', import.meta.url), 'utf8'));
 const init = { type: 'system', subtype: 'init', session_id: SESSION_ID, model: 'claude-opus-5-5' };

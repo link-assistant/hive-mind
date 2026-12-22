@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { mapDockerMountSources, resolveDockerIsolationMountSources } from '../src/docker-mount-namespace.lib.mjs';
-import { buildDockerIsolationStartArgs, executeWithIsolation } from '../src/isolation-runner.lib.mjs';
+import { mapDockerMountSources, resolveDockerIsolationMountSources } from '../src/lib/docker/mount-namespace.mjs';
+import { buildDockerIsolationStartArgs, executeWithIsolation } from '../src/lib/docker/isolation/index.mjs';
 
 const diagnostic = 'Docker mount backing could not be verified. Persist the source in a root-container bind or volume visible to the selected local daemon before launching a task.';
 const sourceDiagnostic = source => diagnostic.replace('verified.', `verified for source ${JSON.stringify(source)}.`);

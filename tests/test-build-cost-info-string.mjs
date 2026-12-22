@@ -15,7 +15,7 @@
  * - Handles free model special case
  */
 
-import { buildCostInfoString } from '../src/github-cost-info.lib.mjs';
+import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
 
 // Test framework
 let testsPassed = 0;

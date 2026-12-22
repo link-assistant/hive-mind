@@ -18,8 +18,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { getDockerIsolationImage } from '../src/hive-mind-image.lib.mjs';
-import { refreshTaskImage, TASK_IMAGE_PULL_POLICY_ENV } from '../src/task-image-refresh.lib.mjs';
+import { getDockerIsolationImage } from '../src/lib/hive/mind-image.mjs';
+import { refreshTaskImage, TASK_IMAGE_PULL_POLICY_ENV } from '../src/lib/tasks/image-refresh.mjs';
 
 const manager = process.env.HIVE_MANAGER_UNDER_TEST ?? fileURLToPath(new URL('../src/hive-manager/cli.sh', import.meta.url));
 const RELEASE = '2.49.0';

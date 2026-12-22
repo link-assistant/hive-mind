@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { getCachedClaudeLimits, getCachedClaudeSubscription, getCachedCodexLimits, getCachedCodexSubscription, resetLimitCache } from '../src/limits.lib.mjs';
+import { getCachedClaudeLimits, getCachedClaudeSubscription, getCachedCodexLimits, getCachedCodexSubscription, resetLimitCache } from '../src/lib/limits/index.mjs';
 
 async function withRouter(t, response, fn) {
   const root = await mkdtemp(join(tmpdir(), 'hive-3785-router-'));

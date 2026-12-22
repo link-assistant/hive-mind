@@ -12,7 +12,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
-import { classifySessionOutcome, getSessionCompletionExitCode, formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
+import { classifySessionOutcome, getSessionCompletionExitCode, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: killed-session completion labeling');

@@ -18,7 +18,7 @@
  */
 
 import { execSync } from 'child_process';
-import { querySessionStatus, checkScreenSessionRunning, isSessionRunning, executeWithIsolation } from '../src/isolation-runner.lib.mjs';
+import { querySessionStatus, checkScreenSessionRunning, isSessionRunning, executeWithIsolation } from '../src/lib/docker/isolation/index.mjs';
 import { assert, skip, printSummary, getFailCount } from './test-helpers.mjs';
 import { skipUnlessIntegration } from './integration-guard.mjs';
 

@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
-import { QUEUE_CONFIG } from '../src/queue-config.lib.mjs';
-import { announceUsageLimitWait, evaluateWatchTimeout } from '../src/solve.auto-merge-guards.lib.mjs';
-import { calculateWaitTime } from '../src/solve.validation.lib.mjs';
-import { createWatchProgress } from '../src/solve.watch-progress.lib.mjs';
-import { checkApiLimits } from '../src/telegram-solve-queue.throttling.lib.mjs';
-import { detectUsageLimit, extractResetTime, formatResetTimeWithRelative, isUsageLimitError, parseResetTime } from '../src/usage-limit.lib.mjs';
+import { getCachedAntigravityLimits } from '../src/lib/limits/index.mjs';
+import { QUEUE_CONFIG } from '../src/lib/queue/config.mjs';
+import { announceUsageLimitWait, evaluateWatchTimeout } from '../src/lib/github/merge/auto-merge-guards.mjs';
+import { calculateWaitTime } from '../src/lib/solve/validation.mjs';
+import { createWatchProgress } from '../src/lib/solve/watch-progress.mjs';
+import { checkApiLimits } from '../src/lib/telegram/solve/queue.throttling.mjs';
+import { detectUsageLimit, extractResetTime, formatResetTimeWithRelative, isUsageLimitError, parseResetTime } from '../src/lib/limits/usage-limit.mjs';
 
 const observedAt = Date.parse('2026-12-10T22:20:36.009Z');
 const fiveHourReset = '2026-12-11T07:46:03Z';
@@ -86,8 +86,8 @@ test('solve continues only after the reset and restarts when Antigravity has no 
   ]) {
     const script = `
       globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
-      const { showSessionSummary } = await import('./src/solve.results.lib.mjs');
-      const { detectUsageLimit } = await import('./src/usage-limit.lib.mjs');
+      const { showSessionSummary } = await import('./src/lib/github/solve/results.mjs');
+      const { detectUsageLimit } = await import('./src/lib/limits/usage-limit.mjs');
       const { setLogFile } = await import('./src/lib.mjs');
       setLogFile(${JSON.stringify(join(directory, 'solve.log'))});
       process.argv[1] = ${JSON.stringify(fixture)};

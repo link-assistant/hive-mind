@@ -36,7 +36,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { EMPTY_PULL_REQUEST_BLOCKER, buildEmptyPullRequestBlocker, formatChangeSummary, getPullRequestChangeStats } from '../src/pull-request-changes.lib.mjs';
+import { EMPTY_PULL_REQUEST_BLOCKER, buildEmptyPullRequestBlocker, formatChangeSummary, getPullRequestChangeStats } from '../src/lib/github/pulls/pull-request-changes.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -67,7 +67,7 @@ assert.deepEqual(changed.files, ['examples/hello.scala'], 'diff measurement reta
 // --- the solver's own placeholder is not a change ----------------------------
 
 // The third reproduction run never got as far as a commit, so its pull request
-// still holds the placeholder `src/solve.auto-pr.lib.mjs` writes to make an
+// still holds the placeholder `src/lib/github/pulls/auto-pr.mjs` writes to make an
 // empty branch openable:
 //   https://github.com/konard/test-hello-world-019fb331-c107-78c7-8ff6-9f127a3c593c/pull/2
 const gitkeepPlaceholderDiff = ['diff --git a/.gitkeep b/.gitkeep', 'new file mode 100644', 'index 0000000..b5cf1f4', '--- /dev/null', '+++ b/.gitkeep', '@@ -0,0 +1 @@', '+# .gitkeep file auto-generated at 2026-07-30T14:24:59.267Z for PR creation at branch issue-1-09b0c76bd0e4 for issue https://github.com/konard/test-hello-world-019fb331-c107-78c7-8ff6-9f127a3c593c/issues/1'].join('\n');
@@ -130,13 +130,13 @@ assert.ok(unavailable.includes('could not be read'), 'an unreadable diff is repo
 
 // --- the callers must actually use it ----------------------------------------
 
-const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
-assert.ok(autoMergeSource.includes("await import('./pull-request-changes.lib.mjs')"), 'the auto-merge watcher measures the diff');
+const autoMergeSource = await readFile(path.join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
+assert.ok(autoMergeSource.includes("await import('../pulls/pull-request-changes.mjs')"), 'the auto-merge watcher measures the diff');
 assert.ok(autoMergeSource.includes('const isEmptyPullRequest = changeStats.measured && !changeStats.hasChanges'), 'an unmeasured diff does not count as empty');
 assert.ok(/!hasUncommittedChanges && !isEmptyPullRequest/.test(autoMergeSource), 'the "ready to merge" branch is gated on the pull request not being empty');
 assert.ok(autoMergeSource.includes('buildEmptyPullRequestBlocker(changeStats)'), 'an empty pull request is reported as a restart reason, naming the placeholder when that is all there is');
 
-const resultsSource = await readFile(path.join(repoRoot, 'src', 'solve.results.lib.mjs'), 'utf8');
+const resultsSource = await readFile(path.join(repoRoot, 'src', 'lib/github/solve/results.mjs'), 'utf8');
 assert.ok(resultsSource.includes('formatChangesSection(changeStats)'), 'the generated description renders the shared change summary');
 assert.ok(!/- \$\{filesChanged\} file\(s\) modified/.test(resultsSource), 'the old unconditional file count is gone');
 

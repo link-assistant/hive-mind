@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { setupStdioLogInterceptor } from './lib.mjs';
-import { resolveBotStateDir } from './session-store.lib.mjs';
+import { resolveBotStateDir } from './lib/sessions/store.mjs';
 import { commandParser } from './x-bot/lib/commands.mjs';
 import { isId, xClient } from './x-bot/lib/api.mjs';
 
@@ -28,14 +28,14 @@ Usage: hive-x-bot [options]
 Set X_BOT_ENABLED=true, X_BOT_ID, X_BOT_USERNAME and X_ACCESS_TOKEN
 (OAuth 2.0 user context). Restrict access with X_ALLOWED_USERS and X_ALLOWED_REPOS.`);
 } else if (values.version) {
-  console.log(await (await import('./version.lib.mjs')).getVersion());
+  console.log(await (await import('./lib/version/index.mjs')).getVersion());
 } else {
   try {
     process.loadEnvFile();
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const { LenvReader } = await import('./lenv-reader.lib.mjs');
+  const { LenvReader } = await import('./lib/config/lenv-reader.mjs');
   try {
     await new LenvReader({ strict: true }).config({ override: true, quiet: true });
   } catch {

@@ -10,13 +10,13 @@
  * None of these say anything about the session outcome: the first is the AI tool's own harness
  * refusing a foreground `sleep`, the second is the AI's Bash timeout firing (SIGTERM).
  *
- * Root cause: src/claude.lib.mjs treated every `tool_result` with `is_error: true` as an error
+ * Root cause: src/lib/tools/claude.mjs treated every `tool_result` with `is_error: true` as an error
  * signal and also did `lastMessage = eventFacts.toolResultError`, so
  * buildMissingClaudeResultMessage() could report a truncated stream as having failed "after:
  * Blocked: sleep 240 …" instead of after what the AI actually said.
  *
- * Fix: classifyToolResultError() in src/claude.stream-events.lib.mjs marks these categories as
- * benign; claude.lib.mjs logs them as ℹ️ information and never overwrites lastMessage.
+ * Fix: classifyToolResultError() in src/lib/claude/runtime/stream-events.mjs marks these categories as
+ * benign; lib/tools/claude.mjs logs them as ℹ️ information and never overwrites lastMessage.
  *
  * @hive-mind-test-suite default
  *
@@ -26,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyToolResultError, collectClaudeStreamEventFacts, buildMissingClaudeResultMessage } from '../src/claude.stream-events.lib.mjs';
+import { classifyToolResultError, collectClaudeStreamEventFacts, buildMissingClaudeResultMessage } from '../src/lib/claude/runtime/stream-events.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -155,16 +155,16 @@ test('a benign result is still the reported detail when the AI said nothing (iss
   assert(message === 'Claude stream ended without a terminal result event after: Exit code 144', `unexpected report: ${message}`);
 });
 
-console.log('\nWiring in src/claude.lib.mjs:\n');
+console.log('\nWiring in src/lib/tools/claude.mjs:\n');
 
-const claudeSrc = readFileSync(join(__dirname, '..', 'src', 'claude.lib.mjs'), 'utf8');
+const claudeSrc = readFileSync(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf8');
 
-test('claude.lib.mjs never overwrites lastMessage with a tool result error', () => {
+test('lib/tools/claude.mjs never overwrites lastMessage with a tool result error', () => {
   assert(!claudeSrc.includes('lastMessage = eventFacts.toolResultError'), 'the assistant message must not be replaced by a tool result error');
 });
 
-test('claude.lib.mjs only records non-benign tool result errors', () => {
-  assert(claudeSrc.includes('eventFacts.toolResultErrorIsBenign'), 'claude.lib.mjs should consult the classification');
+test('lib/tools/claude.mjs only records non-benign tool result errors', () => {
+  assert(claudeSrc.includes('eventFacts.toolResultErrorIsBenign'), 'lib/tools/claude.mjs should consult the classification');
   const occurrences = claudeSrc.split('lastToolResultError = eventFacts.toolResultError').length - 1;
   assert(occurrences === 2, `expected both capture sites to remain, found ${occurrences}`);
 });

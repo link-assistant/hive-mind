@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { cleanupStaleFixtures, findBlanketDeletionRuleset, isBranchDeletionForbidden, listFixtureBranchDates } from '../scripts/cleanup-task-fixtures.lib.mjs';
+import { cleanupStaleFixtures, findBlanketDeletionRuleset, isBranchDeletionForbidden, listFixtureBranchDates } from '../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 
 const repository = 'o/r';
 const OLD = '2000-01-01T00:00:00Z';
@@ -223,7 +223,7 @@ test('the workflow serialises runs and passes the budget and verbose switches', 
   const timeout = Number(workflow.match(/\n {4}timeout-minutes: (\d+)/)[1]);
   assert.ok(budget <= timeout - 4, `budget ${budget}m leaves time for setup and the repository cleanup within ${timeout}m`);
   assert.match(workflow, /CLEANUP_VERBOSE: \$\{\{ vars\.CLEANUP_VERBOSE \|\| 'false' \}\}/);
-  const script = readFileSync(new URL('../scripts/cleanup-task-fixtures.mjs', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../src/lib/github/automation/commands/cleanup-task-fixtures.mjs', import.meta.url), 'utf8');
   assert.match(script, /graphql: \(query, variables\) => ghApi\('graphql', \{ method: 'POST', body: \{ query, variables \} \}\)/);
   assert.match(script, /verbose: process\.env\.CLEANUP_VERBOSE === 'true'/);
 });

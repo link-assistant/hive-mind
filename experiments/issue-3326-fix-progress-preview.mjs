@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Issue #3326: preview the Telegram status texts `/fix` progress markers produce.
-import { fixProgressLogLine, formatFixProgressMessage, parseFixProgressEvent } from '../src/fix-progress.lib.mjs';
+import { fixProgressLogLine, formatFixProgressMessage, parseFixProgressEvent } from '../src/lib/fix/progress.mjs';
 
 const issueUrl = 'https://github.com/owner/repo/issues/3';
 const sessionInfo = { executionUuid: 'a61345fd-cee9-4c6f-a240-a65224014fec', isolationBackend: 'docker', infoBlock: 'Requested by: @user' };

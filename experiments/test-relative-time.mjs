@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { formatResetTimeWithRelative, parseResetTime, formatRelativeTime } from '../src/usage-limit.lib.mjs';
+import { formatResetTimeWithRelative, parseResetTime, formatRelativeTime } from '../src/lib/limits/usage-limit.mjs';
 
 console.log('Testing relative time formatting...\n');
 

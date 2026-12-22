@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Tests for extractIsolationFromArgs and isValidPerCommandIsolation
- * from telegram-isolation.lib.mjs
+ * from lib/telegram/isolation.mjs
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1534
  */
 
-import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../src/telegram-isolation.lib.mjs';
+import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../src/lib/telegram/isolation.mjs';
 
 let passed = 0;
 let failed = 0;

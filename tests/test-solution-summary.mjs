@@ -44,18 +44,18 @@ console.log('\n=================================================================
 console.log('Unit Tests: Solution Summary Attachment (Issue #1263)');
 console.log('================================================================================\n');
 
-// Test that the option definitions exist in solve.config.lib.mjs
+// Test that the option definitions exist in lib/solve/config.mjs
 console.log('📋 Option Definition Tests\n');
 
 await runTest('SOLVE_OPTION_DEFINITIONS includes attach-solution-summary', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/solve.config.lib.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
   assertTrue(SOLVE_OPTION_DEFINITIONS['attach-solution-summary'], 'Option should exist');
   assertEqual(SOLVE_OPTION_DEFINITIONS['attach-solution-summary'].type, 'boolean', 'Type should be boolean');
   assertEqual(SOLVE_OPTION_DEFINITIONS['attach-solution-summary'].default, false, 'Default should be false');
 });
 
 await runTest('SOLVE_OPTION_DEFINITIONS includes auto-attach-solution-summary', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/solve.config.lib.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
   assertTrue(SOLVE_OPTION_DEFINITIONS['auto-attach-solution-summary'], 'Option should exist');
   assertEqual(SOLVE_OPTION_DEFINITIONS['auto-attach-solution-summary'].type, 'boolean', 'Type should be boolean');
   // Issue #1694: stabilized — default flipped from false to true (use --no-auto-attach-solution-summary to disable)
@@ -65,54 +65,54 @@ await runTest('SOLVE_OPTION_DEFINITIONS includes auto-attach-solution-summary', 
 // Test the attachSolutionSummary function (mock test)
 console.log('\n📋 Function Export Tests\n');
 
-await runTest('solve.results.lib.mjs exports checkForAiCreatedComments', async () => {
-  const resultsLib = await import('../src/solve.results.lib.mjs');
+await runTest('lib/github/solve/results.mjs exports checkForAiCreatedComments', async () => {
+  const resultsLib = await import('../src/lib/github/solve/results.mjs');
   assertTrue(typeof resultsLib.checkForAiCreatedComments === 'function', 'Function should be exported');
 });
 
-await runTest('solve.results.lib.mjs exports attachSolutionSummary', async () => {
-  const resultsLib = await import('../src/solve.results.lib.mjs');
+await runTest('lib/github/solve/results.mjs exports attachSolutionSummary', async () => {
+  const resultsLib = await import('../src/lib/github/solve/results.mjs');
   assertTrue(typeof resultsLib.attachSolutionSummary === 'function', 'Function should be exported');
 });
 
 // Issue #1728: Unified working-session summary helper used by all working
-// session call sites (solve.mjs, solve.auto-merge.lib.mjs, solve.watch.lib.mjs).
-await runTest('solve.results.lib.mjs exports maybeAttachWorkingSessionSummary (Issue #1728)', async () => {
-  const resultsLib = await import('../src/solve.results.lib.mjs');
+// session call sites (solve.mjs, lib/github/merge/auto-merge.mjs, lib/github/solve/watch.mjs).
+await runTest('lib/github/solve/results.mjs exports maybeAttachWorkingSessionSummary (Issue #1728)', async () => {
+  const resultsLib = await import('../src/lib/github/solve/results.mjs');
   assertTrue(typeof resultsLib.maybeAttachWorkingSessionSummary === 'function', 'maybeAttachWorkingSessionSummary should be exported');
 });
 
 // Test that resultSummary is included in tool return types
 console.log('\n📋 Tool Return Type Tests\n');
 
-await runTest('claude.lib.mjs exports resultSummary in return type (by checking variable initialization)', async () => {
+await runTest('lib/tools/claude.mjs exports resultSummary in return type (by checking variable initialization)', async () => {
   // We can't easily test the return type without running the function,
   // but we can verify that the code was modified by checking if the variable is declared
   const fs = await import('fs');
-  const claudeLib = fs.readFileSync('./src/claude.lib.mjs', 'utf-8');
+  const claudeLib = fs.readFileSync('./src/lib/tools/claude.mjs', 'utf-8');
   assertTrue(claudeLib.includes('let resultSummary = null'), 'resultSummary variable should be declared');
   assertTrue(claudeLib.includes('resultSummary, // Issue #1263'), 'resultSummary should be in return statements');
 });
 
-await runTest('agent.lib.mjs includes resultSummary in return type', async () => {
+await runTest('lib/tools/agent.mjs includes resultSummary in return type', async () => {
   const fs = await import('fs');
-  const agentLib = fs.readFileSync('./src/agent.lib.mjs', 'utf-8');
+  const agentLib = fs.readFileSync('./src/lib/tools/agent.mjs', 'utf-8');
   // Issue #1263: Agent now extracts lastTextContent from JSON output stream
   assertTrue(agentLib.includes('resultSummary: lastTextContent || null') || agentLib.includes('resultSummary: null'), 'resultSummary should be in return statements');
   assertTrue(agentLib.includes('lastTextContent'), 'lastTextContent variable should be declared for result summary');
 });
 
-await runTest('codex.lib.mjs includes resultSummary in return type', async () => {
+await runTest('lib/tools/codex.mjs includes resultSummary in return type', async () => {
   const fs = await import('fs');
-  const codexLib = fs.readFileSync('./src/codex.lib.mjs', 'utf-8');
+  const codexLib = fs.readFileSync('./src/lib/tools/codex.mjs', 'utf-8');
   // Issue #1263: Codex now extracts lastTextContent from JSON output stream
   assertTrue(codexLib.includes('resultSummary: lastTextContent || null') || codexLib.includes('resultSummary: null'), 'resultSummary should be in return statements');
   assertTrue(codexLib.includes('lastTextContent'), 'lastTextContent variable should be declared for result summary');
 });
 
-await runTest('opencode.lib.mjs includes resultSummary in return type', async () => {
+await runTest('lib/tools/opencode.mjs includes resultSummary in return type', async () => {
   const fs = await import('fs');
-  const opencodeLib = fs.readFileSync('./src/opencode.lib.mjs', 'utf-8');
+  const opencodeLib = fs.readFileSync('./src/lib/tools/opencode.mjs', 'utf-8');
   // Issue #1263: OpenCode now extracts lastTextContent from JSON output stream
   assertTrue(opencodeLib.includes('resultSummary: lastTextContent || null') || opencodeLib.includes('resultSummary: null'), 'resultSummary should be in return statements');
   assertTrue(opencodeLib.includes('lastTextContent'), 'lastTextContent variable should be declared for result summary');
@@ -126,18 +126,18 @@ console.log('\n📋 Integration Tests\n');
 // maybeAttachWorkingSessionSummary helper owns that decision and calls both.
 await runTest('maybeAttachWorkingSessionSummary uses checkForAiCreatedComments and attachSolutionSummary (Issue #1728)', async () => {
   const fs = await import('fs');
-  const resultsLibSrc = fs.readFileSync('./src/solve.results.lib.mjs', 'utf-8');
+  const resultsLibSrc = fs.readFileSync('./src/lib/github/solve/results.mjs', 'utf-8');
   const helperStart = resultsLibSrc.indexOf('export const maybeAttachWorkingSessionSummary');
-  assertTrue(helperStart > 0, 'maybeAttachWorkingSessionSummary should be defined in solve.results.lib.mjs');
+  assertTrue(helperStart > 0, 'maybeAttachWorkingSessionSummary should be defined in lib/github/solve/results.mjs');
   const helperSrc = resultsLibSrc.slice(helperStart);
   assertTrue(/await checkForAiCreatedComments\(workStartTime,/.test(helperSrc), 'helper should scope the AI-comment check to workStartTime');
   assertTrue(/await attachSolutionSummary\(/.test(helperSrc), 'helper should post through attachSolutionSummary');
   const solveMjs = fs.readFileSync('./src/solve.mjs', 'utf-8');
-  assertTrue(/const \{[^}]*\bmaybeAttachWorkingSessionSummary\b[^}]*\} = results;/.test(solveMjs), 'solve.mjs should take maybeAttachWorkingSessionSummary from solve.results.lib.mjs');
+  assertTrue(/const \{[^}]*\bmaybeAttachWorkingSessionSummary\b[^}]*\} = results;/.test(solveMjs), 'solve.mjs should take maybeAttachWorkingSessionSummary from lib/github/solve/results.mjs');
 });
 
 await runTest('maybeAttachWorkingSessionSummary skips attachment without posting when not applicable (Issue #1728)', async () => {
-  const { maybeAttachWorkingSessionSummary } = await import('../src/solve.results.lib.mjs');
+  const { maybeAttachWorkingSessionSummary } = await import('../src/lib/github/solve/results.mjs');
   const base = { resultSummary: 'Done.', workStartTime: new Date(), owner: 'o', repo: 'r', prNumber: 1, issueNumber: 2 };
   const failed = await maybeAttachWorkingSessionSummary({ ...base, argv: { attachSolutionSummary: true }, success: false });
   assertEqual(failed.reason, 'iteration_failed', 'failed iterations should not be summarised');
@@ -167,7 +167,7 @@ await runTest('solve.mjs delegates summary attachment to maybeAttachWorkingSessi
 
 await runTest('maybeAttachWorkingSessionSummary handles --attach-solution-summary and --auto-attach-solution-summary flags (Issue #1728)', async () => {
   const fs = await import('fs');
-  const resultsLibSrc = fs.readFileSync('./src/solve.results.lib.mjs', 'utf-8');
+  const resultsLibSrc = fs.readFileSync('./src/lib/github/solve/results.mjs', 'utf-8');
   assertTrue(resultsLibSrc.includes('argv.attachSolutionSummary'), 'helper should check argv.attachSolutionSummary');
   assertTrue(resultsLibSrc.includes('argv.autoAttachSolutionSummary'), 'helper should check argv.autoAttachSolutionSummary');
 });
@@ -187,17 +187,17 @@ await runTest('solve.mjs forwards workStartTime to summary helper (Issues #1647,
 // Issue #1728: Auto-restart-until-mergeable iterations must call the helper
 // after every successful tool execution, scoping the AI-comment check to the
 // iteration's own start time.
-await runTest('solve.auto-merge.lib.mjs invokes maybeAttachWorkingSessionSummary per iteration (Issue #1728)', async () => {
+await runTest('lib/github/merge/auto-merge.mjs invokes maybeAttachWorkingSessionSummary per iteration (Issue #1728)', async () => {
   const fs = await import('fs');
-  const autoMerge = fs.readFileSync('./src/solve.auto-merge.lib.mjs', 'utf-8');
+  const autoMerge = fs.readFileSync('./src/lib/github/merge/auto-merge.mjs', 'utf-8');
   assertTrue(autoMerge.includes('maybeAttachWorkingSessionSummary'), 'auto-merge should call the unified helper');
   assertTrue(autoMerge.includes('iterationStartTime'), 'auto-merge should capture iteration-scoped start time');
 });
 
 // Issue #1728: Watch-mode / temporary auto-restart iterations must do the same.
-await runTest('solve.watch.lib.mjs invokes maybeAttachWorkingSessionSummary per iteration (Issue #1728)', async () => {
+await runTest('lib/github/solve/watch.mjs invokes maybeAttachWorkingSessionSummary per iteration (Issue #1728)', async () => {
   const fs = await import('fs');
-  const watch = fs.readFileSync('./src/solve.watch.lib.mjs', 'utf-8');
+  const watch = fs.readFileSync('./src/lib/github/solve/watch.mjs', 'utf-8');
   assertTrue(watch.includes('maybeAttachWorkingSessionSummary'), 'watch should call the unified helper');
   assertTrue(watch.includes('iterationStartTime'), 'watch should capture iteration-scoped start time');
 });
@@ -230,9 +230,9 @@ function findSuccessLogUploadIndex(source, anchor) {
   return anchorIdx < 0 ? -1 : findIterationCallIndex(source, 'attachLogToGitHub', anchorIdx);
 }
 
-await runTest('solve.watch.lib.mjs posts summary BEFORE log per iteration (Issue #1761)', async () => {
+await runTest('lib/github/solve/watch.mjs posts summary BEFORE log per iteration (Issue #1761)', async () => {
   const fs = await import('fs');
-  const watch = fs.readFileSync('./src/solve.watch.lib.mjs', 'utf-8');
+  const watch = fs.readFileSync('./src/lib/github/solve/watch.mjs', 'utf-8');
   const summaryIdx = findIterationCallIndex(watch, 'maybeAttachWorkingSessionSummary');
   const logIdx = findSuccessLogUploadIndex(watch, 'Uploading auto-restart session log...');
   assertTrue(summaryIdx > 0, 'maybeAttachWorkingSessionSummary call should exist');
@@ -240,9 +240,9 @@ await runTest('solve.watch.lib.mjs posts summary BEFORE log per iteration (Issue
   assertTrue(summaryIdx < logIdx, `summary must appear before log in source order (summary@${summaryIdx} vs log@${logIdx})`);
 });
 
-await runTest('solve.auto-merge.lib.mjs posts summary BEFORE log per iteration (Issue #1761)', async () => {
+await runTest('lib/github/merge/auto-merge.mjs posts summary BEFORE log per iteration (Issue #1761)', async () => {
   const fs = await import('fs');
-  const autoMerge = fs.readFileSync('./src/solve.auto-merge.lib.mjs', 'utf-8');
+  const autoMerge = fs.readFileSync('./src/lib/github/merge/auto-merge.mjs', 'utf-8');
   const summaryIdx = findIterationCallIndex(autoMerge, 'maybeAttachWorkingSessionSummary');
   const logIdx = findSuccessLogUploadIndex(autoMerge, 'Uploading session log...');
   assertTrue(summaryIdx > 0, 'maybeAttachWorkingSessionSummary call should exist');
@@ -268,10 +268,10 @@ await runTest('solve.mjs (top-level) posts summary BEFORE log (Issue #1761 refer
 // backwards compatibility.
 await runTest('attachSolutionSummary posts a "Working session summary" comment (Issue #1728)', async () => {
   const fs = await import('fs');
-  const resultsLibSrc = fs.readFileSync('./src/solve.results.lib.mjs', 'utf-8');
+  const resultsLibSrc = fs.readFileSync('./src/lib/github/solve/results.mjs', 'utf-8');
   // Issue #1813 (commit 055a1a0ff): the header is now rendered from the shared
   // WORKING_SESSION_SUMMARY_MARKER constant instead of a string literal.
-  const { WORKING_SESSION_SUMMARY_MARKER } = await import('../src/tool-comments.lib.mjs');
+  const { WORKING_SESSION_SUMMARY_MARKER } = await import('../src/lib/github/comments/tool-comments.mjs');
   assertEqual(WORKING_SESSION_SUMMARY_MARKER, 'Working session summary', 'marker constant should be the header text');
   assertTrue(resultsLibSrc.includes('## ${toolComments.WORKING_SESSION_SUMMARY_MARKER}'), 'attachSolutionSummary should render the header from WORKING_SESSION_SUMMARY_MARKER');
   assertFalse(/^[^*/]*## Solution summary/m.test(resultsLibSrc), 'comment header should no longer say "Solution summary" outside comments');
@@ -282,7 +282,7 @@ await runTest('attachSolutionSummary posts a "Working session summary" comment (
 // real AI-authored comment. New automated comments use a hidden marker, and
 // legacy automated comments are still detected by their standard footer.
 await runTest('Working session summary detection requires automation evidence (Issues #1728, #1813)', async () => {
-  const { TOOL_GENERATED_COMMENT_MARKERS, WORKING_SESSION_SUMMARY_MARKER, WORKING_SESSION_SUMMARY_AUTOMATION_MARKER, WORKING_SESSION_SUMMARY_AUTOMATED_FOOTER, isToolGeneratedComment } = await import('../src/tool-comments.lib.mjs');
+  const { TOOL_GENERATED_COMMENT_MARKERS, WORKING_SESSION_SUMMARY_MARKER, WORKING_SESSION_SUMMARY_AUTOMATION_MARKER, WORKING_SESSION_SUMMARY_AUTOMATED_FOOTER, isToolGeneratedComment } = await import('../src/lib/github/comments/tool-comments.mjs');
   assertEqual(WORKING_SESSION_SUMMARY_MARKER, 'Working session summary', 'WORKING_SESSION_SUMMARY_MARKER constant should be the header text');
   assertFalse(TOOL_GENERATED_COMMENT_MARKERS.includes(WORKING_SESSION_SUMMARY_MARKER), 'visible header alone must not be in TOOL_GENERATED_COMMENT_MARKERS');
   assertTrue(TOOL_GENERATED_COMMENT_MARKERS.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER), 'hidden automation marker must be in TOOL_GENERATED_COMMENT_MARKERS');
@@ -294,55 +294,55 @@ await runTest('Working session summary detection requires automation evidence (I
 // Issue #1625: Tool-generated comments should not count as AI-created comments
 console.log('\n📋 Tool-Generated Comment Filter Tests (Issue #1625)\n');
 
-await runTest('solve.results.lib.mjs exports isToolGeneratedComment helper', async () => {
-  const resultsLib = await import('../src/solve.results.lib.mjs');
+await runTest('lib/github/solve/results.mjs exports isToolGeneratedComment helper', async () => {
+  const resultsLib = await import('../src/lib/github/solve/results.mjs');
   assertTrue(typeof resultsLib.isToolGeneratedComment === 'function', 'isToolGeneratedComment should be exported');
 });
 
-await runTest('solve.results.lib.mjs exports TOOL_GENERATED_COMMENT_MARKERS constant', async () => {
-  const resultsLib = await import('../src/solve.results.lib.mjs');
+await runTest('lib/github/solve/results.mjs exports TOOL_GENERATED_COMMENT_MARKERS constant', async () => {
+  const resultsLib = await import('../src/lib/github/solve/results.mjs');
   assertTrue(Array.isArray(resultsLib.TOOL_GENERATED_COMMENT_MARKERS), 'TOOL_GENERATED_COMMENT_MARKERS should be an array');
   assertTrue(resultsLib.TOOL_GENERATED_COMMENT_MARKERS.length > 0, 'TOOL_GENERATED_COMMENT_MARKERS should not be empty');
 });
 
 await runTest('isToolGeneratedComment detects "AI Work Session Started" (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   const sessionStarted = '🤖 **AI Work Session Started**\n\nStarting automated work session at 2026-04-17T17:38:40.995Z\n\nThe PR has been converted to draft mode while work is in progress.\n\n_This comment marks the beginning of an AI work session. Please wait for the session to finish, and provide your feedback._';
   assertTrue(isToolGeneratedComment(sessionStarted), 'Session start comment should be recognized as tool-generated');
 });
 
 await runTest('isToolGeneratedComment detects "Solution Draft Log" (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   const solutionDraftLog = '## 🤖 Solution Draft Log\nThis log file contains the complete execution trace of the AI solution draft process.';
   assertTrue(isToolGeneratedComment(solutionDraftLog), 'Solution Draft Log comment should be recognized as tool-generated');
 });
 
 await runTest('isToolGeneratedComment detects "Auto-restart" (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   const autoRestart = '## 🔄 Auto-restart 1/3\n\nDetected uncommitted changes from previous run.';
   assertTrue(isToolGeneratedComment(autoRestart), 'Auto-restart comment should be recognized as tool-generated');
 });
 
 await runTest('isToolGeneratedComment detects "Ready to merge" (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   const readyToMerge = '## ✅ Ready to merge\n\nThis pull request is now ready to be merged.';
   assertTrue(isToolGeneratedComment(readyToMerge), 'Ready to merge comment should be recognized as tool-generated');
 });
 
 await runTest('isToolGeneratedComment returns false for real AI comments (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   const aiComment = 'Follow-up pushed in commit 4c3c6016 after the latest owner feedback. The remaining issue was that the floor was a ColorRect.';
   assertFalse(isToolGeneratedComment(aiComment), 'Real AI comment should NOT be recognized as tool-generated');
 });
 
 await runTest('isToolGeneratedComment returns false for human comments (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   const humanComment = 'please fix the floor flash, it is still not working';
   assertFalse(isToolGeneratedComment(humanComment), 'Human comment should NOT be recognized as tool-generated');
 });
 
 await runTest('isToolGeneratedComment returns false for empty/null/non-string input (Issue #1625)', async () => {
-  const { isToolGeneratedComment } = await import('../src/solve.results.lib.mjs');
+  const { isToolGeneratedComment } = await import('../src/lib/github/solve/results.mjs');
   assertFalse(isToolGeneratedComment(''), 'Empty string should return false');
   assertFalse(isToolGeneratedComment(null), 'Null should return false');
   assertFalse(isToolGeneratedComment(undefined), 'Undefined should return false');
@@ -351,7 +351,7 @@ await runTest('isToolGeneratedComment returns false for empty/null/non-string in
 });
 
 await runTest('TOOL_GENERATED_COMMENT_MARKERS covers all known session-related markers (Issue #1625)', async () => {
-  const { TOOL_GENERATED_COMMENT_MARKERS } = await import('../src/solve.results.lib.mjs');
+  const { TOOL_GENERATED_COMMENT_MARKERS } = await import('../src/lib/github/solve/results.mjs');
   const expectedMarkers = ['AI Work Session Started', 'AI Work Session Completed', 'AI Work Session Resumed', 'Solution Draft Log', 'Auto-restart', 'Ready to merge'];
   for (const marker of expectedMarkers) {
     assertTrue(TOOL_GENERATED_COMMENT_MARKERS.includes(marker), `TOOL_GENERATED_COMMENT_MARKERS should include "${marker}"`);
@@ -363,8 +363,8 @@ await runTest('TOOL_GENERATED_COMMENT_MARKERS covers all known session-related m
 // AI-comment check, independent of whether the marker text happens to match.
 console.log('\n📋 Centralized Marker Module Tests (Issue #1625)\n');
 
-await runTest('tool-comments.lib.mjs exports every named marker constant', async () => {
-  const toolComments = await import('../src/tool-comments.lib.mjs');
+await runTest('lib/github/comments/tool-comments.mjs exports every named marker constant', async () => {
+  const toolComments = await import('../src/lib/github/comments/tool-comments.mjs');
   const expectedNames = ['AI_WORK_SESSION_STARTED_MARKER', 'AI_WORK_SESSION_COMPLETED_MARKER', 'AI_WORK_SESSION_RESUMED_MARKER', 'AUTO_RESUME_ON_LIMIT_RESET_MARKER', 'AUTO_RESTART_ON_LIMIT_RESET_MARKER', 'SOLUTION_DRAFT_LOG_MARKER', 'AUTO_RESTART_MARKER', 'AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER', 'READY_TO_MERGE_MARKER', 'AUTO_MERGED_MARKER', 'BILLING_LIMIT_MARKER', 'MAINTAINER_ACCESS_REQUEST_MARKER', 'LIVE_PROGRESS_SECTION_START_MARKER', 'LIVE_PROGRESS_SECTION_END_MARKER', 'SESSION_FORCE_KILLED_MARKER', 'REPOSITORY_INITIALIZATION_REQUIRED_MARKER', 'INTERACTIVE_SESSION_STARTED_MARKER', 'INTERACTIVE_SESSION_ENDED_MARKER', 'NOW_WORKING_SESSION_IS_ENDED_MARKER', 'SOLUTION_DRAFT_FAILED_MARKER', 'SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER', 'USAGE_LIMIT_REACHED_MARKER', 'WORKING_SESSION_SUMMARY_MARKER', 'WORKING_SESSION_SUMMARY_AUTOMATION_MARKER', 'WORKING_SESSION_SUMMARY_AUTOMATED_FOOTER'];
   for (const name of expectedNames) {
     assertTrue(typeof toolComments[name] === 'string' && toolComments[name].length > 0, `${name} should be a non-empty string export`);
@@ -372,7 +372,7 @@ await runTest('tool-comments.lib.mjs exports every named marker constant', async
 });
 
 await runTest('TOOL_GENERATED_COMMENT_MARKERS is derived from named constants (no orphaned literals)', async () => {
-  const toolComments = await import('../src/tool-comments.lib.mjs');
+  const toolComments = await import('../src/lib/github/comments/tool-comments.mjs');
   const expectedInList = [toolComments.AI_WORK_SESSION_STARTED_MARKER, toolComments.AI_WORK_SESSION_COMPLETED_MARKER, toolComments.AI_WORK_SESSION_RESUMED_MARKER, toolComments.AUTO_RESUME_ON_LIMIT_RESET_MARKER, toolComments.AUTO_RESTART_ON_LIMIT_RESET_MARKER, toolComments.SOLUTION_DRAFT_LOG_MARKER, toolComments.AUTO_RESTART_MARKER, toolComments.READY_TO_MERGE_MARKER, toolComments.AUTO_MERGED_MARKER, toolComments.BILLING_LIMIT_MARKER, toolComments.MAINTAINER_ACCESS_REQUEST_MARKER, toolComments.LIVE_PROGRESS_SECTION_START_MARKER, toolComments.SESSION_FORCE_KILLED_MARKER, toolComments.REPOSITORY_INITIALIZATION_REQUIRED_MARKER, toolComments.INTERACTIVE_SESSION_STARTED_MARKER, toolComments.NOW_WORKING_SESSION_IS_ENDED_MARKER, toolComments.SOLUTION_DRAFT_FAILED_MARKER, toolComments.SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, toolComments.USAGE_LIMIT_REACHED_MARKER, toolComments.WORKING_SESSION_SUMMARY_AUTOMATION_MARKER];
   for (const m of expectedInList) {
     assertTrue(toolComments.TOOL_GENERATED_COMMENT_MARKERS.includes(m), `TOOL_GENERATED_COMMENT_MARKERS should include "${m}" (via named constant)`);
@@ -380,15 +380,15 @@ await runTest('TOOL_GENERATED_COMMENT_MARKERS is derived from named constants (n
 });
 
 await runTest('SESSION_ENDING_MARKERS contains the two session-end markers', async () => {
-  const toolComments = await import('../src/tool-comments.lib.mjs');
+  const toolComments = await import('../src/lib/github/comments/tool-comments.mjs');
   assertTrue(Array.isArray(toolComments.SESSION_ENDING_MARKERS), 'SESSION_ENDING_MARKERS should be an array');
   assertTrue(toolComments.SESSION_ENDING_MARKERS.includes(toolComments.NOW_WORKING_SESSION_IS_ENDED_MARKER), 'should include NOW_WORKING_SESSION_IS_ENDED_MARKER');
   assertTrue(toolComments.SESSION_ENDING_MARKERS.includes(toolComments.AI_WORK_SESSION_COMPLETED_MARKER), 'should include AI_WORK_SESSION_COMPLETED_MARKER');
 });
 
-await runTest('solve.results.lib.mjs re-exports markers from tool-comments.lib.mjs (single source of truth)', async () => {
-  const resultsLib = await import('../src/solve.results.lib.mjs');
-  const toolComments = await import('../src/tool-comments.lib.mjs');
+await runTest('lib/github/solve/results.mjs re-exports markers from lib/github/comments/tool-comments.mjs (single source of truth)', async () => {
+  const resultsLib = await import('../src/lib/github/solve/results.mjs');
+  const toolComments = await import('../src/lib/github/comments/tool-comments.mjs');
   // The re-export should be reference-identical, not a copy.
   assertTrue(resultsLib.TOOL_GENERATED_COMMENT_MARKERS === toolComments.TOOL_GENERATED_COMMENT_MARKERS, 'TOOL_GENERATED_COMMENT_MARKERS should be the same array instance');
   assertTrue(resultsLib.isToolGeneratedComment === toolComments.isToolGeneratedComment, 'isToolGeneratedComment should be the same function');
@@ -397,7 +397,7 @@ await runTest('solve.results.lib.mjs re-exports markers from tool-comments.lib.m
 console.log('\n📋 In-Memory Comment ID Tracking Tests (Issue #1625)\n');
 
 await runTest('trackToolCommentId registers an ID and isToolTrackedCommentId finds it', async () => {
-  const { trackToolCommentId, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { trackToolCommentId, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   resetTrackedToolCommentIds();
   assertFalse(isToolTrackedCommentId(12345), 'ID should not be tracked before calling trackToolCommentId');
   trackToolCommentId(12345);
@@ -406,7 +406,7 @@ await runTest('trackToolCommentId registers an ID and isToolTrackedCommentId fin
 });
 
 await runTest('trackToolCommentId is a no-op for null/undefined', async () => {
-  const { trackToolCommentId, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { trackToolCommentId, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   resetTrackedToolCommentIds();
   trackToolCommentId(null);
   trackToolCommentId(undefined);
@@ -415,7 +415,7 @@ await runTest('trackToolCommentId is a no-op for null/undefined', async () => {
 });
 
 await runTest('getTrackedToolCommentIds returns an isolated snapshot', async () => {
-  const { trackToolCommentId, getTrackedToolCommentIds, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { trackToolCommentId, getTrackedToolCommentIds, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   resetTrackedToolCommentIds();
   trackToolCommentId(111);
   trackToolCommentId(222);
@@ -423,18 +423,18 @@ await runTest('getTrackedToolCommentIds returns an isolated snapshot', async () 
   assertTrue(snap instanceof Set, 'snapshot should be a Set');
   assertEqual(snap.size, 2, 'snapshot should have 2 entries');
   snap.add('999'); // mutate the snapshot
-  assertFalse((await import('../src/tool-comments.lib.mjs')).isToolTrackedCommentId(999), 'mutating the snapshot must not affect the real tracking set');
+  assertFalse((await import('../src/lib/github/comments/tool-comments.mjs')).isToolTrackedCommentId(999), 'mutating the snapshot must not affect the real tracking set');
 });
 
 await runTest('resetTrackedToolCommentIds clears the set', async () => {
-  const { trackToolCommentId, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { trackToolCommentId, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   trackToolCommentId(77);
   resetTrackedToolCommentIds();
   assertFalse(isToolTrackedCommentId(77), 'ID should not be tracked after reset');
 });
 
 await runTest('postTrackedComment parses comment ID from gh api JSON response', async () => {
-  const { postTrackedComment, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { postTrackedComment, isToolTrackedCommentId, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   resetTrackedToolCommentIds();
   // Build a minimal mock $ that records the command and returns a canned JSON body.
   const fakeResult = { code: 0, stdout: JSON.stringify({ id: 4270296598, body: 'hi' }), stderr: '' };
@@ -455,7 +455,7 @@ await runTest('postTrackedComment parses comment ID from gh api JSON response', 
 });
 
 await runTest('postTrackedComment reports failure when gh api returns non-zero exit', async () => {
-  const { postTrackedComment, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { postTrackedComment, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   resetTrackedToolCommentIds();
   const fakeResult = { code: 1, stdout: '', stderr: 'boom' };
   const mock$ = (...args) => {
@@ -470,7 +470,7 @@ await runTest('postTrackedComment reports failure when gh api returns non-zero e
 });
 
 await runTest('postTrackedComment throws if $ helper is missing', async () => {
-  const { postTrackedComment } = await import('../src/tool-comments.lib.mjs');
+  const { postTrackedComment } = await import('../src/lib/github/comments/tool-comments.mjs');
   let threw = false;
   try {
     await postTrackedComment({ owner: 'o', repo: 'r', targetNumber: 1, body: 'x' });
@@ -486,7 +486,7 @@ await runTest('postTrackedComment throws if $ helper is missing', async () => {
 // replied with HTTP 400 "Whoa there!". This test pins the option name so a
 // future rename can't silently regress the same footgun.
 await runTest('postTrackedComment passes body via stdin option to command-stream (Issue #1631)', async () => {
-  const { postTrackedComment, resetTrackedToolCommentIds } = await import('../src/tool-comments.lib.mjs');
+  const { postTrackedComment, resetTrackedToolCommentIds } = await import('../src/lib/github/comments/tool-comments.mjs');
   resetTrackedToolCommentIds();
   let capturedOptions = null;
   const fakeResult = { code: 0, stdout: JSON.stringify({ id: 1631001 }), stderr: '' };
@@ -520,31 +520,31 @@ await runTest('Cross-module: comment bodies posted at each site embed the centra
   // Spot-check by substring that each known posting site's literal body text
   // references the corresponding marker constant (not an ad-hoc string copy).
   const fs = await import('fs');
-  const { SOLUTION_DRAFT_LOG_MARKER, USAGE_LIMIT_REACHED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, READY_TO_MERGE_MARKER, AUTO_MERGED_MARKER, AUTO_RESTART_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, INTERACTIVE_SESSION_STARTED_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER } = await import('../src/tool-comments.lib.mjs');
-  const githubLib = fs.readFileSync('./src/github.lib.mjs', 'utf-8');
-  assertTrue(githubLib.includes('SOLUTION_DRAFT_LOG_MARKER'), 'github.lib.mjs should reference SOLUTION_DRAFT_LOG_MARKER');
-  assertTrue(githubLib.includes('USAGE_LIMIT_REACHED_MARKER'), 'github.lib.mjs should reference USAGE_LIMIT_REACHED_MARKER');
-  assertTrue(githubLib.includes('SOLUTION_DRAFT_FAILED_MARKER'), 'github.lib.mjs should reference SOLUTION_DRAFT_FAILED_MARKER');
-  assertTrue(githubLib.includes('NOW_WORKING_SESSION_IS_ENDED_MARKER'), 'github.lib.mjs should reference NOW_WORKING_SESSION_IS_ENDED_MARKER');
+  const { SOLUTION_DRAFT_LOG_MARKER, USAGE_LIMIT_REACHED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, READY_TO_MERGE_MARKER, AUTO_MERGED_MARKER, AUTO_RESTART_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, INTERACTIVE_SESSION_STARTED_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER } = await import('../src/lib/github/comments/tool-comments.mjs');
+  const githubLib = fs.readFileSync('./src/lib/github/index.mjs', 'utf-8');
+  assertTrue(githubLib.includes('SOLUTION_DRAFT_LOG_MARKER'), 'lib/github/index.mjs should reference SOLUTION_DRAFT_LOG_MARKER');
+  assertTrue(githubLib.includes('USAGE_LIMIT_REACHED_MARKER'), 'lib/github/index.mjs should reference USAGE_LIMIT_REACHED_MARKER');
+  assertTrue(githubLib.includes('SOLUTION_DRAFT_FAILED_MARKER'), 'lib/github/index.mjs should reference SOLUTION_DRAFT_FAILED_MARKER');
+  assertTrue(githubLib.includes('NOW_WORKING_SESSION_IS_ENDED_MARKER'), 'lib/github/index.mjs should reference NOW_WORKING_SESSION_IS_ENDED_MARKER');
   assertFalse(githubLib.includes('Administrator-only CLI details'), 'issue failure log comments should not include stale admin-only boilerplate');
-  const autoMerge = fs.readFileSync('./src/solve.auto-merge.lib.mjs', 'utf-8');
+  const autoMerge = fs.readFileSync('./src/lib/github/merge/auto-merge.mjs', 'utf-8');
   // Issue #4082: the "Ready to merge" comment is posted from its own module.
-  const readyComment = fs.readFileSync('./src/solve.auto-merge-ready-comment.lib.mjs', 'utf-8');
-  assertTrue(readyComment.includes('READY_TO_MERGE_MARKER'), 'solve.auto-merge-ready-comment.lib.mjs should reference READY_TO_MERGE_MARKER');
-  assertTrue(autoMerge.includes('postReadyStatusComment'), 'solve.auto-merge.lib.mjs should post the ready comment through solve.auto-merge-ready-comment.lib.mjs');
-  assertTrue(autoMerge.includes('AUTO_MERGED_MARKER'), 'solve.auto-merge.lib.mjs should reference AUTO_MERGED_MARKER');
-  const watch = fs.readFileSync('./src/solve.watch.lib.mjs', 'utf-8');
-  assertTrue(watch.includes('buildUncommittedChangesRestartComment'), 'solve.watch.lib.mjs should post the shared auto-restart comment');
-  const exhaustion = fs.readFileSync('./src/auto-restart-exhaustion.lib.mjs', 'utf-8');
-  assertTrue(exhaustion.includes('AUTO_RESTART_MARKER'), 'auto-restart-exhaustion.lib.mjs should reference AUTO_RESTART_MARKER');
-  const forceKilled = fs.readFileSync('./src/session-force-killed-comment.lib.mjs', 'utf-8');
-  assertTrue(forceKilled.includes('SESSION_FORCE_KILLED_MARKER'), 'session-force-killed-comment.lib.mjs should reference SESSION_FORCE_KILLED_MARKER');
-  const repoSetup = fs.readFileSync('./src/solve.repo-setup.lib.mjs', 'utf-8');
-  assertTrue(repoSetup.includes('REPOSITORY_INITIALIZATION_REQUIRED_MARKER'), 'solve.repo-setup.lib.mjs should reference REPOSITORY_INITIALIZATION_REQUIRED_MARKER');
-  const interactive = fs.readFileSync('./src/interactive-mode.lib.mjs', 'utf-8');
-  assertTrue(interactive.includes('INTERACTIVE_SESSION_STARTED_MARKER'), 'interactive-mode.lib.mjs should reference INTERACTIVE_SESSION_STARTED_MARKER');
+  const readyComment = fs.readFileSync('./src/lib/github/merge/auto-merge-ready-comment.mjs', 'utf-8');
+  assertTrue(readyComment.includes('READY_TO_MERGE_MARKER'), 'lib/github/merge/auto-merge-ready-comment.mjs should reference READY_TO_MERGE_MARKER');
+  assertTrue(autoMerge.includes('postReadyStatusComment'), 'lib/github/merge/auto-merge.mjs should post the ready comment through lib/github/merge/auto-merge-ready-comment.mjs');
+  assertTrue(autoMerge.includes('AUTO_MERGED_MARKER'), 'lib/github/merge/auto-merge.mjs should reference AUTO_MERGED_MARKER');
+  const watch = fs.readFileSync('./src/lib/github/solve/watch.mjs', 'utf-8');
+  assertTrue(watch.includes('buildUncommittedChangesRestartComment'), 'lib/github/solve/watch.mjs should post the shared auto-restart comment');
+  const exhaustion = fs.readFileSync('./src/lib/automation/auto-restart-exhaustion.mjs', 'utf-8');
+  assertTrue(exhaustion.includes('AUTO_RESTART_MARKER'), 'lib/automation/auto-restart-exhaustion.mjs should reference AUTO_RESTART_MARKER');
+  const forceKilled = fs.readFileSync('./src/lib/sessions/force-killed-comment.mjs', 'utf-8');
+  assertTrue(forceKilled.includes('SESSION_FORCE_KILLED_MARKER'), 'lib/sessions/force-killed-comment.mjs should reference SESSION_FORCE_KILLED_MARKER');
+  const repoSetup = fs.readFileSync('./src/lib/github/repositories/repo-setup.mjs', 'utf-8');
+  assertTrue(repoSetup.includes('REPOSITORY_INITIALIZATION_REQUIRED_MARKER'), 'lib/github/repositories/repo-setup.mjs should reference REPOSITORY_INITIALIZATION_REQUIRED_MARKER');
+  const interactive = fs.readFileSync('./src/lib/github/comments/interactive-mode.mjs', 'utf-8');
+  assertTrue(interactive.includes('INTERACTIVE_SESSION_STARTED_MARKER'), 'lib/github/comments/interactive-mode.mjs should reference INTERACTIVE_SESSION_STARTED_MARKER');
   const githubLibContent = githubLib;
-  assertTrue(githubLibContent.includes('MAINTAINER_ACCESS_REQUEST_MARKER') || githubLibContent.includes('Allow edits by maintainers'), 'github.lib.mjs should reference Allow edits by maintainers (direct or via marker)');
+  assertTrue(githubLibContent.includes('MAINTAINER_ACCESS_REQUEST_MARKER') || githubLibContent.includes('Allow edits by maintainers'), 'lib/github/index.mjs should reference Allow edits by maintainers (direct or via marker)');
   // Ensure markers are non-empty strings (catches a silent typo that removes a constant)
   for (const m of [SOLUTION_DRAFT_LOG_MARKER, USAGE_LIMIT_REACHED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, READY_TO_MERGE_MARKER, AUTO_MERGED_MARKER, AUTO_RESTART_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, INTERACTIVE_SESSION_STARTED_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER]) {
     assertTrue(typeof m === 'string' && m.length > 0, `marker constant should be non-empty string, got ${JSON.stringify(m)}`);
@@ -552,7 +552,7 @@ await runTest('Cross-module: comment bodies posted at each site embed the centra
 });
 
 await runTest('isToolGeneratedComment matches every newly added marker', async () => {
-  const { isToolGeneratedComment, AUTO_MERGED_MARKER, BILLING_LIMIT_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, LIVE_PROGRESS_SECTION_START_MARKER } = await import('../src/tool-comments.lib.mjs');
+  const { isToolGeneratedComment, AUTO_MERGED_MARKER, BILLING_LIMIT_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, LIVE_PROGRESS_SECTION_START_MARKER } = await import('../src/lib/github/comments/tool-comments.mjs');
   for (const marker of [AUTO_MERGED_MARKER, BILLING_LIMIT_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, LIVE_PROGRESS_SECTION_START_MARKER]) {
     assertTrue(isToolGeneratedComment(`## 🤖 ${marker}\n\nsome content`), `isToolGeneratedComment should match "${marker}"`);
   }

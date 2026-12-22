@@ -17,8 +17,8 @@
  *   node examples/auth-failure-retry-demo.mjs
  *   node examples/auth-failure-retry-demo.mjs "Failed to authenticate. API Error: 401 Invalid bearer token" authentication_failed 401
  */
-import { detectSubscriptionError, formatSubscriptionDetectionLine } from '../src/subscription-error.lib.mjs';
-import { createAuthFailureRetry } from '../src/auth-failure-retry.lib.mjs';
+import { detectSubscriptionError, formatSubscriptionDetectionLine } from '../src/lib/limits/subscription-error.mjs';
+import { createAuthFailureRetry } from '../src/lib/auth/auth-failure-retry.mjs';
 
 const [customMessage, customCode, customStatus] = process.argv.slice(2);
 const cases = customMessage

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { shareScopedCodexSessions } from '../src/codex-sessions.lib.mjs';
-import { restoreCodexRolloutFromContainer } from '../src/session-kill-resume.fresh-session.lib.mjs';
-import { publishCodexRollout } from '../src/codex-rollout-publication.lib.mjs';
+import { shareScopedCodexSessions } from '../src/lib/codex/sessions.mjs';
+import { restoreCodexRolloutFromContainer } from '../src/lib/sessions/kill/resume.fresh-session.mjs';
+import { publishCodexRollout } from '../src/lib/codex/rollout-publication.mjs';
 
 for (const crossDevice of [false, true]) {
   test(`legacy rollout migration preserves a concurrent canonical writer (${crossDevice ? 'cross-device' : 'same-device'})`, async t => {

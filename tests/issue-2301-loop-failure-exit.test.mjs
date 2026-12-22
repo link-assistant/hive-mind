@@ -10,9 +10,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { getLoopToolFailure, hasLoopToolFailure, recordLoopToolFailure, resetLoopToolFailure } from '../src/automation-failure.lib.mjs';
-import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
-import { attachFinalLogIfMissing } from '../src/attach-logs-guarantee.lib.mjs';
+import { getLoopToolFailure, hasLoopToolFailure, recordLoopToolFailure, resetLoopToolFailure } from '../src/lib/automation/automation-failure.mjs';
+import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { attachFinalLogIfMissing } from '../src/lib/logging/attach-logs-guarantee.mjs';
 
 const finalize = async () => {
   const exits = [];
@@ -53,7 +53,7 @@ test('a run without a loop failure still exits 0', async () => {
 });
 
 test('every loop stop on a failed AI session records the failure', async () => {
-  for (const file of ['src/solve.auto-merge.lib.mjs', 'src/solve.watch.lib.mjs']) {
+  for (const file of ['src/lib/github/merge/auto-merge.mjs', 'src/lib/github/solve/watch.mjs']) {
     const source = await fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8');
     const reports = source.split('await reportAutomationStop({').slice(1);
     const reasons = [];

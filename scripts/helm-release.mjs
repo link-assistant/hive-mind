@@ -8,16 +8,16 @@
  * This script packages and publishes the Helm chart to the gh-pages branch.
  * It expects Helm to be installed and Git to be configured.
  *
- * The logic lives in scripts/helm-release.lib.mjs so it can be unit-tested
+ * The logic lives in scripts/lib/helm-release.mjs so it can be unit-tested
  * (see tests/helm-release-2082.test.mjs). This file only parses arguments.
  *
  * Set HIVE_MIND_CI_VERBOSE=1 to trace every command and its exit code.
  */
 
-import { isVerbose } from './run-command.lib.mjs';
-import { releaseHelmChart } from './helm-release.lib.mjs';
+import { isVerbose } from '../src/lib/ci/run-command.mjs';
+import { releaseHelmChart } from './lib/helm-release.mjs';
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { makeConfig } = await use('lino-arguments');

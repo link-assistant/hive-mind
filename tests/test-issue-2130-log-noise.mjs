@@ -17,10 +17,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildAuthRemedyLines } from '../src/formal-ai.lib.mjs';
-import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../src/codex.run-diagnostics.lib.mjs';
-import { QUIET_PROBE, quietProbe } from '../src/quiet-probe.lib.mjs';
-import { setupGitCredentialHelper } from '../src/solve.repo-setup.lib.mjs';
+import { buildAuthRemedyLines } from '../src/lib/formal-ai/index.mjs';
+import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../src/lib/codex/runtime/run-diagnostics.mjs';
+import { QUIET_PROBE, quietProbe } from '../src/lib/runtime/quiet-probe.mjs';
+import { setupGitCredentialHelper } from '../src/lib/github/repositories/repo-setup.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -47,7 +47,7 @@ test('buildAuthRemedyLines replaces the vendor remedy for a Formal AI model', ()
 });
 
 test('every tool adapter routes its vendor login advice through buildAuthRemedyLines', async () => {
-  for (const file of ['src/codex.lib.mjs', 'src/claude.connection.lib.mjs']) {
+  for (const file of ['src/lib/tools/codex.mjs', 'src/lib/claude/runtime/connection.mjs']) {
     const source = await readFile(join(repoRoot, file), 'utf8');
     assert.ok(source.includes('buildAuthRemedyLines'), `${file} builds its remedy through the helper`);
     const code = source
@@ -217,7 +217,7 @@ test('setupGitCredentialHelper warns only when no credential helper could be con
 test('checkFileInBranch runs its existence probe silently', async () => {
   // claude-02-FTn7sm.log:84,86 — two bare "gh: Not Found (HTTP 404)" lines that
   // are the *expected* answer of a probe, plus the full contents JSON on a hit.
-  const source = await readFile(join(repoRoot, 'src', 'github.lib.mjs'), 'utf8');
+  const source = await readFile(join(repoRoot, 'src', 'lib/github/index.mjs'), 'utf8');
   assert.match(source, /\$\(QUIET_PROBE\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/contents/, 'the contents probe does not mirror gh output');
 });
 
@@ -288,14 +288,14 @@ test('the probes evidenced in the attached logs are all quiet now', async () => 
   // Each entry is a raw payload counted in agent-11-0JuEzF.log, where 597 KB of
   // mirrored `gh` output landed in the log that is attached to the pull request.
   const probes = [
-    { file: 'src/github-terminal-state.lib.mjs', pattern: /rawDollar\(QUIET_PROBE\)/, why: 'a ~33 KB pull request object, once per watch iteration' },
-    { file: 'src/post-finish-sanitization-sweep.lib.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/issues\/\$\{prNumber\}\/comments/, why: '46 KB of comment JSON per restart' },
+    { file: 'src/lib/github/terminal-state.mjs', pattern: /rawDollar\(QUIET_PROBE\)/, why: 'a ~33 KB pull request object, once per watch iteration' },
+    { file: 'src/lib/github/logs/post-finish-sanitization-sweep.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/issues\/\$\{prNumber\}\/comments/, why: '46 KB of comment JSON per restart' },
     // Issue #3740: the library runs `gh auth token` with execFile and returns the value without printing it.
-    { file: 'src/token-sanitization.lib.mjs', pattern: /loadSensitiveDataSanitizer\(\)\.knownSecretsFromGitHubAuth\(\)/, why: 'the call that discovers which secrets must be masked' },
-    { file: 'src/github.lib.mjs', pattern: /\$\(QUIET_PROBE\)`gh auth status --show-token`/, why: 'a live credential in clear text' },
-    { file: 'src/solve.feedback.lib.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/pulls\/\$\{prNumber\}\/comments --paginate`/, why: 'whole comment lists per watch iteration' },
-    { file: 'src/solve.auto-pr.lib.mjs', pattern: /quietProbe\(\$\)`gh api graphql -f query=\$\{issueNodeQuery\}/, why: 'a bare "I_kwDO..." node ID' },
-    { file: 'src/git.lib.mjs', pattern: /const \$ = quietProbe\(dollar\);/, why: 'a bare commit SHA, seven times' },
+    { file: 'src/lib/logging/sanitize/token-sanitization.mjs', pattern: /loadSensitiveDataSanitizer\(\)\.knownSecretsFromGitHubAuth\(\)/, why: 'the call that discovers which secrets must be masked' },
+    { file: 'src/lib/github/index.mjs', pattern: /\$\(QUIET_PROBE\)`gh auth status --show-token`/, why: 'a live credential in clear text' },
+    { file: 'src/lib/github/solve/feedback.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/pulls\/\$\{prNumber\}\/comments --paginate`/, why: 'whole comment lists per watch iteration' },
+    { file: 'src/lib/github/pulls/auto-pr.mjs', pattern: /quietProbe\(\$\)`gh api graphql -f query=\$\{issueNodeQuery\}/, why: 'a bare "I_kwDO..." node ID' },
+    { file: 'src/lib/git/index.mjs', pattern: /const \$ = quietProbe\(dollar\);/, why: 'a bare commit SHA, seven times' },
   ];
 
   for (const { file, pattern, why } of probes) {
@@ -309,7 +309,7 @@ test('callers do not defeat the quiet terminal-state probes (issue #2144)', asyn
   // `$`, which silently overrode that. The log attached to
   // link-assistant/formal-ai#927 still carried the repository, pull request,
   // both branch and the full issue payloads, once per watch iteration.
-  const callers = ['src/solve.auto-merge.lib.mjs', 'src/solve.watch.lib.mjs', 'src/solve.auto-merge-attempt.lib.mjs'];
+  const callers = ['src/lib/github/merge/auto-merge.mjs', 'src/lib/github/solve/watch.mjs', 'src/lib/github/merge/auto-merge-attempt.mjs'];
 
   for (const file of callers) {
     const source = await readFile(join(repoRoot, file), 'utf8');

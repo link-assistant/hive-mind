@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
-import { inspectRouterTaskEnvironment } from '../../src/router-task-auth.lib.mjs';
+import { buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
+import { inspectRouterTaskEnvironment } from '../../src/lib/router/task-auth.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'router-extra-native-'));
 const inherited = { ...process.env };
@@ -36,15 +36,15 @@ globalThis.use = async name => {
 
 const nativeAuthFile = (tool, home, env) => (['agent', 'opencode'].includes(tool) ? path.join(env.XDG_DATA_HOME, tool === 'agent' ? 'link-assistant-agent' : 'opencode', 'auth.json') : path.join(home, `.${tool}`, 'oauth_creds.json'));
 const adapters = {};
-const { validateToolConnection } = await import('../../src/tool-connection-validation.lib.mjs');
-const { runStartupChecks } = await import('../../src/hive.startup-checks.lib.mjs');
+const { validateToolConnection } = await import('../../src/lib/tools/runtime/connection-validation.mjs');
+const { runStartupChecks } = await import('../../src/lib/hive/startup-checks.mjs');
 for (const [tool, suffix, model] of [
   ['agent', 'Agent', 'sonnet'],
   ['opencode', 'OpenCode', 'sonnet'],
   ['gemini', 'Gemini', 'gemini-2.5-pro'],
   ['qwen', 'Qwen', 'qwen3-coder-plus'],
 ]) {
-  const module = await import(`../../src/${tool}.lib.mjs`);
+  const module = await import(`../../src/lib/tools/${tool}.mjs`);
   adapters[tool] = { execute: module[`execute${suffix}Command`], validate: module[`validate${suffix}Connection`], model };
 }
 

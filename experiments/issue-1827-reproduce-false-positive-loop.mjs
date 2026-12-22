@@ -18,8 +18,8 @@
  * Run: node experiments/issue-1827-reproduce-false-positive-loop.mjs
  */
 
-import { checkForNonBotComments } from '../src/solve.auto-merge-helpers.lib.mjs';
-import { trackToolCommentId, resetTrackedToolCommentIds } from '../src/tool-comments.lib.mjs';
+import { checkForNonBotComments } from '../src/lib/github/merge/auto-merge-helpers.mjs';
+import { trackToolCommentId, resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 const response = value => ({
   code: 0,

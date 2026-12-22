@@ -3,9 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ISSUE_COMPLETION_GOAL } from '../src/issue-completion.prompts.lib.mjs';
-import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, describeAuxiliaryModelCallsPolicy } from '../src/auxiliary-model-calls-policy.lib.mjs';
-import { buildAgentCommanderToolOptions } from '../src/agent-commander.lib.mjs';
+import { ISSUE_COMPLETION_GOAL } from '../src/lib/prompts/issue-completion.mjs';
+import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, describeAuxiliaryModelCallsPolicy } from '../src/lib/agents/auxiliary-model-calls-policy.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/tools/agent-commander.mjs';
 import { readFile } from 'node:fs/promises';
 
 const tools = ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen'];
@@ -13,7 +13,7 @@ const params = { issueUrl: 'https://github.com/link-assistant/hive-mind/issues/2
 
 for (const tool of tools) {
   test(`${tool}: system, initial and continuation prompts carry the complete-delivery goal`, async () => {
-    const prompts = await import(`../src/${tool}.prompts.lib.mjs`);
+    const prompts = await import(`../src/lib/prompts/${tool}.mjs`);
     for (const isContinueMode of [false, true]) {
       const user = prompts.buildUserPrompt({ ...params, isContinueMode });
       assert.ok(user.includes(ISSUE_COMPLETION_GOAL), `${tool} ${isContinueMode ? 'continuation' : 'initial'} prompt`);
@@ -31,7 +31,7 @@ for (const tool of tools) {
 }
 
 test('claude: the short minimal-context resume prompt still states the goal', async () => {
-  const { buildUserPrompt } = await import('../src/claude.prompts.lib.mjs');
+  const { buildUserPrompt } = await import('../src/lib/prompts/claude.mjs');
   const prompt = buildUserPrompt({ ...params, isContinueMode: true, feedbackLines: ['Minimal auto-restart prompt'], argv: { minimalRestartContext: true, resume: 'session-123' } });
   assert.equal(prompt, `Minimal auto-restart prompt\n${ISSUE_COMPLETION_GOAL}\n`);
 });
@@ -50,8 +50,8 @@ test('codex: native goals stay enabled whether or not auxiliary calls are disabl
 });
 
 test('codex: the direct executor appends the goals flag outside the auxiliary policy', async () => {
-  const source = await readFile(new URL('../src/codex.lib.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/lib/tools/codex.mjs', import.meta.url), 'utf8');
   const goals = source.indexOf('buildCodexEssentialFeatureConfigArgs()');
-  assert.ok(goals > 0, 'codex.lib.mjs appends the essential feature flags');
+  assert.ok(goals > 0, 'lib/tools/codex.mjs appends the essential feature flags');
   assert.ok(source.lastIndexOf('if (', goals) < source.lastIndexOf('// Issue #2406', goals), 'the flags are not behind a policy condition');
 });

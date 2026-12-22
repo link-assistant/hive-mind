@@ -14,7 +14,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { repairPullRequestBodyLinks } from '../../src/pr-image-link-repair.lib.mjs';
+import { repairPullRequestBodyLinks } from '../../src/lib/github/pulls/pr-image-link-repair.mjs';
 
 const execFileAsync = promisify(execFile);
 

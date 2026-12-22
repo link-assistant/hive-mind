@@ -13,9 +13,9 @@ import { pathToFileURL } from 'node:url';
 import { BOX_OWNER, ROOT_OWNER, createDockerSimulator } from '../tests/formal-ai-docker-simulator.mjs';
 
 const srcDir = path.resolve(process.argv[2] || new URL('../src', import.meta.url).pathname);
-const sidecarLib = await import(pathToFileURL(path.join(srcDir, 'formal-ai-sidecar.lib.mjs')).href);
-const { FORMAL_AI_IMAGE_REPOSITORY } = await import(pathToFileURL(path.join(srcDir, 'formal-ai-image.lib.mjs')).href);
-const { FORMAL_AI_BOOTSTRAP_VERSION } = await import(pathToFileURL(path.join(srcDir, 'formal-ai-version.lib.mjs')).href);
+const sidecarLib = await import(pathToFileURL(path.join(srcDir, 'lib/formal-ai/sidecar.mjs')).href);
+const { FORMAL_AI_IMAGE_REPOSITORY } = await import(pathToFileURL(path.join(srcDir, 'lib/formal-ai/image.mjs')).href);
+const { FORMAL_AI_BOOTSTRAP_VERSION } = await import(pathToFileURL(path.join(srcDir, 'lib/formal-ai/version.mjs')).href);
 
 const image = `${FORMAL_AI_IMAGE_REPOSITORY}:${FORMAL_AI_BOOTSTRAP_VERSION}`;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-formal-ai-3583-exp-'));

@@ -38,13 +38,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 
-import { isAiToolScratchFile, isSolverBookkeepingFile } from '../src/ai-tool-scratch.lib.mjs';
-import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/pr-draft-state.lib.mjs';
-import { __measureDiffForTests as measureDiff } from '../src/pull-request-changes.lib.mjs';
-import { resetRepeatedToolCallState } from '../src/repeated-tool-call-breaker.lib.mjs';
-import { captureSessionChangeBaseline, EXIT_CODE_SOLVE_NO_CHANGES, evaluateSessionChanges, isFormalAiNonExecutedState, isSolverCommit, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/session-changes.lib.mjs';
-import { checkForAiCreatedComments } from '../src/solve.session-comments.lib.mjs';
-import { FINISHED_WITHOUT_CHANGES_MARKER, SESSION_EFFECT_UNVERIFIED_MARKER, TOOL_GENERATED_COMMENT_MARKERS } from '../src/tool-comments.lib.mjs';
+import { isAiToolScratchFile, isSolverBookkeepingFile } from '../src/lib/agents/ai-tool-scratch.mjs';
+import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/lib/github/pulls/pr-draft-state.mjs';
+import { __measureDiffForTests as measureDiff } from '../src/lib/github/pulls/pull-request-changes.mjs';
+import { resetRepeatedToolCallState } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
+import { captureSessionChangeBaseline, EXIT_CODE_SOLVE_NO_CHANGES, evaluateSessionChanges, isFormalAiNonExecutedState, isSolverCommit, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/lib/github/comments/session-changes.mjs';
+import { checkForAiCreatedComments } from '../src/lib/github/solve/session-comments.mjs';
+import { FINISHED_WITHOUT_CHANGES_MARKER, SESSION_EFFECT_UNVERIFIED_MARKER, TOOL_GENERATED_COMMENT_MARKERS } from '../src/lib/github/comments/tool-comments.mjs';
 
 const OWNER = 'link-assistant';
 const REPO = 'hive-mind';
@@ -159,7 +159,7 @@ const startRun = async (state, { model = 'formal-ai', logText = '' } = {}) => {
   return $;
 };
 
-/** verifyResults() (solve.results.lib.mjs), reduced to the readiness decision. */
+/** verifyResults() (lib/github/solve/results.mjs), reduced to the readiness decision. */
 const verifyReadiness = async $ => {
   const outcome = await reportSessionWithoutChanges({ owner: OWNER, repo: REPO, prNumber: PR, issueNumber: ISSUE, $, log });
   let ready = null;

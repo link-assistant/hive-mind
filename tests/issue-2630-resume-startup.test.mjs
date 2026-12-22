@@ -4,8 +4,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as startup from '../src/isolation-runner.resume.lib.mjs';
-import { reportRecoveryLifecycle } from '../src/session-recovery-lifecycle.lib.mjs';
+import * as startup from '../src/lib/docker/isolation/resume.mjs';
+import { reportRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
 
 function probe(states) {
   let elapsed = 0;

@@ -26,10 +26,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { buildDockerArgv, buildGitIdentityEnv, buildSolveArgv, DRAFT_DECISION_CODES, DRAFT_GIT_IDENTITY, decideDraft, FORBIDDEN_DRAFT_SOLVE_FLAGS, FORMAL_AI_DRAFT_LABEL, FORMAL_AI_DRAFT_OPT_OUT_LABEL, formatDecisionOutputs, keepPullRequestAsDraftArgs, labelPullRequestArgs, readIssueEvent } from '../scripts/formal-ai-draft.lib.mjs';
-import { createYargsConfig } from '../src/solve.config.lib.mjs';
-import { resolveYargsFactory } from '../src/yargs-factory.lib.mjs';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { buildDockerArgv, buildGitIdentityEnv, buildSolveArgv, DRAFT_DECISION_CODES, DRAFT_GIT_IDENTITY, decideDraft, FORBIDDEN_DRAFT_SOLVE_FLAGS, FORMAL_AI_DRAFT_LABEL, FORMAL_AI_DRAFT_OPT_OUT_LABEL, formatDecisionOutputs, keepPullRequestAsDraftArgs, labelPullRequestArgs, readIssueEvent } from '../src/lib/github/automation/formal-ai-draft.mjs';
+import { createYargsConfig } from '../src/lib/solve/config.mjs';
+import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const ISSUE_URL = 'https://github.com/link-assistant/hive-mind/issues/2233';
 const workflow = readFileSync('.github/workflows/formal-ai-draft.yml', 'utf8');

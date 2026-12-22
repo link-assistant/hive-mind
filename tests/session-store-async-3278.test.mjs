@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createSessionStore } from '../src/session-store.lib.mjs';
+import { createSessionStore } from '../src/lib/sessions/store.mjs';
 
 const startTime = new Date('2026-06-14T18:00:00.000Z');
 

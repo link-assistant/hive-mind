@@ -9,8 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { $ as nativeDollar } from 'command-stream';
 import { isFixtureProcessAlive as alive } from './process-liveness.mjs';
-import { buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
+import { buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
 
 globalThis.use = async name => {
   const packageName = name.replace(/@\d[^/]*$/, '');
@@ -21,7 +21,7 @@ globalThis.use = async name => {
   if (packageName === 'getenv') return (key, fallback) => process.env[key] ?? fallback;
   return import(packageName);
 };
-const { executeClaudeCommand } = await import('../../src/claude.lib.mjs');
+const { executeClaudeCommand } = await import('../../src/lib/tools/claude.mjs');
 const fixture = fileURLToPath(new URL('./router-lifetime-native-fixture.mjs', import.meta.url));
 
 for (const security of [true, false])

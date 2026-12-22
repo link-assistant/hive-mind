@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 if (typeof globalThis.use === 'undefined') globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 const { $: raw } = await use('command-stream@2.4.0');
-const mod = process.argv[2] || '../src/github-rate-limit.lib.mjs';
+const mod = process.argv[2] || '../src/lib/github/rate-limit.mjs';
 const { wrapDollarWithGhRetry } = await import(mod);
 
 const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));

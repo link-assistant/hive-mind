@@ -7,15 +7,15 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/claude.stream-events.lib.mjs';
-import { assessClaudeTurnCompletion } from '../src/claude.print-turn.lib.mjs';
-import { resolveOomKilledState, getOomEventObservedAt } from '../src/session-monitor.oom.lib.mjs';
-import { buildKillCompletionSections, announceKillOnPullRequest } from '../src/session-monitor.kill-sections.lib.mjs';
-import { resolveTelegramContainerResourceLimits } from '../src/telegram-container-resource-limits.lib.mjs';
-import { getClaudeEnv } from '../src/config.lib.mjs';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
+import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/claude/runtime/stream-events.mjs';
+import { assessClaudeTurnCompletion } from '../src/lib/claude/runtime/print-turn.mjs';
+import { resolveOomKilledState, getOomEventObservedAt } from '../src/lib/sessions/monitor/oom.mjs';
+import { buildKillCompletionSections, announceKillOnPullRequest } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { resolveTelegramContainerResourceLimits } from '../src/lib/telegram/container-resource-limits.mjs';
+import { getClaudeEnv } from '../src/lib/config/config.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
 
 const rejection = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
 const cancelledSubagent = {

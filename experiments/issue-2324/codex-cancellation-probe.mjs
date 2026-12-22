@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { $ } from 'command-stream';
-import { executeCodexCommand } from '../../src/codex.lib.mjs';
-import { resetRepeatedToolCallState } from '../../src/tool-call-loop-guard.lib.mjs';
-import { withGeolocationPolicy } from '../../src/geolocation-policy.lib.mjs';
+import { executeCodexCommand } from '../../src/lib/tools/codex.mjs';
+import { resetRepeatedToolCallState } from '../../src/lib/tools/runtime/call-loop-guard.mjs';
+import { withGeolocationPolicy } from '../../src/lib/prompts/geolocation-policy.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'codex-cancellation-2324-'));
 const binary = join(directory, 'codex-fixture.mjs');

@@ -1,15 +1,15 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MODEL_CATALOGUE_TOOLS, getBundledModelMap, listBundledModelIds, mergeModelCatalogue } from '../src/model-catalogue.lib.mjs';
-import { fetchModelsDevMetadata, normalizeCataloguePayload } from '../src/model-catalogue-fetch.lib.mjs';
-import { lookupModelInfo } from '../src/model-info.lib.mjs';
-import { formatModelSpec } from '../src/model-catalogue-render.lib.mjs';
+import { MODEL_CATALOGUE_TOOLS, getBundledModelMap, listBundledModelIds, mergeModelCatalogue } from '../src/lib/models/catalogue.mjs';
+import { fetchModelsDevMetadata, normalizeCataloguePayload } from '../src/lib/models/catalogue-fetch.mjs';
+import { lookupModelInfo } from '../src/lib/models/info.mjs';
+import { formatModelSpec } from '../src/lib/models/catalogue-render.mjs';
 import { defaultModels, mapModelForTool, resolveDefaultFallbackModel, supports1mContext, validateModelName } from '../src/models/index.mjs';
-import { buildAgentCommanderToolOptions } from '../src/agent-commander.lib.mjs';
-import { getBundledReasoningCapabilities, REASONING_EFFORT_ORDER } from '../src/model-reasoning.lib.mjs';
-import { resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
-import { buildOrganizationInvocation } from '../src/organize.ai.lib.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/tools/agent-commander.mjs';
+import { getBundledReasoningCapabilities, REASONING_EFFORT_ORDER } from '../src/lib/models/reasoning.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { buildOrganizationInvocation } from '../src/lib/organize/ai.mjs';
 
 for (const tool of MODEL_CATALOGUE_TOOLS) {
   test(`${tool} accepts its default, every shipped alias, canonical ID and fallback`, () => {

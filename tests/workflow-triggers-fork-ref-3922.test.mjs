@@ -38,7 +38,7 @@ process.env.PATH = `${fakeDir}:${process.env.PATH}`;
 process.env.HIVE_MIND_GITHUB_RETRY_DELAY_MS = '1';
 after(() => rmSync(fakeDir, { recursive: true, force: true }));
 
-const { checkWorkflowsHavePRTriggers, describeWorkflowTriggers } = await import('../src/github-merge-ci-signals.lib.mjs');
+const { checkWorkflowsHavePRTriggers, describeWorkflowTriggers } = await import('../src/lib/github/merge/ci-signals.mjs');
 
 test('the PR head SHA finds the workflow files of a fork pull request', async () => {
   const result = await checkWorkflowsHavePRTriggers('G-Ivan-A', 'mango_ba_prompts', false, sha);
@@ -57,7 +57,7 @@ test('a failed lookup is reported with its reason instead of an empty "()" list'
 });
 
 test('getMergeBlockers reads workflow files at the head SHA, not at the fork branch name', () => {
-  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'solve.auto-merge-helpers.lib.mjs'), 'utf8');
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'lib/github/merge/auto-merge-helpers.mjs'), 'utf8');
   assert.equal(source.match(/checkWorkflowsHavePRTriggers\(owner, repo, verbose, ciStatus\.sha \|\| prBranchRef\)/g)?.length, 2);
   assert.doesNotMatch(source, /PR\/push triggers \(\$\{prTriggers\.workflows\.map/);
 });

@@ -2,7 +2,7 @@
 /**
  * Version Info Unit Tests
  *
- * Tests for the version-info.lib.mjs functionality:
+ * Tests for the lib/version/info.mjs functionality:
  * - Parallel execution performance (issue #1320)
  * - Version message formatting by language groups
  * - Restart warning for version mismatch
@@ -14,8 +14,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { getVersionInfo as gatherVersionInfo, formatVersionMessage } from '../src/version-info.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { getVersionInfo as gatherVersionInfo, formatVersionMessage } from '../src/lib/version/info.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 import { test, asyncTest, printSummary, getFailCount } from './test-helpers.mjs';
 
 // Unit tests must not launch all installed AI agents and language runtimes on

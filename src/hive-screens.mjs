@@ -12,7 +12,7 @@
  * See issue #1649.
  */
 
-import { runHiveScreens } from './hive-screens.lib.mjs';
+import { runHiveScreens } from './lib/hive/screens.mjs';
 import { setupStdioLogInterceptor } from './lib.mjs';
 
 setupStdioLogInterceptor();

@@ -1,7 +1,7 @@
 // Edge cases of links-notation quoting inside an indented block (issue #4143).
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 if (typeof use === 'undefined') await ensureUseM();
-const { useWithRetry } = await import('../../src/use-with-retry.lib.mjs');
+const { useWithRetry } = await import('../../src/lib/runtime/modules/use-with-retry.mjs');
 const m = await useWithRetry(globalThis.use, 'links-notation');
 const Parser = m.Parser || m.default?.Parser;
 const p = new Parser();

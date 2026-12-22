@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readCgroupMemory, captureResourceSnapshot, buildResourceMarker, parseResourceMarkers, formatResourceSnapshotForLog } from '../src/solve.resource-diagnostics.lib.mjs';
+import { readCgroupMemory, captureResourceSnapshot, buildResourceMarker, parseResourceMarkers, formatResourceSnapshotForLog } from '../src/lib/solve/resource-diagnostics.mjs';
 
 const LIMIT = 3_135_373_312; // 25% of the 11.7 GB host, as seen in the incident containers.
 
@@ -107,7 +107,7 @@ test('the log says how many processes the OOM killer took in this container', ()
 });
 
 test('the kill diagnosis quotes the last in-container cgroup reading as evidence', async () => {
-  const { describeKillCause } = await import('../src/session-kill-diagnostics.lib.mjs');
+  const { describeKillCause } = await import('../src/lib/sessions/kill/diagnostics.mjs');
   const marker = `📈 [RESOURCES] phase=solve_exit ts=2026-10-04T19:44:10.000Z cgroupVersion=2 cgroupMemLimitBytes=${LIMIT} cgroupMemCurrentBytes=2900000000 cgroupMemPeakBytes=${LIMIT} cgroupOomEvents=2 cgroupOomKills=5`;
   const diagnosis = describeKillCause({ logText: `${marker}\n`, oomKilled: true, exitCode: 1 });
   assert.match(diagnosis.evidence.join('\n'), /last session container cgroup reading — 2\.7 GB used, 2\.9 GB limit, peak 2\.9 GB, 5 process\(es\) killed by the OOM killer, memory\.events oom=2 at 2026-10-04T19:44:10\.000Z \(phase `solve_exit`\)/);

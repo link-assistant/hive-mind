@@ -1,11 +1,11 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyIssueLinkStatus } from '../src/github-issue-auto-close.lib.mjs';
-import { extractLinkedPullRequestsForIssue } from '../src/github.batch.lib.mjs';
-import { prClosesIssue, extractLinkedIssueNumber } from '../src/github-linking.lib.mjs';
-import { ensureIssueLinkInPullRequestBody } from '../src/pr-issue-linking.lib.mjs';
-import { findMissingSubIssueReferences } from '../src/solve.ensure-sub-issues.detect.lib.mjs';
+import { classifyIssueLinkStatus } from '../src/lib/github/issues/issue-auto-close.mjs';
+import { extractLinkedPullRequestsForIssue } from '../src/lib/github/batch.mjs';
+import { prClosesIssue, extractLinkedIssueNumber } from '../src/lib/github/linking.mjs';
+import { ensureIssueLinkInPullRequestBody } from '../src/lib/github/pulls/pr-issue-linking.mjs';
+import { findMissingSubIssueReferences } from '../src/lib/github/solve/ensure-sub-issues.detect.mjs';
 
 const repository = { owner: 'link-assistant', repo: 'agent' };
 

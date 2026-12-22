@@ -12,7 +12,7 @@
  * Expected output: every case prints "NO THROW" with the real non-zero code,
  * proving the catch block was dead code.
  */
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { $ } = await use('command-stream');

@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 process.env.GH_CONFIG_DIR = mkdtempSync(`${tmpdir()}/gh-empty-`);
 process.env.PATH = '/nonexistent';
-const { sanitizeForPublication } = await import('../../src/token-sanitization.lib.mjs');
+const { sanitizeForPublication } = await import('../../src/lib/logging/sanitize/token-sanitization.mjs');
 const opaque = ['Kq7v', 'Rt2mWx9pLz4n', 'Bc8dFh3jYs6g', 'Tu1eQa5o'].join('');
 console.log('unknown opaque masked:', (await sanitizeForPublication(`value seen in output: ${opaque}`)) !== `value seen in output: ${opaque}`);
 const gho = ['gho_', 'Ab3Cd5Ef7Gh9Ij1Kl3Mn', '5Op7Qr9St1Uv3Wx5Yz'].join('');

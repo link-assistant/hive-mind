@@ -7,8 +7,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { countLiveLinks, createLinksStore, encodeDoublets } from '../../src/bot-state-links.lib.mjs';
-import { normalizeBotState, stateToStringTree } from '../../src/bot-state-store.lib.mjs';
+import { countLiveLinks, createLinksStore, encodeDoublets } from '../../src/lib/telegram/state/state-links.mjs';
+import { normalizeBotState, stateToStringTree } from '../../src/lib/telegram/state/state-store.mjs';
 
 const sizes = process.argv.slice(2).map(Number);
 const task = i => ({ id: `task-${i}`, kind: 'solve', status: i % 3 ? 'queued' : 'running', url: `https://github.com/owner/repo/issues/${1000 + i}`, tool: 'claude', model: 'opus', chatId: String(-1000000 + i), messageId: String(5000 + i), requester: `user${i % 7}`, createdAt: new Date(1_800_000_000_000 + i * 1000).toISOString(), args: ['--model', 'opus', '--think', 'high'] });

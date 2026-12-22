@@ -22,8 +22,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildDeliberateDraftFeedback, MAX_DRAFT_SELF_HEALS, resolveDraftBlocker } from '../src/solve.auto-merge-guards.lib.mjs';
-import { ensurePullRequestIsDraft, ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/pr-draft-state.lib.mjs';
+import { buildDeliberateDraftFeedback, MAX_DRAFT_SELF_HEALS, resolveDraftBlocker } from '../src/lib/github/merge/auto-merge-guards.mjs';
+import { ensurePullRequestIsDraft, ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/lib/github/pulls/pr-draft-state.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const readSrc = name => readFileSync(join(__dirname, '..', 'src', name), 'utf8');
@@ -185,7 +185,7 @@ await test('no deliberate draft -> the run-end restore is a no-op', async () => 
 console.log('\nWiring\n');
 
 await test('the watch loop turns a restart decision into an AI restart with the draft verdict as feedback', () => {
-  const src = readSrc('solve.auto-merge.lib.mjs');
+  const src = readSrc('lib/github/merge/auto-merge.mjs');
   assert.match(src, /decision\.action === 'restart'\) deliberateDraft = decision\.deliberate/);
   assert.match(src, /buildDeliberateDraftFeedback\(deliberateDraft\)/);
   assert.doesNotMatch(src, /reason: 'solution_session_failed'/, 'a failed session must not end the loop before a restart');
@@ -193,8 +193,8 @@ await test('the watch loop turns a restart decision into an AI restart with the 
 
 await test('every exit path restores deliberate drafts and PR creation is recorded', () => {
   assert.match(readSrc('solve.mjs'), /setRunEndHook\([\s\S]{0,200}restoreDeliberateDraftsAtRunEnd/);
-  assert.match(readSrc('exit-handler.lib.mjs'), /await runRunEndHookOnce\(\{ code, reason \}\);\n\s+try \{\n\s+await showExitMessage/);
-  assert.match(readSrc('solve.auto-pr.lib.mjs'), /markPullRequestCreatedByThisRun\(\{ owner, repo, prNumber: localPrNumber \}\)/);
+  assert.match(readSrc('lib/runtime/exit-handler.mjs'), /await runRunEndHookOnce\(\{ code, reason \}\);\n\s+try \{\n\s+await showExitMessage/);
+  assert.match(readSrc('lib/github/pulls/auto-pr.mjs'), /markPullRequestCreatedByThisRun\(\{ owner, repo, prNumber: localPrNumber \}\)/);
 });
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

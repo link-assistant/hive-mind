@@ -24,7 +24,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findVacuousChecks } from '../scripts/shell-lint.lib.mjs';
+import { findVacuousChecks } from '../scripts/lib/shell-lint.mjs';
 
 // --- The scanner ----------------------------------------------------------
 

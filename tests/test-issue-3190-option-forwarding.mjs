@@ -7,18 +7,18 @@
 // (--tool/--model/--fallback-model/--verbose/--fork/--attach-logs), so the
 // resumed session ran with thinking OFF and never auto-merged the PR. The fix
 // replays every original option through one definition-driven mechanism
-// (src/cli-option-forwarding.lib.mjs + src/solve.forwarded-args.lib.mjs).
+// (src/lib/cli/option-forwarding.mjs + src/lib/solve/forwarded-args.mjs).
 //
 // See: https://github.com/link-assistant/hive-mind/issues/3190
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildOptionTokenIndex, partitionRawCliArgs, forwardRawCliArgs, buildArgsFromParsedArgv, kebabToCamel } from '../src/cli-option-forwarding.lib.mjs';
-import { getManualResumeSolveCliArgs, getPreservedSolveCliArgs, SOLVE_CLI_OPTION_DEFINITIONS, SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS, SOLVE_MANUAL_RESUME_CONTROLLED_OPTIONS, SOLVE_RELAUNCH_STATE_OPTIONS } from '../src/solve.forwarded-args.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/solve.config.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { buildSolveResumeCommand } from '../src/solve.resume-command.lib.mjs';
+import { buildOptionTokenIndex, partitionRawCliArgs, forwardRawCliArgs, buildArgsFromParsedArgv, kebabToCamel } from '../src/lib/cli/option-forwarding.mjs';
+import { getManualResumeSolveCliArgs, getPreservedSolveCliArgs, SOLVE_CLI_OPTION_DEFINITIONS, SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS, SOLVE_MANUAL_RESUME_CONTROLLED_OPTIONS, SOLVE_RELAUNCH_STATE_OPTIONS } from '../src/lib/solve/forwarded-args.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { buildSolveResumeCommand } from '../src/lib/solve/resume-command.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(__dirname, '..', 'src');
@@ -53,7 +53,7 @@ const ISSUE_URL = 'https://github.com/link-foundation/browser-commander/issues/1
 const INCIDENT_ARGS = ['https://github.com/link-foundation/browser-commander', '--think', 'high', '--auto-merge', '--tool', 'claude', '--attach-logs', '--verbose', '--no-tool-check', '--disable-report-issue', '--language', 'en'];
 
 /**
- * Mirror of what solve.auto-continue.lib.mjs spawns: the state options it sets
+ * Mirror of what lib/github/solve/auto-continue.mjs spawns: the state options it sets
  * itself followed by the preserved original options.
  */
 const buildRelaunchArgs = (rawArgs, { model = 'opus', iteration = 1 } = {}) => [ISSUE_URL, '--resume', 'session-1', '--auto-continue', '--auto-resume-on-limit-reset', '--auto-resume-iteration', String(iteration), '--auto-resume-max-iterations', '5', '--session-type', 'auto-resume', '--model', model, '--verbose', '--attach-logs', '--working-directory', '/tmp/gh-issue-solver-1', ...getPreservedSolveCliArgs({ rawArgs })];
@@ -183,15 +183,15 @@ await test('hive does not register or forward the internal --previous-anthropic-
 // 6. Wiring: every relaunch / resume-command site uses the shared mechanism.
 // ---------------------------------------------------------------------------
 await test('auto-resume relaunch replays preserved options and no longer drops --model sonnet', () => {
-  const source = fs.readFileSync(path.join(SRC, 'solve.auto-continue.lib.mjs'), 'utf8');
-  assert(/resumeArgs\.push\(\.\.\.preservedArgs\)/.test(source), 'solve.auto-continue.lib.mjs must push the preserved original options');
-  assert(/getPreservedSolveCliArgs\(\{ exclude: SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS \}\)/.test(source), 'solve.auto-continue.lib.mjs must exclude SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS');
-  assert(!/argv\.model !== 'sonnet'/.test(source), 'solve.auto-continue.lib.mjs must not drop an explicit --model sonnet');
+  const source = fs.readFileSync(path.join(SRC, 'lib/github/solve/auto-continue.mjs'), 'utf8');
+  assert(/resumeArgs\.push\(\.\.\.preservedArgs\)/.test(source), 'lib/github/solve/auto-continue.mjs must push the preserved original options');
+  assert(/getPreservedSolveCliArgs\(\{ exclude: SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS \}\)/.test(source), 'lib/github/solve/auto-continue.mjs must exclude SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS');
+  assert(!/argv\.model !== 'sonnet'/.test(source), 'lib/github/solve/auto-continue.mjs must not drop an explicit --model sonnet');
   assert(/argv\._fallbackModelExplicit\) resumeArgs\.push\('--fallback-model'/.test(source), 'an implicit fallback model must not become an explicit pin (issue #2037)');
 });
 
 await test('every buildSolveResumeCommand call passes the preserved options', () => {
-  for (const file of ['solve.mjs', 'gemini.lib.mjs']) {
+  for (const file of ['solve.mjs', 'lib/tools/gemini.mjs']) {
     const source = fs.readFileSync(path.join(SRC, file), 'utf8');
     const calls = source.match(/buildSolveResumeCommand\(\{[^}]*\}\)/g) || [];
     assert(calls.length > 0, `${file}: no buildSolveResumeCommand calls found`);

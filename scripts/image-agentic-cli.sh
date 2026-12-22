@@ -54,7 +54,7 @@ case "$tool" in
       export OPENCODE_CONFIG="$config_dir/config.json"
     fi
     hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
-    OPENCODE_CONFIG_CONTENT=$(node "$hive_src/opencode-task-config.lib.mjs")
+    OPENCODE_CONFIG_CONTENT=$(node "$hive_src/lib/opencode/task-config.mjs")
     export OPENCODE_CONFIG_CONTENT
     ;;
 esac

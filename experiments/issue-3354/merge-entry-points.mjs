@@ -6,8 +6,8 @@
  * `queue <owner> <repo> <pr>` (the Telegram merge queue with the real
  * mergePullRequest). Prints one JSON line.
  */
-import { mergePullRequest } from '../../src/github-merge.lib.mjs';
-import { MergeQueueProcessor, MergeStatus } from '../../src/telegram-merge-queue.lib.mjs';
+import { mergePullRequest } from '../../src/lib/github/merge/merge.mjs';
+import { MergeQueueProcessor, MergeStatus } from '../../src/lib/telegram/merge/queue.mjs';
 
 const [mode, owner, repo, number] = process.argv.slice(2);
 const prNumber = Number(number);

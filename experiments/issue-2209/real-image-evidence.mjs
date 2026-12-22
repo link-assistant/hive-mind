@@ -23,10 +23,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { FORMAL_AI_IMAGE_REPOSITORY } from '../../src/formal-ai-image.lib.mjs';
-import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY } from '../../src/lib/formal-ai/image.mjs';
+import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../../src/lib/formal-ai/version.mjs';
 
 const execFileAsync = promisify(execFile);
 const arg = (name, fallback) => {
@@ -103,8 +103,8 @@ try {
     // against the pre-fix tree: `buildFormalAiTaskEnv` does not exist there, and
     // a missing named export fails at link time, before the #2207 assertion
     // above ever gets the chance to fail.
-    const { buildFormalAiTaskEnv } = await import('../../src/formal-ai-isolation.lib.mjs');
-    const { prepareFormalAiRuntime, resetFormalAiRuntimeCache } = await import('../../src/formal-ai-runtime.lib.mjs');
+    const { buildFormalAiTaskEnv } = await import('../../src/lib/formal-ai/isolation.mjs');
+    const { prepareFormalAiRuntime, resetFormalAiRuntimeCache } = await import('../../src/lib/formal-ai/runtime.mjs');
     const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-real-evidence-task-'));
     const taskEnv = buildFormalAiTaskEnv({ sidecar: first, env: { HIVE_MIND_FORMAL_AI_HOME_ROOT: workdir } });
     let runtime;

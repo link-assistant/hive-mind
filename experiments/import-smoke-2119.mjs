@@ -1,4 +1,4 @@
-await import('../src/codex.lib.mjs');
-await import('../src/opencode.lib.mjs');
-await import('../src/agent.lib.mjs');
+await import('../src/lib/tools/codex.mjs');
+await import('../src/lib/tools/opencode.mjs');
+await import('../src/lib/tools/agent.mjs');
 console.log('imports ok');

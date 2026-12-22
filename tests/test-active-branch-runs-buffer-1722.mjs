@@ -118,8 +118,8 @@ function readCalls() {
   }
 }
 
-const { getActiveBranchRuns, waitForBranchCI } = await import('../src/github-merge.lib.mjs');
-const { getAllActiveRepoRuns } = await import('../src/github-merge-repo-actions.lib.mjs');
+const { getActiveBranchRuns, waitForBranchCI } = await import('../src/lib/github/merge/merge.mjs');
+const { getAllActiveRepoRuns } = await import('../src/lib/github/merge/repo-actions.mjs');
 
 let testsPassed = 0;
 let testsFailed = 0;

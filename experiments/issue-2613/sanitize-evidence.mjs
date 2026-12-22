@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { sanitizeLogFileToFileBounded } from '../../src/log-sanitize-worker.lib.mjs';
+import { sanitizeLogFileToFileBounded } from '../../src/lib/logging/sanitize-worker.mjs';
 
 const root = 'docs/case-studies/issue-2613/evidence';
 const originals = 'experiments/issue-2613/original-logs';

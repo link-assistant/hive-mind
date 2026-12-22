@@ -7,7 +7,7 @@
  * The final body must still retain a GitHub closing keyword for the solved issue.
  */
 
-import { buildIssueReference, closingIssueNumbersContain, ensureIssueLinkInPullRequestBody, parseClosingIssueNumbers } from '../src/pr-issue-linking.lib.mjs';
+import { buildIssueReference, closingIssueNumbersContain, ensureIssueLinkInPullRequestBody, parseClosingIssueNumbers } from '../src/lib/github/pulls/pr-issue-linking.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

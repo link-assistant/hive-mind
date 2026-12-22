@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { initI18n, loadTranslations, t } from '../src/i18n.lib.mjs';
+import { initI18n, loadTranslations, t } from '../src/lib/i18n/i18n.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { validateGitHubUrl } from '../src/solve.validation.lib.mjs';
-import { parseTaskIssueUrl } from '../src/task.split.lib.mjs';
-import { formatTaskUrlError } from '../src/telegram-task-command.lib.mjs';
+import { validateGitHubUrl } from '../src/lib/solve/validation.mjs';
+import { parseTaskIssueUrl } from '../src/lib/github/task/split.mjs';
+import { formatTaskUrlError } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 
 await initI18n('en');
 const url = 'https://github.com/o/r/issuese/1';

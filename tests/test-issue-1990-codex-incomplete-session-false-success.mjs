@@ -26,7 +26,7 @@
 
 import assert from 'node:assert/strict';
 
-const { parseCodexExecJsonOutput, getCodexCompletionHealth, executeCodexCommand } = await import('../src/codex.lib.mjs');
+const { parseCodexExecJsonOutput, getCodexCompletionHealth, executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
 
 let passed = 0;
 let failed = 0;

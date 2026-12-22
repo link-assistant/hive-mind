@@ -14,20 +14,20 @@
  *   - https://github.com/konard/test-hello-world-019fb330-fa49-7c9d-a664-b7ea33bb698a/pull/2
  *     "Calculated by Anthropic: $0.252315"
  *
- * Every pricing producer must funnel through formal-ai-pricing.lib.mjs so the
+ * Every pricing producer must funnel through lib/formal-ai/pricing.mjs so the
  * same Link.Assistant / $0.00 identity appears in logs and GitHub comments.
  */
 
 import assert from 'node:assert';
 
-import { FORMAL_AI_PROVIDER_NAME, applyFormalAiPricingOverride, buildFormalAiPricingInfo } from '../src/formal-ai-pricing.lib.mjs';
+import { FORMAL_AI_PROVIDER_NAME, applyFormalAiPricingOverride, buildFormalAiPricingInfo } from '../src/lib/formal-ai/pricing.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../src/models/index.mjs';
-import { calculateAgentPricing } from '../src/agent.lib.mjs';
-import { calculateCodexPricing } from '../src/codex.lib.mjs';
-import { buildGeminiPricingInfo } from '../src/gemini.lib.mjs';
-import { buildQwenPricingInfo } from '../src/qwen.lib.mjs';
-import { summarizeAgentCommanderResult } from '../src/agent-commander.lib.mjs';
-import { buildCostInfoString } from '../src/github-cost-info.lib.mjs';
+import { calculateAgentPricing } from '../src/lib/tools/agent.mjs';
+import { calculateCodexPricing } from '../src/lib/tools/codex.mjs';
+import { buildGeminiPricingInfo } from '../src/lib/tools/gemini.mjs';
+import { buildQwenPricingInfo } from '../src/lib/tools/qwen.mjs';
+import { summarizeAgentCommanderResult } from '../src/lib/tools/agent-commander.mjs';
+import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
 
 const tokenUsage = { inputTokens: 21677, outputTokens: 22834, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, stepCount: 1 };
 

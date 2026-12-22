@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizeCataloguePayload } from '../src/model-catalogue-fetch.lib.mjs';
-import { loadModelCatalogue, mergeModelCatalogue, readModelCatalogueCache, writeModelCatalogueCache } from '../src/model-catalogue.lib.mjs';
-import { getModelReasoningCapabilities } from '../src/model-reasoning.lib.mjs';
-import { resolveRuntimeCodexReasoningEffort } from '../src/codex.reasoning.lib.mjs';
-import { formatModelSpec } from '../src/model-catalogue-render.lib.mjs';
+import { normalizeCataloguePayload } from '../src/lib/models/catalogue-fetch.mjs';
+import { loadModelCatalogue, mergeModelCatalogue, readModelCatalogueCache, writeModelCatalogueCache } from '../src/lib/models/catalogue.mjs';
+import { getModelReasoningCapabilities } from '../src/lib/models/reasoning.mjs';
+import { resolveRuntimeCodexReasoningEffort } from '../src/lib/codex/runtime/reasoning.mjs';
+import { formatModelSpec } from '../src/lib/models/catalogue-render.mjs';
 
 const payload = { models: [{ slug: 'future-coder', display_name: 'Future', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }], context_window: 200000 }] };
 const models = normalizeCataloguePayload({ shape: 'codex-cli', payload });

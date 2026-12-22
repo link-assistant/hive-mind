@@ -26,15 +26,15 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
 import { createServer } from 'node:http';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { executeCodexCommand, getCodexErrorEventSummary, parseCodexExecJsonOutput } from '../src/codex.lib.mjs';
-import { resetFormalAiRuntimeCache } from '../src/formal-ai-runtime.lib.mjs';
+import { executeCodexCommand, getCodexErrorEventSummary, parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
+import { resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
 import { extractToolErrorCore } from '../src/lib.mjs';
 
 const MODEL_METADATA_WARNING = 'Model metadata for `formal-ai` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.';
@@ -316,7 +316,7 @@ test('Issue #3212: the Model metadata warning alone does not fail a completed tu
 });
 
 test('Issue #3212: the pre-exec check refuses configs that would reach a vendor endpoint', async () => {
-  const { assertFormalAiCodexConfig } = await import('../src/codex.formal-ai.lib.mjs');
+  const { assertFormalAiCodexConfig } = await import('../src/lib/codex/runtime/formal-ai.mjs');
   const root = await mkdtemp(path.join(os.tmpdir(), 'hive-3212-assert-'));
   const check = async config => {
     await writeFile(path.join(root, 'config.toml'), config);

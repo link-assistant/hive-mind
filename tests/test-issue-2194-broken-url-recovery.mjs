@@ -24,8 +24,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2194
  */
 
-import { parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
-import { describeHiddenCharacters, namesGitHubHost, repairGitHubPathParts, repairGitHubUrlText, revealHiddenCharacters } from '../src/github-url-recovery.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
+import { describeHiddenCharacters, namesGitHubHost, repairGitHubPathParts, repairGitHubUrlText, revealHiddenCharacters } from '../src/lib/github/urls/url-recovery.mjs';
 
 let passed = 0;
 let failed = 0;

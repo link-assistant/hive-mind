@@ -17,10 +17,10 @@
  */
 
 import assert from 'assert';
-import { notifyIssueAboutPrePullRequestFailure, resolvePreExitFailureNotificationTarget } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { buildLogUploadFailureComment } from '../src/log-upload-failure.lib.mjs';
-import { buildAutomationStopComment } from '../src/automation-stop-reporting.lib.mjs';
-import { isFailureAlreadyReportedOnTarget, isFailureReportCommentBody, postTrackedComment, resetTrackedToolCommentIds } from '../src/tool-comments.lib.mjs';
+import { notifyIssueAboutPrePullRequestFailure, resolvePreExitFailureNotificationTarget } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
+import { buildAutomationStopComment } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { isFailureAlreadyReportedOnTarget, isFailureReportCommentBody, postTrackedComment, resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 let passed = 0;
 let failed = 0;

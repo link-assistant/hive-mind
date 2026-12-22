@@ -23,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXIT_CODE_INSUFFICIENT_DISK_SPACE, extractSolverWorkspacePaths, findBusySolverWorkspaces, getFreeDiskSpaceMB, listSolverWorkspaces, reclaimSolverWorkspaces, ensureDiskSpaceForWorker } from '../src/disk-guard.lib.mjs';
+import { EXIT_CODE_INSUFFICIENT_DISK_SPACE, extractSolverWorkspacePaths, findBusySolverWorkspaces, getFreeDiskSpaceMB, listSolverWorkspaces, reclaimSolverWorkspaces, ensureDiskSpaceForWorker } from '../src/lib/resources/disk-guard.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -269,7 +269,7 @@ console.log('\nWiring in src/hive.mjs and src/solve.mjs:\n');
 
 const hiveSrc = readFileSync(join(__dirname, '..', 'src', 'hive.mjs'), 'utf8');
 const solveSrc = readFileSync(join(__dirname, '..', 'src', 'solve.mjs'), 'utf8');
-const validationSrc = readFileSync(join(__dirname, '..', 'src', 'solve.validation.lib.mjs'), 'utf8');
+const validationSrc = readFileSync(join(__dirname, '..', 'src', 'lib/solve/validation.mjs'), 'utf8');
 
 await test('hive guards disk space before spawning each worker', async () => {
   assert(hiveSrc.includes('ensureDiskSpaceForWorker'), 'hive.mjs should call the guard');

@@ -7,7 +7,7 @@
  * in a changelog entry, not just the first one.
  */
 
-import { buildPrLine, buildReleaseDescription } from '../scripts/format-release-notes.lib.mjs';
+import { buildPrLine, buildReleaseDescription } from '../src/lib/github/automation/release/format-release-notes.mjs';
 
 // Sample changelog entry from v1.21.4 release
 const sampleChangelogBody = `### Patch Changes

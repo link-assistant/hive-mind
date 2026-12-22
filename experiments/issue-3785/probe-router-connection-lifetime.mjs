@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
+import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
 import { defaultModels } from '../../src/models/catalog.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'router-connection-lifetime-'));
@@ -41,7 +41,7 @@ const toolCases = [
 // Register tests only after every import: a filtered early group can otherwise
 // finish and run the global cleanup before a later import registers its tests.
 const validators = new Map();
-for (const [tool, suffix] of toolCases) validators.set(tool, (await import(`../../src/${tool}.lib.mjs`))[`validate${suffix}Connection`]);
+for (const [tool, suffix] of toolCases) validators.set(tool, (await import(`../../src/lib/tools/${tool}.mjs`))[`validate${suffix}Connection`]);
 for (const [tool, , model] of toolCases) {
   const validate = validators.get(tool);
   for (const useRouter of [false, true, null])

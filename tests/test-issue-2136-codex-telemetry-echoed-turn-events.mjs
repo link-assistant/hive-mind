@@ -15,7 +15,7 @@
 //     {"thread_id":"019fc742-…","type":"thread.started"}
 //     {"type":"turn.started"}
 //
-//   codex.lib.mjs fed stderr through the same protocol parser as stdout, so the
+//   lib/tools/codex.mjs fed stderr through the same protocol parser as stdout, so the
 //   nested agent's `turn.started` was counted as codex's own: turn.started=2 vs
 //   turn.completed=1. The #1990 completion gate (turn.completed + turn.failed <
 //   turn.started) then failed a run whose turn HAD completed — the work was done
@@ -34,8 +34,8 @@
 
 import assert from 'node:assert/strict';
 
-const { parseCodexExecJsonOutput, getCodexCompletionHealth, executeCodexCommand } = await import('../src/codex.lib.mjs');
-const { buildCodexRunDiagnostics } = await import('../src/codex.run-diagnostics.lib.mjs');
+const { parseCodexExecJsonOutput, getCodexCompletionHealth, executeCodexCommand } = await import('../src/lib/tools/codex.mjs');
+const { buildCodexRunDiagnostics } = await import('../src/lib/codex/runtime/run-diagnostics.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -275,13 +275,13 @@ await asyncTest('a genuinely incomplete run is still failed (#1990 end-to-end gu
 // ============================================================
 // Section 5: same defect class in the qwen path
 // ============================================================
-// qwen-code also writes its stream-json protocol to stdout while qwen.lib.mjs
+// qwen-code also writes its stream-json protocol to stdout while lib/tools/qwen.mjs
 // parsed BOTH streams with it. There the blast radius is different but larger in
 // one way: a JSON object shaped like an error on stderr lands in `state.errors`,
 // and a single entry there fails the run outright.
 console.log('\n=== 5. qwen stream separation (same defect class) ===');
 
-const { parseQwenStreamJsonOutput, executeQwenCommand } = await import('../src/qwen.lib.mjs');
+const { parseQwenStreamJsonOutput, executeQwenCommand } = await import('../src/lib/tools/qwen.mjs');
 
 test('an error-shaped JSON object on qwen stderr is not a qwen error event', () => {
   let state = parseQwenStreamJsonOutput('{"type":"session.started","session_id":"session-2136"}\n{"type":"result","result":"Done."}\n');

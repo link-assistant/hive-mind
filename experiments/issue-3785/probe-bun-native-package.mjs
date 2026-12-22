@@ -38,8 +38,8 @@ try {
     const otherRoot = path.join(source, 'src/native-codex/runtime', `linux-${other}`);
     await fs.mkdir(otherRoot, { recursive: true });
     for (const name of ['codex', 'manifest.json']) await fs.writeFile(path.join(otherRoot, name), '{}\n');
-    await fs.mkdir(path.join(source, 'scripts'));
-    for (const name of ['native-codex-packages.mjs', 'check-npm-tarball-size.mjs', 'npm-installable.lib.mjs', 'publish-failure-classifier.mjs', 'publish-to-npm.mjs']) await fs.copyFile(path.join(repository, 'scripts', name), path.join(source, 'scripts', name));
+    await fs.mkdir(path.join(source, 'scripts', 'lib'), { recursive: true });
+    for (const name of ['native-codex-packages.mjs', 'check-npm-tarball-size.mjs', 'lib/npm-installable.mjs', 'publish-failure-classifier.mjs', 'publish-to-npm.mjs']) await fs.copyFile(path.join(repository, 'scripts', name), path.join(source, 'scripts', name));
 
     const stock = path.join(root, 'stock');
     await fs.mkdir(path.join(stock, 'bin'), { recursive: true });
@@ -59,7 +59,7 @@ try {
     const nativeArchive = await packStock(recipe.version, path.join(root, 'native-archive'));
     const stockArchive = await packStock(stockVersion, path.join(root, 'stock-archive'));
     await run(bun, ['install', ...nativeInstall[1].trim().split(/\s+/u), nativeArchive], nativeEnv, root);
-    await run('bash', [path.join(repository, 'scripts/install-image-package.sh'), source], env, root);
+    await run('bash', [path.join(repository, 'scripts/install-image-package.sh'), source], { ...env, HIVE_MIND_BUILD_CUSTOM_CODEX: 'true' }, root);
 
     const installed = path.join(env.BUN_INSTALL, 'install/global/node_modules');
     const nativeUpstreamRoot = path.join(nativeEnv.BUN_INSTALL, 'install/global/node_modules/@openai/codex');
@@ -72,7 +72,7 @@ try {
     console.log(JSON.stringify({ layout, stockMetadataLinks: stockMetadata.nlink, nativePayloadLinks: payload.nlink }));
     assert.equal(stockMetadata.nlink, 1, 'Pinned stock metadata must have independent cache bytes.');
     assert.equal(payload.nlink, 1, 'Variant native payloads must have independent bytes.');
-    const api = await import(pathToFileURL(path.join(hiveRoot, 'src/native-codex-command.lib.mjs')));
+    const api = await import(pathToFileURL(path.join(hiveRoot, 'src/lib/native/native-codex-command.mjs')));
     const command = path.join(nativeEnv.BUN_INSTALL, 'bin/codex');
     const stockBefore = await fs.readFile(path.join(nativeUpstreamRoot, 'bin/codex.js'));
     const ready = await api.installNativeCodexCommand({ command });

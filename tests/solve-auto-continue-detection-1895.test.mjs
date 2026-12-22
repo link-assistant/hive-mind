@@ -19,7 +19,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { collectIssuePrCandidates } from '../src/solve.auto-continue.lib.mjs';
+import { collectIssuePrCandidates } from '../src/lib/github/solve/auto-continue.mjs';
 
 let passed = 0;
 let failed = 0;

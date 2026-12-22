@@ -24,8 +24,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, appendFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createDevelopmentLogFinalizer, finalizeActiveDevelopmentLog, getActiveDevelopmentLogFinalizer, setActiveDevelopmentLogFinalizer } from '../src/development-log.finalize.lib.mjs';
-import { collectAndCommitDevelopmentLogArtifacts, writeDevelopmentLogArtifacts } from '../src/development-log.lib.mjs';
+import { createDevelopmentLogFinalizer, finalizeActiveDevelopmentLog, getActiveDevelopmentLogFinalizer, setActiveDevelopmentLogFinalizer } from '../src/lib/github/logs/development-log.finalize.mjs';
+import { collectAndCommitDevelopmentLogArtifacts, writeDevelopmentLogArtifacts } from '../src/lib/github/logs/development-log.mjs';
 
 // 1. Per-session dedupe: same UUID collected once, new UUID collected again.
 {
@@ -214,11 +214,11 @@ try {
   const solveSource = await readFile(new URL('../src/solve.mjs', import.meta.url), 'utf8');
   assert.ok(solveSource.includes('createDevelopmentLogFinalizer({'), 'solve.mjs must create (and thereby publish) the development-log finalizer');
 
-  const restartSource = await readFile(new URL('../src/solve.restart-shared.lib.mjs', import.meta.url), 'utf8');
+  const restartSource = await readFile(new URL('../src/lib/github/solve/restart-shared.mjs', import.meta.url), 'utf8');
   assert.ok(restartSource.includes('finalizeActiveDevelopmentLog({ sessionId: toolResult.sessionId })'), 'every restart iteration must finalize its own session');
   assert.ok(restartSource.indexOf('finalizeActiveDevelopmentLog') < restartSource.indexOf('return toolResult;'), 'restart finalization must happen before the iteration returns');
 
-  const exitHandlerSource = await readFile(new URL('../src/exit-handler.lib.mjs', import.meta.url), 'utf8');
+  const exitHandlerSource = await readFile(new URL('../src/lib/runtime/exit-handler.mjs', import.meta.url), 'utf8');
   assert.ok(exitHandlerSource.includes('await finalizeActiveDevelopmentLog({ force: true });'), 'safeExit must finalize the development log on every exit path');
 }
 

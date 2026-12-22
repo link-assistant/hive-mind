@@ -13,8 +13,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { buildDependabotPullRequestsSection, isMergeConflictError, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/fix.dependabot-merge.lib.mjs';
-import { checkSupersededByBase, collectDependencies, compareVersions, evaluateSupersession, parseDependencyLine, parseRequirement, parseUnifiedDiff, requirementSatisfies } from '../src/fix.dependabot-superseded.lib.mjs';
+import { buildDependabotPullRequestsSection, isMergeConflictError, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
+import { checkSupersededByBase, collectDependencies, compareVersions, evaluateSupersession, parseDependencyLine, parseRequirement, parseUnifiedDiff, requirementSatisfies } from '../src/lib/github/fix/dependabot-superseded.mjs';
 
 const raw = new URL('../docs/case-studies/issue-3863/raw/', import.meta.url);
 const readRaw = name => readFile(new URL(name, raw), 'utf8');

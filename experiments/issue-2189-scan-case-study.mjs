@@ -19,8 +19,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findResidualCredentialBlock } from '../src/log-sanitize-stream.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { findResidualCredentialBlock } from '../src/lib/logging/sanitize-stream.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const target = path.resolve(process.argv[2] || path.join(repoRoot, 'docs/case-studies/issue-2189'));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Issue #3922: does log sanitization mask a commit SHA printed on its own line?
 // Usage: node experiments/issue-3922-sha-mask.mjs
-import { sanitizeLogContent } from '../src/token-sanitization.lib.mjs';
+import { sanitizeLogContent } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 const sha = '7819203e20e6098845848bfe15724ead6ac6f75a';
 const samples = {
   bareStdoutLine: `[2026-10-31T17:52:31.110Z] [STDOUT] ${sha}\n`,

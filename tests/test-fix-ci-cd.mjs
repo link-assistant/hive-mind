@@ -7,11 +7,11 @@
  */
 
 import assert from 'assert/strict';
-import { buildCiCdIssueBody, buildCiCdIssueTitle, buildRunsSection, buildSolveArgs, buildStandardPrompt, buildStandardPromptParagraphs, buildTemplatesSection, CI_CD_ISSUE_LABELS, CI_CD_ISSUE_TITLE, CI_CD_ISSUE_TYPE, CI_CD_TEMPLATE_OWNER, CI_CD_TEMPLATE_REPO_SUFFIX, CI_CD_TEMPLATES, countDuplicateRuns, DEBUG_OUTPUT_PARAGRAPH, dedupeRunsByWorkflow, diffCiCdTemplates, FIX_SOLVE_OPTIONS, mapLanguagesToTemplates, normalizeLanguages, parseFixRepository, partitionFixArgs, REPORT_UPSTREAM_PARAGRAPH, summarizeRunFailures, templateUrl } from '../src/fix.ci-cd.lib.mjs';
-import { createCiCdIssue, prepareCiCdIssue } from '../src/fix.ci-cd-issue.lib.mjs';
-import { KEEP_WORKING_PROMPT } from '../src/solve.keep-working.detect.lib.mjs';
-import { buildCreateIssueArgs, createTaskIssue, findRecentlyCreatedIssue, resolveSupportedIssueType } from '../src/task.issue-creation.lib.mjs';
-import { isBugIssueType } from '../src/development-log.lib.mjs';
+import { buildCiCdIssueBody, buildCiCdIssueTitle, buildRunsSection, buildSolveArgs, buildStandardPrompt, buildStandardPromptParagraphs, buildTemplatesSection, CI_CD_ISSUE_LABELS, CI_CD_ISSUE_TITLE, CI_CD_ISSUE_TYPE, CI_CD_TEMPLATE_OWNER, CI_CD_TEMPLATE_REPO_SUFFIX, CI_CD_TEMPLATES, countDuplicateRuns, DEBUG_OUTPUT_PARAGRAPH, dedupeRunsByWorkflow, diffCiCdTemplates, FIX_SOLVE_OPTIONS, mapLanguagesToTemplates, normalizeLanguages, parseFixRepository, partitionFixArgs, REPORT_UPSTREAM_PARAGRAPH, summarizeRunFailures, templateUrl } from '../src/lib/fix/ci-cd.mjs';
+import { createCiCdIssue, prepareCiCdIssue } from '../src/lib/fix/ci-cd-issue.mjs';
+import { KEEP_WORKING_PROMPT } from '../src/lib/github/solve/keep-working.detect.mjs';
+import { buildCreateIssueArgs, createTaskIssue, findRecentlyCreatedIssue, resolveSupportedIssueType } from '../src/lib/github/task/issue-creation.mjs';
+import { isBugIssueType } from '../src/lib/github/logs/development-log.mjs';
 import { readFile } from 'node:fs/promises';
 
 let passed = 0;

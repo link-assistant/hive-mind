@@ -20,11 +20,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
-import { FORMAL_AI_IMAGE_REPOSITORY, FORMAL_AI_IMAGE_SOURCES, ensureFormalAiSidecarImage, readAcceptedFormalAiImage, resolveFormalAiSidecarImageCandidates } from '../src/formal-ai-image.lib.mjs';
-import { acquireFormalAiSidecar, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { unloadIdleFormalAiSidecar } from '../src/formal-ai-unload.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY, FORMAL_AI_IMAGE_SOURCES, ensureFormalAiSidecarImage, readAcceptedFormalAiImage, resolveFormalAiSidecarImageCandidates } from '../src/lib/formal-ai/image.mjs';
+import { acquireFormalAiSidecar, readFormalAiSidecarState, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { unloadIdleFormalAiSidecar } from '../src/lib/formal-ai/unload.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const LATEST = `${FORMAL_AI_IMAGE_REPOSITORY}:latest`;

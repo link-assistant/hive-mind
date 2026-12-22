@@ -19,7 +19,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
-import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../formal-ai-model.lib.mjs';
+import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../lib/formal-ai/model.mjs';
 import { deriveAntigravityFamilyAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, findCodexModelId, getRuntimeModelAlias, listClaudeFamilies } from './aliases.mjs';
 
 const formalAiNativeModelAliases = {
@@ -132,7 +132,7 @@ const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, 
 // Issue #1543: Added qwen3.6-plus-free (former default) and nemotron-3-super-free per agent PR #234
 // Issue #1563: qwen3.6-plus-free free promotion ended (April 2026), nemotron-3-super-free is now default per agent PR #243
 // Issue #2625: OpenCode Zen withdrew nemotron-3-super-free (agent#327) and reserves its free tier for OpenCode itself;
-// Agent's current free default uses the Kilo gateway, described by src/agent-model-overlay.lib.mjs.
+// Agent's current free default uses the Kilo gateway, described by src/lib/agents/model-overlay.mjs.
 export const agentModels = {
   ...formalAiProviderModelAliases,
   // OpenCode Zen free models (current)
@@ -157,7 +157,7 @@ export const agentModels = {
   'kilo/deepseek-r1-free': 'kilo/deepseek-r1-free',
   'kilo/giga-potato-free': 'kilo/giga-potato-free',
   'kilo/trinity-large-preview': 'kilo/trinity-large-preview',
-  'kilo/nemotron-3-super-free': 'kilo/nemotron-3-super-free', // Issue #2625: provider entry from src/agent-model-overlay.lib.mjs
+  'kilo/nemotron-3-super-free': 'kilo/nemotron-3-super-free', // Issue #2625: provider entry from src/lib/agents/model-overlay.mjs
   'kilo/nemotron-3.5-lightning-free': 'kilo/nemotron-3.5-lightning-free', // Explicit current free control; distinct from the retired Super alias
   // Deprecated free models (kept for backward compatibility)
   'qwen3.6-plus-free': 'opencode/qwen3.6-plus-free', // Deprecated: free promotion ended April 2026 (Issue #1563)

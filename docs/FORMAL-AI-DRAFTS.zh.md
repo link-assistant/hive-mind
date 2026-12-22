@@ -125,7 +125,7 @@ JSON 架构标识为 `hive-mind/formal-ai-draft-outcome/v1`。启动器在退出
 
 健康检查按结构化主要原因归组。只有旧式注解的运行使用标明来源的兼容路径。无法读取的差异仍待验证。仅含日志、求解器占位文件或会话元数据的差异不会获得实现计分。
 
-Formal AI 调用方可使用 `scripts/formal-ai-draft-outcome.lib.mjs` 的 `parseDraftOutcome` 读取 `draft_outcome` 或 JSON 文件。上传后运行 `scripts/formal-ai-draft-evidence.mjs --finalize` 发布最终凭据。通过 `FORMAL_AI_DRAFT_ARTIFACT_STATUS`、`FORMAL_AI_DRAFT_ARTIFACT_URL` 和 `FORMAL_AI_DRAFT_SESSION_LOGS` 传入上传状态、URL 和已清理日志的数量。通过作业上下文设置 `RUNNER_NAME` 以取得数字作业链接。调用方负责验证和报告结果。 [Formal AI #1488](https://github.com/link-assistant/formal-ai/issues/1488)
+Formal AI 调用方可使用 `src/lib/github/automation/release/formal-ai-draft-outcome.mjs` 的 `parseDraftOutcome` 读取 `draft_outcome` 或 JSON 文件。上传后运行 `scripts/formal-ai-draft-evidence.mjs --finalize` 发布最终凭据。通过 `FORMAL_AI_DRAFT_ARTIFACT_STATUS`、`FORMAL_AI_DRAFT_ARTIFACT_URL` 和 `FORMAL_AI_DRAFT_SESSION_LOGS` 传入上传状态、URL 和已清理日志的数量。通过作业上下文设置 `RUNNER_NAME` 以取得数字作业链接。调用方负责验证和报告结果。 [Formal AI #1488](https://github.com/link-assistant/formal-ai/issues/1488)
 
 `makeDraftOutcome` 接受 `formal-ai-hive-client-outcome/v1` 推迟凭据及 `started: false` 的进程状态。凭据必须证明效果未被申领，执行和作者计分均为零。验证无需改动的续跑时，传入 `attemptKind: 'continuation'`、已确认的空差异或纯诊断差异，以及同一不可变修订上必要检查均通过的可信凭据。首次尝试无改动时不会获得实现或验收计分。 [Formal AI #1485](https://github.com/link-assistant/formal-ai/issues/1485)
 
@@ -137,4 +137,4 @@ Formal AI 调用方可使用 `scripts/formal-ai-draft-outcome.lib.mjs` 的 `pars
 
 [Issue #2233](https://github.com/link-assistant/hive-mind/issues/2233) 要求安装 `link-assistant/formal-ai` 正从其 `self-authored-pull-request.yml` 中重新打包出来的那个可复用 action。该 action 尚未发布——撰写本文时的证据见 [`docs/case-studies/issue-2233/`](case-studies/issue-2233/README.md)。`uses:` 不接受表达式，因此没有办法写出一个在该 action 出现当天就自动采用它的工作流。
 
-替换只是一步。把 `.github/workflows/formal-ai-draft.yml` 中的 `Open the Formal AI draft` 步骤换成一个 `uses: link-assistant/formal-ai@<tag>` 步骤，并把今天由脚本组装的同一批输入交给它。其余的一切——触发条件、跳过判定、concurrency 分组、失败策略、产物——都与由谁来执行这次尝试无关。请保留 `scripts/formal-ai-draft.lib.mjs` 及其测试：_是否_尝试这一判定属于 Hive Mind，而不属于那个 action。
+替换只是一步。把 `.github/workflows/formal-ai-draft.yml` 中的 `Open the Formal AI draft` 步骤换成一个 `uses: link-assistant/formal-ai@<tag>` 步骤，并把今天由脚本组装的同一批输入交给它。其余的一切——触发条件、跳过判定、concurrency 分组、失败策略、产物——都与由谁来执行这次尝试无关。请保留 `src/lib/github/automation/formal-ai-draft.mjs` 及其测试：_是否_尝试这一判定属于 Hive Mind，而不属于那个 action。

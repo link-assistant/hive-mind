@@ -2,7 +2,7 @@
 // Test for issue #1337: Ensure JSON-format warnings in stderr are not treated as errors
 // This tests BOTH the old behavior (which had false positives) AND the new fixed behavior
 
-// CURRENT FIXED LOGIC (from claude.lib.mjs after Issue #1337 fix)
+// CURRENT FIXED LOGIC (from lib/tools/claude.mjs after Issue #1337 fix)
 function fixedDetectionLogic(message) {
   const trimmed = message.trim();
   // Detection 1: Emoji-prefixed warnings (Issue #477)

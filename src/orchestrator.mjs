@@ -29,7 +29,7 @@ if (values.help) {
   --verbose             Trace queue decisions
 Set HIVE_ORCHESTRATOR_TOKEN for authenticated requests. Required off loopback.`);
 } else if (values.version) {
-  console.log(await (await import('./version.lib.mjs')).getVersion());
+  console.log(await (await import('./lib/version/index.mjs')).getVersion());
 } else {
   const port = Number(values['api-port'] ?? values.port ?? process.env.HIVE_ORCHESTRATOR_PORT ?? 8080);
   const hostname = values['api-hostname'] ?? values.hostname ?? '127.0.0.1';

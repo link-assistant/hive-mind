@@ -21,7 +21,7 @@ globalThis.use = async name => {
 };
 stub('instrument.mjs', '');
 // Issue #3356: the real sweeper would query GitHub and write ~/.hive-mind state on start.
-stub('merged-pr-sweeper.lib.mjs', `export const startMergedPullRequestSweeper = () => ({ stop: ${noop}, runOnce: async () => null }), sweepScope = () => null;`);
+stub('lib/github/pulls/merged-pr-sweeper.mjs', `export const startMergedPullRequestSweeper = () => ({ stop: ${noop}, runOnce: async () => null }), sweepScope = () => null;`);
 stub(
   'lib.mjs',
   `
@@ -32,18 +32,18 @@ export const getAbsoluteLogPath = async () => '/tmp/hive-fixture.log';
 export const setLogFile = ${noop}, cleanupTempDirectories = ${noop}, setupVerboseLogInterceptor = ${noop}, setupStdioLogInterceptor = ${noop};
 `
 );
-stub('sentry.lib.mjs', `export const initializeSentry = ${noop}, addBreadcrumb = ${noop}, reportError = ${noop}; export const withSentry = fn => fn;`);
-stub('exit-handler.lib.mjs', `export const initializeExitHandler = ${noop}, installGlobalExitHandlers = ${noop}, delegateSignalHandling = ${noop}; export const safeExit = async (code, reason) => { console.log('EXIT:', code, reason); process.exit(code); };`);
-stub('claude.lib.mjs', 'export const validateClaudeConnection = async () => true;');
+stub('lib/telemetry/sentry.mjs', `export const initializeSentry = ${noop}, addBreadcrumb = ${noop}, reportError = ${noop}; export const withSentry = fn => fn;`);
+stub('lib/runtime/exit-handler.mjs', `export const initializeExitHandler = ${noop}, installGlobalExitHandlers = ${noop}, delegateSignalHandling = ${noop}; export const safeExit = async (code, reason) => { console.log('EXIT:', code, reason); process.exit(code); };`);
+stub('lib/tools/claude.mjs', 'export const validateClaudeConnection = async () => true;');
 stub('memory-check.mjs', 'export const checkSystem = async () => ({ success: true });');
-stub('tool-connection-validation.lib.mjs', "export const validateToolConnection = async () => { console.log('FIXTURE_TOOL_CHECK'); return true; };");
-stub('agent-config-audit.lib.mjs', `export const isAgentConfigAutoRepairEnabled = () => false, runAgentConfigAudit = ${noop};`);
-stub('disk-guard.lib.mjs', `export const EXIT_CODE_INSUFFICIENT_DISK_SPACE = 75, ensureDiskSpaceForWorker = async () => ({ ok: ${scenario !== 'disk-halt'}, freeMB: ${scenario === 'disk-halt' ? 0 : 99999} }), extractSolverWorkspacePaths = () => [];`);
-stub('reclaimable-space.lib.mjs', `export const logReclaimableSpace = ${noop}, formatReclaimableSpaceLines = () => [];`);
-if (!parentScenario) stub('hive.recheck.lib.mjs', `export const recheckIssueConditions = async () => ({ shouldProcess: ${scenario !== 'recheck-skip'}, reason: 'An open pull request appeared', pullRequests: [{ state: 'OPEN', url: 'https://github.com/link-assistant/calculator/pull/228' }] });`);
+stub('lib/tools/runtime/connection-validation.mjs', "export const validateToolConnection = async () => { console.log('FIXTURE_TOOL_CHECK'); return true; };");
+stub('lib/agents/config/audit.mjs', `export const isAgentConfigAutoRepairEnabled = () => false, runAgentConfigAudit = ${noop};`);
+stub('lib/resources/disk-guard.mjs', `export const EXIT_CODE_INSUFFICIENT_DISK_SPACE = 75, ensureDiskSpaceForWorker = async () => ({ ok: ${scenario !== 'disk-halt'}, freeMB: ${scenario === 'disk-halt' ? 0 : 99999} }), extractSolverWorkspacePaths = () => [];`);
+stub('lib/resources/reclaimable-space.mjs', `export const logReclaimableSpace = ${noop}, formatReclaimableSpaceLines = () => [];`);
+if (!parentScenario) stub('lib/github/hive/recheck.mjs', `export const recheckIssueConditions = async () => ({ shouldProcess: ${scenario !== 'recheck-skip'}, reason: 'An open pull request appeared', pullRequests: [{ state: 'OPEN', url: 'https://github.com/link-assistant/calculator/pull/228' }] });`);
 if (!parentScenario)
   stub(
-    'hive.issue-relations.lib.mjs',
+    'lib/github/hive/issue-relations.mjs',
     `
 let waiting = [];
 export const createGhGraphQLRunner = () => {}, createIssueRelationsFetcher = () => {};
@@ -54,13 +54,13 @@ shouldStartAnotherOnceRound: () => false, getWaitingCount: () => waiting.length,
 });`
   );
 if (parentScenario) {
-  stub('github-rate-limit.lib.mjs', `export { answerGh as execGhWithRetry } from ${JSON.stringify(new URL('parent-pr-fixture-data.mjs', import.meta.url).href)}; export const wrapDollarWithGhRetry = value => value, ghWithRateLimitRetry = fn => fn();`);
+  stub('lib/github/rate-limit.mjs', `export { answerGh as execGhWithRetry } from ${JSON.stringify(new URL('parent-pr-fixture-data.mjs', import.meta.url).href)}; export const wrapDollarWithGhRetry = value => value, ghWithRateLimitRetry = fn => fn();`);
 }
 stub(
-  'github.lib.mjs',
+  'lib/github/index.mjs',
   `
 import { readFileSync } from 'node:fs';
-export { parseGitHubUrl } from ${JSON.stringify(url('github-url-parser.lib.mjs'))};
+export { parseGitHubUrl } from ${JSON.stringify(url('lib/github/urls/url-parser.mjs'))};
 export const checkGitHubPermissions = async () => true, isRateLimitError = () => false;
 const issues = JSON.parse(readFileSync(${JSON.stringify(new URL('../../docs/case-studies/issue-2685/data/calculator-open-issues.json', import.meta.url).pathname)}, 'utf8')).filter(issue => !issue.pull_request).map(issue => ({ ...issue, url: issue.html_url }));
 export const fetchAllIssuesWithPagination = async () => {
@@ -70,21 +70,21 @@ export const fetchProjectIssues = fetchAllIssuesWithPagination;
 export const batchCheckArchivedRepositories = async () => (${scenario === 'archived' ? "{ 'link-assistant/calculator': true }" : '{}'});
 ${
   parentScenario
-    ? `export { batchCheckPullRequestsForIssues } from ${JSON.stringify(url('github.batch.lib.mjs'))};`
+    ? `export { batchCheckPullRequestsForIssues } from ${JSON.stringify(url('lib/github/batch.mjs'))};`
     : `export const batchCheckPullRequestsForIssues = async (owner, repo, numbers) => Object.fromEntries(numbers.map(number => [number, {
 openPRCount: ${scenario === 'all-prs' ? 1 : 0}, linkedPRs: ${scenario === 'all-prs' ? "[{ number: 228, state: 'OPEN', url: 'https://github.com/link-assistant/calculator/pull/228' }]" : '[]'}
 }]));`
 }`
 );
-stub('list-solution-drafts.lib.mjs', 'export const listSolutionDrafts = async () => {};');
-stub('github.graphql.lib.mjs', 'export const tryFetchIssuesWithGraphQL = async () => ({ success: false });');
-stub('youtrack/youtrack.lib.mjs', `export const validateYouTrackConfig = ${noop}, testYouTrackConnection = async () => true, createYouTrackConfigFromEnv = () => ({ projectCode: 'TEST', stage: 'Ready' });`);
-stub('youtrack/youtrack-sync.mjs', `export const syncYouTrackToGitHub = async () => { ${scenario === 'discovery-error' ? "throw new Error('GitHub discovery unavailable');" : 'return [];'} }, formatIssuesForHive = issues => issues;`);
+stub('lib/github/pulls/list-solution-drafts.mjs', 'export const listSolutionDrafts = async () => {};');
+stub('lib/github/graphql.mjs', 'export const tryFetchIssuesWithGraphQL = async () => ({ success: false });');
+stub('youtrack/index.mjs', `export const validateYouTrackConfig = ${noop}, testYouTrackConnection = async () => true, createYouTrackConfigFromEnv = () => ({ projectCode: 'TEST', stage: 'Ready' });`);
+stub('lib/github/issues/youtrack-sync.mjs', `export const syncYouTrackToGitHub = async () => { ${scenario === 'discovery-error' ? "throw new Error('GitHub discovery unavailable');" : 'return [];'} }, formatIssuesForHive = issues => issues;`);
 
 registerHooks({
   load(moduleUrl, context, nextLoad) {
     if (stubs.has(moduleUrl)) return { format: 'module', source: stubs.get(moduleUrl), shortCircuit: true };
-    if (parentScenario && moduleUrl === url('hive.recheck.lib.mjs')) {
+    if (parentScenario && moduleUrl === url('lib/github/hive/recheck.mjs')) {
       // Stub only the issue-state transport; exercise the production PR recheck.
       const source = readFileSync(new URL(moduleUrl), 'utf8').replace("const { execSync } = await import('child_process');", "const execSync = () => 'open';");
       return { format: 'module', source, shortCircuit: true };

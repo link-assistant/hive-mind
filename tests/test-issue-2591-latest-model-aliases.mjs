@@ -13,9 +13,9 @@
 
 import assert from 'node:assert/strict';
 import { claudeModels, clearRuntimeModelAliases, CODEX_FAMILY_ALIASES, defaultModels, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, getAvailableModelNames, mapModelForTool, resolveDefaultFallbackModel, resolveModelId, supports1mContext, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
-import { mapModelToId as mapCodexModelToId } from '../src/codex.options.lib.mjs';
-import { mapModelToId as mapClaudeModelToId } from '../src/claude.model-utils.lib.mjs';
-import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
+import { mapModelToId as mapCodexModelToId } from '../src/lib/codex/runtime/options.mjs';
+import { mapModelToId as mapClaudeModelToId } from '../src/lib/claude/runtime/model-utils.mjs';
+import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
 
 // Codex CLI 0.161.0 `codex debug models` (docs/case-studies/issue-2591/data/codex/).
 const CODEX_0_161_MODELS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];

@@ -14,12 +14,12 @@ import { $, command as createCommand } from 'command-stream';
 
 // Use the checked-out dependencies so the probe can run without network access.
 globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
-const { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/antigravity.lib.mjs');
-const { planTaskWithAntigravity } = await import('../../src/antigravity-planning.lib.mjs');
-const { resolveFormalAiToolExecution } = await import('../../src/formal-ai.lib.mjs');
-const { runOrganizationClassifier } = await import('../../src/organize.ai.lib.mjs');
-const { buildRouterTaskEnv } = await import('../../src/router-isolation.lib.mjs');
-const { ROUTER_ROUTE_DIALECTS } = await import('../../src/router-routes.lib.mjs');
+const { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/lib/tools/antigravity.mjs');
+const { planTaskWithAntigravity } = await import('../../src/lib/antigravity/planning.mjs');
+const { resolveFormalAiToolExecution } = await import('../../src/lib/formal-ai/index.mjs');
+const { runOrganizationClassifier } = await import('../../src/lib/organize/ai.mjs');
+const { buildRouterTaskEnv } = await import('../../src/lib/router/isolation.mjs');
+const { ROUTER_ROUTE_DIALECTS } = await import('../../src/lib/router/routes.mjs');
 
 let formalServer;
 const stop = setTimeout(() => {
@@ -139,8 +139,8 @@ try {
   const command = process.argv[2] || 'agy';
   if (process.env.HIVE_AGY_PROBE_RESTART) {
     Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0', ANTIGRAVITY_PATH: command });
-    const { resolveEscalationConfig } = await import('../../src/solve.escalate.lib.mjs');
-    const { executeToolIteration } = await import('../../src/solve.restart-shared.lib.mjs');
+    const { resolveEscalationConfig } = await import('../../src/lib/github/solve/escalate.mjs');
+    const { executeToolIteration } = await import('../../src/lib/github/solve/restart-shared.mjs');
     const argv = { tool: 'antigravity', escalate: true, useAgentCommander: true, playwrightMcp: false };
     for (const workerModel of resolveEscalationConfig(argv).plan) {
       const result = await executeToolIteration({

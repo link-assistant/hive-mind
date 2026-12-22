@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { buildClaudeQuietEnv, ensureClaudeQuietConfig } from '../../src/claude-quiet-config.lib.mjs';
+import { buildClaudeQuietEnv, ensureClaudeQuietConfig } from '../../src/lib/claude/quiet-config.mjs';
 
 const run = promisify(execFile);
 const claude = process.argv[2] || 'claude';

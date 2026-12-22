@@ -6,7 +6,7 @@
  * Integration coverage for issue #449 disk enforcement in the session monitor.
  */
 import assert from 'node:assert/strict';
-import { enforceContainerDiskLimitForSession, formatContainerResourceLimitExceededSection, resetSessionMonitorForTests, shouldRefreshDockerFilesystemSize } from '../src/session-monitor.lib.mjs';
+import { enforceContainerDiskLimitForSession, formatContainerResourceLimitExceededSection, resetSessionMonitorForTests, shouldRefreshDockerFilesystemSize } from '../src/lib/sessions/monitor/index.mjs';
 
 resetSessionMonitorForTests();
 

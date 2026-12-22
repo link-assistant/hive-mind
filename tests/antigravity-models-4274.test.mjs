@@ -8,10 +8,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { command } from 'command-stream';
-import { buildAntigravityInvocation, runAntigravitySession } from '../src/antigravity.lib.mjs';
-import { fetchAntigravityCatalogue } from '../src/model-catalogue-fetch.lib.mjs';
+import { buildAntigravityInvocation, runAntigravitySession } from '../src/lib/tools/antigravity.mjs';
+import { fetchAntigravityCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
 import { mapModelForTool, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
-import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
+import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
 
 const hydrogen = ['low', 'medium', 'high', 'xhigh'].map(tier => `gemini-4-hydrogen-${tier}`);
 const availableModels = [...hydrogen, 'gemini-5-oxygen-low', 'gemini-5-oxygen-high', 'gemini-2.5-flash'];

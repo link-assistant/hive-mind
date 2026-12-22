@@ -5,7 +5,7 @@
 // Usage: [TRIGGER=20%] node experiments/issue-2801-penalty-e2e.mjs   (needs docker + alpine:3;
 // lower TRIGGER on a host whose CPUs are shared with other load)
 import { execFileSync } from 'node:child_process';
-import { normalizeDockerCpuPenaltyConfig, runDockerCpuPenaltyPass, getDockerHostCpus } from '../src/docker-cpu-penalty.lib.mjs';
+import { normalizeDockerCpuPenaltyConfig, runDockerCpuPenaltyPass, getDockerHostCpus } from '../src/lib/docker/cpu-penalty.mjs';
 
 const name = `issue-2801-e2e-${process.pid}`;
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();

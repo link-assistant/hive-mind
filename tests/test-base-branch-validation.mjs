@@ -2,11 +2,11 @@
 
 /**
  * Test suite for --base-branch validation (issue #1482)
- * Tests validateBranchName() from solve.branch.lib.mjs
+ * Tests validateBranchName() from lib/github/repositories/branch.mjs
  * Ensures URLs and invalid git branch names are rejected
  */
 
-import { validateBranchName } from '../src/solve.branch.lib.mjs';
+import { validateBranchName } from '../src/lib/github/repositories/branch.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

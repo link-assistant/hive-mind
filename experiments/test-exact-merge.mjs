@@ -1,5 +1,5 @@
 // Test: reproduce the exact merge behavior from the code
-import { utils } from '../src/interactive-mode.lib.mjs';
+import { utils } from '../src/lib/github/comments/interactive-mode.mjs';
 const { createCollapsible, createRawJsonSection, escapeMarkdown, truncateMiddle, getToolIcon } = utils;
 
 // Simulate the exact data from the log

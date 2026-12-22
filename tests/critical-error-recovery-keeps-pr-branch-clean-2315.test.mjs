@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 import { $ } from 'command-stream';
 
-import { commitUncommittedChangesOnCriticalError, describePreservedWork, recoveryBranchFor } from '../src/critical-error-commit.lib.mjs';
+import { commitUncommittedChangesOnCriticalError, describePreservedWork, recoveryBranchFor } from '../src/lib/git/critical-error-commit.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -172,12 +172,12 @@ await test('--auto-commit-to-recovery-branch keeps the #2315 layout: the work go
 });
 
 await test('every failure comment says where the work went', async () => {
-  const exhaustion = await readFile(join(__dirname, '..', 'src', 'auto-restart-exhaustion.lib.mjs'), 'utf8');
+  const exhaustion = await readFile(join(__dirname, '..', 'src', 'lib/automation/auto-restart-exhaustion.mjs'), 'utf8');
   assert.match(exhaustion, /preservedText: describePreservedWork\(preserved\)/);
-  const progress = await readFile(join(__dirname, '..', 'src', 'session-progress.lib.mjs'), 'utf8');
+  const progress = await readFile(join(__dirname, '..', 'src', 'lib/sessions/progress.mjs'), 'utf8');
   assert.match(progress, /describePreservedWork\(preserved\)/);
   assert.match(progress, /reportNoProgressStop\(\{[^}]*preserved/);
-  const helperCode = (await readFile(join(__dirname, '..', 'src', 'critical-error-commit.lib.mjs'), 'utf8')).replace(/^\s*(\/\/|\*).*$/gm, '');
+  const helperCode = (await readFile(join(__dirname, '..', 'src', 'lib/git/critical-error-commit.mjs'), 'utf8')).replace(/^\s*(\/\/|\*).*$/gm, '');
   assert.doesNotMatch(helperCode, /git add -A/, 'the recovery path never stages the whole tree');
 });
 

@@ -28,7 +28,7 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { processAutoContinueForIssue } = await import('../src/solve.auto-continue.lib.mjs');
+const { processAutoContinueForIssue } = await import('../src/lib/github/solve/auto-continue.mjs');
 
 async function resolveIssue({ branches, prs, markers }) {
   const branchLookups = [];

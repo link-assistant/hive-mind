@@ -1,7 +1,7 @@
 // Render the actual completion formatter for browser verification without sending Telegram messages.
 import { writeFileSync } from 'node:fs';
-import { formatSessionCompletionMessage } from '../../src/work-session-formatting.lib.mjs';
-import { initI18n } from '../../src/i18n.lib.mjs';
+import { formatSessionCompletionMessage } from '../../src/lib/logging/work-session-formatting.mjs';
+import { initI18n } from '../../src/lib/i18n/i18n.mjs';
 
 await initI18n({ language: 'en' });
 

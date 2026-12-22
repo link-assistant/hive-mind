@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { findProcessesInDirectory, logProcessesSurvivingSession } from '../src/session-survivors.lib.mjs';
+import { findProcessesInDirectory, logProcessesSurvivingSession } from '../src/lib/sessions/survivors.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -110,9 +110,9 @@ await test('a clean exit is logged in verbose mode and a scan error never escape
 });
 
 await test('every finished session is checked, in the first session and in restart iterations', async () => {
-  const sessionResult = await readFile(join(repoRoot, 'src', 'session-result.lib.mjs'), 'utf8');
+  const sessionResult = await readFile(join(repoRoot, 'src', 'lib/sessions/result.mjs'), 'utf8');
   assert.match(sessionResult, /await logProcessesSurvivingSession\(\{ tempDir, argv, log \}\)/);
-  for (const file of ['solve.mjs', 'solve.restart-shared.lib.mjs']) {
+  for (const file of ['solve.mjs', 'lib/github/solve/restart-shared.mjs']) {
     const source = await readFile(join(repoRoot, 'src', file), 'utf8');
     assert.match(source, /classifySessionResult\(\{ toolResult, argv, owner, repo, prNumber, \$, log, tempDir \}\)/, file);
   }

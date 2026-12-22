@@ -10,8 +10,8 @@
  * See: https://github.com/link-assistant/hive-mind/issues/1798
  */
 
-import { CACHE_TTL, getCachedClaudeLimits, getLimitCache, resetLimitCache } from '../src/limits.lib.mjs';
-import { cacheTtl } from '../src/config.lib.mjs';
+import { CACHE_TTL, getCachedClaudeLimits, getLimitCache, resetLimitCache } from '../src/lib/limits/index.mjs';
+import { cacheTtl } from '../src/lib/config/config.mjs';
 
 function formatMs(ms) {
   const minutes = Math.floor(ms / 60000);
@@ -41,16 +41,16 @@ async function main() {
     process.exitCode = 1;
   }
 
-  // Test 2: Verify config.lib.mjs exports cacheTtl
-  console.log('Test 2: Verify config.lib.mjs exports cacheTtl...\n');
+  // Test 2: Verify lib/config/config.mjs exports cacheTtl
+  console.log('Test 2: Verify lib/config/config.mjs exports cacheTtl...\n');
 
   if (cacheTtl && typeof cacheTtl === 'object') {
-    console.log('  ✅ PASS: cacheTtl object exported from config.lib.mjs');
+    console.log('  ✅ PASS: cacheTtl object exported from lib/config/config.mjs');
     console.log(`  cacheTtl.api: ${formatMs(cacheTtl.api)}`);
     console.log(`  cacheTtl.usageApi: ${formatMs(cacheTtl.usageApi)}`);
     console.log(`  cacheTtl.system: ${formatMs(cacheTtl.system)}\n`);
   } else {
-    console.log('  ❌ FAIL: cacheTtl not properly exported from config.lib.mjs\n');
+    console.log('  ❌ FAIL: cacheTtl not properly exported from lib/config/config.mjs\n');
     process.exitCode = 1;
   }
 
@@ -69,7 +69,7 @@ async function main() {
     console.log('  ❌ FAIL: CACHE_TTL values do not match config\n');
     process.exitCode = 1;
   } else {
-    console.log('  ✅ PASS: CACHE_TTL uses values from config.lib.mjs\n');
+    console.log('  ✅ PASS: CACHE_TTL uses values from lib/config/config.mjs\n');
   }
 
   // Test 4: Verify USAGE_API TTL is different from regular API TTL

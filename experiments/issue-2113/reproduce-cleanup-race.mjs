@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { removeAliasWithRetry } from '../../src/use-with-retry.lib.mjs';
+import { removeAliasWithRetry } from '../../src/lib/runtime/modules/use-with-retry.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
 

@@ -9,7 +9,7 @@ import { hideBin } from 'yargs/helpers';
 
 console.log('Testing yargs positional argument behavior for issue #651\n');
 
-// Simulate the exact yargs configuration from solve.config.lib.mjs
+// Simulate the exact yargs configuration from lib/solve/config.mjs
 const yargsInstance = yargs(hideBin(process.argv))
   .usage('Usage: solve.mjs <issue-url> [options]')
   .command('$0 <issue-url>', 'Solve a GitHub issue or pull request', yargs => {
@@ -35,7 +35,7 @@ console.log('\n--- Test Results ---');
 if (argv._[0] === undefined && argv['issue-url'] !== undefined) {
   console.log('✗ BUG CONFIRMED: argv._[0] is undefined while argv["issue-url"] has the value');
   console.log('  This explains why CLAUDE.md shows "Issue to solve: undefined"');
-  console.log('  in solve.auto-pr.lib.mjs line 62');
+  console.log('  in lib/github/pulls/auto-pr.mjs line 62');
 } else if (argv._[0] !== undefined && argv['issue-url'] !== undefined) {
   console.log('✓ Both argv._[0] and argv["issue-url"] are defined');
 } else {

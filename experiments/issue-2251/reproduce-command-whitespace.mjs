@@ -9,9 +9,9 @@
 
 import process from 'node:process';
 
-import { revealHiddenCharacters } from '../../src/github-url-recovery.lib.mjs';
-import { extractCommandFromText } from '../../src/telegram-message-filters.lib.mjs';
-import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../../src/telegram-solve-command.lib.mjs';
+import { revealHiddenCharacters } from '../../src/lib/github/urls/url-recovery.mjs';
+import { extractCommandFromText } from '../../src/lib/telegram/messages/telegram-message-filters.mjs';
+import { applySolveToolAlias, getSolveToolAliasFromText, parseCommandArgs } from '../../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/G-Ivan-A/hybrid-Intelligence-lab/issues/577';
 const samples = [

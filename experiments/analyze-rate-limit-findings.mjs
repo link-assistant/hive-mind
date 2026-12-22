@@ -96,7 +96,7 @@ log(`📝 RATE LIMIT DETECTION CODE EXAMPLE:`);
 log(rateLimitDetectionCode);
 
 log(`🎯 NEXT STEPS:`);
-log(`   1. Update fetchAllIssuesWithPagination() in github.lib.mjs`);
+log(`   1. Update fetchAllIssuesWithPagination() in lib/github/index.mjs`);
 log(`   2. Add rate limit detection with proper patterns`);
 log(`   3. Implement fallback to repository listing API`);
 log(`   4. Test the implementation with various scenarios`);

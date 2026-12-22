@@ -20,9 +20,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sanitizeWithPolicy, UPSTREAM } from '../src/sensitive-data-sanitizer.lib.mjs';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeWithPolicy, UPSTREAM } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const options = { includeEnvironmentCredentials: false };
 const TOKEN = ['ghp', 'aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789'].join('_');

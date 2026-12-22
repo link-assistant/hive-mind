@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { runAutonomousTask } from '../src/autonomous-task.lib.mjs';
+import { runAutonomousTask } from '../src/lib/tasks/autonomous-task.mjs';
 
 test('autonomous runs own only their workers even on failure', { skip: process.platform !== 'linux', timeout: 5000 }, async t => {
   const start = env => {

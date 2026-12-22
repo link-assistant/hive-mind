@@ -13,7 +13,7 @@ import assert from 'node:assert';
 
 // ─── Test 1: Synthetic model filter in JSONL parsing ───
 
-// Simulate the filter logic from calculateSessionTokens() in claude.lib.mjs
+// Simulate the filter logic from calculateSessionTokens() in lib/tools/claude.mjs
 const parseModelUsageFromLines = lines => {
   const modelUsage = {};
   for (const line of lines) {
@@ -61,7 +61,7 @@ const modelUsage2 = parseModelUsageFromLines(testLines2);
 assert.deepStrictEqual(Object.keys(modelUsage2), ['claude-opus-4-6'], 'Should filter all <...> models');
 console.log('  ✅ Passed');
 
-// ─── Test 3: actualModelIds filter in github.lib.mjs ───
+// ─── Test 3: actualModelIds filter in lib/github/index.mjs ───
 
 // Simulate the filter logic from attachLogToGitHub()
 const filterModelIds = ids => {

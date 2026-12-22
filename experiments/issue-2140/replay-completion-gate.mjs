@@ -18,8 +18,8 @@ import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseCodexExecJsonOutput } from '../../src/codex.lib.mjs';
-import { getCodexCompletionHealth } from '../../src/codex-health.lib.mjs';
+import { parseCodexExecJsonOutput } from '../../src/lib/tools/codex.mjs';
+import { getCodexCompletionHealth } from '../../src/lib/codex/health.mjs';
 import { groupLogChunks, classifyChunk } from './classify-turn-events.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,7 +72,7 @@ const parseOrdered = (ordered, { separateStreams }) => {
   return state;
 };
 
-// The pre-#2136 gate, verbatim from v2.11.7's src/codex-health.lib.mjs.
+// The pre-#2136 gate, verbatim from v2.11.7's src/lib/codex/health.mjs.
 const legacyCompletionHealth = state => {
   const eventCounts = state.eventCounts || {};
   const turnStarted = eventCounts['turn.started'] || 0;

@@ -47,13 +47,13 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/claude.lib.mjs');
-const { executeCodexCommand, calculateCodexPricing } = await import('../src/codex.lib.mjs');
-const { executeAgentCommand, calculateAgentPricing } = await import('../src/agent.lib.mjs');
-const { ATTRIBUTION_CLIENTS, FORMAL_AI_TRAILER_KEYS, extractAttributionSessionId, parseCommitTrailers, resolveAttributionMode, resolveFormalAiAttributionSession } = await import('../src/formal-ai-attribution.lib.mjs');
-const { applyServedModelPricing, servedModelPricingInfo, FORMAL_AI_PROVIDER_NAME } = await import('../src/formal-ai-pricing.lib.mjs');
-const { buildCostInfoString } = await import('../src/github-cost-info.lib.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/anthropic-cost-accumulator.lib.mjs');
+const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { executeCodexCommand, calculateCodexPricing } = await import('../src/lib/tools/codex.mjs');
+const { executeAgentCommand, calculateAgentPricing } = await import('../src/lib/tools/agent.mjs');
+const { ATTRIBUTION_CLIENTS, FORMAL_AI_TRAILER_KEYS, extractAttributionSessionId, parseCommitTrailers, resolveAttributionMode, resolveFormalAiAttributionSession } = await import('../src/lib/formal-ai/attribution.mjs');
+const { applyServedModelPricing, servedModelPricingInfo, FORMAL_AI_PROVIDER_NAME } = await import('../src/lib/formal-ai/pricing.mjs');
+const { buildCostInfoString } = await import('../src/lib/github/cost-info.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
 
 const VERSION = '0.355.0';
 const ISSUE = 3279;
@@ -311,8 +311,8 @@ describe('issue #3279: tool x {Anthropic, OpenAI, Formal AI} report cost and mod
   });
 
   test('every Claude or OpenAI spelling a router can name keeps its vendor cost, and is never published as Formal AI', async () => {
-    const { isVendorModel } = await import('../src/formal-ai-pricing.lib.mjs');
-    const { detectHostedModel } = await import('../src/formal-ai-attribution.lib.mjs');
+    const { isVendorModel } = await import('../src/lib/formal-ai/pricing.mjs');
+    const { detectHostedModel } = await import('../src/lib/formal-ai/attribution.mjs');
     const vendorModels = { claude: ['opus', 'sonnet-5-5', 'opusplan', 'best', 'fable', 'mythos-5', 'claude-haiku-5-5', 'us.anthropic.claude-opus-4-8', 'bedrock/anthropic.claude-sonnet-4-5'], codex: ['gpt-5.5', 'o3', 'o4-mini', 'openai.sol', 'openai/gpt-6.1-sol', 'codex-auto-review'] };
     for (const [tool, models] of Object.entries(vendorModels)) {
       for (const model of models) {

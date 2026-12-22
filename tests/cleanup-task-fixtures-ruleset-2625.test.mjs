@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cleanupStaleFixtures, describeRetainedBranches, isBranchDeletionForbidden, isBranchDeletionRuleViolation } from '../scripts/cleanup-task-fixtures.lib.mjs';
+import { cleanupStaleFixtures, describeRetainedBranches, isBranchDeletionForbidden, isBranchDeletionRuleViolation } from '../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 
 const repository = 'o/r';
 const ruleError = 'gh: Repository rule violations found\n\nCannot delete this branch\n\n (HTTP 422)';

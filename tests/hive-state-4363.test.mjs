@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { REQUIRED_DOOD_MOUNT_RELATIVE_PATHS, verifyDoodMountBacking } from '../src/verify-agent-runtime.mjs';
-import { mapDockerMountSources } from '../src/docker-mount-namespace.lib.mjs';
+import { mapDockerMountSources } from '../src/lib/docker/mount-namespace.mjs';
 
 test('DooD admission flags overlay and shadowed solve locks before task launch', async () => {
   const homeDir = '/home/box';

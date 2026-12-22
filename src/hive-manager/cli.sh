@@ -323,6 +323,23 @@ run_host_maintenance() {
   run_host_python "maintenance/$action.py" "$@" --container "$name"
 }
 
+# BEGIN src/lib/github/manager/commands.sh
+# shellcheck shell=bash
+# Bundled in hive-manager/cli.sh for curl and SSH. Keep arguments as arrays.
+github_manager_command() {
+  case "$1" in
+    login) github_command=(env GH_BROWSER=true gh-setup-git-identity --web --skip-ssh-key) ;;
+    # github-retry-ok: interactive status reports the provider response and exit status directly
+    status) github_command=(gh auth status --hostname github.com) ;;
+    # github-retry-ok: a smoke probe measures one live API request
+    smoke) github_command=(gh api rate_limit) ;;
+    *) return 1 ;;
+  esac
+  # Return the command to the caller through its local array.
+  (( ${#github_command[@]} ))
+}
+# END src/lib/github/manager/commands.sh
+
 auth_args() {
   if [[ ! ${1-} || $1 == --help || $1 == -h || ${2-} == --help || ${2-} == -h ]]; then
     cat <<'HELP'
@@ -345,9 +362,10 @@ HELP
     'codex status') auth_command=(codex login status) ;;
     'antigravity login'|'agy login') auth_command=(agy) ;;
     'antigravity status'|'agy status') auth_command=(agy usage) ;;
-    'github login') auth_command=(env GH_BROWSER=true gh-setup-git-identity --web --skip-ssh-key) ;;
-    # github-retry-ok: interactive status reports the provider response and exit status directly
-    'github status') auth_command=(gh auth status --hostname github.com) ;;
+    'github login'|'github status')
+      local github_command=()
+      github_manager_command "${2-login}"
+      auth_command=("${github_command[@]}") ;;
     *) fail "Unknown auth provider or action. Run hive-manager auth --help." ;;
   esac
 }
@@ -2366,8 +2384,10 @@ deploy() {
       local probe=() model=()
       if [[ $2 ]]; then model=(--model "$2"); fi
       case "$1" in
-        # github-retry-ok: a smoke probe measures one live API request
-        github) probe=(gh api rate_limit) ;;
+        github)
+          local github_command=()
+          github_manager_command smoke
+          probe=("${github_command[@]}") ;;
         claude) probe=(claude -p "${model[@]}" 'Reply OK') ;;
         codex) probe=(codex exec --skip-git-repo-check --sandbox read-only "${model[@]}" 'Reply OK') ;;
         *) fail "Expected github, claude or codex" ;;

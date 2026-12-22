@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
-import { inspectRouterAuthSurface, isRouterAuthGuardRequired, resolveRouterAuthGuardIntervalMs, startRouterAuthGuard } from '../src/router-auth-guard.lib.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
+import { inspectRouterAuthSurface, isRouterAuthGuardRequired, resolveRouterAuthGuardIntervalMs, startRouterAuthGuard } from '../src/lib/router/auth-guard.mjs';
 
 function fixture(t) {
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'router-admission-'));
@@ -117,7 +117,7 @@ test('A FIFO credential path is refused without blocking the guard', { timeout: 
   assert.equal(create.status, 0, create.stderr);
   // Bound the subprocess too: a future regression to readFileSync(path) must
   // not block the whole test runner in a synchronous FIFO read.
-  const script = `import { inspectRouterAuthSurface } from ${JSON.stringify(new URL('../src/router-auth-guard.lib.mjs', import.meta.url).href)}; const result = inspectRouterAuthSurface(JSON.parse(process.argv[1])); process.exit(result.violations.some(v => v.path === process.argv[2]) ? 0 : 1);`;
+  const script = `import { inspectRouterAuthSurface } from ${JSON.stringify(new URL('../src/lib/router/auth-guard.mjs', import.meta.url).href)}; const result = inspectRouterAuthSurface(JSON.parse(process.argv[1])); process.exit(result.violations.some(v => v.path === process.argv[2]) ? 0 : 1);`;
   const probe = spawnSync(process.execPath, ['--max-old-space-size=64', '--input-type=module', '-e', script, JSON.stringify({ ...f, tool: 'claude' }), fifo], { encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024 });
   assert.equal(probe.error, undefined, 'a FIFO must not block authentication inspection');
   assert.equal(probe.status, 0, probe.stderr);

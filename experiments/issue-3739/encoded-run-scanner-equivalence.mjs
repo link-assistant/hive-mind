@@ -1,9 +1,9 @@
-// The linear run scanners in src/encoded-credential-detection.lib.mjs must
+// The linear run scanners in src/lib/logging/sanitize/encoded-credential-detection.mjs must
 // return exactly what the regular expressions they replaced returned. This
 // compares both on random short strings over an alphabet chosen to hit every
 // boundary (deterministic seed, finite iterations).
 // Usage: node experiments/issue-3739/encoded-run-scanner-equivalence.mjs [iterations]
-import { __runScannersForTests as scanners } from '../../src/encoded-credential-detection.lib.mjs';
+import { __runScannersForTests as scanners } from '../../src/lib/logging/sanitize/encoded-credential-detection.mjs';
 
 const reference = {
   base64: String.raw`[A-Za-z0-9+/_-]{24,}={0,2}`,

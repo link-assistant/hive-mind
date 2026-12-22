@@ -10,7 +10,7 @@
  *
  * SYNTHETIC TOKEN ONLY. The real leaked value is never written to this repo.
  */
-import { detectSecretsWithSecretlint } from '../src/token-sanitization.lib.mjs';
+import { detectSecretsWithSecretlint } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const SYNTHETIC = `gho_${'A'.repeat(12)}SyntheticNotReal${'9'.repeat(8)}`;
 const encoded = Buffer.from(SYNTHETIC).toString('base64');

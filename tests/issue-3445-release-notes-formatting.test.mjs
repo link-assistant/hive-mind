@@ -19,7 +19,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { buildNpmBadge, buildPrLine, buildReleaseBody, buildReleaseDescription, extractChangelogSection, extractCommitHashes, extractPrNumbers, findFormattingDefects, formatChangelogListItem, hasGeneratedFooter, normalizeMarkdown, planReleaseRepair, stripGeneratedFooter } from '../scripts/format-release-notes.lib.mjs';
+import { buildNpmBadge, buildPrLine, buildReleaseBody, buildReleaseDescription, extractChangelogSection, extractCommitHashes, extractPrNumbers, findFormattingDefects, formatChangelogListItem, hasGeneratedFooter, normalizeMarkdown, planReleaseRepair, stripGeneratedFooter } from '../src/lib/github/automation/release/format-release-notes.mjs';
 
 const MULTI_PARAGRAPH = ['### Patch Changes', '', '- 68f606a: First change (issue #2293).', '', '  Second change (issue #2303).', '', '  - nested bullet', '  - another nested bullet', '', '  Third change with `HIVE_MIND_X` and a literal `\\n` in code.'].join('\n');
 

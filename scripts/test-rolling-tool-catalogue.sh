@@ -19,7 +19,7 @@ test "$("$work/codex/node_modules/.bin/codex" --version)" = "codex-cli $codex_ve
 CODEX_HOME="$work/config" CODEX_PATH="$work/codex/node_modules/.bin/codex" node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { getInstalledCodexModels, resolveRuntimeDefaultModel, validateRuntimeModelName } from './src/models/index.mjs';
-import { resolveClaudeModelForExecution } from './src/claude.model-utils.lib.mjs';
+import { resolveClaudeModelForExecution } from './src/lib/claude/runtime/model-utils.mjs';
 
 const available = await getInstalledCodexModels();
 assert.ok(available?.length, 'the current Codex install has a nonempty local catalogue');

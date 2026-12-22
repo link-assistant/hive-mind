@@ -10,12 +10,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createCodexResumeRolloutCheck, findCodexRolloutFile, shareScopedCodexSessions } from '../src/codex-sessions.lib.mjs';
-import { FRESH_RESUME_OUTCOMES, readResumeId, resolveFreshRecoveryCommand } from '../src/session-kill-resume.fresh-session.lib.mjs';
-import { isDiskRefusedRecovery, MAX_DISK_DEFERRALS } from '../src/session-kill-resume.disk-retry.lib.mjs';
-import { recoverKilledSession, runKillRecoveryForCompletion } from '../src/session-kill-resume.lib.mjs';
-import { buildResumeCommand } from '../src/session-resume.lib.mjs';
-import { executeCodexCommand } from '../src/codex.lib.mjs';
+import { createCodexResumeRolloutCheck, findCodexRolloutFile, shareScopedCodexSessions } from '../src/lib/codex/sessions.mjs';
+import { FRESH_RESUME_OUTCOMES, readResumeId, resolveFreshRecoveryCommand } from '../src/lib/sessions/kill/resume.fresh-session.mjs';
+import { isDiskRefusedRecovery, MAX_DISK_DEFERRALS } from '../src/lib/sessions/kill/resume.disk-retry.mjs';
+import { recoverKilledSession, runKillRecoveryForCompletion } from '../src/lib/sessions/kill/resume.mjs';
+import { buildResumeCommand } from '../src/lib/sessions/resume.mjs';
+import { executeCodexCommand } from '../src/lib/tools/codex.mjs';
 
 // The router#727 session from the issue.
 const ISSUE_URL = 'https://github.com/link-assistant/router/issues/727';

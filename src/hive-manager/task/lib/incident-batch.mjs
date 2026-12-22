@@ -1,3 +1,4 @@
+import { memoryFailure } from '../../../task-failure-signature.lib.mjs';
 import { historyGuidance } from '../../../codex-state/failure.mjs';
 import { createHash } from 'node:crypto';
 import { attemptEvidence, failureKind, taskBackend, timestamp, validateTaskUuid } from './inspection.mjs';
@@ -119,7 +120,7 @@ export async function planIncidentBatch(tasks, options) {
       attempt: attempt.number,
       backend,
       exitCode: attempt.exitCode,
-      memoryExhausted: attempt.oomKilled === true || attempt.memoryExhausted === true,
+      memoryExhausted: memoryFailure(attempt),
       startedAt: timestamp(attempt.startedAt),
       finishedAt: timestamp(attempt.endTime ?? attempt.finishedAt),
       installedVersion,

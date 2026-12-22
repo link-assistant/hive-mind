@@ -10,6 +10,8 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { prepareRecoveryWorkspace } from '../src/recovery/workspace.mjs';
+import { parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
+import { classifyTaskFailure } from '../src/task-failure-signature.lib.mjs';
 
 async function temporary(t) {
   const dir = await fs.mkdtemp(join(tmpdir(), 'hm-recovery-'));
@@ -38,6 +40,13 @@ test('recovery respects a live index writer, foreign lock types and a linked wor
   await fs.symlink(join(dir, 'not-an-index'), lock);
   await assert.rejects(prepareRecoveryWorkspace(tree), /Unexpected lock type/);
   assert.ok((await fs.lstat(lock)).isSymbolicLink());
+});
+
+test('the incident signatures distinguish a main OOM, a generic SIGKILL and the fourth checkout failure', () => {
+  const text = "2026-12-21T18:26:42.445658055Z fatal: Unable to create '/tmp/repo/.git/index.lock': File exists.";
+  assert.equal(classifyTaskFailure({ exitCode: 1 }, text), 'git-index-lock');
+  assert.equal(classifyTaskFailure(parseSessionStatusOutput(JSON.stringify({ exitCode: 137, options: { exitEvidence: { mainOom: true } }, cgroupMemory: { oomKills: 0 } })), 'no rollout found for thread id'), 'cgroup-oom');
+  assert.notEqual(classifyTaskFailure({ exitCode: 137 }), 'cgroup-oom');
 });
 
 test('a Git writer that dies mid-index update leaves a recoverable lock', { timeout: 10000 }, async t => {

@@ -1,5 +1,6 @@
 /** Isolation-state reconciliation; terminal evidence is scoped to each attempt. */
 import { recoveryBlocked } from './recovery/ownership.mjs';
+import { hasCgroupOom } from './recovery/oom.mjs';
 import { scopeRecoveryFooter } from './session-recovery-footer.lib.mjs';
 import { classifyExitStatus, normalizeExitCode } from './session-status.lib.mjs';
 import { isDockerIsolation, resolveOomKilledState, resolveStaleExecutingState } from './session-monitor.stale-executing.lib.mjs';
@@ -58,7 +59,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     if (queryError) return await resolveStatusQueryFailure(sessionName, sessionInfo, queryError, { runner, statusResult, exitFromLog, backendAlive, persistSnapshot, verbose });
     clearStatusQueryErrors(sessionInfo, persistSnapshot);
     if (statusResult?.exists && statusResult.status) {
-      if (statusResult.oomKilled === true || statusResult.cgroupMemory?.oomKills > 0) {
+      if (hasCgroupOom(statusResult)) {
         // Issue #2134: `oomKilled` is a *container* flag — the kernel sets it when any process in the cgroup is OOM-killed — so it is verified against the log footer and container liveness before a kill is announced.
         return await resolveOomKilledState(sessionName, sessionInfo, statusResult, {
           verbose,

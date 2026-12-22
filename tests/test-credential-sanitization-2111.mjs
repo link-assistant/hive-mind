@@ -32,7 +32,12 @@ const assertSanitized = (output, secrets) => {
 // streams and starts the guarded Node process for package maintenance output.
 const packageManifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 for (const executablePath of Object.values(packageManifest.bin)) {
-  const executableSource = await readFile(new URL(`../${executablePath.replace(/^\.\//, '')}`, import.meta.url), 'utf8');
+  const entry = new URL(`../${executablePath}`, import.meta.url);
+  const launcher = await readFile(entry, 'utf8');
+  // Follow only a pure forwarding launcher. If it gains executable code it
+  // must install the sanitizer itself, just like every other entry point.
+  const forward = launcher.match(/^#![^\n]*\nimport '(\.\/[^']+\.mjs)';\s*$/u);
+  const executableSource = forward ? await readFile(new URL(forward[1], entry), 'utf8') : launcher;
   if (executablePath === './src/hive-manager/cli.sh') {
     assert.match(executableSource, /^#!\/usr\/bin\/env bash\n/);
     const maintenanceLaunches = [...executableSource.matchAll(/^[ \t]*exec node ([^\n]*\/\$module"[^\n]*)$/gm)];

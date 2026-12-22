@@ -47,7 +47,7 @@ async function complete(body, restart = false, argv = {}) {
   const start = source.indexOf(restart ? '      // Repair links even when' : '        let prTitleHasPlaceholder = false;');
   const end = source.indexOf(restart ? '\n    }\n  }\n};' : '        // Upload log file to PR if requested', start);
   assert.ok(start >= 0 && end > start, 'production finalization block is present');
-  const block = source.slice(start, end).replace(/await import\('\.\/[^']+'\)/g, 'deps');
+  const block = source.slice(start, end).replace(/await import\('\.{1,2}\/[^']+'\)/g, 'deps');
   const deps = {
     ...changeBindings,
     preserveRequirementsReport,

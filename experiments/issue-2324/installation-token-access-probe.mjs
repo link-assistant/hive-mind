@@ -18,6 +18,8 @@ for (const fixture of cases) {
   const log = async () => {};
   const ghCmdRetry = async fn => fn();
   const modules = new Map();
+  const src = new URL('../../src/', import.meta.url);
+  const fork = new URL('lib/github/repositories/fork-detection.mjs', src);
   const synthetic = (name, values) => {
     const module = new vm.SyntheticModule(
       Object.keys(values),
@@ -26,19 +28,21 @@ for (const fixture of cases) {
       },
       { context }
     );
-    modules.set(name, module);
+    modules.set(new URL(name, src).href, module);
   };
   synthetic('./lib/runtime/modules/use-m-bootstrap.mjs', { ensureUseM: async () => {} });
   synthetic('./lib.mjs', { log, ghCmdRetry });
   synthetic('./lib/github/index.mjs', { detectRepositoryVisibility: async () => ({ isPublic: true }) });
-  const link = async name => {
-    if (!modules.has(name)) modules.set(name, new vm.SourceTextModule(readFileSync(new URL(`../../src/${name}`, import.meta.url), 'utf8'), { context }));
-    const module = modules.get(name);
+  const link = async (name, referrer) => {
+    const url = new URL(name, referrer.identifier);
+    if (!modules.has(url.href)) modules.set(url.href, new vm.SourceTextModule(readFileSync(url, 'utf8'), { context, identifier: url.href }));
+    const module = modules.get(url.href);
     if (module.status === 'unlinked') await module.link(link);
     if (module.status === 'linked') await module.evaluate();
     return module;
   };
-  const forkModule = new vm.SourceTextModule(readFileSync(new URL('../../src/lib/github/repositories/fork-detection.mjs', import.meta.url), 'utf8'), {
+  const forkModule = new vm.SourceTextModule(readFileSync(fork, 'utf8'), {
+    identifier: fork.href,
     context,
     importModuleDynamically: link,
   });
@@ -58,7 +62,7 @@ for (const fixture of cases) {
   const githubSource = readFileSync(new URL('../../src/lib/github/index.mjs', import.meta.url), 'utf8');
   const start = githubSource.indexOf('export const checkRepositoryWritePermission =');
   const end = githubSource.indexOf('\n/**', start);
-  const writeModule = new vm.SourceTextModule(`import { log, ghCmdRetry } from './lib.mjs';\nimport { repositoryWriteAccess } from './lib/github/repositories/write-access.mjs';\nconst { $: rawDollar$ } = await use('command-stream');\nconst $ = rawDollar$;\nconst QUIET_PROBE = {};\nconst reportError = () => {};\nconst cleanErrorMessage = String;\n${githubSource.slice(start, end)}`, { context });
+  const writeModule = new vm.SourceTextModule(`import { log, ghCmdRetry } from './lib.mjs';\nimport { repositoryWriteAccess } from './lib/github/repositories/write-access.mjs';\nconst { $: rawDollar$ } = await use('command-stream');\nconst $ = rawDollar$;\nconst QUIET_PROBE = {};\nconst reportError = () => {};\nconst cleanErrorMessage = String;\n${githubSource.slice(start, end)}`, { context, identifier: src.href });
   await writeModule.link(link);
   await writeModule.evaluate();
   const canProceed = await writeModule.namespace.checkRepositoryWritePermission('fixture', 'task');

@@ -270,7 +270,7 @@ test('parity: the streaming handler and the restart loop treat the same blockers
   assert.match(autoMerge, /const terminalCiBlocker = await logTerminalCiBlocker\(blockers, 'auto-restart-until-mergeable'\);/, 'the restart loop asks for a terminal CI blocker');
   assert.match(autoMerge, /if \(terminalCiBlocker\) return await stopWatch\(terminalCiBlocker\.type/, 'the restart loop stops on it');
   assert.match(helpers, /const blocker = findTerminalCiBlocker\(blockers\);/, 'the helper uses the shared decision');
-  assert.match(bidirectional, /import \{ TERMINAL_CI_BLOCKER_TYPES \} from '\.\/ci-state\/lib\/decision\.mjs'/);
+  assert.match(bidirectional, /import \{ TERMINAL_CI_BLOCKER_TYPES \} from '\.\.\/\.\.\/\.\.\/ci-state\/lib\/decision\.mjs'/);
   assert.match(bidirectional, /TERMINAL_CI_BLOCKER_TYPES\.includes\(b\.type\)/, 'the streaming handler forwards a terminal CI blocker');
   assert.match(bidirectional, /b\.type !== 'billing_limit'/, 'the streaming handler forwards a billing limit');
   assert.deepEqual([...TERMINAL_CI_BLOCKER_TYPES].sort(), [CI_STOP_REASONS.ACTIONS_DISABLED, CI_STOP_REASONS.APPROVAL_REQUIRED].sort());

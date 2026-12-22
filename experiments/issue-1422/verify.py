@@ -54,7 +54,7 @@ with subprocess.Popen(['git', 'cat-file', '--batch'], stdin=subprocess.PIPE, std
         current = imports(new, Path(new).read_bytes())
         for target in sorted(original):
             checked += 1
-            if moves.get(target, target) not in current and target not in current:
+            if moves.get(target, target) not in current and target not in current & after:
                 # A mixed module can now reach a dependency via an extracted adapter.
                 assert any(
                     moves.get(target, target) in imports(adapter, Path(adapter).read_bytes())

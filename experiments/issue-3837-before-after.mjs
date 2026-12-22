@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { log } from 'node:console';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -22,11 +23,12 @@ const profiles = {
 
 if (process.argv[2] === '--render') {
   const directory = path.resolve(process.argv[3]);
-  const { initI18n } = await import(pathToFileURL(path.join(directory, 'src/lib/i18n/i18n.mjs')));
+  const historical = existsSync(path.join(directory, 'src/i18n.lib.mjs'));
+  const { initI18n } = await import(pathToFileURL(path.join(directory, historical ? 'src/i18n.lib.mjs' : 'src/lib/i18n/i18n.mjs')));
   await initI18n('en');
   const corpus = [];
   for (const backend of backends) {
-    const builders = await import(pathToFileURL(path.join(directory, `src/lib/prompts/${backend}.mjs`)));
+    const builders = await import(pathToFileURL(path.join(directory, historical ? `src/${backend}.prompts.lib.mjs` : `src/lib/prompts/${backend}.mjs`)));
     for (const [profile, params] of Object.entries(profiles)) {
       for (const kind of ['System', 'User']) {
         const output = builders[`build${kind}Prompt`](params).replaceAll(`${directory}/`, '/REPO/').replaceAll(process.execPath, '/NODE');

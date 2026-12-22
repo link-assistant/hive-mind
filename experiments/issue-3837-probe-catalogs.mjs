@@ -12,12 +12,13 @@ for (const name of ['lib/tools/agent.mjs', 'lib/tools/opencode.mjs', 'lib/claude
   source = source.replaceAll('printf "hi" |', "printf %s ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })} |");
   source = source.replace(' -p hi`;', " -p ${promptText('prompt.templates.connection.greeting', {}, { locale: 'en' })}`;");
   source = source.replace("'debug', 'prompt-input', 'hive-mind capability probe'", "'debug', 'prompt-input', promptText('prompt.templates.connection.codexProbe', {}, { locale: 'en' })");
-  const declaration = "import { promptText } from './lib/prompts/prompt-text.mjs';\n";
+  const prompts = name.startsWith('lib/claude/runtime/') ? '../../prompts' : '../prompts';
+  const declaration = `import { promptText } from '${prompts}/prompt-text.mjs';\n`;
   source = source.startsWith('#!') ? source.replace(/^(#![^\n]*\n)/, '$1' + declaration) : declaration + source;
   await writeFile(file, source);
 }
 const resume = 'src/lib/claude/runtime/command-builder.mjs';
 let source = await readFile(resume, 'utf8');
-source = source.replace('\n', "\nimport { promptText } from './lib/prompts/prompt-text.mjs';\nimport { shellQuote } from './lib/runtime/shell-command.mjs';\n");
+source = source.replace('\n', "\nimport { promptText } from '../../prompts/prompt-text.mjs';\nimport { shellQuote } from '../../runtime/shell-command.mjs';\n");
 source = source.replace('args += ` -p "Continue."`;', "args += ` -p ${shellQuote(promptText('prompt.user_continue'))}`;");
 await writeFile(resume, source);

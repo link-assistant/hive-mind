@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 
 const root = new URL('../../', import.meta.url);
 const table = readFileSync(new URL('dev/log/issues/1422/pulls/4429/moves.tsv', root), 'utf8');
-const moves = new Map(
+export const moves = new Map(
   table
     .trim()
     .split('\n')

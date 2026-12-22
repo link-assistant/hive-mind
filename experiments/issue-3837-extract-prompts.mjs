@@ -1,5 +1,7 @@
 /** One-off, deterministic AST extraction; production has no parser dependency. */
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { moves } from './issue-1422/historical-module.mjs';
+import { posix } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, URL } from 'node:url';
 import process from 'node:process';
 import console from 'node:console';
@@ -16,41 +18,44 @@ const existing = new Map(
 );
 const constantNames = new Set(['RESOURCE_AWARE_SOLVER_IDENTITY', 'ISSUE_COMPLETION_GOAL', 'REPORT_DEPENDENCIES_ISSUES_PARAGRAPH', 'KEEP_WORKING_PROMPT', 'ENSURE_SUB_ISSUES_PROMPT', 'DEBUG_OUTPUT_PARAGRAPH', 'REPORT_UPSTREAM_PARAGRAPH', 'ORGANIZE_SYSTEM_PROMPT', 'HANDOFF_SKILL_DESCRIPTION', 'TOOL_KILL_RESUME_FEEDBACK']);
 const targets = {
-  'lib/agents/thinking-prompt.mjs': ['THINK_PROMPT_MESSAGES'],
-  'lib/prompts/deep-analysis.mjs': ['buildDeepAnalysisPrompt'],
-  'lib/github/logs/development-log.mjs': ['buildDevelopmentLogPrompt'],
-  'lib/github/task/split.mjs': ['buildTaskSplitSystemPrompt', 'buildTaskSplitPrompt'],
-  'lib/solve/minimal-restart-prompt.mjs': ['generateMinimalRestartPrompt', 'generateFullRestartPrompt'],
-  'lib/github/solve/keep-working.detect.mjs': ['KEEP_WORKING_PROMPT', 'buildKeepWorkingFeedback'],
-  'lib/github/solve/ensure-sub-issues.detect.mjs': ['ENSURE_SUB_ISSUES_PROMPT', 'buildEnsureSubIssuesFeedback', 'buildMissingClosingReferencesBlocker'],
-  'lib/git/uncommitted-changes-feedback.mjs': ['buildUncommittedChangesFeedback'],
-  'lib/github/ci/ci-pre-existing-failure.mjs': ['buildCiFailureGuidance', 'buildPreExistingCiFeedback'],
-  'lib/sessions/progress.mjs': ['buildRepeatedSessionFeedback'],
-  'lib/agents/repeated-tool-call-breaker.mjs': ['describeRepeatedToolCall', 'buildRepeatedToolCallFeedback'],
-  'lib/fix/update-dependencies.mjs': ['buildStandardPromptParagraphs', 'buildEcosystemsSection', 'buildAutomationSection', 'buildUpdateDependenciesIssueBody'],
-  'lib/fix/ci-cd.mjs': ['DEBUG_OUTPUT_PARAGRAPH', 'REPORT_UPSTREAM_PARAGRAPH', 'buildStandardPromptParagraphs', 'buildCiCdIssueBody', 'buildLanguagesSection', 'buildTemplatesSection', 'buildRunsSection'],
+  'thinking-prompt.lib.mjs': ['THINK_PROMPT_MESSAGES'],
+  'deep-analysis.lib.mjs': ['buildDeepAnalysisPrompt'],
+  'development-log.lib.mjs': ['buildDevelopmentLogPrompt'],
+  'task.split.lib.mjs': ['buildTaskSplitSystemPrompt', 'buildTaskSplitPrompt'],
+  'solve.minimal-restart-prompt.lib.mjs': ['generateMinimalRestartPrompt', 'generateFullRestartPrompt'],
+  'solve.keep-working.detect.lib.mjs': ['KEEP_WORKING_PROMPT', 'buildKeepWorkingFeedback'],
+  'solve.ensure-sub-issues.detect.lib.mjs': ['ENSURE_SUB_ISSUES_PROMPT', 'buildEnsureSubIssuesFeedback', 'buildMissingClosingReferencesBlocker'],
+  'uncommitted-changes-feedback.lib.mjs': ['buildUncommittedChangesFeedback'],
+  'ci-pre-existing-failure.lib.mjs': ['buildCiFailureGuidance', 'buildPreExistingCiFeedback'],
+  'session-progress.lib.mjs': ['buildRepeatedSessionFeedback'],
+  'repeated-tool-call-breaker.lib.mjs': ['describeRepeatedToolCall', 'buildRepeatedToolCallFeedback'],
+  'fix.update-dependencies.lib.mjs': ['buildStandardPromptParagraphs', 'buildEcosystemsSection', 'buildAutomationSection', 'buildUpdateDependenciesIssueBody'],
+  'fix.ci-cd.lib.mjs': ['DEBUG_OUTPUT_PARAGRAPH', 'REPORT_UPSTREAM_PARAGRAPH', 'buildStandardPromptParagraphs', 'buildCiCdIssueBody', 'buildLanguagesSection', 'buildTemplatesSection', 'buildRunsSection'],
 };
 const additional = process.argv.includes('--additional');
 const remaining = process.argv.includes('--remaining');
 const live = process.argv.includes('--live');
 const liveTargets = {
-  'lib/github/comments/bidirectional-interactive.mjs': ['formatFeedbackForClaude', 'diffMetadataSnapshot'],
-  'lib/github/solve/auto-ensure.mjs': [],
+  'bidirectional-interactive.lib.mjs': ['formatFeedbackForClaude', 'diffMetadataSnapshot'],
+  'solve.auto-ensure.lib.mjs': [],
   'solve.mjs': [],
-  'lib/github/solve/results.mjs': ['buildPRNotUpdatedHint'],
-  'lib/github/pulls/pr-base-guard.mjs': ['buildPullRequestBaseBranchInterventionMessage', 'buildPullRequestBaseBranchMismatchMessage'],
-  'lib/github/ci/ci-pre-existing-failure.mjs': ['describeEvidence'],
-  'lib/sessions/restart-evidence.mjs': [],
-  'lib/github/error-reporter.mjs': [],
+  'solve.results.lib.mjs': ['buildPRNotUpdatedHint'],
+  'solve.pr-base-guard.lib.mjs': ['buildPullRequestBaseBranchInterventionMessage', 'buildPullRequestBaseBranchMismatchMessage'],
+  'ci-pre-existing-failure.lib.mjs': ['describeEvidence'],
+  'restart-evidence.lib.mjs': [],
+  'github-error-reporter.lib.mjs': [],
 };
-const remainingTargets = { 'lib/github/solve/restart-shared.mjs': ['buildAutoRestartInstructions'], 'lib/github/merge/auto-merge-guards.mjs': ['buildDeliberateDraftFeedback'], 'lib/solve/tool-kill-resume.mjs': ['TOOL_KILL_RESUME_FEEDBACK'], 'lib/codex/runtime/process-exit.mjs': ['buildCodexMemoryBudgetPrompt'], 'lib/claude/runtime/print-turn.mjs': ['buildIncompleteTurnContinuationPrompt'], 'lib/github/issues/issue-requirements.mjs': ['createRequirementsReportTemplate', 'buildRequirementsBlocker', 'evaluateRequirementsReport'] };
+const remainingTargets = { 'solve.restart-shared.lib.mjs': ['buildAutoRestartInstructions'], 'solve.auto-merge-guards.lib.mjs': ['buildDeliberateDraftFeedback'], 'solve.tool-kill-resume.lib.mjs': ['TOOL_KILL_RESUME_FEEDBACK'], 'codex.process-exit.lib.mjs': ['buildCodexMemoryBudgetPrompt'], 'claude.print-turn.lib.mjs': ['buildIncompleteTurnContinuationPrompt'], 'issue-requirements.lib.mjs': ['createRequirementsReportTemplate', 'buildRequirementsBlocker', 'evaluateRequirementsReport'] };
 if (remaining) Object.assign(targets, remainingTargets);
-const extraNames = ['review.mjs', 'task.mjs', 'lib/github/solve/feedback.mjs', 'lib/solve/issue-completion.mjs', 'lib/github/merge/auto-merge.mjs', 'lib/tools/agent-commander.mjs'];
-const names = live ? Object.keys(liveTargets) : remaining ? Object.keys(remainingTargets) : additional ? extraNames : (await readdir(new URL('../src', import.meta.url))).filter(name => name.endsWith('.prompts.lib.mjs') || Object.hasOwn(targets, name));
+const extraNames = ['review.mjs', 'task.mjs', 'solve.feedback.lib.mjs', 'solve.issue-completion.lib.mjs', 'solve.auto-merge.lib.mjs', 'agent-commander.lib.mjs'];
+// Keep the pre-migration module names in catalog keys.
+const promptModules = [...moves.keys()].filter(file => file.startsWith('src/') && file.endsWith('.prompts.lib.mjs')).map(file => file.slice(4));
+const names = live ? Object.keys(liveTargets) : remaining ? Object.keys(remainingTargets) : additional ? extraNames : [...promptModules, ...Object.keys(targets)];
 const additions = { system: {}, user: {} };
 const report = [];
 for (const name of names) {
-  const file = new URL(`../src/${name}`, import.meta.url);
+  const current = moves.get(`src/${name}`) ?? `src/${name}`;
+  const file = new URL(current, root);
   const source = await readFile(file, 'utf8');
   const ast = parse(source, { sourceType: 'module' });
   const ranges = [];
@@ -60,15 +65,15 @@ for (const name of names) {
     if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.object.name === 'feedbackLines' && node.callee.property.name === 'push') ranges.push(node);
     if (node.type === 'CallExpression' && node.callee.name === 'runAgentPrompt' && node.arguments[1]?.type === 'StringLiteral') ranges.push(node.arguments[1]);
     if (node.type === 'ObjectProperty' && node.key.name === 'feedbackLines') ranges.push(node.value);
-    if (name === 'lib/tools/agent-commander.mjs' && node.type === 'ObjectProperty' && node.key.name === 'prompt' && node.value.type === 'StringLiteral') ranges.push(node.value);
+    if (name === 'agent-commander.lib.mjs' && node.type === 'ObjectProperty' && node.key.name === 'prompt' && node.value.type === 'StringLiteral') ranges.push(node.value);
     if (live) {
       if (node.type === 'VariableDeclarator' && liveTargets[name].includes(node.id.name)) ranges.push(node.init);
-      if (name === 'lib/github/solve/auto-ensure.mjs' && node.type === 'VariableDeclarator' && node.id.name === 'ensureFeedbackLines') ranges.push(node.init);
-      if (name === 'lib/sessions/restart-evidence.mjs' && node.type === 'VariableDeclarator' && node.id.name === 'feedback') ranges.push(node.init);
+      if (name === 'solve.auto-ensure.lib.mjs' && node.type === 'VariableDeclarator' && node.id.name === 'ensureFeedbackLines') ranges.push(node.init);
+      if (name === 'restart-evidence.lib.mjs' && node.type === 'VariableDeclarator' && node.id.name === 'feedback') ranges.push(node.init);
       if (name === 'solve.mjs' && node.type === 'CallExpression' && node.callee.object?.name === 'autoMergeFeedbackLines' && node.callee.property?.name === 'push') ranges.push(node);
-      if (name === 'lib/github/comments/bidirectional-interactive.mjs' && node.type === 'CallExpression' && node.callee.name === 'formatFeedbackForClaude') ranges.push(node.arguments[0]);
-      if (name === 'lib/github/ci/ci-pre-existing-failure.mjs' && node.type === 'ObjectProperty' && node.key.name === 'label') ranges.push(node.value);
-      if (name === 'lib/github/error-reporter.mjs' && node.type === 'IfStatement' && node.test.name === 'autoReport' && node.consequent.body.some(statement => statement.type === 'ExpressionStatement' && statement.expression.left?.name === 'issueBody')) ranges.push(node.consequent);
+      if (name === 'bidirectional-interactive.lib.mjs' && node.type === 'CallExpression' && node.callee.name === 'formatFeedbackForClaude') ranges.push(node.arguments[0]);
+      if (name === 'ci-pre-existing-failure.lib.mjs' && node.type === 'ObjectProperty' && node.key.name === 'label') ranges.push(node.value);
+      if (name === 'github-error-reporter.lib.mjs' && node.type === 'IfStatement' && node.test.name === 'autoReport' && node.consequent.body.some(statement => statement.type === 'ExpressionStatement' && statement.expression.left?.name === 'issueBody')) ranges.push(node.consequent);
     }
     for (const child of Object.values(node)) {
       if (Array.isArray(child)) child.forEach(collect);
@@ -87,7 +92,7 @@ for (const name of names) {
     return /[A-Za-z]{2,}/.test(value) && (/\s+[A-Za-z]/.test(value) || /[.!?]$/.test(value));
   }
   function category(scope) {
-    return /buildUserPrompt|buildRequestedBaseBranchDirective|buildDeepAnalysisPrompt|buildDevelopmentLogPrompt|buildTaskSplitPrompt|RestartPrompt|Feedback|buildMissingClosingReferencesBlocker|buildCiFailureGuidance/.test(scope) || /buildEcosystemsSection|buildAutomationSection|buildUpdateDependenciesIssueBody|buildCiCdIssueBody|buildLanguagesSection|buildTemplatesSection|buildRunsSection/.test(scope) || name === 'lib/agents/thinking-prompt.mjs' ? 'user' : 'system';
+    return /buildUserPrompt|buildRequestedBaseBranchDirective|buildDeepAnalysisPrompt|buildDevelopmentLogPrompt|buildTaskSplitPrompt|RestartPrompt|Feedback|buildMissingClosingReferencesBlocker|buildCiFailureGuidance/.test(scope) || /buildEcosystemsSection|buildAutomationSection|buildUpdateDependenciesIssueBody|buildCiCdIssueBody|buildLanguagesSection|buildTemplatesSection|buildRunsSection/.test(scope) || name === 'thinking-prompt.lib.mjs' ? 'user' : 'system';
   }
   function selected(scope, node) {
     if (live) return liveTargets[name].includes(scope) || ranges.some(range => node.start >= range.start && node.end <= range.end);
@@ -150,7 +155,9 @@ for (const name of names) {
     const imports = [];
     if (/\bpromptText\(/.test(transformed)) imports.push('promptText');
     if (/\blocalizePromptConstant\(/.test(transformed)) imports.push('localizePromptConstant');
-    const declaration = source.includes("from './lib/prompts/prompt-text.mjs'") ? '' : `import { ${imports.join(', ')} } from './lib/prompts/prompt-text.mjs';\n`;
+    const relative = posix.relative(posix.dirname(current), 'src/lib/prompts/prompt-text.mjs');
+    const specifier = relative.startsWith('.') ? relative : `./${relative}`;
+    const declaration = source.includes(`from '${specifier}'`) ? '' : `import { ${imports.join(', ')} } from '${specifier}';\n`;
     transformed = transformed.startsWith('#!') ? transformed.replace(/^(#![^\n]*\n)/, '$1' + declaration) : declaration + transformed;
     await writeFile(file, transformed);
     report.push({ name, templates: sequence });

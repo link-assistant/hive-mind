@@ -3,11 +3,15 @@
 // re-run the reproducers and the corpus idempotency scan against it.
 import fs from 'node:fs';
 import path from 'node:path';
-const srcDir = new URL('../src/', import.meta.url).pathname;
-const tmp = '/tmp/issue-2397/patched-src';
-fs.mkdirSync(tmp, { recursive: true });
-for (const f of ['lib/logging/sanitize/credential-sanitization-core.mjs', 'lib/logging/sanitize/encoded-credential-detection.mjs']) fs.copyFileSync(path.join(srcDir, f), path.join(tmp, f));
-const corePath = path.join(tmp, 'lib/logging/sanitize/credential-sanitization-core.mjs');
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+// The original matcher was replaced before the layout change. Replay its actual input.
+const tmp = fs.mkdtempSync(path.join(tmpdir(), 'issue-2397-'));
+process.once('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+for (const name of ['credential-sanitization-core.lib.mjs', 'encoded-credential-detection.lib.mjs']) {
+  fs.writeFileSync(path.join(tmp, name), execFileSync('git', ['show', `c935e0ee2^:src/${name}`], { cwd: new URL('../', import.meta.url) }));
+}
+const corePath = path.join(tmp, 'credential-sanitization-core.lib.mjs');
 let code = fs.readFileSync(corePath, 'utf8');
 const before = code;
 code = code.replace(/(const (?:QUOTED|UNQUOTED)_ASSIGNMENT = new RegExp\(`[^\n]*?)\(\?:=>\|\[:=\]\)/g, '$1(?:=>|[:=](?!>))');

@@ -16,10 +16,10 @@ for (const [key, value] of Object.entries(all)) {
   }
   if (key.startsWith('prompt.system.') && /task\.runClarifyOrDecomposeMode\.text[14]$|organize-prompts\.buildOrganizationPrompts|handoff-prompts\.(?:HANDOFF_SKILL_DESCRIPTION|buildHandoffSkillBody|buildHandoffSkillFile)|fix-ci-cd\./.test(key)) changes.set(key, key.replace('prompt.system.', 'prompt.'));
 }
-for (const name of (await readdir('src')).filter(name => name.endsWith('.mjs'))) {
+for (const name of (await readdir('src', { recursive: true })).filter(name => name.endsWith('.mjs'))) {
   const file = `src/${name}`;
   let source = await readFile(file, 'utf8');
-  if (!source.includes("from './lib/prompts/prompt-text.mjs'")) continue;
+  if (!source.includes("/prompt-text.mjs'")) continue;
   const ast = parse(source, { sourceType: 'module' });
   const edits = [];
   function walk(node) {
@@ -62,7 +62,7 @@ for (const values of records.values()) for (const key of Object.keys(values)) de
 for (const [oldKey, value] of Object.entries(all)) {
   if (removed.has(oldKey)) continue;
   const key = changes.get(oldKey) || oldKey;
-  const file = `locales/lib/prompts/${key.startsWith('prompt.system.') ? 'system/' : ''}${key.includes('.templates.review.') || key.includes('.templates.task.') || key.includes('.templates.solve-feedback.') || key.includes('.templates.solve-issue-completion.') || key.includes('.templates.solve-auto-merge.') || key.includes('.templates.agent-commander.') ? 'additional' : 'templates'}.en.lino`;
+  const file = `locales/prompts/${key.startsWith('prompt.system.') ? 'system/' : ''}${key.includes('.templates.review.') || key.includes('.templates.task.') || key.includes('.templates.solve-feedback.') || key.includes('.templates.solve-issue-completion.') || key.includes('.templates.solve-auto-merge.') || key.includes('.templates.agent-commander.') ? 'additional' : 'templates'}.en.lino`;
   records.get(file)[key] = value;
 }
 const user = records.get('locales/prompts/additional.en.lino');

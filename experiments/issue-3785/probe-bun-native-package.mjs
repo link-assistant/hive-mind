@@ -38,7 +38,7 @@ try {
     const otherRoot = path.join(source, 'src/native-codex/runtime', `linux-${other}`);
     await fs.mkdir(otherRoot, { recursive: true });
     for (const name of ['codex', 'manifest.json']) await fs.writeFile(path.join(otherRoot, name), '{}\n');
-    await fs.mkdir(path.join(source, 'scripts'));
+    await fs.mkdir(path.join(source, 'scripts', 'lib'), { recursive: true });
     for (const name of ['native-codex-packages.mjs', 'check-npm-tarball-size.mjs', 'lib/npm-installable.mjs', 'publish-failure-classifier.mjs', 'publish-to-npm.mjs']) await fs.copyFile(path.join(repository, 'scripts', name), path.join(source, 'scripts', name));
 
     const stock = path.join(root, 'stock');
@@ -59,7 +59,7 @@ try {
     const nativeArchive = await packStock(recipe.version, path.join(root, 'native-archive'));
     const stockArchive = await packStock(stockVersion, path.join(root, 'stock-archive'));
     await run(bun, ['install', ...nativeInstall[1].trim().split(/\s+/u), nativeArchive], nativeEnv, root);
-    await run('bash', [path.join(repository, 'scripts/install-image-package.sh'), source], env, root);
+    await run('bash', [path.join(repository, 'scripts/install-image-package.sh'), source], { ...env, HIVE_MIND_BUILD_CUSTOM_CODEX: 'true' }, root);
 
     const installed = path.join(env.BUN_INSTALL, 'install/global/node_modules');
     const nativeUpstreamRoot = path.join(nativeEnv.BUN_INSTALL, 'install/global/node_modules/@openai/codex');

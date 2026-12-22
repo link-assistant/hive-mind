@@ -922,3 +922,46 @@ test('screen sessions keep subgroup paths safe and separate issue and review num
   }
   assert.equal(names.size, 4);
 });
+
+test('isolated workers receive only the selected host credentials by environment name', async () => {
+  const { prepareDockerIsolationStart } = await import('../src/lib/docker/isolation/index.mjs');
+  const { workerEnvironment } = await import('../src/orchestrator/lib/workers.mjs');
+  const env = { GH_TOKEN: 'github-credential', GITLAB_TOKEN: 'gitlab-credential', BITBUCKET_API_TOKEN: 'bitbucket-credential', BITBUCKET_EMAIL: 'account@example.invalid' };
+  const options = { sessionId: 'host-902', env, homeDir: '/home/box', existsSync: () => true };
+  for (const [url, selected] of [
+    [issue, ['GITLAB_TOKEN']],
+    [pull, ['BITBUCKET_API_TOKEN', 'BITBUCKET_EMAIL']],
+    ['https://github.com/team/project/issues/13', ['GH_TOKEN']],
+  ]) {
+    const { startArgs, launchEnv, mountTargets } = await prepareDockerIsolationStart('solve', [url], options);
+    assert.deepEqual(
+      Object.keys(env).filter(key => startArgs.includes(key)),
+      selected
+    );
+    assert.equal(mountTargets.includes('/home/box/.config/gh'), selected.includes('GH_TOKEN'));
+    const worker = workerEnvironment(url, { ...env, TELEGRAM_BOT_TOKEN: 'private' });
+    assert.equal(worker.TELEGRAM_BOT_TOKEN, undefined);
+    for (const [key, value] of Object.entries(env)) {
+      assert.equal(launchEnv[key], selected.includes(key) ? value : undefined);
+      assert.equal(worker[key], launchEnv[key]);
+      assert.equal(
+        startArgs.some(arg => arg.includes(value)),
+        false
+      );
+    }
+  }
+  const routed = await prepareDockerIsolationStart('solve', [issue], { ...options, useRouter: true, routerToken: 'scoped', installGuard: () => ({ installed: true, dir: '/guard' }) });
+  assert.equal(routed.launchEnv.GITLAB_TOKEN, undefined);
+  assert.ok(!routed.startArgs.includes('GITLAB_TOKEN'));
+});
+
+test('the task image can use a host glab login without mounting unrelated config', async () => {
+  const { taskCredentials } = await import('../src/lib/git-hosting/transport.mjs');
+  const creds = await taskCredentials('gitlab', { GH_TOKEN: 'unrelated' }, async (program, argv) => {
+    assert.equal(program, 'glab');
+    assert.deepEqual(argv, ['config', 'get', 'token', '--host', 'gitlab.com']);
+    return 'login-credential\n';
+  });
+  assert.deepEqual(creds, { GITLAB_TOKEN: 'login-credential' });
+  assert.deepEqual(await taskCredentials('gitlab', {}, missing), {});
+});

@@ -6,6 +6,21 @@ export const hosts = {
   bitbucket: { name: 'bitbucket', displayName: 'Bitbucket', hostname: 'bitbucket.org', cliTool: null, api: 'https://api.bitbucket.org/2.0/', issue: 'issues', pull: 'pull-requests' },
 };
 
+// Sidecars accept jobs for any configured host. Individual workers receive
+// just the variables for their target, with token values kept off argv.
+const tokens = {
+  github: ['GH_TOKEN', 'GITHUB_TOKEN'],
+  gitlab: ['GITLAB_TOKEN', 'GLAB_TOKEN', 'GITLAB_ACCESS_TOKEN'],
+  bitbucket: ['BITBUCKET_API_TOKEN', 'BITBUCKET_ACCESS_TOKEN', 'BITBUCKET_TOKEN', 'BITBUCKET_APP_PASSWORD'],
+};
+const identity = ['BITBUCKET_EMAIL', 'BITBUCKET_USERNAME'];
+export const hostingEnvNames = Object.freeze([...Object.values(tokens).flat(), ...identity]);
+
+export function hostingEnvironment(provider, env) {
+  const keys = provider === 'bitbucket' ? [...tokens.bitbucket, ...identity] : tokens[provider];
+  return Object.fromEntries(keys.filter(key => env[key]).map(key => [key, env[key]]));
+}
+
 export function validPath(path) {
   return typeof path === 'string' && path.split('/').every(part => /^[\w.][\w.-]*$/.test(part) && !/^\.+$/.test(part));
 }

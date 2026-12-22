@@ -1,6 +1,6 @@
 import { fetchWithRetry } from '../network/retry.mjs';
 import { execFile } from 'node:child_process';
-import { hosts } from './hosts.mjs';
+import { hosts, hostingEnvironment } from './hosts.mjs';
 
 export function execute(file, args, input, options = {}) {
   return new Promise((resolve, reject) => {
@@ -19,6 +19,21 @@ export function credentials(name, env = process.env) {
   if (name === 'gitlab') return { token: env.GITLAB_TOKEN || env.GLAB_TOKEN || env.GITLAB_ACCESS_TOKEN, gitUser: 'oauth2' };
   if (name === 'bitbucket') return { token: env.BITBUCKET_API_TOKEN || env.BITBUCKET_ACCESS_TOKEN || env.BITBUCKET_TOKEN || env.BITBUCKET_APP_PASSWORD, apiUser: env.BITBUCKET_EMAIL || env.BITBUCKET_USERNAME, gitUser: env.BITBUCKET_USERNAME || (env.BITBUCKET_API_TOKEN ? 'x-bitbucket-api-token-auth' : 'x-token-auth') };
   return { token: env.GH_TOKEN || env.GITHUB_TOKEN, gitUser: 'x-access-token' };
+}
+
+// The task image may lack glab even though the operator logged in on the
+// host. Read only the configured public host, never the entire CLI config.
+export async function taskCredentials(provider, env, run = execute) {
+  const vars = hostingEnvironment(provider, env);
+  if (provider === 'gitlab' && !credentials(provider, vars).token) {
+    try {
+      const token = (await run('glab', ['config', 'get', 'token', '--host', hosts.gitlab.hostname], undefined, { env, timeout: 10000 })).trim();
+      if (token) vars.GITLAB_TOKEN = token;
+    } catch {
+      // Public reads need no token. The task handles required auth failures.
+    }
+  }
+  return vars;
 }
 
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');

@@ -98,7 +98,7 @@ function isSuppressedPath(relativePath, suppressed) {
 /**
  * Build host auth mounts for a Docker-isolated task.
  *
- * GitHub auth is mounted for every task because solve/hive/task need gh. Git
+ * Only GitHub tasks mount the gh configuration. Git
  * identity is supplied to every task too: it is tool-agnostic and `solve` aborts early with "Git
  * identity not configured" when `user.name`/`user.email` are absent, so a child
  * container that authenticates with gh but inherits no git identity still cannot
@@ -114,14 +114,14 @@ function isSuppressedPath(relativePath, suppressed) {
  * (issue #1939). The gh config is only withheld when `ghRouted` says gh has
  * somewhere else to go; otherwise the task would lose GitHub access entirely.
  */
-export async function getDockerIsolationAuthMounts({ tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig, sessionId } = {}) {
+export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 'github', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig, sessionId } = {}) {
   const mounts = [];
   const normalizedTool = normalizeTool(tool);
   admitNativeStorageProjection(normalizedTool, env, useRouter);
   if (normalizedTool === 'claude' && !useRouter) claudeHistoryRoot(env, homeDir);
   const nativeAuth = !useRouter && (await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir, expectedIdentity: nativeAuthIdentity }));
   const suppressed = useRouter ? getRouterSuppressedCredentialPaths({ tool: normalizedTool, ghRouted }) : [];
-  if (!isSuppressedPath(path.join('.config', 'gh'), suppressed)) {
+  if (hosting === 'github' && !isSuppressedPath(path.join('.config', 'gh'), suppressed)) {
     await maybeAddMount(mounts, env.GH_CONFIG_DIR || path.join(homeDir, '.config', 'gh'), path.join(DOCKER_CONTAINER_HOME, '.config', 'gh'), exists);
   }
   const { mount: gitMount } = gitConfig ?? (await planDockerGitConfig({ env, homeDir, exists }));

@@ -12,6 +12,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/380
  */
 import crypto from 'crypto';
+import { parseUrl } from '../../git-hosting/urls.mjs';
+import { taskCredentials } from '../../git-hosting/transport.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -228,10 +230,15 @@ export async function prepareDockerIsolationStart(command, args, options) {
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
   const providerProjection = await planToolProviderProjection({ tool, env, homeDir, useRouter: routerWired, nativeAuth });
-  const launchEnv = { ...providerProjection.env };
+  const target = parseUrl(args[0]);
+  const hosting = target.provider || 'github';
+  // A routed task must never inherit native host tokens.
+  const credentials = !routerWired && target.valid ? await taskCredentials(hosting, env) : {};
+  const launchEnv = { ...providerProjection.env, ...credentials };
+  for (const name of Object.keys(credentials)) startArgs.push('-e', name);
   for (const name of providerProjection.envNames) startArgs.push('-e', name);
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
-  const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
+  const mounts = await getDockerIsolationAuthMounts({ tool, hosting, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (normalizeTool(tool) === 'codex') {
     const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);

@@ -210,7 +210,7 @@ test('a refused local readiness probe immediately reports the missing sidecar', 
 });
 
 test('sidecars share only the root network, scope credentials and separate the Telegram mount', async () => {
-  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_NETWORK_RETRY_BUDGET_MS: '10000', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
+  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { GITLAB_TOKEN: randomUUID(), BITBUCKET_EMAIL: 'test@example.invalid', BITBUCKET_API_TOKEN: randomUUID(), HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_NETWORK_RETRY_BUDGET_MS: '10000', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
   const bot = await sidecarPlan({ ...options, telegram: true, address: '127.0.0.1:8080' });
   assert.ok(bot.args.includes('host'));
   assert.ok(bot.args.includes('HIVE_MIND_NETWORK_RETRY_BUDGET_MS'));
@@ -222,6 +222,12 @@ test('sidecars share only the root network, scope credentials and separate the T
   assert.ok(service.args.includes('--idle-seconds'));
   assert.ok(!service.args.includes('TELEGRAM_BOT_TOKEN'));
   assert.ok(!service.args.includes('HIVE_MIND_CONFIGURATION_FILE'));
+  for (const child of [bot, service]) {
+    for (const name of ['GITLAB_TOKEN', 'BITBUCKET_EMAIL', 'BITBUCKET_API_TOKEN']) {
+      assert.ok(child.args.includes(name));
+      assert.ok(!child.args.join(' ').includes(options.env[name]));
+    }
+  }
 });
 
 test('a remote dependency releases on foreground completion, including a no-change outcome', { timeout: 5000 }, async t => {

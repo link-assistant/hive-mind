@@ -33,6 +33,8 @@ Configure credentials on the process that makes the request, including the worke
 
 For a missing command or unsupported CLI option, the adapter can use the host's HTTP API. Supply the corresponding environment token for this path. A remote rejection or an uncertain write result is never a reason to repeat the write on a second transport. Git clone, fetch and push use Git with an ephemeral host-scoped credential header. The API origin is fixed for each host. Custom server URLs are outside this allowlist.
 
+The local orchestrator and Telegram sidecar can serve multiple hosts. The orchestrator passes only the selected host's token variables to each worker. Docker tasks receive those variables by name. When available, the host's `glab` login supplies a GitLab token to images without `glab`. The experimental `--use-router` hosting proxy supports GitHub only. Routed Docker tasks never receive native hosting tokens, so they cannot perform authenticated GitLab or Bitbucket operations through this proxy.
+
 Set `HIVE_MIND_HOSTING_DEBUG=1` to trace the adapter's host, method and choice of transport on stderr. Tracing is off by default. It excludes request bodies and credentials.
 
 ## Differences between services

@@ -1,3 +1,4 @@
+import { hostingEnvironment, hostingEnvNames } from '../../git-hosting/hosts.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { credentials, missingFeature } from '../../git-hosting/transport.mjs';
 /**
@@ -35,7 +36,7 @@ const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile), { retryG
 const GH_TIMEOUT_MS = 30_000;
 
 /** Names that must never be rendered into a logged command line. */
-export const SECRET_TOOL_ENV_NAMES = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN', 'GLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'BITBUCKET_API_TOKEN', 'BITBUCKET_ACCESS_TOKEN', 'BITBUCKET_TOKEN', 'BITBUCKET_APP_PASSWORD']);
+export const SECRET_TOOL_ENV_NAMES = hostingEnvNames;
 
 /** The directory `gh` reads in `env`: `GH_CONFIG_DIR`, else `$XDG_CONFIG_HOME/gh`, else `~/.config/gh`. */
 export const resolveGhConfigDir = (env = process.env, realHome = homedir()) => env.GH_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(env.HOME?.trim() || realHome, '.config'), 'gh');
@@ -104,7 +105,7 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
 export const prepareToolGhAuth = async ({ env = process.env, toolEnv = {}, tool, run = execFileAsync } = {}) => {
   const host = currentHost();
   if (host.name !== 'github') {
-    const vars = Object.fromEntries(SECRET_TOOL_ENV_NAMES.filter(name => env[name] && (host.name === 'gitlab' ? /^(?:GITLAB|GLAB)_/.test(name) : name.startsWith('BITBUCKET_'))).map(name => [name, env[name]]));
+    const vars = hostingEnvironment(host.name, env);
     if (host.name === 'gitlab') {
       const { token } = credentials(host.name, env);
       if (token) vars.GITLAB_TOKEN = token;

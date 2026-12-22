@@ -2,15 +2,19 @@ import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 
-function environment() {
-  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:TELEGRAM_|HIVE_ORCHESTRATOR_|HIVE_MIND_(?:TELEGRAM_|CONFIGURATION_FILE))/.test(name)));
+import { hostingEnvironment, hostingEnvNames, parseCloudUrl } from '../../lib/git-hosting/hosts.mjs';
+
+export function workerEnvironment(url, source = process.env) {
+  const provider = parseCloudUrl(url)?.provider || 'github';
+  const env = Object.fromEntries(Object.entries(source).filter(([name]) => !hostingEnvNames.includes(name) && !/^(?:TELEGRAM_|HIVE_ORCHESTRATOR_|HIVE_MIND_(?:TELEGRAM_|CONFIGURATION_FILE))/.test(name)));
+  return { ...env, ...hostingEnvironment(provider, source) };
 }
 
 // Keep the item in SolveQueue.processing for the lifetime of the solve, so
 // admission, balancing and idle shutdown all see the same work in flight.
 export async function runSolve(item, signal) {
   const script = fileURLToPath(new URL('../../cli/solve.mjs', import.meta.url));
-  const child = spawn(process.execPath, [script, ...item.args], { signal, env: environment(), stdio: ['ignore', 'inherit', 'inherit'] });
+  const child = spawn(process.execPath, [script, ...item.args], { signal, env: workerEnvironment(item.url), stdio: ['ignore', 'inherit', 'inherit'] });
   item.exitCode = await new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('exit', code => resolve(code ?? 1));
@@ -19,10 +23,10 @@ export async function runSolve(item, signal) {
   return { success: item.exitCode === 0 || item.exitCode === 2, sessionId: item.id, error: `solve exited with code ${item.exitCode}` };
 }
 
-export function launchOperation({ command, args, mode, address, token }) {
-  const env = environment();
+export function launchOperation({ command, args, url, mode, address, token }) {
+  const env = workerEnvironment(url);
   if (token) env.HIVE_ORCHESTRATOR_TOKEN = token;
-  const script = new URL(`../../${command}.mjs`, import.meta.url);
+  const script = new URL(`../../cli/${command}.mjs`, import.meta.url);
   const argv = [...args, `--use-orchestrator=${address}`];
   if (command === 'hive' && mode === 'cli') {
     return spawn(process.execPath, [fileURLToPath(script), ...argv], { env, stdio: ['ignore', 'inherit', 'inherit'] });

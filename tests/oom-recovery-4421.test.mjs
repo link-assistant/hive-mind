@@ -61,6 +61,7 @@ test('only a successful log publication from this attempt suppresses the warning
   const announce = () => announceKillOnPullRequest({ pullRequestUrl: 'https://github.com/o/r/pull/42', sessionInfo, resumed: true, exitCode: 137, attachLog: async options => uploads.push(await fs.readFile(options.logFile, 'utf8')) });
   await announce();
   assert.equal(uploads.length, 0);
+  await announceKillOnPullRequest({ pullRequestUrl: 'https://github.com/o/r/pull/42', sessionInfo, resumed: true, attemptLog: null, exitCode: 137, attachLog: async () => uploads.push('successor log') });
   sessionInfo.killRecoveryLogStartBytes = Buffer.byteLength(log);
   await announce();
   assert.deepEqual(uploads, ['❌ Failed to upload log to Pull Request\n']);

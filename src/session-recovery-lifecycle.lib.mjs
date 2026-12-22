@@ -153,7 +153,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
 }
 
 /** Used before launch so a delayed recovery is visible on both surfaces. */
-export function recoveryLifecycleCallback({ previousExitCode, previousCause, diagnostics, ...context }) {
+export function recoveryLifecycleCallback({ interruptedLog, previousExitCode, previousCause, diagnostics, ...context }) {
   const { sessionInfo } = context;
   return async event => {
     if (event.phase === 'waiting' && event.delayMs != null) {
@@ -163,7 +163,7 @@ export function recoveryLifecycleCallback({ previousExitCode, previousCause, dia
         await reportRecoveryLifecycle({ ...context, phase: 'superseded', running: false, exitCode: previousExitCode, reason: [previousCause, 'Scheduling recovery attempt ' + event.attempt].filter(Boolean).join('. ') });
         sessionInfo.recoveryLifecycle = null;
       }
-      sessionInfo.recoveryContext = { diagnostics };
+      sessionInfo.recoveryContext = { diagnostics, interruptedLog };
     }
     if (event.phase === 'failed' || event.phase === 'stopped') event = { ...event, running: false };
     return reportRecoveryLifecycle({ ...context, ...event });

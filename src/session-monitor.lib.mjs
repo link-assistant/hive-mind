@@ -981,7 +981,19 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
         logEvent('session_kill_recovery_decision', { sessionName, ...decision, diskLimitExceeded: Boolean(sessionInfo?.containerResourceLimitExceeded), attemptRecovery: shouldAttemptKillRecovery });
       }
-      const attemptLog = (killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args) ? await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionInfo.killRecoveryLogStartBytes) : null;
+      // If Telegram delivery failed after launch, the shared file already
+      // contains successor output. Reuse the range frozen before the launch.
+      let attemptLog = null;
+      if ((killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args)) {
+        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionInfo.killRecoveryLogStartBytes);
+      }
+      const rememberRecoveryComment = url => {
+        if (!killRecovery.resumed || !url) return;
+        const replacement = activeSessions.get(killRecovery.sessionId);
+        if (replacement?.killRecoveryOfSession !== sessionName || !replacement.recoveryLifecycle || replacement.recoveryLifecycle.commentUrl) return;
+        replacement.recoveryLifecycle.commentUrl = url;
+        persistSessionSnapshot(killRecovery.sessionId, replacement);
+      };
       // Issue #2888: a recovery session solve refused for disk space is relaunched;
       // issue #2887: so is an in-place recovery whose command never started (126/127).
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
@@ -997,7 +1009,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           others: () => activeSessions.values(),
           trackSession: options.trackSession || trackSession,
           persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
-          onLifecycle: recoveryLifecycleCallback({ previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
+          onLifecycle: recoveryLifecycleCallback({ interruptedLog: attemptLog, previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
           // Issue #2189: reuse the id already read above instead of scanning
           // the same (possibly multi-gigabyte) log a second time.
           readLastSessionId: logPath => resolveLastToolSessionId(logPath),
@@ -1013,6 +1025,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           // history says what happened to this work and a restart cannot start
           // a second recovery for the same kill.
           sessionInfo.killRecoverySessionId = killRecovery.sessionId;
+          // The first successful post can occur after trackSession.
+          rememberRecoveryComment(sessionInfo.recoveryLifecycle?.commentUrl);
           persistSessionSnapshot(sessionName, sessionInfo);
           logEvent('session_kill_recovery_launched', { sessionName, recoverySessionId: killRecovery.sessionId, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts, policy: killRecovery.policy || null });
         }
@@ -1079,6 +1093,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           attachLog: options.attachLog || undefined,
           verbose,
         });
+        rememberRecoveryComment(notice.url);
         if (verbose && !notice.posted) {
           console.log(`[VERBOSE] Killed-session notice not posted for ${sessionName}: ${notice.skipped || 'unknown reason'}`);
         }

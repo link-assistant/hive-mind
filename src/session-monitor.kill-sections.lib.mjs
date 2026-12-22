@@ -249,7 +249,9 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   if (typeof runCommand !== 'function') return skip('no-command-runner');
 
   const attachLogs = argsIncludeAttachLogs(sessionInfo?.args);
-  const logPath = attemptLog?.path || sessionInfo?.logPath || null;
+  // An explicit null means the monitor could not freeze a range before
+  // launch. Never substitute a successor's live log in that case.
+  const logPath = attemptLog === undefined ? sessionInfo?.logPath : attemptLog?.path;
   const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, sessionInfo?.killRecoveryLogStartBytes) : attemptLog;
   const cause = oomEventOnly ? 'earlier child OOM' : diagnosis?.cause === KILL_CAUSE_OUT_OF_MEMORY ? 'out of memory (OOM)' : diagnosis?.summary || 'working session killed';
   const outcome = resumed ? '⚠️' : '❌';

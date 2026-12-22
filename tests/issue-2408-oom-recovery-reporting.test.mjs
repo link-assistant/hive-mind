@@ -358,6 +358,9 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
   options.exitFromLog = readSessionExitFromLog;
   options.backendAlive = async () => exitCode === null;
   options.runCommand = async (_, args) => {
+    // The first successful publication can be the accepted-launch edit,
+    // after trackSession has already registered the replacement.
+    if (!restarts.length) return { code: 1, stderr: 'GitHub unavailable' };
     const patch = args.includes('--input');
     const id = patch ? Number(args[1].split('/').at(-1)) : cards.size + 1;
     const payload = await fs.readFile(args[args.indexOf(patch ? '--input' : '--body-file') + 1], 'utf8');

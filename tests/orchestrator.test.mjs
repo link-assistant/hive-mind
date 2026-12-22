@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { commandParser } from '../src/x-bot/lib/commands.mjs';
 import { serve } from '../src/orchestrator/lib/server.mjs';
 import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
 import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
@@ -291,4 +292,18 @@ test('API master forwards an explicit Codex deployment default to workers unless
   assert.deepEqual(worker.queue.queues.codex[0].args, [issue(1), '--tool', 'codex', '--model', 'glm']);
   assert.deepEqual(worker.queue.queues.codex[1].args, [issue(2), '--tool=codex', '--worker-model=sol']);
   assert.deepEqual(worker.queue.queues.claude[0].args, [issue(3), '--tool', 'claude']);
+});
+
+test('X requests reach the orchestrator and queue independently per host', { timeout: 8000 }, async t => {
+  const { client } = await fixture(t);
+  const parse = commandParser({ X_BOT_USERNAME: 'robot' });
+  const urls = [issue(1), 'https://gitlab.com/example/project/-/issues/1', 'https://bitbucket.org/example/project/pull-requests/1'];
+  for (const url of urls) {
+    const issueUrl = parse({ author_id: '42', text: '@robot solve ' + url });
+    await client.enqueue('solve', { issueUrl, tool: 'codex' });
+  }
+  assert.deepEqual(
+    (await client.snapshot()).pending.map(item => item.url),
+    urls
+  );
 });

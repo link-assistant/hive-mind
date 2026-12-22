@@ -837,6 +837,7 @@ export class SolveQueue {
         await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
         continue;
       }
+      let started = false;
       for (const startable of startableItems) {
         const { tool } = startable;
         const toolQueue = this.getToolQueue(tool);
@@ -851,6 +852,7 @@ export class SolveQueue {
           continue;
         }
         const [item] = toolQueue.splice(toolQueue.indexOf(candidate), 1);
+        started = true;
         // Update status to Starting
         item.setStarting();
         this.processing.set(item.id, item);
@@ -863,6 +865,9 @@ export class SolveQueue {
           console.error(`[solve_queue] Execution error for ${item.id}:`, error);
         });
       }
+      // A cancellation, drain or competing reservation can invalidate the
+      // whole selection. Yield to timers and I/O before checking it again.
+      if (!started && this.isRunning) await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
     }
     this.log('Consumer stopped');
     this.consumerTask = null;

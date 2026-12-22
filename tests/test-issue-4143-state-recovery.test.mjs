@@ -357,6 +357,24 @@ test('drain closes the gate before the acknowledged snapshot is durable', { time
   await tick;
 });
 
+test('a stale queue selection yields before polling again and never starts the next host', async () => {
+  const queue = new SolveQueue({ autoStart: false, verbose: false });
+  const removed = queue.enqueue({ url: 'https://gitlab.com/group/project/-/issues/1', tool: 'claude' });
+  const waiting = queue.enqueue({ url: 'https://bitbucket.org/team/project/issues/1', tool: 'claude' });
+  queue.getToolQueue('claude').shift();
+  let polls = 0;
+  queue.findStartableItems = async () => {
+    assert.equal(++polls, 1, 'consumer polled again without yielding');
+    return [{ tool: 'claude', item: removed }];
+  };
+  queue.reserveStartSlot = () => assert.fail('stale selection must not reserve a slot');
+  queue.sleep = async () => queue.stop();
+  queue.isRunning = true;
+  await queue.runConsumer();
+  assert.equal(polls, 1);
+  assert.deepEqual(queue.getToolQueue('claude'), [waiting]);
+});
+
 test('a queue reservation resolving after drain keeps the candidate queued', { timeout: 10000 }, async () => {
   const reserving = deferred();
   const reserved = deferred();
@@ -367,7 +385,8 @@ test('a queue reservation resolving after drain keeps the candidate queued', { t
   const queue = new SolveQueue({ autoStart: false, isIntakePaused: () => paused, verbose: false });
   queue.enqueue({ url: 'https://github.com/o/r/issues/1', tool: 'claude', args: ['x'] });
   queue.isRunning = true;
-  queue.findStartableItems = async () => [{ tool: 'claude' }];
+  // Exercise the real provider-aware selection, including its item identity.
+  queue.canStartCommand = async () => ({ canStart: true });
   queue.reserveStartSlot = () => {
     reserving.resolve();
     return reserved.promise;

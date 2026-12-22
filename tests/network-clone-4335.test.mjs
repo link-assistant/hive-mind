@@ -29,8 +29,9 @@ test('clone uses shared network vocabulary without overriding permanent diagnose
 });
 
 test('exhausted clone keeps git transfer details even when only the last API error survives', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'clone-4335-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = await mkdtemp(join(tmpdir(), 'clone-4335-'));
+  const dir = join(root, 'repo');
+  t.after(() => rm(root, { recursive: true, force: true }));
   const logs = [];
   let calls = 0;
   const clone = async () => {
@@ -42,7 +43,7 @@ test('exhausted clone keeps git transfer details even when only the last API err
   const exit = code => {
     throw new Error(`exit ${code}`);
   };
-  await assert.rejects(cloneRepository('owner/repo', dir, {}, 'owner', 'repo', { clone, log: line => logs.push(line), exit, sleep: async () => {} }), /exit 1/);
+  await assert.rejects(cloneRepository('owner/repo', dir, {}, 'owner', 'repo', { clone, log: line => logs.push(line), exit, networkRetryBudgetMs: 7000, sleep: async () => {} }), /exit 1/);
   assert.equal(calls, 3);
   assert.deepEqual(await readdir(dir), []);
   const report = logs.join('\n');
@@ -95,8 +96,9 @@ test('shared readers recover from EOF without replaying uncertain writes', async
 
 test('fresh clones retry resolved and thrown failures only in an empty destination', async t => {
   const { retryFreshClone } = await import('../src/fresh-clone.lib.mjs');
-  const dir = await mkdtemp(join(tmpdir(), 'fresh-4335-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = await mkdtemp(join(tmpdir(), 'fresh-4335-'));
+  const dir = join(root, 'repo');
+  t.after(() => rm(root, { recursive: true, force: true }));
   let attempts = 0;
   const run = async () => {
     assert.deepEqual(await readdir(dir), []);

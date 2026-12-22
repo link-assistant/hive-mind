@@ -595,7 +595,7 @@ export const isTransientNetworkError = error => isTransientNetworkErrorShared(er
  */
 export const ghRetry = async (fn, options = {}) => {
   const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply = false } = options;
-  return retryGitHubOperation(fn, { label, noun: '', maxAttempts, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
+  return retryGitHubOperation(fn, { label, noun: '', maxAttempts, networkMaxAttempts: options.maxAttempts ?? Infinity, networkRetryBudgetMs: options.networkRetryBudgetMs, signal: options.signal, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
 };
 
 /**
@@ -654,6 +654,9 @@ export const ghCmdRetry = async (cmdFn, options = {}) => {
     // Issue #4149: set by callers whose command only reads.
     retryTruncatedReply,
     maxAttempts,
+    networkMaxAttempts: options.maxAttempts ?? Infinity,
+    networkRetryBudgetMs: options.networkRetryBudgetMs,
+    signal: options.signal,
     delayMs: delay,
     backoff,
     sharedBudget: true,
@@ -697,7 +700,7 @@ export const ghCmdRetry = async (cmdFn, options = {}) => {
  * @returns {Promise<{stdout: *, stderr: *, code: number}>} Command result
  */
 export const gitCmdRetry = async (cmdFn, options = {}) => {
-  const { retryLimits } = await import('./config.lib.mjs');
+  const { retryLimits, networkAttemptLimit } = await import('./retry-config.lib.mjs');
   const { maxAttempts = retryLimits.maxGitRetries, delay = 2000, backoff = retryLimits.retryBackoffMultiplier, label = 'git command', log: logFn = log } = options;
   // `2>&1` is the prevailing idiom at these call sites, so the diagnosis text
   // can be on either stream - `describeTransientError` reads both.
@@ -705,6 +708,9 @@ export const gitCmdRetry = async (cmdFn, options = {}) => {
     label,
     noun: 'git',
     maxAttempts,
+    networkMaxAttempts: options.maxAttempts ?? networkAttemptLimit('maxGitRetries'),
+    networkRetryBudgetMs: options.networkRetryBudgetMs,
+    signal: options.signal,
     delayMs: delay,
     backoff,
     sharedBudget: true,

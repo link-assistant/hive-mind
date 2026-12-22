@@ -12,11 +12,10 @@
  * tests/test-issue-1957-incomplete-clone.mjs - are unaffected.
  */
 
-import { emptyCloneTarget } from './fresh-clone.lib.mjs';
+import { preservePartialClone } from './fresh-clone.lib.mjs';
 
 import { describeTransientError } from './transient-errors.lib.mjs';
 import { isENOSPC } from './lib.mjs';
-import { reportError } from './sentry.lib.mjs';
 // Issue #2192: GitHub throttles *anonymous* git downloads; the wording overlaps
 // the permission, not-found and rate-limit cases, so it is checked before them.
 import { isAnonymousDownloadLimit } from './git-auth-transport.lib.mjs';
@@ -42,6 +41,10 @@ export const classifyCloneError = errorOutput => {
     return { type: 'RATE_LIMIT', retryable: true, description: 'Rate limit exceeded' };
   }
 
+  if (/certificate (?:problem|verification failed|has expired)|ssl peer certificate|host key verification failed/.test(output)) {
+    return { type: 'CERTIFICATE', retryable: false, description: 'Certificate or host key verification failed' };
+  }
+
   // Authentication/permission errors - not retryable
   if (/\b(?:error:|http) 40[13]\b/.test(output) || output.includes('authentication failed') || output.includes('permission denied')) {
     return { type: 'PERMISSION', retryable: false, description: 'Authentication or permission error' };
@@ -64,17 +67,6 @@ export const classifyCloneError = errorOutput => {
   return { type: 'UNKNOWN', retryable: true, description: 'Unknown error' };
 };
 
-// Issue #1957: remove leftovers from an interrupted clone so a retry can start clean.
-// We empty the directory in place (rather than removing it) because the path was
-// created up-front by setupTempDirectory and may be the configured working directory.
-export const cleanPartialClone = async tempDir => {
-  try {
-    await emptyCloneTarget(tempDir);
-  } catch (error) {
-    // Directory may not exist yet, or be unreadable — non-fatal; the retry/clone
-    // will surface any real problem with a clearer message.
-    if (error?.code !== 'ENOENT') {
-      reportError(error, { context: 'clean_partial_clone', tempDir, operation: 'empty_directory' });
-    }
-  }
-};
+// Keep the public helper for #1957 callers. Leave a clean path while
+// preserving any prior files outside it, just as the solver does.
+export const cleanPartialClone = preservePartialClone;

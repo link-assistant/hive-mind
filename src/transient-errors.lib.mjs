@@ -32,7 +32,11 @@
  * Transport-level faults: the request never reached GitHub, or the connection
  * died mid-flight. Safe to retry for both git and gh.
  */
-export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'could not resolve host', 'could not resolve proxy', 'no such host', 'host not found', 'no route to host', 'ssl error', 'gnutls recv error', 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'tls handshake timeout', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
+const gitHandshake = 'gnutls_handshake() failed';
+const tlsInterruptions = ['gnutls recv error', 'tls connection was non-properly terminated', 'tls handshake timeout'];
+export const isTlsInterruption = text => text.toLowerCase().includes(gitHandshake) || tlsInterruptions.some(pattern => text.toLowerCase().includes(pattern));
+
+export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'could not resolve host', 'could not resolve proxy', 'no such host', 'host not found', 'no route to host', 'ssl error', ...tlsInterruptions, 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
 
 /**
  * GitHub-side faults: the request reached GitHub and GitHub failed to serve
@@ -79,7 +83,7 @@ export const GITHUB_SERVER_TRANSIENT_PATTERNS = Object.freeze([
  * Issue #1957 introduced them for clone recovery; issue #2168 makes them part
  * of the shared vocabulary so `git push` retries recognise them too.
  */
-export const GIT_TRANSIENT_PATTERNS = Object.freeze(['unexpected disconnect', 'sideband', 'early eof', 'remote end hung up', 'rpc failed', 'fetch-pack', 'index-pack failed', 'transfer closed', 'unable to access', 'could not read from remote repository', 'failed to connect to github.com', 'operation timed out after', 'gnutls_handshake() failed', 'the requested url returned error: 5']);
+export const GIT_TRANSIENT_PATTERNS = Object.freeze(['unexpected disconnect', 'sideband', 'early eof', 'remote end hung up', 'rpc failed', 'fetch-pack', 'index-pack failed', 'invalid index-pack output', 'interrupted transfer / incomplete clone', 'transfer closed', 'unable to access', 'could not read from remote repository', 'failed to connect to github.com', 'operation timed out after', gitHandshake, 'the requested url returned error: 5']);
 
 /**
  * GitHub throttling *anonymous* git downloads (issue #2192):
@@ -253,6 +257,9 @@ export const describeTransientError = (error, { truncatedReplyIsTransient = fals
   const lowered = text.toLowerCase();
   const find = patterns => patterns.find(pattern => lowered.includes(pattern)) || null;
 
+  // Generic Git prefixes (unable to access, fetch-pack) can also precede
+  // permanent errors. Never spend the network window on those.
+  const permanent = /authentication failed|permission denied|repository (?:\S+ )?not found|could not read username|invalid username or password|access denied|publickey|write error|read-only file system|not a git repository|unsupported url protocol|no space left on device|disk quota exceeded|certificate (?:problem|verification failed|has expired)|ssl peer certificate|host key verification failed|\b(?:http|error:) 40[0134]\b/i.test(text);
   const networkPattern = find(NETWORK_TRANSIENT_PATTERNS) || (hasNetworkEof(text) ? 'EOF' : null);
   const serverPattern = find(GITHUB_SERVER_TRANSIENT_PATTERNS);
   const gitPattern = find(GIT_TRANSIENT_PATTERNS);
@@ -265,6 +272,8 @@ export const describeTransientError = (error, { truncatedReplyIsTransient = fals
     // text also mentions timeouts/retries that the other lists could match.
     category = 'github-anonymous-rate-limit';
     matchedPattern = anonymousPattern;
+  } else if (permanent) {
+    return { transient: false, category: null, matchedPattern: null, requestId: parseGitHubRequestId(error), text };
   } else if (networkPattern) {
     category = 'network';
     matchedPattern = networkPattern;

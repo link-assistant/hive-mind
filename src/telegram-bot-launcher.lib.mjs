@@ -10,6 +10,9 @@
  * @see https://core.telegram.org/bots/api#getupdates
  */
 
+import { isRetryableConnectionError } from './network-retry.lib.mjs';
+import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
+
 /**
  * Default configuration for the retry mechanism.
  */
@@ -115,8 +118,11 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
   const { verbose = false, onRetry, onLaunch, signal, ...backoffConfig } = retryOptions;
   let attempt = 0;
   let launchNotified = false;
+  let window = createNetworkRetryWindow(retryOptions);
 
   const notifyLaunched = () => {
+    // Successful polling can last days. A later outage gets its own window.
+    window = null;
     if (launchNotified || typeof onLaunch !== 'function') return;
     launchNotified = true;
     try {
@@ -165,7 +171,11 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       }
 
       // Calculate delay with exponential backoff
-      const delayMs = calculateRetryDelay(attempt, backoffConfig);
+      const backoff = calculateRetryDelay(attempt, backoffConfig);
+      const transport = !error.response && isRetryableConnectionError(error);
+      window ??= createNetworkRetryWindow(retryOptions);
+      const delayMs = transport ? window.next(1, backoff) : backoff;
+      if (delayMs === null) throw error;
 
       console.warn(`⚠️  Bot launch attempt ${attempt} failed` + ` (${error.code || 'unknown'}): ${error.message}.` + ` Retrying in ${formatDelay(delayMs)}...`);
 
@@ -183,10 +193,14 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
 
       // Wait before retrying (interruptible via AbortSignal)
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, delayMs);
+        let onAbort;
+        const timer = setTimeout(() => {
+          if (onAbort) signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, delayMs);
 
         if (signal) {
-          const onAbort = () => {
+          onAbort = () => {
             clearTimeout(timer);
             reject(new Error('Bot launch aborted during retry wait'));
           };
@@ -195,11 +209,10 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
             reject(new Error('Bot launch aborted during retry wait'));
             return;
           }
-          // `{ once: true }` removes the abort listener after it fires; on the
-          // natural-timeout path it is released when the AbortSignal is collected.
           signal.addEventListener('abort', onAbort, { once: true });
         }
       });
+      if (transport && window.expired()) throw error;
     }
   }
 }

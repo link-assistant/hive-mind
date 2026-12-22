@@ -259,8 +259,11 @@ const fastSidecar = { healthAttempts: 2, healthDelayMs: 0, sleepImpl: async () =
   await writeFormalAiSidecarState({ lastUsedAt: new Date().toISOString() }, { env });
   const docker = createDockerSimulator({ images: { 'ghcr.io/link-assistant/formal-ai:latest': 'sha256:old' }, pullError: 'dial tcp 140.82.121.33:443: i/o timeout' });
   const logs = [];
-  const result = await updateFormalAiSidecarWhenIdle({ env, run: docker.run, log: async line => logs.push(line), healthAttempts: 2, healthDelayMs: 0, sleepImpl: async () => {} });
+  // The simulator always times out. Give this update less time than the
+  // first network backoff so it reports the failure to the next cycle.
+  const result = await updateFormalAiSidecarWhenIdle({ env, run: docker.run, pullTimeoutMs: 200, log: async line => logs.push(line), healthAttempts: 2, healthDelayMs: 0, sleepImpl: async () => {} });
 
+  assert.equal(docker.calls.filter(call => call.startsWith('pull ')).length, 1);
   assert.equal(result.classification, 'network');
   assert.equal(result.permanent, false);
   const warning = logs.find(line => line.includes('Could not pull'));

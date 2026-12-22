@@ -27,6 +27,8 @@
  * `npm install` (helm-release).
  */
 
+import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
+import { setTimeout as sleepUntil } from 'node:timers/promises';
 import { execSync } from 'node:child_process';
 
 import { describeTransientError, hasNetworkEof, formatTransientDiagnostics } from './transient-errors.lib.mjs';
@@ -264,7 +266,12 @@ export const retryGitHubOperation = async (fn, options = {}) => {
     if (beforeRetry) await beforeRetry({ description: step.description, attempt: step.position, failure: step.failure });
     // The warning is logged after the hook, as it always was.
     await log(step.retryMessage, step.retryMeta);
-    await sleep(step.waitMs);
+    if (options.signal) await sleepUntil(step.waitMs, undefined, { signal: options.signal });
+    else await sleep(step.waitMs);
+    if (step.transport && policy.expired()) {
+      if (threw) throw error;
+      return outcome;
+    }
   }
 };
 
@@ -303,6 +310,10 @@ export const retryGitHubOperationSync = (fn, options = {}) => {
     }
     log(step.retryMessage, step.retryMeta);
     sleep(step.waitMs);
+    if (step.transport && policy.expired()) {
+      if (threw) throw error;
+      return outcome;
+    }
   }
 };
 
@@ -339,6 +350,8 @@ export const execSyncWithRetry = (command, execOptions = {}, retryOptions = {}) 
  */
 const createRetryPolicy = options => {
   const { label = 'GitHub operation', noun = 'network', maxAttempts = DEFAULT_GITHUB_RETRY.maxAttempts, delayMs = DEFAULT_GITHUB_RETRY.delayMs, backoff = DEFAULT_GITHUB_RETRY.backoff, isFailedResult = isFailedCommandResult, sharedBudget = false, retryTruncatedReply = false } = options;
+  const window = createNetworkRetryWindow(options);
+  const networkLimit = options.networkMaxAttempts ?? options.maxAttempts ?? Infinity;
   const faultName = noun ? `transient ${noun} error` : 'transient error';
   let attempt = 0;
   let transientAttempts = 0;
@@ -370,27 +383,31 @@ const createRetryPolicy = options => {
     }
     const position = sharedBudget ? attempt : transientAttempts + 1;
     if (description.transient) transientAttempts++;
-    if (!description.transient || !budgetLeft(transientAttempts)) {
+    const transport = ['network', 'git-transport', 'github-truncated-reply'].includes(description.category);
+    const retryIndex = sharedBudget ? attempt : transientAttempts;
+    const waitMs = transport ? window.next(retryIndex, delayMs, backoff) : delayMs * Math.pow(backoff, retryIndex - 1);
+    const exhausted = transport ? retryIndex >= networkLimit || waitMs === null : !budgetLeft(transientAttempts);
+    if (!description.transient || exhausted || failure?.name === 'AbortError' || options.signal?.aborted) {
       if (description.transient && !sharedBudget) {
         return { action: 'settle', message: `❌ ${label}: ${faultName} persisted after ${transientAttempts} attempts; giving up. [${diagnostics}]`, meta: { level: 'error', kind: 'transient-exhausted', threw, diagnostics } };
       }
       const exit = threw ? '' : ` exit=${outcome?.code}`;
       return { action: 'settle', message: `   ${label}: not retrying [${diagnostics}] attempt=${position}/${maxAttempts}${exit}`, meta: { level: 'verbose', kind: 'not-retrying', threw, diagnostics } };
     }
-    const retryIndex = sharedBudget ? attempt : transientAttempts;
-    const waitMs = delayMs * Math.pow(backoff, retryIndex - 1);
+    const progress = transport && networkLimit === Infinity ? `attempt ${position}, network budget ${Math.ceil(window.remaining() / 1000)}s left` : `attempt ${position}/${maxAttempts}`;
     return {
       action: 'retry',
       failure,
       description,
       position,
       waitMs,
-      retryMessage: `⚠️ ${label}: ${faultName} (attempt ${position}/${maxAttempts}), retrying in ${Math.round(waitMs / 1000)}s... [${diagnostics}]`,
+      transport,
+      retryMessage: `⚠️ ${label}: ${faultName} (${progress}), retrying in ${Math.round(waitMs / 1000)}s... [${diagnostics}]`,
       retryMeta: { level: 'warn', kind: 'retrying', threw, diagnostics, waitMs },
     };
   };
 
-  return { startAttempt: () => ++attempt, isFailedResult, decide };
+  return { startAttempt: () => ++attempt, isFailedResult, decide, expired: window.expired };
 };
 
 /**
@@ -416,7 +433,7 @@ export const wrapRunnerWithTransientRetry = (run, options = {}) => {
     const operation = classifyGitHubCommand(command, args);
     if (!operation) return run(command, args, runOptions);
     const retry = operation.tool === 'gh' ? retryGh : retryGit;
-    return retry(() => run(command, args, runOptions), { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, ...retryOptions });
+    return retry(() => run(command, args, runOptions), { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, signal: runOptions?.signal, ...retryOptions });
   };
   wrapped.raw = run;
   wrapped[GITHUB_RETRY_WRAPPED] = true;

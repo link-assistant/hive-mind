@@ -86,6 +86,9 @@ export async function prepareRecoveryWorkspace(cwd, log = async () => {}) {
 async function checkpointWorkspace(cwd, log) {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
   const git = async (...args) => (await run('git', args, { cwd, env })).stdout.trimEnd();
+  // An empty clone target can resolve to its parent. Never touch the
+  // parent's index lock or write a checkpoint into that repository.
+  if (await git('rev-parse', '--show-prefix')) throw new Error('Recovery blocked by an incomplete clone. The requested directory is not the worktree root.');
   const index = await git('rev-parse', '--path-format=absolute', '--git-path', 'index');
   await clearAbandonedLock(index, log);
   if (!(await git('status', '--porcelain', '--untracked-files=normal'))) return null;

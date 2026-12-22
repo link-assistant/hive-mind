@@ -85,6 +85,7 @@ test('preserve the final response, cancellation and permanent failures without r
         url,
         { method },
         {
+          maxAttempts: 3,
           sleepImpl: noWait,
           fetchImpl: async () => {
             count++;

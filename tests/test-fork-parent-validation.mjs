@@ -202,19 +202,10 @@ runTest('success message on valid fork', () => {
 runTest('retry logic for network errors (Issue #1311)', () => {
   const content = readFileSync(`${srcDir}/solve.repository.lib.mjs`, 'utf8');
 
-  // Check for retry loop implementation
-  if (!content.includes('for (let attempt = 1; attempt <= maxAttempts; attempt++)')) {
-    throw new Error('Missing retry loop in validateForkParent');
-  }
-
-  // Check for exponential backoff
-  if (!content.includes('baseDelay * Math.pow(2, attempt - 1)')) {
-    throw new Error('Missing exponential backoff in retry logic');
-  }
-
-  // Check for network error detection call
-  if (!content.includes('lib.isTransientNetworkError')) {
-    throw new Error('Missing network error detection using lib.isTransientNetworkError');
+  // The shared driver applies backoff once, including to resolved failures.
+  const validation = content.slice(content.indexOf('export const validateForkParent'), content.indexOf('export const setupTempDirectory'));
+  if (!content.includes('const $ = wrapDollarWithGhRetry(') || !validation.includes('await quietProbe($)`gh api') || !validation.includes('describeTransientError(forkInfoResult')) {
+    throw new Error('Fork validation must use the shared network retry driver and recognize exhausted transfers');
   }
 });
 

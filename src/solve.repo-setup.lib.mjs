@@ -5,6 +5,7 @@
 
 // Issue #1625: centralized markers + tracked posting for the "empty repo"
 // issue comment so it's excluded from --auto-attach-solution-summary's check.
+import { checkSetupFetch, repositoryFailure, RepositorySetupError } from './repository-setup-failure.lib.mjs';
 import { commandOutput } from './transient-errors.lib.mjs';
 import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTrackedComment } from './tool-comments.lib.mjs';
 import { QUIET_PROBE } from './quiet-probe.lib.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
@@ -22,6 +23,13 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
   // afterwards (as setupGitCredentialHelper does) is too late — the clone is the
   // call GitHub rejected with "temporarily limiting some unauthenticated downloads".
   await ensureAuthenticatedGitTransport({ $, log, reason: 'repository setup' });
+
+  // Check for a usable checkout before recovery can touch the index.
+  // Keep the lock check and local checkpoint ahead of any branch changes.
+  if (!needsClone) {
+    const hasHead = await verifyExistingCheckout(tempDir, $);
+    if (hasHead && !prepareOnly && (argv.resume || process.env.HIVE_MIND_KILL_RECOVERY)) await (await import('./recovery/workspace.mjs')).prepareRecoveryWorkspace(tempDir, log);
+  }
 
   // Set up repository and handle forking
   const { repoToClone, forkedRepo, upstreamRemote, prForkOwner } = await setupRepository(argv, owner, repo, forkOwner, issueUrl, forkRepoName);
@@ -187,9 +195,10 @@ export async function verifyDefaultBranchAndStatus({ tempDir, log, formatAligned
 
         // Re-fetch the origin to get the new commit
         const fetchResult = await $({ cwd: tempDir })`git fetch origin`;
+        checkSetupFetch(fetchResult, 'origin');
         if (fetchResult.code !== 0) {
           await log(`${formatAligned('❌', 'Fetch failed:', 'Could not fetch after initialization')}`, { level: 'error' });
-          throw new Error('Failed to fetch after empty repository initialization');
+          throw new RepositorySetupError(repositoryFailure('fetch after empty repository initialization', fetchResult));
         }
 
         // Determine default branch name from the remote
@@ -389,4 +398,20 @@ async function detectEmptyRepository(tempDir, $) {
   }
 
   return false;
+}
+
+// A .git entry alone might be an interrupted clone. Permit an unborn
+// branch only when the remote confirms it has no refs (ls-remote exit 2).
+// Return whether there is an existing commit to checkpoint on resume.
+export async function verifyExistingCheckout(tempDir, $) {
+  const git = $({ cwd: tempDir, ...QUIET_PROBE });
+  const prefix = await git`git rev-parse --show-prefix`;
+  if (prefix.code === 0 && !prefix.stdout?.toString().trim()) {
+    const head = await git`git rev-parse --verify HEAD^{commit}`;
+    if (head.code === 0) return true;
+    const remote = await git`git ls-remote --exit-code origin`;
+    if (remote.code === 2) return false;
+    if (remote.code !== 0) throw new RepositorySetupError(repositoryFailure('checking origin for an incomplete clone', remote));
+  }
+  throw new RepositorySetupError(repositoryFailure('clone validation', 'Incomplete clone in the working directory. Keep the existing files and use a fresh directory.', false));
 }

@@ -2,6 +2,7 @@
  * Branch creation and checkout functionality for solve.mjs
  * Handles creating new branches or checking out existing PR branches
  */
+import { checkSetupFetch } from './repository-setup-failure.lib.mjs';
 import { commandOutput } from './transient-errors.lib.mjs';
 import { isPrepareOnly } from './formal-ai.lib.mjs';
 
@@ -243,6 +244,7 @@ async function ensureBaseBranchInFork({ baseBranch, tempDir, log, formatAligned,
   }
 
   const fetchResult = await $({ cwd: tempDir })`git fetch upstream`;
+  checkSetupFetch(fetchResult, 'upstream');
   if (fetchResult.code !== 0) {
     await log(`${formatAligned('⚠️', 'Warning:', 'Failed to fetch upstream base branch')}`, { level: 'warning' });
     return false;

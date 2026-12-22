@@ -45,6 +45,16 @@ export function buildPrePullRequestFailureActionSection(reason = '') {
   const normalizedReason = String(reason || '').toLowerCase();
   const isForkOrRecoveryFailure = normalizedReason.includes('fork') || normalizedReason.includes('auto-recovery') || normalizedReason.includes('repository setup');
 
+  if (normalizedReason.startsWith('repository setup failed - network error')) {
+    return `### What you can do
+- Check your network connection, proxy and [GitHub status](https://www.githubstatus.com/).
+- Retry when connectivity returns. Use a fresh directory and inspect any partial checkout separately.`;
+  }
+  if (normalizedReason.startsWith('repository setup failed - clone')) {
+    return `### What you can do
+- Check the clone error above, repository access and available disk space. Keep any existing files safe and retry in a fresh directory.`;
+  }
+
   if (emptyRepositoryFailure.test(normalizedReason)) {
     return `### What you can do
 - Ask someone with write access to create the first commit, for example by adding a README on GitHub.

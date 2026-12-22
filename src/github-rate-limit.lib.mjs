@@ -20,7 +20,7 @@
 import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
-import { limitReset, retryLimits } from './retry-config.lib.mjs';
+import { limitReset, retryLimits, networkAttemptLimit } from './retry-config.lib.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';
@@ -86,7 +86,7 @@ export const parseRateLimitReset = error => {
 
 // This probe supports the rate-limit wrapper. Use the transport-only
 // retry driver here to avoid recursively logging another rate-limit request.
-const readRateLimit = () => retryGitHubOperation(() => exec('gh api rate_limit', { timeout: 60_000 }), { label: 'gh api rate_limit', maxAttempts: 2, retryTruncatedReply: true });
+const readRateLimit = (networkMaxAttempts = Infinity) => retryGitHubOperation(() => exec('gh api rate_limit', { timeout: 60_000 }), { label: 'gh api rate_limit', maxAttempts: 2, networkMaxAttempts, retryTruncatedReply: true });
 
 /**
  * Ask `gh api rate_limit` directly when the error didn't carry a reset header.
@@ -147,7 +147,9 @@ const normalizeRateLimitUsageEntry = (resource, entry) => {
  */
 export const fetchGitHubRateLimitUsage = async () => {
   try {
-    const { stdout } = await readRateLimit();
+    // Optional telemetry runs inside the active request's retry loop.
+    // Avoid starting a second network window for every failed attempt.
+    const { stdout } = await readRateLimit(2);
     const data = JSON.parse(stdout);
     const resources = data?.resources || {};
     return GITHUB_RATE_LIMIT_USAGE_RESOURCES.map(resource => normalizeRateLimitUsageEntry(resource, resources[resource])).filter(Boolean);
@@ -372,6 +374,9 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
     label,
     retryTruncatedReply: options.retryTruncatedReply === true,
     maxAttempts: transientMaxAttempts,
+    networkMaxAttempts: options.transientMaxAttempts ?? networkAttemptLimit('maxGitHubTransientRetries'),
+    networkRetryBudgetMs: options.networkRetryBudgetMs,
+    signal: options.signal,
     delayMs: transientDelay,
     backoff: transientBackoff,
     sleep: ms => sleepWithCountdown(ms, log),
@@ -396,6 +401,8 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
       },
     },
     log: (message, { kind, threw, diagnostics } = {}) => {
+      // A caller which disabled inner retries (e.g. clone) owns the terminal verdict.
+      if (kind === 'transient-exhausted' && options.transientMaxAttempts === 1) return;
       if (kind !== 'not-retrying') return log(message);
       // A thrown non-retryable error is about to abort the caller, so say why.
       // A resolved non-zero exit is routinely an expected answer (a 404 probe),
@@ -429,6 +436,7 @@ export const execGhWithRetry = async (command, options = {}) => {
   return ghWithRateLimitRetry(() => exec(command, execOptions), {
     label: retryOptions.label || `gh exec (${command.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(command),
+    signal: execOptions?.signal,
     ...retryOptions,
   });
 };
@@ -468,7 +476,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
     if (strings && !Array.isArray(strings) && typeof strings === 'object') {
       // A stub `$` (tests) may return something else; it is passed through as before.
       const bound = dollar(strings);
-      return typeof bound === 'function' ? wrapDollarWithGhRetry(bound, options) : bound;
+      return typeof bound === 'function' ? wrapDollarWithGhRetry(bound, { ...options, signal: strings.signal ?? options.signal }) : bound;
     }
     // Reconstruct the literal command for inspection (sufficient — leading
     // `gh ` is what we care about).

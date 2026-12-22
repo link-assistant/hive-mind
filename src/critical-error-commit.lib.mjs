@@ -96,6 +96,7 @@ export const recoveryBranchRequested = (env = process.env) => /^(1|true|yes|on)$
  * @returns {string}
  */
 export const describePreservedWork = preserved => {
+  if (!preserved || preserved.unavailable) return 'Working tree unavailable or incomplete. Recovery was skipped.';
   const commits = preserved?.unpushedCommits || [];
   if (commits.length || preserved?.unverifiedHead) {
     const destination = preserved.recoveryBranch || preserved.branch;
@@ -120,7 +121,7 @@ export const describePreservedWork = preserved => {
   return `The uncommitted changes were preserved outside this pull request${why}: ${where}; the pull request branch was not changed.${drop}${skippedNote(preserved)}`;
 };
 
-export const preservationNote = preserved => (preserved?.committed || preserved?.unpushedCommits?.length || preserved?.unverifiedHead ? describePreservedWork(preserved) : null);
+export const preservationNote = preserved => (preserved?.unavailable || preserved?.committed || preserved?.unpushedCommits?.length || preserved?.unverifiedHead ? describePreservedWork(preserved) : null);
 
 // The `To <remote URL>` line of git push output may embed credentials; it never goes into a comment.
 const output = result =>
@@ -242,27 +243,39 @@ const inspectHistory = async ({ git, remoteGit, network, branchName, head, push,
  */
 export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchName, $, log, reason = 'critical error', push = true, useRecoveryBranch = recoveryBranchRequested() }) => {
   if (!tempDir || typeof $ !== 'function' || isRecoveryWorkspaceBlocked(tempDir)) {
-    return { committed: false, pushed: false };
+    return { committed: false, pushed: false, unavailable: true };
   }
   const git = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS) });
   // Leave time for local history inspection and ref updates after a stalled transfer.
-  const remoteGit = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS - 30000) });
+  const signal = AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS - 30000);
+  const remoteGit = $({ cwd: tempDir, mirror: false, signal });
   // A thrown transport failure must take the same fallback as a rejected push.
   const network = async run => {
     try {
       // Recovery can run before the solver has loaded its retry wrapper and configuration.
-      return await (isGitHubRetryWrapped(remoteGit) ? run() : retryGitHubOperation(run, { noun: 'git', label: 'Work preservation', log }));
+      return await (isGitHubRetryWrapped(remoteGit) ? run() : retryGitHubOperation(run, { noun: 'git', label: 'Work preservation', log, signal }));
     } catch (error) {
       return { code: 1, stderr: error.message };
     }
   };
   let history = {};
   try {
-    const headResult = await git`git rev-parse --verify HEAD`;
+    // Git searches ancestors by default. Never snapshot or push a parent
+    // checkout when the intended clone is absent, incomplete or unborn.
+    const prefix = await git`git rev-parse --show-prefix`;
+    const headResult = await git`git rev-parse --verify HEAD^{commit}`;
+    if (prefix.code !== 0 || prefix.stdout?.toString().trim() || headResult.code !== 0) {
+      const unavailable = { committed: false, pushed: false, unavailable: true };
+      await log(describePreservedWork(unavailable), { level: 'warning' });
+      return unavailable;
+    }
     const head = headResult.code === 0 ? headResult.stdout?.toString().trim() : null;
     const statusResult = await git`git status --porcelain --untracked-files=all`;
     const statusOutput = statusResult.stdout?.toString().trim() || '';
-    if (statusResult.code !== 0) await log(`⚠️ Could not inspect working tree: ${output(statusResult)}`, { level: 'warning' });
+    if (statusResult.code !== 0) {
+      await log(`⚠️ Could not inspect working tree: ${output(statusResult)}`, { level: 'warning' });
+      return { committed: false, pushed: false, unavailable: true };
+    }
     if (head) history = { unverifiedHead: head };
     const snapshot = statusResult.code === 0 && statusOutput ? await snapshotChanges({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) : {};
     history = await inspectHistory({ git, remoteGit, network, branchName, head, push, log });
@@ -336,7 +349,7 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
   } catch (error) {
     reportError(error, { context: 'commit_uncommitted_on_critical_error', tempDir, operation: 'auto_commit_recovery' });
     await log(`⚠️ Error while preserving work before recovery (continuing anyway): ${error.message}`, { level: 'warning' });
-    return { ...history, committed: false, pushed: false };
+    return { ...history, committed: false, pushed: false, unavailable: !history.unverifiedHead };
   }
 };
 

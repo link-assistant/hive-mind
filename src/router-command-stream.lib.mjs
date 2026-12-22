@@ -1,8 +1,17 @@
 import { assertRouterTaskAuthentication, formatRouterAuthViolation, isRouterAuthGuardRequired, startRouterAuthGuard } from './router-auth-guard.lib.mjs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
+import { collectErrorText } from './transient-errors.lib.mjs';
+
+export async function isConnectionProbeInterruption(error) {
+  if (error?.routerAuthViolation || error?.name === 'AbortError') return false;
+  const { classifyRetryableError } = await import('./tool-retry.lib.mjs');
+  return classifyRetryableError(collectErrorText(error)).network === true;
+}
 
 /** Preserve ordinary command tags; selected probes receive the admitted env. */
-export function createRouterConnectionRunner({ $, tool, useRouter = false, log, env }) {
-  return async (strings, ...values) => {
+export function createRouterConnectionRunner({ $, tool, useRouter = false, log, env, sleep = wait, networkRetryBudgetMs }) {
+  const probe = async (strings, ...values) => {
     const nativeEnv = { ...(env ? env() : process.env), ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     assertRouterTaskAuthentication({ tool, env: nativeEnv });
     const selected = isRouterAuthGuardRequired(nativeEnv);
@@ -24,6 +33,31 @@ export function createRouterConnectionRunner({ $, tool, useRouter = false, log, 
     if (refusal) throw refusal;
     if (failed) throw error;
     return result;
+  };
+
+  return async (strings, ...values) => {
+    if (strings.at(-1).trimEnd().endsWith('--version')) return probe(strings, ...values);
+    const window = createNetworkRetryWindow({ networkRetryBudgetMs });
+    for (let attempt = 1; ; attempt++) {
+      // Rebuild and recheck credentials for every launch, even after a long outage.
+      let result;
+      let threw = false;
+      try {
+        result = await probe(strings, ...values);
+        if (!(result?.code ?? result?.exitCode)) return result;
+      } catch (error) {
+        result = error;
+        threw = true;
+      }
+      const delay = (await isConnectionProbeInterruption(result)) ? window.next(attempt) : null;
+      if (delay !== null) {
+        await log?.(`⚠️ ${tool} connection check interrupted. Retrying in ${delay} ms.`, { level: 'warning' });
+        await sleep(delay);
+        if (!window.expired()) continue;
+      }
+      if (threw) throw result;
+      return result;
+    }
   };
 }
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkSetupFetch, repositoryFailure } from './repository-setup-failure.lib.mjs';
 import { commandOutput } from './transient-errors.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 import { isPrepareOnly } from './formal-ai.lib.mjs';
@@ -139,6 +140,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
     // Fetch upstream
     await log(`${formatAligned('🔄', 'Fetching upstream...', '')}`);
     const fetchResult = await $({ cwd: tempDir })`git fetch upstream`;
+    checkSetupFetch(fetchResult, 'upstream');
     if (fetchResult.code === 0) {
       await log(`${formatAligned('✅', 'Upstream fetched:', 'Successfully')}`);
 
@@ -258,6 +260,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
                     forkedRepo,
                     upstreamRepo: `${owner}/${repo}`,
                   });
+                  if (divergenceSnapshot.fetchError) checkSetupFetch({ code: 1, stderr: divergenceSnapshot.fetchError }, 'fork comparison');
                   const failureActionSection = await logForkDivergenceDetails({
                     snapshot: divergenceSnapshot,
                     currentUser,
@@ -327,7 +330,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
                   await log(`${formatAligned('', 'Next steps:', '1. Check GitHub permissions for the fork')}`);
                   await log(`${formatAligned('', '', '2. Ensure fork is not protected')}`);
                   await log(`${formatAligned('', '', '3. Try again after resolving fork issues')}`);
-                  await safeExit(1, 'Repository setup failed');
+                  await safeExit(1, repositoryFailure('fork push', errorMsg));
                 }
               }
 

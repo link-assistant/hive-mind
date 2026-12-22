@@ -19,6 +19,14 @@ export const limitReset = {
   jitterMs: parseIntWithDefault('HIVE_MIND_LIMIT_RESET_JITTER_MS', 5 * 60 * 1000),
 };
 
+// Default counts apply to service errors. Explicit environment or runtime
+// overrides also cap connection retries within the network window.
+const gitDefaults = { maxGitHubTransientRetries: 6, maxGitRetries: 5 };
+export function networkAttemptLimit(key) {
+  const variable = key === 'maxGitRetries' ? 'HIVE_MIND_MAX_GIT_RETRIES' : 'HIVE_MIND_MAX_GITHUB_TRANSIENT_RETRIES';
+  return process.env[variable] || retryLimits[key] !== gitDefaults[key] ? retryLimits[key] : Infinity;
+}
+
 // Retry configurations
 // Issue #1331: All API error types use unified retry parameters (exponential backoff, session preserved).
 // Issue #2169: the retry window is now governed by a *total time budget* (default 12 hours) rather
@@ -33,11 +41,11 @@ export const retryLimits = {
   // wrong while executing your query") are usually over within seconds, but 3
   // attempts at 1s+2s was too tight to ride one out. These budgets are used by
   // `ghWithRateLimitRetry` for the transient (non-rate-limit) branch.
-  maxGitHubTransientRetries: parseIntWithDefault('HIVE_MIND_MAX_GITHUB_TRANSIENT_RETRIES', 6),
+  maxGitHubTransientRetries: parseIntWithDefault('HIVE_MIND_MAX_GITHUB_TRANSIENT_RETRIES', gitDefaults.maxGitHubTransientRetries),
   initialGitHubTransientDelayMs: parseIntWithDefault('HIVE_MIND_INITIAL_GITHUB_TRANSIENT_DELAY_MS', 2000),
   // Issue #2168: network-facing git operations (push/fetch/clone) get the same
   // treatment via `gitCmdRetry` in src/lib.mjs.
-  maxGitRetries: parseIntWithDefault('HIVE_MIND_MAX_GIT_RETRIES', 5),
+  maxGitRetries: parseIntWithDefault('HIVE_MIND_MAX_GIT_RETRIES', gitDefaults.maxGitRetries),
   retryBackoffMultiplier: parseFloatWithDefault('HIVE_MIND_RETRY_BACKOFF_MULTIPLIER', 2),
   // Unified retry config for all transient API errors (Overloaded, 503, Internal Server Error)
   // Issue #2169: count backstop only. With the defaults below (3 min → 30 min backoff) the 12-hour

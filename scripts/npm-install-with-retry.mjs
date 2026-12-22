@@ -23,12 +23,12 @@
 //   node scripts/npm-install-with-retry.mjs install --no-audit
 //
 // Environment:
-//   NPM_INSTALL_MAX_ATTEMPTS   override attempt count (default 5)
+//   NPM_INSTALL_MAX_ATTEMPTS   limit all retries (default 5 attempts for non-network errors)
 //   NPM_INSTALL_BASE_DELAY_MS  override base backoff in ms (default 2000)
 //   NPM_INSTALL_RETRY_VERBOSE / RUNNER_DEBUG=1  extra debug output
 
 import { spawn } from 'node:child_process';
-import { isRetryableNpmError, computeBackoffMs } from './preinstall-use-m-packages.mjs';
+import { createNpmRetry } from './preinstall-use-m-packages.mjs';
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_BASE_DELAY_MS = 2000;
@@ -63,29 +63,24 @@ export const runNpm = (args, { spawner = spawn } = {}) =>
     child.on('close', code => resolve({ code: code ?? 1, stdout, stderr, message: '' }));
   });
 
-export const installWithRetry = async ({ args, attempts = DEFAULT_MAX_ATTEMPTS, baseDelayMs = DEFAULT_BASE_DELAY_MS, runner = runNpm, sleeper = sleep } = {}) => {
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    log(`attempt ${attempt}/${attempts}: npm ${args.join(' ')}`);
+export const installWithRetry = async ({ args, attempts, networkRetryBudgetMs, baseDelayMs = DEFAULT_BASE_DELAY_MS, runner = runNpm, sleeper = sleep } = {}) => {
+  const retry = createNpmRetry({ attempts, fallbackAttempts: DEFAULT_MAX_ATTEMPTS, networkRetryBudgetMs, baseDelayMs, sleeper, logRetry: log });
+  for (let attempt = 1; ; attempt++) {
+    log(`attempt ${attempt}: npm ${args.join(' ')}`);
     const result = await runner(args);
     if (result.code === 0) {
       log(`✅ npm ${args.join(' ')} succeeded on attempt ${attempt}`);
       return { ok: true, attempt };
     }
 
-    const retryable = isRetryableNpmError(result);
-    log(`⚠️  attempt ${attempt}/${attempts} failed (exit ${result.code})${retryable ? ' [retryable]' : ''}`);
+    log(`⚠️  attempt ${attempt} failed (exit ${result.code})`);
     debug(`stderr tail: ${(result.stderr || '').split('\n').slice(-5).join(' / ') || '(none)'}`);
 
-    if (!retryable || attempt === attempts) {
+    if (!(await retry(result, attempt))) {
       log(`❌ giving up on \`npm ${args.join(' ')}\` after ${attempt} attempt(s)`);
       return { ok: false, attempt, result };
     }
-
-    const delayMs = computeBackoffMs(attempt, baseDelayMs);
-    log(`⏳ transient npm failure; retrying in ${delayMs}ms`);
-    await sleeper(delayMs);
   }
-  return { ok: false, attempts };
 };
 
 const parseAttempts = (value, fallback) => {
@@ -97,7 +92,7 @@ const main = async () => {
   // Default to `npm install` when no subcommand is given.
   const argv = process.argv.slice(2);
   const args = argv.length > 0 ? argv : ['install'];
-  const attempts = parseAttempts(process.env.NPM_INSTALL_MAX_ATTEMPTS, DEFAULT_MAX_ATTEMPTS);
+  const attempts = parseAttempts(process.env.NPM_INSTALL_MAX_ATTEMPTS);
   const baseDelayMs = parseAttempts(process.env.NPM_INSTALL_BASE_DELAY_MS, DEFAULT_BASE_DELAY_MS);
 
   const { ok } = await installWithRetry({ args, attempts, baseDelayMs });

@@ -1066,7 +1066,7 @@ const runTask = async (params, taskEnv) => {
         const initialDelay = isTimeoutRetry ? 30000 : isRequestTimeout ? retryLimits.initialRequestTimeoutDelayMs : retryLimits.initialTransientErrorDelayMs;
         const maxDelay = isTimeoutRetry ? 120000 : isRequestTimeout ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs;
         const minDelay = isTimeoutRetry ? 0 : retryLimits.minTransientErrorDelayMs;
-        const retryDecision = transientRetryBudget.evaluate({ retryCount, maxRetries, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
+        const retryDecision = transientRetryBudget.evaluate({ network: retryableLastError.network, retryCount, maxRetries, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
         // Issue #1437: Fail fast when API signals x-should-retry: false AND session made no progress
         const isStuckRetry = apiMarkedNotRetryable && retryCount >= retryLimits.maxNotRetryableAttempts && resultNumTurns <= 1;
         if (isStuckRetry) {
@@ -1296,7 +1296,7 @@ const runTask = async (params, taskEnv) => {
         const maxDelay = isTimeoutException ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs;
         // Issue #2169: the same 12-hour budget with a 3-minute floor governs the exception path.
         const minDelay = retryLimits.minTransientErrorDelayMs;
-        const retryDecision = transientRetryBudget.evaluate({ retryCount, maxRetries, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
+        const retryDecision = transientRetryBudget.evaluate({ network: retryableException.network, retryCount, maxRetries, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
         if (retryDecision.allowed) {
           transientRetryBudget.grant();
           if (sessionId && !argv.resume) argv.resume = sessionId;

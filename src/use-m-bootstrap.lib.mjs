@@ -33,7 +33,7 @@ const readBootstrapResponse = async (response, url) => {
   throw new Error(`use-m bootstrap was not available at ${url}: ${code.slice(0, 120)}`);
 };
 
-const fetchBootstrap = (url, { fetcher = globalThis.fetch, sleepImpl, log, timeoutMs = 10_000 }) => fetchWithRetry(url, { signal: AbortSignal.timeout(timeoutMs) }, { fetchImpl: fetcher, sleepImpl, log, read: response => readBootstrapResponse(response, url) });
+const fetchBootstrap = (url, { fetcher = globalThis.fetch, sleepImpl, log, timeoutMs = 10_000 }) => fetchWithRetry(url, {}, { attemptTimeoutMs: timeoutMs, maxAttempts: url === USE_M_BOOTSTRAP_URL ? 3 : undefined, fetchImpl: fetcher, sleepImpl, log, read: response => readBootstrapResponse(response, url) });
 
 async function loadFromMirrors(options, load) {
   try {

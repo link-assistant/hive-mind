@@ -235,6 +235,10 @@ await test('helm gh-pages push: a GitHub server error is retried, a permission e
   const recovered = await run([serverError, { code: 0 }]);
   assert.equal(recovered.result.code, 0);
   assert.equal(recovered.commands.length, 2);
+  const interrupted = { code: 128, stderr: 'fatal: early EOF' };
+  const later = await run([interrupted, interrupted, interrupted, { code: 0 }]);
+  assert.equal(later.result.code, 0);
+  assert.equal(later.commands.length, 4);
   const exhausted = await run([serverError]);
   assert.match(exhausted.error.message, /git push origin HEAD:gh-pages/);
   assert.equal(exhausted.commands.length, 3);

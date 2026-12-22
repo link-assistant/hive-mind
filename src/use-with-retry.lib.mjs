@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { isRetryableConnectionError } from './network-retry.lib.mjs';
+import { createNetworkRetryWindow } from './network-retry-window.lib.mjs';
 
 /**
  * Retry wrapper for `use-m` package loading.
@@ -100,14 +102,13 @@ export const useWithRetry = async (use, specifier, options = {}) => {
   const installWithoutBinLinks = options.installWithoutBinLinks ?? defaultInstallWithoutBinLinks;
   const extraArgs = options.args ?? [];
   if (requestedSpecifier !== specifier) log(`use('${requestedSpecifier}') pinned to '${specifier}'`);
-  let lastError;
+  const window = createNetworkRetryWindow(options);
   let cleanedImportPath = null;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       const loaded = await use(specifier, ...extraArgs);
       return normalizeCommonJsNamespace(loaded, { specifier, log });
     } catch (error) {
-      lastError = error;
       // Node's ESM loader caches *failed* module evaluations by resolved URL.
       // Once `<alias>/src/$.mjs` has thrown a SyntaxError, re-importing the very
       // same path in this process replays that error even after the file on disk
@@ -124,8 +125,16 @@ export const useWithRetry = async (use, specifier, options = {}) => {
           log(`cache-busted import of ${cleanedImportPath} also failed: ${reimportError?.message}`);
         }
       }
+      if (isTransientInstallError(error) && isRetryableConnectionError(error)) {
+        const delay = window.next(attempt, backoffMs);
+        if (delay === null || attempt >= (options.attempts ?? Infinity)) throw error;
+        log(`use('${specifier}') network failure on attempt ${attempt}, retry in ${delay}ms`);
+        await sleep(delay);
+        if (window.expired()) throw error;
+        continue;
+      }
       const retryable = isCorruptInstallError(error) || isTransientInstallError(error);
-      if (attempt === attempts || !retryable) {
+      if (attempt >= attempts || !retryable) {
         log(`use('${specifier}') failed on attempt ${attempt}/${attempts} and will not be retried: ${error?.message}`);
         throw error;
       }
@@ -172,8 +181,6 @@ export const useWithRetry = async (use, specifier, options = {}) => {
       }
     }
   }
-  // Unreachable — the loop either returns or throws.
-  throw lastError;
 };
 
 /**

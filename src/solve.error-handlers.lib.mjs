@@ -3,6 +3,7 @@
  */
 
 // Import exit handler
+import { RepositorySetupError } from './repository-setup-failure.lib.mjs';
 import { safeExit } from './exit-handler.lib.mjs';
 
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from './github-rate-limit.lib.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
@@ -292,7 +293,10 @@ export const handleMainExecutionError = async options => {
     return;
   }
 
-  const reason = cleanErrorMessage(error);
+  // Generic cleaning drops all but the first line. Setup errors already
+  // contain bounded, sanitized diagnostics from both Git output streams.
+  const setupFailure = error instanceof RepositorySetupError;
+  const reason = setupFailure ? error.message : cleanErrorMessage(error);
   if (!error?.hiveMindUserFacingLogged) {
     await log(`Error executing command: ${reason}`, { level: 'error' });
   }
@@ -303,7 +307,8 @@ export const handleMainExecutionError = async options => {
   await handleFailure({
     error,
     errorType: 'execution',
-    shouldAttachLogs,
+    // safeExit sends the setup-specific instructions with either kind of notification.
+    shouldAttachLogs: shouldAttachLogs && !setupFailure,
     argv,
     global,
     owner,
@@ -317,5 +322,5 @@ export const handleMainExecutionError = async options => {
     $,
   });
 
-  await safeExit(1, emptyRepositoryFailure.test(reason) ? reason : 'Error occurred');
+  await safeExit(1, setupFailure || emptyRepositoryFailure.test(reason) ? reason : 'Error occurred');
 };

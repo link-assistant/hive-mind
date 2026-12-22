@@ -2,7 +2,7 @@
 
 > **⚠️ 实验性功能。** 该选项可用，sidecar 也能正常工作，尚未覆盖的部分列在[尚未覆盖的范围](#尚未覆盖的范围)一节中——每次启用路由器的运行也都会自行打印这些内容。在依赖它做隔离之前请先阅读该节。
 
-实验性 Docker 代理 `--use-router` 只能为 GitHub 仓库授权。对于 GitLab 和 Bitbucket，Docker 会在请求路由器令牌前拒绝这种组合。常规 Docker 任务使用所选平台的凭据。
+对于 GitLab 和 Bitbucket，`--use-router` 将模型请求交给路由器，AI 订阅凭据保留在辅助容器中。Git 和 API 使用专用凭据直接访问托管平台。请在 Docker 启动器上配置[托管凭据](GIT-HOSTING.zh.md)。下文的 GitHub 拦截和代理策略仅适用于 GitHub 任务。
 
 默认情况下，Docker 隔离的任务会直接拿到操作者本人的订阅：凭据（`~/.claude/.credentials.json`，对 Codex 而言则是 `~/.codex/auth.json` 所链接的共享目录 `~/.codex/.hive-mind-auth`）、会话目录（`~/.claude/projects`、`~/.claude/sessions`，以及 Codex 的 `sessions`、`archived_sessions`、`thread-writer-locks` 和 `rollout-migrations` 及其独立的 SQLite 与审计目录）和 `~/.config/gh` 会被绑定挂载进容器（应用目录的其余部分自 [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190) 起保持每个容器独立）。容器内的智能体因此持有原始的厂商 OAuth 凭据，可以无限制地消耗订阅，除了它自己愿意写下的内容之外不留任何记录。
 

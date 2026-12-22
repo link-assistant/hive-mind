@@ -958,14 +958,14 @@ test('isolated workers receive only the selected host credentials by environment
   assert.ok(!routed.startArgs.includes('GITLAB_TOKEN'));
 });
 
-test('the GitHub-only Docker router cannot issue a hosting token to another provider’s task', async () => {
+test('a router lease alone never grants access to another hosting provider', async () => {
   const { prepareDockerIsolationStart, executeWithIsolation } = await import('../src/lib/docker/isolation/index.mjs');
   for (const url of [issue, pull]) {
     const options = { sessionId: 'host-902', env: { HIVE_MIND_USE_ROUTER: '1' }, homeDir: '/home/box', existsSync: () => true, routerToken: 'scoped', installGuard: () => ({ installed: true, dir: '/guard' }) };
-    await assert.rejects(prepareDockerIsolationStart('solve', [url], options), /router.*GitHub/i);
+    await assert.rejects(prepareDockerIsolationStart('solve', [url], options), /router.*credential/i);
     const launch = await executeWithIsolation('solve', [url, '--use-router'], { backend: 'docker', env: {} });
     assert.equal(launch.success, false);
-    assert.match(launch.error, /router.*GitHub/i);
+    assert.match(launch.error, /router.*credential/i);
   }
 });
 

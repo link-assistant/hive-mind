@@ -2,7 +2,7 @@
 
 > **⚠️ EXPERIMENTAL.** The flag exists, the sidecar works, and the parts that are not yet covered are listed under [Coverage gaps](#coverage-gaps) — every routed run prints them too. Read that section before relying on this for isolation.
 
-The experimental `--use-router` Docker proxy can authorize only GitHub repositories. For GitLab and Bitbucket, Docker refuses this combination before requesting a router token. Standard Docker tasks use the selected host’s credentials.
+For GitLab and Bitbucket, `--use-router` routes model requests and keeps AI subscriptions in the sidecar. Git and API calls go directly to the host with a dedicated credential. Configure [hosting credentials](GIT-HOSTING.md) on the Docker launcher. The GitHub interception and proxy policies below apply only to GitHub tasks.
 
 By default, a Docker-isolated task is handed the operator's real subscription: the credential (`~/.claude/.credentials.json`, or for Codex the shared `~/.codex/.hive-mind-auth` directory that `~/.codex/auth.json` links to), the session directories (`~/.claude/projects`, `~/.claude/sessions`, and Codex's `sessions`, `archived_sessions`, `thread-writer-locks` and `rollout-migrations` with private SQLite and audit directories) and `~/.config/gh` are bind-mounted into the container (the rest of the application folder stays per container since [issue #2190](https://github.com/link-assistant/hive-mind/issues/2190)). The agent inside holds the raw vendor OAuth credential, can spend the subscription without limit, and leaves no record of what it did beyond whatever it chose to write itself.
 

@@ -469,6 +469,8 @@ For SSH, profiles, or login without the manager, see the [sign-in guide](./deplo
 
 Mounting credentials into a container gives the agent inside the credential itself. `--use-router` is the alternative: the subscription stays in a single `hive-mind-router` sidecar on an internal Docker network, and each task container is given only a short-lived token scoped to itself, plus a request log of its own.
 
+For GitLab and Bitbucket, `--use-router` routes model requests and keeps AI subscriptions in the sidecar. Git and API calls go directly to the host with a dedicated credential. Configure [hosting credentials](GIT-HOSTING.md) on the Docker launcher. The GitHub interception and proxy policies below apply only to GitHub tasks.
+
 ```bash
 solve https://github.com/owner/repo/issues/42 --isolation docker --use-router
 ```

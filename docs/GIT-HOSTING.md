@@ -35,9 +35,24 @@ To create and find forks in a specific Bitbucket workspace, set `BITBUCKET_FORK_
 
 For a missing command or unsupported CLI option, the adapter can use the host's HTTP API. Supply the corresponding environment token for this path. A remote rejection or an uncertain write result is never a reason to repeat the write on a second transport. Git clone, fetch and push use Git with an ephemeral host-scoped credential header. The API origin is fixed for each host. Custom server URLs are outside this allowlist.
 
-The local orchestrator and Telegram sidecar can serve multiple hosts. The orchestrator passes only the selected host's token variables to each worker. Docker tasks receive those variables by name. When available, the host's `glab` login supplies a GitLab token to images without `glab`. The experimental `--use-router` Docker proxy can authorize only GitHub repositories. For GitLab and Bitbucket, Docker refuses this combination before requesting a router token. Standard Docker tasks use the selected host’s credentials.
+The local orchestrator and Telegram sidecar can serve multiple hosts. The orchestrator passes only the selected host's token variables to each worker. Docker tasks receive those variables by name. When available, the host's `glab` login supplies a GitLab token to images without `glab`.
 
 Set `HIVE_MIND_HOSTING_DEBUG=1` to trace the adapter's host, method and choice of transport on stderr. Tracing is off by default. It excludes request bodies and credentials.
+
+### Router credentials for Docker
+
+Set `HIVE_MIND_ROUTER_HOSTING_FILE` on the launcher to the absolute path of a private JSON file outside the checkout and all task mounts. Use exact host and project paths, including subgroups. An account task needs its own host/account entry. A missing or invalid entry stops the launch before a lease is issued.
+
+```json
+{
+  "gitlab.com/group/subgroup/project": { "GITLAB_TOKEN": "<project-token>" },
+  "bitbucket.org/workspace/project": { "BITBUCKET_EMAIL": "bot@example.invalid", "BITBUCKET_API_TOKEN": "<bot-token>" }
+}
+```
+
+With `--use-router`, the worker receives the matching hosting credential by environment name. Git and the hosting API use it directly. The router audits model requests only. Its local lease excludes GitHub repositories. For an external router, add a separate model-only `HIVE_MIND_ROUTER_TOKEN` without GitHub access to each entry.
+
+The file selects credentials. The host enforces permissions and expiration. Use a short-lived GitLab project token or a dedicated bot with access limited to the intended projects. For Bitbucket operations that check account permissions, use a bot API token and email. Configure branch protection and rotate tokens on the host. Ending the model lease does not revoke a hosting token.
 
 ## Differences between services
 

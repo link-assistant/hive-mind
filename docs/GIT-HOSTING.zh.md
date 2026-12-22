@@ -35,9 +35,24 @@ hive https://bitbucket.org/workspace/project --all-issues --once --dry-run
 
 找不到命令或命令行不支持选项时，适配器可以使用平台的 HTTP API。请在环境中提供对应的令牌。远程拒绝或写入结果不确定时不会改用另一通道重复写入。Git 的克隆、获取和推送使用仅针对目标主机的临时认证头。各平台 API 地址固定，允许列表不包含自定义服务器。
 
-本地编排器和 Telegram 辅助容器可以同时处理多个平台的任务。编排器只向每个工作进程传递所选平台的令牌变量。Docker 任务按变量名接收这些变量。如果宿主机已通过 `glab` 登录，未安装 `glab` 的镜像也可使用该 GitLab 令牌。实验性 Docker 代理 `--use-router` 只能为 GitHub 仓库授权。对于 GitLab 和 Bitbucket，Docker 会在请求路由器令牌前拒绝这种组合。常规 Docker 任务使用所选平台的凭据。
+本地编排器和 Telegram 辅助容器可以同时处理多个平台的任务。编排器只向每个工作进程传递所选平台的令牌变量。Docker 任务按变量名接收这些变量。如果宿主机已通过 `glab` 登录，未安装 `glab` 的镜像也可使用该 GitLab 令牌。
 
 设置 `HIVE_MIND_HOSTING_DEBUG=1` 后，标准错误流将显示主机、请求方法和传输方式。默认关闭，跟踪中不含请求正文和凭据。
+
+### Docker 路由器的托管凭据
+
+在启动器上将 `HIVE_MIND_ROUTER_HOSTING_FILE` 设为私有 JSON 文件的绝对路径。文件应位于代码目录和所有任务挂载点之外。键名必须包含准确的主机和项目路径，包括子组。账户任务需要单独的主机/账户条目。条目缺失或无效时，启动器会在申请令牌前停止。
+
+```json
+{
+  "gitlab.com/group/subgroup/project": { "GITLAB_TOKEN": "<project-token>" },
+  "bitbucket.org/workspace/project": { "BITBUCKET_EMAIL": "bot@example.invalid", "BITBUCKET_API_TOKEN": "<bot-token>" }
+}
+```
+
+启用 `--use-router` 时，工作进程通过环境变量名接收匹配的托管凭据。Git 和托管 API 直接使用该凭据。路由器只审计模型请求，本地令牌无权访问 GitHub 仓库。使用外部路由器时，请在每个条目中添加单独的 `HIVE_MIND_ROUTER_TOKEN`，仅允许访问模型，禁止访问 GitHub。
+
+文件用于选择凭据，权限和有效期由托管平台控制。请使用短期 GitLab 项目令牌或仅能访问目标项目的专用机器人。Bitbucket 需要检查账户权限时，请使用机器人的 API 令牌和邮箱。请在托管平台配置分支保护并轮换令牌。模型租约结束时托管令牌仍然有效。
 
 ## 平台差异
 

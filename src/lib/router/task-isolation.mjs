@@ -16,6 +16,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
+import { routerHostingEnv, routerHostingGrant, NO_GITHUB_REPO } from './hosting.mjs';
 import { spawn as spawnChild } from 'node:child_process';
 import { FORMAL_AI_SIDECAR_NETWORK_NAME, resolveFormalAiSidecarBaseUrl } from '../formal-ai/sidecar.mjs';
 import { buildRouterFormalAiProviderArgs, describeRouterCoverageGaps, isRouterEnabled, resolveRouterBaseUrl, resolveRouterGitHubRouting, resolveRouterTaskRoute, ROUTER_FORMAL_AI_PROVIDER_NAME } from './isolation.mjs';
@@ -32,9 +33,18 @@ const logToConsole = message => console.log(message);
  *   with `error` null when routing was not requested; a non-null `error` means
  *   the caller must abort the launch.
  */
-export const acquireRouterForTask = async ({ backend, useRouter = false, model = null, tool = 'claude', githubRepo = null, sessionId, env = process.env, verbose = false, log = logToConsole, acquire = acquireRouterSidecar } = {}) => {
+export const acquireRouterForTask = async ({ backend, useRouter = false, model = null, tool = 'claude', githubRepo = null, target, routerGrant, sessionId, env = process.env, verbose = false, log = logToConsole, acquire = acquireRouterSidecar } = {}) => {
   if (backend !== 'docker' || !isRouterEnabled({ useRouter, env })) return { router: null, error: null };
 
+  try {
+    routerGrant = await routerHostingGrant(target, env, routerGrant);
+  } catch (error) {
+    return { router: null, error: error.message };
+  }
+  if (routerGrant) {
+    env = routerHostingEnv(env, routerGrant);
+    githubRepo = NO_GITHUB_REPO;
+  }
   const route = resolveRouterTaskRoute({ tool, env });
   if (route.error) return { router: null, error: route.error };
 
@@ -54,7 +64,7 @@ export const acquireRouterForTask = async ({ backend, useRouter = false, model =
   const { mode: githubMode } = resolveRouterGitHubRouting({ env, external: Boolean(acquired.external) });
   if (log) {
     await log(`🔀 [EXPERIMENTAL] Task '${sessionId}' routed through the router; vendor credentials stay in the sidecar (issue #2164)`);
-    for (const gap of describeRouterCoverageGaps({ model, tool, githubMode, dialect: route.dialect })) {
+    for (const gap of describeRouterCoverageGaps({ model, tool, githubMode, hosting: target?.provider, dialect: route.dialect })) {
       await log(`⚠️ ${gap}`);
     }
   }

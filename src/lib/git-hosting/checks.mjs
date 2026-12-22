@@ -43,3 +43,27 @@ export async function statuses(provider, target, sha) {
     return { ...run, name, context: name, target_url: entry.target_url || entry.url, state: run.conclusion === 'success' ? 'success' : run.conclusion ? 'failure' : 'pending' };
   });
 }
+
+// Read one job at a time. Avoid fetching successful jobs for --log-failed.
+export async function viewRun(p, target, id, options) {
+  if (!/^(?:\d+|\{?[\da-f-]+\}?)$/i.test(id || '')) throw new Error('Invalid run ID');
+  const root = p.path(target);
+  const github = p.name === 'github';
+  const path = root + (github ? '/actions/runs/' : '/pipelines/') + encode(id);
+  const logs = options.log || options['log-failed'];
+  const jobs = await p.client.list(path + (p.bb ? '/steps' : '/jobs'), github ? { key: 'jobs' } : {});
+  if (!logs) {
+    const run = await p.client.request(path);
+    return github ? { ...run, jobs } : { ...workflowRun(run), jobs: jobs.map(workflowRun) };
+  }
+  const lines = [];
+  for (const entry of jobs) {
+    const job = github ? entry : workflowRun(entry);
+    if (options['log-failed'] && !['failure', 'timed_out', 'cancelled'].includes(job.conclusion)) continue;
+    const jobId = encode(job.id);
+    const endpoint = p.gl ? root + '/jobs/' + jobId + '/trace' : p.bb ? path + '/steps/' + jobId + '/log' : root + '/actions/jobs/' + jobId + '/logs';
+    const log = await p.client.request(endpoint, { raw: true });
+    lines.push(job.name + ' (' + job.id + ')\n' + log);
+  }
+  return lines.join('\n');
+}

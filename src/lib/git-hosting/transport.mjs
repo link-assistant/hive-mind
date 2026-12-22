@@ -62,7 +62,16 @@ export class Transport {
     if (token) headers.Authorization = apiUser ? `Basic ${Buffer.from(`${apiUser}:${token}`).toString('base64')}` : `Bearer ${token}`;
     if (input !== undefined) headers['Content-Type'] = 'application/json';
     this.trace?.(`${diagnostic} via REST`);
-    const response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: name === 'bitbucket' && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    const jobLog = name === 'github' && raw && /^repos\/[^/]+\/[^/]+\/actions\/jobs\/\d+\/logs$/.test(path);
+    let response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    if (jobLog && response.status === 302) {
+      // GitHub issues a temporary signed URL. Do not send the API credential
+      // to the log storage host or follow any further redirects.
+      const storage = new URL(response.headers.get('location'));
+      await response.body?.cancel();
+      if (storage.protocol !== 'https:' || storage.username || storage.password) throw new Error('Invalid job log redirect');
+      response = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    }
     // Bitbucket's diff and diffstat endpoints redirect to a revision pair.
     // Re-enter through the origin check before sending any credentials.
     if (name === 'bitbucket' && method === 'GET' && [301, 302, 303, 307, 308].includes(response.status)) {

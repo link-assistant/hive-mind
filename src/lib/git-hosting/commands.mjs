@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { api, project, pullFiles, reviews } from './api.mjs';
-import { runs, statuses, mergeability } from './checks.mjs';
+import { runs, statuses, mergeability, viewRun } from './checks.mjs';
 import { pullRequestClosesIssue } from '../github/linking.mjs';
 import { entity } from './records.mjs';
 import { execute } from './transport.mjs';
 
 const aliases = { '-R': 'repo', '-X': 'method', '-f': 'raw-field', '-F': 'field', '-H': 'header', '-q': 'jq', '-L': 'limit', '-s': 'state', '-t': 'title', '-b': 'body', '-B': 'base', '-l': 'label', '-a': 'assignee', '-d': 'draft', '-D': 'description' };
-const flags = new Set(['paginate', 'slurp', 'silent', 'public', 'private', 'draft', 'undo', 'delete-branch', 'squash', 'merge', 'rebase', 'yes', 'comments', 'name-only', 'patch', 'include', 'verbose', 'force', 'admin', 'clone', 'remote', 'web', 'show-token', 'json-output', 'approve', 'request-changes', 'comment-only']);
+const flags = new Set(['log', 'log-failed', 'paginate', 'slurp', 'silent', 'public', 'private', 'draft', 'undo', 'delete-branch', 'squash', 'merge', 'rebase', 'yes', 'comments', 'name-only', 'patch', 'include', 'verbose', 'force', 'admin', 'clone', 'remote', 'web', 'show-token', 'json-output', 'approve', 'request-changes', 'comment-only']);
 async function readInput(path) {
   if (path !== '-') return readFile(path, 'utf8');
   let result = '';
@@ -82,6 +82,7 @@ async function run(p, defaultRepo, values, o, fields) {
     if (action === 'delete' && o.yes) return p.client.request(p.path(repo), { method: 'DELETE' });
   }
   const limit = o.limit ? Number(o.limit) : undefined;
+  if (kind === 'run' && action === 'view') return viewRun(p, repo, id, o);
   if (kind === 'run' && action === 'list') return runs(p, repo, { sha: o.commit, branch: o.branch, limit });
   if (kind === 'label' && action === 'create' && p.gl) return p.client.request(p.path(repo) + '/labels', { method: 'POST', body: { name: id, color: '#' + (o.color || '428BCA'), description: o.description } });
   if (kind !== 'pr' && kind !== 'issue') throw new Error(`Unsupported ${p.name} command: ${kind} ${action}`);
@@ -98,6 +99,10 @@ async function run(p, defaultRepo, values, o, fields) {
     if (p.bb && row.state === 'OPEN' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key))) Object.assign(row, await mergeability(p, target));
     if (p.bb && keys.includes('labels')) row.labels = await p.labels(target);
     if (keys.includes('comments') || o.comments) row.comments = await p.comments(target);
+    if (keys.includes('commits')) {
+      const commits = await p.client.list(p.route(target) + '/commits');
+      row.commits = commits.map(item => ({ ...item, oid: item.id || item.hash || item.sha, messageHeadline: (item.message || item.commit?.message || '').split('\n')[0] }));
+    }
     if (keys.includes('files')) row.files = (await pullFiles(p, target)).map(file => ({ ...file, path: file.filename }));
     if (keys.includes('reviews')) row.reviews = await reviews(p, target);
     if (keys.includes('statusCheckRollup')) row.statusCheckRollup = await statuses(p, target, row.headRefOid);
@@ -161,7 +166,12 @@ export async function dispatch(provider, argv, defaultRepo) {
   const { opts, values, fields } = await options(argv);
   const result = await run(provider, defaultRepo, values, opts, fields);
   if (opts.silent || result == null) return '';
-  const data = opts.slurp ? [result] : result;
+  const pages = opts.paginate && values[0] === 'api' && values[1] === 'graphql';
+  const data = opts.slurp && !pages ? [result] : result;
+  if (pages && !opts.slurp) {
+    const output = result.map(page => JSON.stringify(page)).join('\n');
+    return opts.jq ? execute('jq', ['-r', opts.jq], output) : output;
+  }
   if (opts.jq) return execute('jq', ['-r', opts.jq], JSON.stringify(data));
   return typeof data === 'string' ? data : JSON.stringify(data);
 }

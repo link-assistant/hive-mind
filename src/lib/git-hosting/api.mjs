@@ -88,6 +88,16 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
       if (kind === 'issues') return rows;
       return rows.filter(row => Boolean(row.position || row.inline) === (action === 'comments'));
     }
+    if (method === 'POST' && kind === 'pulls' && action === 'comments' && body.path) {
+      const line = Number(body.line);
+      if (!Number.isSafeInteger(line) || line < 1) throw new Error('Review line required');
+      const pr = await p.getPullRequest(target);
+      if (body.commit_id && body.commit_id !== pr.headRefOid) throw new Error('Pull request head changed');
+      if (p.bb) return p.client.request(route + '/comments', { method, body: { content: { raw: body.body }, inline: { path: body.path, to: line } } });
+      const refs = pr.diff_refs ?? {};
+      if (!refs.head_sha || !refs.start_sha || !refs.base_sha) throw new Error('Merge request diff is not ready');
+      return p.client.request(route + '/discussions', { method, body: { body: body.body, position: { position_type: 'text', base_sha: refs.base_sha, head_sha: refs.head_sha, start_sha: refs.start_sha, old_path: body.old_path || body.path, new_path: body.path, new_line: line } } });
+    }
     if (method === 'DELETE' && detail) return p.client.request(`${p.commentsRoute(target)}/${encode(detail)}`, { method });
     return p.addComment({ ...target, body: body.body, commentId: detail });
   }
@@ -121,7 +131,30 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
   if (p.name === 'github') {
     if (endpoint === 'graphql') {
       const { query, ...variables } = body;
-      return p.client.request(endpoint, { method: 'POST', body: { query, variables: body.variables ?? variables } });
+      const params = { ...(body.variables ?? variables) };
+      const request = () => p.client.request(endpoint, { method: 'POST', body: { query, variables: params } });
+      if (!paginate) return request();
+      const pages = [];
+      const seen = new Set();
+      for (;;) {
+        const page = await request();
+        pages.push(page);
+        if (page.errors?.length) throw new Error('GitHub GraphQL pagination failed');
+        const queue = [page.data];
+        let next;
+        for (const row of queue) {
+          if (!row || typeof row !== 'object') continue;
+          if (row.pageInfo?.hasNextPage) {
+            next = row.pageInfo.endCursor;
+            if (!next || seen.has(next)) throw new Error('Invalid GraphQL cursor');
+            break;
+          }
+          queue.push(...Object.values(row));
+        }
+        if (!next) return pages;
+        seen.add(next);
+        params.endCursor = next;
+      }
     }
     if (paginate && method === 'GET' && !endpoint.includes('/actions/') && !endpoint.includes('check-runs') && !endpoint.includes('/compare/') && !endpoint.includes('/status?') && !endpoint.endsWith('/status')) return p.client.list(endpoint);
     if (paginate && method === 'GET' && /\/(?:runs|check-runs|jobs)\b/.test(endpoint)) {

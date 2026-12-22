@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { conversationPath } from '../../git-hosting/context.mjs';
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 
 /**
  * The two comment operations a working session performs on its own pull request:
@@ -48,7 +48,8 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
     }
   };
   const user = await read(probe`gh api user --jq .login`);
-  if (user) return [user];
+  if (user && user !== 'null') return [user];
+  if (currentHost().name !== 'github') return null;
   const viewer = await read(probe`gh api graphql -f ${'query=query { viewer { login } }'} --jq .data.viewer.login`);
   if (viewer) {
     await log(`🔎 /user is not readable with this token; using its GraphQL identity '${viewer}'`, { verbose: true });

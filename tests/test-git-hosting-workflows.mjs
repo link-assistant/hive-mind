@@ -591,3 +591,93 @@ test('GitHub API fallback requests all PR states and maps run IDs', async () => 
   assert.equal(JSON.parse(await dispatch(p, ['pr', 'list', '-R', 'team/project', '--state', 'all']))[0].state, 'MERGED');
   assert.equal(JSON.parse(await dispatch(p, ['run', 'list', '-R', 'team/project']))[0].databaseId, 7);
 });
+
+test('Agent prompts preserve supplied prose and distinguish review conversations from issues', async () => {
+  const { promptText } = await import('../src/lib/prompts/prompt-text.mjs');
+  for (const [link, repo, owner] of [
+    [issue, gl, 'team/tools'],
+    [pull, bb, 'team'],
+  ]) {
+    const instructions = 'GitHub gh pr view';
+    const result = withTarget(link, () => promptText('prompt.system.templates.agent-prompts.buildSystemPrompt.text9', { workspaceInstructions: instructions, owner, repo: 'project', prNumber: 17, issueNumber: 13 }, { locale: 'en' }));
+    assert.ok(result.includes(instructions));
+    assert.ok(result.includes(repo + (link === issue ? '/-/issues/13' : '/issues/13')));
+    assert.ok(result.includes('/pulls/17/conversation'));
+    assert.ok(result.includes('/issues/13/comments'));
+    assert.ok(result.includes('$(gh auth token)'));
+    assert.ok(!result.includes('gh search code'));
+  }
+});
+
+test('Pipeline logs exclude successful jobs on request and drop credentials on signed redirects', async () => {
+  for (const name of ['gitlab', 'bitbucket', 'github']) {
+    const p = getProvider(name, {
+      run: missing,
+      env: { GH_TOKEN: 'fixture' },
+      fetch: async (url, opts) => {
+        const path = new URL(url).pathname;
+        if (path.endsWith('/jobs') || path.endsWith('/steps')) {
+          if (name === 'github')
+            return response({
+              jobs: [
+                { id: 1, name: 'check', conclusion: 'failure' },
+                { id: 2, conclusion: 'success' },
+              ],
+            });
+          if (name === 'gitlab')
+            return response([
+              { id: 1, name: 'check', status: 'failed' },
+              { id: 2, status: 'success' },
+            ]);
+          return response({
+            values: [
+              { uuid: '1', name: 'check', state: { result: { name: 'FAILED' } } },
+              { uuid: '2', state: { result: { name: 'SUCCESSFUL' } } },
+            ],
+          });
+        }
+        if (path.endsWith('/1/logs')) return new globalThis.Response(null, { status: 302, headers: { location: 'https://storage.example/file' } });
+        if (name === 'github') {
+          assert.equal(url, 'https://storage.example/file');
+          assert.equal(opts.headers?.Authorization, undefined);
+        } else assert.match(path, /\/1\/(?:trace|log)$/);
+        return new globalThis.Response('failed assertion');
+      },
+    });
+    assert.equal(await dispatch(p, ['run', 'view', '123', '--repo', 'team/project', '--log-failed']), 'check (1)\nfailed assertion');
+  }
+});
+
+test('Inline reviews verify the current commit and retain file positions', async () => {
+  for (const name of ['gitlab', 'bitbucket']) {
+    const posts = [];
+    const p = getProvider(name, {
+      run: missing,
+      fetch: async (url, opts) => {
+        if (opts.method === 'POST') posts.push(JSON.parse(opts.body));
+        return response({ id: 3, sha: 'a1', diff_refs: { base_sha: 'b2', head_sha: 'a1', start_sha: 'c3' } });
+      },
+    });
+    const args = ['api', 'repos/team/project/pulls/3/comments', '--method', 'POST', '--field', 'path=file.js', '--field', 'line=42', '--field', 'body=review'];
+    await assert.rejects(dispatch(p, [...args, '--field', 'commit_id=old']), /head changed/);
+    await dispatch(p, [...args, '--field', 'commit_id=a1']);
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].position?.new_line ?? posts[0].inline?.to, 42);
+    assert.equal(posts[0].position?.new_path ?? posts[0].inline?.path, 'file.js');
+  }
+});
+
+test('GitHub API fallback follows GraphQL cursors for all closing references', async () => {
+  const provider = getProvider('github', {
+    run: missing,
+    fetch: async (_, opts) => {
+      const page = JSON.parse(opts.body).variables.endCursor;
+      return response({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [{ number: page ? 2 : 1 }], pageInfo: { hasNextPage: !page, endCursor: 'next' } } } } } });
+    },
+  });
+  const pages = JSON.parse(await dispatch(provider, ['api', 'graphql', '--paginate', '--slurp', '-f', 'query=query($endCursor:String){repository{...}}']));
+  assert.deepEqual(
+    pages.map(row => row.data.repository.pullRequest.closingIssuesReferences.nodes[0].number),
+    [1, 2]
+  );
+});

@@ -57,6 +57,7 @@ hive https://bitbucket.org/workspace/project --all-issues --once --dry-run
 ## 平台差异
 
 - GitLab 路径可以包含子组。议题和合并请求使用项目内编号，层级操作使用工作项 ID。GitLab 和 Bitbucket 的流水线提供 CI 状态。未知或受阻的合并检查不能算通过。
+- GitLab 在原流水线中重试失败或已取消的作业。Bitbucket 会在原提交上启动新流水线并保留拉取请求的目标。为避免重复执行已成功的步骤，在 Bitbucket 上请求仅重试失败的作业会返回错误。取消时使用各平台的原生停止操作。
 - GitLab 按标签和议题看板列表筛选任务。`hive --project-mode` 的 `--project-number` 填看板 ID，`--project-owner` 填命名空间，`--project-status` 填列表标签。Bitbucket 分别填写仓库的里程碑 ID、工作区和标签。GitHub 沿用 Projects。
 - Bitbucket 的议题流程需要可访问的议题跟踪器。缺少此 API 的工作区仍可直接处理拉取请求。整理工具使用组件和类型，拆分任务在描述中相互引用。
 - Bitbucket 没有原生拉取请求标签。标签队列读取登录账号的一条评论，例如 `Hive Mind labels: ["ready"]`。只有该账号的 UUID 能授权标签。相同描述、他人评论或名为 `ready` 的组件都不能授权合并。设置和读取标签须使用同一账号。
@@ -77,7 +78,7 @@ node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_i
 
 ```sh
 node tests/test-git-hosting-providers.mjs
-node --test tests/test-git-hosting-workflows.mjs tests/git-hosting-forks.test.mjs
+node --test --test-concurrency=1 tests/test-git-hosting-workflows.mjs tests/git-hosting-*.test.mjs
 node --test --test-name-pattern='direct link' tests/solve-dry-run-4161.test.mjs
 ```
 

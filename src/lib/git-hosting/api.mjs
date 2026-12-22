@@ -3,7 +3,7 @@ import { attachChild, hierarchy } from './hierarchy.mjs';
 // Preserve the distinction between issue discussions, PR conversations and
 // inline reviews. Never infer the type by trying the same ID in both trackers.
 import { repository, restEntity, user } from './records.mjs';
-import { runs, statuses, workflowRun } from './checks.mjs';
+import { pipelineRequest, statuses } from './checks.mjs';
 import { validPath } from './hosts.mjs';
 import { pullRequestClosesIssue } from '../github/linking.mjs';
 const encode = encodeURIComponent;
@@ -217,14 +217,7 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
     const { language } = await p.getRepository(target);
     return language ? { [language]: 100 } : {};
   }
-  if (kind === 'actions' && key === 'runs') {
-    if (action && tail[3] === 'jobs') {
-      const list = await p.client.list(root + '/pipelines/' + encode(action) + (p.gl ? '/jobs' : '/steps'));
-      return { total_count: list.length, jobs: list.map(workflowRun) };
-    }
-    const items = (await runs(p, target, { sha: query.get('head_sha'), branch: query.get('branch') })).filter(row => !query.has('status') || row.status === query.get('status') || row.conclusion === query.get('status'));
-    return { total_count: items.length, workflow_runs: items };
-  }
+  if (kind === 'actions') return pipelineRequest(p, target, tail, query, method);
   if (kind === 'commits') {
     const normalize = data => ({ ...data, sha: data.id || data.hash, commit: { message: data.message, committer: { date: data.committed_date || data.date } } });
     if (!key) {

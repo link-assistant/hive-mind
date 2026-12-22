@@ -57,6 +57,7 @@ The file selects credentials. The host enforces permissions and expiration. Use 
 ## Differences between services
 
 - GitLab paths can include subgroups. Issue and merge request links use project-local numbers. Hierarchy operations use work item IDs. GitLab pipelines and Bitbucket pipelines supply CI state. An unknown or blocked mergeability check does not count as a clean merge.
+- GitLab retries failed or canceled jobs in the original pipeline. Bitbucket starts a new pipeline on the original commit and preserves the pull request target. A request to retry only failed jobs on Bitbucket returns an error to avoid repeating successful steps. Both hosts use their native stop operation for cancellation.
 - GitLab labels and issue board lists select work. In `hive --project-mode` set `--project-number` to the board ID, `--project-owner` to its namespace and `--project-status` to a list label. For Bitbucket use the repository's milestone ID, workspace and label. GitHub keeps its Projects workflow.
 - Bitbucket issue workflows require a repository with an accessible issue tracker. A workspace without that API can still process pull requests directly. The organizer uses issue components and kinds. Split tasks use reciprocal references in the descriptions.
 - Bitbucket has no native pull request labels. For label-based queues the worker reads a single comment owned by the authenticated account, such as `Hive Mind labels: ["ready"]`. Only that account's UUID can authorize the label. A matching description, another user's comment or a component called `ready` cannot authorize merging. Use the same account to set and read the label.
@@ -77,7 +78,7 @@ node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_i
 
 ```sh
 node tests/test-git-hosting-providers.mjs
-node --test tests/test-git-hosting-workflows.mjs tests/git-hosting-forks.test.mjs
+node --test --test-concurrency=1 tests/test-git-hosting-workflows.mjs tests/git-hosting-*.test.mjs
 node --test --test-name-pattern='direct link' tests/solve-dry-run-4161.test.mjs
 ```
 

@@ -57,6 +57,7 @@ X पर इश्यू या समीक्षा का एक पूरा
 ## सेवाओं में अंतर
 
 - GitLab में उपसमूह हो सकते हैं। इश्यू और मर्ज अनुरोधों के नंबर प्रोजेक्ट के भीतर तय होते हैं। पदानुक्रम के लिए वर्क आइटम की ID इस्तेमाल होती है। GitLab और Bitbucket की पाइपलाइन CI स्थिति बताती हैं। अनिश्चित या अवरुद्ध जाँच मर्ज की अनुमति नहीं देती।
+- GitLab मूल पाइपलाइन में विफल या रद्द हुई जॉब फिर चलाता है। Bitbucket मूल कमिट पर नई पाइपलाइन शुरू करता है और पुल अनुरोध का लक्ष्य बनाए रखता है। सफल चरणों को दोहराने से बचने के लिए Bitbucket पर केवल विफल जॉब दोबारा चलाने का अनुरोध त्रुटि देता है। रद्द करने के लिए दोनों सेवाएँ अपनी स्टॉप क्रिया इस्तेमाल करती हैं।
 - GitLab के लिए `hive --project-mode` में `--project-number` को बोर्ड की ID, `--project-owner` को नेमस्पेस और `--project-status` को सूची का लेबल दें। Bitbucket के लिए क्रमशः रिपॉज़िटरी के माइलस्टोन की ID, वर्कस्पेस और लेबल दें। GitHub पर Projects का उपयोग जारी रहता है।
 - Bitbucket इश्यू के लिए रिपॉज़िटरी के इश्यू ट्रैकर तक पहुँच चाहिए। इस API के बिना भी पुल अनुरोध सीधे चल सकते हैं। इश्यू व्यवस्थित करने के लिए कंपोनेंट और प्रकार इस्तेमाल होते हैं। विभाजित कार्यों के विवरण में एक दूसरे के लिंक होते हैं।
 - Bitbucket में पुल अनुरोधों के लिए बिल्ट-इन लेबल नहीं हैं। कतार लॉग इन खाते की एक टिप्पणी पढ़ती है, जैसे `Hive Mind labels: ["ready"]`। केवल उसी खाते का UUID लेबल की पुष्टि करता है। विवरण, दूसरे खाते की टिप्पणी या `ready` नाम का कंपोनेंट मर्ज की अनुमति नहीं देता। लेबल लिखने और पढ़ने के लिए एक ही खाते का उपयोग करें।
@@ -77,7 +78,7 @@ node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_i
 
 ```sh
 node tests/test-git-hosting-providers.mjs
-node --test tests/test-git-hosting-workflows.mjs tests/git-hosting-forks.test.mjs
+node --test --test-concurrency=1 tests/test-git-hosting-workflows.mjs tests/git-hosting-*.test.mjs
 node --test --test-name-pattern='direct link' tests/solve-dry-run-4161.test.mjs
 ```
 

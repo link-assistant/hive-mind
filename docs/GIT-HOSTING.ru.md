@@ -57,6 +57,7 @@ hive https://bitbucket.org/workspace/project --all-issues --once --dry-run
 ## Различия платформ
 
 - GitLab поддерживает подгруппы. Задачи и запросы на слияние используют номера внутри проекта, а иерархия использует идентификаторы рабочих элементов. GitLab и Bitbucket передают состояние CI через конвейеры. Неизвестный результат или блокировка не считаются разрешением на слияние.
+- GitLab повторно запускает задания исходного конвейера, завершившиеся ошибкой или отменой. Bitbucket создаёт конвейер для исходного коммита с тем же целевым запросом на слияние. Запрос перезапуска только неудачных заданий в Bitbucket возвращает ошибку, чтобы не повторять успешные шаги. Для отмены используется штатная операция остановки каждой платформы.
 - В `hive --project-mode` для GitLab укажите ID доски в `--project-number`, пространство имён в `--project-owner` и метку списка в `--project-status`. Для Bitbucket укажите ID вехи репозитория, рабочую область и метку. GitHub сохраняет поддержку Projects.
 - Для задач Bitbucket нужен доступ к трекеру репозитория. Без этого API по-прежнему можно обрабатывать запросы на слияние. При организации задач используются компоненты и типы, а при разделении в описания добавляются взаимные ссылки.
 - В Bitbucket нет встроенных меток запросов на слияние. Очередь читает комментарий текущей учётной записи, например `Hive Mind labels: ["ready"]`. Только UUID этой записи подтверждает метку. Описание, чужой комментарий или компонент `ready` не разрешают слияние. Задавайте и читайте метку под одной учётной записью.
@@ -77,7 +78,7 @@ node examples/git-hosting-read.mjs https://gitlab.com/gitlab-org/gitlab/-/work_i
 
 ```sh
 node tests/test-git-hosting-providers.mjs
-node --test tests/test-git-hosting-workflows.mjs tests/git-hosting-forks.test.mjs
+node --test --test-concurrency=1 tests/test-git-hosting-workflows.mjs tests/git-hosting-*.test.mjs
 node --test --test-name-pattern='direct link' tests/solve-dry-run-4161.test.mjs
 ```
 

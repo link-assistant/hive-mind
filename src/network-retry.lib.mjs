@@ -20,6 +20,8 @@ export function parseRetryAfterMs(retryAfter, now = Date.now()) {
 }
 
 const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
+// Some CLIs throw with the response status in stdout or stderr.
+const transientServiceMessage = /\b(?:http(?: status)?|status code:?) (?:408|425|429|50[0234])\b|too many requests|bad gateway|service unavailable|gateway timeout/i;
 // Even a write can be retried if no connection was established. Never repeat
 // a write on a lost response, a generic reset, or a server error.
 const beforeConnect = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
@@ -34,7 +36,7 @@ export function isRetryableConnectionError(error, readOnly = true) {
   const detail = collectErrorText(error);
   if (hasNetworkEof(detail) || isTlsInterruption(detail)) return true;
   const text = [detail, cause.code].join(' ').toLowerCase();
-  if (/\b(?:http(?: status)?|status code:?) (?:408|425|429|50[0234])\b|tls handshake timeout|temporary failure in name resolution|no such host|unexpected eof|too many requests|bad gateway|service unavailable|gateway timeout|failed to fetch|connection timed out/.test(text)) return true;
+  if (/temporary failure in name resolution|no such host|unexpected eof|failed to fetch|connection timed out/.test(text)) return true;
   return NETWORK_TRANSIENT_PATTERNS.some(pattern => text.includes(pattern)) || /disconnected before secure tls|network error|network request failed/.test(text) || (!error.cause && error.message === 'fetch failed');
 }
 
@@ -58,6 +60,7 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
     throwIfAborted(signal);
     let response;
     let failure;
+    let transport = false;
     let retryAfter;
     try {
       response = await request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
@@ -66,18 +69,25 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
       retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
     } catch (error) {
       // Once a response exists, a body read failure cannot be a pre-connect failure.
-      if ((response && (!readOnly || response.ok === false)) || !isRetryableConnectionError(error, readOnly)) throw error;
+      if (response && (!readOnly || response.ok === false)) throw error;
+      // A caller-supplied signal covers the whole operation. Only our own
+      // per-attempt timeout can be renewed on a subsequent request.
+      if (error?.continuesInBackground || error instanceof SyntaxError || error?.name === 'AbortError' || (signal && error?.name === 'TimeoutError')) throw error;
+      if (!(readOnly && transientServiceMessage.test(collectErrorText(error)))) {
+        if (!isRetryableConnectionError(error, readOnly)) throw error;
+        transport = true;
+      }
       failure = error;
     }
     // Received HTTP errors retain their own short policy. Only a transport
     // outage can consume the longer window.
-    const delay = failure ? window.next(attempt, 250) : Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
-    if (delay === null || attempt >= (maxAttempts ?? (failure ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
+    const delay = transport ? window.next(attempt, 250) : Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
+    if (delay === null || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
       if (failure) throw failure;
       return read(response);
     }
     if (!failure && response.body?.cancel) await Promise.resolve(response.body.cancel()).catch(() => {});
-    log?.(`${failure ? 'Transport error' : 'HTTP ' + response.status}, retry ${attempt} in ${delay} ms`);
+    log?.(`${transport ? 'Transport error' : failure ? 'Service error' : 'HTTP ' + response.status}, retry ${attempt} in ${delay} ms`);
     try {
       await sleepImpl(delay, undefined, { signal });
       throwIfAborted(signal);
@@ -87,7 +97,7 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
       if (failure && signal?.aborted && signal.reason?.name === 'TimeoutError') throw failure;
       throw error;
     }
-    if (failure && (window.expired() || Date.now() >= deadline)) throw failure;
+    if (failure && ((transport && window.expired()) || Date.now() >= deadline)) throw failure;
     if (canRetry && !(await canRetry())) throw new Error('Request credentials changed during retry');
   }
 }

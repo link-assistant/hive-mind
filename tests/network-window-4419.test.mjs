@@ -145,3 +145,14 @@ test('a caller deadline during HTTP backoff preserves the transport cause', asyn
   const expire = () => controller.abort(new globalThis.DOMException('deadline', 'TimeoutError'));
   await assert.rejects(retryNetwork(fail, { log: expire, signal: controller.signal }), error => error === failure);
 });
+
+test('HTTP errors reported by CLIs retain their short response retry policy', async () => {
+  const error = Object.assign(new Error('CLI failed'), { stdout: 'Failed to get usage: HTTP status 503' });
+  let calls = 0;
+  const fail = async () => {
+    calls++;
+    throw error;
+  };
+  await assert.rejects(retryNetwork(fail, { log: quiet, sleepImpl: quiet }), caught => caught === error);
+  assert.equal(calls, 3);
+});

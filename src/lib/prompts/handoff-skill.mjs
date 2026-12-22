@@ -28,7 +28,7 @@ import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
  *     changes" checks. Only the HANDOFF.md the tool produces is committed.
  */
 
-// Fetch use-m if not available (matches the rest of src/*.lib.mjs).
+// Fetch use-m if not available.
 if (typeof globalThis.use === 'undefined') {
   await ensureUseM();
 }

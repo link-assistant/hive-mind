@@ -4,7 +4,15 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ghIssueView, ghPrView, parseGitHubUrl } from '../../src/lib/github/index.mjs';
+import * as github from '../../src/lib/github/index.mjs';
+import * as entry from '../../src/lib/github/index.js';
+
+const { ghIssueView, ghPrView, parseGitHubUrl } = github;
+
+test('the JavaScript and MJS entry points expose the same GitHub operations', () => {
+  assert.deepEqual(Object.keys(entry), Object.keys(github));
+  for (const key of Object.keys(entry)) assert.equal(entry[key], github[key]);
+});
 
 test('GitHub views keep arguments, raw output and failure semantics', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'hive-view-'));

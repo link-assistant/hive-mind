@@ -11,7 +11,7 @@
     "legacyLibraryNames": 631
   },
   "after": {
-    "sourceFiles": 818,
+    "sourceFiles": 820,
     "directlyInSrc": 27,
     "overWarning": {
       "src": 27,
@@ -28,7 +28,7 @@
       "src/lib/telegram": 19,
       "src/native-gemini/recipe": 26
     },
-    "githubFiles": 183,
+    "githubFiles": 185,
     "legacyLibraryNames": 0
   },
   "moves": 663

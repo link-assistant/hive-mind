@@ -22,8 +22,8 @@
 //      capability state, history stays byte-identical, auth is untouched
 //
 // After every phase two independent checks run:
-//   - capability: the gate's own manifest scan (scripts/capability-lifecycle-
-//     state.lib.mjs), the production audit with repair disabled and
+//   - capability: the gate's own manifest scan (scripts/lib/capability-lifecycle-
+//     state.mjs), the production audit with repair disabled and
 //     requireClean, and the provider's record of capability endpoints;
 //   - canonical: auth and pre-existing history keep their bytes and identity.
 //

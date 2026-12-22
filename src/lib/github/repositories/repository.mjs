@@ -407,7 +407,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
     // If --prefix-fork-name-with-owner-name is enabled, prefer owner-repo format
     let existingForkName = null;
     const standardForkName = `${currentUser}/${repo}`;
-    const prefixedForkName = `${currentUser}/${owner}-${repo}`;
+    const prefixedForkName = `${currentUser}/${owner.replaceAll('/', '-')}-${repo}`;
     // Determine expected fork name based on --prefix-fork-name-with-owner-name option
     const expectedForkName = argv.prefixForkNameWithOwnerName ? prefixedForkName : standardForkName;
     const alternateForkName = argv.prefixForkNameWithOwnerName ? standardForkName : prefixedForkName;
@@ -584,14 +584,14 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       let forkExists = false;
 
       // Determine the expected fork name based on --prefix-fork-name-with-owner-name option
-      const defaultForkName = argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
+      const defaultForkName = argv.prefixForkNameWithOwnerName ? `${owner.replaceAll('/', '-')}-${repo}` : repo;
       let actualForkName = `${currentUser}/${defaultForkName}`;
       for (let attempt = 1; attempt <= maxForkRetries; attempt++) {
         let forkResult;
         // Issue #1518: Log the exact fork command for debugging non-fork creation scenarios
-        if (argv.verbose) await log(`${formatAligned('🔧', 'Fork command:', argv.prefixForkNameWithOwnerName ? `gh repo fork ${owner}/${repo} --fork-name ${owner}-${repo} --clone=false` : `gh repo fork ${owner}/${repo} --clone=false`)}`);
+        if (argv.verbose) await log(`${formatAligned('🔧', 'Fork command:', argv.prefixForkNameWithOwnerName ? `gh repo fork ${owner}/${repo} --fork-name ${owner.replaceAll('/', '-')}-${repo} --clone=false` : `gh repo fork ${owner}/${repo} --clone=false`)}`);
         if (argv.prefixForkNameWithOwnerName) {
-          forkResult = await $`gh repo fork ${owner}/${repo} --fork-name ${owner}-${repo} --clone=false 2>&1`;
+          forkResult = await $`gh repo fork ${owner}/${repo} --fork-name ${owner.replaceAll('/', '-')}-${repo} --clone=false 2>&1`;
         } else {
           forkResult = await $`gh repo fork ${owner}/${repo} --clone=false 2>&1`;
         }
@@ -1143,7 +1143,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
   if (!prForkRepoName) {
     const possibleNames = [
       repo, // Standard name: "eo2js"
-      owner ? `${owner}-${repo}` : null, // Prefixed name: "objectionary-eo2js"
+      owner ? `${owner.replaceAll('/', '-')}-${repo}` : null, // Prefixed name: "objectionary-eo2js"
     ].filter(Boolean);
 
     await log(`${formatAligned('🔍', 'Trying common names:', possibleNames.join(', '))}`);
@@ -1161,7 +1161,7 @@ export const setupPrForkRemote = async (tempDir, argv, prForkOwner, repo, isCont
   // If still not found, we cannot proceed
   if (!prForkRepoName) {
     await log(`${formatAligned('❌', 'Error:', `Could not find ${prForkOwner}'s fork of ${owner}/${repo}`)}`);
-    await log(`${formatAligned('', 'Checked:', `${prForkOwner}/${repo} and ${prForkOwner}/${owner}-${repo}`)}`);
+    await log(`${formatAligned('', 'Checked:', `${prForkOwner}/${repo} and ${prForkOwner}/${owner.replaceAll('/', '-')}-${repo}`)}`);
     await log(`${formatAligned('', 'Suggestion:', 'The fork may have been deleted or renamed')}`);
     await log(`${formatAligned('', 'Workaround:', 'Remove --fork flag to continue work in the original fork')}`);
     return null;

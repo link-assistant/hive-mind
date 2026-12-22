@@ -1,3 +1,4 @@
+import { parseCloudUrl, validPath } from '../../git-hosting/hosts.mjs';
 // Native issue ancestry is independent of a PR's GitHub closing references.
 import { MAX_SUB_ISSUE_DEPTH, parseIssueRef } from '../hive/issue-relations.mjs';
 
@@ -40,14 +41,15 @@ export function createRestIssueOwnershipFetcher({ execGhWithRetry, log }) {
         if (!parents.has(endpoint)) parents.set(endpoint, read(endpoint));
         const parent = await parents.get(endpoint);
         ref = parseIssueRef(parent?.html_url);
-        if (!ref || !/^[\w.-]+$/.test(ref.owner) || !/^[\w.-]+$/.test(ref.repo)) break;
+        if (!ref || !validPath(ref.owner) || !/^[\w.-]+$/.test(ref.repo)) break;
         if (seen.has(`repos/${ref.owner}/${ref.repo}/issues/${ref.number}/parent`)) break;
         urls.push(ref.url);
       }
       return urls;
     },
     async getPullRequestSource(pr) {
-      const source = pr.url?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:$|[/?#])/i);
+      const cloud = parseCloudUrl(pr.url);
+      const source = cloud?.valid && cloud.type === 'pull' ? [pr.url, cloud.owner, cloud.repo, cloud.number] : pr.url?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:$|[/?#])/i);
       if (!source) return pr;
       const endpoint = `repos/${source[1]}/${source[2]}/pulls/${source[3]}`;
       if (!pullRequests.has(endpoint)) pullRequests.set(endpoint, read(endpoint));

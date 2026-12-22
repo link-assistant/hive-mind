@@ -138,7 +138,8 @@ async function run(p, defaultRepo, values, o, fields) {
       await p.setLabels(target, labels);
       return p.buildUrl(target);
     }
-    const change = { ...target, kind: p.bb ? o.type : undefined, title: o.title, body: o.body, base: o.base, head: o.head, draft: o.draft, labels, state };
+    const fork = o['fork-project'] && project(o['fork-project']);
+    const change = { ...target, forkRepo: fork?.repo, kind: p.bb ? o.type : undefined, title: o.title, body: o.body, base: o.base, head: fork ? fork.owner + ':' + o.head.split(':').at(-1) : o.head, draft: o.draft, labels, state };
     if (o.comment) await p.addComment({ ...target, body: o.comment });
     const result = await (kind === 'pr' ? p.savePull(change) : p.saveIssue(change));
     return result.url;

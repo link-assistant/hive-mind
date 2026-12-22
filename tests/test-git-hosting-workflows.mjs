@@ -328,3 +328,41 @@ test('GitLab review requests use the local MR number and project namespace', asy
   });
   await dispatch(p, ['pr', 'review', '13', '--request-changes'], 'team/tools/project');
 });
+
+test('merge prerequisites and session listings keep nested namespaces and independent numbers', async () => {
+  const { findMergePrerequisiteDeclarations, checkReferenceState } = await import('../src/lib/github/merge/merge-prerequisites.mjs');
+  const { listSolutionDrafts } = await import('../src/lib/github/pulls/list-solution-drafts.mjs');
+  const { extractPartialIssueMentions } = await import('../src/lib/github/linking.mjs');
+  await withTarget(issue, async () => {
+    const [dependency] = findMergePrerequisiteDeclarations('Depends on ' + gl + '/-/merge_requests/13', { ...target, selfNumbers: [15, 13] });
+    const result = await checkReferenceState(dependency.references[0], (parts, ...values) => {
+      assert.equal(String.raw(parts, ...values), 'gh api repos/team/tools/project/pulls/13');
+      return { code: 0, stdout: '{"state":"closed","merged_at":null}' };
+    });
+    assert.equal(result.resolved, false);
+    assert.deepEqual([...extractPartialIssueMentions('Part of ' + issue, target.owner, target.repo)], [13]);
+    const logs = [];
+    await listSolutionDrafts(
+      { completed: [issue] },
+      line => logs.push(line),
+      async (owner, repo, numbers) => {
+        assert.deepEqual([owner, repo, numbers], ['team/tools', 'project', [13]]);
+        return { 13: { linkedPRs: [{ number: 15, state: 'MERGED', url: gl + '/-/merge_requests/15' }] } };
+      }
+    );
+    assert.match(logs.at(-1), /15 \(merged\)/);
+  });
+});
+
+test('GitLab fork MRs are created in the source project and target the upstream project ID', async () => {
+  const p = getProvider('gitlab', {
+    run: missing,
+    fetch: async (url, { method, body }) => {
+      if (method === 'GET') return response({ id: 42, path_with_namespace: 'team/tools/project' });
+      assert.equal(url, 'https://gitlab.com/api/v4/projects/forker%2Fteam-tools-project/merge_requests');
+      assert.equal(JSON.parse(body).target_project_id, 42);
+      return response({ iid: 13, state: 'opened', web_url: gl + '/-/merge_requests/13' });
+    },
+  });
+  await dispatch(p, ['pr', 'create', '--repo', 'team/tools/project', '--head', 'forker:task', '--base', 'main', '--fork-project', 'forker/team-tools-project']);
+});

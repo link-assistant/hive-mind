@@ -196,7 +196,7 @@ export const sessionMatches = text => {
     return { matched: false, logPath: null, issueUrl: null };
   }
   const logMatches = [...text.matchAll(/Full log file:\s*(\S+)/gi)];
-  const issueMatches = [...text.matchAll(/Issue:\s*(https:\/\/github\.com\/\S+)/gi)];
+  const issueMatches = [...text.matchAll(/Issue:\s*(https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/\S+)/gi)];
   return {
     matched: true,
     logPath: logMatches.length ? logMatches[logMatches.length - 1][1] : null,

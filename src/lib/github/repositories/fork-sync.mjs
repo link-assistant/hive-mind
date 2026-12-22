@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { checkSetupFetch, repositoryFailure } from '../../runtime/errors/repository-setup-failure.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
@@ -47,6 +48,8 @@ const resolveSolveCommand = argv => {
 
 const extractGitHubUrlNumber = argv => {
   const url = String(argv.url || argv['issue-url'] || argv._?.[0] || '');
+  const cloud = parseCloudUrl(url);
+  if (cloud?.valid && cloud.number) return { type: cloud.type === 'pull' ? 'pulls' : 'issues', number: String(cloud.number) };
   const match = url.match(/github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)/i);
   return match ? { type: match[1] === 'pull' ? 'pulls' : 'issues', number: match[2] } : null;
 };

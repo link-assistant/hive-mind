@@ -1,4 +1,5 @@
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
+import { validPath } from '../../git-hosting/hosts.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Auto PR creation functionality for solve.mjs
@@ -440,7 +441,7 @@ Proceed.
           let userHasFork = false;
           let currentUser = null;
           // Determine fork name based on --prefix-fork-name-with-owner-name option
-          const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
+          const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner.replaceAll('/', '-')}-${repo}` : repo;
           try {
             const userResult = await quietProbe($)`gh api user --jq .login`;
             if (userResult.code === 0) {
@@ -831,6 +832,10 @@ ${prBody}`,
           // exists" — which is success, not failure. Resolve the existing PR
           // instead of aborting the session.
           const runPrCreate = async (cmd, label) => {
+            if (currentHost().name !== 'github' && argv.fork && forkedRepo) {
+              if (!validPath(forkedRepo)) throw new Error('Invalid fork path');
+              cmd += ' --fork-project ' + forkedRepo;
+            }
             try {
               const result = await execGhWithRetry(cmd, {
                 execOptions: prCreateExecOptions,

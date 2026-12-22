@@ -184,7 +184,7 @@ if (!urlMatch.valid || !['repo', 'user', 'organization'].includes(urlMatch.type)
   process.exit(1);
 }
 
-const host = selectCliTarget(githubUrl);
+const host = selectCliTarget(urlMatch);
 owner = urlMatch.owner;
 repo = urlMatch.repo || null;
 

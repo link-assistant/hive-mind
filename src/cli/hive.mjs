@@ -225,7 +225,7 @@ if (isRunningDirectly) {
       githubUrl = parsedUrl.canonical || parsedUrl.normalized;
       if (parsedUrl.type === 'repo') githubUrl = buildUrl(parsedUrl);
       urlMatch = parsedUrl;
-      selectCliTarget(githubUrl);
+      selectCliTarget(parsedUrl);
     }
     // Create log file with timestamp
     // Use log-dir option if provided, otherwise use current working directory

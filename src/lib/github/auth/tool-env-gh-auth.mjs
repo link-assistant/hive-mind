@@ -1,5 +1,5 @@
 import { currentHost } from '../../git-hosting/context.mjs';
-import { credentials } from '../../git-hosting/transport.mjs';
+import { credentials, missingFeature } from '../../git-hosting/transport.mjs';
 /**
  * `gh` must work inside every AI tool session, with the exact environment the
  * tool process receives.
@@ -51,7 +51,8 @@ export const resolveGhConfigDir = (env = process.env, realHome = homedir()) => e
  */
 export const resolveGhAuthEnv = async ({ env = process.env, run = execFileAsync } = {}) => {
   const ghEnv = { GH_CONFIG_DIR: resolveGhConfigDir(env) };
-  if (env.GH_TOKEN?.trim()) return { ...ghEnv, GH_TOKEN: env.GH_TOKEN.trim() };
+  const token = env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim();
+  if (token) return { ...ghEnv, GH_TOKEN: token };
   try {
     const { stdout } = await run('gh', ['auth', 'token'], { env, timeout: GH_TIMEOUT_MS });
     const token = String(stdout ?? '').trim();
@@ -74,6 +75,11 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
   try {
     await run('gh', ['auth', 'status'], { env: toolEnv, timeout: GH_TIMEOUT_MS });
   } catch (error) {
+    if (missingFeature(error) && credentials('github', toolEnv).token) {
+      const { getProvider } = await import('../../git-hosting/index.mjs');
+      await getProvider('github', { env: toolEnv, apiOnly: true }).getCurrentUser();
+      return;
+    }
     // Only presence is reported: values read from the environment stay out of
     // error messages, which callers print as-is.
     const detail = String(commandOutput(error) || error?.message || error)

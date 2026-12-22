@@ -151,7 +151,6 @@ const markFailureNotificationPosted = targetType => {
     global.prePullRequestFailureNotificationPosted = true;
   }
 };
-// Now handle argument validation that was moved from early checks
 let issueUrl = argv['issue-url'] || argv._[0];
 const { selectCliTarget } = await import('../lib/git-hosting/context.mjs');
 const hosting = selectCliTarget(issueUrl);
@@ -203,6 +202,7 @@ if (!urlValidation.isValid) {
 }
 const { isIssueUrl, isPrUrl, normalizedUrl, owner, repo, number: urlNumber } = urlValidation;
 issueUrl = normalizedUrl || issueUrl;
+selectCliTarget({ valid: true, provider: hosting.name, owner, repo });
 global.owner = owner;
 global.repo = repo;
 // Issue #1752: record the source issue as soon as the URL is validated so the pre-exit notifier can still comment on it if a check fails before normal issue-mode setup below.

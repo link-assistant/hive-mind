@@ -1,3 +1,5 @@
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { withTarget } from '../../git-hosting/context.mjs';
 import { execGhWithRetry } from '../rate-limit.mjs';
 
 /**
@@ -19,7 +21,8 @@ export async function resolvePullRequestState(pullRequestUrl, { lookupPullReques
     return (await lookupPullRequestState(pullRequestUrl)) || null;
   }
 
-  const match = String(pullRequestUrl).match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
+  const cloud = parseCloudUrl(pullRequestUrl);
+  const match = cloud?.valid && cloud.type === 'pull' ? [pullRequestUrl, cloud.owner, cloud.repo, cloud.number] : String(pullRequestUrl).match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
   if (!match) {
     if (verbose) console.log(`[VERBOSE] Cannot resolve PR state for unrecognized URL: ${pullRequestUrl}`);
     return null;
@@ -27,13 +30,15 @@ export async function resolvePullRequestState(pullRequestUrl, { lookupPullReques
 
   const [, owner, repo, number] = match;
   try {
-    const { stdout } = await execGhWithRetry(`gh api repos/${owner}/${repo}/pulls/${number} --jq '{merged: .merged, mergedAt: .merged_at, state: .state}'`, {
-      execOptions: {
-        encoding: 'utf8',
-        maxBuffer: 1024 * 1024,
-      },
-      label: `gh api pull request state (${owner}/${repo}#${number})`,
-    });
+    const { stdout } = await withTarget(pullRequestUrl, () =>
+      execGhWithRetry(`gh api repos/${owner}/${repo}/pulls/${number} --jq '{merged: .merged, mergedAt: .merged_at, state: .state}'`, {
+        execOptions: {
+          encoding: 'utf8',
+          maxBuffer: 1024 * 1024,
+        },
+        label: `gh api pull request state (${owner}/${repo}#${number})`,
+      })
+    );
     const state = JSON.parse(stdout);
     return {
       merged: state?.merged === true,

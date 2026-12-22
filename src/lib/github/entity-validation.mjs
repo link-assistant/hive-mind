@@ -1,4 +1,4 @@
-import { currentHost } from '../git-hosting/context.mjs';
+import { currentHost, issueUrlFor, pullUrlFor } from '../git-hosting/context.mjs';
 import { getProvider } from '../git-hosting/index.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 /**
@@ -264,7 +264,7 @@ export async function validateGitHubEntityExistence({ provider = currentHost().n
             try {
               const issueCheck = await ghIssueView({ issueNumber: number, owner, repo, jsonFields: 'number,title' });
               if (issueCheck.code === 0 && issueCheck.data) {
-                suggestion = `\n\n💡 However, Issue #${number} exists: "${issueCheck.data.title}"\n   Did you mean https://github.com/${owner}/${repo}/issues/${number}?`;
+                suggestion = `\n\n💡 However, Issue #${number} exists: "${issueCheck.data.title}"\n   Did you mean ${issueUrlFor(owner, repo, number)}?`;
               }
             } catch {
               /* ignore */
@@ -292,7 +292,7 @@ export async function validateGitHubEntityExistence({ provider = currentHost().n
             try {
               const prCheck = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,title' });
               if (prCheck.code === 0 && prCheck.data) {
-                suggestion = `\n\n💡 However, Pull Request #${number} exists: "${prCheck.data.title}"\n   Did you mean https://github.com/${owner}/${repo}/pull/${number}?`;
+                suggestion = `\n\n💡 However, Pull Request #${number} exists: "${prCheck.data.title}"\n   Did you mean ${pullUrlFor(owner, repo, number)}?`;
               }
             } catch {
               /* ignore */

@@ -1,0 +1,59 @@
+<!-- hive-mind:working-session-summary -->
+## Working session summary
+
+Not completed: https://github.com/link-assistant/hive-mind/issues/4420. The session stopped at `EvidenceCollected` and changed no repository file.
+
+Files read: `src/automation-stop-reporting.lib.mjs`.
+
+Narrowest open gap: `NoChangeRecipe`.
+
+Work still open (3):
+- `bind-requirements-to-source`
+- `change-recipe-unavailable:src/automation-stop-reporting.lib.mjs`
+- `verify-artifact-and-requirements`
+
+Requirements not yet verified (17):
+1. [Umbrella] Completed solve tasks must not fail solely because auto-merge is blocked by an already-closed issue
+2. Fix both recent cases below and this umbrella itself in a single pull request, so completed work is not reported as a failed task when the only auto-merge block…
+3. #4402 — execution `3cf2c388-2865-4bec-8d4d-07aae105c70f`, `ui` #337: PR #341 was ready with passing checks, but auto-merge reported `Issue #337 has been closed.…
+4. #4403 — execution `b0f6da2f-af88-4ad2-a2ff-700570db38e1`, `ui` #336: PR #340 was ready with passing checks, but auto-merge reported `Issue #336 has been closed.…
+5. Both target issues were closed before the task ran. The solver still created a follow-up PR and then failed only when auto-merge refused to merge because the li…
+6. Handle `issue_closed` as a non-fatal auto-merge condition for an otherwise-complete, ready PR with a clear operator-facing status.
+7. Avoid turning the task into an exit-1 failure solely because the linked issue is already closed.
+8. Preserve the working PR/branch and keep the PR notice actionable.
+and 9 more.
+
+The machine record of this session (`repository-work-item-evidence/v1`) is kept in the trace, not in this answer.
+
+> ⚠️ This pull request still contains no changes - nothing was implemented yet.
+
+---
+*This summary was automatically extracted from the AI working session output.*
+⚠️ **Finished without changes**
+
+This run made no commit, changed no file and posted no comment. Reason: the session produced no change: no new commit, no file change and no comment.
+
+Nothing new is here to review, so it was not marked ready for review.
+Check the session log for what the session did, then rerun the solver or continue manually.
+## 🤖 Solution Draft Log
+This log file contains the complete execution trace of the AI solution draft process.
+
+### 💰 Cost estimation: $0.00 (Free model)
+
+### 📊 **Context and tokens usage:**
+
+Auto-compaction requested at 150k tokens, threshold unknown
+- 71.2K / 40723.4M (0%) input tokens, 2.2K / 8.2K (27%) output tokens
+
+Total: 171.6K input tokens, 2.2K output tokens
+
+### 🤖 **Models used:**
+- Tool: Agent CLI
+- **Model: formal-ai** (`formalai/formal-ai`)
+- Provider: Link.Assistant
+
+### 📎 **Log file uploaded as Repository** (842KB)
+- [View complete solution draft log](https://github.com/link-assistant/hive-mind/blob/3825c4fd967633aca937edb7e7af7fed22cbbcb0/dev/log/issues/4420/pulls/4423/sessions/ses_d64498101ffe3UglA8ACT54Lzb/solve.log)
+
+---
+*Now working session is ended, feel free to review and add any feedback on the solution draft.*

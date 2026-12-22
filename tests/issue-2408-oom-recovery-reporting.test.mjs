@@ -355,6 +355,13 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
     restarts = [];
   let exitCode;
   const { bot, options } = makeHarness(async () => ({ exists: true, status: exitCode === null ? 'executing' : 'executed', exitCode, exitEvidence: { mainOom: exitCode === 137 }, cgroupMemory: { oomKills: 0, oomEvents: 0, limitBytes: 2079809536 }, isolation: 'docker', logPath, uuid: executionUuid }));
+  let telegramFailed = false;
+  bot.telegram.editMessageText = async (_chat, _id, _inline, message) => {
+    if (!telegramFailed && message.includes('Work session still in progress')) {
+      telegramFailed = true;
+      throw new Error('Telegram unavailable after launch');
+    }
+  };
   options.exitFromLog = readSessionExitFromLog;
   options.backendAlive = async () => exitCode === null;
   options.runCommand = async (_, args) => {
@@ -403,6 +410,8 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
     await fs.appendFile(logPath, `==========\nFinished: 2026-12-21 18:26:55.147\nExit Code: ${exitCode}\n`);
     await Promise.all([monitorSessions(bot, false, options), monitorSessions(bot, false, options)]);
     assert.equal(restarts.length, Math.min(n, 3));
+    assert.equal(telegramFailed, true);
+    assert.equal(attachments.length, restarts.length, 'Telegram failure must not interrupt PR log publication');
     if (n === 3) {
       assert.throws(() => git('checkout', '-q', git('branch', '--show-current')), /index\.lock.*File exists/);
       const ref = await prepareRecoveryWorkspace(dir);

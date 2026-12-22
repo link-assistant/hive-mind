@@ -16,6 +16,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { sessionLogStartBytes } from './session-recovery-footer.lib.mjs';
 import { captureAttemptLog, uploadAttemptLog } from './recovery/attempt-log.mjs';
 import { SOLUTION_DRAFT_LOG_MARKER } from './tool-comments.lib.mjs';
 import { Worker } from 'node:worker_threads';
@@ -137,7 +138,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
 
     const locale = sessionInfo?.locale || null;
     const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
-    const minByteOffset = sessionInfo?.killRecoveryInPlace ? sessionInfo.killRecoveryLogStartBytes || 0 : 0;
+    const minByteOffset = sessionLogStartBytes(sessionInfo);
     const { section, diagnosis } = await buildKillDiagnosticsSection(logPath, {
       verbose,
       readFile,
@@ -252,7 +253,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // An explicit null means the monitor could not freeze a range before
   // launch. Never substitute a successor's live log in that case.
   const logPath = attemptLog === undefined ? sessionInfo?.logPath : attemptLog?.path;
-  const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, sessionInfo?.killRecoveryLogStartBytes) : attemptLog;
+  const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, sessionLogStartBytes(sessionInfo)) : attemptLog;
   const cause = oomEventOnly ? 'earlier child OOM' : diagnosis?.cause === KILL_CAUSE_OUT_OF_MEMORY ? 'out of memory (OOM)' : diagnosis?.summary || 'working session killed';
   const outcome = resumed ? '⚠️' : '❌';
   const action = resumed ? 'restarted' + (attempt ? ' (recovery ' + attempt + '/' + maxAttempts + ')' : '') : 'stopped';

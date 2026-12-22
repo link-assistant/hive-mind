@@ -93,6 +93,10 @@ test('only a successful log publication from this attempt suppresses the warning
   sessionInfo.killRecoveryLogStartBytes = Buffer.byteLength(log);
   await announce();
   assert.deepEqual(uploads, ['❌ Failed to upload log to Pull Request\n']);
+  sessionInfo.explicitResumeLogStartBytes = Buffer.byteLength(await fs.readFile(logPath));
+  await fs.appendFile(logPath, 'explicitly resumed\n');
+  await announce();
+  assert.equal(uploads[1], 'explicitly resumed\n');
   assert.equal(argsIncludeAttachLogs(['--attach-logs', '--no-attach-logs']), false);
   assert.equal(argsIncludeAttachLogs(['--attach-logs=false']), false);
 });

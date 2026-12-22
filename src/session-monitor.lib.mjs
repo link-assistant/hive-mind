@@ -18,6 +18,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/380
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
+import { sessionLogStartBytes } from './session-recovery-footer.lib.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from './session-recovery-lifecycle.lib.mjs';
 import { reportFixProgress } from './fix-progress.lib.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
 import { reportSolveProgress } from './solve-progress.lib.mjs'; // Issue #4091: show /solve's watch phase.
@@ -985,7 +986,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // contains successor output. Reuse the range frozen before the launch.
       let attemptLog = null;
       if ((killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args)) {
-        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionInfo.killRecoveryLogStartBytes);
+        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionLogStartBytes(sessionInfo));
       }
       const rememberRecoveryComment = url => {
         if (!killRecovery.resumed || !url) return;
@@ -1055,23 +1056,29 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       let notifyFromChatId = null;
       let notifyMessageId = null;
       const notificationOptions = buildSessionNotificationOptions(sessionInfo, verbose);
-      if (sessionInfo.messageId) {
-        await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
-        notifyFromChatId = sessionInfo.chatId;
-        notifyMessageId = sessionInfo.messageId;
-      } else {
-        const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
-        notifyFromChatId = sent?.chat?.id || sessionInfo.chatId;
-        notifyMessageId = sent?.message_id || null;
+      let delivered = true;
+      try {
+        if (sessionInfo.messageId) {
+          await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
+          notifyFromChatId = sessionInfo.chatId;
+          notifyMessageId = sessionInfo.messageId;
+        } else {
+          const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
+          notifyFromChatId = sent?.chat?.id || sessionInfo.chatId;
+          notifyMessageId = sent?.message_id || null;
+        }
+      } catch (error) {
+        if (!isMessageAlreadyUpdatedError(error)) {
+          if (!killRecovery.resumed) throw error;
+          // The replacement owns the Telegram card and possibly the same
+          // execution UUID. Finish the old PR report without polling it again.
+          delivered = false;
+          console.warn(`[session-monitor] Telegram handoff failed for ${sessionName}: ${error.message}`);
+        }
       }
-      // Issue #2189: the user has now been told. Latch that fact durably
-      // BEFORE the remaining best-effort work (subscriber fan-out, container
-      // cleanup), because any failure after this point used to send the whole
-      // completion pipeline — and this notification — round again on the next
-      // poll. The snapshot write means even a bot restart in this window
-      // finalizes the session silently instead of re-notifying.
+      // Latch successful delivery before best-effort fan-out and cleanup (#2189).
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
-      if (markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
+      if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
         persistSessionSnapshot(sessionName, sessionInfo);
         logEvent('session_completion_notified', { sessionName, exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
       }
@@ -1129,21 +1136,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       completeSession(sessionName, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
     } catch (error) {
       console.error(`Failed to send completion notification for ${sessionName}:`, error);
-      if (isMessageAlreadyUpdatedError(error)) {
-        await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, {
-          verbose,
-          removeDockerContainer: options.removeDockerContainer,
-          sessionInfo,
-        });
-        retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
-        completeSession(sessionName, completionExitForAudit(exitCode), verbose, resolvedStatus);
-      } else {
-        sessionInfo.lastNotificationError = error.message;
-        sessionInfo.lastKnownStatus = statusResult?.status || sessionInfo.lastKnownStatus || null;
-        sessionInfo.lastKnownExitCode = exitCode ?? sessionInfo.lastKnownExitCode ?? null;
-        if (verbose) {
-          console.log(`[VERBOSE] Session ${sessionName} kept in memory so the completion notification can be retried`);
-        }
+      sessionInfo.lastNotificationError = error.message;
+      sessionInfo.lastKnownStatus = statusResult?.status || sessionInfo.lastKnownStatus || null;
+      sessionInfo.lastKnownExitCode = exitCode ?? sessionInfo.lastKnownExitCode ?? null;
+      if (verbose) {
+        console.log(`[VERBOSE] Session ${sessionName} kept in memory so the completion notification can be retried`);
       }
     }
   }

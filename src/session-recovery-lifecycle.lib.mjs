@@ -1,4 +1,5 @@
 /** Recovery lifecycle shared by the monitor and in-process retries (#2498). */
+import { sessionLogStartBytes } from './session-recovery-footer.lib.mjs';
 import fs from 'node:fs/promises';
 import { readLogTailText } from './log-bounded-read.lib.mjs';
 import { postKillRecoveryNotice } from './session-kill-recovery.lib.mjs';
@@ -67,7 +68,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     if (phase && attempt && (state?.kind !== 'container' || state?.attempt !== attempt)) state = { kind: 'container', attempt, startedAt: at, lastReportedMs: 0 };
     // Nested tool retries have their own PR comments. Keep the enclosing
     // container's identity for its heartbeats and final result.
-    const event = phase || sessionInfo.killRecoveryResumed ? null : parseRecoveryLogEvent(await readLogTailText(logPath, { maxBytes: 32768, minByteOffset: sessionInfo?.killRecoveryInPlace ? sessionInfo.killRecoveryLogStartBytes || 0 : 0 }));
+    const event = phase || sessionInfo.killRecoveryResumed ? null : parseRecoveryLogEvent(await readLogTailText(logPath, { maxBytes: 32768, minByteOffset: sessionLogStartBytes(sessionInfo) }));
     if (event && (!state || state.kind !== 'tool' || event.attempt !== state.attempt)) state = { kind: 'tool', attempt: event.attempt, startedAt: event.startedAt || event.at, commentUrl: event.commentUrl, lastReportedMs: 0 };
     if (!state && (sessionInfo.killRecoveryResumed || phase)) state = { kind: 'container', attempt: sessionInfo.killRecoveryAttempts || 1, startedAt: sessionInfo.killRecoveryStartedAt || new Date(sessionInfo.startTime).toISOString(), lastReportedMs: 0, lastBytes: sessionInfo.killRecoveryLogStartBytes ?? null };
     if (!state) return null;

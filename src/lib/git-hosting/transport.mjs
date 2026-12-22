@@ -21,7 +21,7 @@ export function credentials(name, env = process.env) {
   return { token: env.GH_TOKEN || env.GITHUB_TOKEN, gitUser: 'x-access-token' };
 }
 
-export const missingFeature = error => error.code === 'ENOENT' || /unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field/i.test(error.stderr || '');
+export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
 
 export class Transport {
   constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, apiOnly = false } = {}) {
@@ -35,6 +35,7 @@ export class Transport {
 
   async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal } = {}) {
     const { name, api, cliTool, hostname } = this.host;
+    const graphql = name === 'gitlab' && endpoint === 'graphql';
     const url = new URL(endpoint, api);
     if (!url.href.startsWith(api) || url.username || url.password) throw new Error('Rejected a foreign API endpoint');
     const path = url.href.slice(api.length);
@@ -52,7 +53,7 @@ export class Transport {
       } catch (error) {
         // A timeout, malformed reply, or remote rejection can follow a
         // successful mutation. Only retry failures known to precede a request.
-        if (!missingFeature(error) && !(token && /auth login|not logged in|not authenticated/i.test(error.stderr || ''))) throw error;
+        if (!missingFeature(error) && !(token && /^\s*(?:To get started with .+auth login|not logged in|not authenticated)/i.test(error.stderr || ''))) throw error;
         if (error.code === 'ENOENT') this.apiOnly = true;
         this.trace?.(`${cliTool} unavailable for this request, using REST`);
       }
@@ -61,7 +62,7 @@ export class Transport {
     if (token) headers.Authorization = apiUser ? `Basic ${Buffer.from(`${apiUser}:${token}`).toString('base64')}` : `Bearer ${token}`;
     if (input !== undefined) headers['Content-Type'] = 'application/json';
     this.trace?.(`${diagnostic} via REST`);
-    const response = await fetchWithRetry(url.href, { method, headers, body: form ?? input, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    const response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
     if (!response.ok) {
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
       throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });

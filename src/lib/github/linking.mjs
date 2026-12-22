@@ -48,7 +48,8 @@ const NEGATION = /\b(?:not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['
  * at the last negation (and an auxiliary such as "does" right before it).
  */
 function scanClosingKeywords(text) {
-  const visible = getClosingReferenceText(text).replace(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/issues\/\d+/gi, url => {
+  const source = getClosingReferenceText(text);
+  const visible = (currentHost().name === 'github' ? source : source.replace(/https:\/\/github\.com\//gi, ' ')).replace(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/issues\/\d+/gi, url => {
     const ref = parseCloudUrl(url);
     return ref?.valid && ref.type === 'issue' && ref.provider === currentHost().name ? `${ref.owner}/${ref.repo}#${ref.number}` : url;
   });

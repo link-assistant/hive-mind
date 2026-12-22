@@ -1,3 +1,4 @@
+import { SECRET_TOOL_ENV_NAMES } from '../github/auth/tool-env-gh-auth.mjs';
 import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -23,7 +24,7 @@ export const ORGANIZE_TOOLS = Object.freeze(['claude', 'agent', 'codex', 'openco
 /** Remove credentials a planning subprocess could use to mutate GitHub. */
 export function sanitizeOrganizationEnvironment(source = process.env, emptyGhConfigDir) {
   const env = { ...source, GH_CONFIG_DIR: emptyGhConfigDir };
-  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete env[name];
+  for (const name of [...SECRET_TOOL_ENV_NAMES, 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete env[name];
   return env;
 }
 

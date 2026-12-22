@@ -1,3 +1,5 @@
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * The pull request that belongs to a session's own issue (#2891).
  *
@@ -8,9 +10,17 @@
  * never one whose branch belongs to another issue.
  */
 const ISSUE_BRANCH_RE = /^issue-(\d+)-/i;
-const PULL_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([0-9]+)/g;
-// `📍 PR URL: <url>` (new PR) and `PR URL: <url>` (continue mode) from solve.
-const LABELED_PULL_URL_RE = /PR URL:\s+(https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+)/g;
+const PULL_URL_RE = /https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[\w./-]+\/(?:pull|pull-requests|-\/merge_requests)\/[1-9]\d*\b/g;
+const LABELED_PULL_URL_RE = new RegExp('PR URL:\\s+(' + PULL_URL_RE.source + ')', 'g');
+function ownUrl(url, ctx) {
+  const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/\d+$/.exec(url);
+  const target = match ? { owner: match[1], repo: match[2], provider: 'github', type: 'pull', valid: true } : parseCloudUrl(url);
+  const host = ctx?.provider || parseCloudUrl(ctx?.normalized)?.provider || currentHost().name;
+  if (!target?.valid || target.type !== 'pull' || host !== target.provider) return null;
+  if (ctx?.owner && target.owner.toLowerCase() !== ctx.owner.toLowerCase()) return null;
+  if (ctx?.repo && target.repo.toLowerCase() !== ctx.repo.toLowerCase()) return null;
+  return url;
+}
 
 /** Issue number encoded in a solve branch name, or null for any other branch. */
 export function branchIssueNumber(branch) {
@@ -60,14 +70,7 @@ export async function lookupSessionPullRequestUrl(ctx, { batchCheckPullRequestsF
  * gives the first same-repository PR URL not known to belong to another issue.
  */
 export function createSessionPullRequestUrlScanner(ctx, { rejectedUrls = null } = {}) {
-  const owner = String(ctx?.owner || '').toLowerCase();
-  const repo = String(ctx?.repo || '').toLowerCase();
-  const accept = url => {
-    const [, matchOwner, matchRepo, number] = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url);
-    if ((owner && matchOwner.toLowerCase() !== owner) || (repo && matchRepo.toLowerCase() !== repo)) return null;
-    const normalized = `https://github.com/${matchOwner}/${matchRepo}/pull/${number}`;
-    return rejectedUrls?.has(normalized) ? null : normalized;
-  };
+  const accept = url => (rejectedUrls?.has(url) ? null : ownUrl(url, ctx));
   let first = null;
   return {
     onText(text) {
@@ -95,12 +98,5 @@ export function findSessionPullRequestUrlInText(text, ctx, options = {}) {
  * when only that line identifies the session's own PR.
  */
 export function findLabeledSessionPullRequestUrl(text, ctx) {
-  const owner = String(ctx?.owner || '').toLowerCase();
-  const repo = String(ctx?.repo || '').toLowerCase();
-  for (const match of String(text || '').matchAll(LABELED_PULL_URL_RE)) {
-    const [, matchOwner, matchRepo, number] = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(match[1]);
-    if ((owner && matchOwner.toLowerCase() !== owner) || (repo && matchRepo.toLowerCase() !== repo)) continue;
-    return `https://github.com/${matchOwner}/${matchRepo}/pull/${number}`;
-  }
-  return null;
+  return createSessionPullRequestUrlScanner(ctx).onText(text);
 }

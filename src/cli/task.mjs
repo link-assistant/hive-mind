@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { selectCliTarget } from '../lib/git-hosting/context.mjs';
+import { issueUrlFor, selectCliTarget } from '../lib/git-hosting/context.mjs';
 import { SHARE_GEOLOCATION_OPTION } from '../lib/prompts/geolocation-policy.mjs';
 import { promptText } from '../lib/prompts/prompt-text.mjs';
 import { logFinalPrompts } from '../lib/logging/prompt-log.mjs';
@@ -100,7 +100,7 @@ function formatAligned(icon, label, value, indent = 0) {
 }
 
 function buildScreenName(issue) {
-  const base = issue ? `task-split-${issue.owner}-${issue.repo}-${issue.number}` : 'task-agent';
+  const base = issue ? `task-split-${issue.owner.replaceAll('/', '-')}-${issue.repo}-${issue.number}` : 'task-agent';
   return `${base}-${crypto.randomUUID().slice(0, 8)}`.replace(/[^A-Za-z0-9_.-]/g, '-');
 }
 
@@ -154,7 +154,7 @@ async function runSplitMode() {
   const existingSplit = parseParentSplitSection(parentIssue.body);
   if (existingSplit) {
     await log(`♻️  #${parentIssue.number} was already split into ${existingSplit.length} task(s) by an earlier run; nothing to do (remove its "Split Tasks" section to split it again)`);
-    const existingIssues = existingSplit.map(issue => ({ ...issue, url: `https://github.com/${parentIssue.owner}/${parentIssue.repo}/issues/${issue.number}` }));
+    const existingIssues = existingSplit.map(issue => ({ ...issue, url: issueUrlFor(parentIssue.owner, parentIssue.repo, issue.number) }));
     return { parentIssue, tasks: [], createdIssues: [], existingIssues, alreadySplit: true, dryRun: Boolean(argv.dryRun) };
   }
   const prompt = buildTaskSplitPrompt({ issue: parentIssue, splitCount: argv.splitCount });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
+import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
@@ -1266,13 +1266,14 @@ export const checkoutPrBranch = async (tempDir, branchName, prForkRemote, prFork
     // This works regardless of fork naming conventions and doesn't require fork access
     // See: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/checking-out-pull-requests-locally
     if (checkoutResult.code !== 0 && prNumber) {
-      await log(`${formatAligned('🔄', 'Trying PR refs fallback:', `Fetching refs/pull/${prNumber}/head...`)}`);
+      const ref = { github: `pull/${prNumber}/head`, gitlab: `merge-requests/${prNumber}/head`, bitbucket: `pull-requests/${prNumber}/from` }[currentHost().name];
+      await log(`${formatAligned('🔄', 'Trying PR refs fallback:', `Fetching refs/${ref}...`)}`);
       // Fetch the PR head using GitHub's special refs
-      const prRefFetchResult = await $({ cwd: tempDir })`git fetch origin pull/${prNumber}/head:${branchName}`;
+      const prRefFetchResult = await $({ cwd: tempDir })`git fetch origin ${ref}:${branchName}`;
       checkSetupFetch(prRefFetchResult, 'origin PR ref');
 
       if (prRefFetchResult.code === 0) {
-        await log(`${formatAligned('✅', 'Fetched PR ref:', `refs/pull/${prNumber}/head`)}`);
+        await log(`${formatAligned('✅', 'Fetched PR ref:', `refs/${ref}`)}`);
         checkoutResult = await $({ cwd: tempDir })`git checkout ${branchName}`;
         if (checkoutResult.code === 0) {
           await log(`${formatAligned('ℹ️', 'Note:', 'Checked out using GitHub PR refs (fork access not required)')}`);

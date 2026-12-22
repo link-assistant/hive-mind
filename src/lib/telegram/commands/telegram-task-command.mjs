@@ -1,3 +1,4 @@
+import { withTarget } from '../../git-hosting/context.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
 import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
@@ -232,11 +233,13 @@ export function registerTaskCommands(bot, options) {
         // Issue #3413: like /fix, merge the open Dependabot pull requests first
         // unless the last of --merge-dependabot-prs/--no-merge-dependabot-prs opts out.
         const reportingOptions = generatedIssueMode.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { reportDependenciesIssues: resolveFixDependencyReporting(built.args), mergeDependabotPrs: resolveMergeDependabotPrs(built.args), dependabotWaitTimeoutMs: resolveDependabotWaitTimeoutMs(built.args) } : {};
-        const createdIssue = await createIssueFn({
-          repository: built.repository,
-          ...reportingOptions,
-          log: message => VERBOSE && console.log(`[VERBOSE] ${message}`),
-        });
+        const createdIssue = await withTarget(built.repository.url, () =>
+          createIssueFn({
+            repository: built.repository,
+            ...reportingOptions,
+            log: message => VERBOSE && console.log(`[VERBOSE] ${message}`),
+          })
+        );
         const followUp = `${generatedIssueMode.followUp}${reportingOptions.reportDependenciesIssues === false ? ' --no-report-dependencies-issues' : ''}`;
         await editTelegramMessage(ctx, statusMessage, `${createdIssue.reused ? 'Reused open GitHub issue' : 'Created GitHub issue'}:\n${createdIssue.url}\n\nReply to this message with ${followUp} to continue ${generatedIssueMode.followUpDescription}.`);
       } catch (error) {

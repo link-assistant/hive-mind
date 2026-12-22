@@ -97,7 +97,7 @@ export const sweepPrConversationComments = async ({ $, owner, repo, prNumber, bo
     if (sanitized === c.body) continue;
     try {
       const payload = JSON.stringify({ body: sanitized });
-      const edit = await $({ stdin: payload })`gh api repos/${owner}/${repo}/issues/comments/${c.id} -X PATCH --input -`;
+      const edit = await $({ stdin: payload })`gh api ${conversationPath(owner, repo, prNumber, 'pull', c.id)} -X PATCH --input -`;
       if (edit && edit.code === 0) {
         stats.edited++;
         await log(`🔒 post-finish sweep: edited comment ${c.id} to mask leaked token(s)`);

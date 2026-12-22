@@ -1,3 +1,7 @@
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { conversationPath } from '../../git-hosting/context.mjs';
+import { hierarchy, reopenEvents } from '../../git-hosting/hierarchy.mjs';
 /**
  * Close parent issues whose work is complete (issue #3359).
  *
@@ -20,7 +24,7 @@ import { ghJson, runLinkGh } from './issue-link-verification.mjs';
 export const PARENT_STATUS_MARKER = '<!-- hive-mind:parent-completion-status -->';
 
 const parseKey = key => {
-  const match = String(key).match(/^([^/\s]+)\/([^#\s]+)#(\d+)$/);
+  const match = String(key).match(/^([^#\s]+)\/([^/#\s]+)#(\d+)$/);
   if (!match) throw new Error(`Invalid issue key: ${key}`);
   return { owner: match[1], repo: match[2], number: Number(match[3]) };
 };
@@ -30,6 +34,16 @@ const PARENT_QUERY = 'query($owner:String!,$repo:String!,$number:Int!) { reposit
 
 /** One issue with what {@link evaluateParentCompletion} needs. Throws on read failures and truncated lists. */
 export async function fetchParentIssue(issue, run = runLinkGh) {
+  if (currentHost().name !== 'github') {
+    const p = getProvider();
+    const node = await p.getIssue(issue);
+    const { parent, children } = await hierarchy(p, issue);
+    const subIssues = children.map(row => ({ ...row, closedAt: row.closedAt || row.updatedAt, stateReason: row.resolution === 'fixed' || row.resolution?.name === 'fixed' ? 'COMPLETED' : null }));
+    const target = { ...issue, type: 'issue' };
+    const blockers = p.gl ? (await p.client.list(p.route(target) + '/links')).filter(item => item.link_type === 'is_blocked_by').map(item => ({ number: item.iid, state: item.state === 'closed' ? 'CLOSED' : 'OPEN', repository: { nameWithOwner: item.references?.full?.split('#')[0] || node.repository.nameWithOwner } })) : [];
+    const events = (await reopenEvents(p, issue)).map(row => ({ createdAt: row.created_at, actor: { ...row.actor, __typename: 'User' } }));
+    return { ...node, parent, subIssues: { nodes: subIssues }, blockedBy: { nodes: blockers }, timelineItems: { nodes: events }, comments: { nodes: await p.comments(target) } };
+  }
   const response = await ghJson(run, ['api', 'graphql', '-f', `query=${PARENT_QUERY}`, '-f', `owner=${issue.owner}`, '-f', `repo=${issue.repo}`, '-F', `number=${issue.number}`]);
   const node = response?.data?.repository?.issue;
   if (!node || !Array.isArray(node.subIssues?.nodes) || !Array.isArray(node.blockedBy?.nodes) || !Array.isArray(node.timelineItems?.nodes)) throw new Error(`Cannot read ${issue.owner}/${issue.repo}#${issue.number}`);
@@ -105,7 +119,7 @@ const check = async (promise, what) => {
 async function postStatusComment(parent, ref, body, run) {
   const existing = (parent.comments?.nodes || []).find(comment => comment?.body?.includes(PARENT_STATUS_MARKER));
   if (existing?.body === body) return;
-  if (existing) await check(run(['api', '-X', 'PATCH', `repos/${ref.owner}/${ref.repo}/issues/comments/${existing.databaseId}`, '-f', `body=${body}`]), 'gh api PATCH comment');
+  if (existing) await check(run(['api', '-X', 'PATCH', conversationPath(ref.owner, ref.repo, ref.number, 'issue', existing.databaseId), '-f', `body=${body}`]), 'gh api PATCH comment');
   else await check(run(['issue', 'comment', String(ref.number), '--repo', `${ref.owner}/${ref.repo}`, '--body', body]), 'gh issue comment');
 }
 

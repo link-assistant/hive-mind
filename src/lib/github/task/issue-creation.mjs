@@ -1,4 +1,4 @@
-import { withTarget } from '../../git-hosting/context.mjs';
+import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
@@ -231,6 +231,8 @@ export const REPOSITORY_ISSUE_TYPES_QUERY = 'query($owner: String!, $name: Strin
  */
 export async function getRepositoryIssueTypes({ repository, run = runCommand }) {
   const { owner, repo } = repositoryOwnerAndName(repository);
+  if (currentHost().name === 'bitbucket') return ['bug', 'enhancement', 'proposal', 'task'];
+  if (currentHost().name === 'gitlab') return [];
   if (!owner || !repo) return null;
   const result = await run('gh', ['api', 'graphql', '-f', `query=${REPOSITORY_ISSUE_TYPES_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${repo}`]);
   if (result?.code !== 0) return null;

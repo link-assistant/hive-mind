@@ -189,7 +189,7 @@ export class GitHostingProvider {
   saveIssue(target) {
     const { title, body, state, labels } = target;
     if (this.gl) return this.save({ ...target, type: 'issue' }, { title, description: body, state_event: state && (state === 'closed' ? 'close' : 'reopen'), labels: labels?.join(',') });
-    if (this.bb) return this.save({ ...target, type: 'issue' }, { title, content: body == null ? undefined : { raw: body }, state: state === 'closed' ? 'resolved' : state });
+    if (this.bb) return this.save({ ...target, type: 'issue' }, { title, component: target.component, kind: target.kind, content: body == null ? undefined : { raw: body }, state: state === 'closed' ? 'resolved' : state });
     return this.save({ ...target, type: 'issue' }, { title, body, state, labels });
   }
   createIssue(target) {
@@ -244,14 +244,14 @@ export class GitHostingProvider {
     return this.route(this.name === 'github' ? { ...target, type: 'issue' } : target) + (this.gl ? '/notes' : '/comments');
   }
   async comments(target) {
-    return (await this.client.list(this.commentsRoute(target))).filter(item => !item.system && !item.deleted).map(comment);
+    return (await this.client.list(this.commentsRoute(target))).filter(item => !item.system && !item.deleted).map(item => comment(item, { ...target, provider: this.name }));
   }
   async addComment(target) {
     const { body, commentId } = target;
     const base = this.commentsRoute(target);
     const path = commentId ? (this.name === 'github' ? `${this.path(target)}/issues/comments/${commentId}` : `${base}/${commentId}`) : base;
     const method = commentId ? (this.name === 'github' ? 'PATCH' : 'PUT') : 'POST';
-    return comment(await this.client.request(path, { method, body: this.bb ? { content: { raw: body } } : { body } }));
+    return comment(await this.client.request(path, { method, body: this.bb ? { content: { raw: body } } : { body } }), { ...target, provider: this.name });
   }
   commentOnIssue(target) {
     return this.addComment({ ...target, type: 'issue' });

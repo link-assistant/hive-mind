@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
-import { conversationPath } from '../../git-hosting/context.mjs';
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -322,7 +322,7 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
 
     // Fetch issue comments if we have an issue number
     let issueComments = [];
-    if (issueNumber && issueNumber !== prNumber) {
+    if (issueNumber && (issueNumber !== prNumber || currentHost().name !== 'github')) {
       const issueCommentsResult = await commandRunner`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
       if (issueCommentsResult.code === 0 && issueCommentsResult.stdout?.toString()) {
         issueComments = JSON.parse(issueCommentsResult.stdout.toString() || '[]');
@@ -474,7 +474,7 @@ export const trackAuthenticatedUserCommentsSince = async (owner, repo, prNumber,
     const prComments = await fetchComments(`${conversationPath(owner, repo, prNumber)}`);
     const prReviewComments = await fetchComments(`repos/${owner}/${repo}/pulls/${prNumber}/comments`);
     let issueComments = [];
-    if (issueNumber && issueNumber !== prNumber) {
+    if (issueNumber && (issueNumber !== prNumber || currentHost().name !== 'github')) {
       issueComments = await fetchComments(`repos/${owner}/${repo}/issues/${issueNumber}/comments`);
     }
 

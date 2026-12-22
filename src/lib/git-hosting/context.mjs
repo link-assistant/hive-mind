@@ -7,7 +7,7 @@ const requests = new AsyncLocalStorage();
 let cliTarget;
 export const currentTarget = () => requests.getStore() ?? cliTarget ?? { provider: 'github' };
 export const currentHost = () => hosts[currentTarget().provider || 'github'];
-export const withTarget = (target, fn) => requests.run(typeof target === 'string' ? (parseCloudUrl(target) ?? {}) : target, fn);
+export const withTarget = (target, fn) => requests.run(typeof target === 'string' ? (parseCloudUrl(target) ?? { provider: 'github' }) : (target ?? currentTarget()), fn);
 export function selectCliTarget(input) {
   const parsed = parseCloudUrl(input);
   if (parsed && !parsed.valid) throw new Error(parsed.error);

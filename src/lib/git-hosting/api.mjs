@@ -1,3 +1,4 @@
+import { attachChild, hierarchy } from './hierarchy.mjs';
 // Compatibility layer for REST-shaped requests made by the existing solver.
 // Preserve the distinction between issue discussions, PR conversations and
 // inline reviews. Never infer the type by trying the same ID in both trackers.
@@ -92,10 +93,10 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
     const candidates = await p.listPullRequests({ ...target, state: 'all' });
     return candidates.filter(pr => pullRequestClosesIssue(pr, id, target.owner, target.repo)).map(pr => ({ event: 'cross-referenced', source: { issue: { ...restEntity(pr), pull_request: { merged_at: pr.merged_at } } } }));
   }
-  if (action === 'sub_issues' && p.gl) {
-    if (method === 'GET') return (await p.client.list(route + '/links')).filter(item => item.link_type === 'is_blocked_by').map(item => ({ ...item, number: item.iid, html_url: item.web_url }));
-    const issue = await p.client.request(`issues/${encode(body.sub_issue_id)}`);
-    return p.client.request(route + '/links', { method, body: { target_project_id: issue.project_id, target_issue_iid: issue.iid, link_type: 'is_blocked_by' } });
+  if (action === 'parent') return (await hierarchy(p, target)).parent;
+  if (action === 'sub_issues') {
+    if (method === 'GET') return (await hierarchy(p, target)).children;
+    if (method === 'POST') return attachChild(p, target, body.sub_issue_id);
   }
   throw new Error(`Unsupported ${p.name} ${kind} operation: ${action}`);
 }

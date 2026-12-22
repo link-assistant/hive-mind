@@ -1,3 +1,4 @@
+import { parseCloudUrl } from '../git-hosting/hosts.mjs';
 /**
  * Show a work session's pull request link in its Telegram status message as
  * soon as the PR exists (issue #3469).
@@ -30,6 +31,8 @@ const ISSUE_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+
 
 /** `{owner, repo, number, type: 'issue', normalized}` for a GitHub issue URL, or null. */
 export function parseIssueUrlContext(url) {
+  const cloud = parseCloudUrl(String(url || '').match(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/issues\/\d+\b/)?.[0]);
+  if (cloud?.valid && cloud.type === 'issue') return cloud;
   const match = ISSUE_URL_RE.exec(String(url || ''));
   if (!match) return null;
   const [, owner, repo, number] = match;

@@ -230,7 +230,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
         const tempFile = `/tmp/pr-progress-comment-${prNumber}-${Date.now()}.md`;
         await writeSanitizedPublicationFile(tempFile, progressSection);
         try {
-          await quietProbe($)`gh api repos/${owner}/${repo}/issues/comments/${state.commentId} --method PATCH --field body=@${tempFile}`;
+          await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber, 'pull', state.commentId)} --method PATCH --field body=@${tempFile}`;
         } finally {
           await fs.unlink(tempFile).catch(() => {});
         }

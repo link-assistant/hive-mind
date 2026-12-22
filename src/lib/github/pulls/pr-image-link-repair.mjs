@@ -396,7 +396,7 @@ export const repairPullRequestCommentLinks = async ({ $, owner, repo, prNumber, 
     if (!plan.changed || dryRun) continue;
     try {
       const payload = JSON.stringify({ body: await sanitizeForPublication(plan.body) });
-      const edit = await $({ stdin: payload })`gh api repos/${owner}/${repo}/issues/comments/${comment.id} -X PATCH --input -`;
+      const edit = await $({ stdin: payload })`gh api ${conversationPath(owner, repo, prNumber, 'pull', comment.id)} -X PATCH --input -`;
       if (edit && edit.code === 0) {
         stats.edited++;
       } else {

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
 import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 
 /**
@@ -95,7 +96,7 @@ export function parseRepositoryModeUrl(url) {
     owner: parsed.owner,
     repo: parsed.repo,
     fullName: `${parsed.owner}/${parsed.repo}`,
-    url: parsed.normalized || `https://github.com/${parsed.owner}/${parsed.repo}`,
+    url: parsed.canonical || parsed.normalized || `https://github.com/${parsed.owner}/${parsed.repo}`,
   };
 }
 
@@ -227,6 +228,10 @@ export async function attachSubIssues({ parentIssue, issues, run = runCommand, l
   const failed = [];
   const moved = [];
   const list = Array.isArray(issues) ? issues : [];
+  if (currentHost().name === 'bitbucket') {
+    await log?.('Bitbucket tracks the required issues in the combined issue description.');
+    return { attached, failed, moved };
+  }
 
   for (let index = 0; index < list.length; index++) {
     const issue = list[index];

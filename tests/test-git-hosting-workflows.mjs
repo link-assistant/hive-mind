@@ -192,3 +192,78 @@ test('git authentication uses an ephemeral host-scoped header', async () => {
   assert.equal(env.GIT_CONFIG_VALUE_0, expected.GIT_CONFIG_VALUE_0);
   assert.equal(env.GIT_CONFIG_KEY_0, 'http.https://gitlab.com/.extraheader');
 });
+
+test('session recovery rejects links to the same project on other hosts', async () => {
+  const { findSessionPullRequestUrlInText } = await import('../src/lib/github/pulls/session-own-pr.mjs');
+  const { parseIssueUrlContext } = await import('../src/lib/sessions/live-pr-link.mjs');
+  const { extractClosingIssueReferences } = await import('../src/lib/github/linking.mjs');
+  for (const [link, pr] of [
+    [bb + '/issues/13', pull],
+    [issue, gl + '/-/merge_requests/8'],
+  ]) {
+    const ctx = parseIssueUrlContext('Issue: ' + link);
+    assert.equal(findSessionPullRequestUrlInText('PR URL: https://github.com/team/project/pull/13\nPR URL: ' + pr, ctx), pr);
+    const refs = withTarget(ctx, () => extractClosingIssueReferences('Fixes https://github.com/team/project/issues/13\nCloses ' + link));
+    assert.deepEqual(refs, [{ owner: ctx.owner, repo: ctx.repo, number: '13' }]);
+  }
+});
+
+test('tool environments and publication are scoped to one host', async () => {
+  const { prepareToolGhAuth } = await import('../src/lib/github/auth/tool-env-gh-auth.mjs');
+  const env = { GITLAB_TOKEN: 'gitlab', BITBUCKET_TOKEN: 'bitbucket', GH_TOKEN: 'github' };
+  const run = () => assert.fail('unexpected gh auth check');
+  assert.deepEqual(await withTarget(issue, () => prepareToolGhAuth({ env, run })), { GITLAB_TOKEN: 'gitlab' });
+  assert.deepEqual(await withTarget(pull, () => prepareToolGhAuth({ env, run })), { BITBUCKET_TOKEN: 'bitbucket' });
+  const p = getProvider('bitbucket', {
+    fetch: async (url, { body }) => {
+      assert.equal(url, 'https://api.bitbucket.org/2.0/snippets');
+      assert.equal(body.get('is_private'), 'true');
+      assert.equal(await body.get('file').text(), 'sanitized');
+      return response({ id: 's', links: { html: { href: 'https://bitbucket.org/snippets/team/s' } } });
+    },
+  });
+  assert.equal((await p.createGist({ filename: 'log', content: 'sanitized' })).url, 'https://bitbucket.org/snippets/team/s');
+});
+
+test('GitLab hierarchy distinguishes local issue numbers from global IDs and blockers', async () => {
+  const { hierarchy, attachChild, reopenEvents } = await import('../src/lib/git-hosting/hierarchy.mjs');
+  const p = getProvider('gitlab', {
+    run: missing,
+    fetch: async (url, { body }) => {
+      if (new URL(url).pathname.endsWith('/resource_state_events')) return response([{ state: 'reopened', created_at: '2026-03-10', user: { username: 'person' } }]);
+      assert.equal(url, 'https://gitlab.com/api/graphql');
+      const { query, variables } = JSON.parse(body);
+      if (query.startsWith('mutation')) {
+        assert.deepEqual(variables, { id: 'gid://gitlab/WorkItem/123', child: 'gid://gitlab/WorkItem/234' });
+        return response({ data: { workItemUpdate: { errors: [], workItem: { id: variables.id } } } });
+      }
+      assert.equal(variables.iid, '13');
+      const children = { nodes: [{ iid: '14', state: 'OPEN', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } };
+      return response({ data: { namespace: { workItem: { id: 'gid://gitlab/WorkItem/123', features: { hierarchy: { children } } } } } });
+    },
+  });
+  const result = await hierarchy(p, target);
+  assert.equal(result.children[0].number, 14);
+  assert.equal(result.children[0].owner, 'team/tools');
+  await attachChild(p, target, 234);
+  assert.equal((await reopenEvents(p, target))[0].actor.login, 'person');
+});
+
+test('organizer limits writes to labels or Bitbucket component and kind', async () => {
+  const { createOrganizationGitHubClient } = await import('../src/lib/github/organize/index.mjs');
+  for (const repositoryUrl of [gl, bb]) {
+    const client = createOrganizationGitHubClient({
+      repositoryUrl,
+      transport: {
+        run: missing,
+        fetch: async (url, { method, body }) => {
+          assert.equal(method, 'PUT');
+          const payload = JSON.parse(body);
+          assert.deepEqual(payload, repositoryUrl === gl ? { labels: 'bug' } : { component: { name: 'bug', id: 1 }, kind: 'task' });
+          return response({ id: 42, iid: 13, state: 'open' });
+        },
+      },
+    });
+    await client.updateIssue(13, { addLabels: [{ name: 'bug', id: 1 }], removeLabels: [], type: repositoryUrl === bb ? { to: 'task' } : null }, { labels: [] });
+  }
+});

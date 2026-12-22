@@ -1,3 +1,5 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+import { credentials } from '../../git-hosting/transport.mjs';
 /**
  * `gh` must work inside every AI tool session, with the exact environment the
  * tool process receives.
@@ -33,7 +35,7 @@ const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile), { retryG
 const GH_TIMEOUT_MS = 30_000;
 
 /** Names that must never be rendered into a logged command line. */
-export const SECRET_TOOL_ENV_NAMES = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN']);
+export const SECRET_TOOL_ENV_NAMES = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN', 'GLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'BITBUCKET_API_TOKEN', 'BITBUCKET_ACCESS_TOKEN', 'BITBUCKET_TOKEN', 'BITBUCKET_APP_PASSWORD']);
 
 /** The directory `gh` reads in `env`: `GH_CONFIG_DIR`, else `$XDG_CONFIG_HOME/gh`, else `~/.config/gh`. */
 export const resolveGhConfigDir = (env = process.env, realHome = homedir()) => env.GH_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(env.HOME?.trim() || realHome, '.config'), 'gh');
@@ -94,6 +96,20 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
  * @returns {Promise<Object>} the variables to add to the tool environment
  */
 export const prepareToolGhAuth = async ({ env = process.env, toolEnv = {}, tool, run = execFileAsync } = {}) => {
+  const host = currentHost();
+  if (host.name !== 'github') {
+    const vars = Object.fromEntries(SECRET_TOOL_ENV_NAMES.filter(name => env[name] && (host.name === 'gitlab' ? /^(?:GITLAB|GLAB)_/.test(name) : name.startsWith('BITBUCKET_'))).map(name => [name, env[name]]));
+    if (host.name === 'gitlab') {
+      const { token } = credentials(host.name, env);
+      if (token) vars.GITLAB_TOKEN = token;
+      else {
+        const { stdout } = await run('glab', ['config', 'get', 'token', '--host', host.hostname], { env, timeout: GH_TIMEOUT_MS });
+        vars.GITLAB_TOKEN = stdout.trim();
+      }
+    }
+    if (!credentials(host.name, vars).token) throw new Error(`Missing ${host.displayName} credentials for ${tool || 'the AI tool'}`);
+    return vars;
+  }
   const ghEnv = await resolveGhAuthEnv({ env, run });
   await assertGhAuthenticatedInToolEnv({ toolEnv: { ...env, ...toolEnv, ...ghEnv }, tool, run });
   return ghEnv;

@@ -26,12 +26,12 @@ function reference(node) {
   if (!node?.project?.fullPath || !Number(node.iid)) throw new Error('Cannot identify the referenced work item');
   const parts = node.project.fullPath.split('/');
   const repo = parts.pop();
-  return { ...node, number: Number(node.iid), repo, owner: parts.join('/'), html_url: node.webUrl, repository: { nameWithOwner: node.project.fullPath }, state: node.state === 'CLOSED' ? 'CLOSED' : 'OPEN' };
+  return { ...node, number: Number(node.iid), repo, owner: parts.join('/'), url: node.webUrl, html_url: node.webUrl, repository: { nameWithOwner: node.project.fullPath }, state: node.state === 'CLOSED' ? 'CLOSED' : 'OPEN' };
 }
 
 // Dependencies (blocks/is_blocked_by) are distinct from child work items.
 // Never turn a dependency into a child or close it on the parent's behalf.
-export async function hierarchy(p, target) {
+export async function hierarchy(p, target, existingIssue) {
   const children = [];
   let parent = null;
   let id;
@@ -51,7 +51,7 @@ export async function hierarchy(p, target) {
       cursor = page.hasNextPage ? page.endCursor : null;
     } while (cursor);
   } else {
-    const issue = await p.getIssue(target);
+    const issue = existingIssue ?? (await p.getIssue(target));
     const link = parseCloudUrl(issue.body.match(/^Split from: (https:\/\/bitbucket\.org\/\S+)$/m)?.[1]);
     if (link?.valid && link.type === 'issue' && link.owner === target.owner && link.repo === target.repo) {
       // Only accept a reciprocal reference from the parent.

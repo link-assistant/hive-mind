@@ -33,7 +33,7 @@ for (const fixture of cases) {
     modules.set(new URL(name, src).href, module);
   };
   synthetic('./lib/runtime/modules/use-m-bootstrap.mjs', { ensureUseM: async () => {} });
-  synthetic('./lib/git-hosting/context.mjs', { repositoryUrl: (owner, repo) => 'https://github.com/' + owner + '/' + repo });
+  synthetic('./lib/git-hosting/context.mjs', { currentHost: () => ({ name: 'github' }), repositoryUrl: (owner, repo) => 'https://github.com/' + owner + '/' + repo });
   synthetic('./lib/github/rate-limit.mjs', { wrapDollarWithGhRetry: dollar => dollar });
   synthetic('./lib.mjs', { log, ghCmdRetry });
   synthetic('./lib/github/index.mjs', { detectRepositoryVisibility: async () => ({ isPublic: true }) });

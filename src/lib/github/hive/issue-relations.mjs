@@ -1,3 +1,4 @@
+import { hierarchy } from '../../git-hosting/hierarchy.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { getProvider, parseCloudUrl } from '../../git-hosting/index.mjs';
 // Issue #2615: make /hive respect GitHub issue relations when it fills its queue.
@@ -157,16 +158,17 @@ export const createGhGraphQLRunner =
  * @param {number} [deps.batchSize]
  * @returns {(urls: string[]) => Promise<Map<string, object>>}
  */
-export function createIssueRelationsFetcher({ execGraphQL, log = async () => {}, batchSize = 25 }) {
+export function createIssueRelationsFetcher({ execGraphQL, log = async () => {}, batchSize = 25, provider: injectedProvider }) {
   const fetchBatch = async refs => {
     if (currentHost().name !== 'github') {
-      const provider = getProvider();
+      const provider = injectedProvider ?? getProvider();
       const relations = [];
       for (const ref of refs) {
         const issue = await provider.getIssue(ref);
         const links = provider.gl ? await provider.client.list(provider.route({ ...ref, type: 'issue' }) + '/links') : [];
         const connection = type => ({ nodes: links.filter(item => item.link_type === type).map(item => ({ url: item.web_url, state: item.state === 'opened' ? 'OPEN' : 'CLOSED' })) });
-        relations.push(normalizeIssueRelations({ ...issue, blockedBy: connection('is_blocked_by'), blocking: connection('blocks') }));
+        const { parent, children } = await hierarchy(provider, ref, issue);
+        relations.push(normalizeIssueRelations({ ...issue, parent, subIssues: { nodes: children }, blockedBy: connection('is_blocked_by'), blocking: connection('blocks') }));
       }
       return relations;
     }

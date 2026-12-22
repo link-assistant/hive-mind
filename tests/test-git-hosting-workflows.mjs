@@ -414,3 +414,40 @@ test('GitHub API search and paginated Projects fallback preserve repository and 
     [14]
   );
 });
+
+test('Telegram terminal visibility uses the host of each tracked URL', async () => {
+  const { resolveTerminalWatchRepository } = await import('../src/lib/telegram/commands/telegram-terminal-watch-command.mjs');
+  const { currentHost } = await import('../src/lib/git-hosting/context.mjs');
+  const visible = async url =>
+    resolveTerminalWatchRepository({
+      statusResult: { command: 'solve ' + url },
+      parseGitHubUrl: parseUrl,
+      detectRepositoryVisibility: async () => {
+        await Promise.resolve();
+        return { isPublic: currentHost().name === 'github' };
+      },
+    });
+  const result = await Promise.all([visible(issue), visible(pull), visible('https://github.com/team/project/issues/13')]);
+  assert.deepEqual(
+    result.map(row => row.repoVisibility.isPublic),
+    [false, false, true]
+  );
+});
+
+test('Hive sees open children as well as native GitLab blockers', async () => {
+  const { createIssueRelationsFetcher } = await import('../src/lib/github/hive/issue-relations.mjs');
+  const p = getProvider('gitlab', {
+    run: missing,
+    fetch: async url => {
+      if (url.endsWith('graphql')) return response({ data: { namespace: { workItem: { features: { hierarchy: { children: { nodes: [{ iid: '14', state: 'OPENED', webUrl: gl + '/-/work_items/14', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } } } } } } } });
+      if (url.includes('/links?')) return response([{ link_type: 'is_blocked_by', state: 'opened', web_url: gl + '/-/issues/15' }]);
+      assert.ok(url.endsWith('/issues/13'));
+      return response({ iid: 13, state: 'opened', web_url: issue });
+    },
+  });
+  const fetchRelations = createIssueRelationsFetcher({ provider: p });
+  const relations = await withTarget(issue, () => fetchRelations([issue]));
+  const [record] = relations.values();
+  assert.deepEqual(record.subIssues, [{ state: 'OPEN', url: gl + '/-/issues/14' }]);
+  assert.deepEqual(record.blockedBy, [{ state: 'OPEN', url: gl + '/-/issues/15' }]);
+});

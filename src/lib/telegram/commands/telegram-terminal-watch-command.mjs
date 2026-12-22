@@ -6,6 +6,7 @@
  */
 
 import fs from 'fs/promises';
+import { withTarget } from '../../git-hosting/context.mjs';
 import { extractSessionIdFromText, decideLogDestination, resolveLogPath } from './telegram-log-command.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { parseSessionExitFooter } from '../../docker/isolation/index.mjs';
@@ -162,7 +163,7 @@ export async function resolveTerminalWatchRepository({ sessionInfo = null, statu
   if (!parsed?.valid || !parsed.owner || !parsed.repo) return { repoVisibility: null, repoDescription: null };
   try {
     return {
-      repoVisibility: await detectRepositoryVisibility(parsed.owner, parsed.repo),
+      repoVisibility: await withTarget(parsed, () => detectRepositoryVisibility(parsed.owner, parsed.repo)),
       repoDescription: `${parsed.owner}/${parsed.repo}`,
     };
   } catch (error) {

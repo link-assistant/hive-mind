@@ -112,7 +112,7 @@ test('resolveModelId resolves "grok" for agent tool', () => {
 });
 
 test('resolveModelId resolves "sonnet" for agent tool', () => {
-  assert.equal(resolveModelId('sonnet', 'agent'), 'anthropic/claude-sonnet-5-5'); // newest Sonnet (issue #2591)
+  assert.equal(resolveModelId('sonnet', 'agent'), 'anthropic/claude-sonnet-5-6'); // newest Sonnet (issue #2591)
 });
 
 test('resolveModelId resolves "gpt5" for codex tool', () => {
@@ -204,12 +204,12 @@ test('buildModelInfoString shows model in bold when matches requested (single mo
     tool: 'claude',
     modelsUsed: [
       {
-        modelId: 'claude-opus-5-5',
-        modelInfo: { name: 'Claude Opus 5.5', provider: 'Anthropic', knowledge: '2026-05' },
+        modelId: 'claude-opus-5-6',
+        modelInfo: { name: 'Claude Opus 5.6', provider: 'Anthropic', knowledge: '2026-05' },
       },
     ],
   });
-  assert.ok(result.includes('**Model: Claude Opus 5.5**'), `Expected bold model but got: ${result}`);
+  assert.ok(result.includes('**Model: Claude Opus 5.6**'), `Expected bold model but got: ${result}`);
   assert.ok(!result.includes('⚠️'), `Should not have warning when model matches but got: ${result}`);
 });
 

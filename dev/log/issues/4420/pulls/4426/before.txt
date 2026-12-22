@@ -1,0 +1,94 @@
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_closed","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.886Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"not_started","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.886Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_unavailable","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.886Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_closed","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.886Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_closed","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.886Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_link_unverified","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.886Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_closed","noticeFailed":true,"verificationInconclusive":false,"at":"2026-12-22T03:21:23.887Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_closed","noticeFailed":false,"verificationInconclusive":true,"at":"2026-12-22T03:21:23.887Z"}
+✖ both source issues closed as completed before solve, with no need to reopen either one (2.500083ms)
+✖ only a ready PR held solely for closure finishes successfully without claiming a merge (0.576542ms)
+✔ other blockers, unconfirmed notices and inconclusive verification remain failures (0.209625ms)
+✖ each GitHub reason can be switched independently through solve arguments (41.138208ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 1
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46.946416
+
+✖ failing tests:
+
+test at tests/issue-4420-closed-issue-auto-merge.test.mjs:26:1
+✖ both source issues closed as completed before solve, with no need to reopen either one (2.500083ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + [
+  +   {
+  +     details: [],
+  +     message: 'Issue #337 has been closed.',
+  +     reason: 'issue_closed',
+  +     resolution: 'Reopen issue #337 so auto-merge can complete, or merge this pull request manually.'
+  +   }
+  + ]
+  - []
+
+      at TestContext.<anonymous> (file:///repo/tests/issue-4420-closed-issue-auto-merge.test.mjs:37:12)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/issue-4420-closed-issue-auto-merge.test.mjs:41:1
+✖ only a ready PR held solely for closure finishes successfully without claiming a merge (0.576542ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///repo/tests/issue-4420-closed-issue-auto-merge.test.mjs:43:10)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/issue-4420-closed-issue-auto-merge.test.mjs:61:1
+✖ each GitHub reason can be switched independently through solve arguments (41.138208ms)
+  Error [YargsValidationError]: Unknown arguments: auto-merge-completed-issues, autoMergeCompletedIssues, auto-merge-duplicate-issues, autoMergeDuplicateIssues, auto-merge-not-planned-issues, autoMergeNotPlannedIssues
+
+  Did you mean `--auto-merge` option?
+
+  Check argument 5: "--auto-merge-not-planned-issues"
+      at enhanceArgumentError (file:///repo/src/input-diagnostics.lib.mjs:104:20)
+      at parseCliArgumentsWithLino (file:///repo/src/cli-arguments.lib.mjs:86:11)
+      at parseArguments (file:///repo/src/solve.config.lib.mjs:1094:12)
+      at parse (file:///repo/tests/issue-4420-closed-issue-auto-merge.test.mjs:62:30)
+      at TestContext.<anonymous> (file:///repo/tests/issue-4420-closed-issue-auto-merge.test.mjs:64:27)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    _enhanced: true,
+    inputLocations: [ { index: 4, input: '--auto-merge-not-planned-issues' } ],
+    [cause]: Error [YargsValidationError]: Unknown arguments: auto-merge-completed-issues, autoMergeCompletedIssues, auto-merge-duplicate-issues, autoMergeDuplicateIssues, auto-merge-not-planned-issues, autoMergeNotPlannedIssues
+        at file:///repo/src/solve.config.lib.mjs:967:21
+        at Object.fail (file:///node_modules/yargs/build/lib/usage.js:39:21)
+        at Object.unknownArguments (file:///node_modules/yargs/build/lib/validation.js:109:19)
+        at file:///node_modules/yargs/build/lib/yargs-factory.js:1495:78
+        at file:///node_modules/yargs/build/lib/command.js:233:17
+        at maybeAsyncResult (file:///node_modules/yargs/build/lib/utils/maybe-async-result.js:9:15)
+        at CommandInstance.handleValidationAndGetResult (file:///node_modules/yargs/build/lib/command.js:232:25)
+        at CommandInstance.applyMiddlewareAndGetResult (file:///node_modules/yargs/build/lib/command.js:284:20)
+        at CommandInstance.runCommand (file:///node_modules/yargs/build/lib/command.js:167:20)
+        at [runYargsParserAndExecuteCommands] (file:///node_modules/yargs/build/lib/yargs-factory.js:1419:93)
+  }

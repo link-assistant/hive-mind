@@ -34,26 +34,26 @@ const test = (name, fn) => {
 console.log('\n=== 1. Opus Default Model Tests (bare opus -> Opus 5, Issue #2096) ===');
 
 test('opus alias maps to claude-opus-5 in CLAUDE_MODELS (Issue #2096)', () => {
-  assert.strictEqual(CLAUDE_MODELS['opus'], 'claude-opus-5-5', 'opus should map to claude-opus-5-5');
+  assert.strictEqual(CLAUDE_MODELS['opus'], 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 
 test('opus alias maps to claude-opus-5 in availableModels (claude.lib.mjs)', () => {
-  assert.strictEqual(availableModels['opus'], 'claude-opus-5-5', 'opus should map to claude-opus-5-5');
+  assert.strictEqual(availableModels['opus'], 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 
 test('opus alias maps to claude-opus-5 in claudeModels (models/index.mjs)', () => {
-  assert.strictEqual(claudeModels['opus'], 'claude-opus-5-5', 'opus should map to claude-opus-5-5');
+  assert.strictEqual(claudeModels['opus'], 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 
 test('validateModelName accepts opus and maps to claude-opus-5', () => {
   const result = validateModelName('opus', 'claude');
   assert(result.valid, `opus should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5', 'opus should map to claude-opus-5-5');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 
-test('mapModelToId maps opus to claude-opus-5-5', () => {
+test('mapModelToId maps opus to claude-opus-5-6', () => {
   const result = mapModelToId('opus');
-  assert.strictEqual(result, 'claude-opus-5-5', 'mapModelToId should map opus to claude-opus-5-5');
+  assert.strictEqual(result, 'claude-opus-5-6', 'mapModelToId should map opus to claude-opus-5-6');
 });
 
 // ============================================================
@@ -121,7 +121,7 @@ test('claude-opus-4-5 alias maps to claude-opus-4-5-20251101', () => {
 test('sonnet alias still works (now maps to Sonnet 5, Issue #2003)', () => {
   const result = validateModelName('sonnet', 'claude');
   assert(result.valid, `sonnet should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-5', 'sonnet should map to claude-sonnet-5-5');
+  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 
 test('haiku alias still works', () => {
@@ -164,7 +164,7 @@ test('supports1mContext still returns true for claude-opus-4-6', () => {
 test('validateModelName accepts opus[1m] (bare opus now maps to Opus 5, Issue #2096)', () => {
   const result = validateModelName('opus[1m]', 'claude');
   assert(result.valid, `opus[1m] should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5[1m]', 'Should map to claude-opus-5-5[1m]');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'Should map to claude-opus-5-6[1m]');
   assert.strictEqual(result.has1mSuffix, true, 'Should indicate 1m suffix');
 });
 
@@ -184,7 +184,7 @@ test('validateModelName accepts opus-4-8[1m]', () => {
 
 test('mapModelToId handles opus[1m] (bare opus now maps to Opus 5, Issue #2096)', () => {
   const result = mapModelToId('opus[1m]');
-  assert.strictEqual(result, 'claude-opus-5-5[1m]', 'mapModelToId should handle opus[1m]');
+  assert.strictEqual(result, 'claude-opus-5-6[1m]', 'mapModelToId should handle opus[1m]');
 });
 
 test('mapModelToId handles claude-opus-4-8[1m]', () => {
@@ -338,13 +338,13 @@ console.log('\n=== 10. Case Insensitivity Tests ===');
 test('validateModelName handles OPUS (uppercase, bare opus now maps to Opus 5, Issue #2096)', () => {
   const result = validateModelName('OPUS', 'claude');
   assert(result.valid, `OPUS should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5', 'OPUS should map to claude-opus-5-5');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6', 'OPUS should map to claude-opus-5-6');
 });
 
 test('validateModelName handles OPUS[1M] (uppercase, bare opus now maps to Opus 5.5, Issue #2771)', () => {
   const result = validateModelName('OPUS[1M]', 'claude');
   assert(result.valid, `OPUS[1M] should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5[1m]', 'OPUS[1M] should map to claude-opus-5-5[1m]');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'OPUS[1M] should map to claude-opus-5-6[1m]');
 });
 
 test('validateModelName handles CLAUDE-OPUS-4-8 (uppercase full ID)', () => {

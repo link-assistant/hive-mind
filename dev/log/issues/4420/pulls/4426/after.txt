@@ -1,0 +1,147 @@
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"held","reason":"issue_closed","at":"2026-12-22T03:34:43.041Z"}
+✔ both source issues closed as completed before solve, with no need to reopen either one (1.3065ms)
+✔ only a ready PR held solely for closure finishes successfully without claiming a merge (2.035041ms)
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"not_started","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.043Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_unavailable","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.043Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_closed","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.043Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_link_unverified","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.043Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_link_unverified","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.043Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":null,"noticeFailed":true,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.043Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":"issue_link_unverified","noticeFailed":false,"verificationInconclusive":false,"at":"2026-12-22T03:34:43.044Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"incomplete","mergeStop":null,"noticeFailed":false,"verificationInconclusive":true,"at":"2026-12-22T03:34:43.044Z"}
+✔ other blockers, unconfirmed notices and inconclusive verification remain failures (0.329541ms)
+✔ each GitHub reason can be switched independently through solve arguments (48.427708ms)
+
+🔀 AUTO-MERGE:               Checking if PR can be merged...
+  ✅ CI checks passed:       Checking mergeability...
+🔗 Ensuring PR #341 links issue #337 before merging...
+
+  ⚠️ AUTO-MERGE HELD BACK:   Issue #337 was closed as not planned.
+     Action:               If the work should proceed, reopen issue #337 and rerun solve, or merge this pull request manually.
+🛑 Automation stopped [issue_closed]: the linked issue is closed, so auto-merge was held back
+   💬 Posted stop reason to #341: the linked issue is closed, so auto-merge was held back
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"held","reason":"issue_closed","at":"2026-12-22T03:34:43.409Z"}
+
+🔀 AUTO-MERGE:               Checking if PR can be merged...
+  ✅ CI checks passed:       Checking mergeability...
+🔗 Ensuring PR #341 links issue #337 before merging...
+
+  ⚠️ AUTO-MERGE HELD BACK:   Issue #337 was closed as not planned.
+     Action:               If the work should proceed, reopen issue #337 and rerun solve, or merge this pull request manually.
+🛑 Automation stopped [issue_closed]: the linked issue is closed, so auto-merge was held back
+   💬 Posted stop reason to #341: the linked issue is closed, so auto-merge was held back
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"held","reason":"issue_closed","at":"2026-12-22T03:34:43.454Z"}
+
+🔀 AUTO-MERGE:               Checking if PR can be merged...
+  ✅ CI checks passed:       Checking mergeability...
+🔗 Ensuring PR #341 links issue #337 before merging...
+
+  ⚠️ AUTO-MERGE HELD BACK:   Issue #337 was closed as a duplicate.
+     Action:               If the work should proceed, reopen issue #337 and rerun solve, or merge this pull request manually.
+🛑 Automation stopped [issue_closed]: the linked issue is closed, so auto-merge was held back
+   💬 Posted stop reason to #341: the linked issue is closed, so auto-merge was held back
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"held","reason":"issue_closed","at":"2026-12-22T03:34:43.486Z"}
+
+🔀 AUTO-MERGE:               Checking if PR can be merged...
+  ✅ CI checks passed:       Checking mergeability...
+🔗 Ensuring PR #341 links issue #337 before merging...
+  ✅ PR is mergeable:        Attempting to merge...
+   Branch cleanup:         will delete branch after successful merge
+🔒 Closed by GitHub: o/ui#337
+🎉 PR MERGED SUCCESSFULLY!
+   Linked issues:          🔒 Closed by GitHub: o/ui#337
+
+🔀 AUTO-MERGE:               Checking if PR can be merged...
+  ✅ CI checks passed:       Checking mergeability...
+🔗 Ensuring PR #341 links issue #337 before merging...
+  ✅ PR is mergeable:        Attempting to merge...
+   Branch cleanup:         will delete branch after successful merge
+ℹ️  Already closed as not completed, not by this merge: o/ui#337 (duplicate)
+🎉 PR MERGED SUCCESSFULLY!
+   Linked issues:          ℹ️  Already closed as not completed, not by this merge: o/ui#337 (duplicate)
+
+🔀 AUTO-MERGE:               Checking if PR can be merged...
+  ✅ CI checks passed:       Checking mergeability...
+🔗 Ensuring PR #341 links issue #337 before merging...
+  ✅ PR is mergeable:        Attempting to merge...
+   Branch cleanup:         will delete branch after successful merge
+ℹ️  Already closed as not completed, not by this merge: o/ui#337 (not planned)
+🎉 PR MERGED SUCCESSFULLY!
+   Linked issues:          ℹ️  Already closed as not completed, not by this merge: o/ui#337 (not planned)
+
+[2026-12-22T03:34:43.619Z] 🔄 AUTO-RESTART-UNTIL-MERGEABLE MODE ACTIVE
+[2026-12-22T03:34:43.619Z]    Monitoring PR:          #341
+[2026-12-22T03:34:43.619Z]    Mode:                   Auto-merge (will merge when ready)
+[2026-12-22T03:34:43.619Z]    Checking interval:      120 seconds (minimum: 120s)
+[2026-12-22T03:34:43.619Z]    Initial cooldown:       120 seconds
+[2026-12-22T03:34:43.620Z]    Max restart iterations: 5
+[2026-12-22T03:34:43.620Z]    Max limit resumes:      5
+[2026-12-22T03:34:43.620Z]    Watch timeout:          24 hour(s)
+[2026-12-22T03:34:43.620Z]    Wait for all repo actions: No (PR-scoped CI only)
+[2026-12-22T03:34:43.620Z]    Stop conditions:        PR merged, PR closed, or becomes mergeable
+[2026-12-22T03:34:43.620Z]    Restart triggers:       New comments and reviews, unresolved review threads, review bot findings, issue title/description edits, CI failures, merge conflicts
+[2026-12-22T03:34:43.620Z]    Review bots:            none (--review-bots none)
+
+[2026-12-22T03:34:43.620Z] Press Ctrl+C to stop watching manually
+
+[2026-12-22T03:34:43.621Z] ⏳ Initial cooldown:         Waiting 120s before first check...
+[HIVE-MIND SOLVE] {"phase":"watch","check":0,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-22T03:34:43.616Z","deadline":"2026-12-23T03:34:43.616Z","at":"2026-12-22T03:34:43.621Z"}
+[2026-12-22T03:34:43.623Z] ✅ Cooldown complete:        Starting monitoring loop
+
+[HIVE-MIND SOLVE] {"phase":"watch","check":1,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-22T03:34:43.616Z","deadline":"2026-12-23T03:34:43.616Z","at":"2026-12-22T03:34:43.623Z"}
+[2026-12-22T03:34:43.632Z] 🔍 Check #1:                 2026-12-22T03:34:43.623Z
+[HIVE-MIND SOLVE] {"phase":"watch","check":1,"blocker":"none","blockerLabel":"nothing (no merge blockers)","detail":null,"since":"2026-12-22T03:34:43.616Z","deadline":"2026-12-23T03:34:43.616Z","at":"2026-12-22T03:34:43.639Z"}
+[2026-12-22T03:34:43.652Z]   🔍 Multi-mechanism CI consensus check: Waiting 10s then verifying...
+[2026-12-22T03:34:43.673Z]   ✅ All CI mechanisms agree: CheckRuns=success, WorkflowRuns=complete(1), RepoActions=skipped
+[2026-12-22T03:34:43.674Z] ✅ PR IS MERGEABLE!
+[2026-12-22T03:34:43.674Z] 🔗 Ensuring PR #341 links issue #337 before merging...
+
+[2026-12-22T03:34:43.686Z]   ⚠️ AUTO-MERGE HELD BACK:   Issue #337 was closed as not planned.
+[2026-12-22T03:34:43.686Z]      Action:               If the work should proceed, reopen issue #337 and rerun solve, or merge this pull request manually.
+[2026-12-22T03:34:43.686Z] 🛑 Automation stopped [issue_closed]: the linked issue is closed, so auto-merge was held back
+[2026-12-22T03:34:43.692Z]    💬 Posted stop reason to #341: the linked issue is closed, so auto-merge was held back
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"held","reason":"issue_closed","check":1,"since":"2026-12-22T03:34:43.616Z","at":"2026-12-22T03:34:43.692Z"}
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"held","reason":"issue_closed","at":"2026-12-22T03:34:43.692Z"}
+
+[2026-12-22T03:34:43.693Z] 🔄 AUTO-RESTART-UNTIL-MERGEABLE MODE ACTIVE
+[2026-12-22T03:34:43.693Z]    Monitoring PR:          #341
+[2026-12-22T03:34:43.693Z]    Mode:                   Auto-merge (will merge when ready)
+[2026-12-22T03:34:43.693Z]    Checking interval:      120 seconds (minimum: 120s)
+[2026-12-22T03:34:43.693Z]    Initial cooldown:       120 seconds
+[2026-12-22T03:34:43.693Z]    Max restart iterations: 5
+[2026-12-22T03:34:43.693Z]    Max limit resumes:      5
+[2026-12-22T03:34:43.693Z]    Watch timeout:          24 hour(s)
+[2026-12-22T03:34:43.693Z]    Wait for all repo actions: No (PR-scoped CI only)
+[2026-12-22T03:34:43.694Z]    Stop conditions:        PR merged, PR closed, or becomes mergeable
+[2026-12-22T03:34:43.694Z]    Restart triggers:       New comments and reviews, unresolved review threads, review bot findings, issue title/description edits, CI failures, merge conflicts
+[2026-12-22T03:34:43.694Z]    Review bots:            none (--review-bots none)
+
+[2026-12-22T03:34:43.694Z] Press Ctrl+C to stop watching manually
+
+[2026-12-22T03:34:43.694Z] ⏳ Initial cooldown:         Waiting 120s before first check...
+[HIVE-MIND SOLVE] {"phase":"watch","check":0,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-22T03:34:43.692Z","deadline":"2026-12-23T03:34:43.692Z","at":"2026-12-22T03:34:43.694Z"}
+[2026-12-22T03:34:43.695Z] ✅ Cooldown complete:        Starting monitoring loop
+
+[HIVE-MIND SOLVE] {"phase":"watch","check":1,"blocker":"checking","blockerLabel":"the next GitHub check","detail":null,"since":"2026-12-22T03:34:43.692Z","deadline":"2026-12-23T03:34:43.692Z","at":"2026-12-22T03:34:43.695Z"}
+[2026-12-22T03:34:43.704Z] 🔍 Check #1:                 2026-12-22T03:34:43.695Z
+[HIVE-MIND SOLVE] {"phase":"watch","check":1,"blocker":"none","blockerLabel":"nothing (no merge blockers)","detail":null,"since":"2026-12-22T03:34:43.692Z","deadline":"2026-12-23T03:34:43.692Z","at":"2026-12-22T03:34:43.709Z"}
+[2026-12-22T03:34:43.721Z]   🔍 Multi-mechanism CI consensus check: Waiting 10s then verifying...
+[2026-12-22T03:34:43.729Z]   ✅ All CI mechanisms agree: CheckRuns=success, WorkflowRuns=complete(1), RepoActions=skipped
+[2026-12-22T03:34:43.729Z] ✅ PR IS MERGEABLE!
+[2026-12-22T03:34:43.729Z] 🔗 Ensuring PR #341 links issue #337 before merging...
+[2026-12-22T03:34:43.741Z] 🔀 Auto-merging PR...
+[2026-12-22T03:34:43.741Z]    Branch cleanup:         will delete branch after successful merge
+🔒 Closed by GitHub: o/ui#337
+[2026-12-22T03:34:43.750Z] 🎉 PR MERGED SUCCESSFULLY!
+[2026-12-22T03:34:43.750Z]    Pull request:           #341 has been auto-merged
+[2026-12-22T03:34:43.750Z]    Linked issues:          🔒 Closed by GitHub: o/ui#337
+[HIVE-MIND SOLVE] {"phase":"finished","decision":"success","reason":"auto-merged","check":1,"since":"2026-12-22T03:34:43.692Z","at":"2026-12-22T03:34:43.755Z"}
+✔ solve rechecks closure after CI, posts actionable holds, and merges only when allowed (663.304458ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 717.716125

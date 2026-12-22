@@ -3,6 +3,7 @@
  * on the unchanged issue link checks (issue #2335). All reads fail closed.
  */
 import { checkIssueLinksBeforeMerge, ghJson, ghPaginated, issueKey, runLinkGh } from './issue-link-verification.lib.mjs';
+import { closedIssueBlocker } from './solve.closed-issue.lib.mjs';
 import { isRequirementsReportEnabled } from './issue-completion.prompts.lib.mjs';
 import { buildRequirementsBlocker, evaluateRequirementsReport, extractExplicitRequirements, requirementFeedback, requirementSourceDigest } from './issue-requirements.lib.mjs';
 
@@ -44,20 +45,24 @@ export async function fetchRequirementsSnapshot({ owner, repo, prNumber, issueNu
  * --match-head-commit; `snapshot` is the link snapshot, passed on unchanged for
  * post-merge closing.
  */
-export async function checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber = null, run = runLinkGh, logger = async () => {}, verbose = false, allowCrossRepositoryClosing = true, requirementsReport = isRequirementsReportEnabled() }) {
+export async function checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber = null, run = runLinkGh, logger = async () => {}, verbose = false, allowCrossRepositoryClosing = true, closedIssuePolicy = null, requirementsReport = isRequirementsReportEnabled() }) {
   const links = await checkIssueLinksBeforeMerge({ owner, repo, prNumber, issueNumber, run, logger, verbose, allowCrossRepositoryClosing });
   const headSha = links.snapshot?.headSha ?? null;
-  if (links.blocker || !links.snapshot?.issues?.length) return { ...links, headSha };
+  // Re-evaluate the primary issue after CI and on each merge attempt. It
+  // may have reopened or changed reason since the terminal-state probe.
+  // Manual merges omit this policy. Link and completion failures take priority.
+  const closure = closedIssuePolicy && closedIssueBlocker(links.snapshot?.primaryIssue, closedIssuePolicy);
+  if (links.blocker || !links.snapshot?.issues?.length) return { ...links, blocker: links.blocker || closure, headSha };
   if (!requirementsReport) {
     if (verbose) await logger('Requirements report check skipped: it is experimental and off by default (--requirements-report or HIVE_MIND_REQUIREMENTS_REPORT=true enables it)', { verbose: true });
-    return { ...links, headSha };
+    return { ...links, blocker: closure, headSha };
   }
   try {
     const { snapshot } = links;
     const { requirements } = await fetchRequirementSources({ owner, repo, prNumber, issues: snapshot.issues, run });
     const blocker = evaluateRequirementsReport({ prBody: snapshot.pr.body, headSha, issues: requirements });
     if (!blocker && verbose) await logger(`Requirements verified for ${requirements.length} issue(s) at ${headSha}`, { verbose: true });
-    return { blocker, snapshot, headSha, requirements };
+    return { blocker: blocker || closure, snapshot, headSha, requirements };
   } catch (error) {
     await logger(`Could not verify issue completion before merge: ${error.message}`, { level: 'warning' });
     return { blocker: buildRequirementsBlocker([error.message], 'issue_completion_verification_failed'), snapshot: null, headSha: null };

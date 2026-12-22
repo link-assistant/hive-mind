@@ -355,11 +355,12 @@ export const runEnsureAllSubIssuesAddressed = async ({ issueUrl, owner, repo, is
  * @returns {Promise<{reason: string, message: string, details: string[], resolution: string}|null>} merge blocker, or null
  */
 export const checkClosingReferencesBeforeMerge = async ({ owner, repo, issueNumber, prNumber, argv = {} }) => {
+  const { closedIssueMergePolicy } = await import('./solve.closed-issue.lib.mjs');
   const { checkIssueCompletionBeforeMerge } = await import('./issue-completion.lib.mjs');
   const { issueClosingOptions } = await import('./post-merge-issue-closing.lib.mjs');
   const { isRequirementsReportEnabled } = await import('./issue-completion.prompts.lib.mjs');
   const { allowCrossRepositoryClosing } = issueClosingOptions(argv);
-  const { blocker } = await checkIssueCompletionBeforeMerge({ owner, repo, issueNumber, prNumber, logger: log, verbose: argv.verbose, allowCrossRepositoryClosing, requirementsReport: isRequirementsReportEnabled(argv) });
+  const { blocker } = await checkIssueCompletionBeforeMerge({ owner, repo, issueNumber, prNumber, logger: log, verbose: argv.verbose, allowCrossRepositoryClosing, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: isRequirementsReportEnabled(argv) });
   return blocker;
 };
 

@@ -56,7 +56,7 @@ const replay = (events, requestedModel) => {
 console.log('\n📋 Alias table (Issue #2840, #2591)\n');
 
 await test('opus resolves to the model Claude Code runs today', () => {
-  assert.equal(resolveModelId('opus', 'claude'), 'claude-opus-5-5');
+  assert.equal(resolveModelId('opus', 'claude'), 'claude-opus-5-6');
 });
 
 await test('the default fallback for opus no longer skips Opus 5', () => {

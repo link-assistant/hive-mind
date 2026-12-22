@@ -154,7 +154,7 @@ export const STOP_REASONS = {
   },
   issue_closed: {
     title: 'the linked issue is closed, so auto-merge was held back',
-    detail: 'The pull request is ready to merge. A closed issue never stops work on the pull request — it only blocks the automatic merge.',
+    detail: 'The closure reason of the linked issue prevents automatic merging under the current settings.',
     nextSteps: ['Reopen the linked issue and re-run the command so auto-merge can complete.', 'Or merge this pull request manually — it is ready.'],
   },
   issue_unavailable: {
@@ -300,16 +300,25 @@ export const buildAutomationStopComment = ({ reason, mode = null, message = null
  */
 export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null }) => {
   const reasons = blockers.filter(Boolean);
-  const sections = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready, but it was not merged automatically`, '', 'All merge requirements are satisfied — CI passed, there are no conflicts, and there are no pending changes.', '', 'Auto-merge (`--auto-merge`) was requested but is being held back:'];
+  const closure = reasons.find(blocker => blocker.reason === 'issue_closed');
+  const ready = reasons.length === 1;
+  const heading = ready ? 'this pull request is ready' : 'resolve the blockers below';
+  const sections = closure ? [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: ${heading}`, '', 'Auto-merge is on hold. The pull request and branch remain available for review.'] : [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready, but it was not merged automatically`, '', 'All merge requirements are satisfied — CI passed, there are no conflicts, and there are no pending changes.', '', 'Auto-merge (`--auto-merge`) was requested but is being held back:'];
 
   for (const blocker of reasons) {
     sections.push('', `- **${blocker.message}** (\`${blocker.reason}\`)`);
     for (const detail of blocker.details || []) {
       sections.push(`  - ${detail}`);
     }
-    if (blocker.resolution) {
+    if (blocker !== closure && blocker.resolution) {
       sections.push(`  - ➡️ ${blocker.resolution}`);
     }
+  }
+
+  if (closure) {
+    const target = issueNumber ? `issue #${issueNumber}` : 'the linked issue';
+    sections.push('', ready ? `If this work is still wanted, you can merge this pull request manually. To retry automatic merging, reopen ${target} and rerun solve.` : `Reopen ${target} if this work is still wanted. Resolve the other blockers before retrying.`);
+    return sections.join('\n');
   }
 
   // Issue #2306: the next steps depend on what holds the merge back.

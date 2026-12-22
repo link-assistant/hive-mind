@@ -12,6 +12,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/380
  */
 import crypto from 'crypto';
+import { hosts } from '../../git-hosting/hosts.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
 import { taskCredentials } from '../../git-hosting/transport.mjs';
 import { execFile, spawn } from 'node:child_process';
@@ -165,6 +166,8 @@ export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = 
     return env;
   }
 }
+const routerHostingError = hosting => `The Docker router can only authorize GitHub repositories. It cannot issue a scoped credential for ${hosts[hosting].displayName}. No task was started.`;
+
 /**
  * Build the `$` (start-command) arguments that launch a Docker-isolated task
  * using start-command's NATIVE Docker backend (`$ --isolated docker`).
@@ -186,7 +189,10 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const { sessionId, tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, routerToken = null, installGuard = installGitPushGuard, imageProvenance = null } = options;
   // Explicit authority selection cannot fall back to native credential mounts
   // when token provisioning fails, including callers of this builder directly.
-  const routerActive = isRouterEnabled({ useRouter, env });
+  const target = parseUrl(args[0]);
+  const hosting = target.provider || 'github';
+  const routerActive = isRouterEnabled({ useRouter: useRouter || hasUseRouterFlag(args), env });
+  if (routerActive && hosting !== 'github') throw new Error(routerHostingError(hosting));
   if (routerActive && !routerToken) throw new Error('Router isolation requires an issued task token; native credential fallback is prohibited.');
   const routerEndpoint = routerActive ? resolveRouterTaskRoute({ tool, env }) : { baseUrl: null, external: false };
   if (routerEndpoint.error) throw new Error(routerEndpoint.error);
@@ -230,8 +236,6 @@ export async function prepareDockerIsolationStart(command, args, options) {
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
   const providerProjection = await planToolProviderProjection({ tool, env, homeDir, useRouter: routerWired, nativeAuth });
-  const target = parseUrl(args[0]);
-  const hosting = target.provider || 'github';
   // A routed task must never inherit native host tokens.
   const credentials = !routerWired && target.valid ? await taskCredentials(hosting, env) : {};
   const launchEnv = { ...providerProjection.env, ...credentials };
@@ -432,6 +436,14 @@ export async function executeWithIsolation(command, args, options = {}) {
   if (backend !== 'docker' && containerResourceLimitsConfigured) {
     return failLaunch(`Container resource limits require the Docker isolation backend, not '${backend}'`);
   }
+  // Check before acquiring the sidecar. A router lease can authorize GitHub
+  // requests even without a native token or a mounted gh configuration.
+  const hostEnv = options.env || process.env;
+  const useRouter = options.useRouter === true || hasUseRouterFlag(args);
+  if (backend === 'docker' && isRouterEnabled({ useRouter, env: hostEnv })) {
+    const { provider } = parseUrl(args[0]);
+    if (provider && provider !== 'github') return failLaunch(routerHostingError(provider));
+  }
   const binPath = await findStartCommandBinary();
   if (!binPath) {
     return failLaunch('start-command ($) not found', { warning: '⚠️ WARNING: start-command ($) not found in PATH\nPlease install: npm install -g start-command' });
@@ -440,7 +452,6 @@ export async function executeWithIsolation(command, args, options = {}) {
     console.log(`[VERBOSE] isolation-runner: Using $ binary at: ${binPath}`);
     console.log(`[VERBOSE] isolation-runner: Backend: ${backend}, Session ID: ${sessionId}`);
   }
-  const hostEnv = options.env || process.env;
   let imageProvenance = null;
   if (backend === 'docker') {
     const daemonError = await checkDockerDaemonReachability(hostEnv);
@@ -448,7 +459,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // Validate against the same refreshed image that the task will use.
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
-    if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter: options.useRouter === true || hasUseRouterFlag(args), env: hostEnv })) {
+    if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter, env: hostEnv })) {
       const { validateCodexLaunchModel } = await import('../../agents/codex/launch-model.mjs');
       const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });
       if (error) return failLaunch(error);
@@ -465,7 +476,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   // mounts with a token scoped to it alone. Like the Formal AI lease this is
   // taken before the container exists, because the token is part of the
   // environment the container is created with — and like it, it fails closed.
-  const { router, error: routerError } = await acquireRouterForTask({ backend, useRouter: options.useRouter === true || hasUseRouterFlag(args), model: options.model ?? null, tool: options.tool ?? 'claude', githubRepo: options.githubRepo ?? null, sessionId, env: hostEnv, verbose });
+  const { router, error: routerError } = await acquireRouterForTask({ backend, useRouter, model: options.model ?? null, tool: options.tool ?? 'claude', githubRepo: options.githubRepo ?? null, sessionId, env: hostEnv, verbose });
   if (routerError) {
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
     return failLaunch(routerError);

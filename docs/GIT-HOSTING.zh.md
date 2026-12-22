@@ -35,7 +35,7 @@ hive https://bitbucket.org/workspace/project --all-issues --once --dry-run
 
 找不到命令或命令行不支持选项时，适配器可以使用平台的 HTTP API。请在环境中提供对应的令牌。远程拒绝或写入结果不确定时不会改用另一通道重复写入。Git 的克隆、获取和推送使用仅针对目标主机的临时认证头。各平台 API 地址固定，允许列表不包含自定义服务器。
 
-本地编排器和 Telegram 辅助容器可以同时处理多个平台的任务。编排器只向每个工作进程传递所选平台的令牌变量。Docker 任务按变量名接收这些变量。如果宿主机已通过 `glab` 登录，未安装 `glab` 的镜像也可使用该 GitLab 令牌。实验性 `--use-router` 托管代理仅支持 GitHub。通过路由器运行的 Docker 任务不会收到平台的原始令牌，因此无法通过该代理执行需要身份验证的 GitLab 或 Bitbucket 操作。
+本地编排器和 Telegram 辅助容器可以同时处理多个平台的任务。编排器只向每个工作进程传递所选平台的令牌变量。Docker 任务按变量名接收这些变量。如果宿主机已通过 `glab` 登录，未安装 `glab` 的镜像也可使用该 GitLab 令牌。实验性 Docker 代理 `--use-router` 只能为 GitHub 仓库授权。对于 GitLab 和 Bitbucket，Docker 会在请求路由器令牌前拒绝这种组合。常规 Docker 任务使用所选平台的凭据。
 
 设置 `HIVE_MIND_HOSTING_DEBUG=1` 后，标准错误流将显示主机、请求方法和传输方式。默认关闭，跟踪中不含请求正文和凭据。
 

@@ -950,9 +950,23 @@ test('isolated workers receive only the selected host credentials by environment
       );
     }
   }
-  const routed = await prepareDockerIsolationStart('solve', [issue], { ...options, useRouter: true, routerToken: 'scoped', installGuard: () => ({ installed: true, dir: '/guard' }) });
+  // A routed GitHub task receives only a lease, never the native credentials.
+  const routedOptions = { ...options, useRouter: true, routerToken: 'scoped', installGuard: () => ({ installed: true, dir: '/guard' }) };
+  const routed = await prepareDockerIsolationStart('solve', ['https://github.com/team/project/issues/13'], routedOptions);
+  assert.equal(routed.launchEnv.GH_TOKEN, 'scoped');
   assert.equal(routed.launchEnv.GITLAB_TOKEN, undefined);
   assert.ok(!routed.startArgs.includes('GITLAB_TOKEN'));
+});
+
+test('the GitHub-only Docker router cannot issue a hosting token to another provider’s task', async () => {
+  const { prepareDockerIsolationStart, executeWithIsolation } = await import('../src/lib/docker/isolation/index.mjs');
+  for (const url of [issue, pull]) {
+    const options = { sessionId: 'host-902', env: { HIVE_MIND_USE_ROUTER: '1' }, homeDir: '/home/box', existsSync: () => true, routerToken: 'scoped', installGuard: () => ({ installed: true, dir: '/guard' }) };
+    await assert.rejects(prepareDockerIsolationStart('solve', [url], options), /router.*GitHub/i);
+    const launch = await executeWithIsolation('solve', [url, '--use-router'], { backend: 'docker', env: {} });
+    assert.equal(launch.success, false);
+    assert.match(launch.error, /router.*GitHub/i);
+  }
 });
 
 test('the task image can use a host glab login without mounting unrelated config', async () => {

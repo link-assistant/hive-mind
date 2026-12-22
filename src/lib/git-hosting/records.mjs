@@ -57,9 +57,11 @@ export function entity(data, target) {
   const isCrossRepository = source !== `${owner}/${repo}` || (data.source_project_id != null && data.source_project_id !== data.target_project_id);
   const maintainerCanModify = target.provider === 'gitlab' ? headRepository.permissions?.push === true || (data.allow_collaboration ?? data.allow_maintainer_to_push) : data.maintainer_can_modify;
   const isDraft = !!(data.draft || data.work_in_progress);
-  const conflict = data.has_conflicts || data.mergeable === false || data.merge_status === 'cannot_be_merged';
+  const detail = data.detailed_merge_status;
+  const conflict = data.has_conflicts || data.mergeable === false || detail === 'conflict' || (!detail && data.merge_status === 'cannot_be_merged');
+  const blocked = ['not_approved', 'ci_must_pass', 'discussions_not_resolved', 'requested_changes', 'status_checks_must_pass', 'security_policy_violations', 'merge_request_blocked', 'need_rebase'].includes(detail);
   const clean = data.mergeable === true || data.detailed_merge_status === 'mergeable' || (!data.detailed_merge_status && data.merge_status === 'can_be_merged');
-  const mergeStateStatus = conflict ? 'DIRTY' : isDraft ? 'DRAFT' : data.mergeable_state?.toUpperCase() || (clean ? 'CLEAN' : 'UNKNOWN');
+  const mergeStateStatus = conflict ? 'DIRTY' : isDraft ? 'DRAFT' : blocked ? 'BLOCKED' : data.mergeable_state?.toUpperCase() || (clean ? 'CLEAN' : 'UNKNOWN');
   const mergedAt = data.merged_at || (merged ? data.closed_on || value.updatedAt : null);
   return { ...value, headRefName, headRefOid, baseRefName, baseRefOid, headRepository, headRepositoryOwner, isCrossRepository, isDraft, draft: isDraft, merged, mergedAt, merged_at: mergedAt, mergeStateStatus, mergeable: conflict ? 'CONFLICTING' : clean ? 'MERGEABLE' : 'UNKNOWN', merge_commit_sha: data.merge_commit_sha || data.merge_commit?.hash, maintainerCanModify, maintainer_can_modify: maintainerCanModify, head: data.head || { ref: headRefName, sha: headRefOid, repo: headRepository, user: headRepositoryOwner }, base: data.base || { ref: baseRefName, sha: baseRefOid, repo: { full_name: `${owner}/${repo}` } } };
 }

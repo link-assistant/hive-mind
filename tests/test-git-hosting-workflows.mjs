@@ -292,7 +292,7 @@ test('Bitbucket ready labels must belong to the authenticated account', async ()
 
 test('Bitbucket merge checks require a successful Git check and respect blocking policies', async () => {
   let values = [];
-  const p = getProvider('bitbucket', { fetch: async url => response(url.endsWith('/checks') ? { values } : { state: 'OPEN', id: 13 }) });
+  const p = getProvider('bitbucket', { fetch: async url => response(new URL(url).pathname.endsWith('/checks') ? { values } : { state: 'OPEN', id: 13 }) });
   const status = async () => JSON.parse(await dispatch(p, ['pr', 'view', '13', '--json', 'mergeStateStatus'], 'team/project')).mergeStateStatus;
   assert.equal(await status(), 'UNKNOWN');
   values = [{ type: 'git_mergeability_check', status: 'PASSED' }];

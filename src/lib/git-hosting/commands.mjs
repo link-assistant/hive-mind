@@ -88,22 +88,32 @@ async function run(p, defaultRepo, values, o, fields) {
   if (kind !== 'pr' && kind !== 'issue') throw new Error(`Unsupported ${p.name} command: ${kind} ${action}`);
   const target = { ...repo, type: kind === 'pr' ? 'pull' : 'issue', number: url?.number || id };
   if (url && url.type !== target.type) throw new Error('Wrong entity type');
+  const keys = o.json?.split(',') || [];
+  const needsChecks = p.bb && kind === 'pr' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key));
+  const needsLabels = p.bb && keys.includes('labels') && !(action === 'list' && o.labels?.length);
+  async function addBitbucketFields(row) {
+    const item = { ...target, number: row.number };
+    if (needsChecks && row.state === 'OPEN' && !row.isDraft) Object.assign(row, await mergeability(p, item));
+    if (needsLabels) row.labels = await p.labels(item);
+  }
   if (action === 'list') {
     const rows = await p.listEntities({ ...target, head: o.head, state: o.state, label: o.labels?.join(','), limit: o.search || o.base || o.author ? undefined : limit });
-    return rows.filter(row => searchMatches(row, o.search, target) && (!o.base || o.base === row.baseRefName) && (!o.author || o.author === row.author?.login)).slice(0, limit);
+    const matches = rows.filter(row => searchMatches(row, o.search, target) && (!o.base || o.base === row.baseRefName) && (!o.author || o.author === row.author?.login)).slice(0, limit);
+    if (needsChecks || needsLabels) {
+      for (const row of matches) await addBitbucketFields(row);
+    }
+    return matches;
   }
   if (action !== 'create' && !target.number) throw new Error('Missing issue or pull request number');
   if (action === 'view') {
     const row = await p.getEntity(target);
-    const keys = o.json?.split(',') || [];
     if (target.type === 'pull' && keys.some(key => ['headRepository', 'headRepositoryOwner', 'maintainerCanModify'].includes(key))) {
       if ((p.gl && row.source_project_id === null) || (p.bb && row.source?.repository === null)) throw new Error('Cannot verify a removed source repository');
     }
     if (p.bb && row.isCrossRepository && keys.includes('maintainerCanModify')) {
       row.maintainerCanModify = await p.checkWritePermission(row.headRepositoryOwner.login, row.headRepository.name);
     }
-    if (p.bb && row.state === 'OPEN' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key))) Object.assign(row, await mergeability(p, target));
-    if (p.bb && keys.includes('labels')) row.labels = await p.labels(target);
+    if (needsChecks || needsLabels) await addBitbucketFields(row);
     if (keys.includes('comments') || o.comments) row.comments = await p.comments(target);
     if (keys.includes('commits')) {
       const commits = await p.client.list(p.route(target) + '/commits');

@@ -25,7 +25,7 @@ export async function runs(provider, target, { sha, branch, limit } = {}) {
   return data.map(workflowRun).filter(run => (!sha || run.head_sha === sha) && (!branch || run.head_branch === branch));
 }
 export async function mergeability(provider, target) {
-  const { values } = await provider.client.request(provider.route(target) + '/mergeability/checks');
+  const values = await provider.client.list(provider.route(target) + '/mergeability/checks');
   const git = values.find(row => row.type === 'git_mergeability_check');
   if (git?.reason === 'conflicts') return { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
   if (values.some(row => row.blocking)) return { mergeable: 'UNKNOWN', mergeStateStatus: 'BLOCKED' };

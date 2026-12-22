@@ -317,9 +317,15 @@ export class GitHostingProvider {
     const request = { ...target, type: 'pull' };
     const [branch, fork] = head?.split(':').reverse() || [];
     if (this.gl) {
+      // GitLab encodes draft state in the title. Preserve it across ordinary
+      // title edits until the caller explicitly marks the review ready.
+      const marker = /^(?:draft:|\[draft\]|\(draft\))\s*/i;
       if (draft !== undefined) {
         title ??= (await this.getPullRequest(target)).title;
-        title = (draft ? 'Draft: ' : '') + title.replace(/^draft:\s*/i, '');
+        while (marker.test(title)) title = title.replace(marker, '');
+        if (draft) title = 'Draft: ' + title;
+      } else if (target.number && title && !marker.test(title) && (await this.getPullRequest(target)).isDraft) {
+        title = 'Draft: ' + title;
       }
       const payload = { title, description: body, source_branch: branch, target_branch: base, state_event: state && (state === 'closed' ? 'close' : 'reopen'), labels: labels?.join(',') };
       if (fork) {

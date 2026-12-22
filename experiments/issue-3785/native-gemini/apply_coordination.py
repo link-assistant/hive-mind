@@ -129,7 +129,7 @@ reader = replace(reader, '    await current();\n    await client.getTokenInfo', 
 reader = replace(reader, '    admitted.add(client);', '    if (onReady) await onReady(client);\n    admitted.add(client);')
 reader = 'import { bindNativeGeminiWriters } from "./hive-gemini-writers.mjs";\n' + reader
 engine = (here.parent / "native-oauth-transaction.mjs").read_text()
-if hashlib.sha256(engine.encode()).hexdigest() != "d8c3408738e965afbc53b8354dcab7745421a11f7744a119545931b61b88d174":
+if hashlib.sha256(engine.encode()).hexdigest() != "e42d23f243b5731d4ffb80d2030fde023eddafe3be00f7a1545593c01027cb62":
     raise SystemExit("Refusing changed inspected native OAuth transactions.")
 if hashlib.sha256((target.parent / "hive-read-credentials.mjs").read_bytes()).hexdigest() != "c3556a57278413d39e0b2cf0b8a3de1fefc2e1b0cd6f4f489fb0a722bfc43672":
     raise SystemExit("Refusing changed inspected canonical credential reads.")

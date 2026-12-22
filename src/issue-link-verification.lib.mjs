@@ -259,7 +259,7 @@ export async function fetchPullRequestIssueScope({ owner, repo, prNumber, issueN
     const entry = { owner: reference.owner || owner, repo: reference.repo || repo, number: Number(reference.number), reference: true };
     if (!issues.some(existing => issueKey(existing) === issueKey(entry))) issues.push(entry);
   }
-  return { pr, prNumber: Number(prNumber), headSha: pr.head.sha, issues, repository: { owner, repo }, subIssues };
+  return { pr, prNumber: Number(prNumber), headSha: pr.head.sha, primaryIssue: issues[0]?.issue, issues, repository: { owner, repo }, subIssues };
 }
 
 const PARENT_FIELDS = Array.from({ length: 8 }).reduce(inner => `parent { number repository { nameWithOwner } ${inner} }`, '');

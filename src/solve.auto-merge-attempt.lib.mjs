@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { closedIssueMergePolicy } from './solve.closed-issue.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 /**
@@ -9,8 +10,8 @@ import { ensureUseM } from './use-m-bootstrap.lib.mjs';
  *
  * Issue #2144 behaviour: a closed or missing linked issue is *not* a terminal
  * state here either. The merge requirements are still evaluated, and only the
- * final merge is held back — with a comment asking the user to reopen the
- * issue or merge manually. Every other stop path reports its exact reason to
+ * final merge can be held back by the closure policy or a missing issue.
+ * Every other stop path reports its exact reason to
  * the pull request.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2144
@@ -119,7 +120,7 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
     log,
     body,
     // Issue #2492: the pre-flight manual-merge notice shares the marker, so match this heading only.
-    signature: `${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`,
+    signature: blockers.some(blocker => blocker.reason === 'issue_closed') ? body : `${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`,
   });
 };
 
@@ -143,6 +144,8 @@ export const attemptAutoMerge = async params => {
   }
 
   const terminalState = await checkGitHubTerminalState({
+    argv,
+    log,
     owner,
     repo,
     issueNumber,
@@ -174,8 +177,9 @@ export const attemptAutoMerge = async params => {
     return { success: false, reason: terminalState.reason, error: terminalState.message };
   }
 
-  // Issue #2144: a closed/unavailable linked issue blocks only the merge step.
-  const issueMergeBlockers = terminalState.mergeBlockers || [];
+  // Issue #2144: a disallowed closure or inaccessible issue blocks only the merge step.
+  // The closing-reference check below reads a fresh issue after CI.
+  const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => blocker.reason !== 'issue_closed');
 
   // Issue #1226: Check merge permissions before attempting
   const { checkAutoMergeAccess } = await import('./solve.auto-merge-preflight.lib.mjs');
@@ -247,15 +251,13 @@ export const attemptAutoMerge = async params => {
     return { success: false, reason: 'not_mergeable', error: mergeStatus.reason };
   }
 
-  // Issue #2144: the pull request is ready. If the linked issue is closed or
-  // gone, do not merge automatically — ask the user to reopen it or merge
-  // manually, and say so on the pull request.
+  // Issue #2144: only apply issue holds after checking readiness.
   // Issue #2306: and never merge while required closing references are missing.
   // Issue #2395: and never merge without the "Fixes #N" link to the issue.
   const mergeBlockers = [...issueMergeBlockers, await ensureIssueLinkBeforeMerge({ owner, repo, issueNumber, prNumber, argv, log }), await checkClosingReferencesBeforeMerge({ owner, repo, issueNumber, prNumber, argv })].filter(Boolean);
   if (mergeBlockers.length > 0) {
-    await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose });
-    return { success: false, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };
+    const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose });
+    return { success: false, notice, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };
   }
 
   await log(formatAligned('✅', 'PR is mergeable:', 'Attempting to merge...', 2));
@@ -265,7 +267,7 @@ export const attemptAutoMerge = async params => {
   if (deleteAfterMerge) {
     await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
   }
-  let mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+  let mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
   // Issue #2182: GitHub can still refuse the merge because of the draft state
   // even when `gh pr view` already answered CLEAN/MERGEABLE (stale read).
@@ -273,7 +275,7 @@ export const attemptAutoMerge = async params => {
   if (!mergeResult.success && classifyMergeError(mergeResult.error).category === MERGE_ERROR_CATEGORIES.DRAFT) {
     await log(formatAligned('🔧', 'Self-healing:', 'GitHub refused the merge because the PR is a draft - marking it ready', 2), { level: 'warning' });
     if (await restoreReadyForReview({ owner, repo, prNumber, reason: 'auto-merge: GitHub rejected the merge because the PR is a draft' })) {
-      mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+      mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
     }
   }
 
@@ -294,8 +296,8 @@ export const attemptAutoMerge = async params => {
     return { success: true, reason: 'merged' };
   } else {
     if (mergeResult.blocker) {
-      await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose });
-      return { success: false, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker] };
+      const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose });
+      return { success: false, notice, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker] };
     }
     const classification = classifyMergeError(mergeResult.error);
     await log(formatAligned('⚠️', 'Merge failed:', mergeResult.error || 'Unknown error', 2), { level: 'warning' });

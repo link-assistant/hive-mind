@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { closedIssueBlocker, closedIssueMergePolicy } from './solve.closed-issue.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 /**
@@ -10,7 +11,7 @@ import { ensureUseM } from './use-m-bootstrap.lib.mjs';
  *
  * Issue #2144: the linked *issue* is deliberately NOT terminal. A closed or
  * deleted issue does not stop the pull request from becoming mergeable, so the
- * watch/auto-restart loop must keep working. Those states are reported as
+ * watch/auto-restart loop must keep working. Disallowed closures appear in
  * `mergeBlockers` instead: they only block the final automatic merge, and the
  * caller asks the user to reopen the issue or merge manually.
  *
@@ -159,10 +160,12 @@ const checkBranch = async ({ commandRunner, repoFullName, branchName, reason, la
  * @param {number|string|null} [options.prNumber]
  * @param {string|null} [options.sourceBranchName]
  * @param {string|null} [options.targetBranchName]
+ * @param {Object} [options.argv] Automatic merge options
+ * @param {Function} [options.log] Verbose decision trace
  * @param {Function} [options.commandRunner] command-stream tagged template
  * @returns {Promise<{terminal: boolean, success: boolean|null, reason: string|null, message: string|null, details: string[], data?: Object}>}
  */
-export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null, prNumber = null, sourceBranchName = null, targetBranchName = null, commandRunner = null }) => {
+export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null, prNumber = null, sourceBranchName = null, targetBranchName = null, argv = {}, log = null, commandRunner = null }) => {
   const runner = commandRunner || (await getDefaultCommandRunner());
   const repoResult = await runCommand(runner, ['gh api repos/', '/', " --jq '{full_name: .full_name, default_branch: .default_branch}'"], owner, repo);
   if (commandFailedTerminally(repoResult)) {
@@ -284,18 +287,11 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
     }
 
     const issueData = safeJsonParse(issueResult.stdout);
-    if (String(issueData?.state || '').toLowerCase() === 'closed') {
-      mergeBlockers.push(
-        mergeBlocker({
-          reason: 'issue_closed',
-          message: `Issue #${issueNumber} has been closed.`,
-          details: [],
-          resolution: `Reopen issue #${issueNumber} so auto-merge can complete, or merge this pull request manually.`,
-        })
-      );
-      return ok({ issue: issueData, repo: repoData, pr: prData }, mergeBlockers);
+    const blocker = closedIssueBlocker(issueData, closedIssueMergePolicy(argv), issueNumber);
+    if (blocker) mergeBlockers.push(blocker);
+    if (argv.verbose && String(issueData?.state).toLowerCase() === 'closed') {
+      await log?.(`Issue #${issueNumber} closed (state_reason=${issueData.state_reason ?? issueData.stateReason ?? 'unknown'}), auto-merge policy: ${blocker ? 'hold' : 'allow'}`, { verbose: true });
     }
-
     return ok({ issue: issueData, repo: repoData, pr: prData }, mergeBlockers);
   }
 

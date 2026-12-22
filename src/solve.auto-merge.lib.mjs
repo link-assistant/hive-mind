@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { recheckForkSession } from './solve.fork-access.lib.mjs';
 import { promptText } from './prompt-text.lib.mjs';
+import { closedIssueMergePolicy } from './solve.closed-issue.lib.mjs';
 import { ensureUseM } from './use-m-bootstrap.lib.mjs';
 
 /**
@@ -48,7 +49,7 @@ const { checkGitHubTerminalState } = await import('./github-terminal-state.lib.m
 // Issue #2144: these probes answer with a ~33 KB pull request and a full issue object on every
 // iteration; bind the quiet options to the injected `$` so the payloads stay out of the log.
 const { quietProbe } = await import('./quiet-probe.lib.mjs');
-// Issue #2144: a closed linked issue is NOT terminal — it only blocks the final
+// Issue #2144: a closed linked issue is NOT terminal — it can hold the final
 // automatic merge. Every stop of this loop is also published as a GitHub comment
 // stating exactly why it stopped.
 const { reportAutomationStop } = await import('./automation-stop-reporting.lib.mjs');
@@ -227,6 +228,8 @@ const runWatchLoop = async (params, watch) => {
       return await stopWatch('watch_timeout', watchTimeout.message, watchTimeout.details);
     }
     const terminalState = await checkGitHubTerminalState({
+      argv,
+      log,
       owner,
       repo,
       issueNumber,
@@ -255,7 +258,8 @@ const runWatchLoop = async (params, watch) => {
     }
     // Issue #2144: issue-scoped problems (closed / deleted linked issue) never
     // stop this loop. They are carried to the merge decision below.
-    const issueMergeBlockers = terminalState.mergeBlockers || [];
+    // For auto-merge the closing-reference check refreshes the issue after CI.
+    const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !isAutoMerge || blocker.reason !== 'issue_closed');
     if (issueMergeBlockers.length > 0 && iteration === 1) {
       for (const blocker of issueMergeBlockers) {
         await log(formatAligned('⚠️', 'Linked issue:', `${blocker.message} Continuing to make the pull request mergeable.`, 2), { level: 'warning' });
@@ -465,14 +469,14 @@ const runWatchLoop = async (params, watch) => {
         // Issue #4082: threads the AI left unresolved and unmet merge prerequisites hold "Ready to merge" back.
         // Issue #4081: so do review-app findings the AI was given and did not clear.
         const holds = await reviewGate.collectHolds(threadState, botState);
-        // Issue #2144: a closed/unavailable linked issue blocks only the
+        // Issue #2144: a disallowed closure or inaccessible issue blocks only the
         // *automatic* merge; the user is asked to reopen it or merge manually.
         // Issues #2306/#2395: the description can change, so its issue link and
         // every required closing reference are re-checked right before merging.
         const mergeBlockers = isAutoMerge ? [...issueMergeBlockers, ...reviewGate.holdsAsMergeBlockers(holds), await ensureIssueLinkBeforeMerge({ owner, repo, issueNumber, prNumber, argv, log }), await checkClosingReferencesBeforeMerge({ owner, repo, issueNumber, prNumber, argv })].filter(Boolean) : issueMergeBlockers;
         if (isAutoMerge && mergeBlockers.length > 0) {
-          await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose, attachLogWithNotice });
-          return { success: false, reason: mergeBlockers[0].reason, mergeBlockers, latestSessionId, latestAnthropicCost };
+          const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose, attachLogWithNotice });
+          return { success: false, notice, reason: mergeBlockers[0].reason, mergeBlockers, latestSessionId, latestAnthropicCost };
         }
         if (isAutoMerge) {
           // Attempt to merge the PR
@@ -481,7 +485,7 @@ const runWatchLoop = async (params, watch) => {
           if (deleteAfterMerge) {
             await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
           }
-          const mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+          const mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
           if (mergeResult.success) {
             await log(formatAligned('🎉', 'PR MERGED SUCCESSFULLY!', ''));
@@ -500,8 +504,8 @@ const runWatchLoop = async (params, watch) => {
             return { success: true, reason: 'auto-merged', latestSessionId, latestAnthropicCost };
           } else {
             if (mergeResult.blocker) {
-              await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose, attachLogWithNotice });
-              return { success: false, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker], latestSessionId, latestAnthropicCost };
+              const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose, attachLogWithNotice });
+              return { success: false, notice, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker], latestSessionId, latestAnthropicCost };
             }
             // Issue #2182: an unclassified merge failure used to be logged as
             // "Will continue monitoring..." and retried every 120 seconds

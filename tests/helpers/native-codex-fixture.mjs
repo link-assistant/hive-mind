@@ -18,6 +18,7 @@ export async function nativeCodexPackagingFixture(t, { binaryBytes = 128, hostBy
   const name = '@link-assistant/hive-mind';
   const version = '1.2.3';
   await fs.mkdir(native, { recursive: true });
+  await fs.mkdir(path.join(src, 'lib/native'), { recursive: true });
   await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name, version, type: 'module' }));
   const variant = path.join(root, 'node_modules', `${name}-native-codex-${platform}`);
   await fs.mkdir(variant, { recursive: true });

@@ -16,7 +16,7 @@ export async function getInstalledCodexStockManifest(env) {
   const entrypoint = await fs.realpath(command);
   // The npm package can keep its JavaScript launcher while changing which
   // platform-specific Codex build it depends on.
-  const packageManifest = path.resolve(path.dirname(entrypoint), '../../../package.json');
+  const packageManifest = path.resolve(path.dirname(entrypoint), '../package.json');
   const [launcherRevision, packageRevision] = await Promise.all([
     fileRevision(entrypoint),
     fileRevision(packageManifest).catch(error => {

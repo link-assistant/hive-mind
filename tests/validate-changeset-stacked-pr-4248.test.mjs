@@ -28,9 +28,12 @@ async function stackedRepository(t) {
   };
   git('init', '-q', '-b', 'main');
   await fs.mkdir(path.join(root, 'scripts'));
-  await fs.mkdir(path.join(root, 'src'));
   await fs.copyFile(script, path.join(root, 'scripts', 'validate-changeset.mjs'));
-  for (const lib of scriptLibs) await fs.copyFile(path.join(repoRoot, 'src', lib), path.join(root, 'src', lib));
+  for (const lib of scriptLibs) {
+    const target = path.join(root, 'src', lib);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.copyFile(path.join(repoRoot, 'src', lib), target);
+  }
   await commit('README.md', 'base\n', 'base');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('checkout', '-q', '-b', 'feature');

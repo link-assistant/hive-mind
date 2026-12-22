@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { installNativeCodexCommand, verifyNativeCodexCommand } from '../src/lib/native/native-codex-command.mjs';
+import { getInstalledCodexStockManifest } from '../src/lib/codex/installed-stock.mjs';
 import { verifyAgentRuntime } from '../src/verify-agent-runtime.mjs';
 import { nativeCodexPackagingFixture } from './helpers/native-codex-fixture.mjs';
 
@@ -25,6 +26,16 @@ async function fixture(t) {
   await fs.symlink(entrypoint, command);
   return { root, source, command, entrypoint, ran, searchPath: bin };
 }
+
+test('stock catalog cache checks package.json beside the installed launcher directory', async t => {
+  const f = await fixture(t);
+  const stat = t.mock.method(fs, 'stat');
+  // The incomplete package is rejected before running the probe.
+  await assert.rejects(getInstalledCodexStockManifest({ BUN_INSTALL: f.root, PATH: f.searchPath }), /could not be verified/u);
+  const manifest = path.join(await fs.realpath(f.source), 'package.json');
+  assert.ok(stat.mock.calls.some(call => call.arguments[0] === manifest && call.arguments[1]?.bigint));
+  await assert.rejects(fs.access(f.ran), { code: 'ENOENT' });
+});
 
 test('a stock version label cannot admit the selected native command', { timeout: 10000 }, async t => {
   const f = await fixture(t);

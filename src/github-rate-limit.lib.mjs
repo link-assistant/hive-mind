@@ -20,7 +20,7 @@
 import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
-import { limitReset, retryLimits } from './retry-config.lib.mjs';
+import { limitReset, retryLimits, networkAttemptLimit } from './retry-config.lib.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './github-operation-retry.lib.mjs';
 import { sanitizeCredentialText } from './credential-sanitization-core.lib.mjs';
 import { hasNetworkEof, collectErrorText, isTransientNetworkError, GITHUB_SERVER_TRANSIENT_PATTERNS } from './transient-errors.lib.mjs';
@@ -374,7 +374,7 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
     label,
     retryTruncatedReply: options.retryTruncatedReply === true,
     maxAttempts: transientMaxAttempts,
-    networkMaxAttempts: options.transientMaxAttempts ?? (process.env.HIVE_MIND_MAX_GITHUB_TRANSIENT_RETRIES ? transientMaxAttempts : Infinity),
+    networkMaxAttempts: options.transientMaxAttempts ?? networkAttemptLimit('maxGitHubTransientRetries'),
     networkRetryBudgetMs: options.networkRetryBudgetMs,
     signal: options.signal,
     delayMs: transientDelay,

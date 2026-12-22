@@ -700,7 +700,7 @@ export const ghCmdRetry = async (cmdFn, options = {}) => {
  * @returns {Promise<{stdout: *, stderr: *, code: number}>} Command result
  */
 export const gitCmdRetry = async (cmdFn, options = {}) => {
-  const { retryLimits } = await import('./config.lib.mjs');
+  const { retryLimits, networkAttemptLimit } = await import('./retry-config.lib.mjs');
   const { maxAttempts = retryLimits.maxGitRetries, delay = 2000, backoff = retryLimits.retryBackoffMultiplier, label = 'git command', log: logFn = log } = options;
   // `2>&1` is the prevailing idiom at these call sites, so the diagnosis text
   // can be on either stream - `describeTransientError` reads both.
@@ -708,7 +708,7 @@ export const gitCmdRetry = async (cmdFn, options = {}) => {
     label,
     noun: 'git',
     maxAttempts,
-    networkMaxAttempts: options.maxAttempts ?? (process.env.HIVE_MIND_MAX_GIT_RETRIES ? maxAttempts : Infinity),
+    networkMaxAttempts: options.maxAttempts ?? networkAttemptLimit('maxGitRetries'),
     networkRetryBudgetMs: options.networkRetryBudgetMs,
     signal: options.signal,
     delayMs: delay,

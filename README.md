@@ -875,7 +875,10 @@ solve https://github.com/owner/repo/issues/123 --resume 657e6db1-6eb3-4a8d
 **Killed sessions recover themselves.** With `--on-session-kill=resume` (the
 default) a working session killed by the out-of-memory killer, a full disk or a
 forced kill is restarted automatically, bounded by
-`--session-kill-resume-attempts`. When the isolation backend allows it and `$`
+`--session-kill-resume-attempts` (five replacements by default). Set it to zero
+or use `--on-session-kill=report` to stop after the kill. The environment
+variable `HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS` supplies the limit when the
+flag is omitted. When the isolation backend allows it and `$`
 (`start-command`) is at least 0.33.0, the recovery session **re-enters the same
 container** instead of starting from scratch, so the clone, the caches and the
 half-finished branch survive.

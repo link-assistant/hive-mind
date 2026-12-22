@@ -171,8 +171,8 @@ test('a repeated completion for an already-recovered session does not start anot
 });
 
 test('a second OOM in a long run can still be recovered by default', () => {
-  assert.equal(DEFAULT_SESSION_KILL_RESUME_ATTEMPTS, 3);
-  assert.equal(resolveSessionKillResumeAttempts({ argv: {}, env: {} }), 3);
+  assert.equal(DEFAULT_SESSION_KILL_RESUME_ATTEMPTS, 5);
+  assert.equal(resolveSessionKillResumeAttempts({ argv: {}, env: {} }), 5);
   assert.equal(resolveSessionKillResumeAttempts({ argv: {}, env: { HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS: '1' } }), 1, 'the old behaviour stays one setting away');
 });
 

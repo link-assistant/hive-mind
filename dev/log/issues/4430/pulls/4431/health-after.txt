@@ -1,0 +1,3 @@
+Scanned 279 open pull requests across 4 configured update entries.
+::notice::Dependabot #4245 belongs to a retired group. Review and close the obsolete pull request.
+Dependabot health: 1 open Dependabot pull request(s), 0 stuck.

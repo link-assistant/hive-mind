@@ -1,0 +1,15 @@
+✔ the recorded pull request #2285 is reported with both symptoms (0.824125ms)
+✔ a fresh pull request, a single rebase and other authors pass (0.135875ms)
+✔ a young pull request that never finishes rebasing is reported (0.079708ms)
+✔ a daily workflow runs the check with read-only access (0.130083ms)
+✔ an obsolete multi-ecosystem group is visible but cannot block its replacement groups (0.72575ms)
+✔ open active, individual and unrecognized updates remain subject to the deadline (0.077875ms)
+✔ the 14-day deadline uses elapsed time and rejects malformed timestamps (0.194958ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 39.266958

@@ -1,0 +1,33 @@
+✔ a blanket deletion ruleset retains every owned branch with a constant number of API calls (2.571958ms)
+✔ only stale fixture branches are owned, and GraphQL substring matches are ignored (0.342709ms)
+✔ a ruleset with exclusions is not blanket: branches are checked one by one, the ruleset is read once (1.314292ms)
+✔ a ruleset the token can always bypass is not blanket, and branches are deleted (0.627833ms)
+✔ without rulesets the stale branches are deleted (0.166042ms)
+✔ a failing GraphQL lookup falls back to one REST commit lookup per fixture branch (0.292041ms)
+✔ no GraphQL client falls back to one REST commit lookup per fixture branch (0.071875ms)
+✔ the time budget ends the run cleanly and says so (0.465334ms)
+✔ verbose mode logs every API call; it is off by default (0.370625ms)
+✔ progress is logged so a slow run is never silent (1.246167ms)
+✔ helpers fail safe (0.460625ms)
+✔ the workflow serialises runs and passes the budget and verbose switches (0.6105ms)
+✔ the GitHub answer for a deletion rule is recognised, nothing else is (0.8745ms)
+✔ branches protected by a deletion rule are retained without a doomed DELETE and the run succeeds (1.378875ms)
+✔ a rule that cannot be detected beforehand is still classified from the DELETE answer (0.250791ms)
+✔ required branch deletion fails with instructions while a dry run can preview the same ruleset (1.044625ms)
+✔ an unreadable rules API falls back to attempting the DELETE (0.255333ms)
+✔ a token that may always bypass the rule deletes the branches (0.149625ms)
+✔ other DELETE failures remain fatal (0.273208ms)
+✔ organization rules count as binding without a readable bypass (0.089875ms)
+✔ the warning stays short when hundreds of branches are retained (0.166ms)
+Claude Code install method tests passed
+✔ tests/test-claude-code-install-method.mjs (31.112834ms)
+Issue #2187 current dependency pin checks passed
+✔ tests/test-issue-2187-current-dependency-pins.mjs (26.232667ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 152.600583

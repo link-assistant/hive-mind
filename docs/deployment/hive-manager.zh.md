@@ -331,7 +331,9 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks status ID` 报告单次执行。`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
 
-使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含 start-command 的补丁，用于修复后台 Docker 任务清理和退出证据。在使用 npm 安装了 start-command 0.48.0 的独立主机上，通过已安装的 Hive Mind 软件包应用同一补丁。
+使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含针对 Docker 后台任务的 start-command 补丁。使用 start-command 1.0.4 时，本地启动进程退出后，`tasks status`、`$ --status` 和 `$ --list` 会修复仍标记为启动中的记录。查询会核对 Docker 的执行和会话标签、容器身份及起止时间，然后在持有存储锁时保存退出码和时间戳，并清除 `launchPending`。如果启动进程仍在运行、Docker 无法确认容器已退出、记录发生变化或锁被占用，查询会保留原记录。
+
+如果在独立主机上用 npm 安装了 start-command 1.0.4，请从已安装的 Hive Mind 软件包应用同一补丁。该脚本也为 0.48.0 和 1.0.0 至 1.0.2 提供早期的清理和退出证据修复。
 
 ```bash
 npm_root="$(npm root -g)"
@@ -384,6 +386,10 @@ hive-manager tasks recover-failed --execution UUID --attempt 2 --max-resumes 2 -
 Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0 至 0.48.0 或 1.0.0 的执行存储。记录已标为运行时用 `tasks resume-all`。
 
 `tasks report --group` 统计重复失败，包括之后成功的任务曾有的失败，并按后端、分类和退出码分组。`tasks report --incident UUID --attempt NUMBER --destination OWNER/REPO` 预览单个确认故障的事故，默认最近尝试。故障属于现有开放问题时加 `--follow-up ISSUE_NUMBER`。审阅 JSON 后用 `--publish REVIEW_DIGEST` 创建问题或发布批准的评论。报告含执行 ID、时间、后端、退出状态和分类。需要日志可另用 `tasks upload-log ID` 上传。
+
+启动器报告 `LAUNCH_PERSISTENCE_FAILED` 表示 Docker 已启动容器，但启动器未能保存执行记录。管理器将会话和对应的执行合并计数，归入 `launch-persistence-failed` 组。使用 `--collect` 或 `--incident` 时可提供任一 UUID。有执行记录时，两个 UUID 都指向同一次尝试。即使只有会话记录且没有退出码，也可以预览启动失败的事故报告。
+
+证据包括启动警告，有日志时还包括 `zeroTurns` 标记。如果启动已停止、阻塞式启动门未放行，且没有命令执行的迹象，报告还会设置 `taskNeverStarted`。带超时的启动门可能自行放行。事故预览只包含已知的警告字段和可识别的数据库锁错误，省略其他诊断文本。
 
 `tasks report --group --by-signature` 也按 solver 已知结果分组，如空仓库、工作区有修改、重启次数用完或 Codex 输出上限。每次尝试读取末尾最多 512 KiB。证据不足以判断原因时，返回没有签名的组。
 

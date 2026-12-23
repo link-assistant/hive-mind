@@ -1,3 +1,4 @@
+import { launchSignature } from './launch-failure.mjs';
 import { hasMainOom } from '../../../recovery/oom.mjs';
 import { historyFailure } from '../../../codex-state/failure.mjs';
 import { readExitMarkers } from '../../runtime/child-exit.mjs';
@@ -95,6 +96,8 @@ function solveFailureSignature(text) {
 /** Classify a bounded log excerpt from a single completed attempt. */
 export function classifyTaskFailure(attempt, text = '') {
   if (stoppedAttempt(attempt)) return 'operator-stop';
+  const launch = launchSignature(attempt);
+  if (launch) return launch;
   if (!(attempt.exitCode > 0)) return undefined;
   if (attempt.exitCode === 127 && /^\s*\/[\w-]+\s/.test(attempt.command || '')) return 'alias-127';
   if (hasMainOom(attempt)) return 'cgroup-oom';

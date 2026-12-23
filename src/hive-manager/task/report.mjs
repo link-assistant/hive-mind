@@ -1,3 +1,5 @@
+import { launchIncidentLines } from './lib/launch-failures.mjs';
+import { launchSignature } from '../../lib/cli/tasks/launch-failure.mjs';
 import { historyGuidance } from '../../codex-state/failure.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -6,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { writeManagerJson } from '../lib/terminal.mjs';
-import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, latestAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
+import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, selectedAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { withIncidentDeadline } from '../../lib/github/manager/incident.mjs';
 import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from '../../lib/github/manager/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
@@ -48,11 +50,11 @@ async function reportTasks() {
 function incidentContext(task, attempt, evidence) {
   const lines = [];
   const command = String(attempt.command || task.command || '').match(/(?:^|[/'"\s])(solve|hive|claude|codex)(?:['"\s]|$)/)?.[1];
-  if (command) lines.push('Command ' + command);
+  if (command && !evidence.launchFailure) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;
   if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);
   if (evidence.child) lines.push('AI tool exit code ' + evidence.child.code);
-  if (/^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
+  if (!evidence.launchFailure && /^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
   for (const [name, fields, source] of [
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
@@ -71,8 +73,9 @@ function incidentContext(task, attempt, evidence) {
 
 async function incidentPreview(task, requestedAttempt, destination, explicitFollowUp, routes, hostSignature) {
   const attempts = taskAttempts(task);
-  const attempt = attempts.get(requestedAttempt ?? latestAttempt(task));
-  if (!attempt || attempt.status !== 'executed' || !Number.isSafeInteger(attempt.number) || attempt.number < 1 || !Number.isSafeInteger(attempt.exitCode) || attempt.exitCode <= 0) throw new Error('The selected attempt has no confirmed failed exit.');
+  const attempt = attempts.get(requestedAttempt);
+  const launch = attempt && launchSignature(attempt);
+  if (!attempt || attempt.status === 'executing' || !Number.isSafeInteger(attempt.number) || attempt.number < 1 || (!launch && (attempt.status !== 'executed' || !Number.isSafeInteger(attempt.exitCode) || attempt.exitCode <= 0))) throw new Error('The selected attempt has no confirmed failed exit.');
   const backend = taskBackend(task);
   validateHostSignature(hostSignature, backend, attempt.exitCode);
   const evidence = await attemptEvidence(task, attempts, attempt);
@@ -80,18 +83,18 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
   const followUp = routes === undefined ? explicitFollowUp : routedIssue(validateIncidentRoutes(JSON.parse(await readFile(routes, 'utf8'))), backend, attempt, hostSignature ?? evidence.signature);
   const title = await sanitizeForPublication(`[hive-manager] Task failure ${task.uuid} (attempt ${attempt.number})`);
   const marker = `<!-- hive-manager-task: ${task.uuid}/${attempt.number} -->`;
+  const exit = launch ? launchIncidentLines(evidence, attempt.exitCode).join('\n') : `- Exit code ${attempt.exitCode}`;
   const body = await sanitizeForPublication(`${marker}
 ## Task failure
 
-- Execution \`${task.uuid}\`
+- ${attempt.status === 'launch-failed' ? 'Session' : 'Execution'} \`${task.uuid}\`
 - Attempt ${attempt.number}
 - Backend \`${backend}\`
-- Exit code ${attempt.exitCode}
-- ${historyGuidance(evidence.signature) || failureKind(attempt)}${evidence.signature ? `\n- Log signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
-- Started ${timestamp(attempt.startedAt)}
+${exit ? exit + '\n' : ''}- ${historyGuidance(evidence.signature) || failureKind(attempt)}${evidence.signature ? `\n- ${launch ? 'Failure' : 'Log'} signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
+- ${launch ? 'Launch requested' : 'Started'} ${timestamp(attempt.startedAt)}
 - Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}${incidentContext(task, attempt, evidence)}
 
-Generated from start-command's execution record by Hive Mind Manager.
+Generated from ${launch ? 'launch evidence' : "start-command's execution record"} by Hive Mind Manager.
 `);
   const digest = createHash('sha256').update(JSON.stringify({ destination, followUp, title, body })).digest('hex');
   return { destination, followUp, title, body, marker, digest, id: task.uuid, attempt: attempt.number };
@@ -179,7 +182,7 @@ async function report() {
     if (installedVersion !== undefined && !/^\d+\.\d+\.\d+(?:-[a-z\d.-]+)?(?:\+[a-z\d.-]+)?$/i.test(installedVersion)) throw new Error('Specify the installed Hive Mind release version.');
     validateTaskUuid(values.incident);
     const task = selectTask(await reportTasks(), values.incident);
-    const preview = await incidentPreview(task, attempt, destination, explicitFollowUp, values.routes, values['host-signature']);
+    const preview = await incidentPreview(task, attempt ?? selectedAttempt(task, values.incident), destination, explicitFollowUp, values.routes, values['host-signature']);
     if (values.reconcile) {
       const { followUp, title, body } = preview;
       const version = installedVersion ?? JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8')).version;

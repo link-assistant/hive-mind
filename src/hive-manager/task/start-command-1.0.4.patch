@@ -1,0 +1,22 @@
+--- a/src/lib/status-formatter.js
++++ b/src/lib/status-formatter.js
+@@ -43,4 +43,6 @@
+ } from './status-probe.js';
+ import { hasActiveLaunch } from './launch-owner.js';
++import { LockManager } from './execution-store.js';
++import { reconcilePendingLaunch } from './pending-launch.mjs';
+ import { readState } from './cpu-penalty-monitor.js';
+ import {
+@@ -856,5 +858,5 @@
+     return { success: false, error: 'Execution tracking is disabled.' };
+   }
+-  const record = store.get(identifier);
++  const record = reconcilePendingLaunch(store, store.get(identifier), { LockManager, hasActiveLaunch });
+   if (!record) {
+     return {
+@@ -905,4 +907,4 @@
+   try {
+-    const all = store.getAll();
++    const all = store.getAll().map(record => reconcilePendingLaunch(store, record, { LockManager, hasActiveLaunch }));
+     // One docker inspect for every listed container (issue #243).
+     const enriched = sortRecordsByStartTimeDesc(

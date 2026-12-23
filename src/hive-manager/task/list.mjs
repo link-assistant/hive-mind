@@ -1,3 +1,5 @@
+import { mergeLaunchFailures } from './lib/launch-failures.mjs';
+import { persistenceWarning } from '../../lib/cli/tasks/launch-failure.mjs';
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,25 +15,27 @@ async function loadList(args, timeout = 120_000) {
 }
 
 async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
-  const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl });
-  return events.map(event => ({
-    uuid: event.sessionName,
-    session: event.sessionName,
-    status: 'launch-failed',
-    exitCode: null,
-    exitReason: event.reason ?? 'launch-failed',
-    startTime: event.startTime ?? event.ts ?? null,
-    endTime: event.ts ?? null,
-    options: { isolated: event.isolationBackend ?? 'docker', tool: event.tool ?? null },
-    url: event.url ?? null,
-  }));
+  // Older persistence failures still explain executions in the full store.
+  const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl, limit: Infinity });
+  return events
+    .filter((event, index) => index >= events.length - 100 || persistenceWarning(event.reason))
+    .map(event => ({
+      uuid: event.sessionName,
+      session: event.sessionName,
+      status: 'launch-failed',
+      exitCode: null,
+      exitReason: event.reason ?? 'launch-failed',
+      startTime: event.startTime ?? event.ts ?? null,
+      endTime: event.ts ?? null,
+      options: { isolated: event.isolationBackend ?? 'docker', tool: event.tool ?? null },
+      url: event.url ?? null,
+    }));
 }
 
 function appendJsonFailures(output, failures) {
   const data = JSON.parse(output);
   if (!Array.isArray(data.executions)) throw new Error('Invalid start-command task list');
-  const seen = new Set(data.executions.flatMap(task => [task?.uuid, task?.session, task?.sessionName]));
-  const executions = [...data.executions, ...failures.filter(task => !seen.has(task.session))];
+  const executions = mergeLaunchFailures([...data.executions, ...failures]);
   return { ...data, executions, count: executions.length };
 }
 
@@ -47,8 +51,8 @@ export async function listTrackedTasks(timeout, options) {
 const oneLine = value => String(value).replace(/\s+/gu, ' ').trim();
 
 function appendTextFailures(output, failures) {
-  const seen = new Set(Array.from(output.matchAll(/^(?:UUID|Session(?: Name)?):[ \t]+(\S+)$/gmu), match => match[1]));
-  const rows = failures.filter(task => !seen.has(task.uuid));
+  const seen = new Set(Array.from(output.matchAll(/^(?:UUID|Session(?: Name)?| {2}sessionName):[ \t]+(\S+)$/gmu), match => match[1]));
+  const rows = failures.filter(task => !seen.has(task.uuid) && !seen.has(persistenceWarning(task.exitReason)?.uuid));
   if (rows.length === 0) return output;
   const header = output.trimEnd().replace(/^Count: (\d+)$/mu, (_, count) => `Count: ${Number(count) + rows.length}`);
   const sections = rows.map(task => `Execution Status\n${'='.repeat(50)}\nUUID:              ${oneLine(task.uuid)}\nStatus:            ${task.status}\nExit Reason:       ${oneLine(task.exitReason)}\nStart Time:        ${task.startTime ?? 'N/A'}\nEnd Time:          ${task.endTime ?? 'N/A'}`);
@@ -56,8 +60,8 @@ function appendTextFailures(output, failures) {
 }
 
 function appendLinoFailures(output, failures) {
-  const seen = new Set(Array.from(output.matchAll(/^ {4}(\S+)$|^ {6}(?:session|sessionName) (\S+)$/gmu), match => match[1] ?? match[2]));
-  const rows = failures.filter(task => !seen.has(task.uuid));
+  const seen = new Set(Array.from(output.matchAll(/^ {4}(\S+)$|^ {6,8}(?:session|sessionName) "?([^"\s]+)"?$/gmu), match => match[1] ?? match[2]));
+  const rows = failures.filter(task => !seen.has(task.uuid) && !seen.has(persistenceWarning(task.exitReason)?.uuid));
   if (rows.length === 0) return output;
   const header = output
     .trimEnd()

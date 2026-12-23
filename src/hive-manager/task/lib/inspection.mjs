@@ -1,8 +1,10 @@
 import { HiveManagerError } from '../../lib/error.mjs';
 import { stoppedAttempt, memoryFailure, classifyTaskFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
 import { readAttemptEvidence, summarizeTaskEvidence } from './evidence.mjs';
+import { launchSignature, taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
+import { mergeLaunchFailures, postStartFailure, preContainerFailure } from './launch-failures.mjs';
 
-export const taskUuidPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+export { taskUuidPattern };
 
 export function validateTaskUuid(uuid) {
   if (typeof uuid !== 'string' || !taskUuidPattern.test(uuid)) throw new HiveManagerError('INVALID_INPUT', 'Use the complete execution UUID.');
@@ -14,7 +16,9 @@ export function validateReportLimit(limit) {
 
 export function selectTask(tasks, uuid) {
   validateTaskUuid(uuid);
-  const task = tasks.find(entry => entry.uuid === uuid.toLowerCase());
+  const records = mergeLaunchFailures(tasks);
+  const id = uuid.toLowerCase();
+  const task = records.find(entry => entry.uuid === id) ?? records.find(entry => entry.launchSession === id || entry.attemptHistory?.some(a => a.launchSession === id));
   if (!task) throw new HiveManagerError('TASK_NOT_FOUND', 'No tracked execution matches that UUID.');
   return task;
 }
@@ -23,8 +27,14 @@ function selectAttempt(tasks, { uuid, attempt }) {
   if (attempt !== undefined && (!Number.isSafeInteger(attempt) || attempt < 1)) throw new HiveManagerError('INVALID_INPUT', 'Use a positive attempt number.');
   const task = selectTask(tasks, uuid);
   const attempts = taskAttempts(task);
-  const entry = attempts.get(attempt ?? latestAttempt(task));
+  const entry = attempts.get(attempt ?? selectedAttempt(task, uuid));
   return { task, attempts, entry };
+}
+
+export function selectedAttempt(task, uuid) {
+  const id = uuid.toLowerCase();
+  if (id !== task.uuid && id !== task.launchSession) return task.attemptHistory?.find(a => a.launchSession === id)?.number ?? latestAttempt(task);
+  return latestAttempt(task);
 }
 
 export function timestamp(value) {
@@ -35,7 +45,8 @@ export function timestamp(value) {
 export function failureKind(attempt) {
   const { status, exitCode } = attempt;
   if (stoppedAttempt(attempt)) return 'Operator stop';
-  if (status === 'launch-failed') return 'Launch failure (pre-container)';
+  if (launchSignature(attempt) === 'launch-persistence-failed') return postStartFailure;
+  if (status === 'launch-failed') return preContainerFailure;
   if (memoryFailure(attempt)) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';
   if (exitCode >= 128) return 'Signal-range exit code';
@@ -99,13 +110,14 @@ export async function attributeStops(tasks, sessions = []) {
 }
 
 export function isFailedAttempt(attempt) {
-  if (stoppedAttempt(attempt)) return false;
+  if (stoppedAttempt(attempt) || attempt?.status === 'executing') return false;
+  if (attempt && launchSignature(attempt)) return true;
   if (attempt?.status === 'failed') return true;
-  return attempt?.status === 'launch-failed' || (attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0);
+  return attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0;
 }
 
 function* failedAttempts(tasks) {
-  for (const task of tasks) {
+  for (const task of mergeLaunchFailures(tasks)) {
     const attempts = taskAttempts(task);
     for (const attempt of attempts.values()) {
       if (!isFailedAttempt(attempt)) continue;
@@ -141,17 +153,17 @@ export function inspectTasks(tasks, { limit = 25 } = {}) {
   const add = (list, task, attempt, multiple) => {
     if (isFailedAttempt(attempt)) list.push({ id: task.uuid, ...(multiple && { attempt: attempt.number }), exitCode: attempt.exitCode ?? null, finishedAt: attempt.endTime ?? attempt.finishedAt ?? null, memoryExhausted: memoryFailure(attempt), reason: attempt.exitReason ?? null });
   };
-  for (const task of tasks) {
+  for (const task of mergeLaunchFailures(tasks)) {
     const attempts = taskAttempts(task);
     const latest = latestAttempt(task);
     for (const entry of attempts.values()) if (entry.number !== latest) add(previous, task, entry, true);
     if (stoppedAttempt(task)) counts.stopped = (counts.stopped || 0) + 1;
     else if (task.status === 'executing') counts[task.paused === true ? 'paused' : 'running']++;
-    else if (task.status === 'executed' && task.exitCode === 0) counts.succeeded++;
     else if (isFailedAttempt(task)) {
       counts.failed++;
       add(failures, task, attempts.get(latest), attempts.size > 1);
-    } else counts.unknown++;
+    } else if (task.status === 'executed' && task.exitCode === 0) counts.succeeded++;
+    else counts.unknown++;
   }
   // Counts describe executions. The limit applies to executions with failures,
   // so even --limit 1 keeps the original cause alongside the failed retry.
@@ -171,10 +183,9 @@ export async function groupTaskFailuresBySignature(tasks, { limit = 25 } = {}) {
   const groups = new Map();
   // Read one bounded log tail at a time. The result never contains log lines.
   for (const { task, attempts, attempt } of failedAttempts(tasks)) {
-    if (attempt.status === 'launch-failed') {
-      const reason = String(attempt.exitReason ?? '');
-      const signature = /Docker mount backing/i.test(reason) ? 'docker-mount-backing' : /router/i.test(reason) ? 'router-sidecar-launch' : 'launch-failed';
-      addFailureGroup(groups, task, attempt, signature);
+    const launch = launchSignature(attempt);
+    if (launch) {
+      addFailureGroup(groups, task, attempt, launch);
       continue;
     }
     const { text } = await readSelectedAttempt(task, attempts, attempt, 512 * 1024);

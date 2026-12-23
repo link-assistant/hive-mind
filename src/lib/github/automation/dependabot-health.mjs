@@ -10,24 +10,39 @@
  * is rebasing this PR" banners. Every Dependabot run in that time passed.
  */
 export const DEPENDABOT_LOGIN = 'dependabot[bot]';
-/** Twice the daily schedule's room for review: older than this, the pull request is the bottleneck. */
+/** Review deadline for an open update. */
 export const MAX_OPEN_DAYS = 14;
 /** One banner is a rebase in progress; several mean the rebase never finishes. */
 export const MAX_REBASE_BANNERS = 2;
 const REBASE_BANNER = 'Dependabot is rebasing this PR';
 
+// Dependabot leaves old multi-ecosystem PRs open when the group is
+// removed. Require both the generated title and branch to identify one.
+// An edited title, unknown branch format or missing config stays in scope.
+function retiredGroup(pull, config) {
+  const name = /^Bump the "([a-zA-Z0-9_-]+)" group with \d+ updates? across multiple ecosystems$/u.exec(pull.title)?.[1];
+  if (!name || !config || !pull.head?.ref?.startsWith(`dependabot/${name.replaceAll('-', '_')}-`)) return false;
+  return !Object.hasOwn(config['multi-ecosystem-groups'] ?? {}, name) && !config.updates.some(update => update['multi-ecosystem-group'] === name || Object.hasOwn(update.groups ?? {}, name));
+}
+
 /**
  * @param {object[]} pulls open pull requests from the REST API
- * @param {{now?: number, maxOpenDays?: number, maxRebaseBanners?: number}} [options]
+ * @param {{now?: number, maxOpenDays?: number, maxRebaseBanners?: number, config?: object, onRetired?: (number: number) => void}} [options]
  * @returns {{number: number, url: string, title: string, reasons: string[]}[]}
  */
-export function findStuckDependabotPullRequests(pulls, { now = Date.now(), maxOpenDays = MAX_OPEN_DAYS, maxRebaseBanners = MAX_REBASE_BANNERS } = {}) {
+export function findStuckDependabotPullRequests(pulls, { now = Date.now(), maxOpenDays = MAX_OPEN_DAYS, maxRebaseBanners = MAX_REBASE_BANNERS, config, onRetired } = {}) {
   const stuck = [];
   for (const pull of pulls) {
     if (pull.state !== 'open' || pull.user?.login !== DEPENDABOT_LOGIN) continue;
+    const created = Date.parse(pull.created_at);
+    if (!Number.isFinite(created)) throw new Error(`Invalid created_at for Dependabot pull request #${pull.number}`);
+    if (retiredGroup(pull, config)) {
+      onRetired?.(pull.number);
+      continue;
+    }
     const reasons = [];
-    const days = Math.floor((now - Date.parse(pull.created_at)) / 86_400_000);
-    if (days > maxOpenDays) reasons.push(`open for ${days} days (limit ${maxOpenDays})`);
+    const days = (now - created) / 86_400_000;
+    if (days > maxOpenDays) reasons.push(`open for ${Math.floor(days) === maxOpenDays ? 'over ' : ''}${Math.floor(days)} days (limit ${maxOpenDays})`);
     const banners = String(pull.body || '').split(REBASE_BANNER).length - 1;
     if (banners > maxRebaseBanners) reasons.push(`${banners} unfinished "${REBASE_BANNER}" banners`);
     if (reasons.length) stuck.push({ number: pull.number, url: pull.html_url, title: pull.title, reasons });
@@ -36,5 +51,5 @@ export function findStuckDependabotPullRequests(pulls, { now = Date.now(), maxOp
 }
 
 export function formatStuckReport(stuck) {
-  return [`${stuck.length} Dependabot pull request(s) block newer updates:`, ...stuck.map(pull => `- #${pull.number} ${pull.title}: ${pull.reasons.join('; ')} (${pull.url})`), 'Dependabot defers newer updates within a group while its pull request is open (dependabot/dependabot-core#16791).', 'Merge it if it is still current, otherwise close it; the next scheduled run opens a fresh one.'].join('\n');
+  return [`${stuck.length} Dependabot pull request(s) need review:`, ...stuck.map(pull => `- #${pull.number} ${pull.title}: ${pull.reasons.join('; ')} (${pull.url})`), 'Dependabot defers newer updates within a group while its pull request is open (dependabot/dependabot-core#16791).', 'Merge it if it is still current, otherwise close it so the next run can propose current updates.'].join('\n');
 }

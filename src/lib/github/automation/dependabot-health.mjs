@@ -21,7 +21,8 @@ const REBASE_BANNER = 'Dependabot is rebasing this PR';
 // An edited title, unknown branch format or missing config stays in scope.
 function retiredGroup(pull, config) {
   const name = /^Bump the "([a-zA-Z0-9_-]+)" group with \d+ updates? across multiple ecosystems$/u.exec(pull.title)?.[1];
-  if (!name || !config || !pull.head?.ref?.startsWith(`dependabot/${name.replaceAll('-', '_')}-`)) return false;
+  const branch = /^dependabot\/([a-zA-Z0-9_]+)-[a-f0-9]{10}$/u.exec(pull.head?.ref)?.[1];
+  if (!name || !config || branch !== name.replaceAll('-', '_')) return false;
   return !Object.hasOwn(config['multi-ecosystem-groups'] ?? {}, name) && !config.updates.some(update => update['multi-ecosystem-group'] === name || Object.hasOwn(update.groups ?? {}, name));
 }
 
@@ -36,13 +37,11 @@ export function findStuckDependabotPullRequests(pulls, { now = Date.now(), maxOp
     if (pull.state !== 'open' || pull.user?.login !== DEPENDABOT_LOGIN) continue;
     const created = Date.parse(pull.created_at);
     if (!Number.isFinite(created)) throw new Error(`Invalid created_at for Dependabot pull request #${pull.number}`);
-    if (retiredGroup(pull, config)) {
-      onRetired?.(pull.number);
-      continue;
-    }
+    const retired = retiredGroup(pull, config);
+    if (retired) onRetired?.(pull.number);
     const reasons = [];
     const days = (now - created) / 86_400_000;
-    if (days > maxOpenDays) reasons.push(`open for ${Math.floor(days) === maxOpenDays ? 'over ' : ''}${Math.floor(days)} days (limit ${maxOpenDays})`);
+    if (!retired && days > maxOpenDays) reasons.push(`open for ${Math.floor(days) === maxOpenDays ? 'over ' : ''}${Math.floor(days)} days (limit ${maxOpenDays})`);
     const banners = String(pull.body || '').split(REBASE_BANNER).length - 1;
     if (banners > maxRebaseBanners) reasons.push(`${banners} unfinished "${REBASE_BANNER}" banners`);
     if (reasons.length) stuck.push({ number: pull.number, url: pull.html_url, title: pull.title, reasons });

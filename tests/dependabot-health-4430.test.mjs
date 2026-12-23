@@ -14,6 +14,8 @@ test('an obsolete multi-ecosystem group is visible but cannot block its replacem
   const retired = [];
   assert.deepEqual(check(pull, { onRetired: number => retired.push(number) }), []);
   assert.deepEqual(retired, [4245]);
+  assert.equal(check({ ...pull, body: 'Dependabot is rebasing this PR'.repeat(3) }).length, 1);
+  assert.equal(check({ ...pull, head: { ref: 'dependabot/all_dependencies-new-group' } }).length, 1);
   assert.equal(check(pull, { config: { ...config, 'multi-ecosystem-groups': { 'all-dependencies': {} } } }).length, 1);
 });
 

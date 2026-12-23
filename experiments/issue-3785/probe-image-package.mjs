@@ -38,7 +38,6 @@ try {
     proxy,
     `#!${process.execPath}
 import { spawnSync } from 'node:child_process';
-import { installedHiveSource } from '../../scripts/lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 const version = process.argv.includes('--version');

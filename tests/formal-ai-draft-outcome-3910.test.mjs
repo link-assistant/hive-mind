@@ -166,7 +166,7 @@ test('the direct Formal AI workflow entry point publishes a consumable draft rec
     const finalize = new URL('../scripts/formal-ai-draft-evidence.mjs', import.meta.url);
     await mkdir(bin);
     await writeFile(event, JSON.stringify({ action: 'opened', issue: { number: 3863, html_url: target, labels: [], user: { login: 'someone', type: 'User' } } }));
-    await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+    await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[[]]"\n', { mode: 0o755 });
     await writeFile(join(bin, 'docker'), '#!/bin/sh\nif [ "$1" = run ]; then cp "$DRAFT_REPLAY_FIXTURE" "$FORMAL_AI_DRAFT_LOG_DIR/solve-fixture.log"; exit 5; fi\n', { mode: 0o755 });
     const env = {
       ...process.env,

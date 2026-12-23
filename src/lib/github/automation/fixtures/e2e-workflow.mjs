@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ghApi, gh } from '../actions.mjs';
+import { ghApi, gh, listRecords } from '../actions.mjs';
 
 export function matchingWorkflowRuns(pages, { sha, workflows }) {
-  return pages.flatMap(page => page.workflow_runs || []).filter(run => run.head_sha === sha && run.event === 'pull_request' && workflows.includes((run.path || '').split('@')[0]));
+  return listRecords(pages, 'workflow_runs').filter(run => run.head_sha === sha && run.event === 'pull_request' && workflows.includes((run.path || '').split('@')[0]));
 }
 
 /** A missing run is evidence, never a successful check. Default-token tasks can use act. */

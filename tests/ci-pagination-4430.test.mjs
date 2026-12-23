@@ -1,0 +1,36 @@
+// @hive-mind-test-suite default
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cleanupStaleFixtures, listFixtureBranchDates } from '../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
+import { matchingWorkflowRuns } from '../src/lib/github/automation/fixtures/e2e-workflow.mjs';
+import { listRecords } from '../src/lib/github/automation/actions.mjs';
+
+test('health checks distinguish an empty page from missing or malformed GitHub pages', () => {
+  for (const invalid of [[], null, {}, [null], [[], {}], [[null]], [[1]], [[[]]]]) assert.throws(() => listRecords(invalid), /GitHub/);
+  assert.deepEqual(listRecords([[]]), []);
+  assert.deepEqual(listRecords([[{ number: 1 }], [{ number: 2 }]]), [{ number: 1 }, { number: 2 }]);
+  assert.deepEqual(listRecords([{ jobs: [] }, { jobs: [{ id: 2 }] }], 'jobs'), [{ id: 2 }]);
+  assert.throws(() => listRecords([{ message: 'unavailable' }], 'jobs'), /jobs/);
+});
+
+test('missing Actions pages cannot trigger a successful local fallback', () => {
+  for (const invalid of [[], [{}]]) assert.throws(() => matchingWorkflowRuns(invalid, { sha: 'abc', workflows: [] }), /GitHub/);
+});
+
+test('partial GraphQL data cannot be mistaken for an empty fixture inventory', async () => {
+  const pageInfo = { hasNextPage: false, endCursor: null };
+  const page = (info, nodes = []) => ({ data: { repository: { refs: { nodes, pageInfo: info } } } });
+  for (const response of [page(null), page({ hasNextPage: true, endCursor: null }), { ...page(pageInfo), errors: [{ message: 'partial' }] }, page(pageInfo, [{ name: 'e2e/integration/7/test', target: {} }])]) {
+    await assert.rejects(listFixtureBranchDates('o/r', { graphql: async () => response }), /GraphQL/);
+  }
+  let calls = 0;
+  const graphql = async () => page(++calls <= 2 ? { hasNextPage: true, endCursor: 'same' } : pageInfo);
+  await assert.rejects(listFixtureBranchDates('o/r', { graphql }), /cursor/);
+  assert.equal(calls, 2);
+});
+
+test('an absent REST timestamp never qualifies a fixture for deletion', async () => {
+  const list = async () => [{ name: 'e2e/integration/7/test', commit: { sha: 'abc' } }];
+  const api = async () => ({ commit: { committer: { date: null } } });
+  await assert.rejects(cleanupStaleFixtures({ repository: 'o/r', list, api }), /timestamp/);
+});

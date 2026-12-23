@@ -32,8 +32,63 @@ entries:
 
         See values.yaml for all configurable options.
     apiVersion: v2
+    appVersion: 2.63.1
+    created: "2026-12-23T17:00:18.618323075Z"
+    description: A Helm chart for deploying Hive Mind - the master AI that controls
+      a hive of AI agents
+    digest: 52bc24c64584a0add81dac0bccfb1bcf361dd8c042da0c5f4514fabd6bd89e5d
+    home: https://github.com/link-assistant/hive-mind
+    icon: https://github.com/link-assistant/hive-mind/raw/main/docs/images/hive-mind-icon.png
+    keywords:
+    - ai
+    - automation
+    - github
+    - claude
+    - agent
+    - orchestration
+    maintainers:
+    - name: Link Assistant Team
+      url: https://github.com/link-assistant
+    name: hive-mind
+    sources:
+    - https://github.com/link-assistant/hive-mind
+    type: application
+    urls:
+    - https://link-assistant.github.io/hive-mind/hive-mind-2.63.1.tgz
+    version: 2.63.1
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/displayName: Hive Mind
+      artifacthub.io/license: Unlicense
+      artifacthub.io/links: |
+        - name: Documentation
+          url: https://github.com/link-assistant/hive-mind/blob/main/README.md
+        - name: Docker Hub
+          url: https://hub.docker.com/r/konard/hive-mind
+      artifacthub.io/readme: |
+        # Hive Mind Helm Chart
+
+        Deploy Hive Mind on Kubernetes - the master AI that controls a hive of AI agents.
+
+        ## Prerequisites
+
+        - Kubernetes 1.19+
+        - Helm 3.0+
+
+        ## Installation
+
+        ```bash
+        helm repo add link-assistant https://link-assistant.github.io/hive-mind
+        helm repo update
+        helm install hive-mind link-assistant/hive-mind
+        ```
+
+        ## Configuration
+
+        See values.yaml for all configurable options.
+    apiVersion: v2
     appVersion: 2.63.0
-    created: "2026-12-23T11:37:18.317782172Z"
+    created: "2026-12-23T17:00:18.618015258Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 88f19bfd2ea4dbb059a21ab99412310cd5a28397f743f2a58d4f6bafd1611a25
@@ -88,7 +143,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.62.1
-    created: "2026-12-23T11:37:18.317512495Z"
+    created: "2026-12-23T17:00:18.617658059Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 244a821d9c58a3264229d5ae82369f27abd9ff3418c2575410df467136e83895
@@ -143,7 +198,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.62.0
-    created: "2026-12-23T11:37:18.317252563Z"
+    created: "2026-12-23T17:00:18.61736152Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 24bb9627829abf02e56e8edbb82456ea8dad90a19b85030463627548757eea3b
@@ -198,7 +253,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.61.0
-    created: "2026-12-23T11:37:18.316966251Z"
+    created: "2026-12-23T17:00:18.617052454Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 34d35a50c99601ec46f1223574d03b510f91875ec8cdda566789fc9067dba586
@@ -253,7 +308,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.7
-    created: "2026-12-23T11:37:18.316336761Z"
+    created: "2026-12-23T17:00:18.616718538Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8c3e691de7be537e4fdf8d28bf80941bbe6d18a207fcc291abaa048a3dcd8761
@@ -308,7 +363,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.6
-    created: "2026-12-23T11:37:18.315663615Z"
+    created: "2026-12-23T17:00:18.616316228Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 3cb2d08933298f15a6fc6cd6074e39a1d29a81dedc0fe9b165658b3bdcaf961d
@@ -363,7 +418,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.5
-    created: "2026-12-23T11:37:18.31543487Z"
+    created: "2026-12-23T17:00:18.615542204Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 31852d250a0cbea45694e7ce8742b13bb6907b789bdc5ae6ae683a5f545bf794
@@ -418,7 +473,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.4
-    created: "2026-12-23T11:37:18.315203781Z"
+    created: "2026-12-23T17:00:18.614809976Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 69298ce65a1f189af46f17111f5021db4ec9d770646325a3732bcfa0d1735998
@@ -473,7 +528,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.3
-    created: "2026-12-23T11:37:18.314973153Z"
+    created: "2026-12-23T17:00:18.61446904Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 47992096866c63a69c76df98ddbf33b32d9332bcf868375c93ad94637c302a77
@@ -528,7 +583,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.2
-    created: "2026-12-23T11:37:18.31473899Z"
+    created: "2026-12-23T17:00:18.614166983Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9ad63958c04ff00418aeaa41ee2b961ec4e7711425a03c86c83ecb9118133bc4
@@ -583,7 +638,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.1
-    created: "2026-12-23T11:37:18.314496504Z"
+    created: "2026-12-23T17:00:18.613871776Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f9d8c64ba2107db38a841c7946c775be5d9118aaa2906cdc65cbf43429f30d3e
@@ -638,7 +693,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.60.0
-    created: "2026-12-23T11:37:18.314263102Z"
+    created: "2026-12-23T17:00:18.613554605Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 267c351875c4be1029c0c4ed5dd4715fe6352f1f2ce5691543a25b66cd9c8b23
@@ -693,7 +748,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.59.1
-    created: "2026-12-23T11:37:18.314028778Z"
+    created: "2026-12-23T17:00:18.613257915Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 5c4acb4b0b40cbfda60ba4a206c8456b4d3503742657c51eebeb3b9b15014901
@@ -748,7 +803,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.59.0
-    created: "2026-12-23T11:37:18.313792031Z"
+    created: "2026-12-23T17:00:18.612926619Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: c6163f37d0ca031985d3c59aa38195a47a96edacbda65525b144fbb9e2f4a7be
@@ -803,7 +858,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.58.0
-    created: "2026-12-23T11:37:18.313523215Z"
+    created: "2026-12-23T17:00:18.612570664Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9e020588ef8899594e8cee993eb2d02ba54e1507ccf2b89199a10aae73f0b646
@@ -858,7 +913,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.57.0
-    created: "2026-12-23T11:37:18.313283563Z"
+    created: "2026-12-23T17:00:18.612266582Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7a9e7445575c85ababeedac0abe9aba01af17595c4de95bf586af52b6f7f7b50
@@ -913,7 +968,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.56.0
-    created: "2026-12-23T11:37:18.313041298Z"
+    created: "2026-12-23T17:00:18.611936287Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 6e2376855645301d2aff5e6668f086629e72c6af0329baeff21cca0d440bb8a4
@@ -968,7 +1023,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.55.0
-    created: "2026-12-23T11:37:18.312788336Z"
+    created: "2026-12-23T17:00:18.611595116Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: dbb2ed0bd8bb3a1f0bf9ce781284c5241e32e2fbafc20b0c2371cd2305b4e594
@@ -1023,7 +1078,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.8
-    created: "2026-12-23T11:37:18.312484678Z"
+    created: "2026-12-23T17:00:18.61128463Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: d55792f00a7edba78247fa4745c45add14fe587193b42cf99f0a72e65edb2040
@@ -1078,7 +1133,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.7
-    created: "2026-12-23T11:37:18.311905119Z"
+    created: "2026-12-23T17:00:18.610932232Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: beee46a9dee3de2f706502cfa3b8e5d493b3bcb905b8b3776273087a804215de
@@ -1133,7 +1188,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.6
-    created: "2026-12-23T11:37:18.311264051Z"
+    created: "2026-12-23T17:00:18.610506791Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f23abec6578c672e63f530121bbae3c53dc5d98197aadd912d81db640ca31af1
@@ -1188,7 +1243,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.5
-    created: "2026-12-23T11:37:18.310976522Z"
+    created: "2026-12-23T17:00:18.60955253Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7be161df3b39f0c26f87a2ca49caf63d1e3e7a9bbc27f551a39e03fd04b8c417
@@ -1243,7 +1298,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.4
-    created: "2026-12-23T11:37:18.310722358Z"
+    created: "2026-12-23T17:00:18.608957023Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e7574f7ccbd57d89e5882bea3423c15e83854faadbd6be630e97d5c5fc9df277
@@ -1298,7 +1353,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.3
-    created: "2026-12-23T11:37:18.310456167Z"
+    created: "2026-12-23T17:00:18.60863598Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: d47f5daa19d86f92507e772b27b9bb3755abaf5eca09535b52aa05555d2e3a65
@@ -1353,7 +1408,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.2
-    created: "2026-12-23T11:37:18.310192298Z"
+    created: "2026-12-23T17:00:18.608332443Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 109f514b00198d250ee35df360747968d4d71e373d5a5e9661bfaa06a1a4fdf3
@@ -1408,7 +1463,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.1
-    created: "2026-12-23T11:37:18.309950103Z"
+    created: "2026-12-23T17:00:18.608031815Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 16fe8592fb673eb1b6d7a2d54f63b38d1c3a5b13e4bac782e76110ae384d6bca
@@ -1463,7 +1518,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.54.0
-    created: "2026-12-23T11:37:18.309711683Z"
+    created: "2026-12-23T17:00:18.607679041Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e3b5ddd33ae171bce781bd8703d7afed4daf2986c10f598f0ae1cb048595e172
@@ -1518,7 +1573,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.53.0
-    created: "2026-12-23T11:37:18.309463539Z"
+    created: "2026-12-23T17:00:18.607374663Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8c07bc74a607ca465e5c6d16cbffdf10a6055ca5684176f09e10a00727765eee
@@ -1573,7 +1628,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.52.0
-    created: "2026-12-23T11:37:18.309218709Z"
+    created: "2026-12-23T17:00:18.607036637Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: d7d512e26acdb31acacefc81003bad49c9551dd4b3e6a7861dbabe81cf794537
@@ -1628,7 +1683,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.51.1
-    created: "2026-12-23T11:37:18.308969734Z"
+    created: "2026-12-23T17:00:18.606709864Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: ad08ecf1725725fcac2798e0eaee0ea7f541aa42ee827a33354987b65e08ffc7
@@ -1683,7 +1738,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.51.0
-    created: "2026-12-23T11:37:18.308714729Z"
+    created: "2026-12-23T17:00:18.606384836Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7661acd10af55190296e7068855000eb84f93abc53cdc13b1e93db5f248f7b96
@@ -1738,7 +1793,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.50.1
-    created: "2026-12-23T11:37:18.308452884Z"
+    created: "2026-12-23T17:00:18.60607136Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 07ee1b32838e6481ce3e3d3d7744daf246f88a5979ada86c8be8686b3ac5f939
@@ -1793,7 +1848,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.50.0
-    created: "2026-12-23T11:37:18.308176356Z"
+    created: "2026-12-23T17:00:18.605764818Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 3c7ab652fb7489cbaddc8323286fd257bc33ea925dbbfd17a30c7ed87cc02b46
@@ -1848,7 +1903,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.49.0
-    created: "2026-12-23T11:37:18.30787366Z"
+    created: "2026-12-23T17:00:18.605401076Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f55b555f16579155e8bd7c4ce3fcbc2813327ea10c6ceb9a73c497bc51f0e74f
@@ -1903,7 +1958,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.48.0
-    created: "2026-12-23T11:37:18.307266719Z"
+    created: "2026-12-23T17:00:18.605080952Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7b0420da9b8df183b75094a6616ce1c3a683852b0cb670391194809ade16e17e
@@ -1958,7 +2013,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.47.0
-    created: "2026-12-23T11:37:18.306686483Z"
+    created: "2026-12-23T17:00:18.604710177Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e5b3a38f0fc59b956e445884a2e1c0be47426758de0841279a958cd1647e8466
@@ -2013,7 +2068,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.46.0
-    created: "2026-12-23T11:37:18.306452781Z"
+    created: "2026-12-23T17:00:18.603915565Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 027ff8fc50a522f0c1721dd615c1a067b5348416e83da7b9cfa21f1c276af8a6
@@ -2068,7 +2123,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.45.1
-    created: "2026-12-23T11:37:18.306222483Z"
+    created: "2026-12-23T17:00:18.603137737Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: fd7cbfd9df7c9aa157540fc1e5b2c07c0061a97b0305ca8a0c2fce2eaf9b081d
@@ -2123,7 +2178,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.45.0
-    created: "2026-12-23T11:37:18.305992005Z"
+    created: "2026-12-23T17:00:18.602778786Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: acaed1bd60e886b1e37f0f58e58bafa7376925af8abe9e888c0976205a5222ff
@@ -2178,7 +2233,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.44.0
-    created: "2026-12-23T11:37:18.305757281Z"
+    created: "2026-12-23T17:00:18.602464375Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 31f76e0a8a918322855bda0822d6f9fe54a8e568594482c275204e8833f495da
@@ -2233,7 +2288,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.43.5
-    created: "2026-12-23T11:37:18.305514164Z"
+    created: "2026-12-23T17:00:18.602171456Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: d67a9173b168474c14e09c6b3fd9eec12188d606860be83d1ae85f6ab4109f01
@@ -2288,7 +2343,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.43.4
-    created: "2026-12-23T11:37:18.305284738Z"
+    created: "2026-12-23T17:00:18.601877792Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 13a54df6dfbb5536d1f90f12a30f6eeac35a01370e7579ccf2e82831fcd08dae
@@ -2343,7 +2398,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.43.3
-    created: "2026-12-23T11:37:18.30504107Z"
+    created: "2026-12-23T17:00:18.601549734Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: a9dc392f3c2d6f0269d9ad82ac83f09e73821afec1a07e8b2afc8078f9ac59d6
@@ -2398,7 +2453,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.43.2
-    created: "2026-12-23T11:37:18.304789931Z"
+    created: "2026-12-23T17:00:18.601255655Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: c4cafb832de677c2bfe777a564f536a35b3e63392f83c55b42ac6e7093920d34
@@ -2453,7 +2508,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.43.1
-    created: "2026-12-23T11:37:18.304513164Z"
+    created: "2026-12-23T17:00:18.600953379Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 52021112d8e95a6445288a4c0a1f7a0524c6d7eb04e77628748a87eb2bb10150
@@ -2508,7 +2563,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.43.0
-    created: "2026-12-23T11:37:18.304255405Z"
+    created: "2026-12-23T17:00:18.600605132Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 067c1cd717e811e9ee69e7e11e068564e67bbfac5d4f80ee06492a42ab2dc7f1
@@ -2563,7 +2618,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.42.0
-    created: "2026-12-23T11:37:18.304013389Z"
+    created: "2026-12-23T17:00:18.600299086Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: cb6f96dfd5ac1c93d8b6048518adb0802a7769e7d59ca94e445907c0f98ac06f
@@ -2618,7 +2673,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.41.0
-    created: "2026-12-23T11:37:18.303760348Z"
+    created: "2026-12-23T17:00:18.599969699Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: fc8c789f21dfc393a8e339430c76e63f21aeb4c261734081d925c794b3e2fd85
@@ -2673,7 +2728,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.40.5
-    created: "2026-12-23T11:37:18.303465853Z"
+    created: "2026-12-23T17:00:18.599576315Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 11d45a2e1c2edcaf79179d68005521921bef9c51305aa82bb98aee69a33a542d
@@ -2728,7 +2783,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.40.4
-    created: "2026-12-23T11:37:18.302903414Z"
+    created: "2026-12-23T17:00:18.599166575Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 5b0c46f59f45b10b3d760bccf4eaa0e7907149cbab4ae57c522130511a61e317
@@ -2783,7 +2838,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.14
-    created: "2026-12-23T11:37:18.300376986Z"
+    created: "2026-12-23T17:00:18.595272016Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9b051810019ccd4cd780ac158f09cba7f39698357b9e7192e95136adb7548a21
@@ -2838,7 +2893,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.13
-    created: "2026-12-23T11:37:18.300101921Z"
+    created: "2026-12-23T17:00:18.594966999Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f460a45ec3ec045cb42ccacbcea6fac43f7a345700a80b495aefa8800482fa32
@@ -2893,7 +2948,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.12
-    created: "2026-12-23T11:37:18.299852014Z"
+    created: "2026-12-23T17:00:18.594594398Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 5f618706418be0a0a41b5a98ac241e839ddc360fd3caeb89bd70da7198cd10cc
@@ -2948,7 +3003,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.11
-    created: "2026-12-23T11:37:18.299576508Z"
+    created: "2026-12-23T17:00:18.594291432Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 6bec93c6c0b057d2ca215ef584f395c23cad61c31adf266eb9153c3f36d0b256
@@ -3003,7 +3058,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.10
-    created: "2026-12-23T11:37:18.299316015Z"
+    created: "2026-12-23T17:00:18.59396765Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 951e25a515e9374fc2109e5e01c1ab2a6c1120d61469948027bf5e9e651fec5e
@@ -3058,7 +3113,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.9
-    created: "2026-12-23T11:37:18.302337214Z"
+    created: "2026-12-23T17:00:18.598428139Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 0094aa57ff438078b87c5fcb5e583800c8d14a0f9123482158b9bac6cd390163
@@ -3113,7 +3168,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.8
-    created: "2026-12-23T11:37:18.302104453Z"
+    created: "2026-12-23T17:00:18.597693755Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: b0ca9b988f5ce4010260a1fbd6e33002ad398402c3c1cd0d9fc529c40138108c
@@ -3168,7 +3223,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.7
-    created: "2026-12-23T11:37:18.301872012Z"
+    created: "2026-12-23T17:00:18.597203996Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: ed8c0c4def20095f4b7c345650fcb3ebc6b028ad4bbabff8a08f4b26d3643898
@@ -3223,7 +3278,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.6
-    created: "2026-12-23T11:37:18.301622987Z"
+    created: "2026-12-23T17:00:18.596902525Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f910a51f75e17de74d3a82194a7bd8442edd558a17536f123cfb1f77bd688b78
@@ -3278,7 +3333,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.5
-    created: "2026-12-23T11:37:18.301388383Z"
+    created: "2026-12-23T17:00:18.596563749Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 312b484c5961c7d389e70adc1fe5498181ea92ba1b74212c5bcd12263e1981ca
@@ -3333,7 +3388,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.4
-    created: "2026-12-23T11:37:18.301149713Z"
+    created: "2026-12-23T17:00:18.596261017Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 250b028194a115d95c5810ae3acc538149cde78372b42984a179ed0d00c033ff
@@ -3388,7 +3443,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.3
-    created: "2026-12-23T11:37:18.300910712Z"
+    created: "2026-12-23T17:00:18.595927446Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 6c2940f4d53da8593fa701272dfc8edfa15b28204e79be56050bc50f890c17ad
@@ -3443,7 +3498,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.2
-    created: "2026-12-23T11:37:18.3006444Z"
+    created: "2026-12-23T17:00:18.595582135Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 367ee562b374093ddc0b86c05234956a15751ce16efd8c687490432e3fe8d8c9
@@ -3498,7 +3553,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.1
-    created: "2026-12-23T11:37:18.299013719Z"
+    created: "2026-12-23T17:00:18.593497889Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8e27c02e1d1e4325e91ca99aad544dcf7e9a13fb84276ed652f4e17506f46c50
@@ -3553,7 +3608,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.39.0
-    created: "2026-12-23T11:37:18.298436778Z"
+    created: "2026-12-23T17:00:18.593124301Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 3b2cd9d1381cf9c4defa036ef976e1a762a725eefe9a4cc529b691a657078d63
@@ -3608,7 +3663,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.38.0
-    created: "2026-12-23T11:37:18.297843318Z"
+    created: "2026-12-23T17:00:18.592423389Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: ef4c7f5663c2a5f6215071507da5a98a091b5cbafefd5b4c2b90f6e855dd56cc
@@ -3663,7 +3718,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.37.1
-    created: "2026-12-23T11:37:18.297589055Z"
+    created: "2026-12-23T17:00:18.591516452Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 1ce162c2a74d8377c6fe182c8f8df75a5794e1ff57cb140ee0733d6d8c6b8621
@@ -3718,7 +3773,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.37.0
-    created: "2026-12-23T11:37:18.297358577Z"
+    created: "2026-12-23T17:00:18.591171651Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 5c67320e260e541a7e5ba95cdc88fa1f49d73ff0f81551f2fe9187b7f892e366
@@ -3773,7 +3828,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.36.1
-    created: "2026-12-23T11:37:18.297119316Z"
+    created: "2026-12-23T17:00:18.590871884Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e46a1edf07b74a9102a3acb82fbd718e951acd9ec442c3a261d299df3c153988
@@ -3828,7 +3883,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.36.0
-    created: "2026-12-23T11:37:18.296875818Z"
+    created: "2026-12-23T17:00:18.590548005Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 51ea3376c6e32916a23f0b49b38dbab54d445f868ec92ac77dd5cb0318e7c6f4
@@ -3883,7 +3938,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.10
-    created: "2026-12-23T11:37:18.294371339Z"
+    created: "2026-12-23T17:00:18.587635897Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f980a59642c0841151313d418126e6ba39c6d233c61c18fdb6a5536525256d3d
@@ -3938,7 +3993,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.9
-    created: "2026-12-23T11:37:18.296627063Z"
+    created: "2026-12-23T17:00:18.590234061Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: c68c7be78d430695c511f6b8339aa9c6941ed35898bc35ea3353df6d8b5faf83
@@ -3993,7 +4048,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.8
-    created: "2026-12-23T11:37:18.296376895Z"
+    created: "2026-12-23T17:00:18.58991166Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 97b43d8f5dc87daadae42ea154be227088dee124426e8cfa9ee0a8e35e1fc016
@@ -4048,7 +4103,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.7
-    created: "2026-12-23T11:37:18.296139878Z"
+    created: "2026-12-23T17:00:18.589577545Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 11e0ea368e8089ababd496cc7076309795e694dd485c8817d54850a9d99a42fc
@@ -4103,7 +4158,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.6
-    created: "2026-12-23T11:37:18.29589639Z"
+    created: "2026-12-23T17:00:18.589274537Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 1dcac3bd69c7188a2d752573595e786faf5b395956ff9047f568e05900d0867d
@@ -4158,7 +4213,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.5
-    created: "2026-12-23T11:37:18.295615206Z"
+    created: "2026-12-23T17:00:18.588972028Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f30c644fbb09648d0f5d5a3010ddb8132f51a293d05cb1b560c66b158f840e1b
@@ -4213,7 +4268,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.4
-    created: "2026-12-23T11:37:18.29537246Z"
+    created: "2026-12-23T17:00:18.588636613Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 2738f9f8835295b5d56450d6ab0ac9edf4bef6ec0550a81e95d9422deb81de77
@@ -4268,7 +4323,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.3
-    created: "2026-12-23T11:37:18.295117745Z"
+    created: "2026-12-23T17:00:18.588304667Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e0bcefaaa6643e8d6c3040536fcc1656e837e185f855653b09eaf7305ee13d77
@@ -4323,7 +4378,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.2
-    created: "2026-12-23T11:37:18.294829019Z"
+    created: "2026-12-23T17:00:18.58799255Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: ca0697f27ea4013f71bc67eb3379cdbf50f2818554e81ae0d9487b6bbe9277bd
@@ -4378,7 +4433,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.35.0
-    created: "2026-12-23T11:37:18.293733917Z"
+    created: "2026-12-23T17:00:18.587257289Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 47e8525da682b5ecf9ed21748db21f3c21ddb3c8898f655f65ae7b18cd7de0fc
@@ -4433,7 +4488,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.34.3
-    created: "2026-12-23T11:37:18.293382867Z"
+    created: "2026-12-23T17:00:18.586440185Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 72d15203d7f21b254e94fe7fc806f92d1fa6a14165d4c2336ec196e3717e0261
@@ -4488,7 +4543,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.34.2
-    created: "2026-12-23T11:37:18.293136816Z"
+    created: "2026-12-23T17:00:18.585757682Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: f3e586c5fdf33e1b392352c0d8d1dac8a651785595d1ac3add4b1d60b14424de
@@ -4543,7 +4598,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.34.0
-    created: "2026-12-23T11:37:18.292904325Z"
+    created: "2026-12-23T17:00:18.585442462Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8ccd0aba2a9e49aa1631ecd5907acade678a0a859980bd8264795016e4bf1b93
@@ -4598,7 +4653,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.17
-    created: "2026-12-23T11:37:18.29091987Z"
+    created: "2026-12-23T17:00:18.582776737Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8e9da9c79cfae0e564c9322cd740bae7318056c703db57343399ee164121cf8a
@@ -4653,7 +4708,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.16
-    created: "2026-12-23T11:37:18.29063445Z"
+    created: "2026-12-23T17:00:18.58239112Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 2f90184e8a164d5f7b6c6847ed294b0060af14089c05d4f09c62a2e8a292f120
@@ -4708,7 +4763,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.15
-    created: "2026-12-23T11:37:18.290259564Z"
+    created: "2026-12-23T17:00:18.582033906Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: a1a5803f5afe2a02c40d0afbf10141d125163657017c496e386c0f7fc9eec3c8
@@ -4763,7 +4818,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.14
-    created: "2026-12-23T11:37:18.289445716Z"
+    created: "2026-12-23T17:00:18.581519998Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: be22df1d50f9d20de742dcff3239c946fb1f22906d6fca4c9d3a9eb928b954ce
@@ -4818,7 +4873,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.13
-    created: "2026-12-23T11:37:18.289213315Z"
+    created: "2026-12-23T17:00:18.580443607Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4de2b4259a3989844d7a5cec1b54558f7a101f6ebbe45eb87a11e50dcd93581d
@@ -4873,7 +4928,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.12
-    created: "2026-12-23T11:37:18.288979983Z"
+    created: "2026-12-23T17:00:18.580126146Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: bf837a8647d05db223963f988da606fa71e8f35eb285cf606428fc43e69524b0
@@ -4928,7 +4983,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.11
-    created: "2026-12-23T11:37:18.288745469Z"
+    created: "2026-12-23T17:00:18.579772416Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8e9426b0ee90c7cad49623479d0991bea63b1b71982e7de5325cec1a80bebeec
@@ -4983,7 +5038,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.10
-    created: "2026-12-23T11:37:18.288486238Z"
+    created: "2026-12-23T17:00:18.57934451Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4c5312e93b18349b2419c1cd98bc788b43317c7e40f70ee1d1ce98ec2d89b4f3
@@ -5038,7 +5093,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.9
-    created: "2026-12-23T11:37:18.292661809Z"
+    created: "2026-12-23T17:00:18.585108082Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: a22f521e54e5c306c4bc4e0a0c71c85b367a2fa1fa9d726a9cb22705f9950154
@@ -5093,7 +5148,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.8
-    created: "2026-12-23T11:37:18.292413514Z"
+    created: "2026-12-23T17:00:18.584803284Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9fe5f0caf9436d87d99cf181ba819421a6dda4ee2011f09a45305f4d20b70b10
@@ -5148,7 +5203,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.7
-    created: "2026-12-23T11:37:18.292174233Z"
+    created: "2026-12-23T17:00:18.584490994Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 58d520f8b491a7c571da900e5cebf1785b85f576de913ebafb6fdaa7177bb015
@@ -5203,7 +5258,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.6
-    created: "2026-12-23T11:37:18.291936134Z"
+    created: "2026-12-23T17:00:18.584179754Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 31b5c2dad001b2d44c1f7233cb3064d8d149073ec2fc4a4434da3cab5739b695
@@ -5258,7 +5313,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.5
-    created: "2026-12-23T11:37:18.29166867Z"
+    created: "2026-12-23T17:00:18.583859492Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 86ff65654ee1f1828decb6703f802080d2b3b237e42782f1b6b476a01ce9c62a
@@ -5313,7 +5368,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.3
-    created: "2026-12-23T11:37:18.29141643Z"
+    created: "2026-12-23T17:00:18.583507895Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 3a426be000ad91e45cf7a323f5f4acc5a2b6e7895730e47df1b37a1add5acccd
@@ -5368,7 +5423,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.2
-    created: "2026-12-23T11:37:18.291173633Z"
+    created: "2026-12-23T17:00:18.583180314Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8a8dd9cbad941020f39d55bfda2160c17176eb5d6f9f9e6df74a4ac96a73d8d2
@@ -5423,7 +5478,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.1
-    created: "2026-12-23T11:37:18.288248068Z"
+    created: "2026-12-23T17:00:18.57903055Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 12f46efd2cf6d7b13cd44cd1778cd92184c47faa762dfd3051a3a8a9937440cd
@@ -5478,7 +5533,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.33.0
-    created: "2026-12-23T11:37:18.288001957Z"
+    created: "2026-12-23T17:00:18.578726576Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: da062e6227539528bcad3eabebdb589cf8676818c2c3c8629e37a666819e07f2
@@ -5533,7 +5588,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.32.1
-    created: "2026-12-23T11:37:18.287764849Z"
+    created: "2026-12-23T17:00:18.578379313Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9e531d5075df79244efc7a28e65f2351abe2ae7e0b22d433c9c4a9a633a886b3
@@ -5588,7 +5643,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.32.0
-    created: "2026-12-23T11:37:18.287512588Z"
+    created: "2026-12-23T17:00:18.578080829Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 68690f3e2b66f69ca58af39f7288adce14b4f94d1f3b92a7016810c621fdb565
@@ -5643,7 +5698,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.31.1
-    created: "2026-12-23T11:37:18.287269742Z"
+    created: "2026-12-23T17:00:18.577771287Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 1b7c9c7c8495c7350d394370f1e5069830afa3d646c6fb335bf1d52ea2d1bfbe
@@ -5698,7 +5753,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.29.0
-    created: "2026-12-23T11:37:18.287009609Z"
+    created: "2026-12-23T17:00:18.577441178Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 36a04d0e3a489c020a38a4d1b1d4dbc139d2500cb30b8951cd74ea446aa0cec8
@@ -5753,7 +5808,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.28.1
-    created: "2026-12-23T11:37:18.286747754Z"
+    created: "2026-12-23T17:00:18.577126862Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 74391a53f4cabe9c036d6280c49379153fd28cfd45d54bff9fc88a7efd2a67fc
@@ -5808,7 +5863,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.28.0
-    created: "2026-12-23T11:37:18.286460531Z"
+    created: "2026-12-23T17:00:18.57677366Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 303387a6dad718f9d935dead6f202dbc62a2ea702ecbe16d201bec042092d4d8
@@ -5863,7 +5918,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.27.0
-    created: "2026-12-23T11:37:18.286133507Z"
+    created: "2026-12-23T17:00:18.576422785Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7ac88059b89aa52da90c8b7d1f72cdafd88a376d1b45305d530d199432311d33
@@ -5918,7 +5973,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.26.0
-    created: "2026-12-23T11:37:18.285361216Z"
+    created: "2026-12-23T17:00:18.576025346Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 094618a97fbc532e8d60a964e992e945f5e1b105f5267427b9230d7eff1ffeff
@@ -5973,7 +6028,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.25.0
-    created: "2026-12-23T11:37:18.284858764Z"
+    created: "2026-12-23T17:00:18.575091997Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: cb66c80d3915339afcd6dc86f2c9ac431727be54be19c1962047cec5ca0ca704
@@ -6028,7 +6083,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.24.0
-    created: "2026-12-23T11:37:18.284606142Z"
+    created: "2026-12-23T17:00:18.574353784Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 0223c4bf44c0c3bc1e3e2ba125c8b155b9aaf117d3ce39141c2d99da37a1c045
@@ -6083,7 +6138,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.23.0
-    created: "2026-12-23T11:37:18.284356436Z"
+    created: "2026-12-23T17:00:18.574017224Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4e807e368e53eab16fd666b2c4ec8fbe0d70f996088ca354587dda23221fe243
@@ -6138,7 +6193,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.22.0
-    created: "2026-12-23T11:37:18.284113138Z"
+    created: "2026-12-23T17:00:18.573718334Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: b83dd10bd96ee1e89858489063412931d10d7894a88b57c4bf2d1d11603182ea
@@ -6193,7 +6248,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.21.1
-    created: "2026-12-23T11:37:18.283855459Z"
+    created: "2026-12-23T17:00:18.573400426Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4c7fee8544495b63ea0155098e822d60f16aa4ca952ec3280beb33ca8732187a
@@ -6248,7 +6303,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.21.0
-    created: "2026-12-23T11:37:18.283598241Z"
+    created: "2026-12-23T17:00:18.573093092Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 714389902d054319de15767f9f090dc792d6816cd5e0a394fc51e47b0a40df4a
@@ -6303,7 +6358,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.20.0
-    created: "2026-12-23T11:37:18.283367593Z"
+    created: "2026-12-23T17:00:18.572749922Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: be70c7db8a1936a0f66578dee5d6a7739b216a9873eb53818047f01f635c8c70
@@ -6358,7 +6413,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.19.2
-    created: "2026-12-23T11:37:18.283111757Z"
+    created: "2026-12-23T17:00:18.572432288Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 36f18d85382fa87404f012afed29ac5b9b5bf6b18853ed7e6457377d97c40d13
@@ -6413,7 +6468,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.19.1
-    created: "2026-12-23T11:37:18.282856312Z"
+    created: "2026-12-23T17:00:18.572130209Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 98cf37d40ed7fa67d765069c48d4f4d433150e2853a692f7ce18fa9f8dc770e5
@@ -6468,7 +6523,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.19.0
-    created: "2026-12-23T11:37:18.282595057Z"
+    created: "2026-12-23T17:00:18.5717967Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 876b24c7b7fe73fc86411f088c0b8775e500658fc2c059a763baae8f74d0edaf
@@ -6523,7 +6578,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.18.0
-    created: "2026-12-23T11:37:18.28235163Z"
+    created: "2026-12-23T17:00:18.571449413Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: eb269dc10863919ba1f0507ce8f9d8e1ad1420f2d9798cc61cec281b8fc5a202
@@ -6578,7 +6633,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.17.0
-    created: "2026-12-23T11:37:18.282097797Z"
+    created: "2026-12-23T17:00:18.571141694Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: c29553acae17fcf745ba0eb871349eedbcc3400c1896dceac8243f447cfd94c4
@@ -6633,7 +6688,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.16.0
-    created: "2026-12-23T11:37:18.281813107Z"
+    created: "2026-12-23T17:00:18.570815739Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4152ad51aad004f1c2a26fbe8799d592e089964c299c833533ab07852ecfdd32
@@ -6688,7 +6743,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.15.2
-    created: "2026-12-23T11:37:18.28135096Z"
+    created: "2026-12-23T17:00:18.570412322Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7289c5f9ef5eaec9d46ba53e8217754a5c47d3dd25c46526feb09366adaf42e5
@@ -6743,7 +6798,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.15.1
-    created: "2026-12-23T11:37:18.280627503Z"
+    created: "2026-12-23T17:00:18.569724863Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: edb91fb1a11d2dbcba6c1b030331cdeb08c9e4a6ba1b56b54f563e51642a9a11
@@ -6798,7 +6853,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.15.0
-    created: "2026-12-23T11:37:18.280381171Z"
+    created: "2026-12-23T17:00:18.568473895Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 6a574bf9a8c81d5746c02f28ea67e197dadd87523953833324daeac7dbfeaee0
@@ -6853,7 +6908,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.14.0
-    created: "2026-12-23T11:37:18.280113337Z"
+    created: "2026-12-23T17:00:18.568029425Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 038824cb42bd8c9224a4b345c16a429f7f14131086aac5d91c748810e95f93f2
@@ -6908,7 +6963,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.13.5
-    created: "2026-12-23T11:37:18.279884331Z"
+    created: "2026-12-23T17:00:18.56759496Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8c85a533998f6d5c45aedc304817cdea29fd10305a32a0c7638cd2febaba0f8f
@@ -6963,7 +7018,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.13.4
-    created: "2026-12-23T11:37:18.279644559Z"
+    created: "2026-12-23T17:00:18.567218451Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9211ad800649e92b667672d2e4ee75a4f9d5ee674639666de426ab0d96f2ba53
@@ -7018,7 +7073,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.13.3
-    created: "2026-12-23T11:37:18.279412159Z"
+    created: "2026-12-23T17:00:18.566905357Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 773471c0f271e732aa41c1e98793b19d87a9abe67763d58b5b7d5ce7abee4005
@@ -7073,7 +7128,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.13.2
-    created: "2026-12-23T11:37:18.279172217Z"
+    created: "2026-12-23T17:00:18.566583808Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7ae52ab7b8667eab8c36feef496c39944ed0c7764bee96e93d4463e7209425df
@@ -7128,7 +7183,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.13.1
-    created: "2026-12-23T11:37:18.278940287Z"
+    created: "2026-12-23T17:00:18.56628176Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 76a735f1de77c65abc59eb93dc52b2f6b5afd394265a82655c2348688ad5b81f
@@ -7183,7 +7238,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.13.0
-    created: "2026-12-23T11:37:18.278706324Z"
+    created: "2026-12-23T17:00:18.565980275Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: c9b28ff1feeb89177ef3504d6c9cb82f7fcbd5c259fe8b7b55b555cef0f49195
@@ -7238,7 +7293,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.12.5
-    created: "2026-12-23T11:37:18.278455856Z"
+    created: "2026-12-23T17:00:18.565646403Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 0cd8c4b31e937e3bd81d7a5b98d955cb858eab2718a4f418d407cde94f795c67
@@ -7293,7 +7348,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.12.4
-    created: "2026-12-23T11:37:18.278218487Z"
+    created: "2026-12-23T17:00:18.565288395Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 0a234057d858a8fbeed52e14c5a376dc70d59b78615fb1ff0f393a14b2e86399
@@ -7348,7 +7403,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.12.3
-    created: "2026-12-23T11:37:18.277969331Z"
+    created: "2026-12-23T17:00:18.564957727Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4201d14c9a65ba5d1171d57286e23d17322c84f8124103240e364161b951a4dd
@@ -7403,7 +7458,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.12.2
-    created: "2026-12-23T11:37:18.277678673Z"
+    created: "2026-12-23T17:00:18.564555117Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 156accf415e0392e5de155354cb2706532fc55cc75e286fbbc357923169f73aa
@@ -7458,7 +7513,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.12.1
-    created: "2026-12-23T11:37:18.277328374Z"
+    created: "2026-12-23T17:00:18.564170994Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 981410eb969c6e49ef3a0797ebf7c375cb11c6361c307c59f9e561759f11d483
@@ -7513,7 +7568,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.12.0
-    created: "2026-12-23T11:37:18.276620061Z"
+    created: "2026-12-23T17:00:18.563466678Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8726739777baca97f29e53013e07617539e28ab772136800e55b7507b58e0768
@@ -7568,7 +7623,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.13
-    created: "2026-12-23T11:37:18.274196278Z"
+    created: "2026-12-23T17:00:18.559873813Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 37988ab282f90bedc08791a647ea7f8a7ddd30b2f1bdc796840b392b3a4860b3
@@ -7623,7 +7678,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.12
-    created: "2026-12-23T11:37:18.273926991Z"
+    created: "2026-12-23T17:00:18.559484611Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 78b9b0f61c3de8a99f310048e4b1c6ca8a2fe2acf53e2f90b46616190748b2e4
@@ -7678,7 +7733,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.11
-    created: "2026-12-23T11:37:18.273629532Z"
+    created: "2026-12-23T17:00:18.559124449Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4d05cae1831b11e2001af848609a6ae50f79657a0158d1fb574baf69d023c92c
@@ -7733,7 +7788,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.10
-    created: "2026-12-23T11:37:18.273324863Z"
+    created: "2026-12-23T17:00:18.558761358Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e234d24a381451f106a44bdea41950353f81a51e244427521ee5ea5877974129
@@ -7788,7 +7843,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.9
-    created: "2026-12-23T11:37:18.276202295Z"
+    created: "2026-12-23T17:00:18.562460402Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 1a694e3cca5b5ec28c1740d94fe7e44d5ff2b6186c12a3f27f22f8b9cc30a9f8
@@ -7843,7 +7898,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.8
-    created: "2026-12-23T11:37:18.275928151Z"
+    created: "2026-12-23T17:00:18.562154217Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 773722dc8a28497a55af5ba713698bc3b950d37d943505bab43dd320f937b18d
@@ -7898,7 +7953,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.7
-    created: "2026-12-23T11:37:18.275650192Z"
+    created: "2026-12-23T17:00:18.561805385Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 235231d52c5b7d948b26da68b601dda18e8078b225439fd4bab48864df168638
@@ -7953,7 +8008,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.6
-    created: "2026-12-23T11:37:18.275413274Z"
+    created: "2026-12-23T17:00:18.561459599Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 85c0d137a7c9bcf204d42015cfca1877d067bcc19fe8129511957c41cae0a6f9
@@ -8008,7 +8063,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.5
-    created: "2026-12-23T11:37:18.275173983Z"
+    created: "2026-12-23T17:00:18.561157523Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 8a589970bdd0c228e8141b3b26c2ed449273cfd9d4dc6c75ebe75035cd151d57
@@ -8063,7 +8118,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.4
-    created: "2026-12-23T11:37:18.274940811Z"
+    created: "2026-12-23T17:00:18.560828562Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 5e33de6bcb11e8ee4a56250f885db0d5369d642eb15059f33f9f68f435953372
@@ -8118,7 +8173,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.3
-    created: "2026-12-23T11:37:18.274687078Z"
+    created: "2026-12-23T17:00:18.560502921Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 25470fcaa887d54f6540eef19c49790dc0a87be74d69bde04fedc09237e90acf
@@ -8173,7 +8228,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.2
-    created: "2026-12-23T11:37:18.274448238Z"
+    created: "2026-12-23T17:00:18.560196575Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 80dc60a6c008392373f839f76cea23dce6d21fb98c87034e7bcce65c2db5e0a0
@@ -8228,7 +8283,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.1
-    created: "2026-12-23T11:37:18.272638823Z"
+    created: "2026-12-23T17:00:18.558287064Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 5a4555d811693241b9491cb84314bfd64a2de942ab69d83341aac6d6a89e4f0e
@@ -8283,7 +8338,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.11.0
-    created: "2026-12-23T11:37:18.272070936Z"
+    created: "2026-12-23T17:00:18.557023127Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: a7c0b0d5dd1758062db5fb0d9557a2c76a46561bcdec2222be01be704b3b8a00
@@ -8338,7 +8393,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.10.5
-    created: "2026-12-23T11:37:18.271777703Z"
+    created: "2026-12-23T17:00:18.55645887Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: d3f0abe976116423d4ec437e140c1d36d86f316c3728558c51644edaffb89280
@@ -8393,7 +8448,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.10.4
-    created: "2026-12-23T11:37:18.271520565Z"
+    created: "2026-12-23T17:00:18.556106309Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 978fc9d26f6ba1988645dd59bbf2a82d37a96fa484ea17ea3af03df065b8940d
@@ -8448,7 +8503,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.10.3
-    created: "2026-12-23T11:37:18.271267002Z"
+    created: "2026-12-23T17:00:18.555713215Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 023749128673b0e6b496a57768b90194a1c6fb69361973787c86f93956e63568
@@ -8503,7 +8558,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.10.2
-    created: "2026-12-23T11:37:18.271009334Z"
+    created: "2026-12-23T17:00:18.555344157Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 1edcd78e3f47fcf400ae52a7c778d8c39a379ec573592d2e386a112ecf74dc56
@@ -8558,7 +8613,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.10.0
-    created: "2026-12-23T11:37:18.270760648Z"
+    created: "2026-12-23T17:00:18.555038412Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 70f676c037c03c867d3406e8ac78f471b8548fbb19f62088dadec14f6934e4ac
@@ -8613,7 +8668,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.9.2
-    created: "2026-12-23T11:37:18.320184868Z"
+    created: "2026-12-23T17:00:18.62252783Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 755cd48fa228a59a7aa8f29a648c4179bcf97256459dee5e5fd4b5105e464af3
@@ -8668,7 +8723,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.9.1
-    created: "2026-12-23T11:37:18.319951816Z"
+    created: "2026-12-23T17:00:18.62213531Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 37da5a1ffe1a64ec395543e0d8fd1e640cf37b4dd0354d049593ce0d9dc60c9e
@@ -8723,7 +8778,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.9.0
-    created: "2026-12-23T11:37:18.319719155Z"
+    created: "2026-12-23T17:00:18.621168368Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: b33bc16ca5b444c91723c9fb987d917a24f6ac380fbb42c5cfd5e748e6ee0ee0
@@ -8778,7 +8833,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.11
-    created: "2026-12-23T11:37:18.318269548Z"
+    created: "2026-12-23T17:00:18.618931745Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: c597cb86c4d857973c3d99a07996804f9a7867899dba78d5b75f492ad77f31e8
@@ -8833,7 +8888,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.10
-    created: "2026-12-23T11:37:18.318025509Z"
+    created: "2026-12-23T17:00:18.618620115Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e07bb58c9a98943229465ad6d85c20cd3eef0a54e978b0845acbbdf8bc5c0cda
@@ -8888,7 +8943,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.9
-    created: "2026-12-23T11:37:18.319471982Z"
+    created: "2026-12-23T17:00:18.620442145Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 2a08deb38115ce98367025980759b139a6cf8875c76be34c971054d839dca034
@@ -8943,7 +8998,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.8
-    created: "2026-12-23T11:37:18.319239872Z"
+    created: "2026-12-23T17:00:18.620155547Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 36d6def149f69cec10faa5215669af1dfe13ba81acdf76f174fe6d9d62bd7594
@@ -8998,7 +9053,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.7
-    created: "2026-12-23T11:37:18.318996955Z"
+    created: "2026-12-23T17:00:18.619859143Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 04bf7b079e3dccf76a5a92f20f72da6ced74db0fe550a1c897957b370b1cc3e5
@@ -9053,7 +9108,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.6
-    created: "2026-12-23T11:37:18.31876162Z"
+    created: "2026-12-23T17:00:18.619529309Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 6177af3a0a2a2341af328f95b8ca18a3774f18d568528a2b70bfadaaf26c8875
@@ -9108,7 +9163,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 2.8.5
-    created: "2026-12-23T11:37:18.318505964Z"
+    created: "2026-12-23T17:00:18.619225119Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: ef0d1d63626125957e445f869f35fda583b852bb6c628fe60217bfef6543ec32
@@ -9163,7 +9218,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.8
-    created: "2026-12-23T11:37:18.27047017Z"
+    created: "2026-12-23T17:00:18.554714115Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 4c862339264d5e7ee538b3a53a17fe1ea22228884477ed0db41b7bc51e7602ac
@@ -9218,7 +9273,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.7
-    created: "2026-12-23T11:37:18.270155375Z"
+    created: "2026-12-23T17:00:18.554350145Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e482809fb1c97cce60690038c5000691b00adbe0dec0420d48a1016d5f4af867
@@ -9273,7 +9328,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.6
-    created: "2026-12-23T11:37:18.269908723Z"
+    created: "2026-12-23T17:00:18.554012348Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 13eee5882fc2f38e88f82002f83bee5456810b7c041155b082ad84ba57c5a748
@@ -9328,7 +9383,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.5
-    created: "2026-12-23T11:37:18.269631775Z"
+    created: "2026-12-23T17:00:18.553651759Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: e86d95775d22ac3a1e39b2f07c8b8bf6cfad2a0d84571b9c0f3c355111e4ba6c
@@ -9383,7 +9438,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.4
-    created: "2026-12-23T11:37:18.269379164Z"
+    created: "2026-12-23T17:00:18.553275578Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 7227b3a1a564883057f8032c576d26286149c5e91b074dfdf215f7f2f1a02ad9
@@ -9438,7 +9493,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.3
-    created: "2026-12-23T11:37:18.26911828Z"
+    created: "2026-12-23T17:00:18.552894902Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 9188116cf16566d86a4b8feb7493bf4e165d8516adaf00ec707c56b60b0e844c
@@ -9493,7 +9548,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.1
-    created: "2026-12-23T11:37:18.268826279Z"
+    created: "2026-12-23T17:00:18.552430865Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 3cf2e9b676d77c33d604cb382d044f258461d0b53e795717d72c77c2b73cc864
@@ -9548,7 +9603,7 @@ entries:
         See values.yaml for all configurable options.
     apiVersion: v2
     appVersion: 0.38.0
-    created: "2026-12-23T11:37:18.268477853Z"
+    created: "2026-12-23T17:00:18.552054038Z"
     description: A Helm chart for deploying Hive Mind - the master AI that controls
       a hive of AI agents
     digest: 2a366a302a2e89b63c73105d34a2856d69b30aaf835784db32519940bf3c335d
@@ -9571,4 +9626,4 @@ entries:
     urls:
     - https://link-assistant.github.io/hive-mind/hive-mind-0.38.0.tgz
     version: 0.38.0
-generated: "2026-12-23T11:37:18.267963848Z"
+generated: "2026-12-23T17:00:18.551420861Z"

@@ -34,3 +34,13 @@ test('an absent REST timestamp never qualifies a fixture for deletion', async ()
   const api = async () => ({ commit: { committer: { date: null } } });
   await assert.rejects(cleanupStaleFixtures({ repository: 'o/r', list, api }), /timestamp/);
 });
+
+test('mandatory cleanup cannot report success without finishing the inventory', async () => {
+  for (const dryRun of [false, true]) {
+    const messages = [];
+    const result = await cleanupStaleFixtures({ repository: 'o/r', list: async () => [], deadline: 0, log() {}, warn: message => messages.push(message), requireBranchDeletion: true, dryRun });
+    assert.equal(result.incomplete, true);
+    assert.equal(result.errors.length, dryRun ? 0 : 1);
+    assert.match(messages[0], dryRun ? /^::warning/ : /^::error/);
+  }
+});

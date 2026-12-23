@@ -257,16 +257,17 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   // Issue #4029: "stale: 1108" followed by "Stale fixture branches: 1380" read
   // as a miscount; the difference is pull request heads based on a fixture.
   log(`Stale fixture branches: ${owned.length} (${staleFixtureCount} e2e/ fixtures, ${owned.length - staleFixtureCount} pull request heads based on them) (${elapsed()})`);
+  const required = requireBranchDeletion && !dryRun;
   if (retainedBranches.length) {
     const message = describeRetainedBranches(retainedBranches) + (blanket ? ` See https://github.com/${repository}/settings/rules/${blanket.id}.` : '');
-    const required = requireBranchDeletion && !dryRun;
     if (required) errors.push(message);
-    report(required ? 'error' : 'warning', 'Fixture branches retained', message);
+    report(required ? 'error' : dryRun ? 'notice' : 'warning', 'Fixture branches retained', message);
     appendSummary(`${message}\n\n`);
   }
   if (incomplete) {
     const message = `Cleanup stopped at its time budget after ${elapsed()}; the remaining fixtures are handled by the next run.`;
-    warn(`::warning title=Cleanup incomplete::${message}`);
+    if (required) errors.push(message);
+    report(required ? 'error' : 'warning', 'Cleanup incomplete', message);
     appendSummary(`${message}\n\n`);
   }
   return { owned, errors, retainedBranches, incomplete };

@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.63.0
+
+### Minor Changes
+
+- 8f5dc44: Resolve installed runtime scripts from both supported Hive launcher layouts in the standard, Docker-in-Docker and Coolify images. Check these paths before building images.
+- 39772f6: Support GitLab and Bitbucket links in Hive Mind alongside GitHub. Group CLI entry points, command libraries and agent integrations under src/cli, src/lib/cli and src/lib/agents.
+
 ## 2.62.1
 
 ### Patch Changes

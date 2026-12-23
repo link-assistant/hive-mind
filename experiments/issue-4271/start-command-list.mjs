@@ -84,6 +84,57 @@ try {
   }
   console.log('start-command preserves detached tasks and recognizes exhausted memory after exit.');
 
+  // The launch reservation survived a failed post-start database write.
+  // Both entry points must independently persist Docker's terminal state.
+  const session = '6c41f37e-b240-45ae-89d4-8030e9cd8ce4';
+  const id = 'b'.repeat(64);
+  const started = '2026-12-23T13:58:17.734Z';
+  const finished = '2026-12-23T13:59:48.084Z';
+  const stale = new ExecutionRecord({
+    uuid: 'ecb20164-8b9f-4373-be62-1a2071d7aa7b',
+    startTime: '2026-12-23T13:58:17.603Z',
+    options: { isolated: 'docker', isolationMode: 'detached', sessionName: session, launchPending: true, launchOwner: { hostname: os.hostname(), pid: 2147483647 } },
+  });
+  const state = { Status: 'exited', Running: false, ExitCode: 137, StartedAt: started, FinishedAt: finished };
+  await fs.writeFile(
+    docker,
+    `#!/bin/sh
+case "$*" in
+  *--format*json*) echo '${id} /${session} ${stale.uuid} ${session} ${JSON.stringify(state)}' ;;
+  *State.Pid*) echo '/${session} ${id} 0 false 137 false ${started} ${finished} exited false' ;;
+  *) exit 1 ;;
+esac
+`
+  );
+  const query = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args, '--output-format', 'json'], { env, encoding: 'utf8' }));
+  await fs.symlink(cli, path.join(fixture, '$'));
+  const checkStatus = [() => query('--status', stale.uuid), () => query('--list').executions.find(item => item.uuid === stale.uuid)];
+  if (repairCli) {
+    const manager = path.resolve(path.dirname(repairCli), '..', 'cli.sh');
+    checkStatus.push(() => JSON.parse(execFileSync('bash', [manager, 'tasks', 'status', session, '--output-format', 'json'], { env: { ...env, PATH: `${fixture}:${env.PATH}` }, encoding: 'utf8' })));
+  }
+  for (const check of checkStatus) {
+    store.save(stale);
+    const result = check();
+    for (const record of [result, store.get(stale.uuid)]) {
+      assert.equal(record.status, 'executed');
+      assert.equal(record.exitCode, 137);
+      assert.equal(record.options.launchPending, false);
+      assert.equal(record.endTime, finished);
+      assert.equal(record.containerStartedAt, started);
+    }
+  }
+  stale.options.launchOwner.pid = process.pid;
+  store.save(stale);
+  query('--status', session);
+  assert.equal(store.get(stale.uuid).options.launchPending, true, 'preserve an active reservation');
+  stale.options.launchOwner.pid = 2147483647;
+  store.save(stale);
+  await fs.writeFile(docker, `#!/bin/sh\necho '${id} /${session} another-execution ${session} ${JSON.stringify(state)}'\n`);
+  query('--status', session);
+  assert.equal(store.get(stale.uuid).options.launchPending, true, 'reject a reused container name');
+  console.log('Status and list reconcile only abandoned, matching Docker launch reservations.');
+
   if (repairCli) {
     const appFolder = path.join(fixture, 'repair-store');
     const repairStore = new ExecutionStore({ appFolder, useLinks: true });
@@ -117,7 +168,6 @@ try {
         },
       },
     };
-    await fs.symlink(cli, path.join(fixture, '$'));
     await fs.writeFile(docker, `#!/bin/sh\ncase "$1" in\n  ps) echo '${id}';;\n  inspect) cat "$(dirname "$0")/container.json";;\n  *) exit 1;;\nesac\n`);
     await fs.writeFile(path.join(fixture, 'container.json'), JSON.stringify([container]));
     const result = execFileSync('node', [repairCli, record.uuid], { env: { ...env, PATH: `${fixture}:${env.PATH}`, START_APP_FOLDER: appFolder }, encoding: 'utf8' });

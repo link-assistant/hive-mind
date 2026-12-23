@@ -1,6 +1,7 @@
 // Exercise the image's package installer in disposable Bun storage, then run
 // the installed verifier against the actual network-disabled Codex binary.
 // Claude --version is local; this is not a full release-image lifecycle test.
+import { installedHiveSource } from '../../scripts/lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import process from 'node:process';
 import console from 'node:console';
@@ -23,19 +24,21 @@ try {
   // remain usable after the installer's temporary archive is removed.
   await execute('bun', ['install', '--global', '--ignore-scripts'], { env, maxBuffer: 1024 * 1024 });
   const installed = await realpath(path.join(root, 'bun/bin/hive'));
+  const source = await installedHiveSource(installed);
   assert.ok(installed.startsWith(`${root}/`), 'installed package must not resolve into the checkout or host global installation');
   await execute('bun', ['install', '-g', '@google/gemini-cli@0.65.0'], { env, maxBuffer: 1024 * 1024 });
-  await execute('node', [path.join(path.dirname(installed), 'install-native-gemini.mjs')], { env, maxBuffer: 1024 * 1024 });
+  await execute('node', [path.join(source, 'install-native-gemini.mjs')], { env, maxBuffer: 1024 * 1024 });
   // Later operational-tool updates must not silently replace the activated
   // native command with the stock package-manager entrypoint.
   await execute('bun', ['install', '-g', '--ignore-scripts', 'gh-upload-log@latest'], { env, maxBuffer: 1024 * 1024 });
-  const modulePath = path.join(path.dirname(installed), 'verify-agent-runtime.mjs');
+  const modulePath = path.join(source, 'verify-agent-runtime.mjs');
   const { verifyAgentRuntime } = await import(pathToFileURL(modulePath).href);
   const proxy = path.join(root, 'codex.mjs');
   await writeFile(
     proxy,
     `#!${process.execPath}
 import { spawnSync } from 'node:child_process';
+import { installedHiveSource } from '../../scripts/lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 const version = process.argv.includes('--version');
@@ -57,7 +60,7 @@ process.exit(result.status ?? 1);
   await writeFile(path.join(home, '.codex/config.toml'), '[features]\nremote_plugin = false\n');
   // Match the image's explicit policy, including settings that prevent a
   // pristine home from rehydrating account-synced capabilities at startup.
-  const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await import(pathToFileURL(path.join(path.dirname(installed), 'lib/agents/claude/cloud-policy.mjs')));
+  const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await import(pathToFileURL(path.join(source, 'lib/agents/claude/cloud-policy.mjs')));
   await mkdir(path.join(home, '.claude'));
   await writeFile(path.join(home, '.claude/settings.json'), JSON.stringify({ ...CLAUDE_CLOUD_DISABLE_SETTINGS, env: CLAUDE_CLOUD_DISABLE_ENV }) + '\n');
   await verifyAgentRuntime({ homeDir: home, codexCommand: proxy, geminiCommand: path.join(root, 'bun/bin/gemini') });

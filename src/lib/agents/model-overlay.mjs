@@ -45,8 +45,8 @@ const freeTextModel = (id, name, context, output, releaseDate) =>
 export const AGENT_PROVIDER_MODEL_OVERLAYS = Object.freeze({
   // Preserve the historical alias for callers using an explicit provider configuration.
   'kilo/nemotron-3-super-free': freeTextModel('nvidia/nemotron-3-super-120b-a12b:free', 'Nemotron 3 Super (Free)', 262144, 32768, '2026-03-11'),
-  // Public Kilo catalogue, 2026-11-04: exact free id, tool support and limits.
-  'kilo/nemotron-3.5-lightning-free': freeTextModel('nvidia/nemotron-3.5-lightning:free', 'NVIDIA: Nemotron 3.5 Lightning (free)', 1000000, 65536, '2026-08-11'),
+  // Public Kilo catalogue, 2026-12-23: exact free id, tool support and limits.
+  'kilo/nemotron-3.5-lightning-free': freeTextModel('nvidia/nemotron-3.5-lightning:free', 'NVIDIA: Nemotron 3.5 Lightning (free)', 1000000, 65000, '2026-08-11'),
 });
 
 const parseConfigObject = content => {

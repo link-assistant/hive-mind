@@ -22,6 +22,7 @@ try {
     const env = { ...process.env, BUN_INSTALL: path.join(root, 'bun'), BUN_INSTALL_CACHE_DIR: path.join(root, 'cache'), PATH: `${path.join(root, 'bun/bin')}:${process.env.PATH}` };
     const version = '0.0.0-synthetic';
     await fs.writeFile(path.join(source, 'package.json'), JSON.stringify({ name: '@link-assistant/hive-mind', version, type: 'module', bin: { hive: 'src/cli/hive.mjs', 'hive-manager': 'src/hive-manager/cli.sh' }, files: ['src', '!src/native-codex/runtime'] }));
+    await fs.mkdir(path.join(source, 'src/cli'), { recursive: true });
     await fs.writeFile(path.join(source, 'src/cli/hive.mjs'), `#!/usr/bin/env node\nconsole.log('${version}');\n`, { mode: 0o755 });
     await fs.mkdir(path.join(source, 'src/hive-manager'));
     await fs.writeFile(path.join(source, 'src/hive-manager/cli.sh'), `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 });
@@ -64,6 +65,8 @@ try {
     const installed = path.join(env.BUN_INSTALL, 'install/global/node_modules');
     const nativeUpstreamRoot = path.join(nativeEnv.BUN_INSTALL, 'install/global/node_modules/@openai/codex');
     const hiveRoot = path.join(installed, '@link-assistant/hive-mind');
+    const resolved = await run('bash', [path.join(repository, 'scripts/docker-hive-source.sh')], env, root);
+    assert.equal(resolved.stdout.trim(), path.join(hiveRoot, 'src'));
     const stockMetadata = await fs.stat(path.join(nativeUpstreamRoot, 'package.json'));
     const nativeBinary = path.join(installed, `@link-assistant/hive-mind-native-codex-linux-${process.arch}`, 'runtime', `linux-${process.arch}`, 'codex');
     await assert.rejects(fs.lstat(path.join(hiveRoot, 'src/native-codex/runtime')), { code: 'ENOENT' }, 'The main package must not carry native executables.');

@@ -57,9 +57,9 @@ export PATH="/home/box/.node-bin:/home/box/.local/bin:/home/box/.bun/bin:/home/b
 # Validate the installed runtime against restored state before either startup
 # or the setup terminal. Never auto-repair administrator or persisted state in
 # deployment admission, and never hide a failed gate behind a keepalive process.
-HIVE_BIN=$(command -v hive) || exit 1
-HIVE_SOURCE=$(readlink -f "$HIVE_BIN") || exit 1
-node "$(dirname "$HIVE_SOURCE")/verify-agent-runtime.mjs" --record-codex-stock || exit "$?"
+HIVE_BIN=$(readlink -f "$(command -v hive)") || exit 1
+HIVE_SOURCE=$(hive-source) || exit 1
+node "$HIVE_SOURCE/verify-agent-runtime.mjs" --record-codex-stock || exit "$?"
 
 # Check if we have auth and URL
 # github-retry-ok: startup probe; on failure the container stays up for manual setup and a restart re-probes
@@ -67,7 +67,7 @@ if gh auth status >/dev/null 2>&1 && [ -n "$GITHUB_URL" ]; then
   echo "✓ GitHub authenticated"
 
   # Build hive-mind command with all environment variables as CLI options
-  HIVE_CMD="node hive.mjs \"$GITHUB_URL\""
+  HIVE_CMD="node \"$HIVE_BIN\" \"$GITHUB_URL\""
 
   # Add options based on environment variables
   [ -n "$MONITOR_TAG" ] && HIVE_CMD="$HIVE_CMD --monitor-tag \"$MONITOR_TAG\""

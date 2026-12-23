@@ -1,0 +1,15 @@
+✔ deployment rejects a contaminated restored home before starting hive (8.902625ms)
+✔ missing GitHub setup cannot hide a failed global baseline (9.432959ms)
+✔ startup failure remains a failed deployment after a clean baseline (6.575875ms)
+✔ a clean deployment starts hive after its installed runtime check (5.844667ms)
+✔ a clean unconfigured deployment retains the existing setup terminal (6.045667ms)
+Docker Box migration checks passed
+✔ tests/test-docker-box-migration.mjs (21.334ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69.475542

@@ -1,0 +1,14 @@
+node:internal/fs/promises:2240
+      ErrorCaptureStackTrace(err);
+      ^
+
+Error: ENOENT: no such file or directory, open '/tmp/native-codex-identity-fixture-rReY7l/source/src/cli/hive.mjs'
+    at Object.writeFile (node:internal/fs/promises:2240:7)
+    at async file:///tmp/gh-issue-solver-1798012322652/experiments/issue-3785/probe-bun-native-package.mjs:25:5 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/tmp/native-codex-identity-fixture-rReY7l/source/src/cli/hive.mjs'
+}
+
+Node.js v26.15.1

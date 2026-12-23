@@ -97,9 +97,9 @@ jobs:
           # lookup. Only the API token needs to be passed explicitly.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/detect-code-changes.mjs
-      - name: Check image pins even on Dockerfile-only updates
+      - name: Check image pins and installed launcher paths without building images
         if: steps.changes.outputs.docker == 'true'
-        run: node tests/test-issue-2187-current-dependency-pins.mjs
+        run: node tests/test-issue-2187-current-dependency-pins.mjs && node tests/image-launcher-4430.test.mjs
       # Freshness blocks PRs but only warns on push to main (#2625, #2264).
       - name: Verify dependency freshness
         id: freshness

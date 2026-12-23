@@ -1,0 +1,5 @@
+https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/issues/73
+https://github.com/link-foundation/rust-ai-driven-development-pipeline-template/issues/341
+https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/issues/74
+https://github.com/link-foundation/python-ai-driven-development-pipeline-template/issues/217
+https://github.com/dependabot/dependabot-core/issues/17411

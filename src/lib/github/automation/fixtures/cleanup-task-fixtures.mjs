@@ -107,16 +107,23 @@ const FIXTURE_DATES_QUERY = `query($owner: String!, $name: String!, $cursor: Str
 export async function listFixtureBranchDates(repository, { graphql }) {
   const [owner, name] = repository.split('/');
   const dates = new Map();
+  const seen = new Set();
   let cursor = null;
-  do {
+  for (;;) {
     const response = await graphql(FIXTURE_DATES_QUERY, { owner, name, cursor });
     const refs = response?.data?.repository?.refs;
-    if (!refs || !Array.isArray(refs.nodes)) throw new Error(`unexpected GraphQL answer: ${JSON.stringify(response).slice(0, 200)}`);
+    if (response?.errors?.length || !Array.isArray(refs?.nodes) || typeof refs.pageInfo?.hasNextPage !== 'boolean') throw new Error('unexpected GraphQL answer for fixture branches');
     for (const node of refs.nodes) {
-      if (FIXTURE_BRANCH_PATTERN.test(node?.name ?? '') && node.target?.committedDate) dates.set(node.name, node.target.committedDate);
+      if (!node?.name) throw new Error('Missing GraphQL branch name');
+      if (!FIXTURE_BRANCH_PATTERN.test(node.name)) continue;
+      if (!Number.isFinite(Date.parse(node.target?.committedDate))) throw new Error('Missing GraphQL fixture commit date');
+      dates.set(node.name, node.target.committedDate);
     }
-    cursor = refs.pageInfo?.hasNextPage ? refs.pageInfo.endCursor : null;
-  } while (cursor);
+    if (!refs.pageInfo.hasNextPage) break;
+    cursor = refs.pageInfo.endCursor;
+    if (!cursor || seen.has(cursor)) throw new Error('Missing or repeated GraphQL fixture cursor');
+    seen.add(cursor);
+  }
   return dates;
 }
 
@@ -138,7 +145,11 @@ export const describeRetainedBranches = branches => {
  */
 export async function cleanupStaleFixtures({ repository, api, list, graphql, dryRun = false, requireBranchDeletion = false, maxAgeHours = 24, now = Date.now(), clock = Date.now, deadline = Infinity, verbose = false, log = console.log, warn = console.warn, appendSummary = () => {} }) {
   const cutoff = now - maxAgeHours * 3600_000;
-  const stale = date => new Date(date).getTime() < cutoff;
+  const stale = date => {
+    const time = Date.parse(date);
+    if (!Number.isFinite(time)) throw new Error('Invalid fixture timestamp');
+    return time < cutoff;
+  };
   const errors = [];
   const report = (level, title, message) => warn(`::${level} title=${title}::${message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
   const retainedBranches = [];
@@ -246,16 +257,17 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   // Issue #4029: "stale: 1108" followed by "Stale fixture branches: 1380" read
   // as a miscount; the difference is pull request heads based on a fixture.
   log(`Stale fixture branches: ${owned.length} (${staleFixtureCount} e2e/ fixtures, ${owned.length - staleFixtureCount} pull request heads based on them) (${elapsed()})`);
+  const required = requireBranchDeletion && !dryRun;
   if (retainedBranches.length) {
     const message = describeRetainedBranches(retainedBranches) + (blanket ? ` See https://github.com/${repository}/settings/rules/${blanket.id}.` : '');
-    const required = requireBranchDeletion && !dryRun;
     if (required) errors.push(message);
-    report(required ? 'error' : 'warning', 'Fixture branches retained', message);
+    report(required ? 'error' : dryRun ? 'notice' : 'warning', 'Fixture branches retained', message);
     appendSummary(`${message}\n\n`);
   }
   if (incomplete) {
     const message = `Cleanup stopped at its time budget after ${elapsed()}; the remaining fixtures are handled by the next run.`;
-    warn(`::warning title=Cleanup incomplete::${message}`);
+    if (required) errors.push(message);
+    report(required ? 'error' : 'warning', 'Cleanup incomplete', message);
     appendSummary(`${message}\n\n`);
   }
   return { owned, errors, retainedBranches, incomplete };

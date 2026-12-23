@@ -300,8 +300,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.356
-ARG CODEX_CLI_VERSION=0.179.0
+ARG CLAUDE_CODE_VERSION=2.1.357
+ARG CODEX_CLI_VERSION=0.180.0
 ARG QWEN_CODE_VERSION=0.31.0
 ARG GEMINI_CLI_VERSION=0.74.1
 ARG OPENCODE_VERSION=2.6.7
@@ -333,9 +333,10 @@ RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 
     agy --version && agy --help 2>&1 | grep -q -- '--input-format'
 
 # Verify and activate the adapters from the installed Hive Mind package.
-RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
+COPY --chmod=0755 scripts/docker-hive-source.sh /usr/local/bin/hive-source
+RUN --network=none node "$(hive-source)/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
 RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
-      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
+      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(hive-source)/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
     fi
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
@@ -465,7 +466,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(hive-source)/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

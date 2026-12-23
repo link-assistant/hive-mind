@@ -241,7 +241,7 @@ To access the container for debugging or configuration:
 Override the default command in Coolify:
 
 ```bash
-node hive.mjs https://github.com/org/repo --all-issues --concurrency 4
+hive https://github.com/org/repo --all-issues --concurrency 4
 ```
 
 ### Resource Scaling

@@ -55,7 +55,9 @@ for tool in claude codex; do
 done
 if ! $fixture_image; then
   docker exec -i --user box "$name" bash -ec '
-    cd "$(dirname "$(readlink -f "$(command -v hive)")")"
+    launcher=$(readlink -f "$(command -v hive)")
+    directory=$(dirname "$launcher")
+    cd "${directory%/cli}"
     exec node --input-type=module -
   ' <<'AUDIT'
 import assert from 'node:assert/strict';

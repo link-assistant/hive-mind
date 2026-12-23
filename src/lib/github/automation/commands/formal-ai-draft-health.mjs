@@ -10,15 +10,14 @@ const repository = process.env.GITHUB_REPOSITORY;
 const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
 const issues = await ghList(`repos/${repository}/issues?state=all&since=${since}&per_page=100`);
 const eligible = eligibleIssues(issues, since);
-const pages = await ghApi(`repos/${repository}/actions/workflows/formal-ai-draft.yml/runs?created=%3E%3D${since}&per_page=100`, { paginate: true });
+const runs = await ghList(`repos/${repository}/actions/workflows/formal-ai-draft.yml/runs?created=%3E%3D${since}&per_page=100`, 'workflow_runs');
 let attempts = 0;
 let occupied = 0;
 let deferred = 0;
 const outcomes = [];
-for (const run of pages.flatMap(page => page.workflow_runs)) {
+for (const run of runs) {
   if (!['issues', 'workflow_dispatch'].includes(run.event)) continue;
-  const pagesOfJobs = await ghApi(`repos/${repository}/actions/runs/${run.id}/attempts/${run.run_attempt || 1}/jobs?per_page=100`, { paginate: true });
-  const jobs = pagesOfJobs.flatMap(page => page.jobs);
+  const jobs = await ghList(`repos/${repository}/actions/runs/${run.id}/attempts/${run.run_attempt || 1}/jobs?per_page=100`, 'jobs');
   const draftJob = jobs.find(job => job.steps?.some(step => step.name === DRAFT_STEP));
   const annotations = draftJob ? await ghList(`repos/${repository}/check-runs/${draftJob.id}/annotations?per_page=100`) : [];
   const outcome = runOutcomeFromAnnotations(run, annotations, draftJob);

@@ -96,7 +96,7 @@ fi
 exit 0
 `
     );
-    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[[]]"\n');
     chmodSync(join(bin, 'docker'), 0o755);
     chmodSync(join(bin, 'gh'), 0o755);
 

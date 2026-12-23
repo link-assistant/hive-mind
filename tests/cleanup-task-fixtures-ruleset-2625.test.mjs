@@ -85,6 +85,7 @@ test('required branch deletion fails with instructions while a dry run can previ
   const preview = await scenario({ ...options, dryRun: true });
   assert.deepEqual(preview.result.errors, []);
   assert.equal(preview.warnings.length, 1);
+  assert.match(preview.warnings[0], /^::notice title=Fixture branches retained::.*administrator/);
   assert.equal(preview.calls.filter(call => ['PATCH', 'DELETE'].includes(call.method)).length, 0);
 });
 

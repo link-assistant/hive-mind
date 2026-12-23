@@ -34,7 +34,17 @@ export async function ghApi(endpoint, { method = 'GET', body, paginate = false }
   }
 }
 
-export async function ghList(endpoint) {
-  const pages = await ghApi(endpoint, { paginate: true });
-  return pages.flat();
+// gh api --paginate --slurp wraps even an empty list in one page ([[]]).
+// Missing pages or error objects cannot establish that nothing needs attention.
+export function listRecords(pages, field) {
+  if (!Array.isArray(pages) || !pages.length) throw new Error('Missing GitHub API pages');
+  return pages.flatMap(page => {
+    const records = field ? page?.[field] : page;
+    if (!Array.isArray(records) || records.some(record => !record || typeof record !== 'object' || Array.isArray(record))) throw new Error(`Invalid GitHub ${field ?? 'list'} page`);
+    return records;
+  });
+}
+
+export async function ghList(endpoint, field) {
+  return listRecords(await ghApi(endpoint, { paginate: true }), field);
 }

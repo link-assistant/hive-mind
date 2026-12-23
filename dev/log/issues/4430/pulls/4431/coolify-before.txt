@@ -17,9 +17,9 @@
 test at tests/issue-3785-deployment-admission.test.mjs:52:1
 ✖ deployment rejects a contaminated restored home before starting hive (7.649292ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   99 !== 23
-  
+
       at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/issue-3785-deployment-admission.test.mjs:54:10)
       at async Test.run (node:internal/test_runner/test:1453:7)
       at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
@@ -34,9 +34,9 @@ test at tests/issue-3785-deployment-admission.test.mjs:52:1
 test at tests/issue-3785-deployment-admission.test.mjs:58:1
 ✖ missing GitHub setup cannot hide a failed global baseline (5.665875ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   99 !== 23
-  
+
       at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/issue-3785-deployment-admission.test.mjs:60:10)
       at async Test.run (node:internal/test_runner/test:1453:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
@@ -51,9 +51,9 @@ test at tests/issue-3785-deployment-admission.test.mjs:58:1
 test at tests/issue-3785-deployment-admission.test.mjs:64:1
 ✖ startup failure remains a failed deployment after a clean baseline (4.930209ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   99 !== 17
-  
+
       at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/issue-3785-deployment-admission.test.mjs:66:10)
       at async Test.run (node:internal/test_runner/test:1453:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
@@ -68,9 +68,9 @@ test at tests/issue-3785-deployment-admission.test.mjs:64:1
 test at tests/issue-3785-deployment-admission.test.mjs:70:1
 ✖ a clean deployment starts hive after its installed runtime check (4.819125ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   99 !== 0
-  
+
       at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/issue-3785-deployment-admission.test.mjs:72:10)
       at async Test.run (node:internal/test_runner/test:1453:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
@@ -85,9 +85,9 @@ test at tests/issue-3785-deployment-admission.test.mjs:70:1
 test at tests/issue-3785-deployment-admission.test.mjs:76:1
 ✖ a clean unconfigured deployment retains the existing setup terminal (4.867542ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   99 !== 0
-  
+
       at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/issue-3785-deployment-admission.test.mjs:78:10)
       at async Test.run (node:internal/test_runner/test:1453:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {

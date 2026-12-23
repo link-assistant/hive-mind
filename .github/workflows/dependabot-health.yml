@@ -26,8 +26,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
-      group: dependabot-health-${{ github.repository }}-${{ github.ref }}
-      cancel-in-progress: true
+      # Only a newer PR commit supersedes an earlier commit check.
+      group: dependabot-health-${{ github.repository }}-${{ (github.event.action == 'synchronize' && github.ref) || github.run_id }}
+      cancel-in-progress: ${{ github.event.action == 'synchronize' }}
     permissions:
       contents: read
       pull-requests: read

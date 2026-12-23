@@ -1,0 +1,35 @@
+✔ an obsolete multi-ecosystem group is visible but cannot block its replacement groups (0.949833ms)
+✔ open active, individual and unrecognized updates remain subject to the deadline (0.098083ms)
+✔ the 14-day deadline uses elapsed time and rejects malformed timestamps (0.251667ms)
+✖ marking a PR ready cannot cancel its in-flight health check (2.475125ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69.0535
+
+✖ failing tests:
+
+test at tests/dependabot-health-4430.test.mjs:37:1
+✖ marking a PR ready cannot cancel its in-flight health check (2.475125ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /github\.event\.action == 'synchronize' && github\.ref\) \|\| github\.run_id/u. Input:
+
+  'dependabot-health-${{ github.repository }}-${{ github.ref }}'
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/dependabot-health-4430.test.mjs:40:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'dependabot-health-${{ github.repository }}-${{ github.ref }}',
+    expected: /github\.event\.action == 'synchronize' && github\.ref\) \|\| github\.run_id/u,
+    operator: 'match',
+    diff: 'simple'
+  }

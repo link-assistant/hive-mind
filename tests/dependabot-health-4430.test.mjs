@@ -33,3 +33,10 @@ test('the 14-day deadline uses elapsed time and rejects malformed timestamps', (
   assert.equal(check(candidate, { now: deadline + 1 }).length, 1);
   assert.throws(() => check({ ...candidate, created_at: 'unknown' }), /created_at/);
 });
+
+test('marking a PR ready cannot cancel its in-flight health check', () => {
+  const workflow = parse(readFileSync(new URL('../.github/workflows/dependabot-health.yml', import.meta.url), 'utf8'));
+  const { concurrency } = workflow.jobs['stuck-pull-requests'];
+  assert.match(concurrency.group, /github\.event\.action == 'synchronize' && github\.ref\) \|\| github\.run_id/u);
+  assert.match(concurrency['cancel-in-progress'], /github\.event\.action == 'synchronize'/u);
+});

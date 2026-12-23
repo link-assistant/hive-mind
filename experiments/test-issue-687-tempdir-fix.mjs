@@ -14,7 +14,7 @@
  * - If wrong tempDir is used, session file cannot be found, so public pricing = null
  *
  * Fix:
- * - Changed line 948 in src/solve.mjs from:
+ * - Changed line 948 in src/cli/solve.mjs from:
  *   tempDir: argv.tempDir || process.cwd()
  * - To:
  *   tempDir
@@ -27,7 +27,7 @@ import { readFileSync } from 'fs';
 console.log('🧪 Testing Issue #687 Fix: tempDir parameter in auto-restart mode\n');
 
 // Read the fixed file
-const solveContent = readFileSync('src/solve.mjs', 'utf8');
+const solveContent = readFileSync('src/cli/solve.mjs', 'utf8');
 
 // Check that the fix is in place
 const buggyPattern = /tempDir:\s*argv\.tempDir\s*\|\|\s*process\.cwd\(\)/;

@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { $ } from 'command-stream';
-import { executeCodexCommand } from '../../src/lib/tools/codex.mjs';
-import { resetRepeatedToolCallState } from '../../src/lib/tools/runtime/call-loop-guard.mjs';
+import { executeCodexCommand } from '../../src/lib/agents/tools/codex.mjs';
+import { resetRepeatedToolCallState } from '../../src/lib/agents/tools/runtime/call-loop-guard.mjs';
 import { withGeolocationPolicy } from '../../src/lib/prompts/geolocation-policy.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'codex-cancellation-2324-'));

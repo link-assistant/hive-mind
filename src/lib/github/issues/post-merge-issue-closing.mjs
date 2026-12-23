@@ -1,3 +1,6 @@
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { reopenEvents } from '../../git-hosting/hierarchy.mjs';
 /**
  * Close every issue a merged pull request intends to close, including the ones
  * GitHub leaves open (issues #3354, #3355, #3357 and #3358).
@@ -104,7 +107,9 @@ export async function fetchMergedPullRequestSnapshot({ owner, repo, prNumber, is
   for (const key of await fetchClosingIssueReferences({ owner, repo, prNumber, run })) {
     if (known.has(key)) continue;
     const [nameWithOwner, number] = key.split('#');
-    const [issueOwner, issueRepo] = nameWithOwner.split('/');
+    const parts = nameWithOwner.split('/');
+    const issueRepo = parts.pop();
+    const issueOwner = parts.join('/');
     split.deferred.push({ owner: issueOwner, repo: issueRepo, number: Number(number) });
     split.reasons.set(key, nameWithOwner === slug && open.has(Number(number)) ? 'description' : 'not_closed_by_description');
   }
@@ -128,7 +133,7 @@ async function readIssueState(issue, run) {
 async function reopenedAfterMerge(issue, mergedAt, run) {
   const merged = Date.parse(mergedAt || '');
   if (!merged) return null;
-  const events = await ghPaginated(run, `repos/${issue.owner}/${issue.repo}/issues/${issue.number}/timeline`);
+  const events = currentHost().name !== 'github' ? await reopenEvents(getProvider(), issue) : await ghPaginated(run, `repos/${issue.owner}/${issue.repo}/issues/${issue.number}/timeline`);
   const reopened = events.filter(event => event?.event === 'reopened' && Date.parse(event.created_at) > merged);
   return reopened.length ? reopened.at(-1).actor?.login || 'someone' : null;
 }
@@ -136,6 +141,7 @@ async function reopenedAfterMerge(issue, mergedAt, run) {
 /** The explicit-close comment: names the pull request, its merge commit and why GitHub did not close the issue. */
 export function buildClosingComment({ issue, pr, repository, mergeSha, defaultBranch }) {
   const commit = mergeSha ? ` (merged ${isSameRepository(issue, repository) ? mergeSha : `${repository.owner}/${repository.repo}@${mergeSha}`})` : ' (merged)';
+  if (currentHost().name !== 'github') return `Closed by ${pr.html_url}${commit} as specified in its description.`;
   if (pr.base?.ref && defaultBranch && pr.base.ref !== defaultBranch) return `Closed by ${pr.html_url}${commit}: it was merged into \`${pr.base.ref}\`, not the default branch \`${defaultBranch}\`, and GitHub closes linked issues only for default-branch merges, although the description closes it.`;
   if (!isSameRepository(issue, repository)) return `Closed by ${pr.html_url}${commit}: GitHub did not close it after the merge (it closes an issue in another repository only when the merger can write to it), although the description closes it.`;
   return `Closed by ${pr.html_url}${commit}: GitHub did not close it after the merge although the description closes it.`;

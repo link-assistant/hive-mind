@@ -7,15 +7,15 @@
 console.log('🧪 Testing Qwen integration...\n');
 
 try {
-  // Test lib/tools/qwen.mjs imports
-  console.log('1. Testing lib/tools/qwen.mjs imports...');
-  const qwenLib = await import('../src/lib/tools/qwen.mjs');
+  // Test lib/agents/tools/qwen.mjs imports
+  console.log('1. Testing lib/agents/tools/qwen.mjs imports...');
+  const qwenLib = await import('../src/lib/agents/tools/qwen.mjs');
   const { mapModelToId, validateQwenConnection, handleQwenRuntimeSwitch, executeQwen, executeQwenCommand, checkForUncommittedChanges } = qwenLib;
 
   if (!mapModelToId || !validateQwenConnection || !executeQwen || !executeQwenCommand || !checkForUncommittedChanges) {
-    throw new Error('Missing required exports from lib/tools/qwen.mjs');
+    throw new Error('Missing required exports from lib/agents/tools/qwen.mjs');
   }
-  console.log('   ✅ lib/tools/qwen.mjs exports validated');
+  console.log('   ✅ lib/agents/tools/qwen.mjs exports validated');
 
   // Test model mapping
   console.log('\n2. Testing model mapping...');
@@ -101,7 +101,7 @@ try {
 
   console.log('\n✅ All tests passed!');
   console.log('\n📋 Summary:');
-  console.log('   • lib/tools/qwen.mjs - OK');
+  console.log('   • lib/agents/tools/qwen.mjs - OK');
   console.log('   • lib/prompts/qwen.mjs - OK');
   console.log('   • lib/config/config.mjs - OK');
   console.log('   • Model mapping - OK');

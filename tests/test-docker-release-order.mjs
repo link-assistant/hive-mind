@@ -28,7 +28,7 @@ for (const file of dockerfiles) {
   assert.ok(!content.includes('skipping baseline'), `${file} must not skip its baseline check`);
   assert.ok(!content.includes('/workspace/.hive-mind-bake'), `${file} should not copy repo source into a bake directory`);
   assert.ok(!content.includes('scripts/configure-claude-quiet-defaults.mjs'), `${file} should not invoke the old repo-local wrapper script`);
-  assert.ok(!content.includes('src/lib/claude/quiet-config.mjs'), `${file} should rely on the published package instead of copying source libs`);
+  assert.ok(!content.includes('src/lib/agents/claude/quiet-config.mjs'), `${file} should rely on the published package instead of copying source libs`);
   assert.doesNotMatch(content, /npm install -g[^\n]*--force\b/, `${file} should keep npm install protections enabled`);
 
   const runInstructions = content.split(/^RUN /m).slice(1);

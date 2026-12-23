@@ -32,7 +32,7 @@ start() {
 }
 check() {
   node --input-type=module -e "
-    const { validateCodexStockSkills } = await import('$repo/src/lib/codex/stock/skills.mjs');
+    const { validateCodexStockSkills } = await import('$repo/src/lib/agents/codex/stock/skills.mjs');
     try { await validateCodexStockSkills({ directory: '$work/codex-home/skills/.system' }); console.log('  audit: matches the pinned baseline'); }
     catch (error) { console.log('  audit: ' + error.constructor.name + ': ' + error.message); }"
 }

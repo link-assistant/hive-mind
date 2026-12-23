@@ -12,7 +12,7 @@
  *    show real data instead of estimates
  */
 
-import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 
 // Test framework
 let testsPassed = 0;

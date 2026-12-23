@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { withForkSecurityNote, recheckForkSession } from '../repositories/fork-access.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -39,15 +40,15 @@ const lib = await import('../../../lib.mjs');
 const { log, formatAligned, extractToolErrorCore, getLogFile, setLogFile } = lib;
 import { ensurePullRequestBaseBranch } from '../pulls/pr-base-guard.mjs';
 const { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } = await import('../../agents/ai-tool-scratch.mjs');
-const { RESOURCE_PHASE_RESTART_AFTER, RESOURCE_PHASE_RESTART_BEFORE, recordResourceSnapshot } = await import('../../solve/resource-diagnostics.mjs');
+const { RESOURCE_PHASE_RESTART_AFTER, RESOURCE_PHASE_RESTART_BEFORE, recordResourceSnapshot } = await import('../../cli/solve/resource-diagnostics.mjs');
 const { classifySessionResult } = await import('../../sessions/result.mjs'); // Issue #2316
-const { takeRepeatedToolCallFeedback } = await import('../../tools/runtime/call-loop-guard.mjs');
+const { takeRepeatedToolCallFeedback } = await import('../../agents/tools/runtime/call-loop-guard.mjs');
 const { buildUncommittedChangesFeedback } = await import('../../git/uncommitted-changes-feedback.mjs');
 // Issue #2123: shared draft/ready transitions for working sessions.
 import { ensurePullRequestIsDraft, ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure } from '../pulls/pr-draft-state.mjs';
 // Issue #2247 (H3): fingerprint each restart session so an identical repeat can be detected.
 import { captureSessionOutcome, noteSessionInput, takeRepeatedSessionFeedback } from '../../sessions/progress.mjs';
-import { emitSolveProgress } from '../../solve/progress.mjs'; // Issue #4091
+import { emitSolveProgress } from '../../cli/solve/progress.mjs'; // Issue #4091
 
 // Import Sentry integration
 const sentryLib = await import('../../telemetry/sentry.mjs');
@@ -256,14 +257,14 @@ const executeToolIterationNow = async params => {
   let toolResult = null;
   try {
     if (argv.useAgentCommander && argv.tool !== 'antigravity') {
-      const agentCommanderLib = await import('../../tools/agent-commander.mjs');
+      const agentCommanderLib = await import('../../agents/tools/agent-commander.mjs');
       await agentCommanderLib.resolvePlaywrightMcpForAgentCommander({ argv, log, tool: argv.tool || 'claude' });
 
       toolResult = await agentCommanderLib.executeWithAgentCommander({
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir: params.workspaceTmpDir,
@@ -284,7 +285,7 @@ const executeToolIterationNow = async params => {
       });
     } else if (argv.tool === 'opencode') {
       // Use OpenCode
-      const opencodeExecLib = await import('../../tools/opencode.mjs');
+      const opencodeExecLib = await import('../../agents/tools/opencode.mjs');
       const { executeOpenCode, checkPlaywrightMcpAvailability } = opencodeExecLib;
       const opencodePath = argv.opencodePath || 'opencode';
 
@@ -304,7 +305,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -325,7 +326,7 @@ const executeToolIterationNow = async params => {
       });
     } else if (argv.tool === 'codex') {
       // Use Codex
-      const codexExecLib = await import('../../tools/codex.mjs');
+      const codexExecLib = await import('../../agents/tools/codex.mjs');
       const { executeCodex, checkPlaywrightMcpAvailability } = codexExecLib;
       const codexPath = argv.codexPath || 'codex';
 
@@ -345,7 +346,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -367,7 +368,7 @@ const executeToolIterationNow = async params => {
       });
     } else if (argv.tool === 'agent') {
       // Use Agent
-      const agentExecLib = await import('../../tools/agent.mjs');
+      const agentExecLib = await import('../../agents/tools/agent.mjs');
       const { executeAgent, checkPlaywrightMcpAvailability } = agentExecLib;
       const agentPath = argv.agentPath || 'agent';
 
@@ -387,7 +388,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -408,11 +409,11 @@ const executeToolIterationNow = async params => {
         $,
       });
     } else if (argv.tool === 'antigravity') {
-      const { executeAntigravity } = await import('../../tools/antigravity.mjs');
+      const { executeAntigravity } = await import('../../agents/tools/antigravity.mjs');
       toolResult = await executeAntigravity({
         ...params,
         argv,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         isContinueMode: true,
         forkedRepo: argv.fork,
         feedbackLines,
@@ -422,7 +423,7 @@ const executeToolIterationNow = async params => {
       });
     } else if (argv.tool === 'gemini') {
       // Use Gemini
-      const geminiExecLib = await import('../../tools/gemini.mjs');
+      const geminiExecLib = await import('../../agents/tools/gemini.mjs');
       const { executeGemini, checkPlaywrightMcpAvailability } = geminiExecLib;
       const geminiPath = argv.geminiPath || 'gemini';
 
@@ -442,7 +443,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -464,7 +465,7 @@ const executeToolIterationNow = async params => {
       });
     } else if (argv.tool === 'qwen') {
       // Use Qwen Code
-      const qwenExecLib = await import('../../tools/qwen.mjs');
+      const qwenExecLib = await import('../../agents/tools/qwen.mjs');
       const { executeQwen, checkPlaywrightMcpAvailability } = qwenExecLib;
       const qwenPath = argv.qwenPath || 'qwen';
 
@@ -484,7 +485,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir,
@@ -506,7 +507,7 @@ const executeToolIterationNow = async params => {
       });
     } else {
       // Use Claude (default)
-      const claudeExecLib = await import('../../tools/claude.mjs');
+      const claudeExecLib = await import('../../agents/tools/claude.mjs');
       const { executeClaude, checkPlaywrightMcpAvailability } = claudeExecLib;
       const claudePath = argv.claudePath || 'claude';
 
@@ -529,7 +530,7 @@ const executeToolIterationNow = async params => {
         issueUrl,
         issueNumber,
         prNumber,
-        prUrl: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
+        prUrl: prNumber ? hostingPullUrl(owner, repo, prNumber) : undefined,
         branchName,
         tempDir,
         workspaceTmpDir,

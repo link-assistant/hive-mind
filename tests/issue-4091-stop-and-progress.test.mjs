@@ -19,10 +19,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { SOLVE_PROGRESS_REFRESH_MS, describeSolveProgressForDiagnostics, emitSolveProgress, formatSolveProgressStatus, getLastSolveProgress, parseSolveProgressEvent, reportSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/lib/solve/progress.mjs';
+import { SOLVE_PROGRESS_REFRESH_MS, describeSolveProgressForDiagnostics, emitSolveProgress, formatSolveProgressStatus, getLastSolveProgress, parseSolveProgressEvent, reportSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/lib/cli/solve/progress.mjs';
 import { AI_SESSION_ENDED_MONITORING_CONTINUES_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, buildSessionEndFooter, markMonitoringStarted, markMonitoringEnded, monitoringFollowsSession, resetSessionFooterStateForTests } from '../src/lib/github/comments/tool-comments.mjs';
-import { createWatchProgress, finishWatch, runWatchWithProgress } from '../src/lib/solve/watch-progress.mjs';
-import { createInterruptWrapper } from '../src/lib/solve/interrupt.mjs';
+import { createWatchProgress, finishWatch, runWatchWithProgress } from '../src/lib/cli/solve/watch-progress.mjs';
+import { createInterruptWrapper } from '../src/lib/cli/solve/interrupt.mjs';
 import { noteUploadedLogSize, prepareInterruptedLogUpload, resetUploadedLogSizesForTests } from '../src/lib/github/logs/log-upload-snapshot.mjs';
 import { describeKillCause } from '../src/lib/sessions/kill/diagnostics.mjs';
 import { buildKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
@@ -87,7 +87,7 @@ test('(c) before any marker the reply is left alone; after an AI restart it goes
 });
 
 test('(c) solve prints the executing marker when the AI starts and the uploading-log marker for every upload', () => {
-  assert.match(src('solve.mjs'), /beginWorkingSession\(\);[^\n]*\n\s*\(await import\('\.\/lib\/solve\/progress\.mjs'\)\)\.emitSolveProgress\(\{ phase: 'executing'/);
+  assert.match(src('cli/solve.mjs'), /beginWorkingSession\(\);[^\n]*\n\s*\(await import\('\.\.\/lib\/cli\/solve\/progress\.mjs'\)\)\.emitSolveProgress\(\{ phase: 'executing'/);
   assert.match(src('lib/github/solve/restart-shared.mjs'), /emitSolveProgress\(\{ phase: 'executing'/);
   assert.match(src('lib/github/index.mjs'), /emitSolveProgress\(\{ phase: 'uploading-log'/);
   assert.match(src('lib/sessions/monitor/index.mjs'), /reportSolveProgress\)\(\{ bot, sessionName, sessionInfo/);

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Progress Monitoring Library
  *
@@ -229,7 +230,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
         const tempFile = `/tmp/pr-progress-comment-${prNumber}-${Date.now()}.md`;
         await writeSanitizedPublicationFile(tempFile, progressSection);
         try {
-          await quietProbe($)`gh api repos/${owner}/${repo}/issues/comments/${state.commentId} --method PATCH --field body=@${tempFile}`;
+          await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber, 'pull', state.commentId)} --method PATCH --field body=@${tempFile}`;
         } finally {
           await fs.unlink(tempFile).catch(() => {});
         }
@@ -252,7 +253,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
           state.commentId = posted.commentId;
         } else {
           // Fallback: find the comment we just created by looking for our marker
-          const commentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate --jq ${`[.[] | select(.body | contains("${CONFIG.PROGRESS_SECTION_START}")) | .id] | last`}`;
+          const commentsResult = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate --jq ${`[.[] | select(.body | contains("${CONFIG.PROGRESS_SECTION_START}")) | .id] | last`}`;
           const commentId = commentsResult.stdout?.toString?.().trim();
           if (commentId && commentId !== 'null') {
             state.commentId = commentId;
@@ -435,7 +436,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
 
 /**
  * Initialize progress monitoring if enabled. Returns null if disabled or missing PR info.
- * Logs status to the provided log function. Designed to minimize integration lines in lib/tools/claude.mjs.
+ * Logs status to the provided log function. Designed to minimize integration lines in lib/agents/tools/claude.mjs.
  *
  * @param {Object} argv - Parsed CLI arguments (needs workingSessionLiveProgress)
  * @param {Object} context - { owner, repo, prNumber, $, log }

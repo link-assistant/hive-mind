@@ -161,6 +161,6 @@ test('live feedback, finalization and intervention templates are catalogued with
 
 test('the version-only CLI exit remains independent of prompt catalogs', { timeout: 10000 }, async () => {
   const { execFileSync } = await import('node:child_process');
-  const output = execFileSync(process.execPath, ['--max-old-space-size=96', '--import', new URL('../experiments/issue-3837-reject-catalog-imports.mjs', import.meta.url).pathname, new URL('../src/solve.mjs', import.meta.url).pathname, '--version'], { encoding: 'utf8' });
+  const output = execFileSync(process.execPath, ['--max-old-space-size=96', '--import', new URL('../experiments/issue-3837-reject-catalog-imports.mjs', import.meta.url).pathname, new URL('../src/cli/solve.mjs', import.meta.url).pathname, '--version'], { encoding: 'utf8' });
   assert.match(output.trim(), /^\d+\.\d+\.\d+/);
 });

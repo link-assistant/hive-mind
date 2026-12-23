@@ -1,7 +1,7 @@
 /** Shared attempt record for Hive Mind drafts and their workflow callers. */
 import { isSolverBookkeepingFile } from '../../../agents/ai-tool-scratch.mjs';
 import { draftPlannerStop } from '../../../formal-ai/draft-session.mjs';
-import { EXIT_CODE_SOLVE_NO_CHANGES } from '../../../solve/exit-codes.mjs';
+import { EXIT_CODE_SOLVE_NO_CHANGES } from '../../../cli/solve/exit-codes.mjs';
 
 export const OUTCOME_SCHEMA = 'hive-mind/formal-ai-draft-outcome/v1';
 export const OUTCOME_FILE = 'formal-ai-draft-outcome.json';

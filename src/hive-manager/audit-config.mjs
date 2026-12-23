@@ -3,9 +3,9 @@ import { pathToFileURL } from 'node:url';
 import { runAgentConfigAudit } from '../lib/agents/config/audit.mjs';
 import { probePublishedCodex } from '../lib/agents/cli/agentic-cli-install.mjs';
 import { AGENTIC_CLI_TARGETS, readInstalledCliVersion, readLatestPublishedVersion } from '../lib/agents/cli/agentic-cli-updater.mjs';
-import { readCodexStockManifest } from '../lib/codex/runtime-probe.mjs';
+import { readCodexStockManifest } from '../lib/agents/codex/runtime-probe.mjs';
 import { sanitizeCredentialText } from '../lib/logging/sanitize/credential-sanitization-core.mjs';
-import { verifyStockCodexCommand } from '../lib/native/native-codex-command.mjs';
+import { verifyStockCodexCommand } from '../lib/agents/native/native-codex-command.mjs';
 
 const codex = AGENTIC_CLI_TARGETS.find(target => target.id === 'codex');
 

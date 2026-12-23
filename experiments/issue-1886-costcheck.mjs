@@ -1,5 +1,5 @@
-import { calculateModelCost } from '../src/lib/claude/runtime/cost.mjs';
-import { seedCumulativeAnthropicCost, addAnthropicRunCost, getCumulativeAnthropicCost, resetCumulativeAnthropicCost } from '../src/lib/claude/pricing/cost-accumulator.mjs';
+import { calculateModelCost } from '../src/lib/agents/claude/runtime/cost.mjs';
+import { seedCumulativeAnthropicCost, addAnthropicRunCost, getCumulativeAnthropicCost, resetCumulativeAnthropicCost } from '../src/lib/agents/claude/pricing/cost-accumulator.mjs';
 
 // Fable 5 pricing per million
 const fable = { cost: { input: 10, cache_write: 12.5, cache_read: 1, output: 50 } };

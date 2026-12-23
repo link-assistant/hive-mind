@@ -71,7 +71,7 @@ for (const p of platforms) {
 // Main package: runtime exists in the working tree but is excluded by `files`.
 const mainDir = path.join(root, 'stage', 'main');
 const optionalDependencies = Object.fromEntries(platforms.map(p => [alias(p), `npm:${NAME}@${VERSION}-native-codex-${p}`]));
-const mainPkg = { name: NAME, version: VERSION, type: 'module', bin: { hive: 'src/hive.mjs' }, files: ['src', '!src/native-codex/runtime'], optionalDependencies, license: 'Unlicense' };
+const mainPkg = { name: NAME, version: VERSION, type: 'module', bin: { hive: 'src/cli/hive.mjs' }, files: ['src', '!src/native-codex/runtime'], optionalDependencies, license: 'Unlicense' };
 write(path.join(mainDir, 'package.json'), JSON.stringify(mainPkg));
 write(path.join(mainDir, 'src', 'hive.mjs'), `#!/usr/bin/env node\nconsole.log('${VERSION}');\n`, 0o755);
 write(path.join(mainDir, 'src', 'resolve.mjs'), `import { createRequire } from 'node:module';\nimport path from 'node:path';\nconst r = createRequire(import.meta.url);\nconsole.log(path.dirname(r.resolve('${alias(platform)}/package.json')));\n`);

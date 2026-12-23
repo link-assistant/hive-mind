@@ -2,7 +2,7 @@
 /** Install the bundled native adapter into the selected Gemini package. */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installNativeGeminiCommand } from './lib/native/native-gemini-command.mjs';
+import { installNativeGeminiCommand } from './lib/agents/native/native-gemini-command.mjs';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {

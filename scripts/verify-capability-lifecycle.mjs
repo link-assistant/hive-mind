@@ -40,6 +40,7 @@
 //                                stock system skills) from this home
 //   HIVE_LIFECYCLE_SKIP=updater,router  skip phases explicitly (reported)
 //   HIVE_LIFECYCLE_KEEP=1        keep the fixture for inspection
+import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -53,14 +54,14 @@ import { startSyntheticVendorProvider } from './lib/capability-lifecycle-provide
 import { assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from './lib/capability-lifecycle-state.mjs';
 
 const execFileAsync = promisify(execFile);
-const launcher = process.argv[2] || fileURLToPath(new URL('../src/hive.mjs', import.meta.url));
-const source = path.dirname(await fs.realpath(launcher));
+const launcher = process.argv[2] || fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url));
+const source = await installedHiveSource(launcher);
 const lib = name => import(pathToFileURL(path.join(source, name)));
 const { parse: parseToml } = await import(pathToFileURL(createRequire(path.join(source, 'anchor.js')).resolve('smol-toml')));
 const { runAgentConfigAudit, auditAgentConfig, AGENT_CONFIG_MINIMAL_ENV, CODEX_REMOTE_PLUGIN_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_HOSTED_APPS_DISABLE_ARGS } = await lib('lib/agents/config/audit.mjs');
-const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await lib('lib/claude/cloud-policy.mjs');
-const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await lib('lib/claude/auth/authority.mjs');
-const { runCodexCapabilityPreflight, applyCodexCapabilityEnv } = await lib('lib/codex/capability-preflight.mjs');
+const { CLAUDE_CLOUD_DISABLE_SETTINGS, CLAUDE_CLOUD_DISABLE_ENV } = await lib('lib/agents/claude/cloud-policy.mjs');
+const { ensureClaudeAuthAuthority, defaultClaudeAuthorityHome } = await lib('lib/agents/claude/auth/authority.mjs');
+const { runCodexCapabilityPreflight, applyCodexCapabilityEnv } = await lib('lib/agents/codex/capability-preflight.mjs');
 
 const skip = new Set(
   String(process.env.HIVE_LIFECYCLE_SKIP || '')

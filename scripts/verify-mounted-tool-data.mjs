@@ -1,5 +1,6 @@
 // Installed-package directory-mount gate. These are synthetic filesystem
 // writers, not native OAuth/history lifecycle or refresh-coordination tests.
+import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,15 +10,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const entry = await fs.realpath(process.argv[2]);
-const installed = path.dirname(entry);
+const installed = await installedHiveSource(process.argv[2]);
 const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(installed, 'lib/docker/isolation/index.mjs')));
-const { SHARED_TOOL_DATA_ENV } = await import(pathToFileURL(path.join(installed, 'lib/tools/runtime/data-mounts.mjs')));
+const { SHARED_TOOL_DATA_ENV } = await import(pathToFileURL(path.join(installed, 'lib/agents/tools/runtime/data-mounts.mjs')));
 // Execute the installed validator itself inside the disposable child. The
 // package directory need not be available in the outer daemon's namespace.
-const validatorSource = await fs.readFile(path.join(installed, 'lib/tools/runtime/data-mounts.mjs'), 'utf8');
+const validatorSource = await fs.readFile(path.join(installed, 'lib/agents/tools/runtime/data-mounts.mjs'), 'utf8');
 const storageSource = await fs.readFile(path.join(installed, 'lib/runtime/storage-directory.mjs'), 'utf8');
-const storageImport = "'../../runtime/storage-directory.mjs'";
+const storageImport = "'../../../runtime/storage-directory.mjs'";
 assert.equal(validatorSource.split(storageImport).length, 2, 'the installed validator dependency must match the packaged probe contract');
 // The disposable Node image has no package checkout. Carry the installed
 // dependency as an ES module as well, retaining its built-in Node imports.

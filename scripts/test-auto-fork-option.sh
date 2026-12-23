@@ -46,10 +46,10 @@ echo "Testing --auto-fork option..."
 #    environmental reasons.
 echo ""
 echo "Checking that --auto-fork is a documented option..."
-timeout 60s ./src/solve.mjs --help >solve_help.log 2>&1
+timeout 60s ./src/cli/solve.mjs --help >solve_help.log 2>&1
 assert_log_matches "solve.mjs documents --auto-fork" "auto-fork" "solve_help.log"
 
-timeout 60s ./src/hive.mjs --help >hive_help.log 2>&1
+timeout 60s ./src/cli/hive.mjs --help >hive_help.log 2>&1
 assert_log_matches "hive.mjs documents --auto-fork" "auto-fork" "hive_help.log"
 
 # 2. Solve skips fork detection in dry runs. Exercise the real parser and
@@ -67,7 +67,7 @@ STUB
 chmod +x "$fixture/gh"
 PATH="$fixture:$PATH" GH_TOKEN='' GITHUB_TOKEN='' timeout 60s node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
-import { parseArguments } from './src/lib/solve/config.mjs';
+import { parseArguments } from './src/lib/cli/solve/config.mjs';
 import { handleAutoForkOption } from './src/lib/github/repositories/fork-detection.mjs';
 for (const enabled of [false, true]) {
   const argv = await parseArguments(undefined, () => ['https://github.com/test/repo/issues/1', enabled ? '--auto-fork' : '--no-auto-fork']);
@@ -88,7 +88,7 @@ echo "Testing deprecated start-screen.mjs accepts --auto-fork without opening a 
 NODE_BIN="${NODE_BIN:-$(command -v node)}"
 NO_SCREEN_PATH="$(dirname "${NODE_BIN}")"
 screen_status=0
-PATH="${NO_SCREEN_PATH}" HIVE_MIND_SUPPRESS_DEPRECATIONS=1 "${NODE_BIN}" ./src/start-screen.mjs solve https://github.com/test/repo/issues/1 --auto-fork --dry-run >start_screen_auto_fork.log 2>&1 || screen_status=$?
+PATH="${NO_SCREEN_PATH}" HIVE_MIND_SUPPRESS_DEPRECATIONS=1 "${NODE_BIN}" ./src/cli/start-screen.mjs solve https://github.com/test/repo/issues/1 --auto-fork --dry-run >start_screen_auto_fork.log 2>&1 || screen_status=$?
 if [ "$screen_status" -ne 1 ]; then
   cat start_screen_auto_fork.log
   exit 1

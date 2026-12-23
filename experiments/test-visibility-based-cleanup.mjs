@@ -67,10 +67,10 @@ try {
 console.log('');
 
 // Test 2: Check default behavior in code
-console.log('Test 2: Verify lib/solve/config.mjs has undefined default');
+console.log('Test 2: Verify lib/cli/solve/config.mjs has undefined default');
 try {
   const { readFileSync } = await import('fs');
-  const configContent = readFileSync('./src/lib/solve/config.mjs', 'utf8');
+  const configContent = readFileSync('./src/lib/cli/solve/config.mjs', 'utf8');
 
   if (configContent.includes('default: undefined')) {
     console.log('  ✅ Config has default: undefined for auto-cleanup');
@@ -93,7 +93,7 @@ console.log('');
 console.log('Test 3: Verify solve.mjs implements visibility-based logic');
 try {
   const { readFileSync } = await import('fs');
-  const solveContent = readFileSync('./src/solve.mjs', 'utf8');
+  const solveContent = readFileSync('./src/cli/solve.mjs', 'utf8');
 
   if (solveContent.includes('detectRepositoryVisibility')) {
     console.log('  ✅ solve.mjs calls detectRepositoryVisibility');
@@ -157,7 +157,7 @@ console.log('    • Explicit --auto-cleanup: always clean (overrides default)')
 console.log('    • Explicit --no-auto-cleanup: always keep (overrides default)');
 console.log('');
 console.log('  To test runtime behavior, run solve.mjs with a real issue:');
-console.log('    ./src/solve.mjs <public-issue-url> --verbose    # Should show autoCleanup=false');
-console.log('    ./src/solve.mjs <private-issue-url> --verbose   # Should show autoCleanup=true');
-console.log('    ./src/solve.mjs <issue-url> --auto-cleanup      # Always clean');
-console.log('    ./src/solve.mjs <issue-url> --no-auto-cleanup   # Always keep');
+console.log('    ./src/cli/solve.mjs <public-issue-url> --verbose    # Should show autoCleanup=false');
+console.log('    ./src/cli/solve.mjs <private-issue-url> --verbose   # Should show autoCleanup=true');
+console.log('    ./src/cli/solve.mjs <issue-url> --auto-cleanup      # Always clean');
+console.log('    ./src/cli/solve.mjs <issue-url> --no-auto-cleanup   # Always keep');

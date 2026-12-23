@@ -1,3 +1,5 @@
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * The merged-PR sweeper (issue #3356).
  *
@@ -46,6 +48,21 @@ export function sweepScope({ owner = null, repo = null, author = null } = {}) {
 /** Pull requests merged at or after `since` (ISO), as [{ owner, repo, number, mergedAt, url }]. */
 export async function searchMergedPullRequests({ scope, since, run = runLinkGh }) {
   const found = [];
+  if (currentHost().name !== 'github') {
+    const p = getProvider();
+    const [kind, value] = scope.split(':');
+    if (!value || !['repo', 'user'].includes(kind)) throw new Error('A project or namespace is required to search merged changes');
+    const parts = value.split('/');
+    const repo = parts.pop();
+    const projects = kind === 'repo' ? [{ owner: { login: parts.join('/') }, name: repo }] : await p.listProjects(value);
+    for (const project of projects) {
+      const target = { owner: project.owner.login, repo: project.name };
+      for (const pr of await p.listPullRequests({ ...target, state: 'merged' })) {
+        if (Date.parse(pr.mergedAt) >= Date.parse(since)) found.push({ ...target, number: pr.number, mergedAt: pr.mergedAt, url: pr.url });
+      }
+    }
+    return found;
+  }
   for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
     const response = await ghJson(run, ['api', '-X', 'GET', 'search/issues', '-f', `q=is:pr is:merged ${scope} merged:>=${since}`, '-f', 'per_page=100', '-f', `page=${page}`]);
     const items = Array.isArray(response?.items) ? response.items : null;
@@ -114,7 +131,8 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
       continue;
     }
     for (const pr of merged) {
-      const key = `${pr.owner}/${pr.repo}#${pr.number}`.toLowerCase();
+      const prefix = currentHost().name === 'github' ? '' : currentHost().hostname + '/';
+      const key = `${prefix}${pr.owner}/${pr.repo}#${pr.number}`.toLowerCase();
       const mergedAt = Date.parse(pr.mergedAt);
       if (seen.has(key) || state.checked[key] || (mode === 'report' && state.reported[key]) || !(mergedAt >= floor) || mergedAt > now - graceMs) continue;
       seen.add(key);

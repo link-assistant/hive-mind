@@ -12,10 +12,10 @@ import { pathToFileURL } from 'node:url';
 
 const source = process.env.HIVE_MOUNT_TEST_HIVE_SOURCE ? pathToFileURL(`${process.env.HIVE_MOUNT_TEST_HIVE_SOURCE}/`) : new URL('../../src/', import.meta.url);
 const { codexStatePaths, linkCodexTaskAudit, linkCodexTaskAuth, prepareCodexOperatorAuth } = await import(new URL('codex-state/shared.mjs', source));
-const { CODEX_SESSION_DIRECTORIES } = await import(new URL('lib/codex/sessions.mjs', source));
-const { dockerCodexExecutionHome, prepareCodexRolloutAliases } = await import(new URL('lib/codex/task-scope.mjs', source));
+const { CODEX_SESSION_DIRECTORIES } = await import(new URL('lib/agents/codex/sessions.mjs', source));
+const { dockerCodexExecutionHome, prepareCodexRolloutAliases } = await import(new URL('lib/agents/codex/task-scope.mjs', source));
 const { migrateLegacyCodexRolloutPaths } = await import(new URL('codex-state/migrate-rollout-paths.mjs', source));
-const { planToolProviderProjection } = await import(new URL('lib/tools/runtime/provider-projection.mjs', source));
+const { planToolProviderProjection } = await import(new URL('lib/agents/tools/runtime/provider-projection.mjs', source));
 
 const codex = process.argv[2] || 'codex';
 const imageWrapper = process.argv.includes('--image-wrapper');

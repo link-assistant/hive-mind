@@ -384,7 +384,7 @@ test('no_checks branch: per-run lines are NOT printed twice in the same code pat
 test('verbose lines reference commit URL, not just short SHA', () => {
   // The user requested links to commits (not just SHA hashes).
   // After the fix, the `getDetailedCIStatus` no_checks line references commits/<sha>.
-  assert(/https:\/\/github\.com\/\$\{owner\}\/\$\{repo\}\/commit\/\$\{sha\}/.test(ghMergeSrc), 'getDetailedCIStatus / checkPRCIStatus / getWorkflowRunsForSha should build a github.com/.../commit/<sha> URL');
+  assert(ghMergeSrc.includes('${hostingRepositoryUrl(owner, repo)}/commit/${sha}'), 'getDetailedCIStatus / checkPRCIStatus / getWorkflowRunsForSha should build a repository commit URL');
 });
 
 console.log('\nGroup 7: Status explanations included in verbose log');

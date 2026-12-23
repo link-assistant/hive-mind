@@ -11,7 +11,7 @@ import { initI18n } from '../src/lib/i18n/i18n.mjs';
 import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount } from '../src/lib/sessions/monitor/index.mjs';
 import { readSessionExitFromLog } from '../src/lib/docker/isolation/parsers.mjs';
 import { buildKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
-import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
+import { resumeAfterToolKill } from '../src/lib/cli/solve/tool-kill-resume.mjs';
 
 const pr = 'https://github.com/link-assistant/hive-mind/pull/2499';
 

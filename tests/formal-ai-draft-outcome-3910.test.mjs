@@ -124,8 +124,8 @@ test('only a same-source continuation with passing independent checks gets no-op
   const diagnostics = ['.gitkeep', '.formal-ai/general-change-plan.lino', 'dev/log/solve.log', 'report.log.gz', 'metadata.json'];
   const change = draftChangeEvidence(diagnostics);
   assert.equal(change, 'diagnostics_only');
-  assert.equal(draftChangeEvidence([...diagnostics, 'src/fix.mjs']), 'implementation_diff');
-  assert.equal(draftChangeEvidence(['src/fix.mjs', 'src/fix.mjs']), null);
+  assert.equal(draftChangeEvidence([...diagnostics, 'src/cli/fix.mjs']), 'implementation_diff');
+  assert.equal(draftChangeEvidence(['src/cli/fix.mjs', 'src/cli/fix.mjs']), null);
 
   const input = { process: processResult(5), change, verification };
   assert.equal(makeDraftOutcome(input).primary.code, 'no_requested_implementation');

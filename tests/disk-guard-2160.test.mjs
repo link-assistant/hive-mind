@@ -265,11 +265,11 @@ await test('finds the workspace a worker reports in its output', async () => {
   assert(extractSolverWorkspacePaths('nothing here').length === 0, 'unrelated output must not yield paths');
 });
 
-console.log('\nWiring in src/hive.mjs and src/solve.mjs:\n');
+console.log('\nWiring in src/cli/hive.mjs and src/cli/solve.mjs:\n');
 
-const hiveSrc = readFileSync(join(__dirname, '..', 'src', 'hive.mjs'), 'utf8');
-const solveSrc = readFileSync(join(__dirname, '..', 'src', 'solve.mjs'), 'utf8');
-const validationSrc = readFileSync(join(__dirname, '..', 'src', 'lib/solve/validation.mjs'), 'utf8');
+const hiveSrc = readFileSync(join(__dirname, '..', 'src', 'cli/hive.mjs'), 'utf8');
+const solveSrc = readFileSync(join(__dirname, '..', 'src', 'cli/solve.mjs'), 'utf8');
+const validationSrc = readFileSync(join(__dirname, '..', 'src', 'lib/cli/solve/validation.mjs'), 'utf8');
 
 await test('hive guards disk space before spawning each worker', async () => {
   assert(hiveSrc.includes('ensureDiskSpaceForWorker'), 'hive.mjs should call the guard');
@@ -308,7 +308,7 @@ await test('solve exits 75 with an environment reason and without touching the i
     let exitCode = 0;
     let stdout = '';
     try {
-      const result = await execFileAsync(process.execPath, [join(__dirname, '..', 'src', 'solve.mjs'), 'https://github.com/link-assistant/hive-mind/issues/2160', '--min-disk-space', '999999999', '--dry-run', '--no-tool-check'], { cwd: workingDirectory, timeout: 180000 });
+      const result = await execFileAsync(process.execPath, [join(__dirname, '..', 'src', 'cli/solve.mjs'), 'https://github.com/link-assistant/hive-mind/issues/2160', '--min-disk-space', '999999999', '--dry-run', '--no-tool-check'], { cwd: workingDirectory, timeout: 180000 });
       stdout = result.stdout;
     } catch (error) {
       exitCode = error.code;

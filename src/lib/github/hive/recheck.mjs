@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { issueParts } from '../../git-hosting/urls.mjs';
 // Library for rechecking issue conditions in hive queue processing
 
 import { log, cleanErrorMessage } from '../../../lib.mjs';
@@ -16,13 +17,13 @@ import { execGhWithRetry } from '../rate-limit.mjs';
 export async function recheckIssueConditions(issueUrl, argv) {
   try {
     // Extract owner, repo, and issue number from URL
-    const urlMatch = issueUrl.match(/github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)/);
+    const urlMatch = issueParts(issueUrl);
     if (!urlMatch) {
       await log(`      ⚠️  Could not parse issue URL: ${issueUrl}`, { verbose: true });
       return { shouldProcess: true }; // Process anyway if we can't parse
     }
 
-    const [, owner, repo, issueNumber] = urlMatch;
+    const { owner, repo, number: issueNumber } = urlMatch;
     const issueNum = parseInt(issueNumber);
 
     await log(`      🔍 Rechecking conditions for issue #${issueNum}...`, { verbose: true });

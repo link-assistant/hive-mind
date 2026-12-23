@@ -31,9 +31,9 @@ import { resolveSessionKillResumeAttempts, DEFAULT_SESSION_KILL_RESUME_ATTEMPTS 
 import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { collectExecutingItems, formatQueueExecutingItems } from '../src/lib/telegram/solve/queue.helpers.mjs';
 import { findDeliberateSolveStop, detectDeliberateSolveStop } from '../src/lib/sessions/kill/attribution.mjs';
-import { isToolProcessKilled, resumeAfterToolKill, buildToolKillWarningComment, TOOL_KILL_RESUME_FEEDBACK } from '../src/lib/solve/tool-kill-resume.mjs';
+import { isToolProcessKilled, resumeAfterToolKill, buildToolKillWarningComment, TOOL_KILL_RESUME_FEEDBACK } from '../src/lib/cli/solve/tool-kill-resume.mjs';
 import { recordToolCommentPosted, resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
-import { resolvePreExitFailureNotificationTarget } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { resolvePreExitFailureNotificationTarget } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 
 const PR_URL = 'https://github.com/link-foundation/meta-language/pull/196';
 const pullContext = { type: 'pull', owner: 'link-foundation', repo: 'meta-language', number: 196, normalized: PR_URL };

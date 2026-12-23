@@ -43,7 +43,7 @@ async function runTests() {
   console.log('\n=== Testing endWorkSession function ===\n');
 
   // Import the function
-  const sessionModule = await import('../src/lib/solve/session.mjs');
+  const sessionModule = await import('../src/lib/cli/solve/session.mjs');
   const { endWorkSession } = sessionModule;
 
   // Test 1: With logsAttached = true (should skip comment)

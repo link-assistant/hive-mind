@@ -22,7 +22,7 @@
 
 import { commandOutput, isTransientNetworkError } from '../../runtime/errors/transient-errors.mjs';
 import { gh, ghList } from '../automation/actions.mjs';
-import { isConfirmationYes, readConfirmationLine } from '../../tasks/confirmation.mjs';
+import { isConfirmationYes, readConfirmationLine } from '../../cli/tasks/confirmation.mjs';
 // Parse command line arguments
 const args = process.argv.slice(2);
 const forceMode = args.includes('--force') || args.includes('-f');

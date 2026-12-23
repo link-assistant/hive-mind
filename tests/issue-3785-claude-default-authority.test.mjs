@@ -8,8 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
-import { CLAUDE_DOCKER_AUTHORITY_HOME, CLAUDE_DOCKER_AUTHORITY_PARENT } from '../src/lib/claude/auth/docker.mjs';
-import { ensureClaudeAuthAuthority, resolveClaudeAuthorityCredentialsPath } from '../src/lib/claude/auth/authority.mjs';
+import { CLAUDE_DOCKER_AUTHORITY_HOME, CLAUDE_DOCKER_AUTHORITY_PARENT } from '../src/lib/agents/claude/auth/docker.mjs';
+import { ensureClaudeAuthAuthority, resolveClaudeAuthorityCredentialsPath } from '../src/lib/agents/claude/auth/authority.mjs';
 import { readCredentials } from '../src/lib/limits/index.mjs';
 
 const oauth = (accessToken, refreshToken = `${accessToken}-REFRESH`) => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken, expiresAt: 1, scopes: ['user:inference'], subscriptionType: 'max' } });

@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
-import { calculateSessionTokens } from '../src/lib/tools/claude.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
+import { calculateSessionTokens } from '../src/lib/agents/tools/claude.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

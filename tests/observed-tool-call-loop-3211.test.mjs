@@ -20,7 +20,7 @@
 
 import assert from 'node:assert/strict';
 
-import { createToolCallLoopGuard } from '../src/lib/tools/runtime/call-loop-guard.mjs';
+import { createToolCallLoopGuard } from '../src/lib/agents/tools/runtime/call-loop-guard.mjs';
 import { createRepeatedToolCallBreaker, describeObservedToolCallLoop, getObservedToolCallLoopHistory, OBSERVED_LOOP_MIN_CALLS, resetRepeatedToolCallState, takeObservedToolCallLoop } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
 import { classifySessionResult } from '../src/lib/sessions/result.mjs';
 

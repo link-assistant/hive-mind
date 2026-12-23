@@ -108,7 +108,7 @@ test('/terminal_watch and /watch return before the session lookup finishes', asy
 });
 
 test('the bot registers /limits and /version through the background wrapper', () => {
-  const source = fs.readFileSync(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8'); // hive-sync-ok: test reads a source file
+  const source = fs.readFileSync(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8'); // hive-sync-ok: test reads a source file
   assert.match(source, /bot\.command\(\s*'limits',\s*detach\(/);
   assert.match(source, /bot\.command\(\s*'version',\s*detach\(/);
   assert.match(source, /registerModelsCommand\(bot, \{[^}]*detachHandler:/);

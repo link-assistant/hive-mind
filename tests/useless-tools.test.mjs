@@ -238,18 +238,18 @@ async function runTests() {
   // Integration checks with the rest of the project
   // ============================================================================
 
-  await asyncTest('lib/solve/config.mjs exposes --useless-tools-disabled option', async () => {
-    const content = await fs.readFile(path.join(process.cwd(), 'src/lib/solve/config.mjs'), 'utf-8');
+  await asyncTest('lib/cli/solve/config.mjs exposes --useless-tools-disabled option', async () => {
+    const content = await fs.readFile(path.join(process.cwd(), 'src/lib/cli/solve/config.mjs'), 'utf-8');
     assert.ok(content.includes("'useless-tools-disabled'"), 'solve.config should define useless-tools-disabled');
     assert.ok(content.includes('default: true'), 'option should default to true');
   });
 
-  await asyncTest('lib/tools/claude.mjs wires up --disallowedTools via useless-tools helpers', async () => {
-    const content = await fs.readFile(path.join(process.cwd(), 'src/lib/tools/claude.mjs'), 'utf-8');
+  await asyncTest('lib/agents/tools/claude.mjs wires up --disallowedTools via useless-tools helpers', async () => {
+    const content = await fs.readFile(path.join(process.cwd(), 'src/lib/agents/tools/claude.mjs'), 'utf-8');
     assert.ok(content.includes('resolveClaudeSessionToolFlags'), 'claude.lib should call resolveClaudeSessionToolFlags');
     assert.ok(content.includes('--disallowedTools'), 'claude.lib should inject --disallowedTools');
     assert.ok(content.includes('--strict-mcp-config'), 'claude.lib should inject --strict-mcp-config');
-    assert.ok(content.includes("from '../prompts/useless-tools.mjs'") || content.includes('from "../prompts/useless-tools.mjs"'), 'claude.lib should import from lib/prompts/useless-tools.mjs');
+    assert.ok(content.includes("from '../../prompts/useless-tools.mjs'") || content.includes('from "../../prompts/useless-tools.mjs"'), 'claude.lib should import from lib/prompts/useless-tools.mjs');
   });
 
   await asyncTest('resolveClaudeSessionToolFlags returns disallowed list by default', async () => {

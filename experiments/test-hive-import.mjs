@@ -3,7 +3,7 @@
 console.log('Starting import test...');
 
 try {
-  const hiveModule = await import('../src/hive.mjs');
+  const hiveModule = await import('../src/cli/hive.mjs');
   console.log('✅ Successfully imported hive.mjs');
   console.log('✅ createYargsConfig is available:', typeof hiveModule.createYargsConfig === 'function');
 } catch (error) {

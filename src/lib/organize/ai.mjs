@@ -1,18 +1,19 @@
+import { SECRET_TOOL_ENV_NAMES } from '../github/auth/tool-env-gh-auth.mjs';
 import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { resolveClaudeModelForExecution } from '../claude/runtime/model-utils.mjs';
-import { buildClaudePromptCacheEnv } from '../claude/prompt-cache.mjs';
+import { resolveClaudeModelForExecution } from '../agents/claude/runtime/model-utils.mjs';
+import { buildClaudePromptCacheEnv } from '../agents/claude/prompt-cache.mjs';
 import { ORGANIZE_PLAN_SCHEMA } from '../prompts/organize.mjs';
-import { resolveCodexReasoningEffort } from '../codex/runtime/options.mjs';
-import { resolveRuntimeCodexReasoningEffort } from '../codex/runtime/reasoning.mjs';
+import { resolveCodexReasoningEffort } from '../agents/codex/runtime/options.mjs';
+import { resolveRuntimeCodexReasoningEffort } from '../agents/codex/runtime/reasoning.mjs';
 import { getClaudeEnv, getThinkingLevelToTokens } from '../config/config.mjs';
 import { logFinalPrompts } from '../logging/prompt-log.mjs';
-import { buildAntigravityPlanningInvocation } from '../antigravity/planning.mjs';
-import { resolveAntigravityEffort } from '../tools/antigravity.mjs';
+import { buildAntigravityPlanningInvocation } from '../agents/antigravity/planning.mjs';
+import { resolveAntigravityEffort } from '../agents/tools/antigravity.mjs';
 import { isFormalAiModel } from '../formal-ai/model.mjs';
 import { resolveFormalAiToolExecution } from '../formal-ai/index.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../prompts/geolocation-policy.mjs';
@@ -23,7 +24,7 @@ export const ORGANIZE_TOOLS = Object.freeze(['claude', 'agent', 'codex', 'openco
 /** Remove credentials a planning subprocess could use to mutate GitHub. */
 export function sanitizeOrganizationEnvironment(source = process.env, emptyGhConfigDir) {
   const env = { ...source, GH_CONFIG_DIR: emptyGhConfigDir };
-  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete env[name];
+  for (const name of [...SECRET_TOOL_ENV_NAMES, 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete env[name];
   return env;
 }
 

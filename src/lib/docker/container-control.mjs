@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { findStartCommandBinary, getCommandStreamDollar, START_COMMAND_MISSING_ERROR } from '../cli/start-command-cli.mjs';
-import { TASK_PAUSE_MARKER } from '../tasks/pause-marker.mjs';
+import { TASK_PAUSE_MARKER } from '../cli/tasks/pause-marker.mjs';
 
 const run = promisify(execFile);
 const CONTROL_TIMEOUT_MS = 40_000;

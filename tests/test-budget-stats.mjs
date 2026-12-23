@@ -8,7 +8,7 @@
  * - Sub-session tracking in calculateSessionTokens helper functions
  */
 
-import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 
 // Test framework
 let testsPassed = 0;

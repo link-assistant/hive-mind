@@ -212,7 +212,7 @@ test('the summary is translated', async () => {
 });
 
 test('the bot routes /solve through the batch planner instead of refusing several links', async () => {
-  const source = await readFile(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   assert.match(source, /planSolveTargets\(/);
   assert.match(source, /runSolveBatch\(/);
   assert.match(source, /async function launchSolveTarget\(ctx, userArgs, \{[^}]*reject = null \}\)/);

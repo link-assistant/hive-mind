@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildWorkingSessionSummaryDetails } from '../src/lib/github/solve/results.mjs';
-import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
 
 const budgetStatsData = {
@@ -55,7 +55,7 @@ assert.equal(buildWorkingSessionSummaryDetails(), '', 'working session summary m
 const results = await readFile(new URL('../src/lib/github/solve/results.mjs', import.meta.url), 'utf8');
 assert.ok(!/usageDetails/.test(results), 'attachSolutionSummary must not append a usage details block');
 
-const [topLevel, watch, autoMerge] = await Promise.all([readFile(new URL('../src/solve.mjs', import.meta.url), 'utf8'), readFile(new URL('../src/lib/github/solve/watch.mjs', import.meta.url), 'utf8'), readFile(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8')]);
+const [topLevel, watch, autoMerge] = await Promise.all([readFile(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8'), readFile(new URL('../src/lib/github/solve/watch.mjs', import.meta.url), 'utf8'), readFile(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8')]);
 assert.match(topLevel, /sessionUsage: \{ sessionId, tempDir, resultModelUsage, streamTokenUsage, subAgentCalls \}/);
 assert.match(watch, /budgetStatsData: autoRestartBudgetStatsData/);
 assert.match(autoMerge, /budgetStatsData: autoMergeBudgetStatsData/);

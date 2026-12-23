@@ -4,8 +4,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { historicalModule } from '../issue-1422/historical-module.mjs';
-import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../../src/lib/claude/runtime/stream-events.mjs';
-import { assessClaudeTurnCompletion, createClaudePrintTurnTracker } from '../../src/lib/claude/runtime/print-turn.mjs';
+import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../../src/lib/agents/claude/runtime/stream-events.mjs';
+import { assessClaudeTurnCompletion, createClaudePrintTurnTracker } from '../../src/lib/agents/claude/runtime/print-turn.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const oldPath = path.join(os.tmpdir(), `claude.stream-events.main-${process.pid}.mjs`);

@@ -2,7 +2,7 @@
 // hive-mind tracker and print the same-session continuation prompt solve would send.
 // Usage: node continuation-prompt.mjs out/agent-ceiling   (prints "<session_id>\n<prompt>")
 import { readFileSync } from 'node:fs';
-import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker } from '../../src/lib/claude/runtime/print-turn.mjs';
+import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker } from '../../src/lib/agents/claude/runtime/print-turn.mjs';
 
 const base = process.argv[2];
 const tracker = createClaudePrintTurnTracker();

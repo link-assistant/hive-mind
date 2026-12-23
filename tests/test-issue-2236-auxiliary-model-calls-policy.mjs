@@ -28,9 +28,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { AUXILIARY_MODEL_CALLS_POLICY_TOOLS, CLAUDE_AUXILIARY_DISABLE_ENV, CLAUDE_SUMMARIZATION_KEEP_ENV, CODEX_AUXILIARY_DISABLE_FEATURES, CODEX_SUMMARIZATION_KEEP_FEATURES, GEMINI_AUXILIARY_DISABLE_SETTINGS, GEMINI_FAMILY_AUXILIARY_DISABLE_SETTINGS, GEMINI_FAMILY_SUMMARIZATION_KEEP_SETTINGS, OPENCODE_DISABLED_AGENTS, OPENCODE_KEEP_AGENTS, QWEN_AUXILIARY_DISABLE_SETTINGS, TOOLS_ALREADY_COMPLIANT, buildCodexAuxiliaryDisableConfigArgs, buildOpencodeAuxiliaryAgentConfig, describeAuxiliaryModelCallsPolicy, ensureGeminiFamilyAuxiliaryDisabled, isAuxiliaryModelCallsDisabled } from '../src/lib/agents/auxiliary-model-calls-policy.mjs';
-import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, ensureClaudeQuietConfig } from '../src/lib/claude/quiet-config.mjs';
+import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, ensureClaudeQuietConfig } from '../src/lib/agents/claude/quiet-config.mjs';
 import { getClaudeEnv } from '../src/lib/config/config.mjs';
-import { TASK_TOOL_CHOICES } from '../src/lib/tasks/config.mjs';
+import { TASK_TOOL_CHOICES } from '../src/lib/cli/tasks/config.mjs';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const readSource = name => fs.readFile(path.join(repoRoot, name), 'utf-8');
@@ -173,10 +173,10 @@ check('the Codex compaction features are never in the disable list', () => {
 });
 
 await checkAsync('both Codex launch paths append the auxiliary overrides', async () => {
-  const codexLib = await readSource('src/lib/tools/codex.mjs');
+  const codexLib = await readSource('src/lib/agents/tools/codex.mjs');
   assert.ok(codexLib.includes('buildCodexAuxiliaryDisableConfigArgs(isAuxiliaryModelCallsDisabled(argv))'), 'codex.lib must build the overrides from argv, not unconditionally');
   assert.ok(/const auxiliaryDisableArgs[\s\S]{0,240}codexArgs \+= ` \$\{shellQuote\(arg\)\}`/.test(codexLib), 'codex.lib must append the overrides onto codexArgs');
-  const commanderLib = await readSource('src/lib/tools/agent-commander.mjs');
+  const commanderLib = await readSource('src/lib/agents/tools/agent-commander.mjs');
   assert.ok(commanderLib.includes('buildCodexAuxiliaryDisableConfigArgs(isAuxiliaryModelCallsDisabled(argv))'), 'the --use-agent-commander codex path must disable them too');
 });
 
@@ -284,7 +284,7 @@ check('a tool with no Gemini-family settings file is a no-op, not a stray write'
 
 await checkAsync('gemini and qwen apply the policy before launching the CLI', async () => {
   for (const tool of ['gemini', 'qwen']) {
-    const source = await readSource(`src/lib/tools/${tool}.mjs`);
+    const source = await readSource(`src/lib/agents/tools/${tool}.mjs`);
     assert.ok(source.includes(`ensureGeminiFamilyAuxiliaryDisabled({ tool: '${tool}', log })`), `${tool}.lib must apply the policy`);
     assert.ok(source.includes('if (isAuxiliaryModelCallsDisabled(argv))'), `${tool}.lib must respect --no-auxiliary-model-calls-disabled`);
   }
@@ -307,7 +307,7 @@ check('the OpenCode title and summary agents are disabled and compaction is not'
 });
 
 await checkAsync('opencode.lib writes the agent block into the per-task config', async () => {
-  const source = await readSource('src/lib/tools/opencode.mjs');
+  const source = await readSource('src/lib/agents/tools/opencode.mjs');
   assert.ok(source.includes('buildOpencodeAuxiliaryAgentConfig(isAuxiliaryModelCallsDisabled(argv))'), 'opencode.lib must build the agent block from argv, not unconditionally');
   assert.ok(source.includes('opencodeConfig.agent = disabledAgents'), 'the block must reach the opencode.json hive-mind writes');
   assert.ok(!source.includes("'compaction'"), 'opencode.lib must not name the compaction agent — it is left alone');
@@ -326,7 +326,7 @@ check('the policy is on unless explicitly turned off', () => {
 });
 
 await checkAsync('solve exposes --auxiliary-model-calls-disabled, defaulting to true', async () => {
-  const source = await readSource('src/lib/solve/config.mjs');
+  const source = await readSource('src/lib/cli/solve/config.mjs');
   const start = source.indexOf("'auxiliary-model-calls-disabled': {");
   assert.notEqual(start, -1, 'solve.config must define the option');
   const block = source.slice(start, start + 2400);

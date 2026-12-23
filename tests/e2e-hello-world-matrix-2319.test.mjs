@@ -21,7 +21,7 @@ import { test } from 'node:test';
 import { buildE2eSolveArgv, checkBodyFinalized, checkDiffShape, E2E_MATRIX, escapeTableCell, evaluateE2eRun, formatE2eReport, logPrintsHelloWorld, parseIssue, parseIssueUrl, selectPullRequest, summariseChecks } from '../src/lib/github/automation/e2e-hello-world.mjs';
 import { fixtureBranch } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
 import { AUTOMATION_STOPPED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
-import { createYargsConfig } from '../src/lib/solve/config.mjs';
+import { createYargsConfig } from '../src/lib/cli/solve/config.mjs';
 import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 

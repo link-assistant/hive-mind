@@ -399,7 +399,7 @@ ru
   telegram
     task
       control
-        usage "Использование: /{{command}} <ID сессии или URL GitHub>. Можно ответить на сообщение задачи."
+        usage "Использование: /{{command}} <ID сессии или URL GitHub, GitLab или Bitbucket>. Можно ответить на сообщение задачи."
         list "Ваши задачи Docker"
         empty "Подходящих задач Docker нет."
         unauthorized "Задача недоступна в этом чате или теме."
@@ -465,7 +465,7 @@ ru
         waiting
           success "Начнётся, когда {{tasks}} успешно завершится; если эта задача не удастся, не начнётся."
           finish "Начнётся, когда {{tasks}} завершится, с любым результатом."
-          blockers "Ждёт свои блокирующие задачи GitHub {{tasks}}: {{description}}"
+          blockers "Ждёт свои блокирующие задачи {{tasks}}: {{description}}"
         released "▶️ Ожидаемые задачи завершены ({{tasks}}); задача поставлена в очередь."
         dependency
           failed "ожидаемая задача не удалась: {{task}}"
@@ -475,8 +475,8 @@ ru
         usage """
           ❌ Укажите, какую задачу ждать.
 
-          Ответьте на сообщение задачи: `/after <github-url>`
-          Или назовите задачу: `/after <uuid|github-url> <github-url> [опции]`
+          Ответьте на сообщение задачи: `/after <url>`
+          Или назовите задачу: `/after <uuid|url> <url> [опции]`
 
           `/after` запускает новую задачу, только если ожидаемая завершилась успешно; `/enqueue` — с любым результатом. Без новой ссылки ожидаемая ссылка запускается снова.
         """
@@ -508,7 +508,7 @@ ru
           help """
             Пример: `/solve https://github.com/owner/repo/issues/123`
 
-            Или ответьте `/solve` на сообщение со ссылкой GitHub
+            Или ответьте `/solve` на сообщение со ссылкой GitHub, GitLab или Bitbucket
           """
     hive
       only
@@ -524,9 +524,9 @@ ru
         link
           in
             reply """
-              ❌ В сообщении, на которое вы ответили, не найдена ссылка на проблему/PR GitHub.
+              ❌ В сообщении, на которое вы ответили, не найдена ссылка на проблему/PR GitHub, GitLab или Bitbucket.
 
-              Пример: Ответьте на сообщение со ссылкой на проблему GitHub командой `/solve`
+              Пример: Ответьте на сообщение со ссылкой на проблему GitHub, GitLab или Bitbucket командой `/solve`
 
               Или с опциями: `/solve --model opus`
             """
@@ -599,7 +599,7 @@ ru
         """
       must
         be
-          type "URL должен быть GitHub {{allowedTypes}} (не {{type}})"
+          type "Ожидается ссылка на {{allowedTypes}} в GitHub, GitLab или Bitbucket (получено {{type}})"
       recovered """
         ℹ️ Ссылка была исправлена перед запуском.
 
@@ -653,41 +653,41 @@ ru
       available
         commands "📝 *Доступные команды:*"
       solve
-        enabled "*/solve* (алиасы: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - Решить задачу GitHub"
-        usage "Использование: `/solve <github-url> [options]`"
+        enabled "*/solve* (алиасы: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - Решить задачу GitHub, GitLab или Bitbucket"
+        usage "Использование: `/solve <url> [options]`"
         example "Пример: `/solve https://github.com/owner/repo/issues/123 --model sonnet`"
         alias
-          detail "Алиасы инструментов добавляют `--tool <tool>`: `/codex <github-url>` равно `/solve <github-url> --tool codex`"
-        reply "Или ответьте на сообщение со ссылкой GitHub: `/solve`. Если в нём несколько ссылок на issue/PR, каждая запускается отдельной задачей."
-        after "*/after* `<задача> <github-url>` - Запустить задачу после успешного завершения другой; если та не удастся, эта не запустится. */enqueue* делает то же при любом результате. Ожидаемая задача — UUID сессии или ссылка, или сообщение, на которое вы отвечаете; без новой ссылки её ссылка запускается снова."
+          detail "Алиасы инструментов добавляют `--tool <tool>`: `/codex <url>` равно `/solve <url> --tool codex`"
+        reply "Или ответьте на сообщение со ссылкой GitHub, GitLab или Bitbucket: `/solve`. Если в нём несколько ссылок на issue/PR, каждая запускается отдельной задачей."
+        after "*/after* `<задача> <url>` - Запустить задачу после успешного завершения другой; если та не удастся, эта не запустится. */enqueue* делает то же при любом результате. Ожидаемая задача — UUID сессии или ссылка, или сообщение, на которое вы отвечаете; без новой ссылки её ссылка запускается снова."
         respect
-          blockers "`--respect-blockers` (экспериментально) - Ждать блокирующие задачи GitHub и открытые подзадачи issue, если они в очереди; не запускать, пока одна из них не в очереди и не запущена. Список ссылок делает так по умолчанию (`--no-respect-blockers` отключает)."
+          blockers "`--respect-blockers` (экспериментально) - Ждать блокирующие задачи и открытые подзадачи issue, если они в очереди; не запускать, пока одна из них не в очереди и не запущена. Список ссылок делает так по умолчанию (`--no-respect-blockers` отключает)."
         disabled "*/solve* (алиасы: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - ❌ Отключено"
         queue "`/queue` - Показать состояние очереди solve"
       locked
         options "🔒 Заблокированные опции: `{{options}}`"
       task
-        enabled "*/task* - Создать issue GitHub из текста или контекста CI/CD"
-        usage "Использование: `/task <github-repository-url>` с текстом или `/task --ci-cd <github-repository-url>`"
+        enabled "*/task* - Создать issue GitHub, GitLab или Bitbucket из текста или контекста CI/CD"
+        usage "Использование: `/task <repository-url>` с текстом или `/task --ci-cd <repository-url>`"
         example "Пример: `/task --ci-cd https://github.com/owner/repo` создаёт только issue для исправления CI/CD"
         disabled "*/task* / */split* - ❌ Отключено"
       split
-        enabled "*/split* - Разделить задачу GitHub на меньшие задачи"
-        usage "Использование: `/split <github-issue-url> [options]` или `/task --split <github-issue-url>`"
+        enabled "*/split* - Разделить задачу GitHub, GitLab или Bitbucket на меньшие задачи"
+        usage "Использование: `/split <issue-url> [options]` или `/task --split <issue-url>`"
         example "Пример: `/split https://github.com/owner/repo/issues/123 --split-count 2`"
       fix
         enabled "*/fix* - Создать задачу об исправлении CI/CD для репозитория и решить её"
-        usage "Использование: `/fix <github-repository-url> [options]`"
+        usage "Использование: `/fix <repository-url> [options]`"
         example "Пример: `/fix https://github.com/owner/repo --model sonnet`"
         disabled "*/fix* - ❌ Отключено"
       organize
         enabled "*/organize* - Классифицировать все открытые задачи существующими типами и метками"
-        usage "Использование: `/organize <github-repository-url> [--dry-run] [--tool <tool>] [--model <model>]`; дополнительные инструкции — с новой строки"
+        usage "Использование: `/organize <repository-url> [--dry-run] [--tool <tool>] [--model <model>]`; дополнительные инструкции — с новой строки"
         example "Пример: `/organize https://github.com/owner/repo --dry-run`"
         disabled "*/organize* - ❌ Отключено"
       hive
         enabled "*/hive* - Выполнить команду hive"
-        usage "Использование: `/hive <github-url> [options]`"
+        usage "Использование: `/hive <url> [options]`"
         example "Пример: `/hive https://github.com/owner/repo`"
         disabled "*/hive* - ❌ Отключено"
       models "*/models* - Показать доступные модели, объединённые из этой установки и всех живых источников. Использование: `/models [--tool claude|codex|...] [--details] [--refresh] [--all]`"
@@ -699,7 +699,7 @@ ru
         invites "`/accept_invites` - Принять все ожидающие приглашения GitHub"
       merge
         label "*/merge* - Очередь слияния (экспериментально)"
-        usage "Использование: `/merge <github-repo-url>`"
+        usage "Использование: `/merge <repo-url>`"
         description "Последовательно сливает все PR с меткой 'ready'."
       subscribe "*/subscribe* / */unsubscribe* - 🔔 Получать личную пересылку завершения /solve (экспериментально)"
       help "*/help* - Показать это справочное сообщение"
@@ -757,13 +757,13 @@ ru
         mean "💡 Вы имели в виду `{{suggestion}}`?"
     missing
       github
-        url "Не указан GitHub URL. Использование: /{{commandName}} <github-url> [options]"
+        url "Не указан URL GitHub, GitLab или Bitbucket. Использование: /{{commandName}} <url> [options]"
     first
       arg
         must
           be
             github
-              url "Первый аргумент должен быть GitHub URL"
+              url "Первый аргумент должен быть ссылкой на GitHub, GitLab или Bitbucket"
     repository
       no
         open

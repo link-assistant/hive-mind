@@ -2,7 +2,7 @@
 
 import assert from 'assert';
 import { applyAutoLanguageToArgv, detectIssueLanguageFromText, extractLanguageWords } from '../src/lib/i18n/auto-language.mjs';
-import { parseArguments } from '../src/lib/solve/config.mjs';
+import { parseArguments } from '../src/lib/cli/solve/config.mjs';
 
 let passed = 0;
 let failed = 0;

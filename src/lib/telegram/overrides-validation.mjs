@@ -1,7 +1,7 @@
 /**
  * Early validation of --solve-overrides / --hive-overrides for the Telegram bot.
  *
- * Extracted from src/telegram-bot.mjs, which had grown past the 1350-line
+ * Extracted from src/cli/telegram-bot.mjs, which had grown past the 1350-line
  * warning threshold that scripts/check-file-line-limits.sh enforces (issue
  * #1593, surfaced again by issue #2198). The solve and hive blocks were
  * near-identical copies of each other, so folding them into one parameterised

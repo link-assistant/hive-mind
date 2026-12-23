@@ -64,7 +64,7 @@ console.log('\n\ud83e\uddea Test Suite 2: lastEventTime tracking fix (Issue #151
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: lastEventTime is set before/outside the interactiveHandler block
   // The fix moves lastEventTime = Date.now() to before the if (interactiveHandler) check
@@ -76,7 +76,7 @@ console.log('\u2500'.repeat(60));
   assert(!interactiveBlock.includes('lastEventTime = Date.now()'), 'lastEventTime is NOT inside interactiveHandler block', 'Found lastEventTime assignment still inside interactiveHandler');
 
   // Test: Issue #1510 comment present
-  assert(claudeLibContent.includes('Issue #1510'), 'lib/tools/claude.mjs references Issue #1510 in comments');
+  assert(claudeLibContent.includes('Issue #1510'), 'lib/agents/tools/claude.mjs references Issue #1510 in comments');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -86,7 +86,7 @@ console.log('\n\ud83e\uddea Test Suite 3: Idle seconds display fix (Issue #1510)
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: The idle seconds formatting avoids 'unknowns' concatenation
   // Old code: `idle: ${idleSeconds}s` where idleSeconds='unknown' → 'idle: unknowns'
@@ -106,7 +106,7 @@ console.log('\n\ud83e\uddea Test Suite 4: Graceful kill improvements (Issue #151
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Issue #1516 (commit 50e3e4334) routed the signals through killProcessTree(),
   // which signals the whole process group (-pid) and falls back to execCommand.kill().
@@ -143,7 +143,7 @@ console.log('\n\ud83e\uddea Test Suite 5: PR comment on force-kill (Issue #1510)
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
   // Issue #2492: the comment body is built in its own module.
   const { buildSessionForceKilledComment } = await import('../src/lib/sessions/force-killed-comment.mjs');
   const resumed = buildSessionForceKilledComment({ timeoutType: 'activity', silentSeconds: 600, attempt: 1, delayLabel: '30s', resumeSessionId: 'abc' });

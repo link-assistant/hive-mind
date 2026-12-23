@@ -31,7 +31,7 @@ for (const [tool, suffix, model] of [
   ['claude', 'Claude', 'claude-sonnet-4-6'],
   ['codex', 'Codex', 'gpt-6.1-sol'],
 ]) {
-  const execute = (await import(`../../src/lib/tools/${tool}.mjs`))[`execute${suffix}Command`];
+  const execute = (await import(`../../src/lib/agents/tools/${tool}.mjs`))[`execute${suffix}Command`];
   for (const resume of [false, true])
     for (const useRouter of [false, true])
       for (const disposition of ['persistent', 'removed', 'ordinary', 'healthy']) {

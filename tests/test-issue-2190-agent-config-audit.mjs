@@ -18,7 +18,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { AGENT_CONFIG_MINIMAL_ENV, auditAgentConfig, CODEX_REMOTE_PLUGIN_DISABLE_ARGS, isAgentConfigAutoRepairEnabled, MINIMAL_MCP_SERVERS, removeTomlTable, repairAgentConfig, runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
-import { REQUIRED_CLAUDE_QUIET_ENV } from '../src/lib/claude/quiet-config.mjs';
+import { REQUIRED_CLAUDE_QUIET_ENV } from '../src/lib/agents/claude/quiet-config.mjs';
 
 const claudeBaseline = { syncClaudeAiSkills: false, syncClaudeAiPlugins: false, disableClaudeAiConnectors: true, env: { CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } };
 

@@ -17,7 +17,7 @@
 //     "result": "API Error: Stream idle timeout - partial response received", ... }
 
 import assert from 'assert';
-import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
+import { classifyRetryableError } from '../src/lib/agents/tools/runtime/retry.mjs';
 
 console.log('Testing stream idle timeout retry classification (Issue #1937)\n');
 

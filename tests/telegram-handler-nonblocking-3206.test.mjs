@@ -4,7 +4,7 @@
  * (here: `/codex … --model formal-ai`, whose first launch pulls the Formal AI
  * sidecar image), the bot must keep answering every other chat.
  *
- * The real src/telegram-bot.mjs runs in a child process. The preload in
+ * The real src/cli/telegram-bot.mjs runs in a child process. The preload in
  * tests/fixtures/issue-3206/telegraf-harness.mjs replaces Telegraf with a fake
  * that polls exactly like Telegraf 4 (one batch at a time, `Promise.all`), and
  * the PATH starts with fake `docker`, `gh`, `pgrep` and `$` binaries. `docker`
@@ -94,7 +94,7 @@ function runBot({ sandbox, batches, watch, deadlineMs }) {
   return new Promise(resolve => {
     const events = [];
     let output = '';
-    const child = spawn(process.execPath, ['--import', join(root, 'tests/fixtures/issue-3206/telegraf-harness.mjs'), join(root, 'src/telegram-bot.mjs'), '--isolation', 'docker'], {
+    const child = spawn(process.execPath, ['--import', join(root, 'tests/fixtures/issue-3206/telegraf-harness.mjs'), join(root, 'src/cli/telegram-bot.mjs'), '--isolation', 'docker'], {
       cwd: sandbox.home,
       env: cleanEnv({
         HOME: sandbox.home,

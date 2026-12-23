@@ -1,3 +1,5 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+import { comparisonSource } from '../repositories/repository-names.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 /**
  * Post-push GitHub synchronization for auto-PR creation.
@@ -23,7 +25,7 @@ import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 export async function waitForCompareApiReady({ argv, defaultBranch, branchName, forkedRepo, owner, repo, issueNumber, log, formatAligned, $, isTransientCompareApiError, handleCompareApiNotReady }) {
   // CRITICAL: Wait for GitHub to process the push before creating PR
   // This prevents "No commits between branches" error
-  await log('   Waiting for GitHub to sync...');
+  await log(`   Waiting for ${currentHost().displayName} to sync...`);
 
   // Use exponential backoff to wait for GitHub's compare API to see the commits
   // This is essential because GitHub has multiple backend systems:
@@ -41,7 +43,7 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
     const waitTime = Math.min(2000 * compareAttempts, 10000); // 2s, 4s, 6s, 8s, 10s
 
     if (compareAttempts > 1) {
-      await log(`   Retry ${compareAttempts}/${maxCompareAttempts}: Waiting ${waitTime}ms for GitHub to index commits...`);
+      await log(`   Retry ${compareAttempts}/${maxCompareAttempts}: Waiting ${waitTime}ms for ${currentHost().displayName} to index commits...`);
     }
 
     await new Promise(resolve => setTimeout(resolve, waitTime));
@@ -52,7 +54,7 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
     // For fork mode, we need to use forkUser:branchName format for the head
     let headRef;
     if (argv.fork && forkedRepo) {
-      const forkUser = forkedRepo.split('/')[0];
+      const forkUser = comparisonSource(forkedRepo);
       headRef = `${forkUser}:${branchName}`;
     } else {
       headRef = branchName;
@@ -69,9 +71,9 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
 
       if (aheadBy > 0) {
         compareReady = true;
-        await log(`   GitHub compare API ready: ${aheadBy} commit(s) found`);
+        await log(`   ${currentHost().displayName} compare API ready: ${aheadBy} commit(s) found`);
       } else {
-        await log(`   ⚠️ GitHub compare API shows 0 commits ahead (attempt ${compareAttempts}/${maxCompareAttempts})`, { level: 'warning' });
+        await log(`   ⚠️ ${currentHost().displayName} compare API shows 0 commits ahead (attempt ${compareAttempts}/${maxCompareAttempts})`, { level: 'warning' });
       }
     } else {
       // Issue #1829: surface compare-API failures in normal output (not
@@ -86,7 +88,7 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
           .map(s => s.trim())
           .filter(Boolean)[0] || 'unknown';
       const transientNote = isTransientCompareApiError(errorText) ? ' (transient server error)' : '';
-      await log(`   ⚠️ GitHub compare API error${transientNote} (attempt ${compareAttempts}/${maxCompareAttempts}): ${firstLine}`, { level: 'warning' });
+      await log(`   ⚠️ ${currentHost().displayName} compare API error${transientNote} (attempt ${compareAttempts}/${maxCompareAttempts}): ${firstLine}`, { level: 'warning' });
       if (argv.verbose && errorText) {
         await log(`   Compare API full output: ${errorText}`, { verbose: true });
       }
@@ -128,7 +130,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
     mirror: false,
   })`gh api repos/${repoToCheck}/branches/${branchName} --jq .name 2>&1`;
   if (branchCheckResult.code === 0 && branchCheckResult.stdout.toString().trim() === branchName) {
-    await log(`   Branch verified on GitHub: ${branchName}`);
+    await log(`   Branch verified on ${currentHost().displayName}: ${branchName}`);
 
     // Get the commit SHA from GitHub
     const shaCheckResult = await $({
@@ -139,7 +141,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
       await log(`   Remote commit SHA: ${remoteSha.substring(0, 7)}...`);
     }
   } else {
-    await log('   Warning: Branch not found on GitHub!');
+    await log(`   Warning: Branch not found on ${currentHost().displayName}!`);
     await log('   This will cause PR creation to fail.');
 
     if (argv.verbose) {
@@ -150,7 +152,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
         mirror: false,
       })`gh api repos/${repoToCheck}/branches --paginate --jq '.[].name' 2>&1`;
       if (allBranchesResult.code === 0) {
-        await log(`   All GitHub branches: ${allBranchesResult.stdout.toString().split('\n').slice(0, 5).join(', ')}...`);
+        await log(`   All ${currentHost().displayName} branches: ${allBranchesResult.stdout.toString().split('\n').slice(0, 5).join(', ')}...`);
       }
     }
 
@@ -169,7 +171,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
       // Wait a bit more for GitHub to process
       await new Promise(resolve => setTimeout(resolve, 3000));
     } else {
-      await log('   ERROR: Cannot push to GitHub!');
+      await log(`   ERROR: Cannot push to ${currentHost().displayName}!`);
       await log(`   Error: ${commandOutput(explicitPushResult) || 'Unknown'}`);
       await log('   Force push is not allowed to preserve history');
     }

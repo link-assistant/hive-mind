@@ -2,7 +2,7 @@
  * @hive-mind-test-suite default
  * Issue #2301: replay the three real print-mode background-task sweeps (links-notation#315 and two
  * browser-commander#106 runs) and the reproduced bash-only exit through the same stream folding that
- * src/lib/tools/claude.mjs performs, and assert there is neither a false "user rejected tool use"
+ * src/lib/agents/tools/claude.mjs performs, and assert there is neither a false "user rejected tool use"
  * failure nor a missed incomplete turn.
  */
 import assert from 'node:assert/strict';
@@ -10,8 +10,8 @@ import test from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/claude/runtime/stream-events.mjs';
-import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker, CLAUDE_PRINT_BG_CEILING_PATTERN } from '../src/lib/claude/runtime/print-turn.mjs';
+import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/agents/claude/runtime/stream-events.mjs';
+import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker, CLAUDE_PRINT_BG_CEILING_PATTERN } from '../src/lib/agents/claude/runtime/print-turn.mjs';
 import { claudeCode, getClaudeEnv } from '../src/lib/config/config.mjs';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'issue-2301');

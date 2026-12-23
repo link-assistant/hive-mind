@@ -28,7 +28,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1692
  */
 
-import { createYargsConfig as createSolveYargsConfig } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createSolveYargsConfig } from '../src/lib/cli/solve/config.mjs';
 import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
 import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
@@ -136,13 +136,13 @@ console.log('\n📋 hint suppression behaviour driven by parsed argv\n');
 // 4) Static check: the production handler must read parsed argv, not raw args,
 // for this specific call. Reading the file directly catches the regression at
 // its source so a future refactor cannot silently revert the fix.
-console.log('\n📋 source-level guard for src/telegram-bot.mjs\n');
+console.log('\n📋 source-level guard for src/cli/telegram-bot.mjs\n');
 {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const { fileURLToPath } = await import('node:url');
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'telegram-bot.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'cli/telegram-bot.mjs'), 'utf8');
 
   const lines = source.split('\n');
   const callLineIdx = lines.findIndex(l => l.includes('validateGitHubEntityExistence({') && l.includes('autoAcceptInvite'));

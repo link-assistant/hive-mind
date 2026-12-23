@@ -175,7 +175,7 @@ test('the redirect is skipped when it cannot be applied safely', () => {
 });
 
 test('Telegram applies the redirect after the no-work check and before queueing or launching', async () => {
-  const source = await readFile(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   const preflight = source.indexOf('const repositoryPreflight = await preflightRepositoryTarget');
   const redirect = source.indexOf('redirectRepositoryArgsToSingleIssue({', preflight);
   const normalizedUrl = source.indexOf('const normalizedUrl = validation.parsed.canonical', redirect);

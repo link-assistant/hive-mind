@@ -5035,14 +5035,14 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   Resolves the four "strange things" the issue reported by changing both the
   public-pricing math and the rendered output:
   - **R1 — `$0.040000` residual eliminated.** `calculateModelCost`
-    ([`src/claude.lib.mjs`](./src/lib/tools/claude.mjs)) now bills Anthropic
+    ([`src/claude.lib.mjs`](./src/lib/agents/tools/claude.mjs)) now bills Anthropic
     server-side tools. `web_search` is charged at the documented
     $10 / 1 000 requests rate (= $0.01 / req) via the new constants module
-    [`src/anthropic-server-tool-pricing.lib.mjs`](./src/lib/claude/pricing/server-tool-pricing.mjs).
+    [`src/anthropic-server-tool-pricing.lib.mjs`](./src/lib/agents/claude/pricing/server-tool-pricing.mjs).
     For the issue's PR #1707 run that comes out to exactly the previously-shown
     $0.040000 / +0.16% delta, so the public-pricing total now reconciles with
     Anthropic's reported `total_cost_usd`. `accumulateModelUsage`
-    ([`src/claude.budget-stats.lib.mjs`](./src/lib/claude/runtime/budget-stats.mjs))
+    ([`src/claude.budget-stats.lib.mjs`](./src/lib/agents/claude/runtime/budget-stats.mjs))
     also picks up `usage.server_tool_use.web_search_requests` from JSONL.
   - **R2 — Haiku sub-session line includes input information.** Sub-agent
     models never appear as the responding model in the parent JSONL, so
@@ -5070,7 +5070,7 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   (PR-comment renderer) share the helper, so the two paths render identically.
 
   Also adds **`dumpBudgetTrace`**
-  ([`src/claude.budget-stats.lib.mjs`](./src/lib/claude/runtime/budget-stats.mjs)),
+  ([`src/claude.budget-stats.lib.mjs`](./src/lib/agents/claude/runtime/budget-stats.mjs)),
   a verbose-only structured per-model trace (peak request, cumulative
   input/cache_write 5m+1h split/cache_read/output, server-tool counts with
   implied dollar cost, public and Anthropic-reported costs, and the data

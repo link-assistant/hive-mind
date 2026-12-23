@@ -14,7 +14,7 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { ensureAuthenticatedGitTransport } from '../repositories/git-auth-transport.mjs';
 // Issue #2247 (H9): the single source of truth for which languages a task
 // container can build and run.
-import { listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE } from '../../tasks/image-languages.mjs';
+import { listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE } from '../../cli/tasks/image-languages.mjs';
 
 const use = await ensureUseM();
 

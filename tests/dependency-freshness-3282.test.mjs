@@ -168,7 +168,7 @@ test('a Formal AI pin advances when the matching crate and sidecar are published
 test('the repository inventory covers code and Coolify pins, example workflows and lockfile refresh', async () => {
   const records = await collectDependencyRecords({ root: repositoryRoot });
   const at = location => records.filter(record => record.location.startsWith(location));
-  assert.ok(at('src/lib/tasks/image-languages.mjs').some(record => record.name === 'link-foundation/box'));
+  assert.ok(at('src/lib/cli/tasks/image-languages.mjs').some(record => record.name === 'link-foundation/box'));
   const router = at('src/lib/router/isolation.mjs').find(record => record.name === 'ghcr.io/link-assistant/router');
   assert.match(router?.exception ?? '', /\/issues\/3395$/, 'the router 0.x hold must name its open follow-up issue');
   const coolify = at('coolify/Dockerfile');

@@ -5,7 +5,7 @@
  * put the pull request back into draft mode (if it is not already a draft), and every
  * place that ends a working session must convert it back to ready for review.
  *
- * Before this module the logic was duplicated inline in lib/solve/session.mjs and was
+ * Before this module the logic was duplicated inline in lib/cli/solve/session.mjs and was
  * gated behind `argv.watch || argv.autoContinue`, so auto-restart / auto-resume
  * sessions (temporary watch mode, auto-restart-until-mergeable, escalate,
  * keep-working, auto-ensure, PR-placeholder restart) kept the PR marked as

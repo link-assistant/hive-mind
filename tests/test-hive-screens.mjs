@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Tests for `hive-screens` (src/hive-screens.mjs + src/lib/hive/screens.mjs).
+ * Tests for `hive-screens` (src/cli/hive-screens.mjs + src/lib/cli/hive/screens.mjs).
  *
  * Covers issue #1649: the JS port of the `hive-screens.sh` script embedded
  * in README.md. The critical invariant under test is that `--list`,
@@ -14,12 +14,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { HIVE_SCREENS_HELP, captureSessionScrollback, closeScreenSession, findMatchingSessions, listDetachedSessions, parseHiveScreensArgs, runHiveScreens, selectMatches, sessionMatches } from '../src/lib/hive/screens.mjs';
+import { HIVE_SCREENS_HELP, captureSessionScrollback, closeScreenSession, findMatchingSessions, listDetachedSessions, parseHiveScreensArgs, runHiveScreens, selectMatches, sessionMatches } from '../src/lib/cli/hive/screens.mjs';
 
 // --- package.json contract ---
 const pkg = JSON.parse(await fs.readFile(path.join(process.cwd(), 'package.json'), 'utf-8'));
-assert.equal(pkg.bin['hive-screens'], './src/hive-screens.mjs', 'package.json should expose hive-screens as a bin command');
-assert.ok(pkg.scripts['build:pre'].includes('chmod +x src/hive-screens.mjs'), 'build:pre should mark hive-screens.mjs executable');
+assert.equal(pkg.bin['hive-screens'], './src/cli/hive-screens.mjs', 'package.json should expose hive-screens as a bin command');
+assert.ok(pkg.scripts['build:pre'].includes('chmod +x src/cli/hive-screens.mjs'), 'build:pre should mark hive-screens.mjs executable');
 
 // --- arg parsing ---
 // Issue #1654: --list should default to --all so a bare `hive-screens --list`
@@ -365,7 +365,7 @@ assert.doesNotMatch(HIVE_SCREENS_HELP, /issues?[/ ]#?\d+|legacy/i, 'help describ
 // --- bin smoke test: spawn the real mjs file with no args and confirm the validation error ---
 const runBin = (args = []) =>
   new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['src/hive-screens.mjs', ...args], { stdio: 'pipe' });
+    const child = spawn(process.execPath, ['src/cli/hive-screens.mjs', ...args], { stdio: 'pipe' });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', chunk => {

@@ -47,7 +47,7 @@ assertDeepEqual(resolvePlaywrightMode({ playwrightMcp: false, playwrightSkill: t
 assertDeepEqual(resolvePlaywrightMode({ playwrightMcp: false }), { mcp: false, skill: false, mode: 'none' }, '--no-playwright-mcp alone: nothing');
 
 console.log('\n--- Skill location parsing ---');
-assertEqual(parsePlaywrightSkillPathFromHelp('playwright-cli - run ...\n\nAgent skill: ../home/box/.npm/_npx/abc/node_modules/playwright-core/lib/tools/skills/playwright-cli/SKILL.md\n\nUsage: ...', '/tmp'), '/home/box/.npm/_npx/abc/node_modules/playwright-core/lib/tools/skills/playwright-cli', 'the relative path printed by --help is resolved against the cwd the CLI ran in');
+assertEqual(parsePlaywrightSkillPathFromHelp('playwright-cli - run ...\n\nAgent skill: ../home/box/.npm/_npx/abc/node_modules/playwright-core/lib/agents/tools/skills/playwright-cli/SKILL.md\n\nUsage: ...', '/tmp'), '/home/box/.npm/_npx/abc/node_modules/playwright-core/lib/agents/tools/skills/playwright-cli', 'the relative path printed by --help is resolved against the cwd the CLI ran in');
 assertEqual(parsePlaywrightSkillPathFromHelp('Agent skill: /opt/skills/playwright-cli/SKILL.md'), '/opt/skills/playwright-cli', 'an absolute path is kept as is');
 assertEqual(parsePlaywrightSkillPathFromHelp('no skill line here'), null, 'no line → null');
 

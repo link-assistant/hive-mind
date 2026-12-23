@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { effectiveThinking } from '../src/lib/agents/effective-thinking.mjs';
-import { executeCodexCommand, validateCodexConnection } from '../src/lib/tools/codex.mjs';
+import { executeCodexCommand, validateCodexConnection } from '../src/lib/agents/tools/codex.mjs';
 
 const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-native-effort-2526-'));
 const previousHotLoad = process.env.HIVE_MIND_MODELS_HOT_LOAD;

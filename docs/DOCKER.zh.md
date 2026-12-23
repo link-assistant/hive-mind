@@ -462,6 +462,8 @@ docker build -t hive-mind:local .
 
 把凭据挂载进容器，等于把凭据本身交给里面的智能体。`--use-router` 提供了另一条路：订阅留在内部 Docker 网络上唯一的 `hive-mind-router` sidecar 中，每个任务容器只拿到仅限自身的短期令牌，以及属于自己的请求日志。
 
+对于 GitLab 和 Bitbucket，`--use-router` 将模型请求交给路由器，AI 订阅凭据保留在辅助容器中。Git 和 API 使用专用凭据直接访问托管平台。请在 Docker 启动器上配置[托管凭据](GIT-HOSTING.zh.md)。下文的 GitHub 拦截和代理策略仅适用于 GitHub 任务。
+
 ```bash
 solve https://github.com/owner/repo/issues/42 --isolation docker --use-router
 ```

@@ -1,3 +1,5 @@
+import { withTarget } from '../../git-hosting/context.mjs';
+import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 /**
  * Read-only repository-mode preflight for Telegram `/solve` commands.
  *
@@ -14,7 +16,6 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3108
  */
 
-import { parseGitHubUrl } from '../../github/urls/url-parser.mjs';
 import { prepareRepositoryModeIssue } from '../../github/repositories/repository-mode.run.mjs';
 import { t } from '../../i18n/i18n.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
@@ -45,7 +46,7 @@ export async function checkRepositoryModeWork({ parsed, run, selection } = {}) {
     fullName: `${parsed.owner}/${parsed.repo}`,
     url: parsed.canonical || parsed.normalized || `https://github.com/${parsed.owner}/${parsed.repo}`,
   };
-  const prepared = await prepareRepositoryModeIssue({ repository, run, selection });
+  const prepared = await withTarget(parsed, () => prepareRepositoryModeIssue({ repository, run, selection }));
 
   return {
     applicable: true,
@@ -117,7 +118,7 @@ export async function preflightRepositoryTarget({ ctx, parsed, locale, run, sele
  */
 export function redirectRepositoryArgsToSingleIssue({ args, parsed, singleIssue }) {
   const issueParsed = singleIssue?.url ? parseGitHubUrl(singleIssue.url) : null;
-  if (!issueParsed?.valid || issueParsed.type !== 'issue') return null;
+  if (!issueParsed?.valid || issueParsed.type !== 'issue' || issueParsed.provider !== parsed?.provider) return null;
   const issueUrl = issueParsed.canonical || issueParsed.normalized;
   const repositoryUrls = new Set([parsed?.original, parsed?.normalized, parsed?.canonical].filter(Boolean));
   const list = Array.isArray(args) ? args : [];

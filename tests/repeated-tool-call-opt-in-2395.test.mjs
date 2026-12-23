@@ -28,8 +28,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createRepeatedToolCallBreaker, getRepeatedToolCallLimit, isPollingToolInput, isRepeatedToolCallDetectionEnabled, REPEATED_TOOL_CALL_LIMIT_DEFAULT, resolveRepeatedToolCallLimit } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
-import { createToolCallLoopGuard, resetRepeatedToolCallState, takeRepeatedToolCallVerdict } from '../src/lib/tools/runtime/call-loop-guard.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { createToolCallLoopGuard, resetRepeatedToolCallState, takeRepeatedToolCallVerdict } from '../src/lib/agents/tools/runtime/call-loop-guard.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -174,10 +174,10 @@ await test('with detection off, failure reports still name the dominant failing 
 
 await test('every adapter resolves the limit from argv (opt-in), not from a hard-coded default', async () => {
   for (const adapter of ['codex', 'agent', 'opencode', 'gemini', 'qwen']) {
-    const source = await readFile(join(repoRoot, 'src', `lib/tools/${adapter}.mjs`), 'utf8');
+    const source = await readFile(join(repoRoot, 'src', `lib/agents/tools/${adapter}.mjs`), 'utf8');
     assert.match(source, /createToolCallLoopGuard\(\{ log, limit: resolveRepeatedToolCallLimit\(\{ argv \}\)/, adapter);
   }
-  const claude = await readFile(join(repoRoot, 'src', 'lib/tools/claude.mjs'), 'utf8');
+  const claude = await readFile(join(repoRoot, 'src', 'lib/agents/tools/claude.mjs'), 'utf8');
   assert.match(claude, /createRepeatedToolCallBreaker\(\{ limit: resolveRepeatedToolCallLimit\(\{ argv \}\) \}\)/);
 });
 

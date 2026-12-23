@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -237,7 +238,7 @@ const resolveUploadUrls = async (result, verbose) => {
             if (files.length > 0) {
               const fileName = files[0];
               const rawPath = treePath ? `${treePath}/${fileName}` : fileName;
-              const baseRepoUrl = repoOwner && repoName ? `https://github.com/${repoOwner}/${repoName}` : repoUrl;
+              const baseRepoUrl = repoOwner && repoName ? hostingRepositoryUrl(repoOwner, repoName) : repoUrl;
               result.rawUrl = `${baseRepoUrl}/raw/${branchName}/${rawPath}`;
               if (verbose) {
                 await log(`  🧩 Repository contents resolved fileName=${fileName}`, { verbose: true });
@@ -574,6 +575,22 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
     const sanitizeStats = sanitizing.value || {};
     if (verbose) {
       await log(`  🧼 Streamed sanitize: ${sanitizeStats.sourceSize} bytes in ${sanitizeStats.blocks} block(s)${sanitizeStats.forcedReleases > 0 ? `, ${sanitizeStats.forcedReleases} forced release(s)` : ''}${sanitizeStats.worker ? ' (bounded worker)' : ''}`, { verbose: true });
+    }
+
+    if (currentHost().name !== 'github') {
+      // Only send the sanitized file to the selected host. Reading an entire
+      // large log for a JSON or multipart request would defeat bounded upload.
+      if ((await fs.stat(privateLogFile)).size <= MB) {
+        try {
+          const { getProvider } = await import('../../git-hosting/index.mjs');
+          const { url } = await getProvider().createGist({ filePath: privateLogFile, description: sanitizedDescription, isPublic });
+          if (url) return { ...result, success: true, url, type: 'snippet', attempts: 1 };
+          result.failureReason = 'No snippet URL returned';
+        } catch (error) {
+          result.failureReason = summarizeUploadFailure(error.message);
+        }
+      } else result.failureReason = 'Log exceeds the in-memory snippet limit';
+      return await fallback();
     }
 
     const commandArgs = buildGhUploadLogArgs({

@@ -11,7 +11,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { buildSystemPrompt, buildUserPrompt } from '../src/lib/prompts/gemini.mjs';
-import { buildGeminiArgs, detectGeminiPlainTextError, executeGeminiCommand, parseGeminiJsonOutput } from '../src/lib/tools/gemini.mjs';
+import { buildGeminiArgs, detectGeminiPlainTextError, executeGeminiCommand, parseGeminiJsonOutput } from '../src/lib/agents/tools/gemini.mjs';
 import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
 import { buildModelOptionDescription, defaultModels, getToolDisplayName, primaryModelNames, resolveModelId, validateModelName } from '../src/models/index.mjs';
 

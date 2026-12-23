@@ -39,7 +39,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { HEAP_PRESSURE_WARN_PERCENT, RESOURCE_PHASE_LOG_UPLOAD_END, RESOURCE_PHASE_LOG_UPLOAD_START, buildResourceMarker, captureResourceSnapshot, formatHeapUsage, formatResourceSnapshotForLog, isHeapUnderPressure, parseResourceMarkers, summarizeResourceSnapshot } from '../src/lib/solve/resource-diagnostics.mjs';
+import { HEAP_PRESSURE_WARN_PERCENT, RESOURCE_PHASE_LOG_UPLOAD_END, RESOURCE_PHASE_LOG_UPLOAD_START, buildResourceMarker, captureResourceSnapshot, formatHeapUsage, formatResourceSnapshotForLog, isHeapUnderPressure, parseResourceMarkers, summarizeResourceSnapshot } from '../src/lib/cli/solve/resource-diagnostics.mjs';
 import { HEAP_EXHAUSTED_PERCENT, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY, describeKillCause, selectLastHeapResourceMarker } from '../src/lib/sessions/kill/diagnostics.mjs';
 import { attachLogToGitHub } from '../src/lib/github/index.mjs';
 import { createHeartbeat } from '../src/lib/telegram/state/lifecycle.mjs';

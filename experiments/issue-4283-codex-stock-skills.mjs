@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { DEADLINE_MS, stopRuntimeProbe, withRuntimeProbe } from '../src/lib/agents/runtime-probe.mjs';
-import { captureCodexStockSkills } from '../src/lib/codex/stock/skills.mjs';
+import { captureCodexStockSkills } from '../src/lib/agents/codex/stock/skills.mjs';
 
 const command = process.argv[2];
 if (!command) throw new Error('Provide the path to the Codex executable.');

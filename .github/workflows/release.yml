@@ -161,9 +161,9 @@ jobs:
         with:
           node-version: 24.x
       - name: Test solve.mjs compilation
-        run: timeout 30s node --check src/solve.mjs
+        run: timeout 30s node --check src/cli/solve.mjs
       - name: Test hive.mjs compilation
-        run: timeout 30s node --check src/hive.mjs
+        run: timeout 30s node --check src/cli/hive.mjs
       - name: Check tracked JavaScript syntax
         run: bash scripts/check-mjs-syntax.sh
   lint:
@@ -318,17 +318,17 @@ jobs:
       - name: Test solve.mjs execution
         run: |
           echo "Testing solve.mjs basic execution..."
-          timeout 10s ./src/solve.mjs --help
+          timeout 10s ./src/cli/solve.mjs --help
           echo "solve.mjs executes without critical errors"
-          timeout 10s ./src/solve.mjs --version
+          timeout 10s ./src/cli/solve.mjs --version
       - name: Verify log files contain version and command (Issue #517)
         run: bash scripts/verify-log-file-contents.sh
       - name: Test hive.mjs execution
         run: |
           echo "Testing hive.mjs basic execution..."
-          timeout 10s ./src/hive.mjs --help
+          timeout 10s ./src/cli/hive.mjs --help
           echo "hive.mjs executes without critical errors"
-          timeout 10s ./src/hive.mjs --version
+          timeout 10s ./src/cli/hive.mjs --version
       - name: Test telegram-bot.mjs execution
         run: bash scripts/test-telegram-bot-execution.sh
       - { name: 'Verify Docker task controls and writable Git config', timeout-minutes: 5, run: bash scripts/test-docker-task-pause.sh }

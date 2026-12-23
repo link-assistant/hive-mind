@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { shareScopedCodexSessions, createCodexResumeRolloutCheck, findCodexThreadRollout } from '../src/lib/codex/sessions.mjs';
+import { shareScopedCodexSessions, createCodexResumeRolloutCheck, findCodexThreadRollout } from '../src/lib/agents/codex/sessions.mjs';
 import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
 import { restoreCodexRolloutFromContainer, resolveFreshRecoveryCommand, FRESH_RESUME_OUTCOMES } from '../src/lib/sessions/kill/resume.fresh-session.mjs';
 

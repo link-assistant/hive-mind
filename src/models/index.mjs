@@ -24,7 +24,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 import { log } from '../lib.mjs';
-import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../lib/antigravity/runtime.mjs';
+import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../lib/agents/antigravity/runtime.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../lib/formal-ai/model.mjs';
 import { isRouterEnabled } from '../lib/router/isolation.mjs';
 import { getConfiguredCodexProvider } from './codex-provider.mjs';
@@ -152,7 +152,7 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   const eligible = eligibleCodexIds(availableCodexModels, options);
   let selected = selectCodexDefault(eligible, options.useRouter ? null : options.configuredModel);
   if (!options.useRouter && !options.configuredModel && !isPreferredCodexModel(selected)) {
-    const { readConfiguredProviderModel } = await import('../lib/tools/runtime/provider-projection.mjs');
+    const { readConfiguredProviderModel } = await import('../lib/agents/tools/runtime/provider-projection.mjs');
     const pin = await readConfiguredProviderModel('codex', { ...options, includeStandalonePin: true });
     if (pin) selected = selectCodexDefault(eligible, pin);
   }
@@ -727,7 +727,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
 
   let configuredModel = options.configuredModel;
   if (!options.useRouter && configuredModel === undefined && options.deferCodexAvailability) {
-    const { readConfiguredProviderModel } = await import('../lib/tools/runtime/provider-projection.mjs');
+    const { readConfiguredProviderModel } = await import('../lib/agents/tools/runtime/provider-projection.mjs');
     configuredModel = await readConfiguredProviderModel(toolName, options);
   }
   if (toolName === 'codex' && typeof model === 'string' && model.toLowerCase() === 'default') {

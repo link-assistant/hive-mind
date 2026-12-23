@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import { zstdCompressSync } from 'node:zlib';
 import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
-import { shareScopedCodexSessions } from '../../src/lib/codex/sessions.mjs';
+import { shareScopedCodexSessions } from '../../src/lib/agents/codex/sessions.mjs';
 import { restoreCodexRolloutFromContainer } from '../../src/lib/sessions/kill/resume.fresh-session.mjs';
 
 const execute = promisify(execFile);

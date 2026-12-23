@@ -1,7 +1,7 @@
 /**
  * @hive-mind-test-suite default
  *
- * Coverage for the two modules extracted out of src/hive.mjs in issue #2175.
+ * Coverage for the two modules extracted out of src/cli/hive.mjs in issue #2175.
  *
  * hive.mjs sat at 1465 lines, over the 1350-line early-warning threshold that
  * scripts/check-file-line-limits.sh emits a CI warning for (the threshold that
@@ -17,7 +17,7 @@
 import assert from 'node:assert/strict';
 
 import { createRepositoryIssueFetcher } from '../src/lib/github/hive/repository-fallback.mjs';
-import { runStartupChecks } from '../src/lib/hive/startup-checks.mjs';
+import { runStartupChecks } from '../src/lib/cli/hive/startup-checks.mjs';
 
 const noop = async () => {};
 const nosleep = async () => {};

@@ -1,4 +1,4 @@
-import { memoryFailure } from '../../../lib/tasks/failure-signature.mjs';
+import { memoryFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
 import { historyGuidance } from '../../../codex-state/failure.mjs';
 import { createHash } from 'node:crypto';
 import { attemptEvidence, failureKind, taskBackend, timestamp, validateTaskUuid } from './inspection.mjs';

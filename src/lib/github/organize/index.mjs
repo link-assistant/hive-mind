@@ -1,7 +1,9 @@
+import { OrganizationClient } from '../../git-hosting/organize.mjs';
+import { routeRunner } from '../../git-hosting/routing.mjs';
+import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { parseGitHubUrl } from '../urls/url-parser.mjs';
 import { classifyGitHubCommand } from '../operation-retry.mjs';
 import { ghWithRateLimitRetry } from '../rate-limit.mjs';
 
@@ -116,13 +118,13 @@ function normalizeIssue(issue) {
 
 function parseRepositoryUrl(repositoryUrl) {
   const parsed = parseGitHubUrl(repositoryUrl);
-  if (!parsed.valid || parsed.type !== 'repo' || !parsed.owner || !parsed.repo) throw new Error('A GitHub repository URL is required (for example, https://github.com/owner/repository)');
-  return { owner: parsed.owner, repo: parsed.repo, fullName: `${parsed.owner}/${parsed.repo}`, url: `https://github.com/${parsed.owner}/${parsed.repo}` };
+  if (!parsed.valid || parsed.type !== 'repo' || !parsed.owner || !parsed.repo) throw new Error('A GitHub, GitLab or Bitbucket repository URL is required (for example, https://github.com/owner/repository)');
+  return { owner: parsed.owner, repo: parsed.repo, fullName: `${parsed.owner}/${parsed.repo}`, url: parsed.canonical || parsed.normalized };
 }
 
 /** GitHub metadata-only adapter used by the organizer. */
 export class OrganizationGitHubClient {
-  constructor({ repositoryUrl, run = runGhCommand, log = console.warn } = {}) {
+  constructor({ repositoryUrl, run = routeRunner(runGhCommand), log = console.warn } = {}) {
     this.repository = parseRepositoryUrl(repositoryUrl);
     this.run = run;
     this.log = log;
@@ -296,6 +298,8 @@ export class OrganizationGitHubClient {
 }
 
 export function createOrganizationGitHubClient(options) {
+  const parsed = parseGitHubUrl(options.repositoryUrl);
+  if (parsed.provider && parsed.provider !== 'github') return new OrganizationClient(parseRepositoryUrl(options.repositoryUrl), parsed.provider, options.transport);
   return new OrganizationGitHubClient(options);
 }
 

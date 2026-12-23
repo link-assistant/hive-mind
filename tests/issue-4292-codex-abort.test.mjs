@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { $ } from 'command-stream';
 import { isFixtureProcessAlive } from '../experiments/issue-3785/process-liveness.mjs';
-import { abortCodexCommand } from '../src/lib/codex/runtime/process-exit.mjs';
+import { abortCodexCommand } from '../src/lib/agents/codex/runtime/process-exit.mjs';
 import { streamWithRouterAuthenticationGuard } from '../src/lib/router/command-stream.mjs';
 
 test('aborting the Codex consumer stops the shell and descendants in separate process groups', { skip: process.platform !== 'linux', timeout: 10_000 }, async t => {

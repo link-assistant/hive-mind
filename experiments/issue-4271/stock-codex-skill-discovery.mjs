@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { withRuntimeProbe, stopRuntimeProbe } from '../../src/lib/agents/runtime-probe.mjs';
-import { captureCodexStockSkills } from '../../src/lib/codex/stock/skills.mjs';
+import { captureCodexStockSkills } from '../../src/lib/agents/codex/stock/skills.mjs';
 
 await withRuntimeProbe(async ({ home, cwd, env }) => {
   const child = spawn(process.argv[2] ?? 'codex', ['-c', 'features.remote_plugin=false', '-c', 'features.plugins=false', '-c', 'features.apps=false', 'app-server'], {

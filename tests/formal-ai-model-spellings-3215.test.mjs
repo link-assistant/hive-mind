@@ -35,7 +35,7 @@ test('codex does not route a provider-prefixed Formal AI spelling to OpenAI', ()
 });
 
 test('hive and solve validate a Formal AI model through the wrapper, not the tool provider', async () => {
-  const { validateToolConnection } = await import('../src/lib/tools/runtime/connection-validation.mjs');
+  const { validateToolConnection } = await import('../src/lib/agents/tools/runtime/connection-validation.mjs');
   for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {
     const checked = [];
     const lines = [];
@@ -83,10 +83,10 @@ test('a miscased Formal AI model is Formal AI for every tool, and no vendor mode
 
 test('every pricing path asks the one served-model registry, whatever the spelling (#3279)', async () => {
   const { lookupServedModelPrice, applyServedModelPricing } = await import('../src/lib/formal-ai/pricing.mjs');
-  const { buildGeminiPricingInfo } = await import('../src/lib/tools/gemini.mjs');
-  const { buildQwenPricingInfo } = await import('../src/lib/tools/qwen.mjs');
-  const { summarizeAgentCommanderResult } = await import('../src/lib/tools/agent-commander.mjs');
-  const { captureAnthropicResultCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
+  const { buildGeminiPricingInfo } = await import('../src/lib/agents/tools/gemini.mjs');
+  const { buildQwenPricingInfo } = await import('../src/lib/agents/tools/qwen.mjs');
+  const { summarizeAgentCommanderResult } = await import('../src/lib/agents/tools/agent-commander.mjs');
+  const { captureAnthropicResultCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
   const tokenUsage = { inputTokens: 10, outputTokens: 5 };
   for (const model of ['formal-ai', 'Formal-AI', ' FormalAI/Formal-AI ']) {
     assert.equal(lookupServedModelPrice(model)?.provider, 'Link.Assistant', model);

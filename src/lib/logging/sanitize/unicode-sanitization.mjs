@@ -10,7 +10,7 @@
  *   "message":"The request body is not valid JSON: no low surrogate in string..."}}
  *
  * This module is used by both the regular Claude output parsing path
- * (lib/tools/claude.mjs) and the interactive mode PR comment path
+ * (lib/agents/tools/claude.mjs) and the interactive mode PR comment path
  * (lib/github/comments/interactive-mode.mjs) to ensure all text is valid before
  * JSON serialization or external API calls.
  *

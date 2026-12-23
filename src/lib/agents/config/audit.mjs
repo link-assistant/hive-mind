@@ -33,15 +33,15 @@ import os from 'os';
 import path from 'path';
 import { stringify as stringifyToml } from 'smol-toml';
 import { parseAgentConfigToml, validateAgentConfigAuditInputs } from './audit-inputs.mjs';
-import { readCodexStockManifest } from '../../codex/runtime-probe.mjs';
-import { isStockCodexAllowed, verifyStockCodexCommand } from '../../native/native-codex-command.mjs';
+import { readCodexStockManifest } from '../codex/runtime-probe.mjs';
+import { isStockCodexAllowed, verifyStockCodexCommand } from '../native/native-codex-command.mjs';
 import { assertApprovedPlaywrightRegistration } from '../mcp-baseline.mjs';
 import { agentConfigAuditScopes, codexProfileConfigPaths, selectedXdgToolConfig, XDG_TOOL_CONFIG_SELECTORS } from './audit-paths.mjs';
 import { auditManagedAgentConfig, managedAgentConfigRoots } from './audit-managed.mjs';
 import { CODEX_GLOBAL_INSTRUCTION_KEYS } from './audit-codex.mjs';
-import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from '../../claude/cloud-policy.mjs';
+import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from '../claude/cloud-policy.mjs';
 import { parseJsonWithComments } from '../../config/json-config.mjs';
-import { OPENCODE_CAPABILITY_FIELDS } from '../../opencode/task-config.mjs';
+import { OPENCODE_CAPABILITY_FIELDS } from '../opencode/task-config.mjs';
 
 /** MCP servers that belong to the minimal hive-mind configuration. */
 export const MINIMAL_MCP_SERVERS = Object.freeze(['playwright']);

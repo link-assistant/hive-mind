@@ -8,11 +8,11 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Test the lib/solve/config.mjs directly
+// Test the lib/cli/solve/config.mjs directly
 const use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 globalThis.use = use;
 
-const config = await import('../src/lib/solve/config.mjs');
+const config = await import('../src/lib/cli/solve/config.mjs');
 const { initializeConfig, createYargsConfig } = config;
 const { yargs, hideBin } = await initializeConfig(use);
 

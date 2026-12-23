@@ -20,7 +20,7 @@ try {
   await fs.writeFile(path.join(root, 'bin/docker'), `#!${process.execPath}\nconst {spawnSync}=require('node:child_process');const args=process.argv.slice(2);if(args[0]==='run')args.splice(1,0,'--cgroup-parent','/');const result=spawnSync('/usr/bin/docker',args,{stdio:'inherit'});process.exit(result.status??1);\n`, { mode: 0o700 });
   const home = path.join(root, 'home');
   await fs.mkdir(home);
-  const result = await execute(process.execPath, [fileURLToPath(new URL('../../scripts/verify-mounted-tool-data.mjs', import.meta.url)), fileURLToPath(new URL('../../src/hive.mjs', import.meta.url))], {
+  const result = await execute(process.execPath, [fileURLToPath(new URL('../../scripts/verify-mounted-tool-data.mjs', import.meta.url)), fileURLToPath(new URL('../../src/cli/hive.mjs', import.meta.url))], {
     env: { PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, HIVE_MOUNT_TEST_FIXTURE: root, HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_IMAGE: image, HIVE_MOUNT_TEST_SEARCH_SOURCE: path.join(root, 'rg') },
     maxBuffer: 256 * 1024,
   });

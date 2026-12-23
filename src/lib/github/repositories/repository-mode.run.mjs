@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
+import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 
 /**
  * GitHub-backed orchestration for `/solve <github-repository-url>` — repository
@@ -32,7 +34,7 @@ import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
 import { commandOutput, runCommand } from '../fix/github.mjs';
-import { parseGitHubUrl } from '../urls/url-parser.mjs';
+
 import { createTaskIssue } from '../task/issue-creation.mjs';
 import { buildAddSubIssueApiArgs, buildListSubIssuesApiArgs, buildParentIssueApiArgs } from '../task/split.mjs';
 import { MAX_SUB_ISSUES_PER_PARENT, buildCombinedIssueBody, buildCombinedIssueTitle, buildOpenIssuesApiArgs, buildRepositoryModeSummaryLines, findRepositoryModeIssues, isRepositoryModeIssueBody, selectOldestOpenIssues, selectReusableRepositoryModeIssue, selectSingleIssueTarget } from './repository-mode.mjs';
@@ -94,7 +96,7 @@ export function parseRepositoryModeUrl(url) {
     owner: parsed.owner,
     repo: parsed.repo,
     fullName: `${parsed.owner}/${parsed.repo}`,
-    url: parsed.normalized || `https://github.com/${parsed.owner}/${parsed.repo}`,
+    url: parsed.canonical || parsed.normalized || `https://github.com/${parsed.owner}/${parsed.repo}`,
   };
 }
 
@@ -226,6 +228,10 @@ export async function attachSubIssues({ parentIssue, issues, run = runCommand, l
   const failed = [];
   const moved = [];
   const list = Array.isArray(issues) ? issues : [];
+  if (currentHost().name === 'bitbucket') {
+    await log?.('Bitbucket tracks the required issues in the combined issue description.');
+    return { attached, failed, moved };
+  }
 
   for (let index = 0; index < list.length; index++) {
     const issue = list[index];

@@ -399,7 +399,7 @@ en
   telegram
     task
       control
-        usage "Usage: /{{command}} <session ID or GitHub URL>, or reply to a task message."
+        usage "Usage: /{{command}} <session ID or GitHub, GitLab or Bitbucket URL>, or reply to a task message."
         list "Your Docker tasks"
         empty "No matching Docker tasks."
         unauthorized "This task is unavailable in this chat or topic."
@@ -465,7 +465,7 @@ en
         waiting
           success "Starts when {{tasks}} finishes successfully; it is not started if that task fails."
           finish "Starts when {{tasks}} finishes, whatever the result."
-          blockers "Waits for its GitHub blockers {{tasks}}: {{description}}"
+          blockers "Waits for its blockers {{tasks}}: {{description}}"
         released "▶️ The awaited tasks are done ({{tasks}}); the task is queued."
         dependency
           failed "an awaited task did not succeed: {{task}}"
@@ -475,8 +475,8 @@ en
         usage """
           ❌ Tell me which task to wait for.
 
-          Reply to the task's message: `/after <github-url>`
-          Or name the task: `/after <uuid|github-url> <github-url> [options]`
+          Reply to the task's message: `/after <url>`
+          Or name the task: `/after <uuid|url> <url> [options]`
 
           `/after` starts the new task only if the awaited one succeeds; `/enqueue` starts it whatever the result. Without a new link, the awaited link runs again.
         """
@@ -508,7 +508,7 @@ en
           help """
             Example: `/solve https://github.com/owner/repo/issues/123`
 
-            Or reply to a message containing a GitHub link with `/solve`
+            Or reply to a message containing a GitHub, GitLab or Bitbucket link with `/solve`
           """
     hive
       only
@@ -524,9 +524,9 @@ en
         link
           in
             reply """
-              ❌ No GitHub issue/PR link found in the replied message.
+              ❌ No GitHub, GitLab or Bitbucket issue/PR link found in the replied message.
 
-              Example: Reply to a message containing a GitHub issue link with `/solve`
+              Example: Reply to a message containing a GitHub, GitLab or Bitbucket issue link with `/solve`
 
               Or with options: `/solve --model opus`
             """
@@ -599,7 +599,7 @@ en
         """
       must
         be
-          type "URL must be a GitHub {{allowedTypes}} (not {{type}})"
+          type "Expected {{allowedTypes}} on GitHub, GitLab or Bitbucket (received {{type}})"
       recovered """
         ℹ️ I repaired the link before starting.
 
@@ -653,41 +653,41 @@ en
       available
         commands "📝 *Available Commands:*"
       solve
-        enabled "*/solve* (aliases: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - Solve a GitHub issue"
-        usage "Usage: `/solve <github-url> [options]`"
+        enabled "*/solve* (aliases: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - Solve a GitHub, GitLab or Bitbucket issue"
+        usage "Usage: `/solve <url> [options]`"
         example "Example: `/solve https://github.com/owner/repo/issues/123 --model sonnet`"
         alias
-          detail "Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`"
-        reply "Or reply to a message with a GitHub link: `/solve`. With several issue/PR links, each one starts as its own task."
-        after "*/after* `<task> <github-url>` - Start a task after another one succeeds; if that one fails, this one is not started. */enqueue* does the same whatever the result. The awaited task is a session UUID or link, or the replied message; without a new link its link runs again."
+          detail "Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`"
+        reply "Or reply to a message with a GitHub, GitLab or Bitbucket link: `/solve`. With several issue/PR links, each one starts as its own task."
+        after "*/after* `<task> <url>` - Start a task after another one succeeds; if that one fails, this one is not started. */enqueue* does the same whatever the result. The awaited task is a session UUID or link, or the replied message; without a new link its link runs again."
         respect
-          blockers "`--respect-blockers` (experimental) - Wait for the issue's GitHub blockers and open sub-issues when they are queued; refuse to start while one is neither queued nor running. A list of links does this by default (`--no-respect-blockers` turns it off)."
+          blockers "`--respect-blockers` (experimental) - Wait for the issue's blockers and open sub-issues when they are queued; refuse to start while one is neither queued nor running. A list of links does this by default (`--no-respect-blockers` turns it off)."
         disabled "*/solve* (aliases: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - ❌ Disabled"
         queue "`/queue` - Show solve queue status"
       locked
         options "🔒 Locked options: `{{options}}`"
       task
-        enabled "*/task* - Create a GitHub issue from text or CI/CD context"
-        usage "Usage: `/task <github-repository-url>` followed by issue text, or `/task --ci-cd <github-repository-url>`"
+        enabled "*/task* - Create a GitHub, GitLab or Bitbucket issue from text or CI/CD context"
+        usage "Usage: `/task <repository-url>` followed by issue text, or `/task --ci-cd <repository-url>`"
         example "Example: `/task --ci-cd https://github.com/owner/repo` creates only the CI/CD remediation issue"
         disabled "*/task* / */split* - ❌ Disabled"
       split
-        enabled "*/split* - Split a GitHub issue into smaller issues"
-        usage "Usage: `/split <github-issue-url> [options]` or `/task --split <github-issue-url>`"
+        enabled "*/split* - Split a GitHub, GitLab or Bitbucket issue into smaller issues"
+        usage "Usage: `/split <issue-url> [options]` or `/task --split <issue-url>`"
         example "Example: `/split https://github.com/owner/repo/issues/123 --split-count 2`"
       fix
         enabled "*/fix* - Create a CI/CD remediation issue for a repository and solve it"
-        usage "Usage: `/fix <github-repository-url> [options]`"
+        usage "Usage: `/fix <repository-url> [options]`"
         example "Example: `/fix https://github.com/owner/repo --model sonnet`"
         disabled "*/fix* - ❌ Disabled"
       organize
         enabled "*/organize* - Classify every open issue with existing Issue Types and labels"
-        usage "Usage: `/organize <github-repository-url> [--dry-run] [--tool <tool>] [--model <model>]`, with optional instructions on a new line"
+        usage "Usage: `/organize <repository-url> [--dry-run] [--tool <tool>] [--model <model>]`, with optional instructions on a new line"
         example "Example: `/organize https://github.com/owner/repo --dry-run`"
         disabled "*/organize* - ❌ Disabled"
       hive
         enabled "*/hive* - Run hive command"
-        usage "Usage: `/hive <github-url> [options]`"
+        usage "Usage: `/hive <url> [options]`"
         example "Example: `/hive https://github.com/owner/repo`"
         disabled "*/hive* - ❌ Disabled"
       models "*/models* - List available models, merged from this installation and every live source. Usage: `/models [--tool claude|codex|...] [--details] [--refresh] [--all]`"
@@ -699,7 +699,7 @@ en
         invites "`/accept_invites` - Accept all pending GitHub invitations"
       merge
         label "*/merge* - Merge queue (experimental)"
-        usage "Usage: `/merge <github-repo-url>`"
+        usage "Usage: `/merge <repo-url>`"
         description "Merges all PRs with 'ready' label sequentially."
       subscribe "*/subscribe* / */unsubscribe* - 🔔 Get private DM forward of /solve completion (experimental)"
       help "*/help* - Show this help message"
@@ -757,13 +757,13 @@ en
         mean "💡 Did you mean `{{suggestion}}`?"
     missing
       github
-        url "Missing GitHub URL. Usage: /{{commandName}} <github-url> [options]"
+        url "Missing URL for GitHub, GitLab or Bitbucket. Usage: /{{commandName}} <url> [options]"
     first
       arg
         must
           be
             github
-              url "First argument must be a GitHub URL"
+              url "First argument must be a GitHub, GitLab or Bitbucket URL"
     repository
       no
         open

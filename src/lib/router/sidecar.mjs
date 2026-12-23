@@ -42,11 +42,11 @@ import { withStateLock } from '../runtime/state-lock.mjs';
 import { routerSidecarExtraArgs, verifyRouterSidecarStorage } from './storage-contract.mjs';
 import { ensureCodexHistory } from '../../codex-state/sqlite.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from '../../codex-state/shared.mjs';
-import { CODEX_SESSION_DIRECTORIES } from '../codex/sessions.mjs';
-import { dockerCodexExecutionHome } from '../codex/task-scope.mjs';
+import { CODEX_SESSION_DIRECTORIES } from '../agents/codex/sessions.mjs';
+import { dockerCodexExecutionHome } from '../agents/codex/task-scope.mjs';
 import { prepareStorageDirectory } from '../runtime/storage-directory.mjs';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../docker/mount-namespace.mjs';
-import { getDockerIsolationImage } from '../hive/mind-image.mjs';
+import { getDockerIsolationImage } from '../cli/hive/mind-image.mjs';
 
 /** Whether a host path exists, without blocking the bot's event loop on a stat (issue #3278). */
 const pathExists = target =>

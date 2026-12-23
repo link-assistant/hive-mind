@@ -36,15 +36,15 @@ globalThis.use = async name => {
 
 const nativeAuthFile = (tool, home, env) => (['agent', 'opencode'].includes(tool) ? path.join(env.XDG_DATA_HOME, tool === 'agent' ? 'link-assistant-agent' : 'opencode', 'auth.json') : path.join(home, `.${tool}`, 'oauth_creds.json'));
 const adapters = {};
-const { validateToolConnection } = await import('../../src/lib/tools/runtime/connection-validation.mjs');
-const { runStartupChecks } = await import('../../src/lib/hive/startup-checks.mjs');
+const { validateToolConnection } = await import('../../src/lib/agents/tools/runtime/connection-validation.mjs');
+const { runStartupChecks } = await import('../../src/lib/cli/hive/startup-checks.mjs');
 for (const [tool, suffix, model] of [
   ['agent', 'Agent', 'sonnet'],
   ['opencode', 'OpenCode', 'sonnet'],
   ['gemini', 'Gemini', 'gemini-2.5-pro'],
   ['qwen', 'Qwen', 'qwen3-coder-plus'],
 ]) {
-  const module = await import(`../../src/lib/tools/${tool}.mjs`);
+  const module = await import(`../../src/lib/agents/tools/${tool}.mjs`);
   adapters[tool] = { execute: module[`execute${suffix}Command`], validate: module[`validate${suffix}Connection`], model };
 }
 

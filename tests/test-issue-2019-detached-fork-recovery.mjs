@@ -13,9 +13,9 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GITHUB_FORK_SUPPORT_URL, buildDetachedForkRecoveryGuidance, buildForkReplacementBlockedReason } from '../src/lib/solve/repository-recovery-message.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
-import { checkReplacementRepositoryBranchSafety } from '../src/lib/solve/repository-safety.mjs';
+import { GITHUB_FORK_SUPPORT_URL, buildDetachedForkRecoveryGuidance, buildForkReplacementBlockedReason } from '../src/lib/cli/solve/repository-recovery-message.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
+import { checkReplacementRepositoryBranchSafety } from '../src/lib/cli/solve/repository-safety.mjs';
 
 async function test(name, fn) {
   try {

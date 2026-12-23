@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { conversationPath, currentHost, pullUrlFor } from '../../git-hosting/context.mjs';
 /**
  * Issue #4082 (case 6): merge-order prerequisites declared for a pull request.
  *
@@ -85,15 +88,20 @@ const proseLines = text => {
 export const extractReferences = (line, { owner, repo } = {}) => {
   const references = [];
   const seen = new Set();
-  const add = (refOwner, refRepo, number) => {
+  const add = (refOwner, refRepo, number, type) => {
     if (!refOwner || !refRepo || !number) return;
-    const key = `${refOwner.toLowerCase()}/${refRepo.toLowerCase()}#${number}`;
+    const key = `${type || ''}:${refOwner.toLowerCase()}/${refRepo.toLowerCase()}#${number}`;
     if (seen.has(key)) return;
     seen.add(key);
-    references.push({ owner: refOwner, repo: refRepo, number: Number(number) });
+    references.push({ owner: refOwner, repo: refRepo, number: Number(number), ...(type ? { type } : {}) });
   };
   let rest = String(line || '');
-  for (const match of rest.matchAll(URL_REFERENCE)) add(match[1], match[2], match[3]);
+  rest = rest.replace(/https?:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/(?:merge_requests|pull-requests|issues|work_items)\/[1-9]\d*/gi, url => {
+    const ref = parseCloudUrl(url);
+    if (ref?.valid && currentHost().name === ref.provider) add(ref.owner, ref.repo, ref.number, ref.type);
+    return ' ';
+  });
+  if (currentHost().name === 'github') for (const match of rest.matchAll(URL_REFERENCE)) add(match[1], match[2], match[3]);
   rest = rest.replace(URL_REFERENCE, ' ');
   for (const match of rest.matchAll(QUALIFIED_REFERENCE)) add(match[1], match[2], match[3]);
   rest = rest.replace(QUALIFIED_REFERENCE, ' ');
@@ -130,7 +138,7 @@ const shorten = line => (line.length > MAX_DECLARATION_LENGTH ? `${line.slice(0,
  */
 export const findMergePrerequisiteDeclarations = (text, { owner, repo, selfNumbers = [] } = {}) => {
   const self = new Set(selfNumbers.filter(Boolean).map(Number));
-  const isSelf = ref => ref.owner?.toLowerCase() === String(owner || '').toLowerCase() && ref.repo?.toLowerCase() === String(repo || '').toLowerCase() && self.has(ref.number);
+  const isSelf = ref => ref.owner?.toLowerCase() === String(owner || '').toLowerCase() && ref.repo?.toLowerCase() === String(repo || '').toLowerCase() && (ref.type ? Number(selfNumbers[ref.type === 'pull' ? 0 : 1]) === ref.number : self.has(ref.number));
   const declarations = [];
   for (const line of proseLines(text)) {
     const declaration = matchDeclaration(line);
@@ -162,11 +170,12 @@ const readJson = async (commandRunner, run) => {
 
 /** State of a referenced pull request or issue: `{ kind, state, resolved, url, title }`. */
 export const checkReferenceState = async (reference, commandRunner) => {
-  const data = await readJson(commandRunner, run => run`gh api repos/${reference.owner}/${reference.repo}/issues/${reference.number}`);
-  const fallbackUrl = `https://github.com/${reference.owner}/${reference.repo}/issues/${reference.number}`;
+  const pull = reference.type === 'pull';
+  const data = pull ? await readJson(commandRunner, run => run`gh api repos/${reference.owner}/${reference.repo}/pulls/${reference.number}`) : await readJson(commandRunner, run => run`gh api repos/${reference.owner}/${reference.repo}/issues/${reference.number}`);
+  const fallbackUrl = (pull ? pullUrlFor : hostingIssueUrl)(reference.owner, reference.repo, reference.number);
   if (!data || typeof data !== 'object') return { ...reference, kind: 'unknown', state: 'unknown', resolved: false, url: fallbackUrl, title: null };
-  const isPullRequest = Boolean(data.pull_request);
-  const merged = Boolean(data.pull_request?.merged_at);
+  const isPullRequest = pull || Boolean(data.pull_request);
+  const merged = Boolean(data.pull_request?.merged_at || (pull && data.merged_at));
   const state = isPullRequest ? (merged ? 'merged' : data.state) : data.state;
   return { ...reference, kind: isPullRequest ? 'pull request' : 'issue', state: state || 'unknown', resolved: isPullRequest ? merged : data.state === 'closed', url: data.html_url || fallbackUrl, title: data.title || null };
 };
@@ -180,7 +189,7 @@ export const checkReferenceState = async (reference, commandRunner) => {
 export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumber, commandRunner }) => {
   const context = { owner, repo, selfNumbers: [prNumber, issueNumber] };
   const pullRequest = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/pulls/${prNumber}`);
-  const comments = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`);
+  const comments = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate`);
   const sources = [
     { source: 'pull request description', text: pullRequest?.body || '' },
     { source: 'working session summary', text: latestSessionSummary(comments) },
@@ -191,7 +200,7 @@ export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumb
     for (const declaration of findMergePrerequisiteDeclarations(text, context)) {
       const references = [];
       for (const reference of declaration.references) {
-        const key = `${reference.owner}/${reference.repo}#${reference.number}`.toLowerCase();
+        const key = `${reference.type || ''}:${reference.owner}/${reference.repo}#${reference.number}`.toLowerCase();
         if (!stateCache.has(key)) stateCache.set(key, await checkReferenceState(reference, commandRunner));
         references.push(stateCache.get(key));
       }

@@ -137,7 +137,7 @@ test('generic failure is neither API error nor usage limit', () => {
 console.log('\n📋 isApiError errorInfo-shape Tests (Issue #1845)\n');
 
 test('detects API error from claude errorInfo.message (no `result` field)', () => {
-  // Exact shape returned by lib/tools/claude.mjs commandFailed return.
+  // Exact shape returned by lib/agents/tools/claude.mjs commandFailed return.
   const toolResult = {
     success: false,
     sessionId: 'abc',

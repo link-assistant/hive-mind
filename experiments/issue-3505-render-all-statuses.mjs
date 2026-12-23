@@ -6,7 +6,7 @@ import { initI18n } from '../src/lib/i18n/i18n.mjs';
 import { validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 import { buildTelegramInfoBlock, buildSolveQueuedMessage } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 import { formatStartingWorkSessionMessage, formatFailedLaunchMessage, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
-import { formatFixProgressMessage, addFixIssueToInfoBlock, formatLaunchedFixMessage } from '../src/lib/fix/progress.mjs';
+import { formatFixProgressMessage, addFixIssueToInfoBlock, formatLaunchedFixMessage } from '../src/lib/cli/fix/progress.mjs';
 import { formatRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
 
 await initI18n('en');

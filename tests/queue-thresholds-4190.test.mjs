@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/claude/auth/authority.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/agents/claude/auth/authority.mjs';
 import { formatCodexLimitsSection, formatUsageMessage, getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resolveLimitsCredentialPaths, resetLimitCache } from '../src/lib/limits/index.mjs';
 import { DISPLAY_THRESHOLDS, QUEUE_CONFIG, resolveWeeklyQueueThreshold } from '../src/lib/queue/config.mjs';
 import { checkApiLimits, checkSystemResources } from '../src/lib/telegram/solve/queue.throttling.mjs';

@@ -10,12 +10,12 @@
 
 import assert from 'node:assert/strict';
 
-import { buildAgentCommanderToolOptions } from '../src/lib/tools/agent-commander.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/agents/tools/agent-commander.mjs';
 import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
 import { getClaudeEnv } from '../src/lib/config/config.mjs';
-import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
 import { mapClaudeSubAgentModelToEnvValue, validateClaudeSubAgentModelName } from '../src/models/index.mjs';
-import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { getFirstParsedPositionalArg, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/link-assistant/hive-mind/issues/1978';

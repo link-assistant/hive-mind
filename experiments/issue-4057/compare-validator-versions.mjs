@@ -26,7 +26,7 @@ try {
   const oldModule = path.join(root, 'old-codex-skill-catalog.mjs');
   await fs.writeFile(oldModule, oldSource);
   const old = await import(pathToFileURL(oldModule).href);
-  const current = await import(pathToFileURL(path.join(repoRoot, 'src', 'lib/codex/skill-catalog.mjs')).href);
+  const current = await import(pathToFileURL(path.join(repoRoot, 'src', 'lib/agents/codex/skill-catalog.mjs')).href);
 
   const projectDir = path.join(root, 'checkout');
   const codexHome = path.join(root, 'codex-home');

@@ -11,7 +11,7 @@ import { updateNativeClaude } from '../src/lib/agents/cli/agentic-cli-install.mj
 import { promises as io } from 'node:fs';
 import { buildStartCommandArgs } from '../src/lib/docker/isolation/index.mjs';
 import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
-import { CodexStockBaselineError } from '../src/lib/codex/stock/skills.mjs';
+import { CodexStockBaselineError } from '../src/lib/agents/codex/stock/skills.mjs';
 
 const execFileAsync = promisify(execFile);
 const agenticIds = ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen', 'copilot'];

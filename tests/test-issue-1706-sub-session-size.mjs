@@ -13,8 +13,8 @@
  *   - getClaudeEnv: integration via lib/config/config.mjs
  */
 
-import { parseSubSessionSize, applySubSessionSizeToClaudeEnv, applyDisable1mContextToClaudeEnv, buildCodexSubSessionSizeConfigArgs, buildCodexDisable1mContextConfigArgs } from '../src/lib/tasks/sub-session-size.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { parseSubSessionSize, applySubSessionSizeToClaudeEnv, applyDisable1mContextToClaudeEnv, buildCodexSubSessionSizeConfigArgs, buildCodexDisable1mContextConfigArgs } from '../src/lib/cli/tasks/sub-session-size.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { getClaudeEnv } from '../src/lib/config/config.mjs';
 
 let passed = 0;

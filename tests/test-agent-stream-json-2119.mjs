@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 
 import { createJsonStreamScanner, createLineBuffer, parseJsonRecords } from '../src/lib/runtime/json-stream.mjs';
 import { parseAgentTokenUsage } from '../src/lib/agents/token-usage.mjs';
-import { parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
+import { parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
 
 const stepFinishRecord = {
   type: 'step_finish',

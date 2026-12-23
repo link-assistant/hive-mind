@@ -1,3 +1,5 @@
+import process from 'node:process';
+import { URL } from 'node:url';
 // Finite offline collaborators for running the real hive entry point in regressions.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -34,9 +36,9 @@ export const setLogFile = ${noop}, cleanupTempDirectories = ${noop}, setupVerbos
 );
 stub('lib/telemetry/sentry.mjs', `export const initializeSentry = ${noop}, addBreadcrumb = ${noop}, reportError = ${noop}; export const withSentry = fn => fn;`);
 stub('lib/runtime/exit-handler.mjs', `export const initializeExitHandler = ${noop}, installGlobalExitHandlers = ${noop}, delegateSignalHandling = ${noop}; export const safeExit = async (code, reason) => { console.log('EXIT:', code, reason); process.exit(code); };`);
-stub('lib/tools/claude.mjs', 'export const validateClaudeConnection = async () => true;');
+stub('lib/agents/tools/claude.mjs', 'export const validateClaudeConnection = async () => true;');
 stub('memory-check.mjs', 'export const checkSystem = async () => ({ success: true });');
-stub('lib/tools/runtime/connection-validation.mjs', "export const validateToolConnection = async () => { console.log('FIXTURE_TOOL_CHECK'); return true; };");
+stub('lib/agents/tools/runtime/connection-validation.mjs', "export const validateToolConnection = async () => { console.log('FIXTURE_TOOL_CHECK'); return true; };");
 stub('lib/agents/config/audit.mjs', `export const isAgentConfigAutoRepairEnabled = () => false, runAgentConfigAudit = ${noop};`);
 stub('lib/resources/disk-guard.mjs', `export const EXIT_CODE_INSUFFICIENT_DISK_SPACE = 75, ensureDiskSpaceForWorker = async () => ({ ok: ${scenario !== 'disk-halt'}, freeMB: ${scenario === 'disk-halt' ? 0 : 99999} }), extractSolverWorkspacePaths = () => [];`);
 stub('lib/resources/reclaimable-space.mjs', `export const logReclaimableSpace = ${noop}, formatReclaimableSpaceLines = () => [];`);
@@ -89,7 +91,7 @@ registerHooks({
       const source = readFileSync(new URL(moduleUrl), 'utf8').replace("const { execSync } = await import('child_process');", "const execSync = () => 'open';");
       return { format: 'module', source, shortCircuit: true };
     }
-    if (moduleUrl === url('hive.mjs')) {
+    if (moduleUrl === url('cli/hive.mjs')) {
       // Speed up polling without changing queue or outcome behavior.
       const source = readFileSync(new URL(moduleUrl), 'utf8').replaceAll('setTimeout(resolve, 5000)', 'setTimeout(resolve, 10)');
       return { format: 'module', source, shortCircuit: true };

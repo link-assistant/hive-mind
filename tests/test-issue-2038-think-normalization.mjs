@@ -5,7 +5,7 @@
 import assert from 'node:assert';
 import { normalizeThinkLevel, fractionToThinkLevel, parseNumericThinkValue, CANONICAL_THINK_LEVELS } from '../src/lib/agents/think-level.mjs';
 import { thinkLevelToEffortLevel, getThinkingLevelToTokens, supportsAdaptiveThinking } from '../src/lib/config/config.mjs';
-import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/agents/codex/runtime/options.mjs';
 
 // --- Off synonyms all fold to 'off' ---
 for (const syn of ['off', 'OFF', 'disable', 'Disabled', 'no', 'none', 'false', ' none ']) {

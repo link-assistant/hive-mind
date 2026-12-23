@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { issueUrlFor } from '../../git-hosting/context.mjs';
+import { buildUrl } from '../../git-hosting/hosts.mjs';
 /**
  * GitHub merge target helpers for `/merge`.
  *
@@ -12,6 +14,7 @@
 import { promisify } from 'node:util';
 import { exec as execCallback } from 'node:child_process';
 
+import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 import { parseGitHubUrl } from '../index.mjs';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
@@ -20,7 +23,7 @@ import { getLinkedPRsFromTimeline } from './ready-sync.mjs';
 const execRaw = promisify(execCallback);
 // hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
 const exec = (cmd, opts = {}) =>
-  ghWithRateLimitRetry(() => execRaw(cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
+  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
     label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(cmd),
   });
@@ -29,11 +32,7 @@ const SUPPORTED_REPOSITORY_TYPES = new Set(['repo', 'issues_list', 'pulls_list']
 const SUPPORTED_TARGET_TYPES = new Set([...SUPPORTED_REPOSITORY_TYPES, 'issue', 'pull']);
 
 function buildIssueUrl(owner, repo, issueNumber) {
-  return `https://github.com/${owner}/${repo}/issues/${issueNumber}`;
-}
-
-function buildPullUrl(owner, repo, prNumber) {
-  return `https://github.com/${owner}/${repo}/pull/${prNumber}`;
+  return issueUrlFor(owner, repo, issueNumber);
 }
 
 /**
@@ -55,7 +54,7 @@ export function parseMergeTargetUrl(url) {
       mode: 'repository',
       owner: parsed.owner,
       repo: parsed.repo,
-      url: `https://github.com/${parsed.owner}/${parsed.repo}`,
+      url: buildUrl({ ...parsed, type: 'repo' }),
       error: null,
     };
   }
@@ -67,7 +66,7 @@ export function parseMergeTargetUrl(url) {
       owner: parsed.owner,
       repo: parsed.repo,
       issueNumber: parsed.number,
-      url: buildIssueUrl(parsed.owner, parsed.repo, parsed.number),
+      url: buildUrl(parsed),
       error: null,
     };
   }
@@ -79,7 +78,7 @@ export function parseMergeTargetUrl(url) {
       owner: parsed.owner,
       repo: parsed.repo,
       prNumber: parsed.number,
-      url: buildPullUrl(parsed.owner, parsed.repo, parsed.number),
+      url: buildUrl(parsed),
       error: null,
     };
   }
@@ -120,7 +119,7 @@ export function extractMergeTargetUrlFromText(text) {
     return { valid: false, url: null, target: null, error: 'No text to inspect for GitHub links' };
   }
 
-  const pattern = /(?:https?:\/\/)?github\.com\/[^\s<>)\]]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:issues|pull)\/\d+/g;
+  const pattern = /(?:https?:\/\/)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s<>)\]]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:issues|pull)\/\d+/g;
   const matches = text.match(pattern) || [];
   const targetsByUrl = new Map();
 

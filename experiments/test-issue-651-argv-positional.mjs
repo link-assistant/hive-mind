@@ -9,7 +9,7 @@ import { hideBin } from 'yargs/helpers';
 
 console.log('Testing yargs positional argument behavior for issue #651\n');
 
-// Simulate the exact yargs configuration from lib/solve/config.mjs
+// Simulate the exact yargs configuration from lib/cli/solve/config.mjs
 const yargsInstance = yargs(hideBin(process.argv))
   .usage('Usage: solve.mjs <issue-url> [options]')
   .command('$0 <issue-url>', 'Solve a GitHub issue or pull request', yargs => {

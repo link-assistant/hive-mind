@@ -5,7 +5,7 @@ import console from 'node:console';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-const { runCodexCapabilityPreflight } = await import(path.resolve('src/lib/codex/capability-preflight.mjs'));
+const { runCodexCapabilityPreflight } = await import(path.resolve('src/lib/agents/codex/capability-preflight.mjs'));
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);

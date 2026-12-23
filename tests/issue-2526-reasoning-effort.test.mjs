@@ -3,9 +3,9 @@
  * Regression for https://github.com/link-assistant/hive-mind/issues/2526
  */
 import assert from 'node:assert/strict';
-import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/agents/codex/runtime/options.mjs';
 import { REASONING_EFFORT_ORDER, normalizeReasoningCapabilities, selectSupportedReasoningEffort } from '../src/lib/models/reasoning.mjs';
-import { buildAgentCommanderToolOptions } from '../src/lib/tools/agent-commander.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/agents/tools/agent-commander.mjs';
 import { buildOrganizationInvocation } from '../src/lib/organize/ai.mjs';
 
 assert.equal(resolveCodexReasoningEffort({ model: 'gpt-6.1-sol', think: 'off' }).reasoningEffort, 'low', 'GPT-6.1 Sol rejects none; off must use its lowest supported effort');

@@ -10,14 +10,14 @@
 import assert from 'assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildAutomationSection, buildDependabotConfig, buildEcosystemsSection, buildStandardPrompt, buildStandardPromptParagraphs, buildUpdateDependenciesIssueBody, buildUpdateDependenciesIssueTitle, DEPENDENCY_ECOSYSTEMS, mapRepositoryToEcosystems, matchesEcosystem, MAX_DEPENDABOT_DIRECTORIES, REPORT_UPSTREAM_PARAGRAPH, resolveDependabotEntries, UPDATE_DEPENDENCIES_FORWARDED_SOLVE_OPTIONS, UPDATE_DEPENDENCIES_ISSUE_LABELS, UPDATE_DEPENDENCIES_ISSUE_TITLE, UPDATE_DEPENDENCIES_ISSUE_TYPE } from '../src/lib/fix/update-dependencies.mjs';
-import { buildSolveArgs, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, FIX_SOLVE_OPTIONS, partitionFixArgs, solveOptionsForMode } from '../src/lib/fix/args.mjs';
-import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/lib/fix/update-dependencies-issue.mjs';
+import { buildAutomationSection, buildDependabotConfig, buildEcosystemsSection, buildStandardPrompt, buildStandardPromptParagraphs, buildUpdateDependenciesIssueBody, buildUpdateDependenciesIssueTitle, DEPENDENCY_ECOSYSTEMS, mapRepositoryToEcosystems, matchesEcosystem, MAX_DEPENDABOT_DIRECTORIES, REPORT_UPSTREAM_PARAGRAPH, resolveDependabotEntries, UPDATE_DEPENDENCIES_FORWARDED_SOLVE_OPTIONS, UPDATE_DEPENDENCIES_ISSUE_LABELS, UPDATE_DEPENDENCIES_ISSUE_TITLE, UPDATE_DEPENDENCIES_ISSUE_TYPE } from '../src/lib/cli/fix/update-dependencies.mjs';
+import { buildSolveArgs, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, FIX_SOLVE_OPTIONS, partitionFixArgs, solveOptionsForMode } from '../src/lib/cli/fix/args.mjs';
+import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '../src/lib/cli/fix/update-dependencies-issue.mjs';
 import { getRepositoryFiles } from '../src/lib/github/fix/github.mjs';
 import { buildUpdateAllDependenciesSubPrompt, getUpdateAllDependenciesSubPrompt } from '../src/lib/prompts/update-dependencies.mjs';
 import { KEEP_WORKING_PROMPT } from '../src/lib/github/solve/keep-working.detect.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
 import { applyFixCommandDefaults, FIX_OWN_OPTIONS } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 import { findTaskGeneratedIssueMode, TASK_GENERATED_ISSUE_MODES } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 

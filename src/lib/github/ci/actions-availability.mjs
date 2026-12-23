@@ -1,3 +1,6 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+import { routeRunner } from '../../git-hosting/routing.mjs';
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { fetchWithRetry } from '../../network/retry.mjs';
 /**
  * Is GitHub Actions enabled for a repository?
@@ -48,7 +51,7 @@ const httpStatusFromError = error => {
  */
 export const defaultGhApi = async path => {
   const [{ promisify }, { execFile }, { ghWithRateLimitRetry }, { githubLimits }] = await Promise.all([import('util'), import('child_process'), import('../rate-limit.mjs'), import('../../config/config.mjs')]);
-  const execFileAsync = promisify(execFile);
+  const execFileAsync = routeRunner(promisify(execFile));
   try {
     const { stdout } = await ghWithRateLimitRetry(() => execFileAsync('gh', ['api', path], { timeout: githubLimits.execTimeoutMs, maxBuffer: 16 * 1024 * 1024 }), { label: `gh api ${path.split('/').slice(-2).join('/')}` });
     return { ok: true, status: 200, data: stdout ? JSON.parse(stdout) : null };
@@ -84,7 +87,7 @@ const fetchStatus = async (fetchImpl, url, timeoutMs, { withBody = false } = {})
  */
 export const probePublicActionsPages = async ({ owner, repo, runs = [], fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) => {
   const evidence = [];
-  const base = `https://github.com/${owner}/${repo}`;
+  const base = hostingRepositoryUrl(owner, repo);
   const page = await fetchStatus(fetchImpl, base, timeoutMs, { withBody: true });
   evidence.push(`GET ${base} → ${page.status ?? page.error}`);
   if (page.status !== 200) return { state: ACTIONS_STATES.UNKNOWN, source: null, evidence };
@@ -127,6 +130,11 @@ export const probePublicActionsPages = async ({ owner, repo, runs = [], fetchImp
  * @returns {Promise<{ state: 'enabled'|'disabled'|'unknown', source: string|null, evidence: string[] }>}
  */
 export const probeActionsAvailability = async ({ owner, repo, runs = [], ghApi = defaultGhApi, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, cache = defaultCache, now = Date.now, log = null } = {}) => {
+  if (currentHost().name !== 'github') {
+    // GitHub's public Actions pages cannot diagnose another provider.
+    const pipelines = await ghApi(`repos/${owner}/${repo}/actions/runs`);
+    return { state: pipelines?.ok ? ACTIONS_STATES.ENABLED : ACTIONS_STATES.UNKNOWN, source: 'pipelines', evidence: [`Pipelines: ${pipelines?.status || 'unknown'}`] };
+  }
   const key = `${owner}/${repo}`.toLowerCase();
   const cached = cache?.get(key);
   if (cached && now() - cached.at < (cached.result.state === ACTIONS_STATES.UNKNOWN ? UNKNOWN_CACHE_TTL_MS : CACHE_TTL_MS)) return cached.result;

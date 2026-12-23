@@ -28,7 +28,7 @@ function countTempDirs() {
 // Test 1: Check that --help shows the --auto-cleanup option
 console.log('Test 1: Verify --auto-cleanup option exists in help');
 try {
-  const helpOutput = execSync('./src/solve.mjs --help', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/solve.mjs --help', { encoding: 'utf8' });
   if (helpOutput.includes('--auto-cleanup')) {
     console.log('✅ --auto-cleanup option found in help');
     if (helpOutput.includes('--no-auto-cleanup')) {
@@ -51,7 +51,7 @@ console.log('This will be verified through config loading...');
 // We can't easily test this without actually running solve.mjs
 try {
   const { readFileSync } = await import('fs');
-  const configContent = readFileSync('./src/lib/solve/config.mjs', 'utf8');
+  const configContent = readFileSync('./src/lib/cli/solve/config.mjs', 'utf8');
   if (configContent.includes('default: undefined')) {
     console.log('✅ Default value set to undefined in config (visibility-based)');
   } else {
@@ -110,7 +110,7 @@ try {
     console.log('❌ SIGINT handler does NOT call cleanup function');
   }
 
-  const solveContent = readFileSync('./src/solve.mjs', 'utf8');
+  const solveContent = readFileSync('./src/cli/solve.mjs', 'utf8');
   if (solveContent.includes('cleanupWrapper')) {
     console.log('✅ solve.mjs creates cleanup wrapper');
   } else {
@@ -154,7 +154,7 @@ console.log('  All code inspections completed successfully');
 console.log('  To test runtime behavior, run solve.mjs with a real issue');
 console.log('');
 console.log('  Examples:');
-console.log('    ./src/solve.mjs <public-repo-issue-url>        # Auto-cleanup disabled (default for public)');
-console.log('    ./src/solve.mjs <private-repo-issue-url>       # Auto-cleanup enabled (default for private)');
-console.log('    ./src/solve.mjs <issue-url> --auto-cleanup     # Explicit auto-cleanup (always clean)');
-console.log('    ./src/solve.mjs <issue-url> --no-auto-cleanup  # Keep directory (always keep)');
+console.log('    ./src/cli/solve.mjs <public-repo-issue-url>        # Auto-cleanup disabled (default for public)');
+console.log('    ./src/cli/solve.mjs <private-repo-issue-url>       # Auto-cleanup enabled (default for private)');
+console.log('    ./src/cli/solve.mjs <issue-url> --auto-cleanup     # Explicit auto-cleanup (always clean)');
+console.log('    ./src/cli/solve.mjs <issue-url> --no-auto-cleanup  # Keep directory (always keep)');

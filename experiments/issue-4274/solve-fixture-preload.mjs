@@ -5,7 +5,7 @@ globalThis.use = name => {
   return import(packageName === 'zx' ? 'command-stream' : packageName);
 };
 
-const validation = new URL('../../src/lib/solve/validation.mjs', import.meta.url).href;
+const validation = new URL('../../src/lib/cli/solve/validation.mjs', import.meta.url).href;
 registerHooks({
   load(url, context, nextLoad) {
     if (url !== validation) return nextLoad(url, context);

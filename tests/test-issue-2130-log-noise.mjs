@@ -18,7 +18,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildAuthRemedyLines } from '../src/lib/formal-ai/index.mjs';
-import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../src/lib/codex/runtime/run-diagnostics.mjs';
+import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../src/lib/agents/codex/runtime/run-diagnostics.mjs';
 import { QUIET_PROBE, quietProbe } from '../src/lib/runtime/quiet-probe.mjs';
 import { setupGitCredentialHelper } from '../src/lib/github/repositories/repo-setup.mjs';
 
@@ -47,7 +47,7 @@ test('buildAuthRemedyLines replaces the vendor remedy for a Formal AI model', ()
 });
 
 test('every tool adapter routes its vendor login advice through buildAuthRemedyLines', async () => {
-  for (const file of ['src/lib/tools/codex.mjs', 'src/lib/claude/runtime/connection.mjs']) {
+  for (const file of ['src/lib/agents/tools/codex.mjs', 'src/lib/agents/claude/runtime/connection.mjs']) {
     const source = await readFile(join(repoRoot, file), 'utf8');
     assert.ok(source.includes('buildAuthRemedyLines'), `${file} builds its remedy through the helper`);
     const code = source
@@ -289,7 +289,7 @@ test('the probes evidenced in the attached logs are all quiet now', async () => 
   // mirrored `gh` output landed in the log that is attached to the pull request.
   const probes = [
     { file: 'src/lib/github/terminal-state.mjs', pattern: /rawDollar\(QUIET_PROBE\)/, why: 'a ~33 KB pull request object, once per watch iteration' },
-    { file: 'src/lib/github/logs/post-finish-sanitization-sweep.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/issues\/\$\{prNumber\}\/comments/, why: '46 KB of comment JSON per restart' },
+    { file: 'src/lib/github/logs/post-finish-sanitization-sweep.mjs', pattern: /quietProbe\(\$\)`gh api \$\{conversationPath\(owner, repo, prNumber\)\} --paginate/, why: '46 KB of comment JSON per restart' },
     // Issue #3740: the library runs `gh auth token` with execFile and returns the value without printing it.
     { file: 'src/lib/logging/sanitize/token-sanitization.mjs', pattern: /loadSensitiveDataSanitizer\(\)\.knownSecretsFromGitHubAuth\(\)/, why: 'the call that discovers which secrets must be masked' },
     { file: 'src/lib/github/index.mjs', pattern: /\$\(QUIET_PROBE\)`gh auth status --show-token`/, why: 'a live credential in clear text' },

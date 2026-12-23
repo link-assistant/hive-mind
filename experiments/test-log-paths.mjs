@@ -8,7 +8,7 @@ console.log('Testing log path display on various exits...\n');
 
 // Test 1: Test hive.mjs with SIGINT
 console.log('Test 1: Testing hive.mjs with SIGINT...');
-const hiveProcess = spawn('node', ['src/hive.mjs', 'https://github.com/test/test', '--once'], {
+const hiveProcess = spawn('node', ['src/cli/hive.mjs', 'https://github.com/test/test', '--once'], {
   stdio: 'pipe',
 });
 
@@ -53,7 +53,7 @@ hiveProcess.on('exit', code => {
 // Test 2: Test solve.mjs with SIGINT
 function testSolve() {
   console.log('Test 2: Testing solve.mjs with SIGINT...');
-  const solveProcess = spawn('node', ['src/solve.mjs', 'https://github.com/test/test/issues/1'], {
+  const solveProcess = spawn('node', ['src/cli/solve.mjs', 'https://github.com/test/test/issues/1'], {
     stdio: 'pipe',
   });
 

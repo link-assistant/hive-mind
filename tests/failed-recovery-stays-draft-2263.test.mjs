@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/claude/runtime/stream-events.mjs';
+import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/agents/claude/runtime/stream-events.mjs';
 import { commitUncommittedChangesOnCriticalError } from '../src/lib/git/critical-error-commit.mjs';
 import { ensurePullRequestIsReady, ensurePullRequestStaysDraftAfterFailure, getPullRequestLeftInDraft, resetWorkingSessionDrafts } from '../src/lib/github/pulls/pr-draft-state.mjs';
 
@@ -97,7 +97,7 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
 const streamEvents = [
   {
     type: 'user',
@@ -266,7 +266,7 @@ resetWorkingSessionDrafts();
 // Keep orchestration ordering under test: record failure first, preserve work
 // second, and publish terminal diagnostics last.
 const repoRoot = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const solveSource = await readFile(path.join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+const solveSource = await readFile(path.join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
 const failureBranch = solveSource.slice(solveSource.indexOf('if ((!success || errorDuringExecution)'), solveSource.indexOf('// Clean up .playwright-mcp/'));
 assert.ok(failureBranch.indexOf('ensurePullRequestStaysDraftAfterFailure') < failureBranch.indexOf('commitUncommittedChangesOnCriticalError'), 'failure veto is recorded before recovery auto-commit');
 const progressSource = await readFile(path.join(repoRoot, 'src', 'lib/sessions/progress.mjs'), 'utf8');

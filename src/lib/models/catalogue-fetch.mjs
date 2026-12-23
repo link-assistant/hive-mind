@@ -21,15 +21,15 @@ import { fetchJsonWithRetry, fetchWithRetry, retryNetwork } from '../network/ret
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { ANTIGRAVITY_HEADLESS_ENV } from '../antigravity/runtime.mjs';
+import { ANTIGRAVITY_HEADLESS_ENV } from '../agents/antigravity/runtime.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { modelProviderId } from './info.mjs';
 import { assertTokenFreeUrl } from './catalogue-sources.mjs';
 import { normalizeCodexReasoningCapabilities, normalizeReasoningCapabilities } from './reasoning.mjs';
 import { getInternalRouterBaseUrl, ROUTER_SIDECAR_CONTAINER_NAME } from '../router/isolation.mjs';
 import { buildRouterCatalogueEndpoints, ROUTER_TOOL_SERVICE } from '../router/routes.mjs';
-import { selectedCodexAuthHome } from '../codex/canonical-auth.mjs';
-import { verifyNativeCodexCommand } from '../native/native-codex-command.mjs';
+import { selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
+import { verifyNativeCodexCommand } from '../agents/native/native-codex-command.mjs';
 import { QWEN_PRESETS, readGeminiModelIds, readQwenModelIds } from './public-model-inventories.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../agents/model-overlay.mjs';
 
@@ -390,7 +390,7 @@ export async function fetchPublicProviderCatalogue({ sourceId, fetchImpl = globa
 export async function fetchPublishedCliCatalogue({ tool, env = process.env, run = execFileAsync, fetchImpl = globalThis.fetch } = {}) {
   try {
     const nativeGemini = tool === 'gemini' && (env.GEMINI_AUTH_HOME !== undefined || env.GEMINI_HISTORY_HOME !== undefined);
-    const versionProbe = nativeGemini ? (await import('../native/native-gemini-command.mjs')).verifyNativeGeminiCommand : null;
+    const versionProbe = nativeGemini ? (await import('../agents/native/native-gemini-command.mjs')).verifyNativeGeminiCommand : null;
     const executable = versionProbe ? (await versionProbe({ searchPath: env.PATH })).entrypoint : tool;
     const { stdout } = await run(executable, ['--version'], { env, encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 });
     const version = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(stdout.trim()) ? stdout.trim() : null;

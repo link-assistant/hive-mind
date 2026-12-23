@@ -9,7 +9,7 @@
  *   node experiments/test-agent-commander-availability.mjs
  */
 
-import { isAgentCommanderAvailable } from '../src/lib/tools/agent-commander.mjs';
+import { isAgentCommanderAvailable } from '../src/lib/agents/tools/agent-commander.mjs';
 
 async function main() {
   console.log('Testing agent-commander availability...\n');

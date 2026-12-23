@@ -10,7 +10,7 @@
  */
 
 import assert from 'assert';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { DEFAULT_AUTO_ITERATION_LIMIT, hasReachedAutoIterationLimit, normalizeAutoIterationLimit, shouldSyncBeforeRestart } from '../src/lib/automation/auto-iteration-limits.mjs';
 
 const tests = [];

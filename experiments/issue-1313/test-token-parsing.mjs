@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 
-// Copy of parseAgentTokenUsage from lib/tools/agent.mjs
+// Copy of parseAgentTokenUsage from lib/agents/tools/agent.mjs
 const parseAgentTokenUsage = output => {
   const usage = {
     inputTokens: 0,

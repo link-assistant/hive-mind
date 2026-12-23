@@ -1,3 +1,4 @@
+import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
@@ -43,7 +44,7 @@ export function parseTaskRepository(value) {
     owner: parsed.owner,
     repo: parsed.repo,
     fullName: `${parsed.owner}/${parsed.repo}`,
-    url: `https://github.com/${parsed.owner}/${parsed.repo}`,
+    url: parsed.canonical || parsed.normalized,
   };
 }
 
@@ -55,7 +56,7 @@ function parseRepositoryDirective(line) {
   if (!match) {
     return {
       matched: true,
-      error: 'Invalid --repository syntax. Use --repository <github-repository-url>.',
+      error: 'Invalid --repository syntax. Use --repository <repository-url>.',
     };
   }
 
@@ -63,7 +64,7 @@ function parseRepositoryDirective(line) {
   if (!repository) {
     return {
       matched: true,
-      error: '--repository must point to a GitHub repository URL.',
+      error: '--repository must point to a GitHub, GitLab or Bitbucket repository URL.',
     };
   }
 
@@ -82,12 +83,12 @@ function setRepository(currentRepository, nextRepository) {
     // The same repository may legitimately appear in both the inline command
     // and the replied-to message once they are combined (issue #1916). Treat
     // identical repositories as a no-op and only reject genuine conflicts.
-    if (currentRepository.fullName === nextRepository.fullName) {
+    if (currentRepository.url === nextRepository.url) {
       return { repository: currentRepository };
     }
     return {
       repository: currentRepository,
-      error: 'Only one GitHub repository may be provided.',
+      error: 'Only one repository may be provided. Include its host in the URL.',
     };
   }
   return { repository: nextRepository };
@@ -138,7 +139,7 @@ export function parseTaskIssueCreationInput(input) {
   if (!repository) {
     return {
       valid: false,
-      error: 'Missing GitHub repository URL. Provide it on its own line or with --repository <github-repository-url>.',
+      error: 'Missing repository URL. Provide it on its own line or with --repository <repository-url>.',
     };
   }
 
@@ -230,6 +231,8 @@ export const REPOSITORY_ISSUE_TYPES_QUERY = 'query($owner: String!, $name: Strin
  */
 export async function getRepositoryIssueTypes({ repository, run = runCommand }) {
   const { owner, repo } = repositoryOwnerAndName(repository);
+  if (currentHost().name === 'bitbucket') return ['bug', 'enhancement', 'proposal', 'task'];
+  if (currentHost().name === 'gitlab') return [];
   if (!owner || !repo) return null;
   const result = await run('gh', ['api', 'graphql', '-f', `query=${REPOSITORY_ISSUE_TYPES_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${repo}`]);
   if (result?.code !== 0) return null;
@@ -351,7 +354,10 @@ async function createIssueWithRetry({ repository, title, body, createdAfter, run
  *    optional metadata (labels are resolved by gh before creation, so a missing
  *    label never leaves an issue behind).
  */
-export async function createTaskIssue({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
+export async function createTaskIssue(options) {
+  return withTarget(options.repository.url, () => createTaskIssueForTarget(options));
+}
+async function createTaskIssueForTarget({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-task-issue-'));
   const bodyFile = path.join(tempDir, 'body.md');
   const debug = async message => {
@@ -450,7 +456,10 @@ export async function findOpenIssueWithTitle({ repository, title, run = runComma
  * `reused: true` instead of filing the same task again (issue #3684), so
  * `/solve` continues that issue's pull request.
  */
-export async function createOrReuseTaskIssue({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
+export async function createOrReuseTaskIssue(options) {
+  return withTarget(options.repository.url, () => createOrReuseTaskIssueForTarget(options));
+}
+async function createOrReuseTaskIssueForTarget({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
   const existing = await findOpenIssueWithTitle({ repository, title: await sanitizeForPublication(title), run });
   if (!existing) return createTaskIssue({ repository, title, body, issueType, labels, run, log, verbose });
 

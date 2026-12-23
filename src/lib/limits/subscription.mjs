@@ -10,8 +10,8 @@
  */
 
 import { fetchJsonWithRetry } from '../network/retry.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../claude/auth/authority.mjs';
-import { resolveCodexLimitsAuthPath } from '../codex/canonical-auth.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
+import { resolveCodexLimitsAuthPath } from '../agents/codex/canonical-auth.mjs';
 import { CACHE_TTL, claudeLimitsAuthAdmission, codexLimitsAuthAdmission, decodeJwtPayload, getLimitCache, readCodexAuth, readCredentials, resolveLimitsCredentialPaths } from './index.mjs';
 import { formatLocalizedRelativeTime, formatLocalizedResetTime, formatSubscriptionEnds, formatSubscriptionStatus, formatTrialEnds, lt, resolveLimitLocale } from './i18n.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits } from './usage-limits-cache.mjs';

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { findCodexRolloutFile, isCodexRolloutFileName } from '../src/lib/codex/sessions.mjs';
+import { findCodexRolloutFile, isCodexRolloutFileName } from '../src/lib/agents/codex/sessions.mjs';
 import { restoreCodexRolloutFromContainer } from '../src/lib/sessions/kill/resume.fresh-session.mjs';
 
 const threadId = '019f2a1b-0000-7000-8000-000000003785';

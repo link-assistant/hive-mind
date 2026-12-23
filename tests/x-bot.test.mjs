@@ -152,7 +152,7 @@ test('dry run previews without writes, live poll follows a real LINO solve to co
 
 test('the CLI is opt-in and accepts .env and .lenv configuration offline', { timeout: 12000 }, async t => {
   const cwd = await temp(t);
-  const run = (...args) => exec(process.execPath, [resolve('src/x-bot.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: process.env.HOME, CI: 'true' } });
+  const run = (...args) => exec(process.execPath, [resolve('src/cli/x-bot.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: process.env.HOME, CI: 'true' } });
   assert.match((await run('--help')).stdout, /Experimental.*Proof of Concept/);
   assert.match((await run()).stdout, /Disabled/);
   await writeFile(join(cwd, '.env'), 'X_BOT_ENABLED=true\nX_ACCESS_TOKEN=test\nX_BOT_ID=123\nX_BOT_USERNAME=Bot\n');

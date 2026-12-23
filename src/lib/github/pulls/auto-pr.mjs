@@ -1,3 +1,7 @@
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
+import { validPath } from '../../git-hosting/hosts.mjs';
+import { comparisonSource, namespaceOf } from '../repositories/repository-names.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Auto PR creation functionality for solve.mjs
  * Handles automatic creation of draft pull requests with initial commits
@@ -414,7 +418,7 @@ Proceed.
           await log('  Option 1: Contact the repository owner');
           await log('  ──────────────────────────────────────');
           await log('  Ask the owner to unarchive the repository at:');
-          await log(`    https://github.com/${owner}/${repo}/settings`);
+          await log(`    ${hostingRepositoryUrl(owner, repo)}/settings`);
           await log('');
           await log('  Option 2: Close the issue');
           await log('  ──────────────────────────────────────');
@@ -438,7 +442,7 @@ Proceed.
           let userHasFork = false;
           let currentUser = null;
           // Determine fork name based on --prefix-fork-name-with-owner-name option
-          const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
+          const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner.replaceAll('/', '-')}-${repo}` : repo;
           try {
             const userResult = await quietProbe($)`gh api user --jq .login`;
             if (userResult.code === 0) {
@@ -500,11 +504,11 @@ Proceed.
           await log('  Option 2: Request collaborator access');
           await log(`  ${'-'.repeat(40)}`);
           await log('  Ask the repository owner to add you as a collaborator:');
-          await log(`    → Go to: https://github.com/${owner}/${repo}/settings/access`);
+          await log(`    → Go to: ${hostingRepositoryUrl(owner, repo)}/settings/access`);
           await log('');
           await log('  Option 3: Manual fork and clone');
           await log(`  ${'-'.repeat(40)}`);
-          await log(`  1. Fork the repo: https://github.com/${owner}/${repo}/fork`);
+          await log(`  1. Fork the repo: ${hostingRepositoryUrl(owner, repo)}/fork`);
           await log('  2. Clone your fork and work there');
           await log('  3. Create a PR from your fork');
           await log('');
@@ -577,7 +581,7 @@ Proceed.
         let currentUser = null;
         let canAssign = false;
 
-        if (currentUserResult.code === 0) {
+        if (currentUserResult.code === 0 && currentHost().name !== 'bitbucket' && /^[\w.-]+$/.test(currentUserResult.stdout.toString().trim())) {
           currentUser = currentUserResult.stdout.toString().trim();
           await log(`   Current user: ${currentUser}`, { verbose: true });
 
@@ -801,7 +805,7 @@ ${prBody}`,
           // auto-added `upstream` remote.
           let command;
           if (argv.fork && forkedRepo) {
-            const forkUser = forkedRepo.split('/')[0];
+            const forkUser = namespaceOf(forkedRepo);
             command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
           } else {
             command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
@@ -821,7 +825,7 @@ ${prBody}`,
 
           const prCreateExecOptions = { encoding: 'utf8', cwd: tempDir, env: process.env };
           const prCreateRetryLogger = msg => log(msg, { level: 'warn' });
-          const prHeadRef = argv.fork && forkedRepo ? `${forkedRepo.split('/')[0]}:${branchName}` : branchName;
+          const prHeadRef = argv.fork && forkedRepo ? `${comparisonSource(forkedRepo)}:${branchName}` : branchName;
 
           // Issue #2168: `execGhWithRetry` now retries GitHub 5xx / GraphQL
           // internal errors. A mutation that GitHub committed but failed to
@@ -829,6 +833,10 @@ ${prBody}`,
           // exists" — which is success, not failure. Resolve the existing PR
           // instead of aborting the session.
           const runPrCreate = async (cmd, label) => {
+            if (currentHost().name !== 'github' && argv.fork && forkedRepo) {
+              if (!validPath(forkedRepo)) throw new Error('Invalid fork path');
+              cmd += ' --fork-project ' + forkedRepo;
+            }
             try {
               const result = await execGhWithRetry(cmd, {
                 execOptions: prCreateExecOptions,
@@ -870,7 +878,7 @@ ${prBody}`,
 
               // Rebuild command without --assignee flag (Issue #1774: --repo always pinned)
               if (argv.fork && forkedRepo) {
-                const forkUser = forkedRepo.split('/')[0];
+                const forkUser = namespaceOf(forkedRepo);
                 command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
               } else {
                 command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
@@ -907,7 +915,7 @@ ${prBody}`,
 
             // Try to get the PR URL using gh pr list
             await log('   Attempting to find PR using gh pr list...', { verbose: true });
-            const prListResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60_000) })`gh pr list --head ${branchName} --json url --jq '.[0].url'`;
+            const prListResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60_000) })`gh pr list --repo ${owner}/${repo} --head ${currentHost().name === 'github' ? branchName : prHeadRef} --json url --jq '.[0].url'`;
             if (prListResult.code === 0 && prListResult.stdout.toString().trim()) {
               prUrl = prListResult.stdout.toString().trim();
               await log(`   Found PR URL: ${prUrl}`, { verbose: true });
@@ -916,7 +924,7 @@ ${prBody}`,
 
           // Extract PR number from URL
           if (prUrl) {
-            const prMatch = prUrl.match(/\/pull\/(\d+)/);
+            const prMatch = prUrl.match(/\/(?:pull|merge_requests|pull-requests)\/(\d+)/);
             if (prMatch) {
               localPrNumber = prMatch[1];
 
@@ -1004,7 +1012,7 @@ ${prBody}`,
                 await log('     Option 2: Request collaborator access');
                 await log('     ─────────────────────────────────────────');
                 await log('     Ask the repository owner to add you as a collaborator:');
-                await log(`       → Go to: https://github.com/${owner}/${repo}/settings/access`);
+                await log(`       → Go to: ${hostingRepositoryUrl(owner, repo)}/settings/access`);
                 await log(`       → Add user: ${currentUser}`);
                 await log('');
                 await log('  ℹ️  Note: This does not affect the PR itself - it was created successfully.');
@@ -1019,127 +1027,128 @@ ${prBody}`,
 
               // Link the issue to the PR in GitHub's Development section using GraphQL API
               await log(formatAligned('🔗', 'Linking:', `Issue #${issueNumber} to PR #${localPrNumber}...`));
-              try {
-                // Issue #2119: the double quotes below are GraphQL string syntax,
-                // not shell quoting. command-stream escapes interpolated values, so
-                // the queries are assembled in JS and passed as one argument.
-                const repositorySelector = `repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)})`;
+              if (currentHost().name === 'github')
+                try {
+                  // Issue #2119: the double quotes below are GraphQL string syntax,
+                  // not shell quoting. command-stream escapes interpolated values, so
+                  // the queries are assembled in JS and passed as one argument.
+                  const repositorySelector = `repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)})`;
 
-                // First, get the node IDs for both the issue and the PR.
-                // Issue #2130: these three reads are quiet. Their bare answers
-                // ("I_kwDO...", "PR_kwDO...", "1") were mirrored into the
-                // attached log with nothing around them; the node IDs are
-                // re-logged below under --verbose and the link result is
-                // reported in words either way.
-                const issueNodeQuery = `query { ${repositorySelector} { issue(number: ${issueNumber}) { id } } }`;
-                const issueNodeResult = await quietProbe($)`gh api graphql -f query=${issueNodeQuery} --jq .data.repository.issue.id`;
+                  // First, get the node IDs for both the issue and the PR.
+                  // Issue #2130: these three reads are quiet. Their bare answers
+                  // ("I_kwDO...", "PR_kwDO...", "1") were mirrored into the
+                  // attached log with nothing around them; the node IDs are
+                  // re-logged below under --verbose and the link result is
+                  // reported in words either way.
+                  const issueNodeQuery = `query { ${repositorySelector} { issue(number: ${issueNumber}) { id } } }`;
+                  const issueNodeResult = await quietProbe($)`gh api graphql -f query=${issueNodeQuery} --jq .data.repository.issue.id`;
 
-                if (issueNodeResult.code !== 0) {
-                  throw new Error(`Failed to get issue node ID: ${issueNodeResult.stderr}`);
-                }
-
-                const issueNodeId = issueNodeResult.stdout.toString().trim();
-                await log(`   Issue node ID: ${issueNodeId}`, { verbose: true });
-
-                const prNodeQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { id } } }`;
-                const prNodeResult = await quietProbe($)`gh api graphql -f query=${prNodeQuery} --jq .data.repository.pullRequest.id`;
-
-                if (prNodeResult.code !== 0) {
-                  throw new Error(`Failed to get PR node ID: ${prNodeResult.stderr}`);
-                }
-
-                const prNodeId = prNodeResult.stdout.toString().trim();
-                await log(`   PR node ID: ${prNodeId}`, { verbose: true });
-
-                // Now link them using the GraphQL mutation
-                // GitHub automatically creates the link when we use "Fixes #" or "Fixes owner/repo#"
-                // The Development section link is created automatically by GitHub when:
-                // 1. The PR body contains "Fixes #N", "Closes #N", or "Resolves #N"
-                // 2. For cross-repo (fork) PRs, we need "Fixes owner/repo#N"
-
-                // Let's verify the link was created
-                const linkCheckQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { closingIssuesReferences(first: 10) { nodes { number } } } } }`;
-                const linkCheckResult = await quietProbe($)`gh api graphql -f query=${linkCheckQuery} --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number'`;
-
-                if (linkCheckResult.code === 0) {
-                  const linkedIssues = parseClosingIssueNumbers(linkCheckResult.stdout);
-                  if (closingIssueNumbersContain(linkedIssues, issueNumber)) {
-                    await log(formatAligned('✅', 'Link verified:', `Issue #${issueNumber} → PR #${localPrNumber}`));
-                  } else {
-                    // The link wasn't registered by GitHub. Issue #1895: this is
-                    // expected (not a body problem) when the PR targets a
-                    // non-default branch, because GitHub only registers closing
-                    // references for PRs into the default branch. Diagnose the
-                    // real root cause instead of telling the user to add a
-                    // "Fixes #N" line that is already present.
-                    const targetBranch = argv.baseBranch || defaultBranch;
-                    const linkStatus = classifyIssueLinkStatus({
-                      prBody,
-                      issueNumber,
-                      owner,
-                      repo,
-                      baseBranch: targetBranch,
-                      defaultBranch,
-                      githubLinked: false,
-                    });
-
-                    await log('');
-                    if (linkStatus.reason === 'non-default-base-branch') {
-                      // Keyword present + non-default base: GitHub will not
-                      // auto-close. This is handled later by the explicit
-                      // post-merge close fallback, so surface it as info.
-                      await log(formatAligned('ℹ️', 'ISSUE LINK DEFERRED:', `PR targets non-default branch '${targetBranch}'`));
-                      await log('');
-                      for (const line of buildNonDefaultBranchExplanation({ issueNumber, baseBranch: targetBranch, defaultBranch, issueRef })) {
-                        await log(`   ${line}`);
-                      }
-                    } else {
-                      await log(formatAligned('⚠️', 'ISSUE LINK MISSING:', 'PR not linked to issue'), {
-                        level: 'warning',
-                      });
-                      await log('');
-
-                      if (argv.fork) {
-                        await log("   The PR was created from a fork but wasn't linked to the issue.", {
-                          level: 'warning',
-                        });
-                        await log(`   Expected: "Fixes ${owner}/${repo}#${issueNumber}" in PR body`, {
-                          level: 'warning',
-                        });
-                        await log('');
-                        await log('   To fix manually:', { level: 'warning' });
-                        await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
-                        await log(`   2. Add this line: Fixes ${owner}/${repo}#${issueNumber}`, { level: 'warning' });
-                      } else {
-                        await log(`   The PR wasn't linked to issue #${issueNumber}`, { level: 'warning' });
-                        await log(`   Expected: "Fixes #${issueNumber}" in PR body`, { level: 'warning' });
-                        await log('');
-                        await log('   To fix manually:', { level: 'warning' });
-                        await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
-                        await log(`   2. Ensure it contains: Fixes #${issueNumber}`, { level: 'warning' });
-                      }
-                    }
-                    await log('');
+                  if (issueNodeResult.code !== 0) {
+                    throw new Error(`Failed to get issue node ID: ${issueNodeResult.stderr}`);
                   }
-                } else {
-                  // Could not verify but show what should have been used
+
+                  const issueNodeId = issueNodeResult.stdout.toString().trim();
+                  await log(`   Issue node ID: ${issueNodeId}`, { verbose: true });
+
+                  const prNodeQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { id } } }`;
+                  const prNodeResult = await quietProbe($)`gh api graphql -f query=${prNodeQuery} --jq .data.repository.pullRequest.id`;
+
+                  if (prNodeResult.code !== 0) {
+                    throw new Error(`Failed to get PR node ID: ${prNodeResult.stderr}`);
+                  }
+
+                  const prNodeId = prNodeResult.stdout.toString().trim();
+                  await log(`   PR node ID: ${prNodeId}`, { verbose: true });
+
+                  // Now link them using the GraphQL mutation
+                  // GitHub automatically creates the link when we use "Fixes #" or "Fixes owner/repo#"
+                  // The Development section link is created automatically by GitHub when:
+                  // 1. The PR body contains "Fixes #N", "Closes #N", or "Resolves #N"
+                  // 2. For cross-repo (fork) PRs, we need "Fixes owner/repo#N"
+
+                  // Let's verify the link was created
+                  const linkCheckQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { closingIssuesReferences(first: 10) { nodes { number } } } } }`;
+                  const linkCheckResult = await quietProbe($)`gh api graphql -f query=${linkCheckQuery} --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number'`;
+
+                  if (linkCheckResult.code === 0) {
+                    const linkedIssues = parseClosingIssueNumbers(linkCheckResult.stdout);
+                    if (closingIssueNumbersContain(linkedIssues, issueNumber)) {
+                      await log(formatAligned('✅', 'Link verified:', `Issue #${issueNumber} → PR #${localPrNumber}`));
+                    } else {
+                      // The link wasn't registered by GitHub. Issue #1895: this is
+                      // expected (not a body problem) when the PR targets a
+                      // non-default branch, because GitHub only registers closing
+                      // references for PRs into the default branch. Diagnose the
+                      // real root cause instead of telling the user to add a
+                      // "Fixes #N" line that is already present.
+                      const targetBranch = argv.baseBranch || defaultBranch;
+                      const linkStatus = classifyIssueLinkStatus({
+                        prBody,
+                        issueNumber,
+                        owner,
+                        repo,
+                        baseBranch: targetBranch,
+                        defaultBranch,
+                        githubLinked: false,
+                      });
+
+                      await log('');
+                      if (linkStatus.reason === 'non-default-base-branch') {
+                        // Keyword present + non-default base: GitHub will not
+                        // auto-close. This is handled later by the explicit
+                        // post-merge close fallback, so surface it as info.
+                        await log(formatAligned('ℹ️', 'ISSUE LINK DEFERRED:', `PR targets non-default branch '${targetBranch}'`));
+                        await log('');
+                        for (const line of buildNonDefaultBranchExplanation({ issueNumber, baseBranch: targetBranch, defaultBranch, issueRef })) {
+                          await log(`   ${line}`);
+                        }
+                      } else {
+                        await log(formatAligned('⚠️', 'ISSUE LINK MISSING:', 'PR not linked to issue'), {
+                          level: 'warning',
+                        });
+                        await log('');
+
+                        if (argv.fork) {
+                          await log("   The PR was created from a fork but wasn't linked to the issue.", {
+                            level: 'warning',
+                          });
+                          await log(`   Expected: "Fixes ${owner}/${repo}#${issueNumber}" in PR body`, {
+                            level: 'warning',
+                          });
+                          await log('');
+                          await log('   To fix manually:', { level: 'warning' });
+                          await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
+                          await log(`   2. Add this line: Fixes ${owner}/${repo}#${issueNumber}`, { level: 'warning' });
+                        } else {
+                          await log(`   The PR wasn't linked to issue #${issueNumber}`, { level: 'warning' });
+                          await log(`   Expected: "Fixes #${issueNumber}" in PR body`, { level: 'warning' });
+                          await log('');
+                          await log('   To fix manually:', { level: 'warning' });
+                          await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
+                          await log(`   2. Ensure it contains: Fixes #${issueNumber}`, { level: 'warning' });
+                        }
+                      }
+                      await log('');
+                    }
+                  } else {
+                    // Could not verify but show what should have been used
+                    const expectedRef = argv.fork ? `${owner}/${repo}#${issueNumber}` : `#${issueNumber}`;
+                    await log('⚠️ Could not verify issue link (API error)', { level: 'warning' });
+                    await log(`   PR body should contain: "Fixes ${expectedRef}"`, { level: 'warning' });
+                    await log(`   Please verify manually at: ${prUrl}`, { level: 'warning' });
+                  }
+                } catch (linkError) {
+                  reportError(linkError, {
+                    context: 'pr_issue_link_verification',
+                    prUrl,
+                    issueNumber,
+                    operation: 'verify_issue_link',
+                  });
                   const expectedRef = argv.fork ? `${owner}/${repo}#${issueNumber}` : `#${issueNumber}`;
-                  await log('⚠️ Could not verify issue link (API error)', { level: 'warning' });
+                  await log(`⚠️ Could not verify issue linking: ${linkError.message}`, { level: 'warning' });
                   await log(`   PR body should contain: "Fixes ${expectedRef}"`, { level: 'warning' });
-                  await log(`   Please verify manually at: ${prUrl}`, { level: 'warning' });
+                  await log(`   Please check manually at: ${prUrl}`, { level: 'warning' });
                 }
-              } catch (linkError) {
-                reportError(linkError, {
-                  context: 'pr_issue_link_verification',
-                  prUrl,
-                  issueNumber,
-                  operation: 'verify_issue_link',
-                });
-                const expectedRef = argv.fork ? `${owner}/${repo}#${issueNumber}` : `#${issueNumber}`;
-                await log(`⚠️ Could not verify issue linking: ${linkError.message}`, { level: 'warning' });
-                await log(`   PR body should contain: "Fixes ${expectedRef}"`, { level: 'warning' });
-                await log(`   Please check manually at: ${prUrl}`, { level: 'warning' });
-              }
             } else {
               await log(formatAligned('✅', 'PR created:', 'Successfully'));
               await log(formatAligned('📍', 'PR URL:', prUrl));

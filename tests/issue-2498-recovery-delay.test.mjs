@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_SESSION_KILL_RESUME_DELAY_RANGE, SESSION_KILL_RESUME_DELAY_ENV_VAR, resolveSessionKillResumeDelayRange, pickSessionKillResumeDelayMs } from '../src/lib/sessions/kill/policy.mjs';
 import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
-import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { resumeAfterToolKill } from '../src/lib/cli/solve/tool-kill-resume.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
 
 const PR_URL = 'https://github.com/link-foundation/meta-language/pull/196';

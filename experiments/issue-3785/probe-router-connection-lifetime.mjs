@@ -41,7 +41,7 @@ const toolCases = [
 // Register tests only after every import: a filtered early group can otherwise
 // finish and run the global cleanup before a later import registers its tests.
 const validators = new Map();
-for (const [tool, suffix] of toolCases) validators.set(tool, (await import(`../../src/lib/tools/${tool}.mjs`))[`validate${suffix}Connection`]);
+for (const [tool, suffix] of toolCases) validators.set(tool, (await import(`../../src/lib/agents/tools/${tool}.mjs`))[`validate${suffix}Connection`]);
 for (const [tool, , model] of toolCases) {
   const validate = validators.get(tool);
   for (const useRouter of [false, true, null])

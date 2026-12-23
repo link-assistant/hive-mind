@@ -1,3 +1,4 @@
+import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 /**
  * Resume a Codex thread from a *fresh* kill-recovery container (issue #2888).
  *
@@ -10,7 +11,7 @@
  * with "no rollout found for thread id …" (link-assistant/router#727).
  *
  * New runs write their rollouts to the mounted directory
- * (`../../codex/sessions.mjs`). For a run started before that, this module
+ * (`../../agents/codex/sessions.mjs`). For a run started before that, this module
  * copies the rollout out of the stopped container with `docker cp`. If the
  * thread still cannot be found, `--resume` is dropped so the recovery starts a
  * new Codex session on the same branch, and the notice says so, instead of
@@ -28,10 +29,10 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildCodexCapabilityStatePath } from '../../codex/capability-preflight.mjs';
-import { CODEX_SESSIONS_DIRNAME, CODEX_ARCHIVED_SESSIONS_DIRNAME, findCodexRolloutFile, findCodexThreadRollout } from '../../codex/sessions.mjs';
-import { publishCodexRollout } from '../../codex/rollout-publication.mjs';
-import { parseGitHubUrl } from '../../github/urls/url-parser.mjs';
+import { buildCodexCapabilityStatePath } from '../../agents/codex/capability-preflight.mjs';
+import { CODEX_SESSIONS_DIRNAME, CODEX_ARCHIVED_SESSIONS_DIRNAME, findCodexRolloutFile, findCodexThreadRollout } from '../../agents/codex/sessions.mjs';
+import { publishCodexRollout } from '../../agents/codex/rollout-publication.mjs';
+
 import { DOCKER_ISOLATION_TOOL_MOUNTS } from '../../docker/isolation/index.mjs';
 import { hasUseRouterFlag } from '../../router/isolation.mjs';
 import { quoteArg, stripResumeFlag } from '../resume.mjs';

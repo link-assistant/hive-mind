@@ -20,7 +20,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { parseModelVisibleSkills, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
+import { parseModelVisibleSkills, runCodexCapabilityPreflight } from '../src/lib/agents/codex/capability-preflight.mjs';
 
 // --- parsing the rendered prompt -------------------------------------------
 

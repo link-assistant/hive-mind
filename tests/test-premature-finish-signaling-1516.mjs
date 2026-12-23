@@ -37,10 +37,10 @@ console.log('\n\ud83e\uddea Test Suite 1: Process group kill on stream timeout (
 console.log('\u2500'.repeat(60));
 
 {
-  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/tools/claude.mjs'), 'utf-8');
+  const claudeLibContent = await readFile(join(__dirname, '..', 'src', 'lib/agents/tools/claude.mjs'), 'utf-8');
 
   // Test: killProcessTree helper exists
-  assert(claudeLibContent.includes('const killProcessTree'), 'killProcessTree helper function exists in lib/tools/claude.mjs', 'Expected a killProcessTree helper for process group killing');
+  assert(claudeLibContent.includes('const killProcessTree'), 'killProcessTree helper function exists in lib/agents/tools/claude.mjs', 'Expected a killProcessTree helper for process group killing');
 
   // Test: Process group kill uses negative PID
   assert(claudeLibContent.includes('process.kill(-pid'), 'killProcessTree sends signal to negative PID (process group)', 'Expected process.kill(-pid, signal) for process group kill');
@@ -52,7 +52,7 @@ console.log('\u2500'.repeat(60));
   assert(forceExitSection.includes("killProcessTree('SIGKILL')"), 'forceExitOnTimeout uses killProcessTree for SIGKILL follow-up', "Expected killProcessTree('SIGKILL') in the 5-second follow-up timeout");
 
   // Test: Issue #1516 comment present
-  assert(claudeLibContent.includes('Issue #1516'), 'lib/tools/claude.mjs references Issue #1516 in comments');
+  assert(claudeLibContent.includes('Issue #1516'), 'lib/agents/tools/claude.mjs references Issue #1516 in comments');
 
   // Test: killProcessTree has fallback to execCommand.kill
   assert(claudeLibContent.includes('execCommand.kill(signal)'), 'killProcessTree falls back to execCommand.kill when process group kill fails', 'Expected fallback: execCommand.kill(signal)');
@@ -65,7 +65,7 @@ console.log('\n\ud83e\uddea Test Suite 2: .gitkeep cleanup ordering (Issue #1516
 console.log('\u2500'.repeat(60));
 
 {
-  const solveMjsContent = await readFile(join(__dirname, '..', 'src', 'solve.mjs'), 'utf-8');
+  const solveMjsContent = await readFile(join(__dirname, '..', 'src', 'cli/solve.mjs'), 'utf-8');
 
   // Test: cleanupClaudeFile is called AFTER verifyResults
   const verifyResultsPos = solveMjsContent.indexOf('const verifyResult = await verifyResults(');

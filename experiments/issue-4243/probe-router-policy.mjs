@@ -11,7 +11,7 @@ import { command as createCommand } from 'command-stream';
 
 // Use the checked-out dependencies so the probe can run without network access.
 globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
-const { buildAntigravityInvocation, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/lib/tools/antigravity.mjs');
+const { buildAntigravityInvocation, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/lib/agents/tools/antigravity.mjs');
 const { buildRouterTaskEnv } = await import('../../src/lib/router/isolation.mjs');
 const { ROUTER_ROUTE_DIALECTS } = await import('../../src/lib/router/routes.mjs');
 

@@ -1,4 +1,4 @@
-// Issue #3015: can lib/tools/claude.mjs's killProcessTree reach the process group?
+// Issue #3015: can lib/agents/tools/claude.mjs's killProcessTree reach the process group?
 // It reads `execCommand.pid || execCommand._pid`; when both are undefined it falls back to
 // execCommand.kill(), and whether that reaches a grandchild decides if the CLI survives.
 import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';

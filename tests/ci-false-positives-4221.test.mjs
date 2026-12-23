@@ -401,7 +401,7 @@ test('F14: an installation token publishes the log on the branch without running
     assert.equal(tried.calls.length, 1, 'any other token still tries gh-upload-log first');
     assert.equal(tried.value.success, true);
     // The caller decides from GH_TOKEN, only when the branch fallback exists.
-    assert.match(read('src/lib/github/index.mjs'), /publishToBranch: [^\n]+installationToken: isInstallationToken\(\)/);
+    assert.match(read('src/lib/github/index.mjs'), /publishToBranch: [^\n]+installationToken: currentHost\(\).name === 'github' && isInstallationToken\(\)/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

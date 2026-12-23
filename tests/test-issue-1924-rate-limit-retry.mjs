@@ -27,7 +27,7 @@
 //   https://gist.github.com/konard/936c8f264ecd7f9957642252cb76d268
 
 import assert from 'assert';
-import { classifyRetryableError } from '../src/lib/tools/runtime/retry.mjs';
+import { classifyRetryableError } from '../src/lib/agents/tools/runtime/retry.mjs';
 import { isUsageLimitError } from '../src/lib/limits/usage-limit.mjs';
 
 console.log('Testing server rate-limit (429) retry classification (Issue #1924)\n');

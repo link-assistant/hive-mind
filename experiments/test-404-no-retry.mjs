@@ -91,5 +91,5 @@ console.log('   - User-friendly error messages should be displayed');
 console.log('   - Tool should save ~30 seconds and 10 API requests');
 console.log('');
 console.log('💡 To verify the fix in the full solve tool:');
-console.log('   node src/solve.mjs https://github.com/nonexistent-user/nonexistent-repo/issues/1 --auto-fork --verbose');
+console.log('   node src/cli/solve.mjs https://github.com/nonexistent-user/nonexistent-repo/issues/1 --auto-fork --verbose');
 console.log('');

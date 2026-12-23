@@ -101,10 +101,10 @@ for (const name of Object.keys(modules)) {
 
 // Lib files should not use getRepoVisibility
 for (const name of ['claude', 'agent']) {
-  test(`lib/tools/${name}.mjs: does NOT import or use getRepoVisibility (simplified approach)`, () => {
-    const content = readFileSync(join(__dirname, `../src/lib/tools/${name}.mjs`), 'utf-8');
-    assert.ok(!content.includes('getRepoVisibility'), `lib/tools/${name}.mjs should NOT import getRepoVisibility (no longer needed)`);
-    assert.ok(!content.includes('repoIsPrivate'), `lib/tools/${name}.mjs should NOT use repoIsPrivate`);
+  test(`lib/agents/tools/${name}.mjs: does NOT import or use getRepoVisibility (simplified approach)`, () => {
+    const content = readFileSync(join(__dirname, `../src/lib/agents/tools/${name}.mjs`), 'utf-8');
+    assert.ok(!content.includes('getRepoVisibility'), `lib/agents/tools/${name}.mjs should NOT import getRepoVisibility (no longer needed)`);
+    assert.ok(!content.includes('repoIsPrivate'), `lib/agents/tools/${name}.mjs should NOT use repoIsPrivate`);
   });
 }
 

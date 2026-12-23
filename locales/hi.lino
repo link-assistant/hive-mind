@@ -399,7 +399,7 @@ hi
   telegram
     task
       control
-        usage "उपयोग: /{{command}} <सत्र ID या GitHub URL>। आप कार्य संदेश का जवाब भी दे सकते हैं।"
+        usage "उपयोग: /{{command}} <सत्र ID या GitHub, GitLab या Bitbucket URL>। आप कार्य संदेश का जवाब भी दे सकते हैं।"
         list "आपके Docker कार्य"
         empty "कोई मेल खाता Docker कार्य नहीं मिला।"
         unauthorized "यह कार्य इस चैट या विषय में उपलब्ध नहीं है।"
@@ -465,7 +465,7 @@ hi
         waiting
           success "{{tasks}} सफलतापूर्वक पूरा होने पर शुरू होगा; वह कार्य विफल होने पर शुरू नहीं होगा।"
           finish "{{tasks}} पूरा होने पर शुरू होगा, परिणाम चाहे जो हो।"
-          blockers "अपने GitHub blockers {{tasks}} की प्रतीक्षा करता है: {{description}}"
+          blockers "अपने blockers {{tasks}} की प्रतीक्षा करता है: {{description}}"
         released "▶️ प्रतीक्षित कार्य पूरे हुए ({{tasks}}); कार्य queue में जोड़ा गया।"
         dependency
           failed "एक प्रतीक्षित कार्य सफल नहीं हुआ: {{task}}"
@@ -475,8 +475,8 @@ hi
         usage """
           ❌ बताएं कि किस कार्य की प्रतीक्षा करनी है।
 
-          कार्य के संदेश का उत्तर दें: `/after <github-url>`
-          या कार्य बताएं: `/after <uuid|github-url> <github-url> [options]`
+          कार्य के संदेश का उत्तर दें: `/after <url>`
+          या कार्य बताएं: `/after <uuid|url> <url> [options]`
 
           `/after` नया कार्य केवल तभी शुरू करता है जब प्रतीक्षित कार्य सफल हो; `/enqueue` परिणाम चाहे जो हो शुरू करता है। नया लिंक न होने पर प्रतीक्षित लिंक फिर से चलता है।
         """
@@ -508,7 +508,7 @@ hi
           help """
             उदाहरण: `/solve https://github.com/owner/repo/issues/123`
 
-            या GitHub link वाले message का `/solve` से reply करें
+            या GitHub, GitLab या Bitbucket link वाले message का `/solve` से reply करें
           """
     hive
       only
@@ -524,9 +524,9 @@ hi
         link
           in
             reply """
-              ❌ उत्तर दिए गए संदेश में कोई GitHub issue/PR लिंक नहीं मिला।
+              ❌ उत्तर दिए गए संदेश में कोई GitHub, GitLab या Bitbucket issue/PR लिंक नहीं मिला।
 
-              उदाहरण: GitHub issue लिंक वाले संदेश का उत्तर `/solve` से दें
+              उदाहरण: GitHub, GitLab या Bitbucket issue लिंक वाले संदेश का उत्तर `/solve` से दें
 
               या विकल्पों के साथ: `/solve --model opus`
             """
@@ -599,7 +599,7 @@ hi
         """
       must
         be
-          type "URL GitHub {{allowedTypes}} होना चाहिए ({{type}} नहीं)"
+          type "URL GitHub, GitLab या Bitbucket {{allowedTypes}} होना चाहिए ({{type}} नहीं)"
       recovered """
         ℹ️ शुरू करने से पहले लिंक ठीक की गई।
 
@@ -653,41 +653,41 @@ hi
       available
         commands "📝 *उपलब्ध कमांड:*"
       solve
-        enabled "*/solve* (aliases: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - GitHub issue हल करें"
-        usage "उपयोग: `/solve <github-url> [options]`"
+        enabled "*/solve* (aliases: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - GitHub, GitLab या Bitbucket issue हल करें"
+        usage "उपयोग: `/solve <url> [options]`"
         example "उदाहरण: `/solve https://github.com/owner/repo/issues/123 --model sonnet`"
         alias
-          detail "Tool aliases `--tool <tool>` लगाते हैं: `/codex <github-url>` का अर्थ `/solve <github-url> --tool codex` है"
-        reply "या GitHub लिंक वाले संदेश का उत्तर दें: `/solve`। कई issue/PR लिंक होने पर हर लिंक अलग कार्य के रूप में शुरू होता है।"
-        after "*/after* `<task> <github-url>` - किसी अन्य कार्य के सफल होने के बाद कार्य शुरू करें; वह विफल हो तो यह शुरू नहीं होगा। */enqueue* परिणाम चाहे जो हो यही करता है। प्रतीक्षित कार्य session UUID, लिंक या उत्तर दिया गया संदेश है; नया लिंक न होने पर उसका लिंक फिर से चलता है।"
+          detail "Tool aliases `--tool <tool>` लगाते हैं: `/codex <url>` का अर्थ `/solve <url> --tool codex` है"
+        reply "या GitHub, GitLab या Bitbucket लिंक वाले संदेश का उत्तर दें: `/solve`। कई issue/PR लिंक होने पर हर लिंक अलग कार्य के रूप में शुरू होता है।"
+        after "*/after* `<task> <url>` - किसी अन्य कार्य के सफल होने के बाद कार्य शुरू करें; वह विफल हो तो यह शुरू नहीं होगा। */enqueue* परिणाम चाहे जो हो यही करता है। प्रतीक्षित कार्य session UUID, लिंक या उत्तर दिया गया संदेश है; नया लिंक न होने पर उसका लिंक फिर से चलता है।"
         respect
-          blockers "`--respect-blockers` (प्रयोगात्मक) - issue के GitHub blockers और खुले sub-issues queue में हों तो उनकी प्रतीक्षा करें; कोई न queue में हो न चल रहा हो तो शुरू न करें। लिंक की सूची में यह default है (`--no-respect-blockers` इसे बंद करता है)।"
+          blockers "`--respect-blockers` (प्रयोगात्मक) - issue के blockers और खुले sub-issues queue में हों तो उनकी प्रतीक्षा करें; कोई न queue में हो न चल रहा हो तो शुरू न करें। लिंक की सूची में यह default है (`--no-respect-blockers` इसे बंद करता है)।"
         disabled "*/solve* (aliases: */do*, */continue*, */claude*, */codex*, */opencode*, */agent*, */gemini*, */qwen*) - ❌ अक्षम"
         queue "`/queue` - solve queue status दिखाएँ"
       locked
         options "🔒 लॉक किए गए विकल्प: `{{options}}`"
       task
-        enabled "*/task* - text या CI/CD context से GitHub issue बनाएँ"
-        usage "उपयोग: `/task <github-repository-url>` के बाद issue text, या `/task --ci-cd <github-repository-url>`"
+        enabled "*/task* - text या CI/CD context से GitHub, GitLab या Bitbucket issue बनाएँ"
+        usage "उपयोग: `/task <repository-url>` के बाद issue text, या `/task --ci-cd <repository-url>`"
         example "उदाहरण: `/task --ci-cd https://github.com/owner/repo` केवल CI/CD remediation issue बनाता है"
         disabled "*/task* / */split* - ❌ अक्षम"
       split
-        enabled "*/split* - GitHub issue को छोटे issues में बाँटें"
-        usage "उपयोग: `/split <github-issue-url> [options]` या `/task --split <github-issue-url>`"
+        enabled "*/split* - GitHub, GitLab या Bitbucket issue को छोटे issues में बाँटें"
+        usage "उपयोग: `/split <issue-url> [options]` या `/task --split <issue-url>`"
         example "उदाहरण: `/split https://github.com/owner/repo/issues/123 --split-count 2`"
       fix
         enabled "*/fix* - repository के लिए CI/CD सुधार issue बनाएँ और उसे हल करें"
-        usage "उपयोग: `/fix <github-repository-url> [options]`"
+        usage "उपयोग: `/fix <repository-url> [options]`"
         example "उदाहरण: `/fix https://github.com/owner/repo --model sonnet`"
         disabled "*/fix* - ❌ अक्षम"
       organize
         enabled "*/organize* - मौजूदा Issue Types और लेबल से सभी खुले मुद्दों का वर्गीकरण करें"
-        usage "उपयोग: `/organize <github-repository-url> [--dry-run] [--tool <tool>] [--model <model>]`; वैकल्पिक निर्देश नई पंक्ति पर दें"
+        usage "उपयोग: `/organize <repository-url> [--dry-run] [--tool <tool>] [--model <model>]`; वैकल्पिक निर्देश नई पंक्ति पर दें"
         example "उदाहरण: `/organize https://github.com/owner/repo --dry-run`"
         disabled "*/organize* - ❌ अक्षम"
       hive
         enabled "*/hive* - hive command चलाएँ"
-        usage "उपयोग: `/hive <github-url> [options]`"
+        usage "उपयोग: `/hive <url> [options]`"
         example "उदाहरण: `/hive https://github.com/owner/repo`"
         disabled "*/hive* - ❌ अक्षम"
       models "*/models* - उपलब्ध models दिखाएँ, जो इस installation और सभी live sources से मिलाकर बनाई गई हैं। उपयोग: `/models [--tool claude|codex|...] [--details] [--refresh] [--all]`"
@@ -699,7 +699,7 @@ hi
         invites "`/accept_invites` - सभी pending GitHub invitations स्वीकार करें"
       merge
         label "*/merge* - Merge queue (experimental)"
-        usage "उपयोग: `/merge <github-repo-url>`"
+        usage "उपयोग: `/merge <repo-url>`"
         description "'ready' label वाले सभी PRs को क्रम से merge करता है।"
       subscribe "*/subscribe* / */unsubscribe* - 🔔 /solve completion की private DM forwarding पाएँ (experimental)"
       help "*/help* - यह help message दिखाएँ"
@@ -757,13 +757,13 @@ hi
         mean "💡 क्या आपका मतलब `{{suggestion}}` था?"
     missing
       github
-        url "GitHub URL नहीं मिला। उपयोग: /{{commandName}} <github-url> [options]"
+        url "GitHub, GitLab या Bitbucket URL नहीं मिला। उपयोग: /{{commandName}} <url> [options]"
     first
       arg
         must
           be
             github
-              url "पहला argument GitHub URL होना चाहिए"
+              url "पहला argument GitHub, GitLab या Bitbucket URL होना चाहिए"
     repository
       no
         open

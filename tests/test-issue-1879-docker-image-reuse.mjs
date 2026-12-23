@@ -27,7 +27,7 @@
  */
 
 import { buildDockerIsolationStartArgs, getDockerIsolationImage, resolveDockerIsolationImageTag } from '../src/lib/docker/isolation/index.mjs';
-import { isDockerImageTag } from '../src/lib/hive/mind-image.mjs';
+import { isDockerImageTag } from '../src/lib/cli/hive/mind-image.mjs';
 
 let passed = 0;
 let failed = 0;

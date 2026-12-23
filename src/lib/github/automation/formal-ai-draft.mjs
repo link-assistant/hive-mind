@@ -283,7 +283,7 @@ export function firstErrorLine(text) {
   return errorLine ? message(errorLine) : null;
 }
 
-/** solve's last word on a run that changed nothing (src/lib/solve/finalize.mjs). */
+/** solve's last word on a run that changed nothing (src/lib/cli/solve/finalize.mjs). */
 const FINISHED_WITHOUT_CHANGES = /^⚠️\s+Finished without changes: (.+)$/u;
 
 /**
@@ -309,7 +309,7 @@ export function draftFailureReason(text) {
   return firstErrorLine(text);
 }
 
-/** solve's own run log name (src/lib/solve/validation.mjs: `solve-<timestamp>.log`). */
+/** solve's own run log name (src/lib/cli/solve/validation.mjs: `solve-<timestamp>.log`). */
 const SOLVE_LOG_NAME = /^solve-.*\.log$/u;
 
 /**

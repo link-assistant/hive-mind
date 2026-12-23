@@ -14,7 +14,7 @@ import { escapeMarkdown } from '../src/lib/github/auth/telegram-accept-invitatio
 import { parseSpecifier } from '../src/lib/runtime/modules/use-m-single-flight.mjs';
 import { parseHumanBytes } from '../src/lib/resources/system-cleanup-estimates.mjs';
 import { parseGhUploadLogOutput } from '../src/lib/github/logs/log-upload.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 
 let passed = 0;
 const check = (name, fn) => {

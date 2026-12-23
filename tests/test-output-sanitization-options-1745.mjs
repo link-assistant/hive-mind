@@ -3,7 +3,7 @@
  * @hive-mind-test-suite default
  */
 
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { postTrackedComment } from '../src/lib/github/comments/tool-comments.mjs';
 import { maskToken } from '../src/lib.mjs';
 

@@ -1,3 +1,4 @@
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 /**
  * Feedback detection module for solve.mjs
@@ -140,7 +141,7 @@ export const detectAndCountFeedback = async params => {
 
         // Get PR conversation comments (PR is also an issue)
         // Use --paginate to get all comments - GitHub API returns max 30 per page by default
-        const prConversationCommentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`;
+        const prConversationCommentsResult = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
         if (prConversationCommentsResult.code === 0) {
           prConversationComments = JSON.parse(prConversationCommentsResult.stdout.toString());
         }
@@ -180,7 +181,7 @@ export const detectAndCountFeedback = async params => {
 
         // Count new issue comments after last commit
         // Use --paginate to get all comments - GitHub API returns max 30 per page by default
-        const issueCommentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
+        const issueCommentsResult = issueNumber ? await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate` : { code: 0, stdout: '[]' };
         if (issueCommentsResult.code === 0) {
           const issueComments = JSON.parse(issueCommentsResult.stdout.toString());
           const filteredIssueComments = issueComments.filter(comment => {
@@ -267,7 +268,7 @@ export const detectAndCountFeedback = async params => {
           // ignore edits made inside the solver's own sessions, and report evidence.
           try {
             const editTargets = [{ kind: 'pr', number: prNumber, label: 'Pull request', source: 'PR description edited' }];
-            if (issueNumber && Number(issueNumber) !== Number(prNumber)) {
+            if (issueNumber && (currentHost().name !== 'github' || Number(issueNumber) !== Number(prNumber))) {
               editTargets.push({ kind: 'issue', number: issueNumber, label: 'Issue', source: 'Issue description edited' });
             } else if (issueNumber && argv.verbose) {
               await log('   Note: No separate linked issue (issue number equals PR number) - checking PR edits only', { verbose: true });
@@ -275,7 +276,7 @@ export const detectAndCountFeedback = async params => {
             // Solver session windows come from the PR's comments; the PR's creation opens the first one.
             let prCreatedAt = null;
             for (const target of editTargets) {
-              const detection = await detectExternalContentEdits({ owner, repo, number: target.number, since: lastCommitTime, until: workStartTime, comments: prConversationComments, currentUser, openedAt: target.kind === 'pr' ? undefined : prCreatedAt, $: quietProbe($) });
+              const detection = await detectExternalContentEdits({ owner, repo, type: target.kind === 'pr' ? 'pull' : 'issue', number: target.number, since: lastCommitTime, until: workStartTime, comments: prConversationComments, currentUser, openedAt: target.kind === 'pr' ? undefined : prCreatedAt, $: quietProbe($) });
               if (target.kind === 'pr' && detection.ok) prCreatedAt = detection.createdAt;
               if (!detection.ok) {
                 if (argv.verbose) await log(`   Warning: Could not read edit history of #${target.number}: ${detection.error}`, { verbose: true });

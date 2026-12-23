@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createCodexTaskScopeAllocator, prepareCodexRolloutAliases, dockerCodexExecutionHome } from '../src/lib/codex/task-scope.mjs';
+import { createCodexTaskScopeAllocator, prepareCodexRolloutAliases, dockerCodexExecutionHome } from '../src/lib/agents/codex/task-scope.mjs';
 import { claimPullRequest, recoveryBlocked, releaseBeforeAutoContinue } from '../src/recovery/ownership.mjs';
 import { startKillRecoverySession } from '../src/lib/sessions/kill/resume.mjs';
 import { getIsolationSessionState } from '../src/lib/sessions/monitor/isolation-state.mjs';

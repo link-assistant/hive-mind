@@ -29,7 +29,7 @@ const getenv = typeof getenvModule === 'function' ? getenvModule : getenvModule.
 
 // Use semver package for version comparison (see issue #1146)
 import semver from 'semver';
-import { buildClaudeQuietEnv } from '../claude/quiet-config.mjs';
+import { buildClaudeQuietEnv } from '../agents/claude/quiet-config.mjs';
 import { clampEnvValue, parseIntegerEnv, parseNumberEnv } from './env-config.mjs';
 import { applyClaudePricingTierToEnv } from '../models/pricing-tier.mjs'; // Issue #2771
 import { limitReset, retryLimits } from '../runtime/errors/retry-config.mjs';

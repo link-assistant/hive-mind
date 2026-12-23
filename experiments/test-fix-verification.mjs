@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Test script to verify issue #1165 fix
-// This simulates the error detection logic from lib/tools/claude.mjs
+// This simulates the error detection logic from lib/agents/tools/claude.mjs
 //
 // Two layers of protection are now implemented:
 // 1. Text pattern matching for "not found" in stderr (original fix)
@@ -28,7 +28,7 @@ const testCases = [
   { input: '', expectedDetected: false, description: 'Empty string' },
 ];
 
-// The FIXED detection logic from lib/tools/claude.mjs (line 1065)
+// The FIXED detection logic from lib/agents/tools/claude.mjs (line 1065)
 const detectError = str => {
   const trimmed = str.trim();
   const isWarning = trimmed.startsWith('⚠️') || trimmed.startsWith('⚠');
@@ -77,7 +77,7 @@ const exitCodeTestCases = [
   { exitCode: 1, shouldFail: false, description: 'Exit code 1 (general error) - not command not found specific' },
 ];
 
-// Simulates the exit code detection logic from lib/tools/claude.mjs
+// Simulates the exit code detection logic from lib/agents/tools/claude.mjs
 const detectCommandNotFoundByExitCode = exitCode => {
   return exitCode === 127;
 };

@@ -31,8 +31,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2771
  */
 
-import { buildCodexSubSessionSizeConfigArgs, parseSubSessionSize } from '../tasks/sub-session-size.mjs';
-import { ensureGeminiFamilySettings } from '../gemini/family-settings.mjs';
+import { buildCodexSubSessionSizeConfigArgs, parseSubSessionSize } from '../cli/tasks/sub-session-size.mjs';
+import { ensureGeminiFamilySettings } from '../agents/gemini/family-settings.mjs';
 
 /** Speed tiers accepted by `--speed`, cheapest first. */
 export const SPEED_VALUES = Object.freeze(['flex', 'standard', 'fast', 'ultrafast']);
@@ -170,7 +170,7 @@ export const resolveLongContext = ({ disable1mContext, requestedTokens = null, s
 export const getShortContextCompactionLimit = shortContextTokens => (Number.isFinite(shortContextTokens) && shortContextTokens > 0 ? Math.floor((shortContextTokens * SHORT_CONTEXT_HEADROOM_PERCENT) / 100) : null);
 
 /**
- * Cap a parsed `--sub-session-size` (see lib/tasks/sub-session-size.mjs) so a
+ * Cap a parsed `--sub-session-size` (see lib/cli/tasks/sub-session-size.mjs) so a
  * short-context run cannot compact above its pricing tier. Long-context runs
  * and non-token values are returned unchanged.
  *

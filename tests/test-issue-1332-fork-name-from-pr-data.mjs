@@ -36,22 +36,22 @@ function runTest(name, testFn) {
 }
 
 // Issue #2175: the mode/fork resolution moved out of solve.mjs into
-// lib/solve/mode.mjs so solve.mjs stays under the 1350-line CI warning
+// lib/cli/solve/mode.mjs so solve.mjs stays under the 1350-line CI warning
 // threshold. The call chain asserted here is unchanged; only the file that
 // holds the fork-name detection changed, so tests 1-3 read that module.
 
-// Test 1: lib/solve/mode.mjs declares forkRepoName at outer scope
-runTest('lib/solve/mode.mjs declares forkRepoName at outer scope', () => {
-  const content = readFileSync(`${srcDir}/lib/solve/mode.mjs`, 'utf8');
+// Test 1: lib/cli/solve/mode.mjs declares forkRepoName at outer scope
+runTest('lib/cli/solve/mode.mjs declares forkRepoName at outer scope', () => {
+  const content = readFileSync(`${srcDir}/lib/cli/solve/mode.mjs`, 'utf8');
 
   if (!content.includes('let forkRepoName = null;')) {
-    throw new Error('forkRepoName not declared at outer scope in lib/solve/mode.mjs');
+    throw new Error('forkRepoName not declared at outer scope in lib/cli/solve/mode.mjs');
   }
 });
 
-// Test 2: lib/solve/mode.mjs stores forkRepoName from headRepository.name in auto-continue path
-runTest('lib/solve/mode.mjs stores forkRepoName from headRepository in auto-continue path', () => {
-  const content = readFileSync(`${srcDir}/lib/solve/mode.mjs`, 'utf8');
+// Test 2: lib/cli/solve/mode.mjs stores forkRepoName from headRepository.name in auto-continue path
+runTest('lib/cli/solve/mode.mjs stores forkRepoName from headRepository in auto-continue path', () => {
+  const content = readFileSync(`${srcDir}/lib/cli/solve/mode.mjs`, 'utf8');
 
   // After the Issue #1716 refactor, the value is read into a local
   // `detectedForkRepoName` first and then assigned to `forkRepoName` in the
@@ -63,9 +63,9 @@ runTest('lib/solve/mode.mjs stores forkRepoName from headRepository in auto-cont
   }
 });
 
-// Test 3: lib/solve/mode.mjs stores forkRepoName from headRepository.name in PR URL path
-runTest('lib/solve/mode.mjs stores forkRepoName from headRepository in PR URL path', () => {
-  const content = readFileSync(`${srcDir}/lib/solve/mode.mjs`, 'utf8');
+// Test 3: lib/cli/solve/mode.mjs stores forkRepoName from headRepository.name in PR URL path
+runTest('lib/cli/solve/mode.mjs stores forkRepoName from headRepository in PR URL path', () => {
+  const content = readFileSync(`${srcDir}/lib/cli/solve/mode.mjs`, 'utf8');
 
   const oldShape = content.includes('forkRepoName = prData.headRepository && prData.headRepository.name ? prData.headRepository.name : null;');
   const newShape = content.includes('detectedForkRepoName = prData.headRepository && prData.headRepository.name ? prData.headRepository.name : null;') && content.includes('forkRepoName = detectedForkRepoName;');
@@ -76,7 +76,7 @@ runTest('lib/solve/mode.mjs stores forkRepoName from headRepository in PR URL pa
 
 // Test 4: solve.mjs passes forkRepoName to setupRepositoryAndClone
 runTest('solve.mjs passes forkRepoName to setupRepositoryAndClone', () => {
-  const content = readFileSync(`${srcDir}/solve.mjs`, 'utf8');
+  const content = readFileSync(`${srcDir}/cli/solve.mjs`, 'utf8');
 
   if (!content.includes('forkRepoName,')) {
     throw new Error('forkRepoName not passed to setupRepositoryAndClone');
@@ -139,7 +139,7 @@ runTest('lib/github/repositories/repository.mjs builds fork names using headRepo
     throw new Error('standardForkName does not use headRepoName');
   }
 
-  if (!content.includes('const prefixedForkName = `${forkOwner}/${owner}-${headRepoName}`;')) {
+  if (!content.includes('const prefixedForkName = `${forkOwner}/${forkRepositoryName(owner, headRepoName, true)}`;')) {
     throw new Error('prefixedForkName does not use headRepoName');
   }
 });

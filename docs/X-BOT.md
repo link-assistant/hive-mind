@@ -1,5 +1,7 @@
 # Experimental X bot (Proof of Concept)
 
+Use direct GitHub, GitLab and Bitbucket links in `solve`, `hive`, Telegram and X. See [Git hosting](GIT-HOSTING.md) for credentials, examples and provider differences. Include the host in `X_ALLOWED_REPOS` for GitLab and Bitbucket. Bare repository names apply only to GitHub.
+
 Send `@BotName solve https://github.com/owner/repo/issues/123` or `@BotName solve https://github.com/owner/repo/pull/456`. Use the bot's handle and one HTTPS link. The bot reads the matching expanded URL from X, removes the query and fragment, and submits just the URL to the [orchestrator](ORCHESTRATOR.md). It ignores other mentions, extra arguments, its own posts and requests from the same user within an hour.
 
 ## Try it
@@ -12,7 +14,7 @@ X_BOT_ID=123456789
 X_BOT_USERNAME=BotName
 X_ACCESS_TOKEN=replace-with-user-token
 X_ALLOWED_USERS=123,456
-X_ALLOWED_REPOS=owner/repo,another-owner/*
+X_ALLOWED_REPOS=owner/repo,another-owner/*,gitlab.com/group/project,bitbucket.org/workspace/*
 X_USE_ORCHESTRATOR=127.0.0.1:8080
 X_POLL_INTERVAL=60
 ```

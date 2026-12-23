@@ -28,7 +28,7 @@ const { log, getLogFile, formatAligned } = lib;
 import { safeExit } from '../../runtime/exit-handler.mjs';
 import { reportSessionWithoutChanges } from '../comments/session-changes.mjs';
 import { reportWorkflowPushRejection } from '../ci/workflow-push-rejection.mjs';
-import { getSolveNoChangesExitCode } from '../../solve/exit-codes.mjs';
+import { getSolveNoChangesExitCode } from '../../cli/solve/exit-codes.mjs';
 // Import GitHub-related functions
 const githubLib = await import('../index.mjs');
 const { sanitizeLogContent, attachLogToGitHub } = githubLib;
@@ -50,7 +50,7 @@ const { autoContinueWhenLimitResets } = autoContinue;
 // Two types of resume commands are supported:
 // 1. Interactive resume: Short command that opens interactive mode
 // 2. Autonomous resume: Full command with all flags to run autonomously
-const claudeCommandBuilder = await import('../../claude/runtime/command-builder.mjs');
+const claudeCommandBuilder = await import('../../agents/claude/runtime/command-builder.mjs');
 /**
  * Issue #3922: --auto-restart-until-mergeable never merges, but this line said "Auto-merge mode
  * enabled - will attempt to merge" a second before the monitor announced "(will NOT auto-merge)".
@@ -63,7 +63,7 @@ export const { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, bui
 
 // Issue #942: buildSolveResumeCommand lives in its own module so it can be safely
 // imported from tool libraries (claude/codex/gemini) without circular imports.
-import { buildSolveResumeCommand } from '../../solve/resume-command.mjs';
+import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs';
 import { isCommentByCurrentIdentity, isIntegrationForbidden } from '../auth/identity.mjs';
 export { buildSolveResumeCommand };
 // Import error handling functions
@@ -629,7 +629,7 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
   }
   if (argv.tool !== 'codex' && sessionId && tempDir) {
     try {
-      const { calculateSessionTokens } = await import('../../tools/claude.mjs');
+      const { calculateSessionTokens } = await import('../../agents/tools/claude.mjs');
       const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
       if (tokenUsage) {
         budgetStatsData = { tokenUsage, streamTokenUsage, subAgentCalls };
@@ -641,7 +641,7 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
   // Issue #1526: Build budget stats from Agent CLI token/context data when no JSONL session available
   if (!budgetStatsData && pricingInfo?.tokenUsage) {
     try {
-      const { buildAgentBudgetStats } = await import('../../claude/runtime/budget-stats.mjs');
+      const { buildAgentBudgetStats } = await import('../../agents/claude/runtime/budget-stats.mjs');
       const agentBudgetData = buildAgentBudgetStats(pricingInfo.tokenUsage, pricingInfo);
       if (agentBudgetData) {
         budgetStatsData = { tokenUsage: agentBudgetData };
@@ -1159,7 +1159,7 @@ ${summaryBody}${noChangesNotice ? `\n\n${noChangesNotice}` : ''}
 ---
 *${toolComments.WORKING_SESSION_SUMMARY_AUTOMATED_FOOTER}*`;
 
-    const { ok, commentId, stderr } = await postTrackedComment({ $, owner, repo, targetNumber, body: comment });
+    const { ok, commentId, stderr } = await postTrackedComment({ $, owner, repo, targetNumber, targetType, body: comment });
     if (ok) {
       await log(`✅ Working session summary attached to ${targetType} #${targetNumber}${commentId ? ` (id=${commentId})` : ''}`);
       return true;

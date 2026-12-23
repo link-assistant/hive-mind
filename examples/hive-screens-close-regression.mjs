@@ -14,7 +14,7 @@
  *   node examples/hive-screens-close-regression.mjs
  */
 
-import { closeScreenSession } from '../src/lib/hive/screens.mjs';
+import { closeScreenSession } from '../src/lib/cli/hive/screens.mjs';
 
 const calls = [];
 const fakeSpawn = (cmd, args) => {

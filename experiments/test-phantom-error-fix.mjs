@@ -10,7 +10,7 @@
  * 4. DOES flag explicit error message types
  */
 
-// Simulate the error detection logic from src/lib/tools/agent.mjs
+// Simulate the error detection logic from src/lib/agents/tools/agent.mjs
 const errorPatterns = [
   { pattern: /ProviderModelNotFoundError/i, type: 'ProviderModelNotFoundError' },
   { pattern: /ModelNotFoundError/i, type: 'ModelNotFoundError' },

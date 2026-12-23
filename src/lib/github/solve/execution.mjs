@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 // Main execution logic module for solve command
@@ -93,10 +94,10 @@ export const setupRepository = async (argv, owner, repo) => {
       await log(`${formatAligned('❌', 'Error:', 'Failed to get current user')}`);
       process.exit(1);
     }
-    const currentUser = userResult.stdout.toString().trim();
+    const currentUser = forkDestination(userResult.stdout.toString().trim());
 
     // Determine fork name based on --prefix-fork-name-with-owner-name option
-    const forkRepoName = argv.prefixForkNameWithOwnerName ? `${owner}-${repo}` : repo;
+    const forkRepoName = forkRepositoryName(owner, repo, argv?.prefixForkNameWithOwnerName);
     const forkFullName = `${currentUser}/${forkRepoName}`;
 
     // Check if fork already exists

@@ -22,7 +22,7 @@ import { test } from 'node:test';
 import { DEFAULT_SKIP_ISSUE_LABELS, REPOSITORY_MODE_SKIP_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING, buildCombinedIssueBody, buildRepositoryModeSummaryLines, getRepositoryModeExclusionReason, parseRequiredClosingReferences, parseSkipIssueLabels, repositoryModeSelectionFromArgv, selectOldestOpenIssues } from '../src/lib/github/repositories/repository-mode.mjs';
 import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
 import { checkRepositoryModeWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/cli/solve/config.mjs';
 
 const repository = { owner: 'link-assistant', repo: 'calculator', fullName: 'link-assistant/calculator', url: 'https://github.com/link-assistant/calculator' };
 
@@ -199,8 +199,8 @@ test('CLI: --skip-issue-labels and --include-bot-issues reach the selection', as
 });
 
 test('solve.mjs and the Telegram preflight pass the selection options', async () => {
-  const solveSource = await readFile(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const solveSource = await readFile(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   assert.match(solveSource, /resolveRepositoryModeTarget\(\{ url: issueUrl, log, selection: repositoryModeSelectionFromArgv\(argv\)[,} ]/);
-  const botSource = await readFile(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8');
+  const botSource = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   assert.match(botSource, /preflightRepositoryTarget\(\{[^}]*selection: repositoryModeSelectionFromArgv\(parsedSolveArgs\)/);
 });

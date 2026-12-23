@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 
 /**
  * The two comment operations a working session performs on its own pull request:
@@ -47,7 +48,8 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
     }
   };
   const user = await read(probe`gh api user --jq .login`);
-  if (user) return [user];
+  if (user && user !== 'null') return [user];
+  if (currentHost().name !== 'github') return null;
   const viewer = await read(probe`gh api graphql -f ${'query=query { viewer { login } }'} --jq .data.viewer.login`);
   if (viewer) {
     await log(`🔎 /user is not readable with this token; using its GraphQL identity '${viewer}'`, { verbose: true });
@@ -149,7 +151,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
     // Check comments on the PR first (if we have a PR)
     if (prNumber) {
       // Check PR conversation comments
-      const prComments = await readList(await probe`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`, `PR #${prNumber} comments`);
+      const prComments = await readList(await probe`gh api ${conversationPath(owner, repo, prNumber)} --paginate`, `PR #${prNumber} comments`);
       if (prComments) {
         const newPrComments = filterNewAiComments(prComments, 'pr');
         await log(`   📨 PR conversation comments after session start by '${currentUser}' (excluding tool-generated): ${newPrComments.length}`, { verbose: true });
@@ -182,7 +184,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
     }
 
     // Check issue comments (if different from PR number or no PR)
-    if (issueNumber && issueNumber !== prNumber) {
+    if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) {
       const issueComments = await readList(await probe`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`, `issue #${issueNumber} comments`);
       if (issueComments) {
         const newIssueComments = filterNewAiComments(issueComments, 'issue');

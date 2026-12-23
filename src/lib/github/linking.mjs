@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
+import { currentHost } from '../git-hosting/context.mjs';
+import { parseCloudUrl } from '../git-hosting/hosts.mjs';
 
 /**
  * GitHub Issue Linking Detection Library
@@ -34,7 +37,7 @@ export function getClosingReferenceText(text) {
     .replace(/(`+)[^]*?\1/g, ' ');
 }
 
-const CLOSING_KEYWORD = /\b(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s+|\s*:\s*)(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/|([\w.-]+)\/([\w.-]+)#|#)([1-9]\d*)\b/gi;
+const CLOSING_KEYWORD = /\b(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s+|\s*:\s*)(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/|([\w.-]+(?:\/[\w.-]+)*)\/([\w.-]+)#|#)([1-9]\d*)\b/gi;
 const NEGATION = /\b(?:not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['’]t|didn['’]t|without|unable to)\b/gi;
 
 /**
@@ -44,8 +47,16 @@ const NEGATION = /\b(?:not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['
  * independent. `phrase` is the negated wording, starting
  * at the last negation (and an auxiliary such as "does" right before it).
  */
+function hostedReferences(text) {
+  const source = getClosingReferenceText(text);
+  return (currentHost().name === 'github' ? source : source.replace(/https:\/\/github\.com\//gi, ' ')).replace(/https:\/\/(?:gitlab\.com|bitbucket\.org)\/[\w./-]+\/(?:issues|work_items)\/\d+/gi, url => {
+    const ref = parseCloudUrl(url);
+    return ref?.valid && ref.type === 'issue' && ref.provider === currentHost().name ? `${ref.owner}/${ref.repo}#${ref.number}` : url;
+  });
+}
+
 function scanClosingKeywords(text) {
-  const visible = getClosingReferenceText(text);
+  const visible = hostedReferences(text);
   return [...visible.matchAll(CLOSING_KEYWORD)].map(match => {
     const clause = visible
       .slice(0, match.index)
@@ -124,7 +135,8 @@ export function prClosesIssue(text, issueNumber, owner = null, repo = null, { al
 /** Bare issue numbers are relative to the source PR's repository. */
 export function pullRequestClosesIssue(pr, issueNumber, owner = null, repo = null) {
   const url = pr.url || pr.html_url;
-  const source = url?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/[1-9]\d*(?:$|[/?#])/i);
+  const cloud = parseCloudUrl(url);
+  const source = cloud?.valid && cloud.type === 'pull' ? [url, cloud.owner, cloud.repo] : url?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/[1-9]\d*(?:$|[/?#])/i);
   const allowShortReference = !owner || !repo || !url || Boolean(source && source[1].toLowerCase() === owner.toLowerCase() && source[2].toLowerCase() === repo.toLowerCase());
   return prClosesIssue(pr.body || '', issueNumber, owner, repo, { allowShortReference });
 }
@@ -160,9 +172,9 @@ export function extractBranchIssueNumber(branch) {
 
 /** Issue/PR numbers the text mentions in a repository other than owner/repo ("Unblocks other/project#320"). */
 export function extractForeignIssueNumbers(text, owner, repo) {
-  const pattern = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/|\b([\w.-]+)\/([\w.-]+)#)([1-9]\d*)\b/gi;
+  const pattern = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/|\b([\w.-]+(?:\/[\w.-]+)*)\/([\w.-]+)#)([1-9]\d*)\b/gi;
   const numbers = new Set();
-  for (const match of getClosingReferenceText(text).matchAll(pattern)) {
+  for (const match of hostedReferences(text).matchAll(pattern)) {
     const slug = `${match[1] || match[3]}/${match[2] || match[4]}`.toLowerCase();
     if (!owner || !repo || slug !== `${owner}/${repo}`.toLowerCase()) numbers.add(match[5]);
   }
@@ -180,7 +192,7 @@ const MAX_MENTION_RANGE = 500;
  * although GitHub still closes #7.
  */
 export function extractOpenIssueMentions(text, owner, repo) {
-  const numbers = collectIssueNumbers(getClosingReferenceText(text), `${owner}/${repo}`.toLowerCase());
+  const numbers = collectIssueNumbers(hostedReferences(text), `${owner}/${repo}`.toLowerCase());
   for (const number of numbers) if (prClosesIssue(text, number, owner, repo)) numbers.delete(number);
   return numbers;
 }
@@ -188,7 +200,7 @@ export function extractOpenIssueMentions(text, owner, repo) {
 /** Same-repository issue numbers in a span, expanding "#A to #B" ranges. */
 function collectIssueNumbers(span, slug) {
   const numbers = new Set();
-  const pattern = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/|\b([\w.-]+)\/([\w.-]+)#|(?<![\w/#&])#)([1-9]\d*)\b(?:\s*(?:to|through|thru|–|—|-|\.\.)\s*#([1-9]\d*)\b)?/gi;
+  const pattern = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/|\b([\w.-]+(?:\/[\w.-]+)*)\/([\w.-]+)#|(?<![\w/#&])#)([1-9]\d*)\b(?:\s*(?:to|through|thru|–|—|-|\.\.)\s*#([1-9]\d*)\b)?/gi;
   for (const match of span.matchAll(pattern)) {
     const mentioned = match[1] || match[3] ? `${match[1] || match[3]}/${match[2] || match[4]}`.toLowerCase() : slug;
     if (mentioned !== slug) continue;
@@ -201,7 +213,7 @@ function collectIssueNumbers(span, slug) {
 }
 
 /** One issue reference, then more joined by ",", "and", "or", "&" or a range ("#236 to #246"). */
-const REFERENCE = String.raw`(?:https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|\b[\w.-]+\/[\w.-]+#|(?<![\w/#&])#)[1-9]\d*\b`;
+const REFERENCE = String.raw`(?:https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|\b[\w.-]+(?:\/[\w.-]+)+#|(?<![\w/#&])#)[1-9]\d*\b`;
 const REFERENCE_LIST = String.raw`${REFERENCE}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|to|through|thru)\s+|\s*(?:&|–|—|-|\.\.)\s*)${REFERENCE})*`;
 
 /**
@@ -214,7 +226,7 @@ const REFERENCE_LIST = String.raw`${REFERENCE}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s
  * still wins.
  */
 export function extractPartialIssueMentions(text, owner, repo) {
-  const visible = getClosingReferenceText(text);
+  const visible = hostedReferences(text);
   const slug = `${owner}/${repo}`.toLowerCase();
   // The gap before "stays open" has no "#": in "#1 is done and #2 stays open" only #2 stays open.
   const patterns = [new RegExp(String.raw`\b(?:part of|towards?|progress (?:on|towards?))\s+(?:issue\s+)?(${REFERENCE_LIST})`, 'gi'), new RegExp(String.raw`(${REFERENCE_LIST})[^.\n;!?#]{0,80}?\b(?:stays?|remains?|(?:is|are) kept|kept)\s+open\b`, 'gi')];
@@ -252,13 +264,14 @@ export function resolvePrimaryIssueNumber({ body, branch, owner, repo, branchIss
 
 /** An ancestor's PR belongs to that ancestor even if its description closes descendants. */
 export function isAncestorPullRequest(pr, ancestorUrls, owner, repo) {
-  const source = (pr.url || pr.html_url)?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/[1-9]\d*(?:$|[/?#])/i);
+  const cloud = parseCloudUrl(pr.url || pr.html_url);
+  const source = cloud?.valid && cloud.type === 'pull' ? [cloud.canonical, cloud.owner, cloud.repo] : (pr.url || pr.html_url)?.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/[1-9]\d*(?:$|[/?#])/i);
   const sourceOwner = source?.[1] || owner;
   const sourceRepo = source?.[2] || repo;
   if (!sourceOwner || !sourceRepo) return false;
   const number = resolvePrimaryIssueNumber({ body: pr.body, branch: pr.headRefName || pr.head?.ref, owner: sourceOwner, repo: sourceRepo });
   if (!number) return false;
-  const primaryUrl = `https://github.com/${sourceOwner}/${sourceRepo}/issues/${number}`.toLowerCase();
+  const primaryUrl = hostingIssueUrl(sourceOwner, sourceRepo, number).toLowerCase();
   return ancestorUrls.some(url => url.toLowerCase() === primaryUrl);
 }
 

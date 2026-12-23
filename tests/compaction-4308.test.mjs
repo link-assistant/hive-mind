@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { compactionReport } from '../src/lib/logging/compaction-report.mjs';
-import { collectCodexBoundaries, parseCodexDiagnosticLine } from '../src/lib/codex/runtime/diagnostics.mjs';
+import { collectCodexBoundaries, parseCodexDiagnosticLine } from '../src/lib/agents/codex/runtime/diagnostics.mjs';
 import { buildSessionBudgetStatsData } from '../src/lib/github/solve/results.mjs';
-import { buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 
 async function render(argv, tokenUsage) {
   const stats = await buildSessionBudgetStatsData({ argv: { attachLogs: true, tokensBudgetStats: true, ...argv }, pricingInfo: { tokenUsage } });

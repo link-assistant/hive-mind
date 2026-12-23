@@ -6,7 +6,7 @@ import { retryNetwork } from '../src/lib/network/retry.mjs';
 import { retryGitHubOperation, wrapRunnerWithTransientRetry } from '../src/lib/github/operation-retry.mjs';
 import { installTelegramRateLimitTracker, TelegramRateLimitTracker } from '../src/lib/telegram/rate-limit.mjs';
 import { useWithRetry } from '../src/lib/runtime/modules/use-with-retry.mjs';
-import { classifyRetryableError, createTransientRetryBudget } from '../src/lib/tools/runtime/retry.mjs';
+import { classifyRetryableError, createTransientRetryBudget } from '../src/lib/agents/tools/runtime/retry.mjs';
 import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
 
 const quiet = () => {};

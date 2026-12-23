@@ -15,10 +15,10 @@
 
 import { strict as assert } from 'assert';
 
-// Issue #2141: exercise the *real* detection exported by lib/tools/agent.mjs. This
+// Issue #2141: exercise the *real* detection exported by lib/agents/tools/agent.mjs. This
 // file used to re-implement it, so the `[object Object]` defect that shipped in
 // production was invisible to the suite.
-import { detectAgentErrorsInOutput as detectAgentErrors, extractAgentErrorText } from '../src/lib/tools/agent.mjs';
+import { detectAgentErrorsInOutput as detectAgentErrors, extractAgentErrorText } from '../src/lib/agents/tools/agent.mjs';
 import { isAgentStrongCompletionEvent } from '../src/lib/agents/command.mjs';
 
 console.log('Testing simplified agent error detection...\n');
@@ -148,7 +148,7 @@ console.log('Test 14: Streaming detection simulation');
 let streamingErrorDetected = false;
 let streamingErrorMessage = null;
 
-// Simulate chunk processing (as happens in the for-await loop in lib/tools/agent.mjs)
+// Simulate chunk processing (as happens in the for-await loop in lib/agents/tools/agent.mjs)
 const simulateStreamChunk = chunk => {
   const lines = chunk.split('\n');
   for (const line of lines) {
@@ -157,7 +157,7 @@ const simulateStreamChunk = chunk => {
       const data = JSON.parse(line);
       if (data.type === 'error' || data.type === 'step_error') {
         streamingErrorDetected = true;
-        // Issue #2141: same rendering as lib/tools/agent.mjs streaming detection.
+        // Issue #2141: same rendering as lib/agents/tools/agent.mjs streaming detection.
         streamingErrorMessage = extractAgentErrorText(data, line);
       }
     } catch {
@@ -182,7 +182,7 @@ console.log('Test 15: Combined detection (streaming + post-hoc fallback)');
 const postHocResult = detectAgentErrors(concatenatedOutput);
 const outputError = { ...postHocResult }; // Copy result
 
-// Apply the fix logic from lib/tools/agent.mjs
+// Apply the fix logic from lib/agents/tools/agent.mjs
 if (!outputError.detected && streamingErrorDetected) {
   outputError.detected = true;
   outputError.type = 'AgentError';
@@ -304,7 +304,7 @@ const fullOutputWithBothFields = `{"type":"status","message":"Agent CLI listenin
 {"type":"error","timestamp":123,"error":"The actual error message"}
 {"type":"step_finish"}`;
 
-// Simulate fallback pattern matching logic from lib/tools/agent.mjs
+// Simulate fallback pattern matching logic from lib/agents/tools/agent.mjs
 const patternIndex = fullOutputWithBothFields.indexOf('"type": "error"') >= 0 ? fullOutputWithBothFields.indexOf('"type": "error"') : fullOutputWithBothFields.indexOf('"type":"error"');
 if (patternIndex >= 0) {
   const relevantOutput = fullOutputWithBothFields.substring(patternIndex);

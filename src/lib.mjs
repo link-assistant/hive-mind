@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { describeExitCode } from './lib/claude/runtime/process-exit.mjs';
+import { describeExitCode } from './lib/agents/claude/runtime/process-exit.mjs';
 import * as fsModule from 'node:fs';
 import path from 'node:path';
 import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';

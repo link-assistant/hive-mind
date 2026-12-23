@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { reviewActivity } from '../../git-hosting/reviews.mjs';
 /**
  * Issue #4081: automated pull request reviewers ("review bots").
  *
@@ -119,7 +122,14 @@ const toTime = value => {
  * Read what review apps did on a pull request.
  * @returns {Promise<{ ok: boolean, activity?: Object, error?: string }>}
  */
-export const fetchReviewBotActivity = async ({ owner, repo, prNumber, commandRunner }) => {
+export const fetchReviewBotActivity = async ({ owner, repo, prNumber, commandRunner, provider }) => {
+  if (currentHost().name !== 'github') {
+    try {
+      return { ok: true, activity: await reviewActivity(provider ?? getProvider(), { owner, repo, number: prNumber, type: 'pull' }) };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
   let result;
   try {
     result = await commandRunner`gh api graphql -f ${`query=${REVIEW_BOT_ACTIVITY_QUERY}`} -f ${`owner=${owner}`} -f ${`repo=${repo}`} -F ${`number=${prNumber}`}`;

@@ -7,7 +7,7 @@
 
 # Hive Mind 🧠 (languages: en • [zh](README.zh.md) • [hi](README.hi.md) • [ru](README.ru.md))
 
-**The master mind AI that controls hive of AI.** The orchestrator AI that controls AIs. The HIVE MIND. The SWARM MIND.
+**The master mind AI that controls hive of AI.** The orchestrator AI that controls AIs. The HIVE MIND. The SWARM MIND. Use direct GitHub, GitLab and Bitbucket links in `solve`, `hive`, Telegram and X. See [Git hosting](docs/GIT-HOSTING.md) for credentials, examples and provider differences.
 
 It is also possible to connect this AI to collective human intelligence, meaning this system can communicate with humans for requirements, expertise, feedback.
 

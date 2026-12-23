@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -31,12 +32,12 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 // comments. Do NOT duplicate these literals elsewhere.
 // ----------------------------------------------------------------------------
 
-// lib/solve/session.mjs — startWorkSession() / endWorkSession()
+// lib/cli/solve/session.mjs — startWorkSession() / endWorkSession()
 export const AI_WORK_SESSION_STARTED_MARKER = 'AI Work Session Started';
 export const AI_WORK_SESSION_COMPLETED_MARKER = 'AI Work Session Completed';
 export const AI_WORK_SESSION_RESUMED_MARKER = 'AI Work Session Resumed';
 
-// lib/solve/session.mjs — auto-resume / auto-restart on limit reset
+// lib/cli/solve/session.mjs — auto-resume / auto-restart on limit reset
 export const AUTO_RESUME_ON_LIMIT_RESET_MARKER = 'Auto Resume (on limit reset)';
 export const AUTO_RESTART_ON_LIMIT_RESET_MARKER = 'Auto Restart (on limit reset)';
 
@@ -125,7 +126,7 @@ export const MAINTAINER_ACCESS_REQUEST_MARKER = 'Allow edits by maintainers';
 export const LIVE_PROGRESS_SECTION_START_MARKER = '<!-- LIVE-PROGRESS-START -->';
 export const LIVE_PROGRESS_SECTION_END_MARKER = '<!-- LIVE-PROGRESS-END -->';
 
-// lib/tools/claude.mjs — "session force-killed due to stream timeout" notifications
+// lib/agents/tools/claude.mjs — "session force-killed due to stream timeout" notifications
 export const SESSION_FORCE_KILLED_MARKER = 'Session Force-Killed';
 
 // Recovery status is bookkeeping, including after a bot restart.
@@ -157,7 +158,7 @@ export const LOG_UPLOAD_FAILED_MARKER = 'Log Upload Failed';
  */
 export const TOOL_GENERATED_COMMENT_MARKERS = [RECOVERY_LIFECYCLE_MARKER, AI_WORK_SESSION_STARTED_MARKER, AI_WORK_SESSION_COMPLETED_MARKER, AI_WORK_SESSION_RESUMED_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, SOLUTION_DRAFT_LOG_MARKER, AUTO_RESTART_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, READY_TO_MERGE_MARKER, READY_FOR_REVIEW_MARKER, AUTO_MERGED_MARKER, BILLING_LIMIT_MARKER, CANCELLED_CI_REVIEW_MARKER, AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER, MAINTAINER_ACCESS_REQUEST_MARKER, LIVE_PROGRESS_SECTION_START_MARKER, SESSION_FORCE_KILLED_MARKER, REPOSITORY_INITIALIZATION_REQUIRED_MARKER, INTERACTIVE_SESSION_STARTED_MARKER, INTERACTIVE_SESSION_ENDED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, LOG_UPLOAD_FAILED_MARKER, WORKING_SESSION_SUMMARY_AUTOMATION_MARKER, NO_CHANGES_PRODUCED_MARKER, FINISHED_WITHOUT_CHANGES_MARKER];
 // The list above is at the print width; later markers are appended here.
-TOOL_GENERATED_COMMENT_MARKERS.push(CI_WAIT_STUCK_MARKER, SESSION_EFFECT_UNVERIFIED_MARKER, WORKFLOW_PUSH_REJECTED_MARKER, CLOSING_REFERENCES_LEFT_OUT_MARKER, INTERACTIVE_MODE_COMMENT_MARKER);
+TOOL_GENERATED_COMMENT_MARKERS.push('Hive Mind labels: [', 'Hive Mind repaired issue links: [', CI_WAIT_STUCK_MARKER, SESSION_EFFECT_UNVERIFIED_MARKER, WORKFLOW_PUSH_REJECTED_MARKER, CLOSING_REFERENCES_LEFT_OUT_MARKER, INTERACTIVE_MODE_COMMENT_MARKER);
 
 /**
  * Markers that indicate the end of a working session. Used by
@@ -410,7 +411,7 @@ const findPostedComment = async ({ $, apiPath, body, since }) => {
  * @param {string} options.body
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
+export const postTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
   if (!$) {
     throw new Error('postTrackedComment requires a command-stream $ helper');
   }
@@ -420,7 +421,7 @@ export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, c
   // We use the /issues/<n>/comments endpoint because it works identically
   // for both PRs and issues (a PR is an issue at this endpoint).
   const updating = /^\d+$/.test(String(existingCommentId || ''));
-  const apiPath = updating ? `repos/${owner}/${repo}/issues/comments/${existingCommentId}` : `repos/${owner}/${repo}/issues/${targetNumber}/comments`;
+  const apiPath = conversationPath(owner, repo, targetNumber, targetType, updating ? existingCommentId : null);
   const method = updating ? 'PATCH' : 'POST';
   const { sanitizeForPublication } = await import('../../logging/sanitize/token-sanitization.mjs');
   // This is the exact outbound mutation boundary. Dangerous local-output
@@ -500,7 +501,7 @@ export const postTrackedComment = async ({ $, owner, repo, targetNumber, body, c
  * @param {string} options.bodyFile - absolute path to the comment body file
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, bodyFile }) => {
+export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, targetType = 'pull', bodyFile }) => {
   if (!$) {
     throw new Error('postTrackedCommentFromFile requires a command-stream $ helper');
   }
@@ -514,7 +515,7 @@ export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber,
   } catch (err) {
     return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
   }
-  return postTrackedComment({ $, owner, repo, targetNumber, body });
+  return postTrackedComment({ $, owner, repo, targetNumber, targetType, body });
 };
 
 /**

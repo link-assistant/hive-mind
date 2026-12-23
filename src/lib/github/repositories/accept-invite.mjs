@@ -1,3 +1,4 @@
+import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Auto-accept GitHub invitation for a specific repository/organization.
  *
@@ -17,6 +18,7 @@
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
+import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 import { isInstallationToken } from './write-access.mjs';
 
@@ -24,7 +26,7 @@ const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
 // hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
 const exec = (cmd, opts) =>
-  ghWithRateLimitRetry(() => execRaw(cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
+  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
     label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(cmd),
   });
@@ -49,6 +51,7 @@ const { ghRetry } = lib;
  * @returns {Promise<{acceptedRepo: boolean, acceptedOrg: boolean, skipped?: boolean, unchecked?: string[]}>} Result of acceptance attempts
  */
 export async function autoAcceptInviteForRepo(owner, repo, log, verbose, { run = exec, installationToken = isInstallationToken() } = {}) {
+  if (currentHost().name !== 'github') return { accepted: false };
   const result = { acceptedRepo: false, acceptedOrg: false, unchecked: [] };
   const fullName = `${owner}/${repo}`;
 

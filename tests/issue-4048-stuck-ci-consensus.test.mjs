@@ -23,7 +23,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkCIConsensus, checkAllPRCommitsCI } from '../src/lib/github/merge/repo-actions.mjs';
 import { decideGhostRunAction, describeConsensusDisagreement, dropOutOfBandChecks, findGhostQueuedRuns, partitionOutOfBandChecks, queuedForMs, retriggerGhostRuns, rerunSettledGhostRuns, createGhostRunState } from '../src/lib/github/ci/ci-stuck-runs.mjs';
-import { findIncidentsOverlapping, fetchProviderIncidents, parseStatuspageSummary, getProviderStatusPageUrl } from '../src/lib/tools/provider-status.mjs';
+import { findIncidentsOverlapping, fetchProviderIncidents, parseStatuspageSummary, getProviderStatusPageUrl } from '../src/lib/agents/tools/provider-status.mjs';
 import { buildStuckCiNoticeComment, createStuckCiMonitor } from '../src/lib/github/merge/auto-merge-stuck-ci.mjs';
 import { CI_WAIT_STUCK_MARKER, isToolGeneratedComment, isToolStatusComment } from '../src/lib/github/comments/tool-comments.mjs';
 import { interruptibleSleep, isShutdownInProgress, markShutdownInProgress, parkIfShuttingDown, resetShutdownStateForTests } from '../src/lib/runtime/interruptible-sleep.mjs';

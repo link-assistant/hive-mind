@@ -2,7 +2,7 @@
 
 import process from 'node:process';
 
-import { parseResetTime, calculateWaitTime } from '../src/lib/solve/validation.mjs';
+import { parseResetTime, calculateWaitTime } from '../src/lib/cli/solve/validation.mjs';
 import { test, printSummary, getFailCount } from './test-helpers.mjs';
 
 test('parseResetTime accepts time-only format', () => {

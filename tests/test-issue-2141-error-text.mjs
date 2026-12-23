@@ -17,12 +17,12 @@
 import { strict as assert } from 'assert';
 
 import { stringifyErrorValue, firstErrorText, isPlaceholderErrorText } from '../src/lib/runtime/errors/error-text.mjs';
-import { extractAgentErrorText, detectAgentErrorsInOutput, detectFatalAgentLogRecord } from '../src/lib/tools/agent.mjs';
-import { buildPrePullRequestFailureComment } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
+import { extractAgentErrorText, detectAgentErrorsInOutput, detectFatalAgentLogRecord } from '../src/lib/agents/tools/agent.mjs';
+import { buildPrePullRequestFailureComment } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 import { extractToolErrorCore, formatToolExecutionFailure, isMeaningfulErrorText } from '../src/lib.mjs';
-import { parseQwenStreamJsonOutput } from '../src/lib/tools/qwen.mjs';
-import { parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
-import { parseGeminiJsonOutput } from '../src/lib/tools/gemini.mjs';
+import { parseQwenStreamJsonOutput } from '../src/lib/agents/tools/qwen.mjs';
+import { parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
+import { parseGeminiJsonOutput } from '../src/lib/agents/tools/gemini.mjs';
 import { buildCancelledCIReviewComment } from '../src/lib/github/ci/cancelled-ci-rerun.mjs';
 
 let failures = 0;
@@ -102,7 +102,7 @@ test('isPlaceholderErrorText recognises the [object Object] symptom', () => {
   assert.equal(isPlaceholderErrorText('real failure'), false);
 });
 
-console.log('\nagent adapter (src/lib/tools/agent.mjs)');
+console.log('\nagent adapter (src/lib/agents/tools/agent.mjs)');
 
 // Verbatim shape produced by @link-assistant/agent 0.25.5 `outputJsonEvent('error', { error: props.error })`.
 const AGENT_ERROR_RECORD = {
@@ -164,7 +164,7 @@ test('detectFatalAgentLogRecord ignores ordinary log noise', () => {
   assert.equal(detectFatalAgentLogRecord({ type: 'error', error: 'boom' }), null);
 });
 
-console.log('\nqwen adapter (src/lib/tools/qwen.mjs)');
+console.log('\nqwen adapter (src/lib/agents/tools/qwen.mjs)');
 
 test('qwen error events render structured payloads readably', () => {
   const state = parseQwenStreamJsonOutput(JSON.stringify({ type: 'error', error: { name: 'ProviderAuthError', data: { message: 'invalid api key' } } }));
@@ -173,7 +173,7 @@ test('qwen error events render structured payloads readably', () => {
   assert.ok(state.errors[0].message.includes('invalid api key'), state.errors[0].message);
 });
 
-console.log('\ncodex adapter (src/lib/tools/codex.mjs)');
+console.log('\ncodex adapter (src/lib/agents/tools/codex.mjs)');
 
 test('an object-shaped turn.failed is reported instead of silently dropped', () => {
   const state = parseCodexExecJsonOutput(JSON.stringify({ type: 'turn.failed', error: { name: 'StreamError', data: { message: 'upstream closed the connection' } } }));
@@ -193,7 +193,7 @@ test('string payloads keep their existing behaviour', () => {
   assert.deepEqual(state.streamErrors, [{ message: 'plain stream failure' }]);
 });
 
-console.log('\ngemini adapter (src/lib/tools/gemini.mjs)');
+console.log('\ngemini adapter (src/lib/agents/tools/gemini.mjs)');
 
 test('gemini error payloads render readably', () => {
   const state = parseGeminiJsonOutput(JSON.stringify({ type: 'error', error: { name: 'QuotaExceeded', data: { message: 'daily limit reached' } } }));
@@ -236,7 +236,7 @@ test('formatToolExecutionFailure keeps a readable core', () => {
   assert.equal(message, 'AGENT execution failed with Agent reported error: RetryTimeoutExceededError: Retry timeout exceeded');
 });
 
-console.log('\nfailure notification (src/lib/solve/pre-pr-failure-notifier.mjs)');
+console.log('\nfailure notification (src/lib/cli/solve/pre-pr-failure-notifier.mjs)');
 
 test('the failure comment explains how to make the next run diagnosable', () => {
   const body = buildPrePullRequestFailureComment({

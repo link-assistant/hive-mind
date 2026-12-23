@@ -17,7 +17,7 @@ globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js'
 const use = globalThis.use;
 
 // Import config module
-const configLib = await import('../src/lib/solve/config.mjs');
+const configLib = await import('../src/lib/cli/solve/config.mjs');
 const { initializeConfig, parseArguments } = configLib;
 
 // Import prompt helper

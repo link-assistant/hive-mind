@@ -27,7 +27,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { isLanguageSupportedByTaskImage, LANGUAGES_WITHOUT_TASK_IMAGE_TOOLCHAIN, listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE, TASK_IMAGE_LANGUAGES } from '../src/lib/tasks/image-languages.mjs';
+import { isLanguageSupportedByTaskImage, LANGUAGES_WITHOUT_TASK_IMAGE_TOOLCHAIN, listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE, TASK_IMAGE_LANGUAGES } from '../src/lib/cli/tasks/image-languages.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -94,7 +94,7 @@ assert.match(dockerfile, /^FROM \$\{HIVE_MIND_BOX_IMAGE\}$/m);
 assert.equal(dockerfile.match(/^ARG HIVE_MIND_BOX_IMAGE=(\S+)$/m)?.[1], TASK_IMAGE_BASE, 'Update the language list when the default Box image changes');
 
 const createTestRepo = await readFile(join(repoRoot, 'src/lib/github/cli/create-test-repo.mjs'), 'utf8');
-assert.ok(createTestRepo.includes("from '../../tasks/image-languages.mjs'"), 'create-test-repo reads the published list');
+assert.ok(createTestRepo.includes("from '../../cli/tasks/image-languages.mjs'"), 'create-test-repo reads the published list');
 assert.ok(createTestRepo.includes('const randomLanguage = pickTaskImageLanguage();'), 'and picks from it');
 assert.ok(!/const languages = \['Python'/.test(createTestRepo), 'the old 40-language pool is gone');
 for (const missing of LANGUAGES_WITHOUT_TASK_IMAGE_TOOLCHAIN) {

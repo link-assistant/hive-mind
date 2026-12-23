@@ -22,7 +22,7 @@ console.log('='.repeat(60));
 // Test 1: Verify Sentry imports
 console.log('\nTest 1: Checking Sentry integration imports...');
 try {
-  const fileContent = await readFile(join(__dirname, '../src/telegram-bot.mjs'), 'utf-8');
+  const fileContent = await readFile(join(__dirname, '../src/cli/telegram-bot.mjs'), 'utf-8');
 
   const hasSentryImport = fileContent.includes("await import('./lib/telemetry/sentry.mjs')");
   const hasReportError = fileContent.includes('reportError');
@@ -48,7 +48,7 @@ try {
 // Test 2: Verify Sentry initialization
 console.log('\nTest 2: Checking Sentry initialization...');
 try {
-  const fileContent = await readFile(join(__dirname, '../src/telegram-bot.mjs'), 'utf-8');
+  const fileContent = await readFile(join(__dirname, '../src/cli/telegram-bot.mjs'), 'utf-8');
 
   const hasSentryInit = fileContent.includes('await initializeSentry({');
   const hasDebugParam = fileContent.includes('debug: VERBOSE');
@@ -70,7 +70,7 @@ try {
 // Test 3: Verify improved error handler
 console.log('\nTest 3: Checking improved error handler...');
 try {
-  const fileContent = await readFile(join(__dirname, '../src/telegram-bot.mjs'), 'utf-8');
+  const fileContent = await readFile(join(__dirname, '../src/cli/telegram-bot.mjs'), 'utf-8');
 
   const hasDetailedLogging = fileContent.includes('Error details:');
   const hasSentryReporting = fileContent.includes('reportError(error, {');
@@ -103,7 +103,7 @@ try {
 // Test 4: Verify breadcrumbs are added
 console.log('\nTest 4: Checking breadcrumb tracking...');
 try {
-  const fileContent = await readFile(join(__dirname, '../src/telegram-bot.mjs'), 'utf-8');
+  const fileContent = await readFile(join(__dirname, '../src/cli/telegram-bot.mjs'), 'utf-8');
 
   const hasSolveBreadcrumb = fileContent.includes("message: '/solve command received'");
   const hasHiveBreadcrumb = fileContent.includes("message: '/hive command received'");

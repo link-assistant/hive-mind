@@ -41,47 +41,47 @@ const assert = (condition, message) => {
 };
 
 try {
-  // Test 1: Verify lib/tools/codex.mjs uses os.tmpdir()
-  log('\n1️⃣  Testing lib/tools/codex.mjs...', 'yellow');
-  const codexLibPath = join(__dirname, '../src/lib/tools/codex.mjs');
+  // Test 1: Verify lib/agents/tools/codex.mjs uses os.tmpdir()
+  log('\n1️⃣  Testing lib/agents/tools/codex.mjs...', 'yellow');
+  const codexLibPath = join(__dirname, '../src/lib/agents/tools/codex.mjs');
   const codexLibContent = readFileSync(codexLibPath, 'utf-8');
 
   // Check that os module is imported
-  assert(codexLibContent.includes("await use('os')"), 'lib/tools/codex.mjs imports os module');
+  assert(codexLibContent.includes("await use('os')"), 'lib/agents/tools/codex.mjs imports os module');
 
   // Check that os.tmpdir() is used for prompt file
-  assert(codexLibContent.includes('os.tmpdir()') && codexLibContent.includes('codex_prompt_'), 'lib/tools/codex.mjs uses os.tmpdir() for prompt file');
+  assert(codexLibContent.includes('os.tmpdir()') && codexLibContent.includes('codex_prompt_'), 'lib/agents/tools/codex.mjs uses os.tmpdir() for prompt file');
 
   // Check that old pattern (tempDir, 'codex_prompt.txt') is NOT present
-  assert(!codexLibContent.includes("tempDir, 'codex_prompt.txt'"), 'lib/tools/codex.mjs does NOT use repository workspace for prompt file');
+  assert(!codexLibContent.includes("tempDir, 'codex_prompt.txt'"), 'lib/agents/tools/codex.mjs does NOT use repository workspace for prompt file');
 
   // Check that prompt file has unique name (timestamp + pid)
-  assert(codexLibContent.includes('Date.now()') && codexLibContent.includes('process.pid'), 'lib/tools/codex.mjs creates unique prompt filename');
+  assert(codexLibContent.includes('Date.now()') && codexLibContent.includes('process.pid'), 'lib/agents/tools/codex.mjs creates unique prompt filename');
 
-  // Test 2: Verify lib/tools/opencode.mjs uses os.tmpdir()
-  log('\n2️⃣  Testing lib/tools/opencode.mjs...', 'yellow');
-  const opencodeLibPath = join(__dirname, '../src/lib/tools/opencode.mjs');
+  // Test 2: Verify lib/agents/tools/opencode.mjs uses os.tmpdir()
+  log('\n2️⃣  Testing lib/agents/tools/opencode.mjs...', 'yellow');
+  const opencodeLibPath = join(__dirname, '../src/lib/agents/tools/opencode.mjs');
   const opencodeLibContent = readFileSync(opencodeLibPath, 'utf-8');
 
   // Check that os module is imported
-  assert(opencodeLibContent.includes("await use('os')"), 'lib/tools/opencode.mjs imports os module');
+  assert(opencodeLibContent.includes("await use('os')"), 'lib/agents/tools/opencode.mjs imports os module');
 
   // Check that os.tmpdir() is used for prompt file
-  assert(opencodeLibContent.includes('os.tmpdir()') && opencodeLibContent.includes('opencode_prompt_'), 'lib/tools/opencode.mjs uses os.tmpdir() for prompt file');
+  assert(opencodeLibContent.includes('os.tmpdir()') && opencodeLibContent.includes('opencode_prompt_'), 'lib/agents/tools/opencode.mjs uses os.tmpdir() for prompt file');
 
   // Check that old pattern (tempDir, 'opencode_prompt.txt') is NOT present
-  assert(!opencodeLibContent.includes("tempDir, 'opencode_prompt.txt'"), 'lib/tools/opencode.mjs does NOT use repository workspace for prompt file');
+  assert(!opencodeLibContent.includes("tempDir, 'opencode_prompt.txt'"), 'lib/agents/tools/opencode.mjs does NOT use repository workspace for prompt file');
 
   // Check that prompt file has unique name (timestamp + pid)
-  assert(opencodeLibContent.includes('Date.now()') && opencodeLibContent.includes('process.pid'), 'lib/tools/opencode.mjs creates unique prompt filename');
+  assert(opencodeLibContent.includes('Date.now()') && opencodeLibContent.includes('process.pid'), 'lib/agents/tools/opencode.mjs creates unique prompt filename');
 
-  // Test 3: Verify lib/tools/claude.mjs does NOT create prompt files
-  log('\n3️⃣  Testing lib/tools/claude.mjs...', 'yellow');
-  const claudeLibPath = join(__dirname, '../src/lib/tools/claude.mjs');
+  // Test 3: Verify lib/agents/tools/claude.mjs does NOT create prompt files
+  log('\n3️⃣  Testing lib/agents/tools/claude.mjs...', 'yellow');
+  const claudeLibPath = join(__dirname, '../src/lib/agents/tools/claude.mjs');
   const claudeLibContent = readFileSync(claudeLibPath, 'utf-8');
 
   // Check that claude does not create prompt files
-  assert(!claudeLibContent.includes('claude_prompt.txt') && !claudeLibContent.includes('claude_prompt_'), 'lib/tools/claude.mjs does NOT create prompt files (as expected)');
+  assert(!claudeLibContent.includes('claude_prompt.txt') && !claudeLibContent.includes('claude_prompt_'), 'lib/agents/tools/claude.mjs does NOT create prompt files (as expected)');
 
   // Test 4: Verify .gitignore patterns (informational)
   log('\n4️⃣  Checking .gitignore patterns...', 'yellow');

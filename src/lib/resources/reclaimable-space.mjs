@@ -31,9 +31,9 @@ import { promisify } from 'node:util';
 import { DEFAULT_AGENT_SNAPSHOT_MIN_IDLE_MS, classifyAgentSnapshotStores, getAgentDataHome } from '../agents/snapshot-store.mjs';
 import { DEFAULT_MIN_IDLE_MS, DEFAULT_TMP_ROOT, findBusySolverWorkspaces, listSolverWorkspaces } from './disk-guard.mjs';
 import { collectDockerImageReclaimPlan, measureDockerReclaimableBytes } from '../docker/image-reclaim.mjs';
-import { collectToolchainInventory } from '../tools/runtime/chain-inventory.mjs';
+import { collectToolchainInventory } from '../agents/tools/runtime/chain-inventory.mjs';
 import { measureDiskUsageBytes } from './disk-usage.mjs';
-import { formatBytes } from '../cleanup/index.mjs';
+import { formatBytes } from '../cli/cleanup/index.mjs';
 
 const execFileAsync = promisify(execFile);
 

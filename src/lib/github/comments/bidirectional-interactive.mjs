@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { TERMINAL_CI_BLOCKER_TYPES } from '../../../ci-state/lib/decision.mjs';
 /**
@@ -27,7 +28,7 @@ import { TERMINAL_CI_BLOCKER_TYPES } from '../../../ci-state/lib/decision.mjs';
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 import { extractFrameText, logFinalPrompts } from '../../logging/prompt-log.mjs'; // PR #4083: print every live frame the tool receives
-import { getLiveInputCapability, getLiveInputCapabilityRows, getLiveInputMode, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../../tools/runtime/live-input-capabilities.mjs';
+import { getLiveInputCapability, getLiveInputCapabilityRows, getLiveInputMode, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../../agents/tools/runtime/live-input-capabilities.mjs';
 // Configuration constants
 const CONFIG = {
   // Minimum time between comment checks to avoid rate limiting (in ms)
@@ -285,7 +286,7 @@ export const createBidirectionalHandler = options => {
       return [];
     }
 
-    const comments = [...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/issues/${prNumber}/comments`, 'pull request conversation')), ...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/pulls/${prNumber}/comments`, 'pull request review'))];
+    const comments = [...(await fetchCommentsFromEndpoint(`${conversationPath(owner, repo, prNumber)}`, 'pull request conversation')), ...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/pulls/${prNumber}/comments`, 'pull request review'))];
 
     if (issueNumber && String(issueNumber) !== String(prNumber)) {
       comments.push(...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/issues/${issueNumber}/comments`, 'issue')));
@@ -575,7 +576,7 @@ export const createBidirectionalHandler = options => {
       }
     }
     // Issue metadata (only when issueNumber differs from prNumber to avoid double-fetch)
-    if (issueNumber && issueNumber !== prNumber) {
+    if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) {
       const next = await fetchMetadataSnapshot('issue', issueNumber);
       if (next) {
         if (state.lastIssueSnapshot === null) {
@@ -689,7 +690,7 @@ export const createBidirectionalHandler = options => {
     if (streamStatusToInput) {
       // Take an initial snapshot so the first real diff is meaningful.
       if (prNumber) state.lastPrSnapshot = await fetchMetadataSnapshot('pr', prNumber);
-      if (issueNumber && issueNumber !== prNumber) state.lastIssueSnapshot = await fetchMetadataSnapshot('issue', issueNumber);
+      if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) state.lastIssueSnapshot = await fetchMetadataSnapshot('issue', issueNumber);
       const statusInterval = Math.max(statusPollInterval, CONFIG.MIN_POLL_INTERVAL);
       state.statusPollIntervalId = setInterval(async () => {
         try {

@@ -9,7 +9,7 @@
  */
 
 // Import the formatNumber function
-import { formatNumber, calculateModelCost } from '../src/lib/tools/claude.mjs';
+import { formatNumber, calculateModelCost } from '../src/lib/agents/tools/claude.mjs';
 
 console.log('🧪 Testing Issue #667 Pricing Calculation Fixes\n');
 console.log('='.repeat(60));

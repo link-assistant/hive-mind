@@ -11,7 +11,7 @@
  *
  * - the run is a Docker-isolated task (`HIVE_MIND_PARENT_SESSION_ID`), whose
  *   workspace lives as long as the container. Host workspaces have their own
- *   cleanup (`lib/cleanup/os.mjs`);
+ *   cleanup (`lib/cli/cleanup/os.mjs`);
  * - the workspace is not kept for a resume after a usage limit, which would
  *   only rebuild the caches;
  * - `git status --porcelain` is empty and HEAD is not ahead of its upstream.

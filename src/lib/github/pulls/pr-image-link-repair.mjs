@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
+import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Issue #2239 — repair broken GitHub file links (screenshots above all) that an
  * AI tool wrote into a pull request body or into its own PR comments.
@@ -152,7 +154,7 @@ export const extractGitHubFileLinks = (body, { refCandidates = [] } = {}) => {
 export const rewriteLinkRepository = (link, owner, repo) => {
   const tail = `${link.refPrefix}${link.ref}${link.path ? `/${link.path}` : ''}${link.suffix}`;
   if (link.host === 'raw.githubusercontent.com') return `https://raw.githubusercontent.com/${owner}/${repo}/${tail}`;
-  return `https://github.com/${owner}/${repo}/${link.kind}/${tail}`;
+  return `${hostingRepositoryUrl(owner, repo)}/${link.kind}/${tail}`;
 };
 
 /**
@@ -365,7 +367,7 @@ export const repairPullRequestCommentLinks = async ({ $, owner, repo, prNumber, 
 
   let comments;
   try {
-    const response = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`;
+    const response = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
     if (!response || response.code !== 0) {
       stats.errors++;
       return stats;
@@ -394,7 +396,7 @@ export const repairPullRequestCommentLinks = async ({ $, owner, repo, prNumber, 
     if (!plan.changed || dryRun) continue;
     try {
       const payload = JSON.stringify({ body: await sanitizeForPublication(plan.body) });
-      const edit = await $({ stdin: payload })`gh api repos/${owner}/${repo}/issues/comments/${comment.id} -X PATCH --input -`;
+      const edit = await $({ stdin: payload })`gh api ${conversationPath(owner, repo, prNumber, 'pull', comment.id)} -X PATCH --input -`;
       if (edit && edit.code === 0) {
         stats.edited++;
       } else {

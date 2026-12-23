@@ -6,7 +6,9 @@ import { join } from 'node:path';
 
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { getDockerIsolationImage } from '../../lib/hive/mind-image.mjs';
+import { hostingEnvNames } from '../../lib/git-hosting/hosts.mjs';
+import { taskCredentials } from '../../lib/git-hosting/transport.mjs';
+import { getDockerIsolationImage } from '../../lib/cli/hive/mind-image.mjs';
 import { resolveDockerIsolationMountSources } from '../../lib/docker/mount-namespace.mjs';
 import { clientFor } from './client.mjs';
 
@@ -32,8 +34,8 @@ export async function sidecarPlan({ telegram, token, address, env = process.env,
   const paths = telegram ? ['.config/gh', '.config/git', '.gitconfig'] : credentialPaths;
   const found = await Promise.all(paths.map(path => exists(join(homeDir, path))));
   const mounts = paths.filter((_, index) => found[index]).map(path => ({ source: join(homeDir, path), target: join(home, path) }));
-  const childEnv = { ...env, HIVE_ORCHESTRATOR_TOKEN: token };
-  const pass = ['HIVE_ORCHESTRATOR_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'GIT_CONFIG_GLOBAL'];
+  const childEnv = { ...env, ...(await taskCredentials('gitlab', env)), HIVE_ORCHESTRATOR_TOKEN: token };
+  const pass = ['HIVE_ORCHESTRATOR_TOKEN', ...hostingEnvNames, 'GIT_CONFIG_GLOBAL'];
   let command;
   if (telegram) {
     args.push('--label', `${telegramOwner}=${instance}`);

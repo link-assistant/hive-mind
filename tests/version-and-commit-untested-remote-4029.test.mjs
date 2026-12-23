@@ -48,7 +48,7 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
 
 // 1. Main gained source changes: no rebase, no version, no publish.
 {
-  const h = harness({ diff: 'src/solve.mjs\ntests/solve.test.mjs\nCHANGELOG.md\n' });
+  const h = harness({ diff: 'src/cli/solve.mjs\ntests/solve.test.mjs\nCHANGELOG.md\n' });
   const result = await h.call();
   assert.equal(result.skippedUntestedRemote, true);
   assert.ok(!h.calls.some(call => call.startsWith('git rebase')), 'the untested commits are not rebased into this release');
@@ -57,22 +57,22 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
   assert.equal(h.outputs.version_committed, 'false');
   assert.equal(h.outputs.already_released, 'false', 'the publish step must not run either');
   assert.ok(
-    h.logs.some(line => line.startsWith('::notice::') && line.includes('src/solve.mjs') && line.includes('bbb')),
+    h.logs.some(line => line.startsWith('::notice::') && line.includes('src/cli/solve.mjs') && line.includes('bbb')),
     'the log names the untested files and the commit whose run releases them'
   );
 }
 
 // 2. The same with no changesets left (a re-run): not reported as already released.
 {
-  const h = harness({ diff: 'src/solve.mjs\n', changesets: 0 });
+  const h = harness({ diff: 'src/cli/solve.mjs\n', changesets: 0 });
   await h.call();
   assert.equal(h.outputs.already_released, 'false', 'a re-run does not publish main either');
 }
 
 // 3. Instant (dispatched) releases fail instead of silently dropping the request.
 {
-  const h = harness({ diff: 'src/solve.mjs\n', mode: 'instant' });
-  await assert.rejects(h.call, /changed after this run validated aaa \(src\/solve\.mjs\)\. Dispatch the release again/);
+  const h = harness({ diff: 'src/cli/solve.mjs\n', mode: 'instant' });
+  await assert.rejects(h.call, /changed after this run validated aaa \(src\/cli\/solve\.mjs\)\. Dispatch the release again/);
   assert.ok(!h.calls.some(call => call.startsWith('git push')));
 }
 

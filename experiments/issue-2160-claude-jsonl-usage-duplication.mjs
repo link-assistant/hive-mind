@@ -4,7 +4,7 @@
  * Measure duplicated token-usage records in a Claude Code session transcript (issue #2160, P8).
  *
  * Hive Mind deduplicates transcript entries by `message.id` before summing tokens
- * (src/lib/tools/claude.mjs) and reports how many it skipped. The reported hive run 4c1dedd8 skipped
+ * (src/lib/agents/tools/claude.mjs) and reports how many it skipped. The reported hive run 4c1dedd8 skipped
  * 13-86 duplicates in each of 10 sessions, which is the recurrence evidence for
  * anthropics/claude-code#6805 ("Token Usage Statistics Duplicated in stream-json Mode"). Since #6805
  * was closed as inactive and locked, the recurrence was re-filed with these measurements as

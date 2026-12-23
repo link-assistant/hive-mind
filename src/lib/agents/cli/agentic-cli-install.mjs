@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from '../runtime-probe.mjs';
-import { readCodexStockManifest } from '../../codex/runtime-probe.mjs';
+import { readCodexStockManifest } from '../codex/runtime-probe.mjs';
 import { agentCliPrunesOrphanSnapshots } from '../version-gates.mjs';
 
 const nextLink = command => path.join(path.dirname(command), `.hive-cli-${randomUUID()}`);

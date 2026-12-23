@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { requirementFeedback, requirementSourceDigest } from '../src/lib/github/issues/issue-requirements.mjs';
 import { INTERACTIVE_MODE_COMMENT_MARKER, isToolStatusComment, resetTrackedToolCommentIds, trackToolCommentId } from '../src/lib/github/comments/tool-comments.mjs';
 import { createInteractiveHandler } from '../src/lib/github/comments/interactive-mode.mjs';
-import { getSessionCommentContent, SESSION_TYPES } from '../src/lib/solve/session.mjs';
+import { getSessionCommentContent, SESSION_TYPES } from '../src/lib/cli/solve/session.mjs';
 import { buildFinishedWithoutChangesComment, buildSessionEffectUnverifiedComment } from '../src/lib/github/comments/session-changes.mjs';
 import { buildNoChangesProducedComment } from '../src/lib/github/solve/session-comments.mjs';
 import { buildWorkflowPushRejectedComment } from '../src/lib/github/ci/workflow-push-rejection.mjs';

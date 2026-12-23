@@ -11,6 +11,7 @@
 
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
+import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
 import { cancellableSleep } from '../../runtime/interruptible-sleep.mjs';
@@ -23,7 +24,7 @@ const execRaw = promisify(execCallback);
 // reset instead of bubbling up as a generic fetch failure.
 // hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
 const exec = (cmd, opts = {}) =>
-  ghWithRateLimitRetry(() => execRaw(cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
+  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
     label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(cmd),
   });

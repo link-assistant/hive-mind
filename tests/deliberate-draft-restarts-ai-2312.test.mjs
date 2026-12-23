@@ -192,7 +192,7 @@ await test('the watch loop turns a restart decision into an AI restart with the 
 });
 
 await test('every exit path restores deliberate drafts and PR creation is recorded', () => {
-  assert.match(readSrc('solve.mjs'), /setRunEndHook\([\s\S]{0,200}restoreDeliberateDraftsAtRunEnd/);
+  assert.match(readSrc('cli/solve.mjs'), /setRunEndHook\([\s\S]{0,200}restoreDeliberateDraftsAtRunEnd/);
   assert.match(readSrc('lib/runtime/exit-handler.mjs'), /await runRunEndHookOnce\(\{ code, reason \}\);\n\s+try \{\n\s+await showExitMessage/);
   assert.match(readSrc('lib/github/pulls/auto-pr.mjs'), /markPullRequestCreatedByThisRun\(\{ owner, repo, prNumber: localPrNumber \}\)/);
 });

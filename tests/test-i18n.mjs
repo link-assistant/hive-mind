@@ -103,7 +103,7 @@ await test('Multiline translations use quoted multiline strings', async () => {
   const source = await readFile(new URL('../locales/en.lino', import.meta.url), 'utf8');
   assert.match(source, /\n {12}reply """/, 'expected multiline source to use triple quotes');
   const msg = t('telegram.no_github_link_in_reply');
-  assert.ok(msg.includes('Example: Reply to a message containing a GitHub issue link with `/solve`'));
+  assert.ok(msg.includes('Example: Reply to a message containing a GitHub, GitLab or Bitbucket issue link with `/solve`'));
   assert.ok(msg.includes('\n\nOr with options: `/solve --model opus`'));
 });
 
@@ -119,14 +119,14 @@ await test('Locale catalogues use deeper lino nesting without breaking existing 
   assert.strictEqual(t('error'), 'Error');
   assert.strictEqual(t('error.invalid_github_url'), 'Error: Invalid GitHub URL format');
   assert.strictEqual(t('telegram.help_title'), '🤖 *SwarmMindBot Help*');
-  assert.strictEqual(t('telegram.help.solve.alias.detail'), 'Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`');
-  assert.strictEqual(t('telegram.help.solve.alias_detail'), 'Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`');
+  assert.strictEqual(t('telegram.help.solve.alias.detail'), 'Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`');
+  assert.strictEqual(t('telegram.help.solve.alias_detail'), 'Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`');
 });
 
 await test('Loaded translations expose upstream compatibility aliases', async () => {
   const translations = await loadTranslations('en');
   assert.strictEqual(translations.error, 'Error');
-  assert.strictEqual(translations['telegram.help_solve_alias_detail'], 'Tool aliases imply `--tool <tool>`: `/codex <github-url>` equals `/solve <github-url> --tool codex`');
+  assert.strictEqual(translations['telegram.help_solve_alias_detail'], 'Tool aliases imply `--tool <tool>`: `/codex <url>` equals `/solve <url> --tool codex`');
 });
 
 await test('Per-call locale override', async () => {
@@ -183,13 +183,13 @@ await test('preloadAllLocales does not throw', async () => {
 // 5. CLI --language integration
 console.log('\n5) CLI --language integration');
 await test('task.mjs parser accepts --language ru', async () => {
-  const { parseTaskArguments } = await import('../src/lib/tasks/config.mjs');
+  const { parseTaskArguments } = await import('../src/lib/cli/tasks/config.mjs');
   const argv = parseTaskArguments(['node', 'task.mjs', 'do something', '--language', 'ru']);
   assert.strictEqual(argv.language, 'ru');
 });
 
 await test('task.mjs parser rejects unsupported language', async () => {
-  const { parseTaskArguments } = await import('../src/lib/tasks/config.mjs');
+  const { parseTaskArguments } = await import('../src/lib/cli/tasks/config.mjs');
   // yargs prints to stderr/stdout on validation; suppress for test cleanliness
   const origStderrWrite = process.stderr.write;
   const origStdoutWrite = process.stdout.write;
@@ -210,13 +210,13 @@ await test('task.mjs parser rejects unsupported language', async () => {
 });
 
 await test('hive auto-registers language via passthrough', async () => {
-  const { getSolvePassthroughOptionNames } = await import('../src/lib/hive/config.mjs');
+  const { getSolvePassthroughOptionNames } = await import('../src/lib/cli/hive/config.mjs');
   const names = getSolvePassthroughOptionNames();
   assert.ok(names.includes('language'), 'expected language in hive passthrough list');
 });
 
 await test('SOLVE_OPTION_DEFINITIONS exposes language option', async () => {
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert.ok(SOLVE_OPTION_DEFINITIONS.language, 'expected language in SOLVE_OPTION_DEFINITIONS');
   assert.deepStrictEqual(SOLVE_OPTION_DEFINITIONS.language.choices, ['en', 'ru', 'zh', 'hi']);
 });

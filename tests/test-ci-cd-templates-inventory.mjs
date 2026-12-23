@@ -10,13 +10,13 @@
  */
 import assert from 'node:assert/strict';
 import { ghList } from '../src/lib/github/automation/actions.mjs';
-import { CI_CD_TEMPLATE_OWNER, CI_CD_TEMPLATE_REPO_SUFFIX, diffCiCdTemplates } from '../src/lib/fix/ci-cd.mjs';
+import { CI_CD_TEMPLATE_OWNER, CI_CD_TEMPLATE_REPO_SUFFIX, diffCiCdTemplates } from '../src/lib/cli/fix/ci-cd.mjs';
 
 const repositories = await ghList(`orgs/${CI_CD_TEMPLATE_OWNER}/repos?type=public&per_page=100`);
 const templates = repositories.filter(repository => repository.name.endsWith(CI_CD_TEMPLATE_REPO_SUFFIX));
 console.log(`${CI_CD_TEMPLATE_OWNER} has ${templates.length} *${CI_CD_TEMPLATE_REPO_SUFFIX} repositories: ${templates.map(repository => `${repository.name}${repository.archived ? ' (archived)' : ''}`).join(', ')}`);
 
 const { unlisted, stale } = diffCiCdTemplates(repositories);
-assert.deepEqual(unlisted, [], `Add these templates to CI_CD_TEMPLATES (src/lib/fix/ci-cd.mjs) and docs/CI-CD-BEST-PRACTICES*.md: ${unlisted.join(', ')}`);
+assert.deepEqual(unlisted, [], `Add these templates to CI_CD_TEMPLATES (src/lib/cli/fix/ci-cd.mjs) and docs/CI-CD-BEST-PRACTICES*.md: ${unlisted.join(', ')}`);
 assert.deepEqual(stale, [], `These CI_CD_TEMPLATES entries are no longer active public repositories: ${stale.join(', ')}`);
 console.log('CI_CD_TEMPLATES matches the published pipeline templates.');

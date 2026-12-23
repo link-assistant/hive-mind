@@ -8,9 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { planIncidentBatch } from '../src/hive-manager/task/lib/incident-batch.mjs';
 import { buildSubscriptionBlockedExtraSection } from '../src/lib/sessions/monitor/index.mjs';
-import { buildCodexProcessFailure } from '../src/lib/codex/runtime/process-exit.mjs';
+import { buildCodexProcessFailure } from '../src/lib/agents/codex/runtime/process-exit.mjs';
 import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
-import { classifyTaskFailure } from '../src/lib/tasks/failure-signature.mjs';
+import { classifyTaskFailure } from '../src/lib/cli/tasks/failure-signature.mjs';
 
 const error = 'Error: thread/resume: thread/resume failed: failed to list thread history: thread-store internal error: failed to open thread history database: failed to open thread history DB at /private/thread_history_1.sqlite: error returned from database: (code: 26) file is not a database (code -32603)';
 const log = '[2026-12-19T02:48:20.201Z] [STDERR] ' + error;

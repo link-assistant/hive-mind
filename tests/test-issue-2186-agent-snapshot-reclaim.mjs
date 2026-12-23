@@ -34,7 +34,7 @@ const repoRoot = path.join(__dirname, '..');
 
 const { AGENT_DATA_DIR_NAME, classifyAgentSnapshotStores, DEFAULT_AGENT_SNAPSHOT_MIN_IDLE_MS, describeAgentSnapshotReason, getAgentDataHome, listAgentSnapshotStores, measureAgentSnapshotUsage, readAgentProjectWorktree, reclaimAgentSnapshotStores } = await import('../src/lib/agents/snapshot-store.mjs');
 const { ensureDiskSpaceForWorker } = await import('../src/lib/resources/disk-guard.mjs');
-const { buildResourceMarker, formatResourceSnapshotForLog, parseResourceMarkers, recordResourceSnapshot } = await import('../src/lib/solve/resource-diagnostics.mjs');
+const { buildResourceMarker, formatResourceSnapshotForLog, parseResourceMarkers, recordResourceSnapshot } = await import('../src/lib/cli/solve/resource-diagnostics.mjs');
 
 const NOW = 1_800_000_000_000;
 const MINUTE = 60 * 1000;
@@ -275,18 +275,18 @@ await test('recordResourceSnapshot survives an unreadable agent data home', asyn
 // Issue #2187 moved the success-path cleanup helpers out of
 // lib/github/repositories/repository.mjs, which re-exports them, into their own module to
 // stay under the 1350-line warning threshold (#1593).
-const cleanupLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/solve/cleanup.mjs'), 'utf8');
+const cleanupLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/cli/solve/cleanup.mjs'), 'utf8');
 check(/export const cleanupAgentSnapshotStores/.test(cleanupLib), 'solve exposes an agent-snapshot cleanup step');
 check(/await cleanupAgentSnapshotStores\(\);/.test(cleanupLib), 'the cleanup step is invoked from cleanupTempDirectory');
 const repositoryLib = fs.readFileSync(path.join(repoRoot, 'src', 'lib/github/repositories/repository.mjs'), 'utf8');
-check(/export \{[^}]*cleanupTempDirectory[^}]*\} from '\.\.\/\.\.\/solve\/cleanup\.mjs';/.test(repositoryLib), 'the cleanup steps are still reachable from lib/github/repositories/repository.mjs');
+check(/export \{[^}]*cleanupTempDirectory[^}]*\} from '\.\.\/\.\.\/cli\/solve\/cleanup\.mjs';/.test(repositoryLib), 'the cleanup steps are still reachable from lib/github/repositories/repository.mjs');
 const cleanupTail = cleanupLib.slice(cleanupLib.indexOf('export const cleanupTempDirectory'));
 const keepBranchIndex = cleanupTail.indexOf('await cleanupAgentSnapshotStores();');
 // The branch that decides whether the workspace survives is `shouldKeepDirectory`;
 // the reclamation has to come after it, not inside it.
 check(keepBranchIndex > cleanupTail.indexOf('shouldKeepDirectory') && cleanupTail.indexOf('shouldKeepDirectory') >= 0, 'agent snapshots are reclaimed after the keep/delete decision, i.e. regardless of --auto-cleanup (proposal B)');
 
-const cleanupCli = fs.readFileSync(path.join(repoRoot, 'src', 'cleanup.mjs'), 'utf8');
+const cleanupCli = fs.readFileSync(path.join(repoRoot, 'src', 'cli/cleanup.mjs'), 'utf8');
 check(/--no-agent-snapshots/.test(cleanupCli), 'hive-cleanup documents an opt-out for the new category');
 check(/classifyAgentSnapshotStores/.test(cleanupCli), 'hive-cleanup reports what it would remove using the same classification');
 check(/Agent snapshot stores/.test(cleanupCli), 'hive-cleanup prints a labelled section for agent state');

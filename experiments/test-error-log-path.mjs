@@ -10,13 +10,13 @@ const testScenarios = [
   {
     name: 'Test hive.mjs with invalid URL',
     command: 'node',
-    args: ['src/hive.mjs', 'invalid-url'],
+    args: ['src/cli/hive.mjs', 'invalid-url'],
     expectedPattern: /Full log file:.*\/hive-.*\.log/,
   },
   {
     name: 'Test solve.mjs without arguments',
     command: 'node',
-    args: ['src/solve.mjs'],
+    args: ['src/cli/solve.mjs'],
     expectedPattern: /Missing required github issue/,
   },
 ];

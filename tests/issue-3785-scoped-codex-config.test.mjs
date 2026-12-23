@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
-import { DEFAULT_PLAYWRIGHT_MCP } from '../src/lib/codex/repository-config.mjs';
-import { buildCodexTaskScopeNamespace, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
+import { DEFAULT_PLAYWRIGHT_MCP } from '../src/lib/agents/codex/repository-config.mjs';
+import { buildCodexTaskScopeNamespace, runCodexCapabilityPreflight } from '../src/lib/agents/codex/capability-preflight.mjs';
 
 const parseConfig = text => parse(text, { integersAsBigInt: 'asNeeded' });
 

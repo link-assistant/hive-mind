@@ -1,3 +1,5 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+
 /**
  * User repository permissions are not installation-token permissions. GitHub
  * can return all five user roles as false even when an installation token has
@@ -6,7 +8,7 @@
  * user fork. Installation tokens have the documented ghs_ prefix, including
  * GitHub's newer stateless format; never log the token itself.
  */
-export function repositoryWriteAccess(permissions, token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '') {
+export function repositoryWriteAccess(permissions, token = currentHost().name === 'github' ? process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '' : '') {
   if (isInstallationToken(token) || !permissions || typeof permissions !== 'object') return null;
   if (permissions.push === true || permissions.admin === true || permissions.maintain === true) return true;
   return ['push', 'admin', 'maintain'].some(role => permissions[role] === false) ? false : null;

@@ -7,7 +7,7 @@
 // (--tool/--model/--fallback-model/--verbose/--fork/--attach-logs), so the
 // resumed session ran with thinking OFF and never auto-merged the PR. The fix
 // replays every original option through one definition-driven mechanism
-// (src/lib/cli/option-forwarding.mjs + src/lib/solve/forwarded-args.mjs).
+// (src/lib/cli/option-forwarding.mjs + src/lib/cli/solve/forwarded-args.mjs).
 //
 // See: https://github.com/link-assistant/hive-mind/issues/3190
 
@@ -15,10 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildOptionTokenIndex, partitionRawCliArgs, forwardRawCliArgs, buildArgsFromParsedArgv, kebabToCamel } from '../src/lib/cli/option-forwarding.mjs';
-import { getManualResumeSolveCliArgs, getPreservedSolveCliArgs, SOLVE_CLI_OPTION_DEFINITIONS, SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS, SOLVE_MANUAL_RESUME_CONTROLLED_OPTIONS, SOLVE_RELAUNCH_STATE_OPTIONS } from '../src/lib/solve/forwarded-args.mjs';
-import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/solve/config.mjs';
-import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
-import { buildSolveResumeCommand } from '../src/lib/solve/resume-command.mjs';
+import { getManualResumeSolveCliArgs, getPreservedSolveCliArgs, SOLVE_CLI_OPTION_DEFINITIONS, SOLVE_AUTO_RELAUNCH_CONTROLLED_OPTIONS, SOLVE_MANUAL_RESUME_CONTROLLED_OPTIONS, SOLVE_RELAUNCH_STATE_OPTIONS } from '../src/lib/cli/solve/forwarded-args.mjs';
+import { SOLVE_OPTION_DEFINITIONS, parseArguments } from '../src/lib/cli/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
+import { buildSolveResumeCommand } from '../src/lib/cli/solve/resume-command.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(__dirname, '..', 'src');
@@ -191,7 +191,7 @@ await test('auto-resume relaunch replays preserved options and no longer drops -
 });
 
 await test('every buildSolveResumeCommand call passes the preserved options', () => {
-  for (const file of ['solve.mjs', 'lib/tools/gemini.mjs']) {
+  for (const file of ['cli/solve.mjs', 'lib/agents/tools/gemini.mjs']) {
     const source = fs.readFileSync(path.join(SRC, file), 'utf8');
     const calls = source.match(/buildSolveResumeCommand\(\{[^}]*\}\)/g) || [];
     assert(calls.length > 0, `${file}: no buildSolveResumeCommand calls found`);

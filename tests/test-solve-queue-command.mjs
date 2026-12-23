@@ -347,7 +347,7 @@ await asyncTest('help message includes /queue using backtick code block', async 
 });
 
 await asyncTest('telegram-bot.mjs fallback routes only the /queue command', async () => {
-  const content = await readFile(join(__dirname, '..', 'src', 'telegram-bot.mjs'), 'utf-8');
+  const content = await readFile(join(__dirname, '..', 'src', 'cli/telegram-bot.mjs'), 'utf-8');
   assert.ok(content.includes('queue: handleSolveQueueCommand'), 'Text fallback should include the /queue alias handler');
   assert.ok(!content.includes('solve_queue: handleSolveQueueCommand'), 'Text fallback should not include legacy solve_queue handler');
   assert.ok(!content.includes('solvequeue: handleSolveQueueCommand'), 'Text fallback should not include legacy solvequeue handler');

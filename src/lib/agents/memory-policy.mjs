@@ -38,7 +38,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2178
  */
 
-import { GEMINI_FAMILY_SETTINGS_PATHS, ensureGeminiFamilySettings, resolveGeminiFamilySettingsPath } from '../gemini/family-settings.mjs';
+import { GEMINI_FAMILY_SETTINGS_PATHS, ensureGeminiFamilySettings, resolveGeminiFamilySettingsPath } from './gemini/family-settings.mjs';
 
 export { GEMINI_FAMILY_SETTINGS_PATHS, resolveGeminiFamilySettingsPath };
 

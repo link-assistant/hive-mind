@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const bot = fileURLToPath(new URL('../../src/telegram-bot.mjs', import.meta.url));
+const bot = fileURLToPath(new URL('../../src/cli/telegram-bot.mjs', import.meta.url));
 
 export function matchesDryRun({ status, error, signal, stdout, stderr }, expectedSuccess) {
   if (error || signal || status === null) return false;

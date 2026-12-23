@@ -11,10 +11,10 @@
 import { buildUserMention } from '../buildUserMention.mjs';
 import { calculateLevenshteinDistance } from '../../cli/option-suggestions.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
-import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from '../../solve/config.mjs';
+import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from '../../cli/solve/config.mjs';
 import { normalizeRouting } from '../../../orchestrator/lib/options.mjs';
 import { parseArgsWithYargs } from '../solve/command.mjs';
-import { FIX_MODES, parseFixRepository } from '../../fix/args.mjs';
+import { FIX_MODES, parseFixRepository } from '../../cli/fix/args.mjs';
 import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../messages/telegram-markdown.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
@@ -22,7 +22,7 @@ import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../isolati
 import { mergeArgsWithOverrides } from '../../cli/args-overrides.mjs';
 import { moveArgumentToFront, parseCommandArgs } from '../solve/command.mjs';
 import { safeReply as defaultSafeReply } from '../messages/telegram-safe-reply.mjs';
-import { partitionFixArgs } from '../../fix/args.mjs';
+import { partitionFixArgs } from '../../cli/fix/args.mjs';
 import { formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 
 export const FIX_COMMAND_NAMES = Object.freeze(['fix']);
@@ -166,7 +166,7 @@ export function registerFixCommand(bot, options) {
 
     const built = buildFixCommandArgs(ctx.message.text);
     if (!built.repository) {
-      await safeReply(ctx, `❌ Missing GitHub repository URL. Usage: \`${commandDisplay} <github-repository-url> [options]\`\n\nExample: \`${commandDisplay} https://github.com/owner/repo\``, { reply_to_message_id: ctx.message.message_id });
+      await safeReply(ctx, `❌ Missing repository URL. Usage: \`${commandDisplay} <repository-url> [options]\`\n\nExample: \`${commandDisplay} https://github.com/owner/repo\``, { reply_to_message_id: ctx.message.message_id });
       return;
     }
 

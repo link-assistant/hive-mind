@@ -26,7 +26,7 @@ test('all loader pins are production dependencies', () => {
 test('real solve reaches help and URL validation offline', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'solve-offline-'));
   t.after(() => rmSync(cwd, { force: true, recursive: true }));
-  const cli = fileURLToPath(new URL('../src/solve.mjs', import.meta.url));
+  const cli = fileURLToPath(new URL('../src/cli/solve.mjs', import.meta.url));
   // Block loader fetches on all supported Node releases, even when the
   // permission model does not yet support network restrictions.
   const deny = 'globalThis.fetch = () => { console.error("unexpected fetch"); process.exit(99) }';

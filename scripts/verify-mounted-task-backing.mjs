@@ -1,4 +1,5 @@
 // Runs inside a packaged root image. Only disposable synthetic state is mounted.
+import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,9 +9,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const entry = await fs.realpath(process.argv[2]);
-const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(path.dirname(entry), 'lib/docker/isolation/index.mjs')));
-const { mergeTaskDatabases } = await import(pathToFileURL(path.join(path.dirname(entry), 'codex-state/forks.mjs')));
+const source = await installedHiveSource(process.argv[2]);
+const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
+const { mergeTaskDatabases } = await import(pathToFileURL(path.join(source, 'codex-state/forks.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;
 const expectedHome = process.env.HIVE_MOUNT_TEST_EXPECTED_HOME;
 const fixture = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture';

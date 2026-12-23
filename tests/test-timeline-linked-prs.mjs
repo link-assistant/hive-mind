@@ -50,7 +50,7 @@ test('Issue #1413: Document the false positive problem with text search', () => 
   // though PR #843 only closes issue #817, NOT issue #1411.
   //
   // The false positive occurred because PR #843's body contains a code snippet
-  // from src/lib/tools/claude.mjs showing source code with line number "1411→" adjacent
+  // from src/lib/agents/tools/claude.mjs showing source code with line number "1411→" adjacent
   // to other code, which the GitHub full-text index matched as "fixes #1411".
   //
   // IMPACT:

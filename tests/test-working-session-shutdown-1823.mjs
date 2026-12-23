@@ -14,7 +14,7 @@
  * Suites:
  *   1. lib/sessions/working-session.mjs unit API (state machine + force-kill helper).
  *   2. Static wiring checks across solve.mjs, lib/runtime/exit-handler.mjs, lib/runtime/interruptible-sleep.mjs,
- *      lib/solve/config.mjs and lib/hive/config.mjs.
+ *      lib/cli/solve/config.mjs and lib/cli/hive/config.mjs.
  *   3. Integration: a deferred interrupt during a protected session does NOT exit; the process
  *      auto-commits and exits with the signal's code only AFTER the session ends.
  *   4. Integration: a SECOND interrupt during a protected session force-stops (auto-commit + exit).
@@ -119,7 +119,7 @@ console.log('\n🧪 Suite 2: static wiring checks');
 console.log('─'.repeat(60));
 
 {
-  const solve = await readFile(join(repoRoot, 'src', 'solve.mjs'), 'utf-8');
+  const solve = await readFile(join(repoRoot, 'src', 'cli/solve.mjs'), 'utf-8');
   assert(solve.includes('configureWorkingSession'), 'solve.mjs configures the working-session guard');
   assert(/configureWorkingSession\(\{ enabled: argv\['do-not-shutdown-in-the-middle-of-working-session'\]/.test(solve), 'solve.mjs enables the guard from the CLI flag');
   assert(solve.includes('beginWorkingSession()'), 'solve.mjs begins the AI working session before dispatch');
@@ -141,10 +141,10 @@ console.log('─'.repeat(60));
   assert(sleep.includes("process.on('SIGTERM', onInterrupt)"), 'interruptible-sleep resolves early on SIGTERM (idle/CI-wait stops immediately)');
   assert(sleep.includes("process.on('SIGINT', onInterrupt)"), 'interruptible-sleep still resolves early on SIGINT');
 
-  const solveConfig = await readFile(join(repoRoot, 'src', 'lib/solve/config.mjs'), 'utf-8');
+  const solveConfig = await readFile(join(repoRoot, 'src', 'lib/cli/solve/config.mjs'), 'utf-8');
   assert(/'do-not-shutdown-in-the-middle-of-working-session':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'solve defines the option with default false (standalone behavior unchanged)');
 
-  const hiveConfig = await readFile(join(repoRoot, 'src', 'lib/hive/config.mjs'), 'utf-8');
+  const hiveConfig = await readFile(join(repoRoot, 'src', 'lib/cli/hive/config.mjs'), 'utf-8');
   assert(/'do-not-shutdown-in-the-middle-of-working-session':\s*\{[\s\S]*?default:\s*true/.test(hiveConfig), 'hive overrides the option default to true (forwarded to each /solve worker)');
 }
 

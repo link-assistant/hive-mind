@@ -21,10 +21,10 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createToolCallLoopGuard, REPEATED_TOOL_CALL_REASON, resetRepeatedToolCallState, takeRepeatedToolCallFeedback, takeRepeatedToolCallVerdict } from '../src/lib/tools/runtime/call-loop-guard.mjs';
+import { createToolCallLoopGuard, REPEATED_TOOL_CALL_REASON, resetRepeatedToolCallState, takeRepeatedToolCallFeedback, takeRepeatedToolCallVerdict } from '../src/lib/agents/tools/runtime/call-loop-guard.mjs';
 import { createRepeatedToolCallBreaker } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
 import { classifySessionResult } from '../src/lib/sessions/result.mjs';
-import { buildAgentBudgetStats, buildBudgetStatsString } from '../src/lib/claude/runtime/budget-stats.mjs';
+import { buildAgentBudgetStats, buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -187,15 +187,15 @@ await test('the reason is posted to the pull request', async () => {
 
 await test('every adapter feeds the shared guard, and the restart loop hands over its feedback', async () => {
   for (const adapter of ['codex', 'agent', 'opencode', 'gemini', 'qwen']) {
-    const source = await readFile(join(repoRoot, 'src', `lib/tools/${adapter}.mjs`), 'utf8');
+    const source = await readFile(join(repoRoot, 'src', `lib/agents/tools/${adapter}.mjs`), 'utf8');
     assert.match(source, /createToolCallLoopGuard\(\{ log, limit: resolveRepeatedToolCallLimit\(\{ argv \}\), stopSession/, `${adapter} creates the guard`);
     assert.match(source, /await toolCallLoopGuard\.observeOutput\(/, `${adapter} feeds its stdout`);
   }
-  assert.match(await readFile(join(repoRoot, 'src', 'lib/tools/claude.mjs'), 'utf8'), /publishRepeatedToolCallVerdict\(toolCallLoop\)/, 'claude publishes its own breaker verdict');
+  assert.match(await readFile(join(repoRoot, 'src', 'lib/agents/tools/claude.mjs'), 'utf8'), /publishRepeatedToolCallVerdict\(toolCallLoop\)/, 'claude publishes its own breaker verdict');
   const restart = await readFile(join(repoRoot, 'src', 'lib/github/solve/restart-shared.mjs'), 'utf8');
   assert.match(restart, /\.\.\.takeRepeatedToolCallFeedback\(\)\]/);
   assert.match(restart, /await classifySessionResult\(/);
-  const solve = await readFile(join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+  const solve = await readFile(join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
   assert.match(solve, /await classifySessionResult\(/);
   assert.match(solve, /\|\| toolResult\.restartWithFeedback;/, 'a breaker stop with a restart loop is not a terminal failure');
   assert.match(solve, /&& !toolResult\.restartWithFeedback;/, 'and not a critical error that auto-commits');

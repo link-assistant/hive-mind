@@ -1,3 +1,4 @@
+import { parseCloudUrl } from '../git-hosting/hosts.mjs';
 /**
  * Work accounting for queue display and admission (#4021). A vendor service's
  * lifetime is not a task: app-server work is represented by live executions.
@@ -110,7 +111,7 @@ export function classifyToolProcesses(records, diagnostics = []) {
     for (const pid of lineage) {
       const argv = byPid.get(pid)?.argv || [];
       const launchIndex = argv.findIndex((arg, index) => index < 2 && /^(?:solve|solve\.mjs)$/.test(basename(arg)));
-      if (launchIndex >= 0) job.url ||= argv.slice(launchIndex + 1).find(arg => /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+\/?$/.test(arg)) || null;
+      if (launchIndex >= 0) job.url ||= argv.slice(launchIndex + 1).find(arg => (arg.startsWith('https://') && parseCloudUrl(arg)?.number) || /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+\/?$/.test(arg)) || null;
     }
     jobs.set(key, job);
   }

@@ -1,8 +1,8 @@
 import { t } from '../i18n/i18n.mjs';
 import { escapeMarkdown } from '../telegram/messages/telegram-markdown.mjs';
 import { FAILURE_SESSION_STATUSES, KILLED_SESSION_STATUSES, isKilledSessionStatus, describeExitSignal, describeCommandStartFailure, normalizeExitCode } from '../sessions/status.mjs';
-import { EXIT_CODE_HIVE_NO_WORK, EXIT_CODE_HIVE_INCOMPLETE } from '../hive/run-outcome.mjs';
-import { EXIT_CODE_SOLVE_NO_CHANGES } from '../solve/exit-codes.mjs';
+import { EXIT_CODE_HIVE_NO_WORK, EXIT_CODE_HIVE_INCOMPLETE } from '../cli/hive/run-outcome.mjs';
+import { EXIT_CODE_SOLVE_NO_CHANGES } from '../cli/solve/exit-codes.mjs';
 
 function text(locale, key, fallback, params = {}) {
   if (!locale) return fallback;

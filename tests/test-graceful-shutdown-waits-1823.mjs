@@ -86,8 +86,8 @@ console.log('\n🧪 Test Suite 2: hive.mjs implementation');
 console.log('─'.repeat(60));
 
 {
-  const hive = await readFile(join(repoRoot, 'src', 'hive.mjs'), 'utf-8');
-  const shutdown = await readFile(join(repoRoot, 'src', 'lib/hive/shutdown.mjs'), 'utf-8');
+  const hive = await readFile(join(repoRoot, 'src', 'cli/hive.mjs'), 'utf-8');
+  const shutdown = await readFile(join(repoRoot, 'src', 'lib/cli/hive/shutdown.mjs'), 'utf-8');
 
   // hive.mjs owns: signal delegation, detached spawn, child tracking, neutral stderr tagging,
   // and wiring the shutdown manager.
@@ -102,7 +102,7 @@ console.log('─'.repeat(60));
   assert(hive.includes('worker-${workerId} stderr]'), 'hive.mjs tags solve stderr with a neutral "stderr" marker');
   assert(hive.includes('Issue #1823'), 'hive.mjs references Issue #1823 in comments');
 
-  // lib/hive/shutdown.mjs owns: the uncapped graceful wait + the second-interrupt force-kill.
+  // lib/cli/hive/shutdown.mjs owns: the uncapped graceful wait + the second-interrupt force-kill.
   assert(shutdown.includes('forceKillActiveSolveChildren'), 'shutdown lib has a force-kill helper for a second interrupt');
   assert(shutdown.includes('process.kill(-child.pid'), 'force-kill targets the whole process group via negative pid');
   assert(shutdown.includes('Received second'), 'a second interrupt triggers force-stop messaging');
@@ -114,7 +114,7 @@ console.log('─'.repeat(60));
   assert(shutdown.includes("process.kill(child.pid, 'SIGTERM')"), 'forwarding targets the solve PROCESS via positive pid (command-stream ignores SIGTERM)');
 
   // hive enables the working-session guard for every solve worker by default (the one CTRL+C change).
-  const hiveConfig = await readFile(join(repoRoot, 'src', 'lib/hive/config.mjs'), 'utf-8');
+  const hiveConfig = await readFile(join(repoRoot, 'src', 'lib/cli/hive/config.mjs'), 'utf-8');
   assert(hiveConfig.includes("'do-not-shutdown-in-the-middle-of-working-session'"), 'hive registers the working-session option');
   assert(/do-not-shutdown-in-the-middle-of-working-session'[\s\S]*?default: true/.test(hiveConfig), 'hive defaults the working-session guard to true (forwarded to each /solve)');
 
@@ -314,7 +314,7 @@ console.log('\n🧪 Test Suite 6: createShutdownManager runtime behavior');
 console.log('─'.repeat(60));
 
 {
-  const { createShutdownManager } = await import(join(repoRoot, 'src', 'lib/hive/shutdown.mjs'));
+  const { createShutdownManager } = await import(join(repoRoot, 'src', 'lib/cli/hive/shutdown.mjs'));
 
   // Mock process.kill so we can observe force-kill calls without touching real processes.
   const realKill = process.kill;

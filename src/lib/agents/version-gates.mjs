@@ -6,9 +6,9 @@
  * failing, so the caller refuses to start instead of trusting the result. The
  * comments on each constant record which upstream issue moved the floor.
  *
- * Extracted from `src/lib/tools/agent.mjs` when issue #2186 pushed that file past the
+ * Extracted from `src/lib/agents/tools/agent.mjs` when issue #2186 pushed that file past the
  * 1350-line warning threshold enforced by `scripts/check-file-line-limits.sh`.
- * `lib/tools/agent.mjs` re-exports every name here, so importers are unaffected.
+ * `lib/agents/tools/agent.mjs` re-exports every name here, so importers are unaffected.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2198
  */

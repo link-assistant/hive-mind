@@ -19,7 +19,7 @@
 // returned `null`, and the unguarded `data.type` access threw
 // "Cannot read properties of null (reading 'type')", aborting the whole solve.
 
-import { parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
+import { parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
 
 // A realistic chunk: a real Codex event, then the echoed source line `null`,
 // then another real event.

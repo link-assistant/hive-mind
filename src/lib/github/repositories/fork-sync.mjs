@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { checkSetupFetch, repositoryFailure } from '../../runtime/errors/repository-setup-failure.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -46,6 +48,8 @@ const resolveSolveCommand = argv => {
 
 const extractGitHubUrlNumber = argv => {
   const url = String(argv.url || argv['issue-url'] || argv._?.[0] || '');
+  const cloud = parseCloudUrl(url);
+  if (cloud?.valid && cloud.number) return { type: cloud.type === 'pull' ? 'pulls' : 'issues', number: String(cloud.number) };
   const match = url.match(/github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)/i);
   return match ? { type: match[1] === 'pull' ? 'pulls' : 'issues', number: match[2] } : null;
 };
@@ -120,7 +124,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
     await log(`${formatAligned('ℹ️', 'Upstream exists:', 'Using existing upstream remote')}`);
   } else {
     // Add upstream remote since it doesn't exist
-    const upstreamResult = await $({ cwd: tempDir })`git remote add upstream https://github.com/${upstreamRemote}.git`;
+    const upstreamResult = await $({ cwd: tempDir })`git remote add upstream ${hostingRepositoryUrl(upstreamRemote)}.git`;
 
     if (upstreamResult.code === 0) {
       await log(`${formatAligned('✅', 'Upstream set:', upstreamRemote)}`);
@@ -193,7 +197,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
 
               if (!pushDecision.shouldPush) {
                 await log(`${formatAligned('ℹ️', 'Skipping fork push:', `${upstreamDefaultBranch} synced locally only`)}`);
-                await log(`${formatAligned('', 'Reason:', `Fork ${forkedRepo} is owned by ${pushDecision.forkOwner}, not ${currentUser || 'the current user'}`)}`, {
+                await log(`${formatAligned('', 'Reason:', pushDecision.reason === 'workspace-owned' ? 'A Bitbucket workspace owns the fork' : `Fork ${forkedRepo} is owned by ${pushDecision.forkOwner}, not ${currentUser || 'the current user'}`)}`, {
                   verbose: true,
                 });
                 await log(`${formatAligned('', 'Next:', 'Continuing on the PR branch (maintainer edits allowed on the PR head only)')}`, {
@@ -309,7 +313,7 @@ export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, 
                       await log('     • Insufficient permissions to force push');
                       await log('');
                       await log('  🔧 Manual resolution:');
-                      await log(`     1. Visit your fork: https://github.com/${forkedRepo}`);
+                      await log(`     1. Visit your fork: ${hostingRepositoryUrl(forkedRepo)}`);
                       await log('     2. Check branch protection settings');
                       await log('     3. Manually sync fork with upstream:');
                       await log('        git fetch upstream');

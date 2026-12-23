@@ -418,7 +418,7 @@ test "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}" = '1h'
 test "${CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL:-}" = '1h'
 
 echo "Checking the installed stock-runtime baseline..."
-node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs"
+node "$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")/verify-agent-runtime.mjs"
 
 echo ""
 echo "Checking Playwright MCP registration in Claude and Codex..."

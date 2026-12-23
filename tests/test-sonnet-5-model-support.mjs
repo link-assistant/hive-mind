@@ -10,7 +10,7 @@
 import assert from 'assert';
 
 const { CLAUDE_MODELS, MODELS_SUPPORTING_1M_CONTEXT, validateModelName, supports1mContext, getAvailableModelNames, claudeModels, defaultModels, resolveDefaultFallbackModel, primaryModelNames } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/lib/tools/claude.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
 const { isSonnet5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel, claudeCode, getClaudeEnv, getThinkingLevelToTokens } = await import('../src/lib/config/config.mjs');
 const { canonicalTier } = await import('../src/lib/github/solve/escalate.mjs');
 
@@ -44,7 +44,7 @@ test('CLAUDE_MODELS.sonnet maps to claude-sonnet-5-6', () => {
   assert.strictEqual(CLAUDE_MODELS['sonnet'], 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 
-test('availableModels.sonnet (lib/tools/claude.mjs) maps to claude-sonnet-5', () => {
+test('availableModels.sonnet (lib/agents/tools/claude.mjs) maps to claude-sonnet-5', () => {
   assert.strictEqual(availableModels['sonnet'], 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 

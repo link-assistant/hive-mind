@@ -115,14 +115,14 @@ test('the organize classifier logs the exact prompts each tool receives', async 
 
 test('every AI tool call site prints its final prompts without a verbose gate', () => {
   const callSites = {
-    'src/lib/tools/claude.mjs': 1,
-    'src/lib/tools/codex.mjs': 1,
-    'src/lib/tools/agent.mjs': 1,
-    'src/lib/tools/opencode.mjs': 1,
-    'src/lib/tools/gemini.mjs': 1,
-    'src/lib/tools/qwen.mjs': 1,
-    'src/lib/tools/agent-commander.mjs': 1,
-    'src/task.mjs': 1,
+    'src/lib/agents/tools/claude.mjs': 1,
+    'src/lib/agents/tools/codex.mjs': 1,
+    'src/lib/agents/tools/agent.mjs': 1,
+    'src/lib/agents/tools/opencode.mjs': 1,
+    'src/lib/agents/tools/gemini.mjs': 1,
+    'src/lib/agents/tools/qwen.mjs': 1,
+    'src/lib/agents/tools/agent-commander.mjs': 1,
+    'src/cli/task.mjs': 1,
     'src/lib/organize/ai.mjs': 1,
     'src/lib/github/comments/bidirectional-interactive.mjs': 1,
   };

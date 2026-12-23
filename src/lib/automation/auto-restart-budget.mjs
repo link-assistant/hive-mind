@@ -31,7 +31,7 @@
  *     result stays visible instead of being silently discarded.
  *
  * The counter is a module-level singleton for the same reason
- * `lib/claude/pricing/cost-accumulator.mjs` is: the two subsystems are separate
+ * `lib/agents/claude/pricing/cost-accumulator.mjs` is: the two subsystems are separate
  * modules invoked sequentially from `solve.mjs` and never see each other's
  * state, and one `solve` process handles exactly one logical run.
  */

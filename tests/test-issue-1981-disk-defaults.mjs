@@ -12,9 +12,9 @@ import { fileURLToPath } from 'url';
 import { strict as assert } from 'node:assert';
 import { systemLimits } from '../src/lib/config/config.mjs';
 import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, isEnqueueStrategy, isRejectStrategy } from '../src/lib/queue/config.mjs';
-import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
-import { createYargsConfig as createTaskYargsConfig } from '../src/lib/tasks/config.mjs';
+import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/cli/hive/config.mjs';
+import { createYargsConfig as createTaskYargsConfig } from '../src/lib/cli/tasks/config.mjs';
 import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
@@ -88,7 +88,7 @@ function runTelegramDryRun(args = []) {
     }
     env.TELEGRAM_BOT_TOKEN = 'test-token-issue-1981';
 
-    const proc = spawn(process.execPath, [join(projectRoot, 'src/telegram-bot.mjs'), '--dry-run', ...args], {
+    const proc = spawn(process.execPath, [join(projectRoot, 'src/cli/telegram-bot.mjs'), '--dry-run', ...args], {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });

@@ -17,7 +17,7 @@ import path from 'node:path';
 
 import { runFormalAiIdleDuties } from '../src/lib/formal-ai/maintenance.mjs';
 import { resolveFormalAiSidecarStatePath } from '../src/lib/formal-ai/sidecar.mjs';
-import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { finalizeSolveProcess } from '../src/lib/cli/solve/finalize.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 const tempEnv = () => ({ HIVE_MIND_STATE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-idle-')), HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-idle-home-')) });
@@ -75,7 +75,7 @@ test('solve runs the idle duties when it finishes, and their failure cannot chan
 });
 
 test('hive runs the idle duties for as long as it monitors', () => {
-  const hive = fs.readFileSync(path.join(repositoryRoot, 'src', 'hive.mjs'), 'utf8');
+  const hive = fs.readFileSync(path.join(repositoryRoot, 'src', 'cli/hive.mjs'), 'utf8');
   assert.match(hive, /startFormalAiMaintenance\(\{ log, verbose: argv\.verbose, runTick: runFormalAiIdleDuties \}\)/);
   assert.match(hive, /formalAiIdleMaintenance\.stop\(\)/);
 });

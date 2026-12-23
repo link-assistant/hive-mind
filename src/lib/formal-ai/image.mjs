@@ -54,7 +54,7 @@
 import { commandOutput } from '../runtime/errors/transient-errors.mjs';
 import { dockerExecFileAsync, pullDockerImage } from '../docker/pull-detached.mjs';
 import { FORMAL_AI_BOOTSTRAP_VERSION, isFormalAiVersionAtLeast, parseFormalAiVersion } from './version.mjs';
-import { getDockerIsolationImage } from '../hive/mind-image.mjs';
+import { getDockerIsolationImage } from '../cli/hive/mind-image.mjs';
 
 const execFileAsync = dockerExecFileAsync;
 

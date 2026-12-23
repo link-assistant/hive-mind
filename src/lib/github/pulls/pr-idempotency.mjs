@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
 
 /**
  * Make `gh pr create` safe to retry.
@@ -40,7 +41,7 @@ const errorText = error => {
 export const isPullRequestAlreadyExistsError = error => {
   const text = errorText(error).toLowerCase();
   if (!text) return false;
-  return text.includes('a pull request already exists') || (text.includes('pull request') && text.includes('already exists'));
+  return (text.includes('merge request') || text.includes('pull request')) && text.includes('already exists');
 };
 
 /**
@@ -48,7 +49,8 @@ export const isPullRequestAlreadyExistsError = error => {
  *
  * `gh pr list --head` matches on the branch name; for a fork the head is
  * `owner:branch`, and GitHub still indexes it under the bare branch name, so
- * the bare name is what we query with.
+ * the bare name is what we query with. Other adapters match both the source
+ * project and the branch, so retain the entire path there.
  *
  * @param {object} params
  * @param {string} params.owner
@@ -59,7 +61,7 @@ export const isPullRequestAlreadyExistsError = error => {
  * @returns {Promise<string|null>} PR URL, or null when none could be resolved.
  */
 export const findExistingPullRequestUrl = async ({ owner, repo, headRef, execGh, log = null }) => {
-  const branch = String(headRef || '').includes(':') ? String(headRef).split(':').pop() : String(headRef || '');
+  const branch = currentHost().name === 'github' && String(headRef || '').includes(':') ? String(headRef).split(':').pop() : String(headRef || '');
   if (!branch) return null;
   try {
     const { stdout } = await execGh(`gh pr list --repo ${owner}/${repo} --head ${branch} --state all --limit 1 --json url,number,state`, {

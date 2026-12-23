@@ -9,6 +9,13 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 
+// Resolve npm's launcher symlink before looking for the installed libraries.
+// Published versions have used both src/hive.mjs and src/cli/hive.mjs.
+export async function installedHiveSource(launcher) {
+  const directory = path.dirname(await fs.realpath(launcher));
+  return path.basename(directory) === 'cli' ? path.dirname(directory) : directory;
+}
+
 export function assertMountedClaudeVersion(label, expected = process.env.HIVE_MIND_CLAUDE_CODE_VERSION) {
   assert.match(label, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \(Claude Code\)$/u);
   if (expected) assert.equal(label, `${expected} (Claude Code)`, 'Installed Claude differs from the configured image version.');

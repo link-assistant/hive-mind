@@ -1,5 +1,7 @@
 # 实验性 X 机器人（概念验证）
 
+`solve`、`hive`、Telegram 和 X 支持 GitHub、GitLab 和 Bitbucket 的直接链接。身份验证、示例及平台差异请参阅 [Git 托管指南](GIT-HOSTING.zh.md)。 在 `X_ALLOWED_REPOS` 中为 GitLab 和 Bitbucket 指定主机名。省略主机名的条目仅适用于 GitHub。
+
 发送 `@BotName solve https://github.com/owner/repo/issues/123` 或 `@BotName solve https://github.com/owner/repo/pull/456`。使用机器人的用户名和一个 HTTPS 链接。机器人从 X 提供的实体中提取对应的展开地址，移除查询参数和片段，仅将地址提交给[调度器](ORCHESTRATOR.zh.md)。其他提及、额外参数、自己的帖子以及同一用户一小时内的重复请求都会被忽略。
 
 ## 试用
@@ -12,7 +14,7 @@ X_BOT_ID=123456789
 X_BOT_USERNAME=BotName
 X_ACCESS_TOKEN=replace-with-user-token
 X_ALLOWED_USERS=123,456
-X_ALLOWED_REPOS=owner/repo,another-owner/*
+X_ALLOWED_REPOS=owner/repo,another-owner/*,gitlab.com/group/project,bitbucket.org/workspace/*
 X_USE_ORCHESTRATOR=127.0.0.1:8080
 X_POLL_INTERVAL=60
 ```

@@ -12,7 +12,7 @@ const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'
 test('the close-linked-issues example workflow runs the packaged command on merged pull requests only', () => {
   const workflow = read('examples/workflows/close-linked-issues.yml');
   const { bin } = JSON.parse(read('package.json'));
-  assert.equal(bin['close-linked-issues'], './src/close-linked-issues.mjs');
+  assert.equal(bin['close-linked-issues'], './src/cli/close-linked-issues.mjs');
   assert.match(workflow, /types: \[closed\]/);
   assert.match(workflow, /if: github\.event\.pull_request\.merged == true/);
   assert.match(workflow, /issues: write/);

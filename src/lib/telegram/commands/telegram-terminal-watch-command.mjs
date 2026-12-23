@@ -6,6 +6,7 @@
  */
 
 import fs from 'fs/promises';
+import { withTarget } from '../../git-hosting/context.mjs';
 import { extractSessionIdFromText, decideLogDestination, resolveLogPath } from './telegram-log-command.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { parseSessionExitFooter } from '../../docker/isolation/index.mjs';
@@ -22,7 +23,7 @@ const DEFAULT_MAX_CHARS = 3400;
 // which live at the very end. Reading the whole file made a poll tick cost
 // O(log size) — a 134 MB session log allocated 134 MB of string per tick.
 const TERMINAL_WATCH_TAIL_BYTES = 256 * 1024;
-const GITHUB_URL_RE = /https:\/\/github\.com\/[^\s"'`<>]+/i;
+const GITHUB_URL_RE = /https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s"'`<>]+/i;
 const activeWatches = new Map();
 
 function readOptionValue(tokens, index, inlineValue, optionName, errors) {
@@ -162,7 +163,7 @@ export async function resolveTerminalWatchRepository({ sessionInfo = null, statu
   if (!parsed?.valid || !parsed.owner || !parsed.repo) return { repoVisibility: null, repoDescription: null };
   try {
     return {
-      repoVisibility: await detectRepositoryVisibility(parsed.owner, parsed.repo),
+      repoVisibility: await withTarget(parsed, () => detectRepositoryVisibility(parsed.owner, parsed.repo)),
       repoDescription: `${parsed.owner}/${parsed.repo}`,
     };
   } catch (error) {

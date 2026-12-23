@@ -23,7 +23,7 @@ globalThis.use = async name => {
   return import(packageName);
 };
 process.env.HIVE_MIND_MODELS_HOT_LOAD = '0';
-const { validateGeminiConnection, executeGemini, executeGeminiCommand } = await import('../src/lib/tools/gemini.mjs');
+const { validateGeminiConnection, executeGemini, executeGeminiCommand } = await import('../src/lib/agents/tools/gemini.mjs');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-launch-admission-'));

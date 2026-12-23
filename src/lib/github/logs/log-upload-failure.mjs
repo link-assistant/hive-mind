@@ -19,7 +19,7 @@
 
 import { isEphemeralContainer, resolveCiRunUrl } from '../ci/ci-run-url.mjs';
 import { GH_UPLOAD_LOG_FIXED_VERSION, GH_UPLOAD_LOG_LONG_RUN_ISSUE_URL, GH_UPLOAD_LOG_REFUSAL_ISSUE_URL, detectGhUploadLogSanitizerRefusal } from './gh-upload-log-refusal.mjs';
-import { detectExecutionContext } from '../../solve/resource-diagnostics.mjs';
+import { detectExecutionContext } from '../../cli/solve/resource-diagnostics.mjs';
 import { writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
 import { LOG_UPLOAD_FAILED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_LOG_MARKER, buildSessionEndFooter, postTrackedCommentFromFile } from '../comments/tool-comments.mjs';
 

@@ -30,7 +30,7 @@ import path from 'node:path';
 import { assert as check, printSummary, getFailCount } from './test-helpers.mjs';
 import { collectReclaimableSpace, formatReclaimableSpaceLines } from '../src/lib/resources/reclaimable-space.mjs';
 import { ensureDiskSpaceForWorker } from '../src/lib/resources/disk-guard.mjs';
-import { runStartupChecks } from '../src/lib/hive/startup-checks.mjs';
+import { runStartupChecks } from '../src/lib/cli/hive/startup-checks.mjs';
 
 const MB = 1024 * 1024;
 const OLD_MTIME = new Date(Date.now() - 60 * 60 * 1000);

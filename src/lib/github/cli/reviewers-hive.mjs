@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { selectCliTarget } from '../../git-hosting/context.mjs';
+import { getProvider, parseUrl } from '../../git-hosting/index.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 // Use use-m to dynamically import modules for cross-runtime compatibility
@@ -50,16 +52,16 @@ const log = async (message, options = {}) => {
 // Configure command line arguments
 const createReviewersHiveYargsConfig = yargsInstance =>
   yargsInstance
-    .usage('Usage: $0 <github-url> [options]')
+    .usage('Usage: $0 <url> [options]')
     .command('$0 <github-url>', 'Monitor pull requests for review', yargs =>
       yargs.positional('github-url', {
         type: 'string',
-        description: 'GitHub organization, repository, or user URL to monitor for pull requests',
+        description: 'GitHub, GitLab or Bitbucket repository or owner URL to monitor for reviews',
       })
     )
     .option('review-label', {
       type: 'string',
-      description: 'GitHub label to identify PRs needing review',
+      description: 'Label to identify PRs needing review',
       default: 'needs-review',
       alias: 'l',
     })
@@ -137,7 +139,7 @@ const createReviewersHiveYargsConfig = yargsInstance =>
       description: 'Run once and exit instead of continuous monitoring',
       default: false,
     })
-    .demandCommand(1, 'GitHub URL is required')
+    .demandCommand(1, 'Repository or owner URL is required')
     .help('h')
     .alias('h', 'help');
 
@@ -169,21 +171,21 @@ await fs.writeFile(logFile, `# Reviewers-Hive.mjs Log - ${new Date().toISOString
 await log(`📁 Log file: ${logFile}`);
 await log('   (All output will be logged here)\n');
 
-// Parse GitHub URL to determine organization, repository, or user
+// Parse the target before selecting the provider.
 let scope = 'repository';
 let owner = null;
 let repo = null;
 
-// Parse URL format: https://github.com/owner or https://github.com/owner/repo
-const urlMatch = githubUrl.match(/^https:\/\/github\.com\/([^/]+)(\/([^/]+))?$/);
-if (!urlMatch) {
-  await log('Error: Invalid GitHub URL format', { level: 'error' });
-  await log('Expected: https://github.com/owner or https://github.com/owner/repo', { level: 'error' });
+const urlMatch = parseUrl(githubUrl);
+if (!urlMatch.valid || !['repo', 'user', 'organization'].includes(urlMatch.type)) {
+  await log('Error: Invalid repository or owner URL', { level: 'error' });
+  await log('Provide a GitHub, GitLab or Bitbucket URL.', { level: 'error' });
   process.exit(1);
 }
 
-owner = urlMatch[1];
-repo = urlMatch[3] || null;
+const host = selectCliTarget(urlMatch);
+owner = urlMatch.owner;
+repo = urlMatch.repo || null;
 
 // Determine scope
 if (!repo) {
@@ -381,10 +383,9 @@ async function reviewer(reviewerId) {
 async function hasApprovals(prUrl) {
   try {
     // Extract owner, repo, and PR number from URL
-    const urlMatch = prUrl.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
-    if (!urlMatch) return false;
-
-    const [, prOwner, prRepo, prNumber] = urlMatch;
+    const parsed = parseUrl(prUrl);
+    if (!parsed.valid || parsed.type !== 'pull' || (parsed.provider || 'github') !== host.name) return false;
+    const { owner: prOwner, repo: prRepo, number: prNumber } = parsed;
 
     // Check for reviews using GitHub API (#1756: retry on transient 5xx + rate-limit)
     const cmd = `gh api repos/${prOwner}/${prRepo}/pulls/${prNumber}/reviews --paginate --jq '[.[] | select(.state == "APPROVED")] | length'`;
@@ -419,7 +420,11 @@ async function fetchPullRequests() {
   try {
     let prs = [];
 
-    if (argv.allPrs) {
+    if (host.name !== 'github') {
+      const p = getProvider();
+      const projects = repo ? [{ owner: { login: owner }, name: repo }] : await p.listProjects(owner);
+      for (const project of projects) prs.push(...(await p.listPullRequests({ owner: project.owner.login, repo: project.name, label: argv.allPrs ? undefined : argv.reviewLabel })));
+    } else if (argv.allPrs) {
       // Fetch all open PRs without label filter
       let searchCmd;
       if (scope === 'repository') {

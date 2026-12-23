@@ -4,7 +4,7 @@
 // and does the pre-merge issue-link gate pass? Uses only APIs present before and
 // after the fix, so it can be run against both versions (offline, mocked GitHub).
 import { checkIssueLinksBeforeMerge } from '../../src/lib/github/issues/issue-link-verification.mjs';
-import { resolveSolveMode } from '../../src/lib/solve/mode.mjs';
+import { resolveSolveMode } from '../../src/lib/cli/solve/mode.mjs';
 import { extractLinkedIssueNumber } from '../../src/lib/github/linking.mjs';
 
 const owner = 'link-foundation';

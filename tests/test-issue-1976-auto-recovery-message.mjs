@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { buildPrePullRequestFailureActionSection, notifyIssueAboutPrePullRequestFailure } from '../src/lib/solve/pre-pr-failure-notifier.mjs';
-import { buildForkReplacementBlockedReason } from '../src/lib/solve/repository-recovery-message.mjs';
+import { buildPrePullRequestFailureActionSection, notifyIssueAboutPrePullRequestFailure } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
+import { buildForkReplacementBlockedReason } from '../src/lib/cli/solve/repository-recovery-message.mjs';
 import { resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 async function test(name, fn) {

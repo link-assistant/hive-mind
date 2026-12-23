@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
+import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * GitHub Merge Queue Library
  *
@@ -20,6 +22,7 @@ const execRaw = promisify(execCallback);
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { parseGitHubUrl } from '../index.mjs';
 import { selectSessionPullRequest } from '../pulls/session-own-pr.mjs';
+import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
 import { getTerminalGitHubEntityErrorMessage, isTerminalGitHubEntityError } from '../terminal-state.mjs';
@@ -48,7 +51,7 @@ import { closeIssuesAfterMerge, formatIssueClosingReport, issueClosingOptions, u
 // rate-limit error was silently treated as "no workflows".
 // hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
 const exec = (cmd, opts = {}) =>
-  ghWithRateLimitRetry(() => execRaw(cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
+  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
     label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(cmd),
   });
@@ -172,6 +175,7 @@ export async function checkLabelPermissions(owner, repo, verbose = false) {
  * @returns {Promise<{success: boolean, created: boolean, error: string|null}>}
  */
 export async function ensureReadyLabel(owner, repo, verbose = false) {
+  if (currentHost().name === 'bitbucket') return { success: true, created: false }; // Account-scoped comment labels.
   // Check if label already exists
   const { exists } = await checkReadyLabelExists(owner, repo, verbose);
   if (exists) {
@@ -382,7 +386,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
     if (allChecks.length === 0) {
       if (verbose) {
         // Issue #1712: Reword for clarity — empty check-runs API response, not "no CI configured".
-        const commitUrl = `https://github.com/${owner}/${repo}/commit/${sha}`;
+        const commitUrl = `${hostingRepositoryUrl(owner, repo)}/commit/${sha}`;
         console.log(`[VERBOSE] /merge: PR #${prNumber} HEAD ${commitUrl} has no check-runs/statuses registered yet — treating as pending`);
       }
       return {
@@ -419,7 +423,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
-      if (verbose) console.log(`[VERBOSE] /merge: Terminal GitHub entity error while checking CI status for PR #${prNumber}: ${terminalError}`);
+      if (verbose) console.log(`[VERBOSE] /merge: Terminal ${currentHost().displayName} entity error while checking CI status for PR #${prNumber}: ${terminalError}`);
       return {
         status: 'terminal_github_entity_error',
         checks: [],
@@ -487,7 +491,7 @@ export async function checkPRMergeable(owner, repo, prNumber, verbose = false, o
         if (verbose) {
           console.log(`[VERBOSE] /merge: PR #${prNumber} mergeability still UNKNOWN after ${MAX_UNKNOWN_RETRIES} attempts`);
         }
-        return { mergeable: false, mergeableState: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, reason: `Merge state: UNKNOWN (GitHub could not compute mergeability after ${MAX_UNKNOWN_RETRIES} attempts)` };
+        return { mergeable: false, mergeableState: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, reason: `Merge state: UNKNOWN (${currentHost().displayName} could not compute mergeability after ${MAX_UNKNOWN_RETRIES} attempts)` };
       }
 
       const evaluation = evaluatePullRequestMergeability(pr);
@@ -503,7 +507,7 @@ export async function checkPRMergeable(owner, repo, prNumber, verbose = false, o
     } catch (error) {
       if (isTerminalGitHubEntityError(error)) {
         const terminalError = getTerminalGitHubEntityErrorMessage(error);
-        if (verbose) console.log(`[VERBOSE] /merge: Terminal GitHub entity error while checking mergeability for PR #${prNumber}: ${terminalError}`);
+        if (verbose) console.log(`[VERBOSE] /merge: Terminal ${currentHost().displayName} entity error while checking mergeability for PR #${prNumber}: ${terminalError}`);
         return { mergeable: false, reason: terminalError, terminal: true };
       }
 
@@ -1033,7 +1037,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
         // an empty result means no check-runs/statuses are registered yet for this commit, NOT that the
         // repository has no CI/CD workflows. The caller (`getMergeBlockers`) decides between race
         // condition vs. "no CI configured" based on additional API calls.
-        const commitUrl = `https://github.com/${owner}/${repo}/commit/${sha}`;
+        const commitUrl = `${hostingRepositoryUrl(owner, repo)}/commit/${sha}`;
         console.log(`[VERBOSE] /merge: PR #${prNumber} HEAD ${commitUrl} has no check-runs or commit statuses registered yet (status=no_checks; race vs. no-CI distinction is decided downstream)`);
       }
       return {
@@ -1089,7 +1093,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
-      if (verbose) console.log(`[VERBOSE] /merge: Terminal GitHub entity error while getting detailed CI status for PR #${prNumber}: ${terminalError}`);
+      if (verbose) console.log(`[VERBOSE] /merge: Terminal ${currentHost().displayName} entity error while getting detailed CI status for PR #${prNumber}: ${terminalError}`);
       return {
         status: 'terminal_github_entity_error',
         checks: [],
@@ -1158,7 +1162,7 @@ export async function getWorkflowRunsForSha(owner, repo, sha, verbose = false, {
       // Issue #1712: Include the commit URL (not just SHA) and the workflow run html_url
       // so the user can click through to GitHub instead of pasting IDs into a URL by hand.
       // The run html_url already encodes the run ID, so we don't repeat it as a separate field.
-      const commitUrl = `https://github.com/${owner}/${repo}/commit/${sha}`;
+      const commitUrl = `${hostingRepositoryUrl(owner, repo)}/commit/${sha}`;
       console.log(`[VERBOSE] /merge: Found ${runs.length} workflow run(s) for ${commitUrl}`);
       for (const run of runs) {
         const concPart = run.conclusion ? `/${run.conclusion}` : '';

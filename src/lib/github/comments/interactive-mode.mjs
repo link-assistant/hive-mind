@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Interactive Mode Library
  *
@@ -215,7 +216,7 @@ export const createInteractiveHandler = options => {
       // Post comment via gh api with stdin to avoid shell quoting issues
       // with complex markdown bodies containing backticks, quotes, etc.
       // See: https://github.com/link-assistant/hive-mind/issues/1458
-      const apiUrl = `repos/${owner}/${repo}/issues/${prNumber}/comments`;
+      const apiUrl = `${conversationPath(owner, repo, prNumber)}`;
       const jsonPayload = JSON.stringify({ body: safeBody });
       const { stdout } = await runGhApi('gh', ['api', apiUrl, '-X', 'POST', '--input', '-'], {
         input: jsonPayload,
@@ -284,7 +285,7 @@ export const createInteractiveHandler = options => {
       // Edit comment via gh api with stdin to avoid shell quoting issues
       // with complex markdown bodies containing backticks, quotes, etc.
       // See: https://github.com/link-assistant/hive-mind/issues/1458
-      const apiUrl = `repos/${owner}/${repo}/issues/comments/${commentId}`;
+      const apiUrl = `${conversationPath(owner, repo, prNumber, 'pull', commentId)}`;
       const jsonPayload = JSON.stringify({ body: safeBody });
       await runGhApi('gh', ['api', apiUrl, '-X', 'PATCH', '--input', '-'], {
         input: jsonPayload,

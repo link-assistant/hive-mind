@@ -1,8 +1,24 @@
 #!/usr/bin/env node
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 
 import { processesForTool, readToolProcessSnapshot } from '../../queue/work.mjs';
 import { lt } from '../../limits/i18n.mjs';
 import { thresholdToPercent } from '../../queue/config.mjs';
+
+// Preserve FIFO within each host. A throttled host cannot consume another
+// provider's quota or cause its tasks to be rejected.
+export function* hostingQueues(queues) {
+  for (const [tool, items] of Object.entries(queues)) {
+    const groups = new Map();
+    for (const item of items) {
+      const host = parseCloudUrl(item.url)?.provider ?? 'github';
+      if (!groups.has(host)) groups.set(host, []);
+      groups.get(host).push(item);
+    }
+    if (groups.size === 1) yield [tool, items];
+    else for (const group of groups.values()) yield [tool, group];
+  }
+}
 
 /**
  * Build a clickable, human-readable link to a queued issue/PR for the
@@ -21,6 +37,8 @@ import { thresholdToPercent } from '../../queue/config.mjs';
  */
 export function formatQueueItemLink(url) {
   if (!url || typeof url !== 'string') return String(url ?? '');
+  const cloud = parseCloudUrl(url);
+  if (cloud?.valid && cloud.repo) return `[${cloud.hostname}/${cloud.owner}/${cloud.repo}${cloud.number ? '#' + cloud.number : ''}](${cloud.canonical})`;
   const match = url.match(/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:issues|pull)\/(\d+)/i);
   if (match && !/[\])]/.test(url)) {
     const [, owner, repo, number] = match;

@@ -57,7 +57,7 @@ import { assertSupportedFormalAiVersion, assertSupportedHiveMindVersion, FORMAL_
 import { keepProcessAcrossSessions, releaseKeptProcess } from '../sessions/survivors.mjs';
 import { prepareToolGhAuth } from '../github/auth/tool-env-gh-auth.mjs';
 import { getVersion } from '../version/index.mjs';
-import { readCanonicalCodexAuth, selectedCodexAuthHome } from '../codex/canonical-auth.mjs';
+import { readCanonicalCodexAuth, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAuth, prepareCodexOperatorAuth } from '../../codex-state/shared.mjs';
 
 const execFileAsync = promisify(execFile);

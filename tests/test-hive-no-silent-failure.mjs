@@ -21,7 +21,7 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const srcDir = join(__dirname, '..', 'src');
-const hivePath = join(srcDir, 'hive.mjs');
+const hivePath = join(srcDir, 'cli/hive.mjs');
 
 let testsFailed = 0;
 let testsPassed = 0;

@@ -8,7 +8,7 @@ import { sanitizeForPublication } from '../../logging/sanitize/token-sanitizatio
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 
 export const ORGANIZE_COMMAND_NAMES = Object.freeze(['organize']);
-const GITHUB_URL_PATTERN = /https?:\/\/(?:www\.)?github\.com\/[^\s<>()]+/gi;
+const GITHUB_URL_PATTERN = /https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s<>()]+/gi;
 const activeOrganizationRuns = new Set();
 
 function optionValue(args, index, name) {
@@ -46,9 +46,9 @@ export function parseOrganizeRequest({ commandText = '', replyText = '' } = {}) 
     const reply = String(replyText || '');
     candidates.push(...(reply.match(GITHUB_URL_PATTERN) || []));
     const repositories = candidates.map(parseOrganizationRepositoryUrl);
-    const distinct = new Map(repositories.map(repository => [repository.fullName.toLowerCase(), repository]));
-    if (distinct.size === 0) throw new Error('Missing GitHub repository URL. Usage: /organize <github-repository-url> [--dry-run]');
-    if (distinct.size > 1) throw new Error('Only one GitHub repository may be organized per command');
+    const distinct = new Map(repositories.map(repository => [repository.url.toLowerCase(), repository]));
+    if (distinct.size === 0) throw new Error('Missing repository URL. Usage: /organize <repository-url> [--dry-run]');
+    if (distinct.size > 1) throw new Error('Only one repository may be organized per command');
 
     const replyNotes = reply.replace(GITHUB_URL_PATTERN, '').trim();
     const operatorInstructions = [...noteLines, replyNotes].filter(Boolean).join('\n').trim();
@@ -93,7 +93,7 @@ export function registerOrganizeCommand(bot, options) {
       return;
     }
 
-    const repositoryKey = parsed.repository.fullName.toLowerCase();
+    const repositoryKey = parsed.repository.url.toLowerCase();
     if (activeOrganizationRuns.has(repositoryKey)) {
       await safeReply(ctx, `⏳ An organization run is already active for ${escapeMarkdown(parsed.repository.fullName)}.`, { reply_to_message_id: ctx.message.message_id });
       return;

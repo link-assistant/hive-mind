@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { currentHost } from '../../git-hosting/context.mjs';
+import { credentials, execute } from '../../git-hosting/transport.mjs';
 
 /**
  * Authenticated git HTTPS transport for github.com (issue #2192).
@@ -71,7 +73,7 @@ export { ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, isAnonymousDownloadLimit };
  * @param {string} token
  * @returns {string} e.g. `Authorization: Basic eC1hY2Nlc3M...`
  */
-export const buildAuthorizationHeader = token => `Authorization: Basic ${Buffer.from(`x-access-token:${token}`, 'utf8').toString('base64')}`;
+export const buildAuthorizationHeader = (token, gitUser = 'x-access-token') => `Authorization: Basic ${Buffer.from(`${gitUser}:${token}`, 'utf8').toString('base64')}`;
 
 /**
  * Read the number of `GIT_CONFIG_*` pairs already present in `env`.
@@ -132,9 +134,9 @@ export const gitAuthConfigKey = host => `http.https://${host}/.extraheader`;
  * @param {Record<string, string|undefined>} [params.env] - environment to extend
  * @returns {Record<string, string>} variables to merge into the environment
  */
-export const buildGitAuthConfigEnv = ({ token, hosts = DEFAULT_AUTHENTICATED_HOSTS, env = {} }) => {
+export const buildGitAuthConfigEnv = ({ token, gitUser, hosts = DEFAULT_AUTHENTICATED_HOSTS, env = {} }) => {
   if (!token) throw new TypeError('buildGitAuthConfigEnv requires a GitHub token');
-  const header = buildAuthorizationHeader(token);
+  const header = buildAuthorizationHeader(token, gitUser);
   const patch = {};
   let index = readGitConfigCount(env);
   for (const host of hosts) {
@@ -221,6 +223,8 @@ export const resolveGitHubToken = async ({ $, env = process.env }) => {
  * @returns {Promise<{status: 'applied'|'already-configured'|'disabled'|'no-token', hosts: string[], source?: string|null, error?: string|null}>}
  */
 export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {}, env = process.env, hosts = DEFAULT_AUTHENTICATED_HOSTS, reason = '', repair = false } = {}) => {
+  const host = currentHost();
+  if (host.name !== 'github') hosts = [host.hostname];
   if (isGitAuthTransportDisabled(env)) {
     await log(`ℹ️  Authenticated git transport disabled via ${GIT_AUTH_TRANSPORT_DISABLE}; git will download from github.com anonymously`, { verbose: true });
     return { status: 'disabled', hosts };
@@ -233,6 +237,19 @@ export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {},
     return { status: 'already-configured', hosts };
   }
 
+  if (host.name !== 'github') {
+    const auth = credentials(host.name, env);
+    if (!auth.token && host.name === 'gitlab') {
+      try {
+        auth.token = (await execute('glab', ['config', 'get', 'token', '--host', host.hostname], undefined, { env })).trim();
+      } catch {
+        await log('No glab token available for git. Using configured git credentials.', { verbose: true });
+      }
+    }
+    if (!auth.token) return { status: 'unavailable', hosts };
+    Object.assign(env, buildGitAuthConfigEnv({ ...auth, hosts, env }));
+    return { status: 'applied', hosts, source: host.name };
+  }
   let { token, source, error } = await resolveGitHubToken({ $, env });
 
   if (!token && repair) {
@@ -271,6 +288,7 @@ export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {},
  * @returns {Promise<{status: 'present'|'configured'|'failed', error?: string}>}
  */
 export const ensureGlobalCredentialHelper = async ({ $, log = async () => {}, host = 'github.com' }) => {
+  if (currentHost().name !== 'github') return { status: 'skipped' };
   const { quietProbe } = await import('../../runtime/quiet-probe.mjs');
   const dollar = await resolveDollar($);
   const existing = await quietProbe(dollar)`git config --get-all ${`credential.https://${host}.helper`}`;

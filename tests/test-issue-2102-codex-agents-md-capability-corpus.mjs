@@ -28,15 +28,15 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildPluginCachePath, detectRequiredCodexCapabilities, normalizePluginSelector, readMaterializedPluginSkills, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
-import { executeCodexCommand, parseCodexExecJsonOutput } from '../src/lib/tools/codex.mjs';
+import { buildPluginCachePath, detectRequiredCodexCapabilities, normalizePluginSelector, readMaterializedPluginSkills, runCodexCapabilityPreflight } from '../src/lib/agents/codex/capability-preflight.mjs';
+import { executeCodexCommand, parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
 import { detectMalformedFlags } from '../src/lib/cli/option-suggestions.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 // The two modules below are imported as namespaces on purpose: the API this
 // regression introduces does not exist yet, and a namespace import keeps the RED
 // run a readable assertion failure instead of a module-link SyntaxError.
-import * as preflightModule from '../src/lib/codex/capability-preflight.mjs';
-import * as codexHealthModule from '../src/lib/codex/health.mjs';
+import * as preflightModule from '../src/lib/agents/codex/capability-preflight.mjs';
+import * as codexHealthModule from '../src/lib/agents/codex/health.mjs';
 
 const SUPERPOWERS_SKILLS = ['brainstorming', 'dispatching-parallel-agents', 'executing-plans', 'finishing-a-development-branch', 'receiving-code-review', 'requesting-code-review', 'subagent-driven-development', 'systematic-debugging', 'test-driven-development', 'using-git-worktrees', 'using-superpowers', 'verification-before-completion', 'writing-plans', 'writing-skills'];
 const PLUGIN_VERSION = '5.1.3';

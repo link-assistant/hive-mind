@@ -8,9 +8,9 @@
  */
 
 import assert from 'assert/strict';
-import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/lib/fix/args.mjs';
+import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/lib/cli/fix/args.mjs';
 import { buildCiWaitResultComment, commentCiWaitResult, selectPendingRuns, waitForDefaultBranchCi } from '../src/lib/github/fix/ci-wait.mjs';
-import { FIX_PROGRESS_MARKER, fixProgressLogLine, formatDurationShort, formatFixProgressMessage, formatFixProgressStatus, parseFixProgressEvent, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { FIX_PROGRESS_MARKER, fixProgressLogLine, formatDurationShort, formatFixProgressMessage, formatFixProgressStatus, parseFixProgressEvent, reportFixProgress } from '../src/lib/cli/fix/progress.mjs';
 import { formatExecutingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { FIX_OWN_OPTIONS, validateFixCommandOptions } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 import { readFile } from 'node:fs/promises';
@@ -330,12 +330,12 @@ await test('reportFixProgress shows Executing when the solving marker scrolled o
 
 await test('session monitor calls reportFixProgress for running sessions', async () => {
   const source = await readFile(new URL('../src/lib/sessions/monitor/index.mjs', import.meta.url), 'utf8');
-  assert.match(source, /import \{ reportFixProgress \} from '\.\.\/\.\.\/fix\/progress\.mjs'/);
+  assert.match(source, /import \{ reportFixProgress \} from '\.\.\/\.\.\/cli\/fix\/progress\.mjs'/);
   assert.match(source, /if \(stillRunning && sessionInfo\?\.command === 'fix'[^\n]*reportFixProgress\)\(\{ bot, sessionName, sessionInfo, statusResult/);
 });
 
 await test('fix.mjs waits for CI between creating the issue and starting solve', async () => {
-  const source = await readFile(new URL('../src/fix.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/fix.mjs', import.meta.url), 'utf8');
   const created = source.indexOf("phase: 'issue-created'");
   const wait = source.indexOf('waitForDefaultBranchCi(');
   const solving = source.indexOf("phase: 'solving'");

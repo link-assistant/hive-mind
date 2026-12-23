@@ -10,9 +10,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { parse as parseToml } from 'smol-toml';
 
-import { parseModelVisibleSkillCatalog, validateModelVisibleSkillCatalog } from '../src/lib/codex/skill-catalog.mjs';
-import { CODEX_SYSTEM_SKILL_NAMES, applyRepositoryCodexConfig, readRepositoryCodexConfig } from '../src/lib/codex/repository-config.mjs';
-import { materializeRepositoryClaudePlugins, mergeRepositoryMcpServers, readRepositoryClaudePluginDeclarations, readRepositoryMcpServers, resolveRepositoryClaudePluginArgs } from '../src/lib/claude/repository-config.mjs';
+import { parseModelVisibleSkillCatalog, validateModelVisibleSkillCatalog } from '../src/lib/agents/codex/skill-catalog.mjs';
+import { CODEX_SYSTEM_SKILL_NAMES, applyRepositoryCodexConfig, readRepositoryCodexConfig } from '../src/lib/agents/codex/repository-config.mjs';
+import { materializeRepositoryClaudePlugins, mergeRepositoryMcpServers, readRepositoryClaudePluginDeclarations, readRepositoryMcpServers, resolveRepositoryClaudePluginArgs } from '../src/lib/agents/claude/repository-config.mjs';
 
 const tempDir = async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'hive-3785-repo-config-'));

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import { getLoopToolFailure, hasLoopToolFailure, recordLoopToolFailure, resetLoopToolFailure } from '../src/lib/automation/automation-failure.mjs';
-import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { finalizeSolveProcess } from '../src/lib/cli/solve/finalize.mjs';
 import { attachFinalLogIfMissing } from '../src/lib/logging/attach-logs-guarantee.mjs';
 
 const finalize = async () => {

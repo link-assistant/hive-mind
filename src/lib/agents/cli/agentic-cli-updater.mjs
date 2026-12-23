@@ -36,8 +36,8 @@ import semver from 'semver';
 import { resolveBotStateDir } from '../../sessions/store.mjs';
 import { withStateLock } from '../../runtime/state-lock.mjs';
 
-import { getInstalledCodexStockManifest } from '../../codex/installed-stock.mjs';
-import { codexStockSkillsDigest } from '../../codex/stock/skills.mjs';
+import { getInstalledCodexStockManifest } from '../codex/installed-stock.mjs';
+import { codexStockSkillsDigest } from '../codex/stock/skills.mjs';
 import { publishBunCliUpdate, updateNativeClaude } from './agentic-cli-install.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 
@@ -336,7 +336,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         return { status: 'throttled', updated: [], upToDate: [], failed: [] };
       }
 
-      const getActiveTasks = getActiveTasksImpl ?? (await import('../../cleanup/os.mjs')).getActiveTasks;
+      const getActiveTasks = getActiveTasksImpl ?? (await import('../../cli/cleanup/os.mjs')).getActiveTasks;
       const activeTasks = (await getActiveTasks({ resolveBranches: false, excludeDocker: true })).filter(task => task.isolation !== 'docker');
       if (activeTasks.length > 0) {
         if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${activeTasks.length} active task(s); deferring the CLI refresh`);

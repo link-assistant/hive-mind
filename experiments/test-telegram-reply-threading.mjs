@@ -5,7 +5,7 @@ console.log('Testing Telegram bot reply threading implementation...\n');
 const { readFile } = await import('fs/promises');
 
 try {
-  const content = await readFile('./src/telegram-bot.mjs', 'utf-8');
+  const content = await readFile('./src/cli/telegram-bot.mjs', 'utf-8');
 
   const replyToMessageIdPattern = /reply_to_message_id:\s*ctx\.message\.message_id/g;
   const matches = content.match(replyToMessageIdPattern);

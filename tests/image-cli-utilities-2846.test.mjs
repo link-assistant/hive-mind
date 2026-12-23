@@ -93,5 +93,5 @@ test('scripts/verify-docker-image.sh fails the image when jq or file is missing'
 });
 
 test('the solver still prints commands that need jq, so the image must keep it', () => {
-  assert.match(read('src/lib/tools/claude.mjs'), /\| jq -c \.\)`/);
+  assert.match(read('src/lib/agents/tools/claude.mjs'), /\| jq -c \.\)`/);
 });

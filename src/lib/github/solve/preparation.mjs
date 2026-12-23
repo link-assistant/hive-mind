@@ -1,10 +1,11 @@
+import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * Pre-execution preparation functionality for solve.mjs
  * Handles timestamp collection, feedback detection, and pre-execution checks
  */
 
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
-import { quietProbe } from '../../runtime/quiet-probe.mjs';
+import { quietProbe, QUIET_PROBE } from '../../runtime/quiet-probe.mjs';
 // Import feedback detection functionality
 const feedback = await import('./feedback.mjs');
 const { detectAndCountFeedback } = feedback;
@@ -157,6 +158,13 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
   let forkActionsUrl = null;
   if (argv.fork && forkedRepo) {
     try {
+      if (currentHost().name !== 'github') {
+        const latest = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh run list --repo ${forkedRepo} --branch ${branchName} --limit 1 --json url`;
+        const url = latest.code === 0 && JSON.parse(latest.stdout.toString())[0]?.url;
+        if (!url || !url.startsWith(hostingRepositoryUrl(forkedRepo) + '/')) return null;
+        await log(formatAligned('📦', 'Fork pipeline detected:', url));
+        return url;
+      }
       // Get fork owner from forkedRepo (format: owner/repo)
       const forkOwner = forkedRepo.split('/')[0];
       const forkRepo = forkedRepo.split('/')[1];
@@ -168,14 +176,14 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
         const workflows = workflowsResult.stdout.toString().trim();
         if (workflows) {
           // Workflows exist, construct the actions URL for the branch
-          forkActionsUrl = `https://github.com/${forkOwner}/${forkRepo}/actions?query=branch%3A${encodeURIComponent(branchName)}`;
+          forkActionsUrl = `${hostingRepositoryUrl(forkOwner, forkRepo)}/actions?query=branch%3A${encodeURIComponent(branchName)}`;
           await log(`${formatAligned('📦', 'Fork workflows detected:', forkActionsUrl)}`);
         }
       }
     } catch {
       // No workflows or error checking - that's fine, forkActionsUrl stays null
       if (argv.verbose) {
-        await log('No GitHub Actions workflows found on fork', { verbose: true });
+        await log('No workflows or pipelines found on fork', { verbose: true });
       }
     }
   }

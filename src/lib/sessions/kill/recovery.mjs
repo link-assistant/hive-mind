@@ -25,6 +25,8 @@
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { withTarget } from '../../git-hosting/context.mjs';
 import { publishRecoveryNotice } from '../../github/comments/recovery.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs'; // issue #2156: this body is published to a pull request
 import { SURVIVED_TITLE, SURVIVED_DETAIL, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './diagnostics.mjs';
@@ -225,13 +227,17 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
   try {
     // Issue #2630: a session started from an issue that has no pull request yet
     // is reported on the issue itself (`gh issue comment`).
-    const comment = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)#issuecomment-(\d+)$/.exec(commentUrl || '');
-    const target = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)$/.exec(pullRequestUrl);
+    const cloud = parseCloudUrl(pullRequestUrl);
+    const previous = parseCloudUrl(commentUrl);
+    if (cloud && (!cloud.valid || !cloud.number)) throw new Error('Invalid session target');
+    const id = cloud?.provider === 'gitlab' ? /#note_(\d+)$/.exec(commentUrl)?.[1] : /#comment-(\d+)$/.exec(commentUrl)?.[1];
+    const comment = cloud ? (id && previous?.canonical === cloud.canonical ? [commentUrl, cloud.owner, cloud.repo, cloud.type === 'pull' ? 'pull' : 'issues', String(cloud.number), id] : null) : /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)#issuecomment-(\d+)$/.exec(commentUrl || '');
+    const target = cloud ? [pullRequestUrl, cloud.owner, cloud.repo, cloud.type === 'pull' ? 'pull' : 'issues', String(cloud.number)] : /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)$/.exec(pullRequestUrl);
     const canEdit = comment && target && comment[1] === target[1] && comment[2] === target[2] && comment[3] === target[3] && comment[4] === target[4];
     const sanitizedBody = await sanitizeForPublication(body);
     await writeFile(bodyFile, canEdit ? JSON.stringify({ body: sanitizedBody }) : sanitizedBody);
     // Issue #3552: retried on transient GitHub faults (idempotent if the caller already wrapped it).
-    const result = await publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile });
+    const result = await withTarget(pullRequestUrl, () => publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile }));
     if (result?.code === 0) {
       const url = String(result.stdout?.toString() || '').trim() || null;
       if (verbose) console.log(`[VERBOSE] Posted killed-session notice to ${pullRequestUrl}${url ? ` (${url})` : ''}`);
@@ -278,16 +284,18 @@ export async function attachIntermediateSessionLog({ attachLogs, logPath, pullRe
   if (!parsed) return { uploaded: false, skipped: 'unparsable-pull-request-url' };
 
   try {
-    const ok = await attachLog({
-      ...attachOptions,
-      logFile: logPath,
-      targetType: 'pr',
-      targetNumber: parsed.number,
-      owner: parsed.owner,
-      repo: parsed.repo,
-      customTitle,
-      verbose,
-    });
+    const ok = await withTarget(pullRequestUrl, () =>
+      attachLog({
+        ...attachOptions,
+        logFile: logPath,
+        targetType: 'pr',
+        targetNumber: parsed.number,
+        owner: parsed.owner,
+        repo: parsed.repo,
+        customTitle,
+        verbose,
+      })
+    );
     return { uploaded: ok !== false, skipped: null };
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] Intermediate log upload failed: ${error?.message || error}`);
@@ -302,6 +310,8 @@ export async function attachIntermediateSessionLog({ attachLogs, logPath, pullRe
  * @returns {{owner: string, repo: string, number: number}|null}
  */
 export function parsePullRequestUrl(url) {
+  const cloud = parseCloudUrl(url);
+  if (cloud) return cloud.valid && cloud.type === 'pull' ? { provider: cloud.provider, owner: cloud.owner, repo: cloud.repo, number: cloud.number } : null;
   const match = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/u.exec(String(url || ''));
   if (!match) return null;
   return { owner: match[1], repo: match[2], number: Number(match[3]) };

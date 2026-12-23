@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { initI18n, loadTranslations, t } from '../src/lib/i18n/i18n.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { validateGitHubUrl } from '../src/lib/solve/validation.mjs';
+import { validateGitHubUrl } from '../src/lib/cli/solve/validation.mjs';
 import { parseTaskIssueUrl } from '../src/lib/github/task/split.mjs';
 import { formatTaskUrlError } from '../src/lib/telegram/commands/telegram-task-command.mjs';
 
@@ -43,7 +43,7 @@ for (const input of [url, 'https://githb.com/o/r/issues/1']) {
   });
 
   test(`hive URL suggestions are questions for ${input}`, { timeout: 30000 }, () => {
-    const result = spawnSync(process.execPath, ['src/hive.mjs', input, '--dry-run'], { encoding: 'utf8', timeout: 25000 });
+    const result = spawnSync(process.execPath, ['src/cli/hive.mjs', input, '--dry-run'], { encoding: 'utf8', timeout: 25000 });
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     const line = result.stderr.split('\n').find(line => line.startsWith('💡 Did you mean'));

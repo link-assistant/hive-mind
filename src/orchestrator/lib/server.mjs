@@ -5,14 +5,15 @@ import { createItemTarget } from '../../lib/telegram/solve/dependencies.mjs';
 import { applyCodexDeploymentDefault } from '../../lib/models/args.mjs';
 import { getCommandTool } from '../../lib/telegram/messages/telegram-command-args.mjs';
 import { SolveQueue } from '../../lib/telegram/solve/queue.mjs';
-import { canonicalizeGitHubUrl, parseGitHubUrl } from '../../lib/github/urls/url-parser.mjs';
+import { parseUrl as parseGitHubUrl } from '../../lib/git-hosting/urls.mjs';
+import { canonicalizeGitHubUrl } from '../../lib/github/urls/url-parser.mjs';
 import { getAllCachedLimits } from '../../lib/limits/index.mjs';
 import { formatTelegramLimitsMessage } from '../../lib/telegram/commands/telegram-limits-command.mjs';
 import { queueView } from './telegram.mjs';
 import { getLinoYargsFactory } from '../../lib/cli/arguments.mjs';
-import { createYargsConfig as solveConfig } from '../../lib/solve/config.mjs';
-import { createYargsConfig as hiveConfig } from '../../lib/hive/config.mjs';
-import { partitionFixArgs } from '../../lib/fix/args.mjs';
+import { createYargsConfig as solveConfig } from '../../lib/cli/solve/config.mjs';
+import { createYargsConfig as hiveConfig } from '../../lib/cli/hive/config.mjs';
+import { partitionFixArgs } from '../../lib/cli/fix/args.mjs';
 import { routing } from './options.mjs';
 import { clientFor } from './client.mjs';
 import { launchOperation, runSolve } from './workers.mjs';
@@ -43,7 +44,7 @@ function parseJob(command, body) {
       .parseSync();
     const url = command === 'solve' ? parsed['issue-url'] : parsed['github-url'];
     const target = parseGitHubUrl(url);
-    if (!target.valid || (command === 'solve' && !['repo', 'issue', 'pull'].includes(target.type))) throw new Error('Invalid GitHub target');
+    if (!target.valid || (command === 'solve' && !['repo', 'issue', 'pull'].includes(target.type))) throw new Error('Invalid git hosting target');
     applyCodexDeploymentDefault(args, parsed.tool);
     return { args, url, tool: parsed.tool, mode };
   } catch (error) {

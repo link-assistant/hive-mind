@@ -41,7 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
-import { resolveClaudeConfigDirectory, resolveClaudeCredentialDirectory } from '../claude/paths.mjs';
+import { resolveClaudeConfigDirectory, resolveClaudeCredentialDirectory } from '../agents/claude/paths.mjs';
 import { inspectRouterTaskEnvironment } from './task-auth.mjs';
 import { routerNativeCredentialFiles } from './native-auth-paths.mjs';
 

@@ -14,7 +14,7 @@
  */
 
 import assert from 'assert/strict';
-import { fixProgressLogLine, formatFixProgressMessage, formatLaunchedFixMessage, reportFixProgress } from '../src/lib/fix/progress.mjs';
+import { fixProgressLogLine, formatFixProgressMessage, formatLaunchedFixMessage, reportFixProgress } from '../src/lib/cli/fix/progress.mjs';
 import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
 import { formatLivePullRequestMessage } from '../src/lib/sessions/live-pr-link.mjs';
 import { validateTelegramText } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';

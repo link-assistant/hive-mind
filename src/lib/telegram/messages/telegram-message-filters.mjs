@@ -220,7 +220,7 @@ export function extractCommandFromText(text, botUsername = null) {
  * @returns {boolean}
  */
 export function mentionsGitHubHost(text) {
-  return /(?:^|[/.@])github\.com(?:[/:?#]|$)/i.test(String(text || ''));
+  return /(?:^|[/.@])(?:github\.com|gitlab\.com|bitbucket\.org)(?:[/:?#]|$)/i.test(String(text || ''));
 }
 
 /**

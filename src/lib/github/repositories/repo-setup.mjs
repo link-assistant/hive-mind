@@ -1,3 +1,4 @@
+import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Repository setup functionality for solve.mjs
  * Handles repository cloning, forking, and remote setup
@@ -13,7 +14,7 @@ import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs'; // issue #2130: kee
 // (github.com answers 200, so git never asks), which is why an authenticated
 // container still got throttled as anonymous. The token has to be sent
 // preemptively, before the first git network call.
-import { ensureAuthenticatedGitTransport } from './git-auth-transport.mjs';
+import { hasGitAuthConfig, ensureAuthenticatedGitTransport } from './git-auth-transport.mjs';
 import { handleUncommittedChangesAfterClone } from '../../git/clone-status.mjs'; // issue #4063
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
@@ -71,9 +72,11 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
  * clears any inherited helper, exactly as `gh auth setup-git` does.
  */
 export async function setupGitCredentialHelper({ tempDir, log, $, hosts = ['github.com'] }) {
+  if (currentHost().name !== 'github') return { scope: 'environment', hosts: [currentHost().hostname] };
   const authSetupResult = await $({ cwd: tempDir, ...QUIET_PROBE })`gh auth setup-git 2>&1`;
   if (authSetupResult.code === 0) return { scope: 'global', hosts };
 
+  if (hasGitAuthConfig(process.env, hosts)) return { scope: 'environment', hosts };
   const reason = commandOutput(authSetupResult);
   await log(`ℹ️  gh auth setup-git could not write the global gitconfig${reason ? `: ${reason.split('\n')[0]}` : ''}`, { verbose: true });
 
@@ -358,7 +361,7 @@ Once the repository contains at least one commit with any file, I'll be able to 
 
 Thank you!`;
 
-    const posted = await postTrackedComment({ $, owner, repo, targetNumber: issueNumber, body: commentBody });
+    const posted = await postTrackedComment({ $, owner, repo, targetNumber: issueNumber, targetType: 'issue', body: commentBody });
     if (posted.ok) {
       await log(`${formatAligned('✅', 'Comment created:', `Posted to issue #${issueNumber}${posted.commentId ? ` (id=${posted.commentId})` : ''}`)}`);
     } else {

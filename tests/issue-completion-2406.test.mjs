@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { checkIssueCompletionBeforeMerge, fetchRequirementSources } from '../src/lib/github/issues/completion.mjs';
 import { REQUIREMENTS_START, REQUIREMENTS_END, createRequirementsReportTemplate, evaluateRequirementsReport, extractExplicitRequirements, formatRequirementsReport, parseRequirementsReport, preserveRequirementsReport, requirementFeedback, requirementSourceDigest } from '../src/lib/github/issues/issue-requirements.mjs';
-import { runIssueCompletionUntilVerified } from '../src/lib/solve/issue-completion.mjs';
+import { runIssueCompletionUntilVerified } from '../src/lib/cli/solve/issue-completion.mjs';
 import { buildAutoMergeBlockedComment } from '../src/lib/automation/automation-stop-reporting.mjs';
 
 const headSha = 'a'.repeat(40);
@@ -209,7 +209,7 @@ test('a stalled git pull cannot hang the completion restart loop', async () => {
   const { mkdtempSync, writeFileSync, chmodSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { syncCompletionBranch } = await import('../src/lib/solve/issue-completion.mjs');
+  const { syncCompletionBranch } = await import('../src/lib/cli/solve/issue-completion.mjs');
   const bin = mkdtempSync(join(tmpdir(), 'stalled-git-'));
   writeFileSync(join(bin, 'git'), '#!/bin/sh\nsleep 30\n');
   chmodSync(join(bin, 'git'), 0o755);
@@ -291,7 +291,7 @@ test('the requirements report is experimental and off by default (issue #3469)',
   const params = { ...context, issueUrl: 'u', branchName: 'b', tempDir: '/tmp/x', argv: {} };
   assert.equal(await runIssueCompletionUntilVerified(params, { check: async () => assert.fail('no check'), execute: async () => assert.fail('no restart'), sync: async () => assert.fail('no sync') }), null);
   // The solve option exists, is marked experimental and has no default, so the environment can enable it.
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   assert.match(SOLVE_OPTION_DEFINITIONS['requirements-report'].description, /^\[EXPERIMENTAL\].*Disabled by default/);
   assert.equal(SOLVE_OPTION_DEFINITIONS['requirements-report'].default, undefined);
 });
@@ -310,7 +310,7 @@ test('every merge path uses the completion check and pins the merged commit', as
   assert.match(merge, /checkIssueCompletionBeforeMerge\(/);
   assert.match(merge, /--match-head-commit \$\{/);
   assert.match(await read('lib/github/solve/ensure-sub-issues.mjs'), /checkIssueCompletionBeforeMerge\(/);
-  const solve = await read('solve.mjs');
+  const solve = await read('cli/solve.mjs');
   const loop = solve.indexOf('runIssueCompletionUntilVerified(');
   assert.ok(loop > solve.indexOf('await runEnsureAllSubIssuesAddressed('), 'completion retries run after the closing references are repaired');
   assert.ok(loop < solve.indexOf('await attachLogAfterPostSolveRestarts('), 'and before the log is uploaded again');

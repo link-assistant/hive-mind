@@ -13,7 +13,7 @@
 import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
-import { dedupeRunsByWorkflow } from '../../fix/ci-cd.mjs';
+import { dedupeRunsByWorkflow } from '../../cli/fix/ci-cd.mjs';
 import { getActiveWorkflows, getBranchRunsSnapshot, runCommand } from './github.mjs';
 import { writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
 import { ACTIONS_STATES, probeActionsAvailability } from '../ci/actions-availability.mjs';

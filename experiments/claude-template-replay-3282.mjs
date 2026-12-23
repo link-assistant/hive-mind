@@ -14,7 +14,7 @@ globalThis.use = async name => {
   if (n === 'getenv') return (k, f) => process.env[k] ?? f;
   return import(n);
 };
-const { executeClaudeCommand } = await import(new URL('../src/lib/tools/claude.mjs', import.meta.url));
+const { executeClaudeCommand } = await import(new URL('../src/lib/agents/tools/claude.mjs', import.meta.url));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-3282-'));
 const fake = path.join(dir, 'claude');
 const out = path.join(dir, 'argv.json');

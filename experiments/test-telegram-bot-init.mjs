@@ -27,7 +27,7 @@ try {
 
   // Instead, let's just check if the file parses correctly
   const { readFile } = await import('fs/promises');
-  const content = await readFile('./src/telegram-bot.mjs', 'utf-8');
+  const content = await readFile('./src/cli/telegram-bot.mjs', 'utf-8');
 
   console.log('✅ telegram-bot.mjs file is readable');
   console.log('✅ File contains', content.split('\n').length, 'lines');

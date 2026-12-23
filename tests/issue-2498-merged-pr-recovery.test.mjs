@@ -20,7 +20,7 @@ import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECU
 import { buildKillCompletionSections } from '../src/lib/sessions/monitor/kill-sections.mjs';
 import { buildKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
 import { resolveFailedSessionPullRequestState } from '../src/lib/github/pulls/pr-state.mjs';
-import { resumeAfterToolKill } from '../src/lib/solve/tool-kill-resume.mjs';
+import { resumeAfterToolKill } from '../src/lib/cli/solve/tool-kill-resume.mjs';
 import { formatRecoveryLifecycle, parseRecoveryLogEvent, recoveryLogLine } from '../src/lib/sessions/recovery-lifecycle.mjs';
 
 const PR_URL = 'https://github.com/link-foundation/package-registry-manager/pull/31';

@@ -11,7 +11,7 @@ import * as monitor from '../src/lib/sessions/monitor/index.mjs';
 import { createSessionStore, getProtectedTaskContainerNames } from '../src/lib/sessions/store.mjs';
 import { buildPausedTaskCommand } from '../src/lib/sessions/pause.mjs';
 import { parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
-import { planDockerIsolationCleanup } from '../src/lib/cleanup/index.mjs';
+import { planDockerIsolationCleanup } from '../src/lib/cli/cleanup/index.mjs';
 import { mergeToolWork } from '../src/lib/queue/work.mjs';
 import { collectExecutingItems, formatQueueToolSection } from '../src/lib/telegram/solve/queue.helpers.mjs';
 import { registerPauseResumeCommands } from '../src/lib/telegram/commands/telegram-pause-resume-command.mjs';
@@ -363,7 +363,7 @@ test('a retained task occupies a queue slot while its resume is pending', async 
 });
 
 test('stopping a solve preserves the workspace during signal cleanup with auto-cleanup enabled', async t => {
-  const { cleanupTempDirectory } = await import('../src/lib/solve/cleanup.mjs');
+  const { cleanupTempDirectory } = await import('../src/lib/cli/solve/cleanup.mjs');
   const dir = await temporary(t);
   const clone = join(dir, 'clone');
   const marker = join(dir, 'retain');

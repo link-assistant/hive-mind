@@ -13,7 +13,7 @@ console.log('Testing issue #453 fixes...\n');
 // Test 1: Valid option --fork should work
 console.log('Test 1: Valid option --fork (double-dash)');
 try {
-  const result = await import('../src/solve.mjs');
+  const result = await import('../src/cli/solve.mjs');
   console.log('❌ FAIL: Should have failed with missing URL');
 } catch (error) {
   if (error.message.includes('Missing required github issue')) {

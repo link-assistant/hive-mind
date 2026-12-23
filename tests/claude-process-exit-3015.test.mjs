@@ -2,13 +2,13 @@
 /**
  * @hive-mind-test-suite default
  *
- * Unit tests for src/lib/claude/runtime/process-exit.mjs and the summary guard in
+ * Unit tests for src/lib/agents/claude/runtime/process-exit.mjs and the summary guard in
  * extractToolErrorCore (Issue #3015).
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
-import { describeExitCode, interpretClaudeExitCode, isProcessGroupAlive, isSuccessSummaryText, selectClaudeFailureMessage } from '../src/lib/claude/runtime/process-exit.mjs';
+import { describeExitCode, interpretClaudeExitCode, isProcessGroupAlive, isSuccessSummaryText, selectClaudeFailureMessage } from '../src/lib/agents/claude/runtime/process-exit.mjs';
 import { extractToolErrorCore, formatToolExecutionFailure } from '../src/lib.mjs';
 
 const summary = 'I fixed the four `/queue` problems from the issue and log, and marked PR #2824 ready for review.';

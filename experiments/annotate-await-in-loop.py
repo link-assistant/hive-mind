@@ -18,7 +18,7 @@ FILE_LEVEL = {
     'src/lib/telegram/bot-launcher.mjs': 'launch attempts are retried one after another with a delay',
 }
 LINE_LEVEL = {
-    'src/telegram-bot.mjs': 'startup validation and owner DMs run one chat at a time; neither is on the update path',
+    'src/cli/telegram-bot.mjs': 'startup validation and owner DMs run one chat at a time; neither is on the update path',
     'src/lib/telegram/commands/telegram-models-command.mjs': 'one catalogue reply per tool, in the order asked',
     'src/lib/telegram/subscribers.mjs': 'subscribers are notified one at a time under the Telegram rate limit',
     'src/lib/telegram/messages/telegram-command-args.mjs': 'stops at the first invalid --model',

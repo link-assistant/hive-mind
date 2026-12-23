@@ -9,8 +9,8 @@
 
 import assert from 'node:assert/strict';
 import Decimal from 'decimal.js-light';
-import { buildBudgetStatsString, buildAgentBudgetStats, createSubAgentCallEntry, accumulateSubAgentUsage, mergeResultModelUsage, createEmptySubSessionUsage, accumulateModelUsage } from '../src/lib/claude/runtime/budget-stats.mjs';
-import { calculateModelCost, formatNumber } from '../src/lib/tools/claude.mjs';
+import { buildBudgetStatsString, buildAgentBudgetStats, createSubAgentCallEntry, accumulateSubAgentUsage, mergeResultModelUsage, createEmptySubSessionUsage, accumulateModelUsage } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
+import { calculateModelCost, formatNumber } from '../src/lib/agents/tools/claude.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

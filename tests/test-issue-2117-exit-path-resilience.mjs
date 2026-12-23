@@ -19,7 +19,7 @@
 
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { finalizeSolveProcess } from '../src/lib/solve/finalize.mjs';
+import { finalizeSolveProcess } from '../src/lib/cli/solve/finalize.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 const exitHandlerUrl = new URL('../src/lib/runtime/exit-handler.mjs', import.meta.url).href;
@@ -47,7 +47,7 @@ assert(noisySuccessChild.status === 0, 'Broken exit diagnostics cannot turn a su
 
 // solve installs its own richer uncaughtException/unhandledRejection handlers,
 // so the generic pair must not be installed a second time and race them.
-const solveSource = fs.readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+const solveSource = fs.readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
 assert(solveSource.includes('installGlobalExitHandlers({ handleProcessErrors: false })'), 'solve does not install a second pair of racing process-error handlers');
 
 const exitHandlerSource = fs.readFileSync(new URL('../src/lib/runtime/exit-handler.mjs', import.meta.url), 'utf8');

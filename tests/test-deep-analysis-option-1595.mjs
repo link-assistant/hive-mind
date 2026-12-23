@@ -4,8 +4,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { getSolvePassthroughOptionNames } from '../src/lib/hive/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
 import { buildUserPrompt as buildAgentUserPrompt } from '../src/lib/prompts/agent.mjs';
 import { buildUserPrompt as buildClaudeUserPrompt } from '../src/lib/prompts/claude.mjs';
 import { buildUserPrompt as buildCodexUserPrompt } from '../src/lib/prompts/codex.mjs';

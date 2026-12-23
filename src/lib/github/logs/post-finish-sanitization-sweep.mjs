@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Issue #1745 — post-finish sanitization sweep.
  *
@@ -62,7 +63,7 @@ export const sweepPrConversationComments = async ({ $, owner, repo, prNumber, bo
   const stats = { scanned: 0, edited: 0, errors: 0 };
   let response;
   try {
-    response = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${prNumber}/comments --paginate`;
+    response = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
   } catch (err) {
     await log(`⚠️ post-finish sweep: failed to list comments: ${err.message || err}`);
     stats.errors++;
@@ -96,7 +97,7 @@ export const sweepPrConversationComments = async ({ $, owner, repo, prNumber, bo
     if (sanitized === c.body) continue;
     try {
       const payload = JSON.stringify({ body: sanitized });
-      const edit = await $({ stdin: payload })`gh api repos/${owner}/${repo}/issues/comments/${c.id} -X PATCH --input -`;
+      const edit = await $({ stdin: payload })`gh api ${conversationPath(owner, repo, prNumber, 'pull', c.id)} -X PATCH --input -`;
       if (edit && edit.code === 0) {
         stats.edited++;
         await log(`🔒 post-finish sweep: edited comment ${c.id} to mask leaked token(s)`);

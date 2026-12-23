@@ -1,6 +1,6 @@
-import { resolveCodexReasoningEffort } from '../codex/runtime/options.mjs';
+import { resolveCodexReasoningEffort } from './codex/runtime/options.mjs';
 import { getClaudeEnv, getThinkingLevelToTokens, getTokensToThinkingLevel, resolveClaudeThinkLevel, supportsAdaptiveThinking } from '../config/config.mjs';
-import { parseAntigravityModelId, resolveAntigravityEffort } from '../antigravity/runtime.mjs';
+import { parseAntigravityModelId, resolveAntigravityEffort } from './antigravity/runtime.mjs';
 import { resolvePromptModelForTool, shouldAddThinkingPromptInstruction } from './thinking-prompt.mjs';
 import { mapModelForTool } from '../../models/index.mjs';
 import { normalizeThinkLevel } from './think-level.mjs';

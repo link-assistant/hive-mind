@@ -1,3 +1,4 @@
+import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { collectAndCommitDevelopmentLogArtifacts } from './development-log.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 
@@ -15,10 +16,8 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
   const local = await command`git branch --show-current`;
   if (local.code !== 0 || local.stdout.toString().trim() !== branch) return failed('Checkout does not match the pull request head');
   const origin = await command`git remote get-url --push origin`;
-  const remoteRepository = origin.stdout
-    .toString()
-    .trim()
-    .match(/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+?)(?:\.git)?$/)?.[1];
+  const remote = /^(?:https:\/\/(?:[^/@]+@)?|(?:ssh:\/\/)?git@)([\w.-]+)[:/]([\w./-]+?)(?:\.git)?$/.exec(origin.stdout.toString().trim());
+  const remoteRepository = remote?.[1] === currentHost().hostname ? remote[2] : null;
   if (origin.code !== 0 || remoteRepository?.toLowerCase() !== headRepository.toLowerCase()) return failed('Origin does not match the pull request head repository');
 
   await log?.('  🧾 Preserving the complete sanitized log on the pull request branch');
@@ -38,6 +37,7 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
   const sha = commit.stdout.toString().trim();
   if (commit.code !== 0 || !/^[a-f\d]{40,64}$/i.test(sha)) return failed('Could not resolve the published log commit');
   const file = artifacts.copiedLogRelativePath.split('/').map(encodeURIComponent).join('/');
-  const url = `https://github.com/${headRepository}/blob/${sha}/${file}`;
+  const segment = { github: 'blob', gitlab: '-/blob', bitbucket: 'src' }[currentHost().name];
+  const url = `${hostingRepositoryUrl(headRepository)}/${segment}/${sha}/${file}`;
   return { success: true, type: 'repository', url, rawUrl: url, chunks: 1 };
 }

@@ -177,7 +177,7 @@ resetAutoRestartBudget();
 // --- the duplicated counters are gone ---------------------------------------
 const watchSource = await readFile(path.join(srcDir, 'lib/github/solve/watch.mjs'), 'utf8');
 const autoMergeSource = await readFile(path.join(srcDir, 'lib/github/merge/auto-merge.mjs'), 'utf8');
-const finalizeSource = await readFile(path.join(srcDir, 'lib/solve/finalize.mjs'), 'utf8');
+const finalizeSource = await readFile(path.join(srcDir, 'lib/cli/solve/finalize.mjs'), 'utf8');
 
 assert.ok(!/let\s+autoRestartCount\s*=\s*0/.test(watchSource), 'the watch loop no longer owns a private restart counter');
 assert.ok(!/let\s+restartCount\s*=\s*0/.test(autoMergeSource), 'the auto-merge loop no longer owns a private restart counter');

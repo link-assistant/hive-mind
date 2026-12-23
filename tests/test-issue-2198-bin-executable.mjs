@@ -5,12 +5,12 @@
  * executable and carry a shebang.
  *
  * Found while reproducing the `npm link` warning: `npm link` chmods its bin
- * targets, and the resulting `git status` showed `src/cleanup.mjs` and
- * `src/fix.mjs` flipping 100644 -> 100755. Both declare `#!/usr/bin/env node`
+ * targets, and the resulting `git status` showed `src/cli/cleanup.mjs` and
+ * `src/cli/fix.mjs` flipping 100644 -> 100755. Both declare `#!/usr/bin/env node`
  * and both were registered as bins, but neither was committed executable, so
- * `./src/cleanup.mjs` from a fresh clone died with "Permission denied" — the
+ * `./src/cli/cleanup.mjs` from a fresh clone died with "Permission denied" — the
  * exact invocation style release.yml uses for the other bins
- * (`timeout 10s ./src/solve.mjs --help`).
+ * (`timeout 10s ./src/cli/solve.mjs --help`).
  *
  * Nothing caught it because the only guard, the `build:pre` script, is
  * unreferenced — no workflow, script or npm lifecycle hook runs it — and its

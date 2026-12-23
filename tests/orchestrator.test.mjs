@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { commandParser } from '../src/x-bot/lib/commands.mjs';
 import { serve } from '../src/orchestrator/lib/server.mjs';
 import { clientFor, hiveDispatcher } from '../src/orchestrator/lib/client.mjs';
 import { routing, normalizeRouting } from '../src/orchestrator/lib/options.mjs';
@@ -32,7 +33,7 @@ test('solve CLI submits one LINO task, keeping options and stripping routing bef
   const token = randomUUID();
   const { address, queue, client } = await fixture(t, { token });
   const argv = ['--tool', 'codex', issue(1), '--log-dir', 'keep the spaces'];
-  const { stdout } = await promisify(execFile)(process.execPath, ['src/solve.mjs', '--use-orchestrator', address, ...argv], { env: { ...process.env, HIVE_ORCHESTRATOR_TOKEN: token } });
+  const { stdout } = await promisify(execFile)(process.execPath, ['src/cli/solve.mjs', '--use-orchestrator', address, ...argv], { env: { ...process.env, HIVE_ORCHESTRATOR_TOKEN: token } });
   assert.match(stdout, /Accepted solve/);
   assert.deepEqual(queue.queues.codex[0].args, argv);
   const { pending } = await clientFor(`${address}/api/v0`, token).snapshot();
@@ -209,7 +210,7 @@ test('a refused local readiness probe immediately reports the missing sidecar', 
 });
 
 test('sidecars share only the root network, scope credentials and separate the Telegram mount', async () => {
-  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_NETWORK_RETRY_BUDGET_MS: '10000', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
+  const options = { token: randomUUID(), container: true, homeDir: '/home/box', resolveMounts: async ({ mounts }) => mounts, exists: () => true, env: { GITLAB_TOKEN: randomUUID(), BITBUCKET_EMAIL: 'test@example.invalid', BITBUCKET_API_TOKEN: randomUUID(), HIVE_MIND_IMAGE_VARIANT: 'dind', HIVE_MIND_NETWORK_RETRY_BUDGET_MS: '10000', HIVE_ORCHESTRATOR_IMAGE: 'test', TELEGRAM_BOT_TOKEN: randomUUID(), HIVE_MIND_CONFIGURATION_FILE: '/private/config' } };
   const bot = await sidecarPlan({ ...options, telegram: true, address: '127.0.0.1:8080' });
   assert.ok(bot.args.includes('host'));
   assert.ok(bot.args.includes('HIVE_MIND_NETWORK_RETRY_BUDGET_MS'));
@@ -221,6 +222,12 @@ test('sidecars share only the root network, scope credentials and separate the T
   assert.ok(service.args.includes('--idle-seconds'));
   assert.ok(!service.args.includes('TELEGRAM_BOT_TOKEN'));
   assert.ok(!service.args.includes('HIVE_MIND_CONFIGURATION_FILE'));
+  for (const child of [bot, service]) {
+    for (const name of ['GITLAB_TOKEN', 'BITBUCKET_EMAIL', 'BITBUCKET_API_TOKEN']) {
+      assert.ok(child.args.includes(name));
+      assert.ok(!child.args.join(' ').includes(options.env[name]));
+    }
+  }
 });
 
 test('a remote dependency releases on foreground completion, including a no-change outcome', { timeout: 5000 }, async t => {
@@ -291,4 +298,18 @@ test('API master forwards an explicit Codex deployment default to workers unless
   assert.deepEqual(worker.queue.queues.codex[0].args, [issue(1), '--tool', 'codex', '--model', 'glm']);
   assert.deepEqual(worker.queue.queues.codex[1].args, [issue(2), '--tool=codex', '--worker-model=sol']);
   assert.deepEqual(worker.queue.queues.claude[0].args, [issue(3), '--tool', 'claude']);
+});
+
+test('X requests reach the orchestrator and queue independently per host', { timeout: 8000 }, async t => {
+  const { client } = await fixture(t);
+  const parse = commandParser({ X_BOT_USERNAME: 'robot' });
+  const urls = [issue(1), 'https://gitlab.com/example/project/-/issues/1', 'https://bitbucket.org/example/project/pull-requests/1'];
+  for (const url of urls) {
+    const issueUrl = parse({ author_id: '42', text: '@robot solve ' + url });
+    await client.enqueue('solve', { issueUrl, tool: 'codex' });
+  }
+  assert.deepEqual(
+    (await client.snapshot()).pending.map(item => item.url),
+    urls
+  );
 });

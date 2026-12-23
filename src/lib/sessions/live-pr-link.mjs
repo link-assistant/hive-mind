@@ -1,3 +1,4 @@
+import { cloudItems } from '../git-hosting/hosts.mjs';
 /**
  * Show a work session's pull request link in its Telegram status message as
  * soon as the PR exists (issue #3469).
@@ -19,7 +20,7 @@ import fsPromises from 'fs/promises';
 import { findLabeledSessionPullRequestUrl } from '../github/pulls/session-own-pr.mjs';
 import { safeEditMessageText } from '../telegram/messages/telegram-safe-reply.mjs';
 import { appendPullRequestLine, formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
-import { formatLaunchedFixMessage } from '../fix/progress.mjs';
+import { formatLaunchedFixMessage } from '../cli/fix/progress.mjs';
 
 /** Bytes of new log text inspected per monitor tick. */
 export const LIVE_PR_SCAN_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -30,6 +31,8 @@ const ISSUE_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+
 
 /** `{owner, repo, number, type: 'issue', normalized}` for a GitHub issue URL, or null. */
 export function parseIssueUrlContext(url) {
+  const cloud = cloudItems(url).find(item => item.type === 'issue');
+  if (cloud?.valid && cloud.type === 'issue') return cloud;
   const match = ISSUE_URL_RE.exec(String(url || ''));
   if (!match) return null;
   const [, owner, repo, number] = match;

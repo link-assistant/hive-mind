@@ -200,7 +200,7 @@ await test('an upload error never escapes', async () => {
 });
 
 await test('solve.mjs attaches the log after a held-back auto-merge', async () => {
-  const source = await readFile(join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+  const source = await readFile(join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
   const loop = source.indexOf('await startAutoRestartUntilMergeable(');
   const reattach = source.indexOf('await attachLogAfterAutoMergeBlocked({ autoMergeResult,', loop);
   assert.ok(loop > 0 && reattach > loop);

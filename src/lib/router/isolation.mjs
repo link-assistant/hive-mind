@@ -511,7 +511,7 @@ export function buildRouterTaskWiringScript({ routerIp = null, caCertificate = n
   }
   if (normalizeTool(tool) === 'codex') {
     const quote = value => "'" + value.replaceAll("'", "'\"'\"'") + "'";
-    lines.push('hive_source=$(dirname "$(readlink -f "$(command -v hive)")")', `node "$hive_source/codex-state/router-config.mjs" ${quote(homeDir)} ${quote(buildRouterCodexConfig({ baseUrl, dialect }))}`);
+    lines.push('hive_source=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")', `node "$hive_source/codex-state/router-config.mjs" ${quote(homeDir)} ${quote(buildRouterCodexConfig({ baseUrl, dialect }))}`);
   }
   return lines.join('\n');
 }
@@ -545,7 +545,7 @@ export function getRouterSuppressedCredentialPaths({ tool = 'claude', ghRouted =
  * Human-readable warnings for the parts of issue #2164 that are not yet covered,
  * so an experimental run states its own limits instead of implying full coverage.
  */
-export function describeRouterCoverageGaps({ model = null, tool = 'claude', githubMode = 'transparent', dialect = null } = {}) {
+export function describeRouterCoverageGaps({ hosting = 'github', model = null, tool = 'claude', githubMode = 'transparent', dialect = null } = {}) {
   const gaps = [];
   const routes = dialect || resolveRouterDialect().dialect;
   // Measured in experiments/issue-2202/compare-router-routes.sh: on router >= 1.0
@@ -565,7 +565,9 @@ export function describeRouterCoverageGaps({ model = null, tool = 'claude', gith
   if (!service || routes?.services?.[service] === null || routes?.services?.[service] === undefined) {
     gaps.push(`This router (${routes?.description ?? 'unknown dialect'}) serves no endpoint for '${normalizeTool(tool)}', so its model traffic is NOT routed: the CLI keeps its own credential and calls the vendor directly. Pin HIVE_MIND_ROUTER_IMAGE to a router that serves this tool, or run it without --use-router rather than assuming it is mediated.`);
   }
-  if (githubMode === 'off') {
+  if (hosting !== 'github') {
+    gaps.push('The task uses a dedicated hosting credential directly. The router audits model traffic only. Enforce branch protection on the hosting service.');
+  } else if (githubMode === 'off') {
     gaps.push('GitHub traffic is NOT routed: the task keeps its own gh credential, and destructive API calls are not mediated. Unset HIVE_MIND_ROUTER_GITHUB, or set HIVE_MIND_ROUTER_GH_HOST for an external router.');
   }
   // Measured in experiments/issue-2164/probe-git-transport.sh against router
@@ -581,7 +583,7 @@ export function describeRouterCoverageGaps({ model = null, tool = 'claude', gith
   // GitHub policy keys on the HTTP method — any DELETE, a forced REST ref
   // update, a destructive GraphQL mutation — so destructive operations spelled
   // as PUT/PATCH/POST are still forwarded. Reported as router#329.
-  gaps.push('Destructive GitHub API calls are blocked by method, not by effect: DELETE, forced ref updates and destructive GraphQL are refused, but `PUT /repos/{o}/{r}/branches/{b}/protection`, `PUT .../rulesets/{id}`, `POST .../transfer` and `PATCH /repos/{o}/{r}` with visibility/archived/default_branch are not (upstream link-assistant/router#329). Branch protection is reachable this way, so it is not a control the task cannot touch — keep the repository owner outside the token scope for anything that must not change.');
+  if (hosting === 'github') gaps.push('Destructive GitHub API calls are blocked by method, not by effect: DELETE, forced ref updates and destructive GraphQL are refused, but `PUT /repos/{o}/{r}/branches/{b}/protection`, `PUT .../rulesets/{id}`, `POST .../transfer` and `PATCH /repos/{o}/{r}` with visibility/archived/default_branch are not (upstream link-assistant/router#329). Branch protection is reachable this way, so it is not a control the task cannot touch — keep the repository owner outside the token scope for anything that must not change.');
   if (!ANTHROPIC_TOOLS.has(normalizeTool(tool))) {
     gaps.push(`Routing for '${normalizeTool(tool)}' is less exercised than Claude Code: it is wired through the router's OpenAI-compatible surface and a generated provider entry, and only Claude Code has an end-to-end proof in experiments/issue-2164/.`);
   }

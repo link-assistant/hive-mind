@@ -11,7 +11,7 @@ import { cp, lstat, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/prom
 import os from 'node:os';
 import path from 'node:path';
 
-import { CodexCapabilityPreflightError, applyCodexCapabilityEnv, buildCodexCapabilityStatePath, buildCodexTaskScopeNamespace, buildPluginCachePath, detectRequiredCodexCapabilities, normalizePluginSelector, resolveRequiredPlugins, runCodexCapabilityPreflight } from '../src/lib/codex/capability-preflight.mjs';
+import { CodexCapabilityPreflightError, applyCodexCapabilityEnv, buildCodexCapabilityStatePath, buildCodexTaskScopeNamespace, buildPluginCachePath, detectRequiredCodexCapabilities, normalizePluginSelector, resolveRequiredPlugins, runCodexCapabilityPreflight } from '../src/lib/agents/codex/capability-preflight.mjs';
 import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/index.mjs';
 
 const issueText = `

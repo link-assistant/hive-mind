@@ -6,7 +6,7 @@
  * GitHub the same questions — what languages does this repository use, what is
  * its default branch, what is the latest commit on it — and only then diverge
  * into mode-specific queries (workflow runs vs. the manifest inventory). These
- * helpers were originally private to `lib/fix/ci-cd-issue.mjs`; they live here
+ * helpers were originally private to `lib/cli/fix/ci-cd-issue.mjs`; they live here
  * so the second mode reuses them instead of copying them.
  *
  * Every getter degrades to a neutral value (`{}`, `null`, `[]`) and reports the

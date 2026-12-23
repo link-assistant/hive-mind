@@ -18,7 +18,7 @@ case "$tool" in
       -V|--version|-h|--help|update) exec /home/box/.bun/bin/codex "$@" ;;
     esac
     if [[ ${CODEX_HOME:-$HOME/.codex} == "$HOME/.codex" ]]; then
-      hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
+      hive_src=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
       sqlite_config=$(node "$hive_src/codex-state/operator.mjs")
       export CODEX_SQLITE_HOME="$HOME/.codex/.hive-mind-sqlite"
       stock_args=(-c cli_auth_credentials_store=file
@@ -53,8 +53,8 @@ case "$tool" in
           ! -e "$config_dir/opencode.json" && ! -e "$config_dir/opencode.jsonc" ]]; then
       export OPENCODE_CONFIG="$config_dir/config.json"
     fi
-    hive_src=$(dirname "$(readlink -f "$(command -v hive)")")
-    OPENCODE_CONFIG_CONTENT=$(node "$hive_src/lib/opencode/task-config.mjs")
+    hive_src=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
+    OPENCODE_CONFIG_CONTENT=$(node "$hive_src/lib/agents/opencode/task-config.mjs")
     export OPENCODE_CONFIG_CONTENT
     ;;
 esac

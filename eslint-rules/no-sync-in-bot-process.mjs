@@ -17,7 +17,7 @@
  *   then every unmarked call in that file is listed.
  *
  * Which files the rule applies to is decided by the ESLint config (the import
- * closure of src/telegram-bot.mjs), not by the rule.
+ * closure of src/cli/telegram-bot.mjs), not by the rule.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/3206
  */

@@ -21,7 +21,7 @@ ARG BOX_UID
 RUN useradd -o -m -u "$BOX_UID" box
 WORKDIR /app
 COPY . .
-RUN ln -s /app/src/orchestrator.mjs /usr/local/bin/orchestrator && chmod +x /app/src/orchestrator.mjs /app/bot && ln -s /app/bot /usr/local/bin/hive-telegram-bot
+RUN ln -s /app/src/cli/orchestrator.mjs /usr/local/bin/orchestrator && chmod +x /app/src/cli/orchestrator.mjs /app/bot && ln -s /app/bot /usr/local/bin/hive-telegram-bot
 ENV HOME=/home/box
 USER box
 DOCKERFILE

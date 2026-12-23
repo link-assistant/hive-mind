@@ -1,3 +1,6 @@
+import { hostingEnvironment, hostingEnvNames } from '../../git-hosting/hosts.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { credentials, missingFeature } from '../../git-hosting/transport.mjs';
 /**
  * `gh` must work inside every AI tool session, with the exact environment the
  * tool process receives.
@@ -33,7 +36,7 @@ const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile), { retryG
 const GH_TIMEOUT_MS = 30_000;
 
 /** Names that must never be rendered into a logged command line. */
-export const SECRET_TOOL_ENV_NAMES = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN']);
+export const SECRET_TOOL_ENV_NAMES = hostingEnvNames;
 
 /** The directory `gh` reads in `env`: `GH_CONFIG_DIR`, else `$XDG_CONFIG_HOME/gh`, else `~/.config/gh`. */
 export const resolveGhConfigDir = (env = process.env, realHome = homedir()) => env.GH_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(env.HOME?.trim() || realHome, '.config'), 'gh');
@@ -49,7 +52,8 @@ export const resolveGhConfigDir = (env = process.env, realHome = homedir()) => e
  */
 export const resolveGhAuthEnv = async ({ env = process.env, run = execFileAsync } = {}) => {
   const ghEnv = { GH_CONFIG_DIR: resolveGhConfigDir(env) };
-  if (env.GH_TOKEN?.trim()) return { ...ghEnv, GH_TOKEN: env.GH_TOKEN.trim() };
+  const token = env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim();
+  if (token) return { ...ghEnv, GH_TOKEN: token };
   try {
     const { stdout } = await run('gh', ['auth', 'token'], { env, timeout: GH_TIMEOUT_MS });
     const token = String(stdout ?? '').trim();
@@ -72,6 +76,11 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
   try {
     await run('gh', ['auth', 'status'], { env: toolEnv, timeout: GH_TIMEOUT_MS });
   } catch (error) {
+    if (missingFeature(error) && credentials('github', toolEnv).token) {
+      const { getProvider } = await import('../../git-hosting/index.mjs');
+      await getProvider('github', { env: toolEnv, apiOnly: true }).verifyAuth();
+      return;
+    }
     // Only presence is reported: values read from the environment stay out of
     // error messages, which callers print as-is.
     const detail = String(commandOutput(error) || error?.message || error)
@@ -94,6 +103,20 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
  * @returns {Promise<Object>} the variables to add to the tool environment
  */
 export const prepareToolGhAuth = async ({ env = process.env, toolEnv = {}, tool, run = execFileAsync } = {}) => {
+  const host = currentHost();
+  if (host.name !== 'github') {
+    const vars = hostingEnvironment(host.name, env);
+    if (host.name === 'gitlab') {
+      const { token } = credentials(host.name, env);
+      if (token) vars.GITLAB_TOKEN = token;
+      else {
+        const { stdout } = await run('glab', ['config', 'get', 'token', '--host', host.hostname], { env, timeout: GH_TIMEOUT_MS });
+        vars.GITLAB_TOKEN = stdout.trim();
+      }
+    }
+    if (!credentials(host.name, vars).token) throw new Error(`Missing ${host.displayName} credentials for ${tool || 'the AI tool'}`);
+    return vars;
+  }
   const ghEnv = await resolveGhAuthEnv({ env, run });
   await assertGhAuthenticatedInToolEnv({ toolEnv: { ...env, ...toolEnv, ...ghEnv }, tool, run });
   return ghEnv;

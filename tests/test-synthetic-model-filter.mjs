@@ -13,7 +13,7 @@ import assert from 'node:assert';
 
 // ─── Test 1: Synthetic model filter in JSONL parsing ───
 
-// Simulate the filter logic from calculateSessionTokens() in lib/tools/claude.mjs
+// Simulate the filter logic from calculateSessionTokens() in lib/agents/tools/claude.mjs
 const parseModelUsageFromLines = lines => {
   const modelUsage = {};
   for (const line of lines) {

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseCloudUrl } from '../git-hosting/hosts.mjs';
 
 /**
  * Issue #1927 (review follow-up): resume planning for killed `/solve` sessions.
@@ -252,6 +253,12 @@ const GITHUB_ITEM_URL = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)
  * @returns {string|null} The pull request URL to resume, or null to keep `targetUrl`
  */
 export function resumablePullRequestUrl(targetUrl, pullRequestUrl) {
+  const cloud = parseCloudUrl(targetUrl);
+  const review = parseCloudUrl(pullRequestUrl);
+  if (cloud || review) {
+    if (!cloud?.valid || !review?.valid || cloud.provider !== review.provider || cloud.type !== 'issue' || review.type !== 'pull') return null;
+    return cloud.owner.toLowerCase() === review.owner.toLowerCase() && cloud.repo.toLowerCase() === review.repo.toLowerCase() ? review.canonical : null;
+  }
   const target = typeof targetUrl === 'string' ? targetUrl.trim().match(GITHUB_ITEM_URL) : null;
   const pr = typeof pullRequestUrl === 'string' ? pullRequestUrl.trim().match(GITHUB_ITEM_URL) : null;
   if (!target || !pr || target[3].toLowerCase() !== 'issues' || pr[3].toLowerCase() !== 'pull') return null;

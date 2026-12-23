@@ -14,6 +14,10 @@
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { getProvider } from '../../git-hosting/index.mjs';
+import { pipelineWorkflows } from '../../git-hosting/checks.mjs';
+import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 import { analyzeWorkflowFiles, parseWorkflowTriggers, prTriggerKinds } from '../../../ci-state/lib/workflow-triggers.mjs';
 
@@ -21,7 +25,7 @@ const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
 // hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
 const exec = (cmd, opts) =>
-  ghWithRateLimitRetry(() => execRaw(cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
+  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
     label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
     retryTruncatedReply: isReadOnlyGhCommand(cmd),
   });
@@ -151,6 +155,13 @@ const workflowTriggerKinds = content => {
  */
 export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false, ref = null, prContext = null) {
   try {
+    if (currentHost().name !== 'github') {
+      // A GitHub trigger parser cannot safely rule out a native pipeline
+      // (including remote GitLab includes). Keep waiting when CI is configured.
+      const configured = await pipelineWorkflows(getProvider(), { owner, repo }, ref);
+      const workflows = configured.map(({ name }) => ({ name, triggers: ['pipeline'] }));
+      return { hasPRTriggers: workflows.length > 0, hasWorkflowFiles: workflows.length > 0, workflows };
+    }
     // Issue #1503: Support querying workflow files from a specific branch (ref)
     const refParam = ref ? `?ref=${encodeURIComponent(ref)}` : '';
     // List workflow files in .github/workflows/ (uses ref if provided, otherwise default branch)

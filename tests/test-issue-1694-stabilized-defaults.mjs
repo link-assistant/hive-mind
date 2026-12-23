@@ -16,8 +16,8 @@
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/solve/config.mjs';
-import { createYargsConfig as createHiveYargsConfig } from '../src/lib/hive/config.mjs';
+import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { createYargsConfig as createHiveYargsConfig } from '../src/lib/cli/hive/config.mjs';
 import { resolveYargsFactory } from '../src/lib/cli/yargs-factory.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
@@ -111,7 +111,7 @@ await new Promise(resolve => {
   }
   env.TELEGRAM_BOT_TOKEN = 'test-token-issue-1694';
 
-  const proc = spawn(process.execPath, [join(projectRoot, 'src/telegram-bot.mjs'), '--dry-run'], {
+  const proc = spawn(process.execPath, [join(projectRoot, 'src/cli/telegram-bot.mjs'), '--dry-run'], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -146,7 +146,7 @@ await new Promise(resolve => {
   env.TELEGRAM_BOT_TOKEN = 'test-token-issue-1694';
   env.TELEGRAM_ISOLATION = '';
 
-  const proc = spawn(process.execPath, [join(projectRoot, 'src/telegram-bot.mjs'), '--dry-run', '--isolation', ''], {
+  const proc = spawn(process.execPath, [join(projectRoot, 'src/cli/telegram-bot.mjs'), '--dry-run', '--isolation', ''], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -12,7 +12,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
-import { RESOURCE_PHASE_BOT_HEARTBEAT, captureResourceSnapshot, formatHeapUsage, isHeapUnderPressure, summarizeResourceSnapshot } from '../../solve/resource-diagnostics.mjs';
+import { RESOURCE_PHASE_BOT_HEARTBEAT, captureResourceSnapshot, formatHeapUsage, isHeapUnderPressure, summarizeResourceSnapshot } from '../../cli/solve/resource-diagnostics.mjs';
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 60 * 1000;
 

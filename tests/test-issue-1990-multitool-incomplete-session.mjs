@@ -13,7 +13,7 @@
 // always emitted before a clean exit, so gating it without upstream confirmation
 // would risk turning genuine successes into failures.)
 //
-// Fix: getTerminalEventCompletionHealth() (src/lib/tools/runtime/run-health.mjs) flags an
+// Fix: getTerminalEventCompletionHealth() (src/lib/agents/tools/runtime/run-health.mjs) flags an
 // exit-0 run that did work but never emitted its terminal `result` event as
 // incomplete, so it is registered as success:false and the session is preserved
 // (argv.resume) for a context-preserving restart — mirroring codex/claude.
@@ -23,9 +23,9 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const { getTerminalEventCompletionHealth } = await import('../src/lib/tools/runtime/run-health.mjs');
-const { executeGeminiCommand } = await import('../src/lib/tools/gemini.mjs');
-const { executeQwenCommand } = await import('../src/lib/tools/qwen.mjs');
+const { getTerminalEventCompletionHealth } = await import('../src/lib/agents/tools/runtime/run-health.mjs');
+const { executeGeminiCommand } = await import('../src/lib/agents/tools/gemini.mjs');
+const { executeQwenCommand } = await import('../src/lib/agents/tools/qwen.mjs');
 
 let passed = 0;
 let failed = 0;

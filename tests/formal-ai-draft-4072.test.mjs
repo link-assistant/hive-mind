@@ -151,7 +151,7 @@ test('a successful process with a diagnostics-only PR receives no implementation
 
 test('a draft diff on a moving base remains unverified', { timeout: 30_000 }, () => {
   const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1 });
-  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], baseAfterFiles: 'c'.repeat(40), created: 81, verbose: true });
+  const result = runDraft({ after: [pr], files: ['src/cli/fix.mjs'], baseAfterFiles: 'c'.repeat(40), created: 81, verbose: true });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
   assert.equal(outcome.primary.code, 'unverified_effect');
@@ -161,7 +161,7 @@ test('a draft diff on a moving base remains unverified', { timeout: 30_000 }, ()
 
 test('a process success with verified implementation paths can proceed to review', { timeout: 30_000 }, () => {
   const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1 });
-  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], created: 81 });
+  const result = runDraft({ after: [pr], files: ['src/cli/fix.mjs'], created: 81 });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
   assert.equal(outcome.primary.code, 'implementation_present');

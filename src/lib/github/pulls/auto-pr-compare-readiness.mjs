@@ -1,3 +1,4 @@
+import { currentHost, branchUrlFor, issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
 /**
  * Compare-API readiness handler for the auto-PR pipeline.
  *
@@ -74,6 +75,14 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
   // itself retries transient 5xx via execGhWithRetry).
   const compareFailedTransiently = !isRepositoryMismatch && isTransientCompareApiError(lastCompareOutput);
 
+  if (currentHost().name !== 'github') {
+    const source = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
+    const message = `${currentHost().displayName} could not confirm new commits against ${targetBranchForCompare} after ${maxCompareAttempts} attempts. Check ${branchUrlFor(source, branchName)} and access to ${owner}/${repo}.`;
+    if (!compareFailedTransiently) throw new Error(message);
+    await log(message + ' A transient error occurred. Verifying the local commits and remote branch before creating the request.', { level: 'warning' });
+    return true;
+  }
+
   if (isRepositoryMismatch) {
     // BEFORE showing any error, verify if the repository is actually a GitHub fork
     await log('');
@@ -128,11 +137,11 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
       await log(`        Then run this command again to create a proper GitHub fork of ${owner}/${repo}`);
       await log('');
       await log('     Option 2: Use --prefix-fork-name-with-owner-name to avoid name conflicts');
-      await log(`        ../../../solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --prefix-fork-name-with-owner-name`);
+      await log(`        ../../../solve.mjs "${hostingIssueUrl(owner, repo, issueNumber)}" --prefix-fork-name-with-owner-name`);
       await log('        This creates forks with names like "owner-repo" instead of just "repo"');
       await log('');
       await log('     Option 3: Work directly on the repository (if you have write access)');
-      await log(`        ../../../solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --no-fork`);
+      await log(`        ../../../solve.mjs "${hostingIssueUrl(owner, repo, issueNumber)}" --no-fork`);
       await log('');
 
       throw new Error('Repository is not a GitHub fork - cannot create PR to unrelated repository');
@@ -164,11 +173,11 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
       await log(`        Then run this command again to create a proper fork of ${owner}/${repo}`);
       await log('');
       await log('     Option 2: Use --prefix-fork-name-with-owner-name to avoid conflicts');
-      await log(`        ../../../solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --prefix-fork-name-with-owner-name`);
+      await log(`        ../../../solve.mjs "${hostingIssueUrl(owner, repo, issueNumber)}" --prefix-fork-name-with-owner-name`);
       await log('        This creates forks with names like "owner-repo" instead of just "repo"');
       await log('');
       await log('     Option 3: Work directly on the repository (if you have write access)');
-      await log(`        ../../../solve.mjs "https://github.com/${owner}/${repo}/issues/${issueNumber}" --no-fork`);
+      await log(`        ../../../solve.mjs "${hostingIssueUrl(owner, repo, issueNumber)}" --no-fork`);
       await log('');
 
       throw new Error('Fork parent mismatch - fork is from different repository tree');
@@ -262,7 +271,7 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
     await log('     2. Check if the branch exists on GitHub:');
     // Show the correct repository where the branch was pushed
     const branchRepo = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
-    await log(`        https://github.com/${branchRepo}/tree/${branchName}`);
+    await log(`        ${branchUrlFor(branchRepo, branchName)}`);
     await log('     3. Check the commit is on GitHub:');
     // Use the correct head reference for the compare API check
     if (argv.fork && forkedRepo) {

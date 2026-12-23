@@ -14,7 +14,7 @@
  * misleading "-31.66%" difference even though BOTH numbers are individually
  * correct for their scope.
  *
- * The fix (src/lib/claude/pricing/cost-accumulator.mjs): accumulate Anthropic's
+ * The fix (src/lib/agents/claude/pricing/cost-accumulator.mjs): accumulate Anthropic's
  * per-process cost across resume iterations so the displayed figure shares the
  * full-session scope of the public estimate. The accumulation is model-agnostic
  * (it sums dollar amounts, never inspecting per-token prices).
@@ -22,9 +22,9 @@
  * @hive-mind-test-suite default
  */
 
-import { calculateModelCost } from '../src/lib/claude/runtime/cost.mjs';
-import { displayCostComparison } from '../src/lib/claude/runtime/budget-stats.mjs';
-import { beginAnthropicCostScope, seedCumulativeAnthropicCost, addAnthropicRunCost, getCumulativeAnthropicCost, hasCumulativeAnthropicCost, resetCumulativeAnthropicCost } from '../src/lib/claude/pricing/cost-accumulator.mjs';
+import { calculateModelCost } from '../src/lib/agents/claude/runtime/cost.mjs';
+import { displayCostComparison } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
+import { beginAnthropicCostScope, seedCumulativeAnthropicCost, addAnthropicRunCost, getCumulativeAnthropicCost, hasCumulativeAnthropicCost, resetCumulativeAnthropicCost } from '../src/lib/agents/claude/pricing/cost-accumulator.mjs';
 import { readFile } from 'node:fs/promises';
 
 let testsPassed = 0;
@@ -176,7 +176,7 @@ await runTest('a fresh session ignores stale carried-forward cost defensively', 
 });
 
 await runTest('the shared Claude executor starts every working-session cost scope', async () => {
-  const source = await readFile(new URL('../src/lib/tools/claude.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/lib/agents/tools/claude.mjs', import.meta.url), 'utf8');
   const executeClaudeBody = source.slice(source.indexOf('export const executeClaude ='), source.indexOf('export const calculateSessionTokens ='));
   assertContains(executeClaudeBody, 'beginAnthropicCostScope({', 'top-level, watch, and mergeability callers all pass through the shared lifecycle hook');
   assertContains(executeClaudeBody, 'resume: argv.resume', 'the hook distinguishes a true resume from a fresh restart');
@@ -207,7 +207,7 @@ await runTest('accumulation makes the resumed-run Anthropic figure match the ful
 
 await runTest('limit-hit run1 cost (non-success result fallback) is still carried forward', () => {
   // In the reported scenario run1 hit the usage limit and ended as is_error, so
-  // no `success` result event fired. lib/tools/claude.mjs folds `successCost ??
+  // no `success` result event fired. lib/agents/tools/claude.mjs folds `successCost ??
   // nonSuccessResultCost` into the accumulator on the failure path, so run1's
   // cost is captured from the non-success terminal result and carried into run2.
   const resultCost = calculateModelCost(RESULT_SCOPE, FABLE5); // run2 success cost

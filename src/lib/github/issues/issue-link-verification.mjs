@@ -1,3 +1,8 @@
+import { getProvider } from '../../git-hosting/index.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { routeRunner } from '../../git-hosting/routing.mjs';
+import { hierarchy } from '../../git-hosting/hierarchy.mjs';
 /** GitHub boundaries for pull request ↔ issue links (issue #2335). All reads fail closed. */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -8,7 +13,7 @@ import { parseRequiredClosingReferences, isRepositoryModeIssueBody } from '../re
 import { normalizeSubIssueEntry } from '../solve/ensure-sub-issues.detect.mjs';
 import { extractBranchIssueNumber, extractClosingIssueReferences, extractOpenIssueMentions, extractPartialIssueMentions, prClosesIssue, pullRequestClosesIssue, resolvePullRequestIssueNumber } from '../linking.mjs';
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = routeRunner(promisify(execFile));
 export const runLinkGh = args => ghWithRateLimitRetry(() => execFileAsync('gh', args, { maxBuffer: 20 * 1024 * 1024, timeout: githubLimits.execTimeoutMs }), { label: `issue links: gh ${args[0]}`, retryTruncatedReply: classifyGitHubCommand('gh', args)?.readOnly === true });
 
 export const issueKey = issue => `${issue?.owner}/${issue?.repo}#${issue?.number}`.toLowerCase();
@@ -106,6 +111,17 @@ const CROSS_REFERENCES = cursor => `timelineItems(first:100${cursor ? `, after:$
 export async function fetchOtherPullRequestClaims({ owner, repo, prNumber, issues, run = runLinkGh }) {
   const own = `${owner}/${repo}#${prNumber}`.toLowerCase();
   const claims = new Map();
+  if (currentHost().name !== 'github') {
+    const pulls = await getProvider().listPullRequests({ owner, repo });
+    for (const issue of issues) {
+      const keys = pulls
+        .filter(pr => pullRequestClosesIssue(pr, issue.number, issue.owner, issue.repo))
+        .map(pr => issueKey({ owner, repo, number: pr.number }))
+        .filter(key => key !== own);
+      if (keys.length) claims.set(issueKey(issue), keys);
+    }
+    return claims;
+  }
   for (let index = 0; index < issues.length; index += CLAIMS_BATCH_SIZE) {
     const batch = issues.slice(index, index + CLAIMS_BATCH_SIZE);
     const fields = batch.map(issue => `i${Number(issue.number)}: issue(number:${Number(issue.number)}) { closedByPullRequestsReferences(first:50) { nodes { number state repository { nameWithOwner } } } ${CROSS_REFERENCES()} }`);
@@ -266,6 +282,19 @@ const PARENT_FIELDS = Array.from({ length: 8 }).reduce(inner => `parent { number
 
 /** Whether an ancestor of the issue (sub-issues API, any repository) is one of `keys`. Read failures throw. */
 async function hasAncestorIn(issue, keys, run) {
+  if (currentHost().name !== 'github') {
+    const seen = new Set();
+    const p = getProvider();
+    let node = issue;
+    while (node) {
+      const key = issueKey(node);
+      if (keys.has(key)) return true;
+      if (seen.has(key)) throw new Error('Cycle in issue hierarchy');
+      seen.add(key);
+      node = (await hierarchy(p, node)).parent;
+    }
+    return false;
+  }
   const response = await ghJson(run, ['api', 'graphql', '-f', `query=query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issue(number:$number) { ${PARENT_FIELDS} } } }`, '-f', `owner=${issue.owner}`, '-f', `repo=${issue.repo}`, '-F', `number=${issue.number}`]);
   const node = response?.data?.repository?.issue;
   if (!node) throw new Error(`Cannot read the parents of ${issueKey(issue)}`);
@@ -310,6 +339,20 @@ const CLOSING_QUERY = 'query($owner:String!,$repo:String!,$number:Int!,$endCurso
 
 /** GitHub's closing issue references of a pull request (what a default-branch merge closes), as lower-case keys. */
 export async function fetchClosingIssueReferences({ owner, repo, prNumber, run = runLinkGh }) {
+  if (currentHost().name !== 'github') {
+    const p = getProvider();
+    const pull = { owner, repo, type: 'pull', number: prNumber };
+    if (p.gl) {
+      const issues = await p.client.list(p.route(pull) + '/closes_issues');
+      return issues.map(issue => {
+        const target = parseCloudUrl(issue.web_url);
+        if (!target?.valid || target.provider !== 'gitlab' || target.type !== 'issue') throw new Error('Cannot identify GitLab closing issue');
+        return issueKey(target);
+      });
+    }
+    const { body } = await p.getPullRequest(pull);
+    return extractClosingIssueReferences(body).map(issue => issueKey({ owner: issue.owner || owner, repo: issue.repo || repo, number: issue.number }));
+  }
   const pages = await ghJson(run, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${CLOSING_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`]);
   return pages.flatMap(page => {
     const nodes = page?.data?.repository?.pullRequest?.closingIssuesReferences?.nodes;

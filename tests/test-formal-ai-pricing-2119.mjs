@@ -22,11 +22,11 @@ import assert from 'node:assert';
 
 import { FORMAL_AI_PROVIDER_NAME, applyFormalAiPricingOverride, buildFormalAiPricingInfo } from '../src/lib/formal-ai/pricing.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../src/models/index.mjs';
-import { calculateAgentPricing } from '../src/lib/tools/agent.mjs';
-import { calculateCodexPricing } from '../src/lib/tools/codex.mjs';
-import { buildGeminiPricingInfo } from '../src/lib/tools/gemini.mjs';
-import { buildQwenPricingInfo } from '../src/lib/tools/qwen.mjs';
-import { summarizeAgentCommanderResult } from '../src/lib/tools/agent-commander.mjs';
+import { calculateAgentPricing } from '../src/lib/agents/tools/agent.mjs';
+import { calculateCodexPricing } from '../src/lib/agents/tools/codex.mjs';
+import { buildGeminiPricingInfo } from '../src/lib/agents/tools/gemini.mjs';
+import { buildQwenPricingInfo } from '../src/lib/agents/tools/qwen.mjs';
+import { summarizeAgentCommanderResult } from '../src/lib/agents/tools/agent-commander.mjs';
 import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
 
 const tokenUsage = { inputTokens: 21677, outputTokens: 22834, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, stepCount: 1 };

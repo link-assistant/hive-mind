@@ -14,7 +14,7 @@ const installed = process.argv[3]?.startsWith('--') ? undefined : process.argv[3
 const development = process.argv.includes('--unpackaged-development');
 assert.ok(path.isAbsolute(binary));
 const moduleRoot = installed || fileURLToPath(new URL('../../', import.meta.url));
-const { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } = await import(pathToFileURL(path.join(moduleRoot, 'src/lib/codex/capability-preflight.mjs')));
+const { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } = await import(pathToFileURL(path.join(moduleRoot, 'src/lib/agents/codex/capability-preflight.mjs')));
 const execute = promisify(execFile);
 function stopGroup(child) {
   if (child.pid === undefined) return;

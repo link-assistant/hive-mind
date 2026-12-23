@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
 import { getLinoYargsFactory, parseCliArgumentsWithLino } from '../src/lib/cli/arguments.mjs';
-import { createYargsConfig, parseArguments } from '../src/lib/solve/config.mjs';
+import { createYargsConfig, parseArguments } from '../src/lib/cli/solve/config.mjs';
 import { parseArgsWithYargs } from '../src/lib/telegram/solve/command.mjs';
 import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
 import { initI18n } from '../src/lib/i18n/i18n.mjs';

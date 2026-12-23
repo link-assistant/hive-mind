@@ -5,7 +5,7 @@
  * as Hive Mind could say, because nothing ever looked at the machine state — even
  * though every ingredient was already being collected and thrown away:
  *
- *   - `src/lib/solve/resource-diagnostics.mjs` writes `📈 [RESOURCES]` markers
+ *   - `src/lib/cli/solve/resource-diagnostics.mjs` writes `📈 [RESOURCES]` markers
  *     (memory available/total, disk used percent) into every session log;
  *   - the bot records the same snapshot every heartbeat;
  *   - on Linux the kernel exposes the ground truth in
@@ -26,10 +26,10 @@ import fsPromises from 'fs/promises';
 import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from '../../i18n/i18n.mjs';
-import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../solve/resource-diagnostics.mjs';
+import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../cli/solve/resource-diagnostics.mjs';
 import { readExitMarkers, findFatalMemoryMarker } from '../../runtime/child-exit.mjs';
 import { readLogTextBounded } from '../../logging/bounded-read.mjs';
-import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from '../../solve/progress.mjs'; // Issue #4091
+import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from '../../cli/solve/progress.mjs'; // Issue #4091
 
 const exec = promisify(execCallback);
 

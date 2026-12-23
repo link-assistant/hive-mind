@@ -1,3 +1,4 @@
+import { currentHost } from '../../git-hosting/context.mjs';
 import { commandOutput, runCommand } from '../fix/github.mjs';
 import { createTaskIssue } from './issue-creation.mjs';
 import { appendOrReplaceParentSplitSection, buildAddSubIssueApiArgs, buildIssueRestIdApiArgs, formatChildIssueBody } from './split.mjs';
@@ -29,7 +30,7 @@ export async function createChildIssue(parentIssue, task, index, splitCount) {
   // createTaskIssue sanitizes title and body, retries transient failures and
   // never retries into a duplicate (issues #3326, #3552).
   const created = await createTaskIssue({
-    repository: { owner: parentIssue.owner, repo: parentIssue.repo, fullName: `${parentIssue.owner}/${parentIssue.repo}` },
+    repository: { url: parentIssue.url, owner: parentIssue.owner, repo: parentIssue.repo, fullName: `${parentIssue.owner}/${parentIssue.repo}` },
     title: task.title,
     body: formatChildIssueBody({ parentIssue, task, index, splitCount }),
     labels: parentIssue.labels,
@@ -46,6 +47,8 @@ export async function createChildIssue(parentIssue, task, index, splitCount) {
 }
 
 export async function linkChildIssue(parentIssue, childIssue) {
+  // Split Tasks is the persistent, bidirectional link for Bitbucket.
+  if (currentHost().name === 'bitbucket') return;
   await commandOutput(runCommand, 'gh', buildAddSubIssueApiArgs({ parentIssue, subIssueId: childIssue.restId }));
 }
 

@@ -1,7 +1,7 @@
 // Shows how the solve parser reports boolean options that have no default
 // (`show-thinking-content`) versus `disable-1m-context`: absent, --flag, --no-flag.
 import { getLinoYargsFactory } from '../../src/lib/cli/arguments.mjs';
-import { createYargsConfig } from '../../src/lib/solve/config.mjs';
+import { createYargsConfig } from '../../src/lib/cli/solve/config.mjs';
 import { parseArgsWithYargs } from '../../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/link-assistant/hive-mind/issues/2771';

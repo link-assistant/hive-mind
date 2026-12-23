@@ -42,7 +42,7 @@ if (args[0] === 'exec') {
   );
   // The intentional Docker refusal stops before any operation can read tool
   // state. Capture the exact payload assembled by the production image gate.
-  await assert.rejects(execute(process.execPath, [path.join(repository, 'scripts/verify-mounted-tool-data.mjs'), path.join(repository, 'src/hive.mjs')], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 }));
+  await assert.rejects(execute(process.execPath, [path.join(repository, 'scripts/verify-mounted-tool-data.mjs'), path.join(repository, 'src/cli/hive.mjs')], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 }));
   const args = JSON.parse(await fs.readFile(taskArgs, 'utf8'));
   const masks = args.filter((arg, index) => args[index - 1] === '--tmpfs');
   assert.ok(

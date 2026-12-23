@@ -5,7 +5,7 @@
 // synthetic header is put back before every record (at the start, and after
 // each line that ends one with `conversation.id=`). Prints sizes only.
 import { readFileSync } from 'node:fs';
-import { createCodexStderrLog } from '../src/lib/codex/stderr-log.mjs';
+import { createCodexStderrLog } from '../src/lib/agents/codex/stderr-log.mjs';
 const lines = readFileSync(process.argv[2], 'utf8').split('\n');
 const stderr = lines.filter(line => line.includes('] [STDERR] ')).map(line => line.slice(line.indexOf('] [STDERR] ') + 11));
 let traceLines = 0;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test the detectAgentErrors function with real-world agent output
 
-// Simulate the detectAgentErrors function from lib/tools/agent.mjs
+// Simulate the detectAgentErrors function from lib/agents/tools/agent.mjs
 const detectAgentErrors = stdoutOutput => {
   const lines = stdoutOutput.split('\n');
 

@@ -182,7 +182,7 @@ test('start-screen records the exit status of the launched command', { skip: has
   const sessionName = `solve-hive-mind-test-exit-marker-${issueNumber}`;
   const env = { ...process.env, PATH: `${binDir}:${process.env.PATH}`, TMPDIR: tmpDir, HIVE_MIND_SUPPRESS_DEPRECATIONS: '1' };
   try {
-    const run = spawnSync(process.execPath, [path.join(repoRoot, 'src/start-screen.mjs'), 'solve', `https://github.com/hive-mind-test/exit-marker/issues/${issueNumber}`], { env, encoding: 'utf8', cwd: tmpDir, timeout: 45_000 });
+    const run = spawnSync(process.execPath, [path.join(repoRoot, 'src/cli/start-screen.mjs'), 'solve', `https://github.com/hive-mind-test/exit-marker/issues/${issueNumber}`], { env, encoding: 'utf8', cwd: tmpDir, timeout: 45_000 });
     assert.equal(run.status, 0, run.stderr || run.stdout);
     const markerPath = parseScreenExitMarkerPath(run.stdout);
     assert.equal(markerPath, getScreenExitMarkerPath(sessionName, { tmpDir }));

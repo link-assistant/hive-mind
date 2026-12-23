@@ -6,12 +6,12 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import { CODEX_STOCK_SKILLS } from './lib/codex/stock/skills.mjs';
+import { CODEX_STOCK_SKILLS } from './lib/agents/codex/stock/skills.mjs';
 import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from './lib/agents/runtime-probe.mjs';
-import { probeCodexStock } from './lib/codex/runtime-probe.mjs';
+import { probeCodexStock } from './lib/agents/codex/runtime-probe.mjs';
 import { runAgentConfigAudit } from './lib/agents/config/audit.mjs';
-import { verifyNativeGeminiCommand } from './lib/native/native-gemini-command.mjs';
-import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './lib/native/native-codex-command.mjs';
+import { verifyNativeGeminiCommand } from './lib/agents/native/native-gemini-command.mjs';
+import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './lib/agents/native/native-codex-command.mjs';
 import { parseCliVersion, rememberInstalledCodexStock } from './lib/agents/cli/agentic-cli-updater.mjs';
 import { agentCliPrunesOrphanSnapshots } from './lib/agents/version-gates.mjs';
 

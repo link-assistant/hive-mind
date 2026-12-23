@@ -6,9 +6,9 @@ import { fetchModelsDevMetadata, normalizeCataloguePayload } from '../src/lib/mo
 import { lookupModelInfo } from '../src/lib/models/info.mjs';
 import { formatModelSpec } from '../src/lib/models/catalogue-render.mjs';
 import { defaultModels, mapModelForTool, resolveDefaultFallbackModel, supports1mContext, validateModelName } from '../src/models/index.mjs';
-import { buildAgentCommanderToolOptions } from '../src/lib/tools/agent-commander.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/agents/tools/agent-commander.mjs';
 import { getBundledReasoningCapabilities, REASONING_EFFORT_ORDER } from '../src/lib/models/reasoning.mjs';
-import { resolveCodexReasoningEffort } from '../src/lib/codex/runtime/options.mjs';
+import { resolveCodexReasoningEffort } from '../src/lib/agents/codex/runtime/options.mjs';
 import { buildOrganizationInvocation } from '../src/lib/organize/ai.mjs';
 
 for (const tool of MODEL_CATALOGUE_TOOLS) {

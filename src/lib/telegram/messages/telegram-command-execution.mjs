@@ -8,7 +8,7 @@ import { safeEditMessageText } from './telegram-safe-reply.mjs';
 import { selectContainerResourceLimitsForBackend } from '../../docker/container-resource-limits.mjs';
 import { markLaunchCompleted, markLaunchPending } from '../../sessions/monitor/launch-state.mjs';
 import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
-import { formatLaunchedFixMessage } from '../../fix/progress.mjs';
+import { formatLaunchedFixMessage } from '../../cli/fix/progress.mjs';
 import { escapeMarkdown } from './telegram-markdown.mjs';
 
 const exec = promisify(execCallback);

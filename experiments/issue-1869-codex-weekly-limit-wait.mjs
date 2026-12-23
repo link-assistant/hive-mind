@@ -4,7 +4,7 @@
  * Issue #1869 — Phase 2 reproduction.
  *
  * Demonstrates the two defects in the auto-resume wait calculation
- * (`src/lib/solve/validation.mjs`) when Codex reports a weekly usage limit
+ * (`src/lib/cli/solve/validation.mjs`) when Codex reports a weekly usage limit
  * with an explicit year (e.g. "Jun 11th, 2026 12:27 AM" → normalized to
  * "Jun 11, 2026, 12:27 AM"):
  *
@@ -17,7 +17,7 @@
  * Run from the repo root: node experiments/issue-1869-codex-weekly-limit-wait.mjs
  */
 
-import { calculateWaitTime } from '../src/lib/solve/validation.mjs';
+import { calculateWaitTime } from '../src/lib/cli/solve/validation.mjs';
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

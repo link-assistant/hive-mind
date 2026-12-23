@@ -27,8 +27,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { formatBytes } from '../cleanup/index.mjs';
-import { HIVE_MIND_DIND_IMAGE_REPO, HIVE_MIND_IMAGE_REPO, getDockerIsolationImage, isDockerImageTag, resolveDockerIsolationImageTag } from '../hive/mind-image.mjs';
+import { formatBytes } from '../cli/cleanup/index.mjs';
+import { HIVE_MIND_DIND_IMAGE_REPO, HIVE_MIND_IMAGE_REPO, getDockerIsolationImage, isDockerImageTag, resolveDockerIsolationImageTag } from '../cli/hive/mind-image.mjs';
 import { parseDockerSystemDf, parseHumanBytes } from '../resources/system-cleanup-estimates.mjs';
 
 const execFileAsync = promisify(execFile);

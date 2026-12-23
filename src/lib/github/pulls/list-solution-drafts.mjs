@@ -1,3 +1,4 @@
+import { parseIssueRef } from '../hive/issue-relations.mjs';
 /**
  * Solution Drafts Listing Module
  * Displays completed issues with their linked pull requests
@@ -23,8 +24,10 @@ export async function listSolutionDrafts(issueQueue, log, batchCheckPullRequests
   await log('\n📋 Issues with solution drafts:');
   const byRepo = {};
   for (const url of completedUrls) {
-    const m = url.match(/github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)/);
-    if (m) (byRepo[`${m[1]}/${m[2]}`] ||= { owner: m[1], repo: m[2], iss: [] }).iss.push({ n: +m[3], url });
+    const ref = parseIssueRef(url);
+    if (!ref) continue;
+    const { owner, repo, number } = ref;
+    (byRepo[ref.key.split('#')[0]] ||= { owner, repo, iss: [] }).iss.push({ n: number, url });
   }
   for (const r of Object.values(byRepo)) {
     const prs = await batchCheckPullRequestsForIssues(

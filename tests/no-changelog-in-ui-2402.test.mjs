@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 // Files whose string literals are user-facing help, usage or option text.
-const HELP_SOURCES = ['src/lib/solve/config.mjs', 'src/lib/tasks/config.mjs', 'src/lib/hive/config.mjs', 'src/lib/telegram/config.mjs', 'src/task.mjs', 'src/lib/github/cli/review.mjs', 'src/lib/github/cli/reviewers-hive.mjs', 'src/memory-check.mjs', 'src/start-screen.mjs', 'src/cleanup.mjs', 'src/lib/hive/screens.mjs', 'src/lib/hive/models.mjs', 'src/lib/claude/configure-claude.mjs', 'src/lib/telegram/commands/telegram-tokens-command.mjs'];
+const HELP_SOURCES = ['src/lib/cli/solve/config.mjs', 'src/lib/cli/tasks/config.mjs', 'src/lib/cli/hive/config.mjs', 'src/lib/telegram/config.mjs', 'src/cli/task.mjs', 'src/lib/github/cli/review.mjs', 'src/lib/github/cli/reviewers-hive.mjs', 'src/memory-check.mjs', 'src/cli/start-screen.mjs', 'src/cli/cleanup.mjs', 'src/lib/cli/hive/screens.mjs', 'src/lib/cli/hive/models.mjs', 'src/lib/agents/claude/configure-claude.mjs', 'src/lib/telegram/commands/telegram-tokens-command.mjs'];
 
 const LOCALE_DIR = 'locales';
 
@@ -112,7 +112,7 @@ function findViolations(file, chunks) {
 // --- Text the tool publishes on GitHub --------------------------------------
 
 {
-  const published = ['src/lib/automation/automation-stop-reporting.mjs', 'src/lib/sessions/kill/recovery.mjs', 'src/lib/tools/runtime/live-input-capabilities.mjs', 'src/lib/github/repositories/repository-mode.mjs'];
+  const published = ['src/lib/automation/automation-stop-reporting.mjs', 'src/lib/sessions/kill/recovery.mjs', 'src/lib/agents/tools/runtime/live-input-capabilities.mjs', 'src/lib/github/repositories/repository-mode.mjs'];
   const violations = [];
   for (const file of published) {
     violations.push(...findViolations(file, stringLiterals(readFileSync(file, 'utf8'))));

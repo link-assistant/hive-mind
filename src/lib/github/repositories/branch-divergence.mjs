@@ -1,3 +1,5 @@
+import { namespaceOf } from './repository-names.mjs';
+import { branchUrlFor, currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { commandOutput, isGitHubServerError } from '../../runtime/errors/transient-errors.mjs';
 
 const toCount = value => {
@@ -41,7 +43,8 @@ const buildForkCompareUrl = ({ upstreamRepo, forkedRepo, branchName }) => {
   const [upstreamOwner, upstreamName] = String(upstreamRepo || '').split('/');
   const [forkOwner] = String(forkedRepo || '').split('/');
   if (!upstreamOwner || !upstreamName || !forkOwner || !branchName) return null;
-  return `https://github.com/${upstreamRepo}/compare/${encodeRefForGitHubUrl(branchName)}...${encodeRefForGitHubUrl(`${forkOwner}:${branchName}`)}`;
+  if (currentHost().name !== 'github') return null;
+  return `${hostingRepositoryUrl(upstreamRepo)}/compare/${encodeRefForGitHubUrl(branchName)}...${encodeRefForGitHubUrl(`${forkOwner}:${branchName}`)}`;
 };
 
 const normalizeForkDivergenceSnapshot = (snapshot = {}) => {
@@ -309,7 +312,9 @@ export function isPermissionDeniedPushError(errorOutput = '') {
  * @returns {{ shouldPush: boolean, reason: string, forkOwner: string|null }}
  */
 export function shouldPushDefaultBranchToFork({ currentUser, forkedRepo } = {}) {
-  const forkOwner = forkedRepo && forkedRepo.includes('/') ? forkedRepo.split('/')[0] : null;
+  const forkOwner = forkedRepo && forkedRepo.includes('/') ? namespaceOf(forkedRepo) : null;
+
+  if (currentHost().name === 'bitbucket') return { shouldPush: false, reason: 'workspace-owned', forkOwner };
 
   if (!forkOwner) {
     // Without a parseable fork owner we cannot prove ownership; fall back to the
@@ -344,9 +349,19 @@ export function shouldTreatPushRejectionAsRemoteSynchronized(divergence = null) 
 export function buildBranchSubjectLinks({ owner, repo, branchName, defaultBranch, forkedRepo = null }) {
   const repository = `${owner}/${repo}`;
   const headRepository = forkedRepo || repository;
-  const headOwner = headRepository.split('/')[0];
+  const headOwner = namespaceOf(headRepository);
   const baseBranch = defaultBranch || 'main';
   const compareHead = forkedRepo ? `${headOwner}:${branchName}` : branchName;
+  const repositoryUrl = hostingRepositoryUrl(repository);
+  const host = currentHost().name;
+  let compareUrl = `${repositoryUrl}/compare/${encodeRefForGitHubUrl(baseBranch)}...${encodeRefForGitHubUrl(compareHead)}`;
+  if (host !== 'github') {
+    // Cross-project comparisons need provider project IDs or commit hashes.
+    // Link to the actual base and head instead of guessing at a compare URL.
+    if (forkedRepo) compareUrl = branchUrlFor(repository, baseBranch);
+    else if (host === 'gitlab') compareUrl = `${repositoryUrl}/-/compare/${encodeURIComponent(baseBranch)}...${encodeURIComponent(branchName)}`;
+    else compareUrl = `${repositoryUrl}/branches/compare/${encodeURIComponent(branchName)}..${encodeURIComponent(baseBranch)}`;
+  }
 
   return {
     repository,
@@ -354,9 +369,9 @@ export function buildBranchSubjectLinks({ owner, repo, branchName, defaultBranch
     baseBranchRef: `${repository}:${baseBranch}`,
     headBranchRef: `${headRepository}:${branchName}`,
     remoteBranchRef: `origin/${branchName}`,
-    repositoryUrl: `https://github.com/${repository}`,
-    branchUrl: `https://github.com/${headRepository}/tree/${encodeRefForGitHubUrl(branchName)}`,
-    compareUrl: `https://github.com/${repository}/compare/${encodeRefForGitHubUrl(baseBranch)}...${encodeRefForGitHubUrl(compareHead)}`,
+    repositoryUrl,
+    branchUrl: branchUrlFor(headRepository, branchName),
+    compareUrl,
   };
 }
 
@@ -520,8 +535,8 @@ export async function logBlockingPushRejection({ log, formatAligned, branchName,
   await log(`     1. Inspect the remote branch: ${links.branchUrl}`);
   await log(`     2. Compare base and head: ${links.compareUrl}`);
   await log('     3. Clone the repository and checkout the branch:');
-  await log(`        git clone https://github.com/${links.headRepository}.git`);
-  await log(`        cd ${links.headRepository.split('/')[1]}`);
+  await log(`        git clone ${hostingRepositoryUrl(links.headRepository)}.git`);
+  await log(`        cd ${links.headRepository.split('/').at(-1)}`);
   await log(`        git checkout ${branchName}`);
   await log('');
   await log('     4. Merge the remote branch state, resolve conflicts if any, then push:');

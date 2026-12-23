@@ -10,7 +10,7 @@
  * Usage: node experiments/issue-3015/background-tasks-at-result.mjs <solve.log> [...more logs]
  */
 import { readFile } from 'node:fs/promises';
-import { createClaudeBackgroundTaskTracker, describeBackgroundTasks } from '../../src/lib/claude/runtime/result-close.mjs';
+import { createClaudeBackgroundTaskTracker, describeBackgroundTasks } from '../../src/lib/agents/claude/runtime/result-close.mjs';
 
 const PREFIX = /^\[[^\]]+\] \[[A-Z]+\] ?/;
 

@@ -82,7 +82,7 @@ try {
   // The description was generalised from "Encourage Claude to use Explore
   // sub-agent" when Codex support was added (commit ab443153d).
   log('\n3️⃣  Testing solve option definition...', 'yellow');
-  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/solve/config.mjs');
+  const { SOLVE_OPTION_DEFINITIONS } = await import('../src/lib/cli/solve/config.mjs');
   const solveOption = SOLVE_OPTION_DEFINITIONS['prompt-explore-sub-agent'];
 
   assert(solveOption?.type === 'boolean', 'SOLVE_OPTION_DEFINITIONS defines --prompt-explore-sub-agent as a boolean option');
@@ -92,11 +92,11 @@ try {
   assert(solveOption?.default === false, 'solve option defaults to false');
 
   // Test 4: Verify hive accepts the option. Since issue #1209 (commit 52cef77e4)
-  // lib/hive/config.mjs registers every solve passthrough option in a loop
+  // lib/cli/hive/config.mjs registers every solve passthrough option in a loop
   // instead of defining each one by hand.
   log('\n4️⃣  Testing hive configuration...', 'yellow');
   const { default: yargs } = await import('yargs');
-  const { createYargsConfig, getSolvePassthroughOptionNames } = await import('../src/lib/hive/config.mjs');
+  const { createYargsConfig, getSolvePassthroughOptionNames } = await import('../src/lib/cli/hive/config.mjs');
   const passthroughNames = getSolvePassthroughOptionNames();
 
   assert(passthroughNames.includes('prompt-explore-sub-agent'), 'hive treats --prompt-explore-sub-agent as a solve passthrough option');
@@ -113,7 +113,7 @@ try {
   // (lib/cli/option-forwarding.mjs, issue #3190).
   log('\n5️⃣  Testing hive forwards option to solve...', 'yellow');
   const { readFileSync } = await import('fs');
-  const hiveContent = readFileSync(join(__dirname, '../src/hive.mjs'), 'utf-8');
+  const hiveContent = readFileSync(join(__dirname, '../src/cli/hive.mjs'), 'utf-8');
 
   assert(hiveContent.includes('buildArgsFromParsedArgv({ argv, definitions: SOLVE_OPTION_DEFINITIONS, optionNames: getSolvePassthroughOptionNames()'), 'hive.mjs forwards solve passthrough options with buildArgsFromParsedArgv');
 

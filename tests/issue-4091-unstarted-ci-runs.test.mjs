@@ -20,7 +20,7 @@ import { createStuckCiMonitor } from '../src/lib/github/merge/auto-merge-stuck-c
 import { RUN_KINDS, buildUnstartedRunNoticeComment, classifyIncompleteRun, decideUnstartedRunWait, summarizeUnstartedRuns } from '../src/lib/github/ci/ci-unstarted-runs.mjs';
 import { STOP_REASONS, describeStopReason } from '../src/lib/automation/automation-stop-reporting.mjs';
 import { CI_WAIT_STUCK_MARKER, isToolGeneratedComment } from '../src/lib/github/comments/tool-comments.mjs';
-import { createWatchProgress } from '../src/lib/solve/watch-progress.mjs';
+import { createWatchProgress } from '../src/lib/cli/solve/watch-progress.mjs';
 import { stuckCiRuns } from '../src/lib/config/config.mjs';
 
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');

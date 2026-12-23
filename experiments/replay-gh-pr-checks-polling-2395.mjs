@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = resolve(process.argv[2] || join(repoRoot, 'src'));
-const { createToolCallLoopGuard } = await import(pathToFileURL(join(srcDir, 'lib/tools/runtime/call-loop-guard.mjs')).href);
+const { createToolCallLoopGuard } = await import(pathToFileURL(join(srcDir, 'lib/agents/tools/runtime/call-loop-guard.mjs')).href);
 
 for (const fixture of ['issue-2395-p-vs-np-gh-pr-checks.jsonl', 'issue-2395-agent-gh-pr-checks.jsonl']) {
   for (const limit of [undefined, 3]) {

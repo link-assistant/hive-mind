@@ -28,9 +28,9 @@ globalThis.use = async name => {
   return import(packageName);
 };
 
-const { executeClaudeCommand } = await import('../src/lib/tools/claude.mjs');
-const { resetCumulativeAnthropicCost } = await import('../src/lib/claude/pricing/cost-accumulator.mjs');
-const { assessClaudeTurnCompletion } = await import('../src/lib/claude/runtime/print-turn.mjs');
+const { executeClaudeCommand } = await import('../src/lib/agents/tools/claude.mjs');
+const { resetCumulativeAnthropicCost } = await import('../src/lib/agents/claude/pricing/cost-accumulator.mjs');
+const { assessClaudeTurnCompletion } = await import('../src/lib/agents/claude/runtime/print-turn.mjs');
 const toolFailure = {
   type: 'user',
   session_id: 'session-2687',

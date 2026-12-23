@@ -1,3 +1,6 @@
+import { hierarchy } from '../../git-hosting/hierarchy.mjs';
+import { currentHost, withTarget } from '../../git-hosting/context.mjs';
+import { getProvider, parseCloudUrl } from '../../git-hosting/index.mjs';
 // Issue #2615: make /hive respect GitHub issue relations when it fills its queue.
 //
 // GitHub has two native relations between issues that describe *order of work*:
@@ -37,6 +40,11 @@ const SAFE_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
  * @returns {{owner: string, repo: string, number: number, key: string, url: string}|null}
  */
 export function parseIssueRef(url) {
+  const cloud = parseCloudUrl(url);
+  if (cloud?.valid && cloud.type === 'issue') {
+    const { hostname, owner, repo, number, canonical } = cloud;
+    return { owner, repo, number, url: canonical, key: `${hostname}/${owner}/${repo}#${number}`.toLowerCase() };
+  }
   const match = typeof url === 'string' ? url.match(ISSUE_URL_PATTERN) : null;
   if (!match) return null;
   const [, owner, repo, number] = match;
@@ -48,7 +56,7 @@ export function formatIssueRef(url, relativeToUrl = null) {
   const ref = parseIssueRef(url);
   if (!ref) return String(url);
   const base = relativeToUrl ? parseIssueRef(relativeToUrl) : null;
-  if (base && base.owner.toLowerCase() === ref.owner.toLowerCase() && base.repo.toLowerCase() === ref.repo.toLowerCase()) return `#${ref.number}`;
+  if (base && new URL(base.url).hostname === new URL(ref.url).hostname && base.owner.toLowerCase() === ref.owner.toLowerCase() && base.repo.toLowerCase() === ref.repo.toLowerCase()) return `#${ref.number}`;
   return `${ref.owner}/${ref.repo}#${ref.number}`;
 }
 
@@ -150,8 +158,20 @@ export const createGhGraphQLRunner =
  * @param {number} [deps.batchSize]
  * @returns {(urls: string[]) => Promise<Map<string, object>>}
  */
-export function createIssueRelationsFetcher({ execGraphQL, log = async () => {}, batchSize = 25 }) {
+export function createIssueRelationsFetcher({ execGraphQL, log = async () => {}, batchSize = 25, provider: injectedProvider }) {
   const fetchBatch = async refs => {
+    if (currentHost().name !== 'github') {
+      const provider = injectedProvider ?? getProvider();
+      const relations = [];
+      for (const ref of refs) {
+        const issue = await provider.getIssue(ref);
+        const links = provider.gl ? await provider.client.list(provider.route({ ...ref, type: 'issue' }) + '/links') : [];
+        const connection = type => ({ nodes: links.filter(item => item.link_type === type).map(item => ({ url: item.web_url, state: item.state === 'opened' ? 'OPEN' : 'CLOSED' })) });
+        const { parent, children } = await hierarchy(provider, ref, issue);
+        relations.push(normalizeIssueRelations({ ...issue, parent, subIssues: { nodes: children }, blockedBy: connection('is_blocked_by'), blocking: connection('blocks') }));
+      }
+      return relations;
+    }
     const { query, aliases } = buildIssueRelationsQuery(refs);
     if (aliases.length === 0) return [];
     let parsed;
@@ -185,8 +205,13 @@ export function createIssueRelationsFetcher({ execGraphQL, log = async () => {},
     for (let round = 0; pending.length > 0 && round < MAX_SUB_ISSUE_DEPTH + 3; round++) {
       const current = pending;
       pending = [];
-      for (let index = 0; index < current.length; index += batchSize) {
-        for (const relation of await fetchBatch(current.slice(index, index + batchSize))) relations.set(relation.key, relation);
+      // A Telegram batch can include identical issue numbers on several
+      // hosts. Resolve each group (and any ancestors) on its own host.
+      for (const group of Map.groupBy(current, ref => new URL(ref.url).hostname).values()) {
+        for (let index = 0; index < group.length; index += batchSize) {
+          const batch = await withTarget(group[0].url, () => fetchBatch(group.slice(index, index + batchSize)));
+          for (const relation of batch) if (relation) relations.set(relation.key, relation);
+        }
       }
       for (const ref of current) {
         const parent = relations.get(ref.key)?.parent;

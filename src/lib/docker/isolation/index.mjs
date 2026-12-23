@@ -6,12 +6,15 @@
  * `$ --status <uuid>` for reliable completion detection.
  *
  * Uses command-stream library to invoke the globally-installed `$` CLI,
- * following the same pattern as lib/tools/claude.mjs, lib/tools/agent.mjs, etc.
+ * following the same pattern as lib/agents/tools/claude.mjs, lib/agents/tools/agent.mjs, etc.
  *
  * @see https://github.com/link-foundation/start
  * @see https://github.com/link-assistant/hive-mind/issues/380
  */
 import crypto from 'crypto';
+import { routerHostingGrant, routerHostingEnv } from '../../router/hosting.mjs';
+import { parseUrl } from '../../git-hosting/urls.mjs';
+import { taskCredentials } from '../../git-hosting/transport.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -23,14 +26,14 @@ import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormal
 // resolve the locally present Hive Mind image (which bakes `formal-ai`) without
 // importing this runner and creating a cycle. Re-exported here because callers
 // and tests have always reached them through the isolation runner. See #2154.
-import { getDockerIsolationImage } from '../../hive/mind-image.mjs';
+import { getDockerIsolationImage } from '../../cli/hive/mind-image.mjs';
 // Issue #2247 (H1): refresh a mutable task image before launch and record which one ran.
-import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../tasks/image-refresh.mjs';
+import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../cli/tasks/image-refresh.mjs';
 import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from '../../router/task-isolation.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from '../../git/push-guard.mjs';
 import { applyDockerContainerResourceLimits, hasContainerResourceLimits, normalizeContainerResourceLimits } from '../container-resource-limits.mjs';
-export { getDockerIsolationImage, resolveDockerIsolationImageTag } from '../../hive/mind-image.mjs';
+export { getDockerIsolationImage, resolveDockerIsolationImageTag } from '../../cli/hive/mind-image.mjs';
 // Re-export the shared status predicates so existing callers that reach them via the isolation-runner module (e.g. session-monitor's `runner.isExecutingSessionStatus`) keep working. The canonical definitions live in lib/sessions/status.mjs so the killed/terminated/oom vocabulary stays consistent everywhere (issue #1927).
 export { isExecutingSessionStatus, isTerminalSessionStatus, isKilledSessionStatus } from '../../sessions/status.mjs';
 // Issue #2175: the `$` output parsers live in their own module to keep this file
@@ -52,9 +55,9 @@ export { copyFromDockerContainer } from './docker-cp.mjs'; // Issue #2888
 import { checkDockerDiskSpace } from '../disk-space.mjs';
 import { checkDockerDaemonReachability } from '../daemon-preflight.mjs';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../mount-namespace.mjs';
-import { toolDataContainerEnv, toolDataPrivateMounts } from '../../tools/runtime/data-mounts.mjs';
-import { nativeAuthDockerProjection } from '../../native/native-auth-docker.mjs';
-import { buildClaudePromptCacheEnv } from '../../claude/prompt-cache.mjs';
+import { toolDataContainerEnv, toolDataPrivateMounts } from '../../agents/tools/runtime/data-mounts.mjs';
+import { nativeAuthDockerProjection } from '../../agents/native/native-auth-docker.mjs';
+import { buildClaudePromptCacheEnv } from '../../agents/claude/prompt-cache.mjs';
 export { resolveDockerIsolationMountSources };
 export { checkDockerDiskSpace, parseDfAvailableKb } from '../disk-space.mjs'; // Issue #3469
 // Issue #2189: `$ --resume` / `$ --resume-all`, added in start-command 0.33.0
@@ -69,7 +72,7 @@ export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_A
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './git-config.mjs';
-import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../tools/runtime/provider-projection.mjs';
+import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../agents/tools/runtime/provider-projection.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './mounts.mjs';
 export { resolveHostGitIdentityPaths };
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
@@ -163,6 +166,7 @@ export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = 
     return env;
   }
 }
+
 /**
  * Build the `$` (start-command) arguments that launch a Docker-isolated task
  * using start-command's NATIVE Docker backend (`$ --isolated docker`).
@@ -184,12 +188,17 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const { sessionId, tool = 'claude', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, routerToken = null, installGuard = installGitPushGuard, imageProvenance = null } = options;
   // Explicit authority selection cannot fall back to native credential mounts
   // when token provisioning fails, including callers of this builder directly.
-  const routerActive = isRouterEnabled({ useRouter, env });
+  const target = parseUrl(args[0]);
+  const hosting = target.provider || 'github';
+  const routerActive = isRouterEnabled({ useRouter: useRouter || hasUseRouterFlag(args), env });
+  const grant = routerActive ? await routerHostingGrant(target, env, options.routerGrant) : null;
+  if (grant?.modelToken && grant.modelToken !== routerToken) throw new Error('Router task token does not match the selected hosting grant.');
+  const routeEnv = routerHostingEnv(env, grant);
   if (routerActive && !routerToken) throw new Error('Router isolation requires an issued task token; native credential fallback is prohibited.');
-  const routerEndpoint = routerActive ? resolveRouterTaskRoute({ tool, env }) : { baseUrl: null, external: false };
+  const routerEndpoint = routerActive ? resolveRouterTaskRoute({ tool, env: routeEnv }) : { baseUrl: null, external: false };
   if (routerEndpoint.error) throw new Error(routerEndpoint.error);
   const routerBaseUrl = routerEndpoint.baseUrl;
-  const routerGitHub = routerActive ? resolveRouterGitHubRouting({ env, external: Boolean(routerEndpoint.external) }) : { mode: 'off', ghHost: null };
+  const routerGitHub = routerActive ? resolveRouterGitHubRouting({ env: routeEnv, external: Boolean(routerEndpoint.external) }) : { mode: 'off', ghHost: null };
   const routerEnv = routerActive && routerBaseUrl ? buildRouterTaskEnv({ tool, baseUrl: routerBaseUrl, token: routerToken, githubMode: routerGitHub.mode, ghHost: routerGitHub.ghHost, homeDir: DOCKER_CONTAINER_HOME, dialect: routerEndpoint.dialect }) : {};
   const routerWired = Object.keys(routerEnv).length > 0;
   const image = getDockerIsolationImage({ env });
@@ -228,10 +237,13 @@ export async function prepareDockerIsolationStart(command, args, options) {
   }
   const nativeAuth = !routerWired && (await nativeAuthDockerProjection({ tool: normalizeTool(tool), env, homeDir, expectedIdentity: options.nativeAuthIdentity }));
   const providerProjection = await planToolProviderProjection({ tool, env, homeDir, useRouter: routerWired, nativeAuth });
-  const launchEnv = { ...providerProjection.env };
+  // A routed task must never inherit native host tokens.
+  const credentials = routerWired ? (grant?.vars ?? {}) : target.valid ? await taskCredentials(hosting, env) : {};
+  const launchEnv = { ...providerProjection.env, ...credentials };
+  for (const name of Object.keys(credentials)) startArgs.push('-e', name);
   for (const name of providerProjection.envNames) startArgs.push('-e', name);
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
-  const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
+  const mounts = await getDockerIsolationAuthMounts({ tool, hosting, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (normalizeTool(tool) === 'codex') {
     const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
@@ -425,6 +437,19 @@ export async function executeWithIsolation(command, args, options = {}) {
   if (backend !== 'docker' && containerResourceLimitsConfigured) {
     return failLaunch(`Container resource limits require the Docker isolation backend, not '${backend}'`);
   }
+  // Check before acquiring the sidecar. A router lease can authorize GitHub
+  // requests even without a native token or a mounted gh configuration.
+  const hostEnv = options.env || process.env;
+  const useRouter = options.useRouter === true || hasUseRouterFlag(args);
+  const target = parseUrl(args[0]);
+  let routerGrant;
+  if (backend === 'docker' && isRouterEnabled({ useRouter, env: hostEnv })) {
+    try {
+      routerGrant = await routerHostingGrant(target, hostEnv);
+    } catch (error) {
+      return failLaunch(error.message);
+    }
+  }
   const binPath = await findStartCommandBinary();
   if (!binPath) {
     return failLaunch('start-command ($) not found', { warning: '⚠️ WARNING: start-command ($) not found in PATH\nPlease install: npm install -g start-command' });
@@ -433,7 +458,6 @@ export async function executeWithIsolation(command, args, options = {}) {
     console.log(`[VERBOSE] isolation-runner: Using $ binary at: ${binPath}`);
     console.log(`[VERBOSE] isolation-runner: Backend: ${backend}, Session ID: ${sessionId}`);
   }
-  const hostEnv = options.env || process.env;
   let imageProvenance = null;
   if (backend === 'docker') {
     const daemonError = await checkDockerDaemonReachability(hostEnv);
@@ -441,8 +465,8 @@ export async function executeWithIsolation(command, args, options = {}) {
     // Validate against the same refreshed image that the task will use.
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
-    if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter: options.useRouter === true || hasUseRouterFlag(args), env: hostEnv })) {
-      const { validateCodexLaunchModel } = await import('../../codex/launch-model.mjs');
+    if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter, env: hostEnv })) {
+      const { validateCodexLaunchModel } = await import('../../agents/codex/launch-model.mjs');
       const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });
       if (error) return failLaunch(error);
     }
@@ -458,7 +482,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   // mounts with a token scoped to it alone. Like the Formal AI lease this is
   // taken before the container exists, because the token is part of the
   // environment the container is created with — and like it, it fails closed.
-  const { router, error: routerError } = await acquireRouterForTask({ backend, useRouter: options.useRouter === true || hasUseRouterFlag(args), model: options.model ?? null, tool: options.tool ?? 'claude', githubRepo: options.githubRepo ?? null, sessionId, env: hostEnv, verbose });
+  const { router, error: routerError } = await acquireRouterForTask({ backend, useRouter, target, routerGrant, model: options.model ?? null, tool: options.tool ?? 'claude', githubRepo: options.githubRepo ?? null, sessionId, env: hostEnv, verbose });
   if (routerError) {
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
     return failLaunch(routerError);
@@ -511,7 +535,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   let startCommandArgs;
   try {
     if (backend === 'docker') {
-      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, sessionId, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, sessionId, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
       startCommandArgs = dockerStart.startArgs;
     } else {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });

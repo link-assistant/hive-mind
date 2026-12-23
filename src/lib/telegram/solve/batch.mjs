@@ -37,7 +37,7 @@ const TARGET_TYPES = new Set(['issue', 'pull']);
 
 /** A word that is written as a link to github.com, not one that just names the host in prose. */
 function looksLikeGitHubLink(word, mentionsGitHubHost) {
-  return mentionsGitHubHost(word) && /github\.com\//i.test(word);
+  return mentionsGitHubHost(word) && /(?:github\.com|gitlab\.com|bitbucket\.org)\//i.test(word);
 }
 
 /**

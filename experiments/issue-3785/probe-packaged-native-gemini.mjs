@@ -14,7 +14,7 @@ import { promisify } from 'node:util';
 const [installedPackage, upstreamPackage, testedPackage, destination] = process.argv.slice(2);
 assert.ok(destination, 'Provide installed Hive Mind, pristine Gemini, tested Gemini and a fresh destination.');
 assert.equal(JSON.parse(await fs.readFile(path.join(installedPackage, 'package.json'), 'utf8')).name, '@link-assistant/hive-mind');
-const installer = path.join(installedPackage, 'src/lib/native/native-gemini-package.mjs');
+const installer = path.join(installedPackage, 'src/lib/agents/native/native-gemini-package.mjs');
 assert.ok(
   await fs.stat(installer).then(
     () => true,
@@ -80,7 +80,7 @@ try {
 }
 await verifyNativeGemini(destination);
 console.log('PASS: extra executable files and changed native helper bytes refuse admission; the restored exact generation verifies.');
-const { installNativeGeminiCommand, verifyNativeGeminiCommand } = await import(pathToFileURL(path.join(installedPackage, 'src/lib/native/native-gemini-command.mjs')));
+const { installNativeGeminiCommand, verifyNativeGeminiCommand } = await import(pathToFileURL(path.join(installedPackage, 'src/lib/agents/native/native-gemini-command.mjs')));
 const bin = path.join(path.dirname(installedPackage), 'bin');
 await fs.mkdir(bin);
 const command = path.join(bin, 'gemini');

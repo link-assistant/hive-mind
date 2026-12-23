@@ -13,7 +13,7 @@ from native_process_group import stop_process_group
 def verify_docker_storage(*, args, package, home, canonical, history, workspace,
                           certificate, settings, env, first_prompt,
                           second_prompt, children, completions, errors):
-    launcher = (args.docker_launcher or Path(__file__).resolve().parents[2] / 'src/hive.mjs').resolve(strict=True)
+    launcher = (args.docker_launcher or Path(__file__).resolve().parents[2] / 'src/cli/hive.mjs').resolve(strict=True)
     script = Path(__file__).with_name('verify-gemini-docker-storage.mjs')
     payload = {'launcher': str(launcher), 'nativePackage': str(package),
                'homeDir': str(home), 'canonical': str(canonical),

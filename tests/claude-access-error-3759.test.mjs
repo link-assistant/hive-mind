@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { replay, SESSION_ID } from '../experiments/issue-3759/replay.mjs';
 import { formatToolExecutionFailure, isMeaningfulErrorText } from '../src/lib.mjs';
-import { createClaudeUsageLimitEvidence } from '../src/lib/claude/runtime/usage-limit-sources.mjs';
-import { resolveClaudeAccessError } from '../src/lib/claude/runtime/access-error.mjs';
+import { createClaudeUsageLimitEvidence } from '../src/lib/agents/claude/runtime/usage-limit-sources.mjs';
+import { resolveClaudeAccessError } from '../src/lib/agents/claude/runtime/access-error.mjs';
 import { formatSubscriptionErrorReport } from '../src/lib/limits/subscription-error.mjs';
 import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/lib/telegram/subscription-block-telegram.mjs';
 

@@ -31,7 +31,7 @@ export const DELIBERATE_STOP_TAIL_BYTES = 64 * 1024;
 /**
  * Lines solve writes when it stops on purpose. Each is the `❌ <reason>` line
  * `safeExit(1, reason)` prints (lib/runtime/exit-handler.mjs `showExitMessage`), or the
- * finalize line right before it — see lib/solve/finalize.mjs, solve.mjs and
+ * finalize line right before it — see lib/cli/solve/finalize.mjs, solve.mjs and
  * lib/github/solve/auto-continue.mjs. They are anchored to the start of the line (after
  * the optional `[timestamp] [LEVEL] ` prefix of solve's own log file), so
  * AI output that merely quotes them (JSON stream lines, indented tool output —

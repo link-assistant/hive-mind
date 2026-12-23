@@ -315,7 +315,7 @@ export const formatEscalationPlan = plan => {
  * Runs escalate restart iterations after the main solve.
  *
  * The first regular solve session already ran with the lowest tier in the plan
- * (see the config-time model override in lib/solve/config.mjs), so escalation
+ * (see the config-time model override in lib/cli/solve/config.mjs), so escalation
  * continues from plan index 1 onward. Before each restart it re-scans for
  * deferred / unfinished work (the same detector used by keep-working). If no
  * unfinished-work indicators remain, the cheaper model is considered to have

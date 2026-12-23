@@ -51,7 +51,7 @@ export async function listTrackedTasks(timeout, options) {
 const oneLine = value => String(value).replace(/\s+/gu, ' ').trim();
 
 function appendTextFailures(output, failures) {
-  const seen = new Set(Array.from(output.matchAll(/^(?:UUID|Session(?: Name)?|  sessionName):[ \t]+(\S+)$/gmu), match => match[1]));
+  const seen = new Set(Array.from(output.matchAll(/^(?:UUID|Session(?: Name)?| {2}sessionName):[ \t]+(\S+)$/gmu), match => match[1]));
   const rows = failures.filter(task => !seen.has(task.uuid) && !seen.has(persistenceWarning(task.exitReason)?.uuid));
   if (rows.length === 0) return output;
   const header = output.trimEnd().replace(/^Count: (\d+)$/mu, (_, count) => `Count: ${Number(count) + rows.length}`);

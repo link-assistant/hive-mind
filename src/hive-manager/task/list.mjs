@@ -15,18 +15,21 @@ async function loadList(args, timeout = 120_000) {
 }
 
 async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
-  const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl });
-  return events.map(event => ({
-    uuid: event.sessionName,
-    session: event.sessionName,
-    status: 'launch-failed',
-    exitCode: null,
-    exitReason: event.reason ?? 'launch-failed',
-    startTime: event.startTime ?? event.ts ?? null,
-    endTime: event.ts ?? null,
-    options: { isolated: event.isolationBackend ?? 'docker', tool: event.tool ?? null },
-    url: event.url ?? null,
-  }));
+  // Older persistence failures still explain executions in the full store.
+  const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl, limit: Infinity });
+  return events
+    .filter((event, index) => index >= events.length - 100 || persistenceWarning(event.reason))
+    .map(event => ({
+      uuid: event.sessionName,
+      session: event.sessionName,
+      status: 'launch-failed',
+      exitCode: null,
+      exitReason: event.reason ?? 'launch-failed',
+      startTime: event.startTime ?? event.ts ?? null,
+      endTime: event.ts ?? null,
+      options: { isolated: event.isolationBackend ?? 'docker', tool: event.tool ?? null },
+      url: event.url ?? null,
+    }));
 }
 
 function appendJsonFailures(output, failures) {

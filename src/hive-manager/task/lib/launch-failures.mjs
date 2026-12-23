@@ -1,5 +1,15 @@
 import { persistenceWarning } from '../../../lib/cli/tasks/launch-failure.mjs';
 
+export const postStartFailure = 'Launch persistence failure (post-start)';
+export const preContainerFailure = 'Launch failure (pre-container)';
+
+// The launcher can report an unknown exit (-1) after stopping the container.
+export function validIncidentExit(kind, code) {
+  if (kind === postStartFailure && [null, -1, 0].includes(code)) return true;
+  if (kind === preContainerFailure && code === null) return true;
+  return Number.isSafeInteger(code) && code > 0;
+}
+
 // The bot records a session, while start-command reserves a different UUID.
 // Keep the execution (including Docker's exit and log offsets) as the identity.
 // A resume may have moved the failed launch into attemptHistory.
@@ -26,14 +36,16 @@ export function mergeLaunchFailures(tasks) {
     }
     if (!warning) continue;
     const task = records[index];
-    const fields = { exitReason: failure.exitReason, launchSession: session };
+    const fields = { exitReason: JSON.stringify(warning), launchSession: session };
     const history = task.attemptHistory ?? [];
     const historical = history.findLast(a => a.sessionName === session && !(Date.parse(a.startedAt) > Date.parse(failure.endTime)));
     const resumedAfterFailure = Date.parse(task.attempt?.startedAt ?? task.options?.resumedAt) > Date.parse(failure.endTime);
     if (historical && (resumedAfterFailure || task.options?.sessionName !== session)) {
       records[index] = { ...task, attemptHistory: history.map(a => (a === historical ? { ...a, ...fields } : a)) };
     } else if (!resumedAfterFailure) {
-      records[index] = { ...task, ...fields };
+      // The stop succeeded even if the second store write also failed.
+      const stopped = task.status === 'executing' && task.options?.launchPending && warning.running === false;
+      records[index] = { ...task, ...fields, ...(stopped && { status: 'failed', endTime: task.endTime ?? failure.endTime, exitCode: task.exitCode ?? null }) };
     }
   }
   return [...records, ...unmatched.values()];
@@ -45,6 +57,6 @@ export function launchIncidentLines(evidence, exitCode) {
   const lines = ['- Docker created and started the container before the execution record could be saved.', '- Launch error `' + JSON.stringify(warning) + '`'];
   if (evidence.taskNeverStarted) lines.push('- Hive Mind did not release the start gate. The task never started.');
   else lines.push('- Hive Mind did not release the start gate. Check the task log for command activity.');
-  if (exitCode != null) lines.push('- Container exit code ' + exitCode);
+  if (exitCode != null && exitCode >= 0) lines.push('- Container exit code ' + exitCode);
   return lines;
 }

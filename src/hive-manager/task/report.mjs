@@ -75,7 +75,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
   const attempts = taskAttempts(task);
   const attempt = attempts.get(requestedAttempt);
   const launch = attempt && launchSignature(attempt);
-  if (!attempt || !Number.isSafeInteger(attempt.number) || attempt.number < 1 || (!launch && (attempt.status !== 'executed' || !Number.isSafeInteger(attempt.exitCode) || attempt.exitCode <= 0))) throw new Error('The selected attempt has no confirmed failed exit.');
+  if (!attempt || attempt.status === 'executing' || !Number.isSafeInteger(attempt.number) || attempt.number < 1 || (!launch && (attempt.status !== 'executed' || !Number.isSafeInteger(attempt.exitCode) || attempt.exitCode <= 0))) throw new Error('The selected attempt has no confirmed failed exit.');
   const backend = taskBackend(task);
   validateHostSignature(hostSignature, backend, attempt.exitCode);
   const evidence = await attemptEvidence(task, attempts, attempt);

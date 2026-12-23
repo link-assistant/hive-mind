@@ -1,3 +1,4 @@
+import { validIncidentExit } from './launch-failures.mjs';
 import { failureKind } from './inspection.mjs';
 
 export function validateHostSignature(signature, backend, exitCode) {
@@ -10,7 +11,7 @@ export function validateIncidentRoutes(routes) {
   if (!Array.isArray(routes)) throw new Error('Incident routes must be a JSON array.');
   const seen = new Set();
   for (const route of routes) {
-    if (!route || !['docker', 'screen', 'tmux', 'ssh', 'local'].includes(route.backend) || (!(route.exitCode === null && ['Launch persistence failure (post-start)', 'Launch failure (pre-container)'].includes(route.kind)) && (!Number.isSafeInteger(route.exitCode) || route.exitCode < 1)) || typeof route.kind !== 'string' || !Number.isSafeInteger(route.issue) || route.issue < 1 || (route.signature !== undefined && (typeof route.signature !== 'string' || !/^[a-z0-9-]+$/.test(route.signature)))) {
+    if (!route || !['docker', 'screen', 'tmux', 'ssh', 'local'].includes(route.backend) || !validIncidentExit(route.kind, route.exitCode) || typeof route.kind !== 'string' || !Number.isSafeInteger(route.issue) || route.issue < 1 || (route.signature !== undefined && (typeof route.signature !== 'string' || !/^[a-z0-9-]+$/.test(route.signature)))) {
       throw new Error('Each route needs the backend, kind and exitCode from a failure group and a positive issue number.');
     }
     const signature = JSON.stringify([route.backend, route.kind, route.exitCode, route.signature]);

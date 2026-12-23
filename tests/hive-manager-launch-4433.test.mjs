@@ -112,3 +112,29 @@ test('a timed gate or observed solver turns prevent a false never-started claim'
   assert.equal(active.evidence.taskNeverStarted, undefined);
   assert.equal(active.evidence.zeroTurns, false);
 });
+
+test('session-only persistence incidents preserve the launch error without inventing log or exit evidence', { timeout: 15000 }, t => {
+  const { dir, report } = fixture(t);
+  writeFileSync(join(dir, 'list'), JSON.stringify({ executions: [] }));
+  const preview = report('--incident', session);
+  assert.ok(preview.body.includes(reason));
+  assert.match(preview.body, /Launch persistence failure \(post-start\)/);
+  assert.doesNotMatch(preview.body, /exit code|turns=|task never started/i);
+  const collected = report('--collect', session);
+  assert.equal(collected.exitCode, null);
+  assert.equal(collected.evidence.available, false);
+  assert.deepEqual(collected.evidence.launchFailure, warning);
+});
+
+test('match a unique nested session when a warning lacks the execution UUID and distinguish stopped from live launches', () => {
+  const pending = { ...execution, status: 'executing', exitCode: null, endTime: null };
+  const failed = { ...failure, exitReason: JSON.stringify({ code: warning.code, running: false, error }) };
+  const summary = inspectTasks([pending, failed]);
+  assert.equal(summary.counts.failed, 1);
+  assert.equal(summary.failures[0].id, uuid);
+  assert.equal(summary.failures[0].finishedAt, failure.endTime);
+  const live = [pending, { ...failure, exitReason: JSON.stringify({ ...warning, running: true }) }];
+  assert.equal(inspectTasks(live).counts.running, 1);
+  assert.deepEqual(groupTaskFailures(live).groups, []);
+  assert.equal(groupTaskFailures([execution]).groups[0].kind, 'Signal-range exit code');
+});

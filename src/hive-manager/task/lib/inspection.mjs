@@ -2,7 +2,7 @@ import { HiveManagerError } from '../../lib/error.mjs';
 import { stoppedAttempt, memoryFailure, classifyTaskFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
 import { readAttemptEvidence, summarizeTaskEvidence } from './evidence.mjs';
 import { launchSignature, taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
-import { mergeLaunchFailures } from './launch-failures.mjs';
+import { mergeLaunchFailures, postStartFailure, preContainerFailure } from './launch-failures.mjs';
 
 export { taskUuidPattern };
 
@@ -45,8 +45,8 @@ export function timestamp(value) {
 export function failureKind(attempt) {
   const { status, exitCode } = attempt;
   if (stoppedAttempt(attempt)) return 'Operator stop';
-  if (launchSignature(attempt) === 'launch-persistence-failed') return 'Launch persistence failure (post-start)';
-  if (status === 'launch-failed') return 'Launch failure (pre-container)';
+  if (launchSignature(attempt) === 'launch-persistence-failed') return postStartFailure;
+  if (status === 'launch-failed') return preContainerFailure;
   if (memoryFailure(attempt)) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';
   if (exitCode >= 128) return 'Signal-range exit code';
@@ -110,7 +110,7 @@ export async function attributeStops(tasks, sessions = []) {
 }
 
 export function isFailedAttempt(attempt) {
-  if (stoppedAttempt(attempt)) return false;
+  if (stoppedAttempt(attempt) || attempt?.status === 'executing') return false;
   if (attempt && launchSignature(attempt)) return true;
   if (attempt?.status === 'failed') return true;
   return attempt?.status === 'executed' && Number.isSafeInteger(attempt.exitCode) && attempt.exitCode > 0;

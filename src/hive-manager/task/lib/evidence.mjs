@@ -49,7 +49,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     launch.launchFailure = launchFailure;
     // Unlimited launches can have a timed gate. Its fallback may run the
     // command even though Hive Mind never explicitly released the gate.
-    if (!attempt.command?.includes('"$i" -lt') && launchFailure.running !== true) launch.taskNeverStarted = true;
+    const command = String(attempt.command ?? '');
+    if (command.includes('/tmp/hive-mind-disk-baseline-') && command.includes('while [ ! -e "$gate" ];') && launchFailure.running === false) launch.taskNeverStarted = true;
   }
   if (!available) return { available, signature, ...launch };
   const output = text.split('\n').filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));

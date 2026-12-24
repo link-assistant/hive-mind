@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
 
@@ -80,7 +81,7 @@ const REPOSITORY_MODE_ARGV_OVERRIDES = Object.freeze({
   ensureAllSubIssuesAddressed: true,
 });
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 /**
  * Parse a repository URL into the `{owner, repo, fullName, url}` shape the rest

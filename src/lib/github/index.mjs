@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl, issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { currentHost } from '../git-hosting/context.mjs';
 import { getProvider } from '../git-hosting/index.mjs';
@@ -976,7 +977,7 @@ export async function fetchAllIssuesWithPagination(baseCommand) {
     await log('   📊 Fetching issues with improved limits and rate limiting...', { verbose: true });
     // Add a 5-second delay before making the API call to respect rate limits
     await log('   ⏰ Waiting 5 seconds before API call to respect rate limits...', { verbose: true });
-    await new Promise(resolve => setTimeout(resolve, timeouts.githubApiDelay));
+    await interruptibleDelay(timeouts.githubApiDelay);
     const startTime = Date.now();
     // Use appropriate page sizes: 100 for search API (more restrictive), 1000 for regular listing
     const commandWithoutLimit = baseCommand.replace(/--limit\s+\d+/, '');
@@ -1005,7 +1006,7 @@ export async function fetchAllIssuesWithPagination(baseCommand) {
     }
     // Add a 5-second delay after the call to be extra safe with rate limits
     await log('   ⏰ Adding 5-second delay after API call to respect rate limits...', { verbose: true });
-    await new Promise(resolve => setTimeout(resolve, timeouts.githubApiDelay));
+    await interruptibleDelay(timeouts.githubApiDelay);
     return issues;
   } catch (error) {
     await log(`   ❌ Enhanced fetch failed: ${cleanErrorMessage(error)}`, { level: 'error' });
@@ -1024,7 +1025,7 @@ export async function fetchAllIssuesWithPagination(baseCommand) {
     try {
       await log('   🔄 Falling back to default behavior...', { verbose: true });
       const fallbackCommand = baseCommand.includes('--limit') ? baseCommand : `${baseCommand} --limit 100`;
-      await new Promise(resolve => setTimeout(resolve, timeouts.githubRepoDelay)); // Shorter delay for fallback
+      await interruptibleDelay(timeouts.githubRepoDelay); // Shorter delay for fallback
       // #1756: use execGhWithRetry on fallback too
       const { stdout } = await execGhWithRetry(fallbackCommand, {
         execOptions: { encoding: 'utf8', env: process.env },
@@ -1065,7 +1066,7 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
     }
     // Add delay to respect rate limits
     await log('   ⏰ Waiting 2 seconds before API call to respect rate limits...', { verbose: true });
-    await new Promise(resolve => setTimeout(resolve, timeouts.githubRepoDelay));
+    await interruptibleDelay(timeouts.githubRepoDelay);
     const startTime = Date.now();
     // Fetch all project items
     await log(`   🔎 Executing: gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`, {
@@ -1109,7 +1110,7 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
     }
     // Add delay after API call
     await log('   ⏰ Adding 2-second delay after API call to respect rate limits...', { verbose: true });
-    await new Promise(resolve => setTimeout(resolve, timeouts.githubRepoDelay));
+    await interruptibleDelay(timeouts.githubRepoDelay);
     return issues;
   } catch (error) {
     await log(`   ❌ Failed to fetch project issues: ${cleanErrorMessage(error)}`, { level: 'error' });

@@ -18,6 +18,7 @@ import { retryNetwork } from '../network/retry.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,7 +35,7 @@ export const DEFAULT_DOCKER_TIMEOUT_MS = 120_000;
 // minutes, so it gets its own budget instead of the general command timeout.
 export const DEFAULT_IMAGE_TIMEOUT_MS = 600_000;
 
-export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+export const sleep = interruptibleDelay;
 
 /** Run `docker …` and return trimmed stdout. Throws on a non-zero exit. */
 export const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } = {}) => {

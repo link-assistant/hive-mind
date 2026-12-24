@@ -45,6 +45,7 @@
  * tested with a fake runner; the rendering helpers are pure.
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, runCommand } from './github.mjs';
 import { checkSupersededByBase } from './dependabot-superseded.mjs';
 
@@ -249,7 +250,7 @@ export async function listOpenDependabotPullRequests(repository, run = runComman
     .sort((a, b) => a.number - b.number);
 }
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 /** Re-read the state of one pull request; null when `gh` fails. */
 export async function readPullRequestState(repository, number, run) {

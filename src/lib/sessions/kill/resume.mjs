@@ -20,6 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2189
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import fs from 'node:fs/promises';
 import { recoveryBlocked } from '../../../recovery/ownership.mjs';
 import { readLastSessionIdFromLog, planKilledSessionResume } from '../resume.mjs';
@@ -35,7 +36,7 @@ import { detectFailedInPlaceStart, relaunchFailedInPlaceStart } from './resume.s
 export const KILL_RESUME_ATTEMPTS_FIELD = 'killRecoveryAttempts';
 
 /** Default wait used before a recovery starts; replaced in tests. */
-export const sleepBeforeRecovery = ms => new Promise(resolve => setTimeout(resolve, ms));
+export const sleepBeforeRecovery = interruptibleDelay;
 
 /**
  * Decide whether a killed session should be auto-resumed, and with which

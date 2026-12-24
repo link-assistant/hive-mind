@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { selectCliTarget } from '../../git-hosting/context.mjs';
 import { getProvider, parseUrl } from '../../git-hosting/index.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -304,7 +305,7 @@ async function reviewer(reviewerId) {
 
     if (!prUrl) {
       // No work available, wait a bit
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      await interruptibleDelay(5000);
       continue;
     }
 
@@ -319,7 +320,7 @@ async function reviewer(reviewerId) {
       try {
         if (argv.dryRun) {
           await log(`   🧪 [DRY RUN] Would execute: ../../../review.mjs "${prUrl}" --model ${argv.model} --focus ${argv.focus}${argv.autoApprove ? ' --approve' : ''}`);
-          await new Promise(resolve => setTimeout(resolve, 2000)); // Simulate work
+          await interruptibleDelay(2000); // Simulate work
         } else {
           // Execute review.mjs using command-stream
           await log(`   🚀 Executing review.mjs for ${prUrl}...`);
@@ -360,7 +361,7 @@ async function reviewer(reviewerId) {
 
         // Small delay between multiple reviews for same PR
         if (reviewNum < argv.reviewsPerPr) {
-          await new Promise(resolve => setTimeout(resolve, 10000));
+          await interruptibleDelay(10000);
         }
       } catch (error) {
         await log(`   ❌ Reviewer ${reviewerId} failed on ${prUrl}: ${error.message}`, { level: 'error' });
@@ -614,7 +615,7 @@ async function monitor() {
       await log('\n🏁 Single run mode - waiting for review queue to empty...');
 
       while (stats.queued > 0 || stats.processing > 0) {
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        await interruptibleDelay(5000);
         const currentStats = prQueue.getStats();
         if (currentStats.queued !== stats.queued || currentStats.processing !== stats.processing) {
           await log(`   ⏳ Waiting... Queue: ${currentStats.queued}, Reviewing: ${currentStats.processing}`);
@@ -630,7 +631,7 @@ async function monitor() {
 
     // Wait for next iteration
     await log(`\n⏰ Next check in ${argv.interval} seconds...`);
-    await new Promise(resolve => setTimeout(resolve, argv.interval * 1000));
+    await interruptibleDelay(argv.interval * 1000);
   }
 
   // Stop reviewers

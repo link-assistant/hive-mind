@@ -20,6 +20,7 @@
  * Uses only Node built-ins and the gh CLI.
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -90,7 +91,7 @@ async function lookupPrNumbersFor(repository, commitHashes, verbose) {
   return [...numbers];
 }
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = interruptibleDelay;
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));

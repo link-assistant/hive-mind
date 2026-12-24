@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -144,7 +145,7 @@ export const setupRepository = async (argv, owner, repo) => {
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
           const delay = baseDelay * Math.pow(2, attempt - 1); // 2s, 4s, 8s, 16s, 32s
           await log(`${formatAligned('⏳', 'Verifying fork:', `Attempt ${attempt}/${maxRetries} (waiting ${delay / 1000}s)...`)}`);
-          await new Promise(resolve => setTimeout(resolve, delay));
+          await interruptibleDelay(delay);
 
           const reCheckResult = await quietProbe($)`gh repo view ${forkFullName} --json name 2>/dev/null`;
           if (reCheckResult.code === 0) {
@@ -164,7 +165,7 @@ export const setupRepository = async (argv, owner, repo) => {
 
         // Wait a moment for fork to be ready
         await log(`${formatAligned('⏳', 'Waiting:', 'For fork to be ready...')}`);
-        await new Promise(resolve => setTimeout(resolve, 3000));
+        await interruptibleDelay(3000);
       }
 
       repoToClone = forkFullName;

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { retryFreshClone } from '../../git/fresh-clone.mjs';
 import { commandOutput, isTransientNetworkError } from '../../runtime/errors/transient-errors.mjs';
 import { execSyncWithRetry } from '../operation-retry.mjs';
@@ -204,7 +205,7 @@ try {
     }
 
     // Wait a moment for GitHub to process the push
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    await interruptibleDelay(2000);
 
     // Verify the push succeeded by checking if repo is non-empty
     process.stdout.write('Verifying repository is non-empty... ');
@@ -215,7 +216,7 @@ try {
     // Retry once if still showing as empty (GitHub might need a moment)
     if (isEmpty === 'true') {
       console.log('waiting for GitHub to update...');
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      await interruptibleDelay(3000);
       verifyResult = await $({ signal: AbortSignal.timeout(180_000) })`gh repo view ${githubUser}/${repoName} --json isEmpty --jq .isEmpty`;
       if (verifyResult.code !== 0) throw new Error(commandOutput(verifyResult));
       isEmpty = verifyResult.stdout.toString().trim();

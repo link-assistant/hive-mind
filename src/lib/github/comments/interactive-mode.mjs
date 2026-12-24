@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Interactive Mode Library
@@ -321,7 +322,7 @@ export const createInteractiveHandler = options => {
 
       if (timeSinceLastComment < CONFIG.MIN_COMMENT_INTERVAL) {
         // Wait until we can post
-        await new Promise(resolve => setTimeout(resolve, CONFIG.MIN_COMMENT_INTERVAL - timeSinceLastComment));
+        await interruptibleDelay(CONFIG.MIN_COMMENT_INTERVAL - timeSinceLastComment);
       }
 
       const queueItem = state.commentQueue.shift();

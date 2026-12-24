@@ -17,6 +17,7 @@
  * (added in #1236 for Claude limit waits) so we re-use them rather than
  * duplicate constants.
  */
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
@@ -259,7 +260,7 @@ export const computeRateLimitWait = (reset, now = Date.now()) => {
 const sleepWithCountdown = async (ms, log) => {
   if (ms <= 0) return;
   if (!log || ms <= 60_000) {
-    await new Promise(resolve => setTimeout(resolve, ms));
+    await interruptibleDelay(ms);
     return;
   }
   let remaining = ms;
@@ -271,7 +272,7 @@ const sleepWithCountdown = async (ms, log) => {
     }
   }, 60_000);
   try {
-    await new Promise(resolve => setTimeout(resolve, ms));
+    await interruptibleDelay(ms);
   } finally {
     clearInterval(timer);
   }

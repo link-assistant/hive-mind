@@ -1,3 +1,4 @@
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 /**
  * Disk guard for in-place kill recoveries that snapshot a container (#2889).
  *
@@ -94,7 +95,7 @@ export async function measureSnapshotDisk({ sessionInfo, containerName, runner, 
  * Re-measure until the snapshot fits or the wait runs out.
  * @returns {Promise<{ok: boolean, waitedMs: number, evaluation: Object}>}
  */
-export async function waitForSnapshotDiskHeadroom({ measure, onWaiting = async () => {}, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, waitMs = SNAPSHOT_DISK_WAIT_MS, pollMs = SNAPSHOT_DISK_POLL_MS } = {}) {
+export async function waitForSnapshotDiskHeadroom({ measure, onWaiting = async () => {}, sleep = interruptibleDelay, now = Date.now, waitMs = SNAPSHOT_DISK_WAIT_MS, pollMs = SNAPSHOT_DISK_POLL_MS } = {}) {
   const startedAt = now();
   for (;;) {
     const evaluation = evaluateSnapshotDiskHeadroom((await measure()) || {});

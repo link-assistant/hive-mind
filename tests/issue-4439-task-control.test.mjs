@@ -120,3 +120,17 @@ test('TERM cancels a closed Docker gate before handoff', { timeout: 5000 }, asyn
   child.kill('SIGTERM');
   assert.deepEqual(await exited, [143, null]);
 });
+
+test('shutdown cancels concurrent retry and polling delays without starting another attempt', { timeout: 2000 }, async () => {
+  const { interruptibleDelay, markShutdownInProgress, resetShutdownStateForTests } = await import('../src/lib/runtime/interruptible-sleep.mjs');
+  const listeners = process.listenerCount('SIGTERM');
+  try {
+    const waits = Array.from({ length: 20 }, () => assert.rejects(interruptibleDelay(60000), { name: 'AbortError' }));
+    markShutdownInProgress('SIGTERM');
+    await Promise.all(waits);
+    await assert.rejects(interruptibleDelay(60000), { name: 'AbortError' });
+    assert.equal(process.listenerCount('SIGTERM'), listeners);
+  } finally {
+    resetShutdownStateForTests();
+  }
+});

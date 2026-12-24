@@ -54,6 +54,7 @@
  * behaviour instead of hanging Hive Mind.
  */
 
+import { interruptibleDelay } from '../interruptible-sleep.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { isBuiltin } from 'node:module';
@@ -119,7 +120,7 @@ export const installsFromNpm = specifier => {
 
 export const defaultLockRoot = () => process.env.HIVE_MIND_USE_M_LOCK_DIR || path.join(os.tmpdir(), 'hive-mind-use-m-locks');
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 const defaultLog = message => {
   if (process.env.HIVE_MIND_USE_M_DEBUG || process.argv.includes('--verbose')) {

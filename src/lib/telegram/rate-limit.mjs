@@ -1,4 +1,5 @@
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { setTimeout as abortableSleep } from 'node:timers/promises';
 import { isRetryableConnectionError, throwIfAborted } from '../network/retry.mjs';
 /* eslint-disable no-await-in-loop -- the governor waits before each retry by design */
@@ -556,7 +557,7 @@ export function getTelegramRateLimits(verbose = false) {
   return { success: true, telegramRateLimit };
 }
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 function formatWindows(counts) {
   return JSON.stringify(Object.fromEntries(counts || []));

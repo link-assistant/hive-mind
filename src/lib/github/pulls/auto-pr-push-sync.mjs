@@ -1,4 +1,5 @@
 import { currentHost } from '../../git-hosting/context.mjs';
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { comparisonSource } from '../repositories/repository-names.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 /**
@@ -46,7 +47,7 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
       await log(`   Retry ${compareAttempts}/${maxCompareAttempts}: Waiting ${waitTime}ms for ${currentHost().displayName} to index commits...`);
     }
 
-    await new Promise(resolve => setTimeout(resolve, waitTime));
+    await interruptibleDelay(waitTime);
 
     // Check if GitHub's compare API can see commits between base and head
     // This is the SAME API that gh pr create uses internally, so if this works,
@@ -169,7 +170,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
         await log(`   Output: ${explicitPushResult.stdout.toString().trim()}`);
       }
       // Wait a bit more for GitHub to process
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      await interruptibleDelay(3000);
     } else {
       await log(`   ERROR: Cannot push to ${currentHost().displayName}!`);
       await log(`   Error: ${commandOutput(explicitPushResult) || 'Unknown'}`);

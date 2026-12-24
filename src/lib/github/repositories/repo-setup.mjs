@@ -6,6 +6,7 @@ import { currentHost } from '../../git-hosting/context.mjs';
 
 // Issue #1625: centralized markers + tracked posting for the "empty repo"
 // issue comment so it's excluded from --auto-attach-solution-summary's check.
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { checkSetupFetch, repositoryFailure, RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTrackedComment } from '../comments/tool-comments.mjs';
@@ -194,7 +195,7 @@ export async function verifyDefaultBranchAndStatus({ tempDir, log, formatAligned
         await log('');
         await log(`${formatAligned('🔄', 'Re-fetching:', 'Pulling initialized repository...')}`);
         // Wait for GitHub to process the new file
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        await interruptibleDelay(2000);
 
         // Re-fetch the origin to get the new commit
         const fetchResult = await $({ cwd: tempDir })`git fetch origin`;

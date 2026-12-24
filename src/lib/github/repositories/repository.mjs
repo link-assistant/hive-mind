@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
@@ -689,7 +690,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
               await log('');
               await log(`${formatAligned('🔄', 'Retrying:', 'Fork creation after repository initialization...')}`);
               // Wait a moment for GitHub to process the new file
-              await new Promise(resolve => setTimeout(resolve, 2000));
+              await interruptibleDelay(2000);
               // Continue to next iteration (retry fork creation)
               continue;
             } else {
@@ -773,7 +774,7 @@ Thank you!`;
             const delay = baseDelay * Math.pow(2, attempt - 1); // Exponential backoff
             await log(`${formatAligned('⏳', 'Retry:', `Attempt ${attempt}/${maxForkRetries} failed, waiting ${delay / 1000}s before retry...`)}`);
             await log(`   Error: ${forkOutput.split('\n')[0]}`); // Show first line of error
-            await new Promise(resolve => setTimeout(resolve, delay));
+            await interruptibleDelay(delay);
           } else {
             // All retries exhausted
             await log(`${formatAligned('❌', 'Error:', 'Failed to create fork after all retries')}`);
@@ -794,7 +795,7 @@ Thank you!`;
           const delay = baseDelay * Math.pow(2, attempt - 1);
           if (attempt > 1) {
             await log(`${formatAligned('⏳', 'Verifying fork:', `Attempt ${attempt}/${maxVerifyRetries} (waiting ${delay / 1000}s)...`)}`);
-            await new Promise(resolve => setTimeout(resolve, delay));
+            await interruptibleDelay(delay);
           }
 
           verifyResult = await quietProbe($)`gh repo view ${actualForkName} --json name`;
@@ -814,7 +815,7 @@ Thank you!`;
         if (forkCreated) {
           // Wait a moment for fork to be fully ready
           await log(`${formatAligned('⏳', 'Waiting:', 'For fork to be fully ready...')}`);
-          await new Promise(resolve => setTimeout(resolve, 3000));
+          await interruptibleDelay(3000);
         }
         // Issue #1518: Validate fork parent after creation/discovery to detect non-fork repos early (covers concurrent worker scenarios too)
         await log(`${formatAligned('🔍', 'Validating fork parent...', '')}`);
@@ -929,7 +930,7 @@ Thank you!`;
 import { createNetworkRetryWindow } from '../../network/retry-window.mjs';
 import { checkSetupTransfer, checkSetupFetch, repositoryFailure, setupDiagnostic, RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
 import { assertEmptyCloneTarget, preservePartialClone } from '../../git/fresh-clone.mjs';
-import { setTimeout as wait } from 'node:timers/promises';
+const wait = interruptibleDelay;
 import { commandOutput, describeTransientError } from '../../runtime/errors/transient-errors.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { classifyCloneError, cleanPartialClone } from '../../cli/solve/clone-errors.mjs';

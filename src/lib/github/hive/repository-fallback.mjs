@@ -1,3 +1,4 @@
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 /**
  * Repository-by-repository issue fetching fallback for the hive.
  *
@@ -25,7 +26,7 @@
  * @param {(ms: number) => Promise<void>} [deps.sleeper] delay between API calls
  * @returns {(owner: string, scope: string, monitorTag?: string, fetchAllIssues?: boolean) => Promise<Array>}
  */
-export function createRepositoryIssueFetcher({ log, cleanErrorMessage, tryFetchIssuesWithGraphQL, execGhWithRetry, fetchAllIssuesWithPagination, reportError, onFetchError = () => {}, sleeper = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+export function createRepositoryIssueFetcher({ log, cleanErrorMessage, tryFetchIssuesWithGraphQL, execGhWithRetry, fetchAllIssuesWithPagination, reportError, onFetchError = () => {}, sleeper = interruptibleDelay }) {
   /**
    * Fallback function to fetch issues from organization/user repositories
    * when search API hits rate limits

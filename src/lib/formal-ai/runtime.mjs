@@ -45,6 +45,7 @@
  * @module formal-ai-runtime
  */
 
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { rmSync } from 'node:fs';
@@ -180,7 +181,7 @@ const findFreePort = async (host = FORMAL_AI_DEFAULT_HOST) =>
     });
   });
 
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const delay = interruptibleDelay;
 
 export const waitForFormalAiServerReady = async ({ baseUrl, probePath = '/api/openai/v1/models', timeoutMs = FORMAL_AI_SERVER_READY_TIMEOUT_MS, fetchImpl = globalThis.fetch, intervalMs = 500, isAlive = () => true } = {}) => {
   const deadline = Date.now() + timeoutMs;

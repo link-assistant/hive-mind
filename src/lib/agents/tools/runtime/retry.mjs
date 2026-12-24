@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { interruptibleDelay } from '../../../runtime/interruptible-sleep.mjs';
 import { networkRetryBudgetMs, networkMaxDelayMs } from '../../../network/retry-window.mjs';
 import { hasNetworkEof, isTlsInterruption } from '../../../runtime/errors/transient-errors.mjs';
 import { retryLimits } from '../../../config/config.mjs';
@@ -360,7 +361,7 @@ export const createTransientRetryBudget = ({ budgetMs: explicitBudget, deadlineA
 
 export const waitWithCountdown = async (delayMs, log) => {
   if (delayMs <= 60000) {
-    await new Promise(resolve => setTimeout(resolve, delayMs));
+    await interruptibleDelay(delayMs);
     return;
   }
 
@@ -370,7 +371,7 @@ export const waitWithCountdown = async (delayMs, log) => {
     if (remaining > 0) await log(`⏳ ${Math.round(remaining / 60000)} min remaining...`);
   }, 60000);
 
-  await new Promise(resolve => setTimeout(resolve, delayMs));
+  await interruptibleDelay(delayMs);
   clearInterval(timer);
 };
 

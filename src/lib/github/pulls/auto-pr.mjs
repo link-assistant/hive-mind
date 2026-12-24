@@ -1,4 +1,5 @@
 import { guardIssueCreation } from './open-for-issue.mjs';
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { validPath } from '../../git-hosting/hosts.mjs';
 import { comparisonSource, namespaceOf } from '../repositories/repository-names.mjs';
@@ -950,7 +951,7 @@ ${prBody}`,
                   await log(`   Retry ${verifyAttempts}/${maxVerifyAttempts}: Waiting ${waitTime}ms for GitHub to propagate PR...`);
                 }
 
-                await new Promise(resolve => setTimeout(resolve, waitTime));
+                await interruptibleDelay(waitTime);
 
                 lastVerifyResult = await $({
                   mirror: false,

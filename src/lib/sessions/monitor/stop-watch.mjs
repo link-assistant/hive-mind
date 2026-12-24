@@ -2,7 +2,7 @@ import { pendingLaunchStop, clearLaunchStop } from '../stop-request.mjs';
 
 // Poll one Docker inventory, independent of the slow per-task diagnostics,
 // log uploads and recovery runs in the regular monitor.
-export function createStopWatch({ sessions, getRunner, stop, check, busy, onError }) {
+export function createStopWatch({ sessions, getRunner, stop, check, busy, onError, signal }) {
   const running = new Set();
   let scanning = false;
   async function visit(name, info, live, runner) {
@@ -15,12 +15,15 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
       const intent = info.stopPending || request;
       const container = info.dockerContainerName || session;
       if (intent && !busy.has(name)) {
+        // An execution can be registered before Docker creates its container.
+        // Leave the request pending until there is something to signal.
+        if (info.launchPending && info.isolationBackend === 'docker' && live && !live.has(container)) return;
         if (info.launchPending && !info.executionUuid) {
           const status = await runner.querySessionStatus(session);
           if (!status?.uuid) return;
           info.executionUuid = status.uuid;
         }
-        const result = await stop(name, { ...intent, runner, deliver: true });
+        const result = await stop(name, { ...intent, runner, deliver: true, signal });
         if (request && !result.pending && !busy.has(name)) await clearLaunchStop(session);
         return;
       }
@@ -30,13 +33,13 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
     }
   }
   return async () => {
-    if (scanning) return;
+    if (scanning || signal?.aborted) return;
     scanning = true;
     try {
       const entries = [...sessions].filter(([, info]) => info.isolationBackend && !info.retainedForResume && !info.completionNotifiedAt);
       if (!entries.length) return;
       const runner = await getRunner();
-      const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await runner.listRunningDockerNames?.().catch(onError) : null;
+      const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await Promise.resolve(runner.listRunningDockerNames?.()).catch(onError) : null;
       const live = names && new Set(names);
       for (const [name, info] of entries) visit(name, info, live, runner).catch(onError);
     } finally {

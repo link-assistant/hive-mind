@@ -106,7 +106,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       if (untrackSession) trackSession(sid, info, verbose);
       let r;
       try {
-        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
+        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
       } finally {
         if (!r?.success) untrackSession?.(sid, verbose, { reason: r?.error || 'Launch failed' });
       }

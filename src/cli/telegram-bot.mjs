@@ -1000,7 +1000,8 @@ const { registerStartStopCommands } = await import('../lib/telegram/commands/tel
 const { registerPauseResumeCommands } = await import('../lib/telegram/commands/telegram-pause-resume-command.mjs');
 const { registerLogCommand } = await import('../lib/telegram/commands/telegram-log-command.mjs');
 registerTopCommand(bot, sharedCommandOpts);
-const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, getSolveQueue, getActiveSessions, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
+const launchAbortController = new AbortController();
+const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, signal: launchAbortController.signal, getSolveQueue, getActiveSessions, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
 const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: url => launchingUrls.claim(url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase()) });
 await registerLogCommand(bot, sharedCommandOpts);
 await registerTerminalWatchCommand(bot, sharedCommandOpts);
@@ -1158,7 +1159,6 @@ if (VERBOSE) {
 // Launch bot with retry logic (issue #1240: handle 409 Conflict with exponential backoff)
 // The launcher handles deleteWebhook + bot.launch() with retry on transient errors.
 // Non-retryable errors (401 Unauthorized) cause immediate exit.
-const launchAbortController = new AbortController();
 (await import('../codex-state/shared.mjs')).watchOperatorAuth(launchAbortController.signal);
 let sessionMonitoringTimer = null;
 let formalAiMaintenance = null;
@@ -1175,7 +1175,7 @@ function startSessionMonitoringOnce() {
   // Issue #2134: the monitor needs the isolation runner to start a recovery
   // working session when `--on-session-kill=resume` is in effect.
   // Issue #2801: it also applies and lifts the Docker task CPU penalty.
-  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
+  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { signal: launchAbortController.signal, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
 }
 // Issue #2146 (PR #2147 review): stop the Formal AI sidecar once no Formal AI
 // task holds a lease, then — while the host is idle — update its image (with a

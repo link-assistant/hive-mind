@@ -483,9 +483,9 @@ export function registerStartStopCommands(bot, options) {
     try {
       track = known === undefined ? await lookupTrackedSessionInfo(sessionId) : known;
       if (track?.isolationBackend && options.stopTrackedDockerSession) {
-        result = await options.stopTrackedDockerSession(sessionId, { requestedBy, verbose: VERBOSE, force });
+        result = await options.stopTrackedDockerSession(sessionId, { requestedBy, verbose: VERBOSE, force, signal: options.signal });
       } else {
-        result = await stopIsolatedSessionImpl(sessionId, VERBOSE, { force });
+        result = await stopIsolatedSessionImpl(sessionId, VERBOSE, { force, signal: options.signal });
         if (result.success) await markSessionStopRequestedSafe(sessionId, requestedBy);
       }
     } catch (error) {
@@ -494,11 +494,13 @@ export function registerStartStopCommands(bot, options) {
 
     const trimmedOutput = sanitizeCredentialText(result.output || '').trim();
     const trimmedError = sanitizeCredentialText(result.error || '').trim();
-    if (!result.success) console.error('[telegram-bot] session_stop_failed', { sessionId, executionUuid: track?.executionUuid, url: track?.url || extractStopTarget(message.text, message.reply_to_message).value, tracked: Boolean(track), launchPending: track?.launchPending, error: trimmedError });
+    if (!result.success) console.error('[telegram-bot] session_stop_failed', { sessionId, executionUuid: track?.executionUuid, url: sanitizeCredentialText(track?.url || extractStopTarget(message.text, message.reply_to_message).value || ''), tracked: Boolean(track), launchPending: track?.launchPending, error: trimmedError });
     const warning = sanitizeCredentialText(result.warning || '').trim();
     const lines = [];
     if (result.pending) {
       lines.push(`⏳ Stop pending for session \`${sessionId}\`. It will be sent as soon as the execution is registered.`);
+    } else if (result.exited) {
+      lines.push(`✅ Session \`${sessionId}\` has exited.`);
     } else if (result.success) {
       lines.push(`✅ Stop request sent to session \`${sessionId}\`.`);
       lines.push('');
@@ -616,7 +618,7 @@ export function registerStartStopCommands(bot, options) {
     }
     if (target.source !== 'argument' && /^[a-z\d][a-z\d_.-]*$/i.test(name)) {
       const info = await lookupTrackedSessionInfo(name);
-      if (info?.isolationBackend === 'docker') target = { kind: 'uuid', value: name, source: 'argument' };
+      if (info?.isolationBackend) target = { kind: 'uuid', value: name, source: 'argument' };
     }
 
     if (target.kind === 'uuid') {
@@ -649,7 +651,7 @@ export function registerStartStopCommands(bot, options) {
         const active = options.getActiveSessions().filter(({ sessionInfo: info }) => !info.retainedForResume && !info.completionNotifiedAt && matchesTaskLink(url, info));
         const queued = [...(queue?.queue || []), ...(queue?.dependencies?.list() || []), ...(queue?.processing?.values() || [])].filter(item => matchesTaskLink(url, item) && !active.some(entry => entry.sessionName === item.sessionName));
         if (active.length || queued.length) {
-          await Promise.all(
+          const stopping = Promise.all(
             active.map(async ({ sessionName, sessionInfo }) => {
               if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo }))) return;
               if (sessionInfo.isolationBackend) await runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
@@ -666,6 +668,7 @@ export function registerStartStopCommands(bot, options) {
               else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
             })
           );
+          await stopping;
           return;
         }
         console.warn('[telegram-bot] session_stop_failed', { url, tracked: false, error: 'No matching tasks' });

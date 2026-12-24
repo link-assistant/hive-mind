@@ -243,6 +243,7 @@ export function markSessionStopRequested(sessionId, { requestedBy = null, verbos
     if (verbose) console.log(`[VERBOSE] markSessionStopRequested: no tracked session found for ${sessionId}`);
     return false;
   }
+  target.stopDeliveredAt = new Date().toISOString();
   target.stopRequestedByUser = true;
   if (requestedBy) target.stopRequestedBy = requestedBy;
   const key = target.sessionId || sessionId;
@@ -1219,7 +1220,7 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
     });
   };
   const onError = error => console.error('[session-monitor] Fast stop check failed:', error.message);
-  const watch = createStopWatch({ sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, onError });
+  const watch = createStopWatch({ sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, signal: options.signal, onError });
   let next = Date.now() + intervalMs;
   const timer = setInterval(
     () => {

@@ -305,7 +305,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--tmpfs', mount);
   if (options.killRecovery) startArgs.push('-e', 'HIVE_MIND_KILL_RECOVERY=1');
   const taskCommand = buildShellCommand(command, args);
-  const failClosedStartGate = gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
+  const failClosedStartGate = Boolean(options.stopPending) || gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
   startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));
   return { startArgs, gitConfig, providerProjection, launchEnv, mountTargets: resolvedMounts.map(mount => mount.target) };
 }
@@ -629,9 +629,12 @@ export async function executeWithIsolation(command, args, options = {}) {
         routerAttachError = await attachRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });
       }
     } finally {
-      const finalization = await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError, requireRelease, verbose });
+      // Hand the registered UUID back to the pending stop without ever
+      // letting the task through its gate, even if the bot then restarts.
+      const holdingForStop = options.stopPending?.() && !gitConfigError && !resourceLimitError;
+      const finalization = holdingForStop ? { released: false } : await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError, requireRelease, verbose });
       startupCleanupError = finalization.error;
-      if (requireRelease && !gitConfigError && !resourceLimitError && !finalization.released) gitConfigError = 'Docker could not release the task start gate after installing its global Git config.';
+      if (!holdingForStop && requireRelease && !gitConfigError && !resourceLimitError && !finalization.released) gitConfigError = 'Docker could not release the task start gate after installing its global Git config.';
     }
   }
   if (router && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError)) {

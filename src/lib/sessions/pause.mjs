@@ -147,7 +147,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         delete info.stopRequestedBy;
         delete info.stopDeliveredAt;
         await save();
-        const identity = { sessionName, executionUuid: info.executionUuid || null, url: info.url, launchPending: Boolean(info.launchPending) };
+        const identity = { sessionName, executionUuid: info.executionUuid || null, url: sanitizeCredentialText(info.url || ''), launchPending: Boolean(info.launchPending) };
         logEvent('session_stop_requested', { ...identity, requestedBy: intent.requestedBy });
         if (info.launchPending && !info.executionUuid && !options.deliver) return { success: true, pending: true };
         const container = info.dockerContainerName || info.sessionId || sessionName;
@@ -167,7 +167,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         } catch (error) {
           result = fail(error.message);
         }
-        if (!result.success && info.launchPending && !info.executionUuid && /No execution found/i.test(result.error)) return { success: true, pending: true };
+        if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return { success: true, pending: true };
         delete info.stopPending;
         if (result.success) {
           info.stopDeliveredAt = new Date().toISOString();
@@ -189,6 +189,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         if (docker)
           try {
             const after = await inspect(entry, runner, options.verbose, { readOnly: true });
+            if (result.success && ['exited', 'dead', 'removed'].includes(after.state)) result = { ...result, exited: true };
             if (result.success || isLive(after.state)) await reconcileObservedState(entry, after, save);
           } catch (error) {
             warnings.add(`Could not verify Docker state after stop: ${error.message}`);

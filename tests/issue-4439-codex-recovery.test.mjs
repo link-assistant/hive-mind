@@ -144,3 +144,43 @@ test('stale app-server diagnosis distinguishes fresh storage, strips provider di
     /could not be verified/
   );
 });
+
+test('host daemon diagnostics after login trigger one independent check with no log contents', async t => {
+  const { operator } = await fixture(t);
+  const { daemonProbe } = await import('../src/codex-state/daemon.mjs');
+  const reports = [];
+  let time = Date.now();
+  const probe = daemonProbe(operator, { now: () => time, verify: async () => good, warn: message => reports.push(message) });
+  const dir = join(operator, 'app-server-daemon');
+  await fs.mkdir(dir);
+  await fs.writeFile(join(dir, 'daemon.stderr.log'), '401 invalidated oauth ' + privateText);
+  await probe();
+  time += 60000;
+  await probe();
+  assert.equal(reports.length, 1);
+  assert.match(reports[0], /daemon restart.*69820.*54184/);
+  assert.doesNotMatch(reports[0], /synthetic|oauth|Bearer|account_id|example.invalid|12345/);
+});
+
+test('a task verifies quota recovery without the operator link or an auth-file change', async t => {
+  const { home, directory, shared } = await fixture(t);
+  const saved = process.env;
+  process.env = { ...saved, HOME: home, HIVE_MIND_PARENT_SESSION_ID: randomUUID(), CODEX_HOME: join(home, 'task'), HIVE_MIND_USE_ROUTER: '0' };
+  delete process.env.CODEX_AUTH_HOME;
+  delete process.env.HIVE_MIND_CODEX_AUTH_IDENTITY;
+  t.after(() => {
+    process.env = saved;
+  });
+  await fs.writeFile(shared, JSON.stringify({ tokens: { access_token: secret } }));
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, 'https://chatgpt.com/backend-api/wham/usage');
+    return Response.json({ rate_limit: { allowed: true, primary_window: { used_percent: 5, limit_window_seconds: 18000 } } });
+  });
+  const time = Date.now();
+  await registerWait(directory, first, time + days, time);
+  assert.equal(await checkWait(directory, first, { now: () => time + 61000 }), 'resume');
+  assert.equal(fetch.mock.callCount(), 1);
+  await registerWait(directory, second, time, time + 62000);
+  assert.equal(await checkWait(directory, second, { now: () => time + 62000 }), 'resume');
+  assert.equal(fetch.mock.callCount(), 2);
+});

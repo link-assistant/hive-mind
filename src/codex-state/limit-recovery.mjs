@@ -70,9 +70,9 @@ export function quotaUsable(response) {
 }
 
 export async function freshUsage(directory = recoveryDirectory()) {
-  if (isRoutedCodex(process.env)) return (await import('../lib/limits/router.mjs')).getSelectedRouterLimits('codex', { fresh: true });
+  if (isRoutedCodex(process.env)) return (await import('../lib/limits/router.mjs')).getSelectedRouterLimits('codex', { fresh: true, signal: AbortSignal.timeout(5000) });
   const { getCodexUsageLimits } = await import('../lib/limits/index.mjs');
-  return getCodexUsageLimits(false, join(directory, 'auth.json'), 'https://chatgpt.com/backend-api');
+  return getCodexUsageLimits(false, join(directory, 'auth.json'), 'https://chatgpt.com/backend-api', AbortSignal.timeout(5000));
 }
 
 export async function signalAuthReady(directory = recoveryDirectory()) {
@@ -82,7 +82,7 @@ export async function signalAuthReady(directory = recoveryDirectory()) {
 }
 
 function needsCheck(state, marker, now) {
-  return state.changed || state.marker !== marker || ((state.leaseUntil || 0) <= now && (now >= state.nextCheck || Object.values(state.tasks).some(task => !task.claimed && task.deadline > state.checkedAt && task.deadline <= now)));
+  return state.changed || state.marker !== marker || ((state.leaseUntil || 0) <= now && (state.lease || now >= state.nextCheck || Object.values(state.tasks).some(task => !task.claimed && task.deadline > state.checkedAt && task.deadline <= now)));
 }
 
 export async function registerWait(directory, id, deadline, now = Date.now()) {
@@ -92,6 +92,7 @@ export async function registerWait(directory, id, deadline, now = Date.now()) {
     state.marker ??= await generation(directory);
     state.nextCheck ??= now + recheckMs;
     state.checkedAt ??= now - 1;
+    if (!state.tasks[id] && deadline <= now) state.changed = true;
     state.tasks[id] ??= { deadline };
   });
 }
@@ -101,20 +102,20 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   const task = snapshot.tasks[id];
   if (!task || task.claimed) return 'duplicate';
   const marker = await generation(directory);
-  if (!task.ready && !needsCheck(snapshot, marker, now())) return 'waiting';
+  if (task.ready == null && !needsCheck(snapshot, marker, now())) return 'waiting';
   const lease = randomUUID();
   const decision = await update(directory, state => {
     const current = state.tasks[id];
     if (!current || current.claimed) return 'duplicate';
     if (needsCheck(state, marker, now())) {
       state.lease = lease;
-      state.leaseUntil = now() + 45000;
+      state.leaseUntil = now() + 10000;
       state.marker = marker;
       state.changed = false;
       for (const entry of Object.values(state.tasks)) delete entry.ready;
       return 'verify';
     }
-    if (current.ready && now() >= current.ready) {
+    if (current.ready != null && now() >= current.ready) {
       current.claimed = now();
       return 'resume';
     }
@@ -152,7 +153,7 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
 }
 
 export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, restore = false, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
-  const session = [env.HIVE_MIND_PARENT_SESSION_ID, sessionId].find(value => uuid.test(value));
+  const session = [env.HIVE_MIND_PARENT_SESSION_ID?.replace(/(?:-resume-\d+)+$/, ''), sessionId].find(value => uuid.test(value));
   if (restore && !session) return 'none';
   const id = (session || randomUUID()) + '.' + iteration;
   if (restore && !(await readState(directory)).tasks[id]) return 'none';

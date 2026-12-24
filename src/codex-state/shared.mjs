@@ -202,6 +202,9 @@ export async function reconcileOperatorAuth({ env = process.env, home = homedir(
 }
 
 export function watchOperatorAuth(signal) {
+  const env = process.env;
+  if (env.HIVE_MIND_PARENT_SESSION_ID || env.CODEX_AUTH_HOME || isRoutedCodex(env)) return;
+  const probe = import('./daemon.mjs').then(({ daemonProbe }) => daemonProbe(env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(homedir(), '.codex')));
   let busy = false;
   let warned = false;
   const tick = async () => {
@@ -209,6 +212,8 @@ export function watchOperatorAuth(signal) {
     busy = true;
     try {
       await reconcileOperatorAuth();
+      // Daemon diagnostics must never delay logout reconciliation.
+      void probe.then(check => check()).catch(() => {});
       warned = false;
     } catch {
       if (!warned) console.warn('[codex] Operator authentication change could not be reconciled. Check shared storage permissions.');

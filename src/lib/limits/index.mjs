@@ -606,7 +606,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
  * @param {string|null} baseUrl - Optional backend base URL override
  * @returns {Object} Object with success boolean, and either usage data or error message
  */
-export async function getCodexUsageLimits(verbose = false, authPath = resolveLimitsCredentialPaths().codex, baseUrl = null) {
+export async function getCodexUsageLimits(verbose = false, authPath = resolveLimitsCredentialPaths().codex, baseUrl = null, signal = null) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
   let checkAuthentication;
@@ -670,7 +670,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       {
         method: 'GET',
         headers: requestHeaders,
-        signal: AbortSignal.timeout(30000),
+        signal: signal || AbortSignal.timeout(30000),
       },
       { retryRateLimit: false, canRetry: checkAuthentication }
     );

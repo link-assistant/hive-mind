@@ -348,11 +348,14 @@ if (argv.autoCleanup === undefined) {
 const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess;
 // Issue #2175: resolve mode, fork and linked issue together.
 const solveMode = await import('../lib/cli/solve/mode.mjs');
+const { claimPullRequest } = await import('../recovery/ownership.mjs');
+// Issues and pulls share GitHub's number space. Serialize discovery and
+// publication too, when there is no pull number to lock yet.
+if (!prepareOnly && argv.autoContinue && isIssueUrl) await claimPullRequest({ owner, repo, prNumber: urlNumber });
 const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, $, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
-const { claimPullRequest } = await import('../recovery/ownership.mjs');
 if (!prepareOnly && prNumber) await claimPullRequest({ owner, repo, prNumber });
 // Issues #1212, #1462: Store issueNumber globally for error handlers (attach failure logs to issue when no PR exists)
 global.issueNumber = issueNumber;

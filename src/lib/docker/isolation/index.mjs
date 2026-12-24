@@ -517,7 +517,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     try {
       const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId });
       preparedHostPaths = prepared;
-      if (command === 'solve') effectiveOptions.solveLockMount = await (await import('../../../recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
+      if (['solve', 'fix', 'task'].includes(command)) effectiveOptions.solveLockMount = await (await import('../../../recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
       effectiveOptions.sharedDataIdentity = prepared.identity;
       effectiveOptions.nativeAuthIdentity = prepared.nativeAuthIdentity;
       for (const dir of prepared.created) if (verbose) console.log(`[VERBOSE] isolation-runner: created host directory for task mounts: ${dir}`);

@@ -52,6 +52,61 @@ try {
   }
   console.log('start-command preserves the first Docker removal timestamp in execution listings.');
 
+  // A list of removed tasks used to perform a full save and three clink
+  // calls per task under executions.lock. Exercise the installed formatter.
+  const { LockManager } = require('../lib/execution-store.js');
+  const { listExecutions, queryStatus } = require('../lib/status-formatter.js');
+  const observations = [1, 2].map(n => new ExecutionRecord({ status: 'executed', exitCode: 0, options: { isolated: 'docker', isolationMode: 'detached', containerId: 'gone-' + n } }));
+  for (const record of observations) store.save(record);
+  const oldDocker = process.env.START_DOCKER_BIN;
+  const write = store.writeLinoRecords.bind(store);
+  const acquire = LockManager.prototype.acquire;
+  const originalMirror = store.writeLinksRecord;
+  let writes = 0;
+  let attempts = 0;
+  let mirrored = false;
+  try {
+    process.env.START_DOCKER_BIN = docker;
+    store.writeLinoRecords = records => {
+      writes++;
+      return write(records);
+    };
+    const busy = new LockManager(store.lockFilePath);
+    assert.ok(busy.acquire());
+    try {
+      assert.match(queryStatus(store, observations[0].uuid, 'json').output, /removed/);
+      assert.equal(writes, 0);
+    } finally {
+      busy.release();
+    }
+    assert.ok(listExecutions(store, 'json').success);
+    assert.equal(writes, 1);
+    for (const record of observations) assert.equal(store.get(record.uuid).containerState, 'removed');
+
+    LockManager.prototype.acquire = function (...args) {
+      if (this.lockFilePath === store.lockFilePath && ++attempts === 1) return false;
+      return acquire.apply(this, args);
+    };
+    store.useLinks = true;
+    store.writeLinksRecord = () => {
+      mirrored = true;
+      return true;
+    };
+    const launched = new ExecutionRecord({ options: { isolated: 'docker', isolationMode: 'detached', launchPending: false } });
+    store.save(launched);
+    assert.equal(attempts, 2);
+    assert.ok(mirrored);
+    assert.equal(store.get(launched.uuid).options.launchPending, false);
+  } finally {
+    store.useLinks = false;
+    store.writeLinksRecord = originalMirror;
+    store.writeLinoRecords = write;
+    LockManager.prototype.acquire = acquire;
+    if (oldDocker === undefined) delete process.env.START_DOCKER_BIN;
+    else process.env.START_DOCKER_BIN = oldDocker;
+  }
+  console.log('Docker observations coalesce, skip busy stores and allow a transient launch retry.');
+
   const { enrichDetachedStatus } = require('../lib/status-formatter.js');
   const oom = new ExecutionRecord({
     status: ExecutionStatus.EXECUTED,
@@ -95,6 +150,27 @@ try {
     startTime: '2026-12-23T13:58:17.603Z',
     options: { isolated: 'docker', isolationMode: 'detached', sessionName: session, launchPending: true, launchOwner: { hostname: os.hostname(), pid: 2147483647 } },
   });
+  const { failLaunchedPersistence } = require('../lib/launch-persistence.js');
+  store.save(stale);
+  const failed = store.get(stale.uuid);
+  await fs.writeFile(docker, '#!/bin/sh\necho "Error: No such container" >&2\nexit 1\n');
+  const failure = new Error('Failed to acquire lock for database write');
+  const warning = failLaunchedPersistence(
+    {
+      lockFilePath: store.lockFilePath,
+      save: () => {
+        throw failure;
+      },
+    },
+    failed,
+    () => ({ success: true }),
+    failure
+  );
+  assert.equal(JSON.parse(warning).running, false);
+  execFileSync(process.execPath, [cli, '--status', stale.uuid, '--output-format', 'json'], { env });
+  assert.equal(store.get(stale.uuid).status, 'executed');
+  assert.equal(store.get(stale.uuid).options.launchPending, false);
+
   const state = { Status: 'exited', Running: false, ExitCode: 137, StartedAt: started, FinishedAt: finished };
   await fs.writeFile(
     docker,

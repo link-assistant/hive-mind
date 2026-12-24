@@ -333,6 +333,8 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含针对 Docker 后台任务的 start-command 补丁。使用 start-command 1.0.4 时，本地启动进程退出后，`tasks status`、`$ --status` 和 `$ --list` 会修复仍标记为启动中的记录。查询会核对 Docker 的执行和会话标签、容器身份及起止时间，然后在持有存储锁时保存退出码和时间戳，并清除 `launchPending`。如果启动进程仍在运行、Docker 无法确认容器已退出、记录发生变化或锁被占用，查询会保留原记录。
 
+内置启动器每次轮询将删除和暂停状态合并写入一次。存储繁忙时跳过写入。Links 镜像使用单独的锁。Docker 启动器会在停止容器前重试获取写锁。如果最终保存也失败，后续查询可根据停止凭据核对已删除容器的启动记录。使用 `START_DEBUG=1` 输出诊断信息。遇到 `LAUNCH_PERSISTENCE_FAILED` 时，可用会话或执行 ID 运行 `tasks report --incident ID`，同时查看锁错误和 Docker 退出状态。
+
 如果在独立主机上用 npm 安装了 start-command 1.0.4，请从已安装的 Hive Mind 软件包应用同一补丁。该脚本也为 0.48.0 和 1.0.0 至 1.0.2 提供早期的清理和退出证据修复。
 
 ```bash

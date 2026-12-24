@@ -29,8 +29,11 @@ resume
 for task in one two; do
   node --input-type=module -e 'import { prepareTaskDatabases } from "./src/codex-state/forks.mjs"; await prepareTaskDatabases({sqlite:process.argv[1],sessionId:process.argv[2]})' "$sqlite" "$task"
   sqlite="$sqlite-forks/$task/work" resume
+  node experiments/issue-4356/stock-writes.mjs "$sqlite-forks/$task/work" "$task"
 done
 for task in one two; do
   HOME="$root" node src/codex-state/forks.mjs merge "$task"
 done
+node experiments/issue-4356/stock-writes.mjs "$sqlite"
 resume
+node experiments/issue-4356/stock-writes.mjs "$sqlite"

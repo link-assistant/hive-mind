@@ -24,7 +24,7 @@ export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand
     [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.30.0'],
     [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.7'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
-    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.31.0'],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.31.1'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     const version = command === opencodeCommand ? stdout.trim().replace(/^opencode v/u, '') : stdout.trim();

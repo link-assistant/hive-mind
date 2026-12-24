@@ -311,6 +311,8 @@ Control Center schedulers can switch their focused dependency, global-tool and s
 
 Use `tasks list --limit NUMBER` for the latest entries in the selected output format. Hive Mind images include a start-command backport for detached Docker tasks. With start-command 1.0.4, `tasks status`, `$ --status` and `$ --list` repair a pending launch after the local launcher exits. The query checks Docker’s execution and session labels, container identity and exit times, then saves the exit code and timestamps and clears `launchPending` under the store lock. If the launcher is active, Docker cannot confirm the exit, the record has changed or the lock is busy, the query leaves the reservation intact.
 
+The bundled launcher combines removal and pause observations in one best-effort write per poll. A busy store skips that write. The Links mirror uses a separate lock. Docker saves retry lock acquisition before stopping a launch. If the terminal save also fails, a stop receipt lets a later query reconcile that reservation after removal. Use `START_DEBUG=1` for diagnostic output. For `LAUNCH_PERSISTENCE_FAILED`, run `tasks report --incident ID` with either the session or execution ID and inspect the lock error alongside the Docker exit.
+
 On a standalone host with start-command 1.0.4 installed via npm, apply the same backport from your installed Hive Mind package. The script also provides the earlier cleanup and exit evidence fixes for 0.48.0 and 1.0.0 through 1.0.2.
 
 ```bash

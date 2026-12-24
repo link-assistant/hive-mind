@@ -12,7 +12,7 @@ version=$(node -p 'const p = require(process.argv[1]); if (p.name !== "start-com
 # These 1.0 releases need the same cleanup and exit-evidence backport.
 if [[ $version == 1.0.1 || $version == 1.0.2 ]]; then version=1.0.0; fi
 if [[ $version == 1.0.4 ]]; then
-  cp -- "$(dirname -- "${BASH_SOURCE[0]}")/lib/pending-launch.mjs" "$directory/src/lib/pending-launch.mjs"
+  cp -- "$(dirname -- "${BASH_SOURCE[0]}")/lib/"{pending-launch,store-observations}.mjs "$directory/src/lib/"
 elif [[ $version != 0.48.0 && $version != 1.0.0 ]]; then
   printf 'No Hive Mind start-command patch for version %s.\n' "$version" >&2
   exit 0
@@ -21,6 +21,12 @@ fi
 patch="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/start-command-$version.patch"
 GIT_CEILING_DIRECTORIES="$(dirname -- "$directory")"
 export GIT_CEILING_DIRECTORIES
-if ! git -C "$directory" apply --reverse --check "$patch" >/dev/null 2>&1; then
-  git -C "$directory" apply "$patch"
+apply_once() {
+  if ! git -C "$directory" apply --reverse --check "$1" >/dev/null 2>&1; then
+    git -C "$directory" apply "$1"
+  fi
+}
+apply_once "$patch"
+if [[ $version == 1.0.4 ]]; then
+  apply_once "${patch%.patch}-store.patch"
 fi

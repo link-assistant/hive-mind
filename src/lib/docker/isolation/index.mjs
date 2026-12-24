@@ -72,6 +72,7 @@ export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_A
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG, copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './git-config.mjs';
+import { finishFailedLaunchCodexFork } from './failed-launch-cleanup.mjs';
 import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../agents/tools/runtime/provider-projection.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './mounts.mjs';
 export { resolveHostGitIdentityPaths };
@@ -533,6 +534,12 @@ export async function executeWithIsolation(command, args, options = {}) {
   }
   let dockerStart;
   let startCommandArgs;
+  const failStartedLaunch = async (error, extra = {}) => {
+    if (preparedHostPaths?.discardUnlaunchedFork) {
+      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: removeDockerContainer, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
+    }
+    return failLaunch(error, extra);
+  };
   try {
     if (backend === 'docker') {
       dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, sessionId, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
@@ -636,20 +643,20 @@ export async function executeWithIsolation(command, args, options = {}) {
     if (formalAiAttachError) await removeDockerContainer(sessionId, verbose);
     await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
     if (formalAiAttachError) {
-      return failLaunch(`Formal AI task container could not be attached to the internal Formal AI network, so the task was stopped instead of falling back to another model (issue #2146): ${formalAiAttachError}`, { output: result.output });
+      return failStartedLaunch(`Formal AI task container could not be attached to the internal Formal AI network, so the task was stopped instead of falling back to another model (issue #2146): ${formalAiAttachError}`, { output: result.output });
     }
   }
   if (routerAttachError) {
     if (sidecar) await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
-    return failLaunch(`The task container could not be joined to the router (internal network, CA trust or api.github.com interception), so it was stopped rather than run without a route to any model (issue #2164): ${routerAttachError}`, { output: result.output });
+    return failStartedLaunch(`The task container could not be joined to the router (internal network, CA trust or api.github.com interception), so it was stopped rather than run without a route to any model (issue #2164): ${routerAttachError}`, { output: result.output });
   }
   if (gitConfigError) {
     const cleanupDetail = startupCleanupError ? ` Container cleanup also failed: ${startupCleanupError}` : '';
-    return failLaunch(`The task command was blocked. ${gitConfigError}${cleanupDetail}`, { output: result.output });
+    return failStartedLaunch(`The task command was blocked. ${gitConfigError}${cleanupDetail}`, { output: result.output });
   }
   if (resourceLimitError) {
     const cleanupDetail = startupCleanupError ? ` Container cleanup also failed: ${startupCleanupError}` : '';
-    return failLaunch(`The task container was stopped before its command ran because its resource limits could not be applied: ${resourceLimitError}.${cleanupDetail}`, { output: result.output });
+    return failStartedLaunch(`The task container was stopped before its command ran because its resource limits could not be applied: ${resourceLimitError}.${cleanupDetail}`, { output: result.output });
   }
   // Issue #1939: capture the freshly-launched docker session's reported status
   // and the live container state together, so the next iteration has the data to
@@ -678,7 +685,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       containerResourceLimits: resolvedContainerResourceLimits,
     };
   }
-  return failLaunch(result.error, { output: result.output });
+  return failStartedLaunch(result.error, { output: result.output });
 }
 /**
  * Query the status of an isolated session via `$ --status <uuid>`

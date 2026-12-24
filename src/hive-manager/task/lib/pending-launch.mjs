@@ -1,5 +1,8 @@
 // Also installed beside start-command's status formatter. Keep this module
 // independent of Hive Mind so direct $ queries use the same guarded repair.
+import { readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { deferMirror } from './store-observations.mjs';
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -22,12 +25,44 @@ function stoppedContainer(record) {
   return { id, exitCode: state.ExitCode, startedAt: new Date(started).toISOString(), finishedAt: new Date(finished).toISOString() };
 }
 
+// A stopped launch may outlive two lock timeouts and the container itself.
+// Bind its durable receipt to this reservation, never a later resume.
+function receipt(store, record) {
+  const identity = [record.uuid, record.startTime, record.attempt?.number, record.options.sessionName, record.options.launchOwner?.hostname, record.options.launchOwner?.pid];
+  return store.lockFilePath + '.stopped-' + createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+}
+
+export function recordStoppedLaunch(store, record, atomicWrite) {
+  try {
+    atomicWrite(receipt(store, record), record.endTime);
+  } catch {
+    console.error('Could not persist the stopped Docker launch receipt for ' + record.uuid);
+  }
+}
+
+function stoppedReceipt(file) {
+  try {
+    const finishedAt = readFileSync(file, 'utf8');
+    if (Number.isFinite(Date.parse(finishedAt))) return { finishedAt, exitCode: -1 };
+  } catch {
+    // No confirmed stop. Require live Docker evidence.
+  }
+}
+
 export function reconcilePendingLaunch(store, record, { LockManager, hasActiveLaunch }) {
   try {
     if (!pending(record, hasActiveLaunch)) return record;
     // Inspect outside the database lock. Never block a status query for a
     // full launcher lock timeout, or replace a competing resume or stop.
-    const container = stoppedContainer(record);
+    const file = receipt(store, record);
+    const stopped = stoppedReceipt(file);
+    let container;
+    try {
+      container = stoppedContainer(record);
+    } catch (error) {
+      if (!stopped) throw error;
+      container = stopped;
+    }
     if (!container) return record;
     const lock = new LockManager(store.lockFilePath);
     if (!lock.acquire(500)) throw new Error('Busy execution store');
@@ -38,12 +73,13 @@ export function reconcilePendingLaunch(store, record, { LockManager, hasActiveLa
       if (current.status === 'executed' && current.exitCode >= 0 && current.exitCode != null && current.exitCode !== container.exitCode) return record;
       current.status = 'executed';
       current.exitCode = container.exitCode;
-      current.containerStartedAt = container.startedAt;
+      if (container.startedAt) current.containerStartedAt = container.startedAt;
       current.endTime = container.finishedAt;
-      current.endTimeSource = 'docker-finished-at';
-      current.options = { ...current.options, containerId: container.id, launchPending: false };
+      current.endTimeSource = container.id ? 'docker-finished-at' : 'observed-at';
+      current.options = { ...current.options, ...(container.id && { containerId: container.id }), launchPending: false };
       store.writeLinoRecords(records);
-      if (store.useLinks) store.writeLinksRecord(current);
+      if (stopped) rmSync(file, { force: true });
+      deferMirror(store, [current.uuid]);
       return current;
     } finally {
       lock.release();

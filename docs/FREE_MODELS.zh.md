@@ -88,7 +88,6 @@ Hive-mind 支持来自两个提供商的免费模型：
 | `muse-ember-1.1-free`         | `opencode/muse-ember-1.1-free`         |
 | `nemotron-3.5-lightning-free` | `opencode/nemotron-3.5-lightning-free` |
 | `nemotron-3.5-super-vl-free`  | `opencode/nemotron-3.5-super-vl-free`  |
-| `subq-savant-1.4-free`        | `opencode/subq-savant-1.4-free`        |
 
 ---
 

@@ -300,7 +300,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.357
+ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_CLI_VERSION=0.180.0
 ARG QWEN_CODE_VERSION=0.31.0
 ARG GEMINI_CLI_VERSION=0.74.1

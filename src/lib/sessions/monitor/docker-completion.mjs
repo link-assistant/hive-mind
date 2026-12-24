@@ -66,7 +66,11 @@ export function retainStoppedDockerTask(info, status, action) {
 }
 
 export async function applyDockerTaskContainerCompletionAction(action, { verbose = false, removeDockerContainer = null, removeImages = removeSnapshotImages, sessionInfo = null } = {}) {
-  if (!action?.applies || (!action.shouldRemove && !action.containerRemoved) || !action.containerName) return;
+  if (!action?.applies || !action.containerName) return;
+  if (!action.shouldRemove && !action.containerRemoved) {
+    if (!sessionInfo?.retainedForResume && !sessionInfo?.killRecoveryContainerName) await action.deferCodexFork?.();
+    return;
+  }
   // Issue #2889: a `docker start` recovery now runs in this container.
   if (sessionInfo?.killRecoveryContainerName === action.containerName) {
     if (verbose) console.log(`[VERBOSE] Keeping docker task container '${action.containerName}': its recovery runs in it`);
@@ -81,7 +85,10 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
       });
     const result = action.containerRemoved ? { success: true } : await removeFn(action.containerName, verbose);
     // Both docker start and a snapshot recovery reuse the original bind mount.
-    if (result?.success && !sessionInfo?.killRecoveryContainerName) await action.removeCodexFork?.();
+    if (!sessionInfo?.killRecoveryContainerName) {
+      if (result?.success) await action.removeCodexFork?.();
+      else await action.deferCodexFork?.();
+    }
     if (!action.shouldRemove) return;
     if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { verbose });
     if (verbose) {
@@ -92,6 +99,7 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
       }
     }
   } catch (error) {
+    if (!sessionInfo?.killRecoveryContainerName) await action.deferCodexFork?.();
     if (verbose) {
       console.log(`[VERBOSE] Could not remove docker task container '${action.containerName}': ${error?.message || error}`);
     }

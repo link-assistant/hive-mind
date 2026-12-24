@@ -57,7 +57,9 @@ import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitM
 import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from '../../docker/container-resource-monitor.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
 import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './docker-completion.mjs';
-import { prepareCodexForkCompletionCleanup, settleRemovedRetainedCodexFork } from './codex-sqlite-cleanup.mjs';
+import { finishCodexTask } from '../../../codex-state/forks.mjs';
+import { settleRemovedForks, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
+import { prepareCodexForkCompletionCleanup } from './codex-sqlite-cleanup.mjs';
 export { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './docker-completion.mjs';
 export { formatSessionCompletionMessage, getSessionCompletionExitCode } from '../../logging/work-session-formatting.mjs';
 export { DOCKER_TERMINAL_FOOTER_GRACE_MS } from './docker-terminal.mjs';
@@ -594,6 +596,7 @@ async function getIsolationSessionState(sessionName, sessionInfo, options = {}) 
  * @param {boolean} verbose - Whether to log verbose output
  */
 export async function monitorSessions(bot, verbose = false, options = {}) {
+  if (!options.onlySession) await settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
   const sessions = getActiveSessions(verbose).filter(entry => !options.onlySession || entry.sessionName === options.onlySession);
   if (sessions.length === 0) {
     return;
@@ -661,8 +664,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     const runner = options.isolationRunner || (await getIsolationRunner());
     const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
-      await settleRemovedRetainedCodexFork({ sessionInfo, containerName, homeDir: options.homeDir, verbose });
-      untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
+      if (!sessionInfo.tool || sessionInfo.tool === 'codex') {
+        if (await writerMayBeAlive(containerName, runner)) return;
+        await finishCodexTask({ sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
+      }
+      delete sessionInfo.retainedForResume;
+      completeSession(sessionName, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     }
     return;
   }
@@ -794,7 +801,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       });
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
-      await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, launchUnobserved, homeDir: options.homeDir, verbose });
+      if (dockerTaskContainerAction.applies) await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;

@@ -535,8 +535,8 @@ export async function executeWithIsolation(command, args, options = {}) {
   let dockerStart;
   let startCommandArgs;
   const failStartedLaunch = async (error, extra = {}) => {
-    if (!options.tool || options.tool === 'codex') {
-      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose });
+    if (preparedHostPaths?.discardUnlaunchedFork) {
+      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: removeDockerContainer, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
     }
     return failLaunch(error, extra);
   };

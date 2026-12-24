@@ -1,26 +1,25 @@
-/** Codex SQLite fork settlement for retained, paused, and launch-unobserved tasks. */
-import os from 'node:os';
+/** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
+import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 
-export async function settleRemovedRetainedCodexFork({ sessionInfo, containerName, homeDir, verbose = false }) {
-  if (sessionInfo?.tool && sessionInfo.tool !== 'codex') return false;
-  return finishCodexTask({ homeDir: homeDir || os.homedir(), sessionId: containerName, verbose });
-}
-
-export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, launchUnobserved = false, homeDir, verbose = false }) {
+export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
-  const debug = verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1';
-  const options = { homeDir: homeDir || os.homedir(), sessionId: action.containerName, verbose: debug };
-  if (!launchUnobserved) {
-    await finishCodexTask({
-      ...options,
-      deferCleanup: cleanup => {
-        action.removeCodexFork = cleanup;
-      },
-    });
-    return;
+  const options = { homeDir, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
+  if (!(await dockerForkRoot(options))) return;
+  const state = await runner.inspectDockerContainerState?.(action.containerName, verbose).catch(() => null);
+  // A stale footer or an observation timestamp alone cannot prove removal.
+  action.containerRemoved = state === 'removed';
+  action.deferCodexFork = () => awaitForkRemoval(options);
+  action.removeCodexFork = async () => {
+    if (await writerMayBeAlive(action.containerName, runner)) return action.deferCodexFork();
+    return finishCodexTask(options);
+  };
+  if (launchUnobserved || action.containerRemoved || !['created', 'exited', 'dead'].includes(state)) return;
+  if (await writerMayBeAlive(action.containerName, runner)) return;
+  // Merge for a potential recovery. Recheck the delta after removal, since
+  // a kept container may have been started again during notification.
+  if (!(await finishCodexTask({ ...options, retain: true }))) {
+    delete action.removeCodexFork;
+    delete action.deferCodexFork;
   }
-  // Never merge before a launch-unobserved writer is proven gone. Wait for
-  // the container-removal step, or for the removal that already happened.
-  if (action.containerRemoved || action.shouldRemove) action.removeCodexFork = () => finishCodexTask(options);
 }

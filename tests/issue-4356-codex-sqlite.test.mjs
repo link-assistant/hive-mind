@@ -358,7 +358,20 @@ test('a failed Docker launch settles its fork only after the container is stoppe
   execute(work, state, "INSERT INTO threads VALUES ('task')");
   assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'running' }), false);
   await fs.stat(work);
-  assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'exited' }), true);
+  const stopped = { homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'exited' };
+  assert.equal(await finishFailedLaunchCodexFork({ ...stopped, removeContainer: async () => ({ success: false }) }), false);
+  await fs.stat(work);
+  assert.equal(
+    await finishFailedLaunchCodexFork({
+      ...stopped,
+      removeContainer: async (name, verbose, options) => {
+        assert.equal(name, 'launch-failed');
+        assert.equal(options.force, false);
+        return { success: true };
+      },
+    }),
+    true
+  );
   await assert.rejects(fs.stat(work), { code: 'ENOENT' });
   const db = new DatabaseSync(path.join(sqlite, state));
   t.after(() => db.close());
@@ -448,5 +461,40 @@ test('local scopes merge on disposal, shared mode remains explicit and failed la
   const prepared = await prepareDockerIsolationHostPaths({ homeDir, tool: 'codex', sessionId: 'cancelled', env: {} });
   await prepared.discardUnlaunchedFork();
   await assert.rejects(fs.stat(forkPaths(sqlite, 'cancelled').root), { code: 'ENOENT' });
+  await fs.stat(path.join(sqlite, state));
+});
+
+test('deferred failed launches survive restart and wait for every snapshot writer', async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('orphan'));
+  execute(work, state, "CREATE TABLE events(id TEXT PRIMARY KEY); INSERT INTO events VALUES ('first')");
+  for (const status of ['paused', 'running', 'restarting', null]) {
+    assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'orphan', inspectContainerState: async () => status }), false);
+  }
+  let live = ['orphan-resume-1'];
+  const isolationRunner = { inspectDockerContainerState: async () => 'removed', listRunningDockerNames: async () => live };
+  await monitorSessions({}, false, { homeDir, isolationRunner });
+  await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
+  execute(work, state, "INSERT INTO events VALUES ('late')");
+  live = [];
+  await monitorSessions({}, false, { homeDir, isolationRunner });
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 2);
+});
+
+test('a stale terminal report cannot merge a live writer and failed removal defers cleanup', async t => {
+  const { applyDockerTaskContainerCompletionAction } = await import('../src/lib/sessions/monitor/index.mjs');
+  const { homeDir, sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('busy'));
+  execute(work, state, 'CREATE TABLE data(id INTEGER PRIMARY KEY); INSERT INTO data VALUES (1)');
+  const action = { applies: true, containerName: 'busy', shouldRemove: true, containerRemoved: true };
+  await prepareCodexForkCompletionCleanup({ action, sessionInfo: { tool: 'codex' }, homeDir, runner: { inspectDockerContainerState: async () => 'running' } });
+  await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer: async () => ({ success: false }) });
+  await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
+  await fs.stat(work);
+  await monitorSessions({}, false, { homeDir, isolationRunner: { inspectDockerContainerState: async () => 'removed' } });
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
   await fs.stat(path.join(sqlite, state));
 });

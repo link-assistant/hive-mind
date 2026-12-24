@@ -625,3 +625,62 @@ test('unchanged launch can retire without replaying or opening a transaction on 
   assert.match(logs.join(' '), /unchanged/);
   await assert.rejects(fs.stat(work), { code: 'ENOENT' });
 });
+
+test('checkpoint metadata does not replace concurrent pages at the same offset', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    history,
+    `CREATE TABLE cursor(stream TEXT PRIMARY KEY, next_offset INTEGER, tag TEXT);
+    CREATE TABLE pages(stream TEXT, page INTEGER, detail TEXT, PRIMARY KEY(stream,page));
+    INSERT INTO cursor VALUES ('s',1,'initial');
+    INSERT INTO pages VALUES ('s',1,'first')`
+  );
+  const work = await prepareTaskDatabases(task('same-offset'));
+  execute(work, history, "UPDATE cursor SET tag='task'");
+  execute(sqlite, history, "UPDATE pages SET detail='host'");
+  await mergeTaskDatabases(task('same-offset'));
+  const db = new DatabaseSync(path.join(sqlite, history));
+  t.after(() => db.close());
+  assert.deepEqual(Object.values(db.prepare('SELECT tag,detail FROM cursor JOIN pages USING(stream)').get()), ['task', 'host']);
+});
+
+test('a trigger-maintained field does not hide unrelated edits in the same row', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    state,
+    `CREATE TABLE stats(k TEXT PRIMARY KEY, title TEXT, n INTEGER);
+    INSERT INTO stats VALUES ('all','initial',0);
+    CREATE TABLE events(k TEXT PRIMARY KEY);
+    CREATE TRIGGER bump AFTER INSERT ON events BEGIN UPDATE stats SET n=n+1; END`
+  );
+  const work = await prepareTaskDatabases(task('stats'));
+  execute(work, state, "INSERT INTO events VALUES ('task'); UPDATE stats SET title='new'");
+  execute(sqlite, state, "INSERT INTO events VALUES ('host')");
+  await mergeTaskDatabases(task('stats'));
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.deepEqual(Object.values(db.prepare('SELECT title,n FROM stats').get()), ['new', 2]);
+});
+
+test('a conflicting unique constraint cannot silently replace a different host row', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(sqlite, state, 'CREATE TABLE entries(k TEXT PRIMARY KEY, number INTEGER UNIQUE ON CONFLICT REPLACE)');
+  const work = await prepareTaskDatabases(task('conflict'));
+  execute(work, state, "INSERT INTO entries VALUES ('task',1)");
+  execute(sqlite, state, "INSERT INTO entries VALUES ('host',1)");
+  await assert.rejects(mergeTaskDatabases(task('conflict')), /UNIQUE/);
+  await fs.stat(work);
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT k FROM entries').get().k, 'host');
+});
+
+test('retain an orphaned journal for a newly created database', async t => {
+  const { task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('orphaned'));
+  await fs.writeFile(path.join(work, 'future_7.sqlite-wal'), 'partial');
+  await assert.rejects(mergeTaskDatabases(task('orphaned')), /orphaned/i);
+  await fs.stat(work);
+});

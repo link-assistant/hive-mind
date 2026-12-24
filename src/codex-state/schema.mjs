@@ -84,9 +84,13 @@ export function describeSchema(db, names) {
   // Let SQLite resolve quoted targets and UPDATE OF clauses when compiling
   // the host triggers. No statement is run and no task SQL is executed.
   const owners = new Map(triggers.map(row => [row.name, row.tbl_name]));
-  const writes = new Set([constants.SQLITE_INSERT, constants.SQLITE_UPDATE]);
   db.setAuthorizer((action, target, column, schema, trigger) => {
-    if (trigger && schema === 'main' && writes.has(action) && owners.get(trigger) !== target && Object.hasOwn(shapes, target)) shapes[target].triggerMaintained = true;
+    if (trigger && schema === 'main' && owners.get(trigger) !== target && Object.hasOwn(shapes, target)) {
+      // INSERT triggers generate rows (e.g. queue revisions). An UPDATE
+      // trigger only owns the columns it changes, not the rest of the row.
+      if (action === constants.SQLITE_INSERT) shapes[target].triggerMaintained = true;
+      if (action === constants.SQLITE_UPDATE) (shapes[target].derived ??= new Set()).add(column);
+    }
     return constants.SQLITE_OK;
   });
   try {

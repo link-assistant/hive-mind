@@ -20,7 +20,14 @@ export function taskDatabaseDirectory(sqlite, sessionId, env) {
   return mode === 'shared' || !sessionId ? sqlite : forkPaths(sqlite, sessionId).work;
 }
 
-const databases = async directory => (await fs.readdir(directory)).filter(name => databaseName.test(name)).sort();
+async function databases(directory) {
+  const files = new Set(await fs.readdir(directory));
+  for (const file of files) {
+    const name = file.replace(/-(?:wal|shm|journal)$/u, '');
+    if (name !== file && databaseName.test(name) && !files.has(name)) throw new Error('Orphaned Codex SQLite sidecar for ' + name);
+  }
+  return [...files].filter(name => databaseName.test(name)).sort();
+}
 
 export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn }) {
   const options = { warn, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };

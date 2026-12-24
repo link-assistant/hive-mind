@@ -23,7 +23,7 @@ function deleteStaleRows(db, table, fields, keys, hasBase, source) {
 
 function mergeRegularTable(db, table, shape, hasBase, source, keys = shape.pk, updateFields = null) {
   const fields = shape.columns.map(column => column.name);
-  const mutable = updateFields ?? fields.filter(field => !keys.includes(field));
+  const mutable = (updateFields ?? fields.filter(field => !keys.includes(field))).filter(field => !shape.derived?.has(field));
   deleteStaleRows(db, table, fields, keys, hasBase, source);
   if (mutable.length) {
     const time = timestampField(mutable);
@@ -33,11 +33,11 @@ function mergeRegularTable(db, table, shape, hasBase, source, keys = shape.pk, u
       if (time) keep.push(`(h.${quote(time)} > f.${quote(time)}${hasBase ? ` AND h.${quote(field)} IS NOT b.${quote(field)}` : ''})`);
       return keep.length ? `${quote(field)}=CASE WHEN ${keep.join(' OR ')} THEN h.${quote(field)} ELSE f.${quote(field)} END` : `${quote(field)}=f.${quote(field)}`;
     });
-    db.exec(`UPDATE ${qualified('main', table)} AS h SET ${assign.join(', ')}
+    db.exec(`UPDATE OR ABORT ${qualified('main', table)} AS h SET ${assign.join(', ')}
       FROM ${source} f ${hasBase ? `LEFT JOIN ${hasBase} b ON ${match(keys, 'b', 'f')}` : ''}
       WHERE ${match(keys, 'h', 'f')} AND ${changedRows(fields, hasBase)}`);
   }
-  db.exec(`INSERT INTO ${qualified('main', table)} (${fields.map(quote).join(', ')})
+  db.exec(`INSERT OR ABORT INTO ${qualified('main', table)} (${fields.map(quote).join(', ')})
     SELECT ${fields.map(field => `f.${quote(field)}`).join(', ')} FROM ${source} f
     WHERE NOT EXISTS (SELECT 1 FROM ${qualified('main', table)} h WHERE ${match(keys, 'h', 'f')})
       AND ${changedRows(fields, hasBase)}`);
@@ -77,7 +77,7 @@ function mergeOrderedRows(db, table, shape, hasBase, source, config, alias) {
       END AS ${quote(reassigned)}
       FROM additions f
     )
-    INSERT INTO ${qualified('main', table)} (${fields.map(quote).join(', ')})
+    INSERT OR ABORT INTO ${qualified('main', table)} (${fields.map(quote).join(', ')})
     SELECT ${values.join(', ')} FROM numbered f`);
 }
 
@@ -124,13 +124,13 @@ function projectionPlans(names, shapes) {
       const member = shapes[other];
       return [member.pk, ...member.unique.map(index => index.columns)].some(fields => fields.length === 2 && fields[0] === key && isIntegerColumn(member.byName[fields[1]]) && /(?:ordinal|offset|page|position|slot)$/iu.test(fields[1]));
     });
-    if (members.length) plans.push({ checkpoint: name, key, checkpointOffset: offset.name, members, group: [name, ...members] });
+    if (members.length) plans.push({ checkpoint: name, key, checkpointOffset: offset.name, group: [name, ...members] });
   }
   return plans;
 }
 
 function mergeProjection(db, plan, shapes, hasBase, tempName) {
-  const { checkpoint, checkpointOffset, key, members, group } = plan;
+  const { checkpoint, checkpointOffset, key, group } = plan;
   const fields = shapes[checkpoint].columns.map(column => column.name);
   const winners = tempRef(tempName);
   const source = qualified('incoming', checkpoint);
@@ -141,7 +141,8 @@ function mergeProjection(db, plan, shapes, hasBase, tempName) {
   db.exec(`CREATE TEMP TABLE ${quote(tempName)} (stream TEXT PRIMARY KEY);
     INSERT INTO ${winners} SELECT f.${id} FROM ${source} f LEFT JOIN ${host} h USING (${id})
     WHERE ${changedRows(fields, hasBase && baseline)}
-      AND (h.${id} IS NULL OR f.${offset} >= h.${offset})`);
+      AND (h.${id} IS NULL OR f.${offset} >= h.${offset})
+      ${hasBase ? `AND NOT EXISTS (SELECT 1 FROM ${baseline} b WHERE b.${id}=f.${id} AND b.${offset}=f.${offset} AND b.${offset}=h.${offset})` : ''}`);
   if (hasBase) {
     db.exec(`INSERT INTO ${winners}
       SELECT b.${id} FROM ${baseline} b JOIN ${host} h ON ${match(fields, 'h', 'b')}
@@ -150,7 +151,7 @@ function mergeProjection(db, plan, shapes, hasBase, tempName) {
     // cursor. Merge those field deltas only within the same durable prefix.
     const stable = `SELECT b.${id} FROM ${baseline} b JOIN ${host} h USING (${id}) JOIN ${source} f USING (${id})
       WHERE b.${offset}=h.${offset} AND b.${offset}=f.${offset} AND b.${id} NOT IN (SELECT stream FROM ${winners})`;
-    for (const table of members) {
+    for (const table of group) {
       const slice = schema => `(SELECT * FROM ${qualified(schema, table)} WHERE ${id} IN (${stable}))`;
       mergeRegularTable(db, table, shapes[table], slice('original'), slice('incoming'));
     }
@@ -158,7 +159,7 @@ function mergeProjection(db, plan, shapes, hasBase, tempName) {
   for (const table of group) db.exec(`DELETE FROM ${qualified('main', table)} WHERE ${id} IN (SELECT stream FROM ${winners})`);
   for (const table of group) {
     const list = shapes[table].columns.map(column => quote(column.name)).join(',');
-    db.exec(`INSERT INTO ${qualified('main', table)} (${list}) SELECT ${list} FROM ${qualified('incoming', table)}
+    db.exec(`INSERT OR ABORT INTO ${qualified('main', table)} (${list}) SELECT ${list} FROM ${qualified('incoming', table)}
       WHERE ${id} IN (SELECT stream FROM ${winners})`);
   }
 }

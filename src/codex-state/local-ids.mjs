@@ -4,7 +4,9 @@ import { qualified, quote, match } from './schema.mjs';
 // continues to use its original IDs, even when the host allocated new ones.
 function mappedSource(db, shape, schema, remaps, nextTemp) {
   const source = qualified(schema, shape.name);
-  if (!remaps.size) return source;
+  // The common case has no collisions. Avoid copying both complete log
+  // tables into temp storage when every ID can stay in place.
+  if (![...remaps.values()].some(table => db.prepare(`SELECT 1 FROM ${qualified('identity', table)} LIMIT 1`).get())) return source;
   const fields = shape.columns.map(({ name }) => {
     const field = 'f.' + quote(name);
     if (!remaps.has(name)) return field;
@@ -62,7 +64,9 @@ export function mapLocalIds(db, names, shapes, hasBase, nextTemp) {
       if (parent.byName[parent.pk[0]].type.toUpperCase() !== 'INTEGER') continue;
       if (shape.foreignKeys.some(other => other !== fk && other.id === fk.id)) throw new Error('Unsupported composite local IDs in Codex SQLite schema.');
       parent.local = true;
-      (shape.references ??= []).push({ field: fk.field, parent });
+      const field = shape.columns.find(column => column.name.toLowerCase() === fk.field.toLowerCase())?.name;
+      if (!field || shape.references?.some(ref => ref.field === field)) throw new Error('Ambiguous local reference in Codex SQLite schema.');
+      (shape.references ??= []).push({ field, parent });
     }
   }
   const remaining = new Set(names);

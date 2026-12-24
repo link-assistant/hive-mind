@@ -24,7 +24,7 @@ function mapUsage(tool, record) {
   return { currentSession: windowInfo(session), allModels: windowInfo(weekly), sonnetOnly: windowInfo(windows.find(w => w.name === 'seven_day_sonnet')) };
 }
 
-export async function getSelectedRouterLimits(tool, { env = process.env, verbose = false } = {}) {
+export async function getSelectedRouterLimits(tool, { env = process.env, verbose = false, fresh = false } = {}) {
   if (!isRouterEnabled({ env })) return null;
   const provider = tool === 'claude' ? 'anthropic' : 'openai';
   const unavailable = message => ({ success: false, source: 'router', error: `Router ${provider} limits: ${message}` });
@@ -37,7 +37,7 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
     .update(JSON.stringify([endpoint.baseUrl, token, provider]))
     .digest('hex');
   const hit = cached.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.result;
+  if (!fresh && hit && Date.now() - hit.at < TTL_MS) return hit.result;
   if (pending.has(key)) return pending.get(key);
   const temporarilyUnavailable = details => {
     // A configured Router client token alone does not verify the upstream account.

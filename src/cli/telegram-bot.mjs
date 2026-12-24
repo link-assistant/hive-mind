@@ -1159,6 +1159,7 @@ if (VERBOSE) {
 // The launcher handles deleteWebhook + bot.launch() with retry on transient errors.
 // Non-retryable errors (401 Unauthorized) cause immediate exit.
 const launchAbortController = new AbortController();
+(await import('../codex-state/shared.mjs')).watchOperatorAuth(launchAbortController.signal);
 let sessionMonitoringTimer = null;
 let formalAiMaintenance = null;
 let routerMaintenance = null;

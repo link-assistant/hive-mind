@@ -656,14 +656,16 @@ export function registerStartStopCommands(bot, options) {
               else await safeReply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
             })
           );
-          for (const queueItem of queued) {
-            if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) continue;
-            if (queue.cancel(queueItem.id)) {
-              await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { safeEditMessageText, verbose: VERBOSE });
-              await safeReply(ctx, `Cancelled \`${queueItem.id}\` for ${escapeMarkdown(queueItem.url)}.`);
-            } else if (UUID_RE.test(queueItem.sessionName)) await runStopIsolatedSessionFlow(ctx, queueItem.sessionName);
-            else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
-          }
+          await Promise.all(
+            queued.map(async queueItem => {
+              if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
+              if (queue.cancel(queueItem.id)) {
+                await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { safeEditMessageText, verbose: VERBOSE });
+                await safeReply(ctx, `Cancelled \`${queueItem.id}\` for ${escapeMarkdown(queueItem.url)}.`);
+              } else if (UUID_RE.test(queueItem.sessionName)) await runStopIsolatedSessionFlow(ctx, queueItem.sessionName);
+              else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
+            })
+          );
           return;
         }
         console.warn('[telegram-bot] session_stop_failed', { url, tracked: false, error: 'No matching tasks' });

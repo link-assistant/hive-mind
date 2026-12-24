@@ -249,6 +249,7 @@ if (!(await validateContinueOnlyOnFeedback(argv, isPrUrl, isIssueUrl))) {
 }
 // Validate model name EARLY - always runs regardless of --skip-tool-connection-check
 const tool = argv.tool || 'claude';
+if (!prepareOnly && tool === 'codex' && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset)) await (await import('../codex-state/limit-recovery.mjs')).restoreCodexWait(argv, log, safeExit);
 // Check before model discovery, CLI freshness and connection probes can launch a native tool.
 try {
   const { assertRouterTaskAuthentication } = await import('../lib/router/auth-guard.mjs');

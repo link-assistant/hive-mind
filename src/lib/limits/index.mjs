@@ -102,6 +102,10 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
   try {
     const canonical = selectedCodexAuthHome();
     if (canonical && authPath !== join(canonical, 'auth.json')) throw new Error('Canonical Codex authentication storage is unavailable or unsafe.');
+    if (!canonical && process.env.HIVE_MIND_PARENT_SESSION_ID && authPath === join(homedir(), '.codex', '.hive-mind-auth', 'auth.json')) {
+      const root = join(homedir(), '.codex', '.hive-mind-auth');
+      return await readCanonicalCodexAuth(root, { configurationHome: root });
+    }
     if (!canonical && authPath === join(operatorAuthDirectory(), 'auth.json')) return await readOperatorCodexAuth();
     const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : JSON.parse(await readFile(authPath, 'utf-8'));
     if (verbose) {

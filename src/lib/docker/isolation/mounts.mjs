@@ -142,6 +142,7 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 
   if (normalizedTool === 'codex') {
     const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     const requiredMounts = useRouter || nativeAuth ? [sqlite, audit] : [sqlite, audit, auth];
+    if (useRouter) requiredMounts.push({ source: path.join(homeDir, '.codex', '.hive-mind-router-limits'), target: path.join(DOCKER_CONTAINER_HOME, '.codex', '.hive-mind-router-limits') });
     for (const mount of requiredMounts) {
       if (!(await exists(mount.source))) throw historyUnavailable('codex');
       mounts.push(mount);
@@ -209,6 +210,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
     if (normalizedTool === 'codex') {
       const { auth, audit } = codexTaskStorage({ homeDir, sessionId, env });
       const { sqlite } = codexStatePaths(homeDir);
+      if (useRouter) await prepareStorageDirectory(path.join(homeDir, '.codex', '.hive-mind-router-limits'), { io: fsImpl.promises });
       for (const mount of [{ source: sqlite }, audit]) {
         try {
           const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });

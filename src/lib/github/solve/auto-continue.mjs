@@ -114,7 +114,8 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     // See: https://github.com/link-assistant/hive-mind/issues/1236
     const jitterMs = Math.floor(Math.random() * limitReset.jitterMs);
     const totalBufferMs = bufferMs + jitterMs;
-    const waitMs = baseWaitMs + totalBufferMs;
+    const watchAccess = argv.tool === 'codex';
+    const waitMs = watchAccess ? baseWaitMs : baseWaitMs + totalBufferMs;
     const bufferMinutes = Math.round(bufferMs / 60000);
     const jitterSeconds = Math.round(jitterMs / 1000);
 
@@ -122,29 +123,39 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     // See: https://github.com/link-assistant/hive-mind/issues/1152
     const formattedResetTime = formatResetTimeWithRelative(resetTime, timezone);
 
-    await log(`\n⏰ Waiting until ${formattedResetTime} + ${bufferMinutes} min buffer + ${jitterSeconds}s jitter for limit to reset...`);
-    await log(`   Wait time: ${formatWaitTime(waitMs)} (includes ${bufferMinutes} min buffer + ${jitterSeconds}s random jitter)`);
-    await log(`   Current time: ${new Date().toLocaleTimeString()}`);
-
-    // Show countdown every 30 minutes for long waits, every minute for short waits
-    const countdownInterval = waitMs > 30 * 60 * 1000 ? 30 * 60 * 1000 : 60 * 1000;
-    let remainingMs = waitMs;
-
-    const countdownTimer = setInterval(async () => {
-      remainingMs -= countdownInterval;
-      if (remainingMs > 0) {
-        await log(`⏳ Time remaining: ${formatWaitTime(remainingMs)} until ${formattedResetTime}`);
+    if (watchAccess) {
+      await log(`⏰ Waiting for verified Codex access. Reset check scheduled for ${formattedResetTime}.`);
+      const { waitForCodexAccess } = await import('../../../codex-state/limit-recovery.mjs');
+      const decision = await waitForCodexAccess({ sessionId, iteration: currentAutoResumeIteration, waitMs, log });
+      if (decision !== 'resume') {
+        await parkIfShuttingDown(log, reason => `🛑 ${reason} received — not resuming the session`);
+        return await safeExit(decision === 'duplicate' ? 0 : 130, 'Codex wait cancelled or already claimed');
       }
-    }, countdownInterval);
+    } else {
+      await log(`\n⏰ Waiting until ${formattedResetTime} + ${bufferMinutes} min buffer + ${jitterSeconds}s jitter for limit to reset...`);
+      await log(`   Wait time: ${formatWaitTime(waitMs)} (includes ${bufferMinutes} min buffer + ${jitterSeconds}s random jitter)`);
+      await log(`   Current time: ${new Date().toLocaleTimeString()}`);
 
-    // Wait until reset time
-    await interruptibleSleep(waitMs);
-    clearInterval(countdownTimer);
+      // Show countdown every 30 minutes for long waits, every minute for short waits
+      const countdownInterval = waitMs > 30 * 60 * 1000 ? 30 * 60 * 1000 : 60 * 1000;
+      let remainingMs = waitMs;
+
+      const countdownTimer = setInterval(async () => {
+        remainingMs -= countdownInterval;
+        if (remainingMs > 0) {
+          await log(`⏳ Time remaining: ${formatWaitTime(remainingMs)} until ${formattedResetTime}`);
+        }
+      }, countdownInterval);
+
+      // Wait until reset time
+      await interruptibleSleep(waitMs);
+      clearInterval(countdownTimer);
+    }
     // Issue #4048: never resume a session while the interrupt handler is shutting down.
     await parkIfShuttingDown(log, reason => `🛑 ${reason} received — not resuming the session`);
 
     const actionType = isRestart ? 'Restarting' : 'Resuming';
-    await log(`\n✅ Limit reset time reached (+ ${bufferMinutes} min buffer + ${jitterSeconds}s jitter)! ${actionType} session...`);
+    await log(watchAccess ? `✅ Codex access verified. ${actionType} session...` : `\n✅ Limit reset time reached (+ ${bufferMinutes} min buffer + ${jitterSeconds}s jitter)! ${actionType} session...`);
     await log(`   Current time: ${new Date().toLocaleTimeString()}`);
     await log(`   Auto-${isRestart ? 'restart' : 'resume'} iteration: ${maxAutoResumeIterations === 0 ? nextAutoResumeIteration : `${nextAutoResumeIteration}/${maxAutoResumeIterations}`}`);
 

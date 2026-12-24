@@ -76,41 +76,34 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
  * Create a queue execute callback that supports per-command isolation.
  * Falls back to the provided fallback callback when no isolation is active.
  */
-export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null) {
+export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null) {
   return async item => {
     const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
     if (iso) {
       const sid = iso.runner.generateSessionId();
       const tool = item.tool || 'claude';
-      const r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
-      if (r.success)
-        trackSession(
-          sid,
-          {
-            chatId: item.ctx?.chat?.id,
-            messageId: item.messageInfo?.messageId,
-            messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
-            startTime: new Date(),
-            // Issue #3209: the execution gets a short grace to appear in `$ --status`.
-            launchedAt: new Date().toISOString(),
-            url: item.url,
-            command: item.command || 'solve',
-            commandAlias: item.commandAlias || null,
-            isolationBackend: iso.backend,
-            sessionId: sid,
-            containerFilesystemStartBytes: Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null,
-            containerResourceLimits: r.containerResourceLimits || null,
-            tool,
-            infoBlock: item.infoBlock,
-            args: Array.isArray(item.args) ? [...item.args] : undefined,
-            // Issue #1688: propagate URL context + requester through the queue so the
-            //   completion notification can append a 'Pull request:' line and skip
-            //   notifying the requester twice via /subscribe.
-            urlContext: item.urlContext || null,
-            requesterUserId: item.requesterUserId ?? null,
-          },
-          verbose
-        );
+      item.sessionName = sid;
+      const info = {
+        chatId: item.ctx?.chat?.id, messageId:item.messageInfo?.messageId, messageThreadId:item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
+        startTime:new Date(), launchPending:true, url:item.url, command:item.command || 'solve', commandAlias:item.commandAlias || null,
+        isolationBackend:iso.backend, sessionId:sid, tool, infoBlock:item.infoBlock, args:item.args?.slice(), urlContext:item.urlContext || null, requesterUserId:item.requesterUserId ?? null,
+        locale:item.locale, showLimits:item.showLimits, limitsAtStart:item.limitsAtStart
+      };
+      if (untrackSession) trackSession(sid,info,verbose);
+      let r;
+      try {
+        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
+      } finally {
+        if (!r?.success) untrackSession?.(sid,verbose,{reason:r?.error || 'Launch failed'});
+      }
+      if (r.success) {
+        delete info.launchPending;
+        info.launchedAt = new Date().toISOString();
+        if (r.executionUuid) info.executionUuid = r.executionUuid;
+        info.containerFilesystemStartBytes = Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null;
+        info.containerResourceLimits = r.containerResourceLimits || null;
+        trackSession(sid,info,verbose);
+      }
       return { ...r, sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
     return fallbackCallback(item);

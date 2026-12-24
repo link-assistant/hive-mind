@@ -91,9 +91,9 @@ test('concurrent POSTs choose the shortest healthy queue and balancers expose th
   await assert.rejects(client.enqueue('solve', { issueUrl: issue(9) }), { status: 503 });
 });
 
-test('operational Hive and fix jobs are tracked separately and prevent idle shutdown', { timeout: 8000 }, async t => {
+test('only Hive is exempt while fix and task share the solve queue and prevent idle shutdown', { timeout: 8000 }, async t => {
   const workers = [];
-  const { client, server } = await fixture(t, {
+  const { client, server, queue } = await fixture(t, {
     idleSeconds: 1,
     launch: job => {
       const worker = new EventEmitter();
@@ -104,14 +104,18 @@ test('operational Hive and fix jobs are tracked separately and prevent idle shut
   const hive = await client.enqueue('hive', { args: [repo, '--max-issues', '4', '--once'] });
   await client.enqueue('hive', { args: [repo], mode: 'bulk' });
   await client.enqueue('hive', { args: [repo], mode: 'cli' });
-  await client.enqueue('fix', { args: [repo, '--ci-cd'] });
+  await client.enqueue('solve',{ args:[issue(1),'--tool','codex'] });
+  await client.enqueue('fix', { args: [repo, '--ci-cd','--tool','codex'] });
+  await client.enqueue('task',{args:[issue(2),'--split','--tool','codex']});
+  assert.deepEqual(queue.getToolQueue('codex').map(item=>item.command),['solve','fix','task']);
+  for (const item of queue.queue) queue.cancel(item.id);
   assert.deepEqual(
     workers.map(({ job }) => job.mode),
-    ['paced', 'bulk', 'cli', 'paced']
+    ['paced', 'bulk', 'cli']
   );
   assert.deepEqual(workers[0].job.args, [repo, '--max-issues', '4', '--once']);
   await sleep(1200);
-  assert.equal((await client.snapshot()).operational.length, 4);
+  assert.equal((await client.snapshot()).operational.length, 3);
   for (const { worker } of workers) worker.emit('exit', 0);
   assert.equal((await client.task(hive.id)).status, 'completed');
   assert.equal((await client.snapshot()).operational.length, 0);

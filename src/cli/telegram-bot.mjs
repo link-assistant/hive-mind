@@ -488,9 +488,9 @@ const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpt
 const { registerSubscribeCommands } = await import('../lib/telegram/subscribers.mjs'); // #1688
 registerSubscribeCommands(bot, sharedCommandOpts);
 const { registerTaskCommands } = await import('../lib/telegram/commands/telegram-task-command.mjs');
-const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, taskEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, delegation, taskEnabled, safeReply, submitWork, resolveLocale: resolveLocaleFromTelegramCtx });
 const { registerFixCommand } = await import('../lib/telegram/commands/telegram-fix-command.mjs');
-const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, delegation, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
+const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, delegation, fixEnabled, safeReply, submitWork, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
 const { registerOrganizeCommand } = await import('../lib/telegram/commands/telegram-organize-command.mjs');
 const { handleOrganizeCommand, ORGANIZE_COMMAND_NAMES } = registerOrganizeCommand(bot, {
   ...sharedCommandOpts,
@@ -505,9 +505,32 @@ const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, a
 function ensureQueueExecuteCallback(queue) {
   if (queue.executeCallback) return queue;
   const _t = (s, i) => trackSession(s, i, VERBOSE);
-  queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS);
+  queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession);
   return queue;
 }
+// /hive coordinates work and is the only direct admission exception.
+async function submitWork(ctx, message, command, args, infoBlock, perCommandIsolation, tool, urlContext) {
+  const queue = ensureQueueExecuteCallback(getSolveQueue({ verbose: VERBOSE }));
+  const url = urlContext.normalized;
+  const locale = resolveLocaleFromTelegramCtx(ctx);
+  const edit = text => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text);
+  const release = launchingUrls.claim(url);
+  if (!release) return edit(`Already starting ${escapeMarkdown(url)}`);
+  try {
+    if (queue.findByUrl(url) || (await hasActiveSessionForUrlAsync(url, VERBOSE)).isActive) return edit(`Already queued or running ${escapeMarkdown(url)}`);
+    const check = await queue.canStartCommand({ tool, url, locale });
+    if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
+    if (check.rejected) return edit(escapeMarkdown(check.rejectReason || 'Rejected'));
+    const position = (queue.getStats().queuedByTool[tool] || 0) + 1;
+    await edit(buildSolveQueuedMessage({ locale, tool, position, infoBlock, reason: escapeMarkdown(check.reason || '') }));
+    const item = queue.enqueue({ command, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
+    item.messageInfo = { chatId: message.chat.id, messageId: message.message_id, messageThreadId: message.message_thread_id ?? ctx.message?.message_thread_id ?? null };
+    await instanceState?.tick();
+  } finally {
+    release();
+  }
+}
+
 async function handleSolveCommand(ctx) {
   const solveCommandName = getSolveCommandNameFromText(ctx.message?.text) || 'solve';
   const solveCommandDisplay = `/${solveCommandName}`;

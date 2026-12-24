@@ -13,14 +13,14 @@ export function workerEnvironment(url, source = process.env) {
 // Keep the item in SolveQueue.processing for the lifetime of the solve, so
 // admission, balancing and idle shutdown all see the same work in flight.
 export async function runSolve(item, signal) {
-  const script = fileURLToPath(new URL('../../cli/solve.mjs', import.meta.url));
+  const script = fileURLToPath(new URL(`../../cli/${item.command || 'solve'}.mjs`, import.meta.url));
   const child = spawn(process.execPath, [script, ...item.args], { signal, env: workerEnvironment(item.url), stdio: ['ignore', 'inherit', 'inherit'] });
   item.exitCode = await new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('exit', code => resolve(code ?? 1));
   });
   item.sessionOutcome = { exitCode: item.exitCode, noChanges: item.exitCode === 2 };
-  return { success: item.exitCode === 0 || item.exitCode === 2, sessionId: item.id, error: `solve exited with code ${item.exitCode}` };
+  return { success: item.exitCode === 0 || item.exitCode === 2, sessionId: item.id, error: `${item.command || 'solve'} exited with code ${item.exitCode}` };
 }
 
 export function launchOperation({ command, args, url, mode, address, token }) {

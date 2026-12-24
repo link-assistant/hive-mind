@@ -13,6 +13,7 @@ import { queueView } from './telegram.mjs';
 import { getLinoYargsFactory } from '../../lib/cli/arguments.mjs';
 import { createYargsConfig as solveConfig } from '../../lib/cli/solve/config.mjs';
 import { createYargsConfig as hiveConfig } from '../../lib/cli/hive/config.mjs';
+import { createYargsConfig as taskConfig } from '../../lib/cli/tasks/config.mjs';
 import { partitionFixArgs } from '../../lib/cli/fix/args.mjs';
 import { routing } from './options.mjs';
 import { clientFor } from './client.mjs';
@@ -31,20 +32,20 @@ function parseJob(command, body) {
       const parsed = partitionFixArgs(args);
       if (parsed.errors.length || !parsed.repository || !parsed.mode) throw new Error('Expected a repository and fix mode');
       applyCodexDeploymentDefault(args, getCommandTool(args));
-      return { args, url: parsed.repository.url, mode };
+      return { args, url: parsed.repository.url, tool: getCommandTool(args), mode };
     }
     if (body?.issueUrl && !args.includes(body.issueUrl)) args.unshift(body.issueUrl);
     if (body?.tool) args.push('--tool', body.tool);
-    const config = command === 'solve' ? solveConfig : hiveConfig;
+    const config = command === 'solve' ? solveConfig : command === 'task' ? taskConfig : hiveConfig;
     const parser = config(getLinoYargsFactory()(args)).exitProcess(false).showHelpOnFail(false);
     const parsed = parser
       .fail((message, error) => {
         throw error || new Error(message);
       })
       .parseSync();
-    const url = command === 'solve' ? parsed['issue-url'] : parsed['github-url'];
+    const url = command === 'solve' ? parsed['issue-url'] : command === 'task' ? parsed['task-input'] : parsed['github-url'];
     const target = parseGitHubUrl(url);
-    if (!target.valid || (command === 'solve' && !['repo', 'issue', 'pull'].includes(target.type))) throw new Error('Invalid git hosting target');
+    if (!target.valid || (command === 'task' && target.type !== 'issue') || (command === 'solve' && !['repo', 'issue', 'pull'].includes(target.type))) throw new Error('Invalid git hosting target');
     applyCodexDeploymentDefault(args, parsed.tool);
     return { args, url, tool: parsed.tool, mode };
   } catch (error) {
@@ -151,10 +152,10 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
       }
       throw new LinoHttpError(404, 'Unknown task');
     });
-    for (const command of ['solve', 'hive', 'fix']) {
+    for (const command of ['solve', 'hive', 'fix', 'task']) {
       app.post(`${prefix}/${command}/enqueue`, async req => {
         const job = parseJob(command, req.body);
-        if (command !== 'solve') return accepted(startOperation(command, job));
+        if (command === 'hive') return accepted(startOperation(command, job));
         // Serialize load measurement and submission so simultaneous calls see
         // earlier admissions. Never replay a POST with an ambiguous outcome.
         const result = serial.then(async () => {
@@ -167,7 +168,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
             if (online.length) {
               const owner = online.find(({ state }) => dependency.ids.every(id => [...state.pending, ...state.processing, ...state.completed, ...state.failed].some(item => item.id === id)));
               if (!owner) throw new LinoHttpError(409, 'Dependencies must belong to one available execution queue');
-              return owner.peer.enqueue('solve', { args: job.args, dependency }, req.forwardHeaders);
+              return owner.peer.enqueue(command, { args: job.args, dependency }, req.forwardHeaders);
             }
             for (const id of dependency.ids) {
               const target = all.find(entry => entry.id === id);
@@ -182,9 +183,9 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
             const load = ({ state }) => state.queued + state.processingCount;
             const selected = online.sort((a, b) => load(a) - load(b))[0];
             if (verbose) console.log(`[orchestrator] Delegating to peer ${peers.indexOf(selected.peer)} with load ${load(selected)}`);
-            return selected.peer.enqueue('solve', { args: job.args }, req.forwardHeaders);
+            return selected.peer.enqueue(command, { args: job.args }, req.forwardHeaders);
           }
-          const options = { ...job, id: randomUUID(), infoBlock: job.url };
+          const options = { ...job, command, id: randomUUID(), infoBlock: job.url };
           const item = dependency ? queue.enqueueAfter(options, { targets, mode: dependency.mode }) : queue.enqueue(options);
           if (dependency) await queue.reconcileDependencies();
           console.log(`[orchestrator] Queued ${item.id} (${item.tool})`);

@@ -74,6 +74,7 @@ class SolveQueueItem {
     this.ctx = options.ctx;
     this.requester = options.requester;
     this.infoBlock = options.infoBlock;
+    this.command = ['task', 'fix'].includes(options.command) ? options.command : 'solve';
     this.commandAlias = options.commandAlias || null; // #2109: retain Telegram spelling for resume guidance
     this.tool = options.tool || 'claude';
     // Issue #1983: preserve per-command isolation through queued execution.
@@ -1051,7 +1052,7 @@ export class SolveQueue {
                 // same way as a direct one — with its session UUID and a note
                 // that nothing was started, instead of a bare error dump.
                 const response = formatFailedLaunchMessage({
-                  commandName: 'solve',
+                  commandName: item.command || 'solve',
                   sessionName: sessionName === 'unknown' ? null : sessionName,
                   isolationBackend: result.isolationBackend || null,
                   infoBlock: item.infoBlock,
@@ -1284,7 +1285,7 @@ export function resetSolveQueue() {
  */
 export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
   return async item => {
-    const result = await executeStartScreen('solve', item.args);
+    const result = await executeStartScreen(item.command || 'solve', item.args);
     if (trackSessionFn && result.success) {
       const match = result.output && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
       const session = match ? match[1] : null;
@@ -1295,7 +1296,7 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
           messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
           startTime: new Date(),
           url: item.url,
-          command: 'solve',
+          command: item.command || 'solve',
           commandAlias: item.commandAlias || null,
           tool: item.tool || 'claude',
           infoBlock: item.infoBlock,

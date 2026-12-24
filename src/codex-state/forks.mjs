@@ -74,8 +74,8 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
     const staging = await fs.mkdtemp(path.join(root, 'merge-'));
     try {
       for (const name of names) {
-        await mergeDatabase({ name, sqlite, work, baseline, staging });
-        if (verbose) warn(`[codex-sqlite] ${sessionId} merged ${name}`);
+        const changed = await mergeDatabase({ name, sqlite, work, baseline, staging });
+        if (verbose) warn(`[codex-sqlite] ${sessionId} ${changed ? 'merged' : 'unchanged'} ${name}`);
       }
     } finally {
       await fs.rm(staging, { recursive: true, force: true });

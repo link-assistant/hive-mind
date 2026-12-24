@@ -591,3 +591,37 @@ test('never cascade a fork deletion through a concurrent host child', async t =>
   t.after(() => db.close());
   assert.equal(db.prepare('SELECT id FROM children').get().id, 'late');
 });
+
+test('discover renamed projection keys and preserve member-only updates independently of unrelated tables', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    history,
+    `CREATE TABLE cursor("stream name" TEXT PRIMARY KEY, next_byte_offset INTEGER, tag TEXT);
+    CREATE TABLE pages("stream name" TEXT, id TEXT, page INTEGER, detail TEXT, PRIMARY KEY("stream name",id), UNIQUE("stream name",page));
+    CREATE TABLE metrics("stream name" TEXT, id TEXT PRIMARY KEY, page_count INTEGER);
+    INSERT INTO cursor VALUES ('stream',1,'v1'),('same',1,'v1');
+    INSERT INTO pages VALUES ('stream','base',1,'first'),('same','kept',1,'initial')`
+  );
+  const long = await prepareTaskDatabases(task('longer'));
+  const short = await prepareTaskDatabases(task('shorter'));
+  execute(long, history, "UPDATE cursor SET next_byte_offset=20 WHERE tag='v1' AND [stream name]='stream'; INSERT INTO pages VALUES ('stream','long',2,'second'); INSERT INTO metrics VALUES ('stream','host',2)");
+  execute(short, history, "UPDATE cursor SET next_byte_offset=10 WHERE [stream name]='stream'; INSERT INTO pages VALUES ('stream','short',2,'wrong'); UPDATE pages SET detail='revised' WHERE id='kept'");
+  await mergeTaskDatabases(task('longer'));
+  await mergeTaskDatabases(task('shorter'));
+  const db = new DatabaseSync(path.join(sqlite, history));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT group_concat(detail ORDER BY id) value FROM pages').get().value, 'first,revised,second');
+  assert.equal(db.prepare('SELECT count(*) n FROM metrics').get().n, 1);
+});
+
+test('unchanged launch can retire without replaying or opening a transaction on a newer host', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(sqlite, state, "CREATE TABLE versions(id TEXT PRIMARY KEY); INSERT INTO versions VALUES('old')");
+  const work = await prepareTaskDatabases(task('idle'));
+  execute(sqlite, state, "ALTER TABLE versions ADD COLUMN extra TEXT; UPDATE versions SET extra='new'");
+  const logs = [];
+  await mergeTaskDatabases({ ...task('idle'), verbose: true, warn: line => logs.push(line) });
+  assert.match(logs.join(' '), /unchanged/);
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
+});

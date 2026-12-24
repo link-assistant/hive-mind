@@ -2,7 +2,7 @@
  * after the container stops. Values (including blobs and i64s) stay in SQL. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { checkDatabase, inspectSet, openDatabase, snapshot } from './sqlite.mjs';
+import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
 
 import { checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
 import { mapLocalIds } from './local-ids.mjs';
@@ -83,7 +83,7 @@ function mergeOrderedRows(db, table, shape, hasBase, source, config, alias) {
 
 function naturalIndex(shape) {
   if (shape.pk.length !== 1) return null;
-  const candidates = shape.unique.filter(index => index.origin !== 'pk' && index.columns.length > 0 && !index.columns.some(column => shape.pk.includes(column)) && index.columns.every(column => !isIntegerColumn(shape.byName[column])));
+  const candidates = shape.unique.filter(index => index.columns.length > 0 && !index.columns.some(column => shape.pk.includes(column)) && index.columns.every(column => !isIntegerColumn(shape.byName[column])));
   candidates.sort((left, right) => {
     const leftNotNull = left.columns.every(column => shape.byName[column].notnull) ? 0 : 1;
     const rightNotNull = right.columns.every(column => shape.byName[column].notnull) ? 0 : 1;
@@ -94,10 +94,10 @@ function naturalIndex(shape) {
 
 function orderedConfig(shape) {
   for (const index of shape.unique) {
-    if (index.origin === 'pk' || index.columns.length < 2) continue;
+    if (index.columns.length < 2) continue;
     const slot = index.columns.at(-1);
     const partition = index.columns.slice(0, -1);
-    if (shape.pk.includes(slot)) continue;
+    if (shape.pk.includes(slot) || !/(?:order|ordinal|position|slot|page)$/iu.test(slot)) continue;
     if (!isIntegerColumn(shape.byName[slot])) continue;
     if (partition.some(column => isIntegerColumn(shape.byName[column]))) continue;
     return { slot, partition, initial: shape.byName.initial_state ? 'initial_state' : null };
@@ -113,41 +113,53 @@ function projectionPlans(names, shapes) {
   const plans = [];
   for (const name of names) {
     const shape = shapes[name];
-    if (shape.pk.length !== 1 || shape.byName.thread_id == null || !/\bTEXT\b/iu.test(shape.byName.thread_id.type || '')) continue;
-    const offset = shape.columns.find(column => isIntegerColumn(column) && /^next_.*byte.*offset/iu.test(column.name)) || shape.columns.find(column => isIntegerColumn(column) && /^next_.*offset/iu.test(column.name)) || shape.columns.find(column => isIntegerColumn(column) && /offset/iu.test(column.name));
+    const [key] = shape.pk;
+    if (shape.pk.length !== 1 || !/TEXT/iu.test(shape.byName[key].type)) continue;
+    const offsets = shape.columns.filter(column => isIntegerColumn(column) && /^next_.*offset$/iu.test(column.name));
+    const offset = offsets.find(column => /byte/iu.test(column.name)) || offsets[0];
     if (!offset) continue;
-    const members = names.filter(other => other !== name && shapes[other].byName.thread_id != null && shapes[other].columns.some(column => column.name !== 'thread_id' && isIntegerColumn(column) && /(?:ordinal|offset|page)/iu.test(column.name)));
-    if (!members.length) continue;
-    plans.push({ checkpoint: name, checkpointOffset: offset.name, members, group: [name, ...members] });
+    // Membership requires an actual per-stream page key. A similarly named
+    // integer on another table is insufficient evidence to replace its rows.
+    const members = names.filter(other => {
+      const member = shapes[other];
+      return [member.pk, ...member.unique.map(index => index.columns)].some(fields => fields.length === 2 && fields[0] === key && isIntegerColumn(member.byName[fields[1]]) && /(?:ordinal|offset|page|position|slot)$/iu.test(fields[1]));
+    });
+    if (members.length) plans.push({ checkpoint: name, key, checkpointOffset: offset.name, members, group: [name, ...members] });
   }
   return plans;
 }
 
-function mergeProjection(db, plan, shapes, base, tempName) {
-  const { checkpoint, checkpointOffset, members, group } = plan;
-  const hasBase = base.includes(checkpoint);
+function mergeProjection(db, plan, shapes, hasBase, tempName) {
+  const { checkpoint, checkpointOffset, key, members, group } = plan;
   const fields = shapes[checkpoint].columns.map(column => column.name);
   const winners = tempRef(tempName);
   const source = qualified('incoming', checkpoint);
-  db.exec(`CREATE TEMP TABLE ${quote(tempName)} (thread_id TEXT PRIMARY KEY);
-    INSERT OR IGNORE INTO ${winners} (thread_id)
-    SELECT f.${quote('thread_id')} FROM ${source} f
-    LEFT JOIN ${qualified('main', checkpoint)} h ON h.${quote('thread_id')} = f.${quote('thread_id')}
-    WHERE ${changedRows(fields, hasBase && qualified('original', checkpoint))}
-      AND (h.${quote('thread_id')} IS NULL OR f.${quote(checkpointOffset)} >= h.${quote(checkpointOffset)})`);
+  const baseline = qualified('original', checkpoint);
+  const host = qualified('main', checkpoint);
+  const id = quote(key);
+  const offset = quote(checkpointOffset);
+  db.exec(`CREATE TEMP TABLE ${quote(tempName)} (stream TEXT PRIMARY KEY);
+    INSERT INTO ${winners} SELECT f.${id} FROM ${source} f LEFT JOIN ${host} h USING (${id})
+    WHERE ${changedRows(fields, hasBase && baseline)}
+      AND (h.${id} IS NULL OR f.${offset} >= h.${offset})`);
   if (hasBase) {
-    db.exec(`INSERT OR IGNORE INTO ${winners} (thread_id)
-      SELECT b.${quote('thread_id')} FROM ${qualified('original', checkpoint)} b
-      JOIN ${qualified('main', checkpoint)} h ON ${match(fields, 'h', 'b')}
-      WHERE NOT EXISTS (SELECT 1 FROM ${source} f WHERE f.${quote('thread_id')} = b.${quote('thread_id')})`);
+    db.exec(`INSERT INTO ${winners}
+      SELECT b.${id} FROM ${baseline} b JOIN ${host} h ON ${match(fields, 'h', 'b')}
+      WHERE NOT EXISTS (SELECT 1 FROM ${source} f WHERE f.${id}=b.${id})`);
+    // Realtime rows and extra metadata can change without advancing the
+    // cursor. Merge those field deltas only within the same durable prefix.
+    const stable = `SELECT b.${id} FROM ${baseline} b JOIN ${host} h USING (${id}) JOIN ${source} f USING (${id})
+      WHERE b.${offset}=h.${offset} AND b.${offset}=f.${offset} AND b.${id} NOT IN (SELECT stream FROM ${winners})`;
+    for (const table of members) {
+      const slice = schema => `(SELECT * FROM ${qualified(schema, table)} WHERE ${id} IN (${stable}))`;
+      mergeRegularTable(db, table, shapes[table], slice('original'), slice('incoming'));
+    }
   }
-  for (const table of group) db.exec(`DELETE FROM ${qualified('main', table)} WHERE ${quote('thread_id')} IN (SELECT ${quote('thread_id')} FROM ${winners})`);
+  for (const table of group) db.exec(`DELETE FROM ${qualified('main', table)} WHERE ${id} IN (SELECT stream FROM ${winners})`);
   for (const table of group) {
-    if (!members.includes(table) && table !== checkpoint) continue;
-    const tableFields = shapes[table].columns.map(column => column.name);
-    db.exec(`INSERT INTO ${qualified('main', table)} (${tableFields.map(quote).join(', ')})
-      SELECT ${tableFields.map(field => `f.${quote(field)}`).join(', ')} FROM ${qualified('incoming', table)} f
-      WHERE f.${quote('thread_id')} IN (SELECT ${quote('thread_id')} FROM ${winners})`);
+    const list = shapes[table].columns.map(column => quote(column.name)).join(',');
+    db.exec(`INSERT INTO ${qualified('main', table)} (${list}) SELECT ${list} FROM ${qualified('incoming', table)}
+      WHERE ${id} IN (SELECT stream FROM ${winners})`);
   }
 }
 
@@ -164,7 +176,7 @@ function mergeTable(db, shape) {
     return;
   }
   const natural = shape.natural;
-  if (natural) {
+  if (natural && natural.columns.every(field => shape.byName[field].notnull)) {
     mergeRegularTable(
       db,
       name,
@@ -188,7 +200,7 @@ function applyChanges(db, name, hasBase) {
   const handled = new Set();
   for (const plan of projectionPlans(names, shapes)) {
     if (plan.group.some(table => handled.has(table))) throw new Error('Ambiguous Codex SQLite projection checkpoints.');
-    mergeProjection(db, plan, shapes, hasBase ? names : [], nextTemp('winners'));
+    mergeProjection(db, plan, shapes, hasBase, nextTemp('winners'));
     for (const table of plan.group) handled.add(table);
   }
   const remaining = names.filter(table => !handled.has(table) && !shapes[table].triggerMaintained);
@@ -203,7 +215,10 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   const original = path.join(baseline, name);
   const previous = await inspectSet(original);
   if (previous.length && previous[0].suffix !== '') throw new Error('Incomplete Codex SQLite baseline.');
-  await snapshot(path.join(work, name), file);
+  const current = await inspectSet(target);
+  const incomingFile = path.join(work, name);
+  if (current[0]?.suffix === '' && previous.length && (await sameSnapshot(original, incomingFile))) return false;
+  await snapshot(incomingFile, file);
   const incoming = openDatabase(file);
   try {
     checkDatabase(incoming);
@@ -212,7 +227,6 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   } finally {
     incoming.close();
   }
-  const current = await inspectSet(target);
   if (!current.length) {
     // A first run (including recovery) has no schema to merge into. Publish
     // only a complete SQLite backup, without replacing a racing creator.
@@ -251,4 +265,5 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   }
   // An interrupted batch or resumed container replays only subsequent edits.
   await fs.rename(file, original);
+  return true;
 }

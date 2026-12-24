@@ -42,6 +42,28 @@ export function checkDatabase(db) {
   if (db.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw Object.assign(new Error('database disk image is malformed'), { errcode: 11 });
 }
 
+// Only for stopped task files and their private baseline. Any possible
+// journaled change requires the normal SQLite online backup and validation.
+export async function sameSnapshot(original, work) {
+  const left = await inspectSet(original);
+  const right = await inspectSet(work);
+  if (!left[0]?.size || right[0]?.suffix !== '' || left[0].size !== right[0].size || [...left, ...right].some(entry => entry.suffix && entry.suffix !== '-shm' && entry.size)) return false;
+  const baseline = await fs.open(original, constants.O_RDONLY | constants.O_NOFOLLOW);
+  let task;
+  try {
+    task = await fs.open(work, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const a = Buffer.allocUnsafe(65536);
+    const b = Buffer.allocUnsafe(a.length);
+    for (let position = 0; position < left[0].size; position += a.length) {
+      const size = Math.min(a.length, left[0].size - position);
+      if ((await baseline.read(a, 0, size, position)).bytesRead !== size || (await task.read(b, 0, size, position)).bytesRead !== size || !a.subarray(0, size).equals(b.subarray(0, size))) return false;
+    }
+    return true;
+  } finally {
+    await Promise.all([baseline.close(), task?.close()]);
+  }
+}
+
 export async function snapshot(file, destination) {
   const entries = await inspectSet(file);
   if (entries[0]?.suffix !== '') throw new Error('Missing Codex SQLite source.');

@@ -80,7 +80,6 @@ export async function killDockerContainer(containerName, verbose = false) {
     return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };
   } catch (error) {
     const stderr = error?.stderr?.toString?.().trim() || '';
-    if (result.code !== 0) return { success: false, error: result.stderr?.toString() || 'Docker kill failed' };
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' failed: ${stderr || error?.message || error}`);
     return { success: false, output: error?.stdout?.toString?.() || '', error: stderr || error?.message || String(error) };
   }

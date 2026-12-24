@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.63.2
+
+### Patch Changes
+
+- 42033ed: Protect Codex SQLite task data across concurrent merges, failed Docker launches, removal and resume. Keep Docker status polling from starving launch saves in the bundled start-command.
+
 ## 2.63.1
 
 ### Patch Changes

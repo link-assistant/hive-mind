@@ -57,6 +57,7 @@ import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitM
 import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from '../../docker/container-resource-monitor.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
 import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './docker-completion.mjs';
+import { prepareCodexForkCompletionCleanup, settleRemovedRetainedCodexFork } from './codex-sqlite-cleanup.mjs';
 export { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './docker-completion.mjs';
 export { formatSessionCompletionMessage, getSessionCompletionExitCode } from '../../logging/work-session-formatting.mjs';
 export { DOCKER_TERMINAL_FOOTER_GRACE_MS } from './docker-terminal.mjs';
@@ -658,7 +659,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (sessionInfo.retainedForResume) {
     const runner = options.isolationRunner || (await getIsolationRunner());
-    if ((await runner.inspectDockerContainerState?.(sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName, verbose)) === 'removed') untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
+    const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
+    if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
+      await settleRemovedRetainedCodexFork({ sessionInfo, containerName, homeDir: options.homeDir, verbose });
+      untrackSession(sessionName, verbose, { reason: 'retained-container-removed' });
+    }
     return;
   }
   const probeOptions = { verbose, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
@@ -775,10 +780,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (!stillRunning) {
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
-    let dockerTaskContainerAction = null;
     try {
       const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
-      dockerTaskContainerAction = buildDockerTaskContainerCompletionAction({
+      const dockerTaskContainerAction = buildDockerTaskContainerCompletionAction({
         sessionName,
         sessionInfo,
         exitCode: finalExitCode,
@@ -790,16 +794,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       });
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
-      if (dockerTaskContainerAction.applies && !launchUnobserved && (!sessionInfo.tool || sessionInfo.tool === 'codex')) {
-        const { finishCodexTask } = await import('../../../codex-state/forks.mjs');
-        await finishCodexTask({
-          sessionId: dockerTaskContainerAction.containerName,
-          deferCleanup: cleanup => {
-            dockerTaskContainerAction.removeCodexFork = cleanup;
-          },
-          verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1',
-        });
-      }
+      await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, launchUnobserved, homeDir: options.homeDir, verbose });
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;

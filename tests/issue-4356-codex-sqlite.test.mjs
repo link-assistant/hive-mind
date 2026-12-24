@@ -12,6 +12,9 @@ import { createCodexStorageScope } from '../src/codex-state/scope.mjs';
 import { ensureCodexHistory, restoreHistory } from '../src/codex-state/sqlite.mjs';
 import { finishCodexTask, forkPaths, mergeTaskDatabases, prepareTaskDatabases, taskDatabaseDirectory } from '../src/codex-state/forks.mjs';
 import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
+import { finishFailedLaunchCodexFork } from '../src/lib/docker/isolation/failed-launch-cleanup.mjs';
+import { prepareCodexForkCompletionCleanup } from '../src/lib/sessions/monitor/codex-sqlite-cleanup.mjs';
+import { __setIsolationRunnerForTests, getTrackedSessionInfo, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 
 const history = 'thread_history_1.sqlite';
 const state = 'state_5.sqlite';
@@ -166,6 +169,70 @@ test('two first runs merge complete paginated projections and retain both sets o
   }
 });
 
+test('schema-driven merge handles arbitrary table names, columns, natural keys and local ID graphs', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    'records_7.sqlite',
+    `CREATE TABLE records(id INTEGER PRIMARY KEY,key TEXT NOT NULL UNIQUE,title TEXT,updated_at_ms INTEGER);
+    CREATE TABLE attachments(id INTEGER PRIMARY KEY AUTOINCREMENT,record_id INTEGER NOT NULL REFERENCES records(id),name TEXT,extra TEXT);
+    INSERT INTO records VALUES (1,'seed','initial',0)`
+  );
+  for (const id of ['a', 'b']) {
+    const work = await prepareTaskDatabases(task(id));
+    execute(
+      work,
+      'records_7.sqlite',
+      `INSERT INTO records VALUES (2,'${id}','record ${id}',1);
+      INSERT INTO attachments(record_id,name,extra) VALUES (2,'${id}.txt','column added')`
+    );
+  }
+  for (const id of ['a', 'b']) await mergeTaskDatabases(task(id));
+  const db = new DatabaseSync(path.join(sqlite, 'records_7.sqlite'));
+  t.after(() => db.close());
+  assert.equal(db.prepare("SELECT group_concat(key, ',' ORDER BY id) AS value FROM records").get().value, 'seed,a,b');
+  assert.equal(db.prepare("SELECT group_concat(records.key || ':' || attachments.name || ':' || attachments.extra, ',' ORDER BY attachments.id) AS value FROM attachments JOIN records ON records.id=attachments.record_id").get().value, 'a:a.txt:column added,b:b.txt:column added');
+});
+
+test('append tables allocate host IDs when concurrent writers collide', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(sqlite, 'events_4.sqlite', "CREATE TABLE audit_events(id INTEGER PRIMARY KEY AUTOINCREMENT,payload TEXT); INSERT INTO audit_events(payload) VALUES ('base')");
+  const work = await prepareTaskDatabases(task('worker'));
+  execute(work, 'events_4.sqlite', "INSERT INTO audit_events(payload) VALUES ('task')");
+  execute(sqlite, 'events_4.sqlite', "INSERT INTO audit_events(payload) VALUES ('operator')");
+  await mergeTaskDatabases(task('worker'));
+  const db = new DatabaseSync(path.join(sqlite, 'events_4.sqlite'));
+  t.after(() => db.close());
+  assert.deepEqual(
+    db
+      .prepare('SELECT payload FROM audit_events ORDER BY id')
+      .all()
+      .map(row => row.payload),
+    ['base', 'operator', 'task']
+  );
+});
+
+test('trigger-maintained counters and their source table merge without duplication', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    'counters_3.sqlite',
+    `CREATE TABLE work_items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT);
+    CREATE TABLE item_counters(id INTEGER PRIMARY KEY AUTOINCREMENT,total INTEGER);
+    CREATE TRIGGER count_item AFTER INSERT ON work_items BEGIN INSERT INTO item_counters(total) VALUES (1); END;
+    INSERT INTO work_items(name) VALUES ('base')`
+  );
+  const work = await prepareTaskDatabases(task('triggered'));
+  execute(work, 'counters_3.sqlite', "INSERT INTO work_items(name) VALUES ('task')");
+  execute(sqlite, 'counters_3.sqlite', "INSERT INTO work_items(name) VALUES ('operator')");
+  await mergeTaskDatabases(task('triggered'));
+  const db = new DatabaseSync(path.join(sqlite, 'counters_3.sqlite'));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT count(*) AS value FROM work_items').get().value, 3);
+  assert.equal(db.prepare('SELECT count(*) AS value FROM item_counters').get().value, 3);
+  assert.equal(db.prepare('SELECT sum(total) AS value FROM item_counters').get().value, 3);
+});
+
 test('failed merge keeps both the host and the fork for repair', async t => {
   const { sqlite, task } = await fixture(t);
   execute(sqlite, state, 'CREATE TABLE threads(id TEXT PRIMARY KEY)');
@@ -231,6 +298,141 @@ test('colliding queue and model IDs survive independently and stale fields do no
   assert.equal(db.prepare('SELECT group_concat(external_key ORDER BY ordinal) AS ids FROM session_model_ids').get().ids, 'a,b');
   db.prepare('ATTACH DATABASE ? AS queue').run(path.join(sqlite, queue));
   assert.equal(db.prepare('SELECT group_concat(id ORDER BY queue_order) AS ids FROM queue.queued_items').get().ids, 'a,b');
+});
+
+test('removing a retained container settles later fork writes and deletes the fork', async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('kept'));
+  execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('first')");
+  assert.equal(await finishCodexTask({ homeDir, sessionId: 'kept', retain: true }), true);
+  execute(work, state, "INSERT INTO threads VALUES ('late')");
+  let dockerState = 'exited';
+  resetSessionMonitorForTests();
+  __setIsolationRunnerForTests({ inspectDockerContainerState: async () => dockerState });
+  t.after(() => {
+    resetSessionMonitorForTests();
+    __setIsolationRunnerForTests(null);
+  });
+  trackSession('kept', { isolationBackend: 'docker', sessionId: 'kept', dockerContainerName: 'kept', tool: 'codex', retainedForResume: true, startTime: new Date() });
+  await monitorSessions({}, false, { homeDir });
+  await fs.stat(work);
+  dockerState = 'removed';
+  await monitorSessions({}, false, { homeDir });
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
+  assert.equal(getTrackedSessionInfo('kept'), null);
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.deepEqual(
+    db
+      .prepare('SELECT id FROM threads ORDER BY id')
+      .all()
+      .map(row => row.id),
+    ['first', 'late']
+  );
+});
+
+test('a failed late merge retains the fork when its retained container is removed', async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  execute(sqlite, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('host')");
+  const work = await prepareTaskDatabases(task('broken-retained'));
+  execute(work, state, 'ALTER TABLE threads ADD COLUMN incompatible TEXT');
+  resetSessionMonitorForTests();
+  __setIsolationRunnerForTests({ inspectDockerContainerState: async () => 'removed' });
+  t.after(() => {
+    resetSessionMonitorForTests();
+    __setIsolationRunnerForTests(null);
+  });
+  trackSession('broken-retained', { isolationBackend: 'docker', sessionId: 'broken-retained', dockerContainerName: 'broken-retained', tool: 'codex', retainedForResume: true, startTime: new Date() });
+  await monitorSessions({}, false, { homeDir });
+  await fs.stat(work);
+  assert.equal(getTrackedSessionInfo('broken-retained'), null);
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT id FROM threads').get().id, 'host');
+});
+
+test('a failed Docker launch settles its fork only after the container is stopped', async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  execute(sqlite, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('host')");
+  const work = await prepareTaskDatabases(task('launch-failed'));
+  execute(work, state, "INSERT INTO threads VALUES ('task')");
+  assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'running' }), false);
+  await fs.stat(work);
+  assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'exited' }), true);
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.deepEqual(
+    db
+      .prepare('SELECT id FROM threads ORDER BY id')
+      .all()
+      .map(row => row.id),
+    ['host', 'task']
+  );
+});
+
+test('arbitrary projection tables merge extra columns and ordered rows without sharing page slots', async t => {
+  const { sqlite, task } = await fixture(t);
+  const schema = `CREATE TABLE rollout_progress_state(thread_id TEXT PRIMARY KEY,next_rollout_byte_offset INTEGER,metadata TEXT);
+    CREATE TABLE rollout_page_entries(thread_id TEXT NOT NULL,entry_id TEXT NOT NULL,page INTEGER NOT NULL,detail TEXT,
+      PRIMARY KEY(thread_id,entry_id),UNIQUE(thread_id,page));`;
+  const long = await prepareTaskDatabases(task('long'));
+  execute(
+    long,
+    history,
+    `${schema}
+    INSERT INTO rollout_progress_state VALUES ('shared',100,'from long'),('long',1,'from long');
+    INSERT INTO rollout_page_entries VALUES ('shared','long',1,'long detail'),('long','local',1,'local detail');`
+  );
+  const short = await prepareTaskDatabases(task('short'));
+  execute(
+    short,
+    history,
+    `${schema}
+    INSERT INTO rollout_progress_state VALUES ('shared',10,'from short'),('short',1,'from short');
+    INSERT INTO rollout_page_entries VALUES ('shared','short',1,'short detail'),('short','local',1,'local detail');`
+  );
+  await mergeTaskDatabases(task('long'));
+  await mergeTaskDatabases(task('short'));
+  const db = new DatabaseSync(path.join(sqlite, history));
+  t.after(() => db.close());
+  assert.deepEqual(
+    db
+      .prepare('SELECT thread_id,next_rollout_byte_offset,metadata FROM rollout_progress_state ORDER BY thread_id')
+      .all()
+      .map(row => [row.thread_id, row.next_rollout_byte_offset, row.metadata]),
+    [
+      ['long', 1, 'from long'],
+      ['shared', 100, 'from long'],
+      ['short', 1, 'from short'],
+    ]
+  );
+  assert.deepEqual(
+    db
+      .prepare('SELECT thread_id,entry_id,page,detail FROM rollout_page_entries ORDER BY thread_id,entry_id')
+      .all()
+      .map(row => [row.thread_id, row.entry_id, row.page, row.detail]),
+    [
+      ['long', 'local', 1, 'local detail'],
+      ['shared', 'long', 1, 'long detail'],
+      ['short', 'local', 1, 'local detail'],
+    ]
+  );
+});
+
+test('launch-unobserved completion defers fork settlement until its container is removed', async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('unobserved'));
+  execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('late')");
+  const action = { applies: true, containerName: 'unobserved', shouldRemove: true, containerRemoved: false };
+  await prepareCodexForkCompletionCleanup({ action, sessionInfo: { tool: 'codex' }, launchUnobserved: true, homeDir });
+  await fs.stat(work);
+  await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
+  await action.removeCodexFork();
+  await assert.rejects(fs.stat(work), { code: 'ENOENT' });
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT id FROM threads').get().id, 'late');
 });
 
 test('local scopes merge on disposal, shared mode remains explicit and failed launches release only their fork', async t => {

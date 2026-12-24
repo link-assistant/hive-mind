@@ -8,7 +8,7 @@
  import { decodeStoreContent } from './store-decode-cache.js';
 @@ -491,5 +492,6 @@
      const lock = new LockManager(this.lockFilePath);
- 
+
 -    if (!lock.acquire()) {
 +    const docker = record.options?.isolated === 'docker';
 +    if (!lock.acquire() && !(docker && lock.acquire())) {
@@ -16,7 +16,7 @@
      }
 @@ -523,13 +525,9 @@
        this.writeLinoRecords(records);
- 
+
 -      // Also write to links database if available
 -      if (this.useLinks) {
 -        this.writeLinksRecord(record, { isNew: existingIndex < 0 });
@@ -29,7 +29,7 @@
 +    mirrorRecords(this, [record.uuid], LockManager);
 +    return true;
    }
- 
+
 @@ -552,7 +550,6 @@
        current.attempt = { ...current.attempt, ...fields };
        this.writeLinoRecords(records);
@@ -68,7 +68,7 @@
        } catch (err) {
 @@ -794,4 +783,9 @@
      }
- 
+
 +    const links = new LockManager(this.linksDbPath + '.lock');
 +    if (this.useLinks && !links.acquire()) {
 +      lock.release();
@@ -84,7 +84,7 @@
      }
 @@ -825,4 +820,9 @@
      }
- 
+
 +    const links = new LockManager(this.linksDbPath + '.lock');
 +    if (this.useLinks && !links.acquire()) {
 +      lock.release();
@@ -107,7 +107,7 @@
        result.errors.push('Failed to acquire lock for links verification');
 @@ -904,5 +905,5 @@
      }
- 
+
 -    const lock = new LockManager(this.lockFilePath);
 +    const lock = new LockManager(this.linksDbPath + '.lock');
      if (!lock.acquire()) {

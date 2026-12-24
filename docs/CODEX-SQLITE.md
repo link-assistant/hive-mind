@@ -14,6 +14,10 @@ The operator and Router sidecar use `~/.codex/.hive-mind-sqlite`. The parent tak
 
 Docker completion merges the fork before recovery. Local disposal does the same. A kept container retains its mount and baseline for the next resume. The parent serializes maintenance with `flock`, then merges changes in a transaction per database. A task sees the state at launch plus its own changes. Another task's live SQLite edits become available to **new** forks after that task finishes.
 
+The parent checks Docker and the running resume chain before merging. A failed launch uses non-forced removal. An unobserved launch waits for confirmed removal. The monitor records deferred cleanup in `.await-removal` and checks again after restart. A stopped, retained task keeps its writable mount. Removal merges any later writes. An unchanged copy without pending journal data requires no host write.
+
+Each database must match the host and baseline schema, version and migration checksums. The merge preserves independent field edits, chooses the longer history prefix, allocates free ordering slots and lets host triggers update counters. Private ID maps in `base` keep child references consistent across resumes. Keep these files with the fork. An incompatible schema, ambiguous ID graph or failed foreign key check leaves the fork for repair. Transactions cover one database at a time.
+
 ## Recovering history
 
 At launch Hive Mind checks versioned thread history headers and runs SQLite `quick_check`. An empty file, orphaned sidecars, an invalid header, SQLite 26 or SQLite 11 causes quarantine with a warning. A lock, permission or I/O error stops preparation. Resolve the storage problem before retrying. Never delete a WAL from a live database.

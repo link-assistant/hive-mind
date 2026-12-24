@@ -1,0 +1,46 @@
+import { pendingLaunchStop, clearLaunchStop } from '../stop-request.mjs';
+
+// Poll one Docker inventory, independent of the slow per-task diagnostics,
+// log uploads and recovery runs in the regular monitor.
+export function createStopWatch({ sessions, getRunner, stop, check, busy, onError }) {
+  const running = new Set();
+  let scanning = false;
+  async function visit(name, info, live, runner) {
+    if (busy.has(name) || running.has(name) || info.retainedForResume || info.completionNotifiedAt) return;
+    running.add(name);
+    try {
+      const session = info.sessionId || name;
+      const request = await pendingLaunchStop(session);
+      if (sessions.get(name) !== info) return;
+      const intent = info.stopPending || request;
+      const container = info.dockerContainerName || session;
+      if (intent && !busy.has(name)) {
+        if (info.launchPending && !info.executionUuid) {
+          const status = await runner.querySessionStatus(session);
+          if (!status?.uuid) return;
+          info.executionUuid = status.uuid;
+        }
+        const result = await stop(name, { ...intent, runner, deliver: true });
+        if (request && !result.pending && !busy.has(name)) await clearLaunchStop(session);
+        return;
+      }
+      if (!info.launchPending && info.isolationBackend === 'docker' && live && !live.has(container)) await check(name);
+    } finally {
+      running.delete(name);
+    }
+  }
+  return async () => {
+    if (scanning) return;
+    scanning = true;
+    try {
+      const entries = [...sessions].filter(([, info]) => info.isolationBackend && !info.retainedForResume && !info.completionNotifiedAt);
+      if (!entries.length) return;
+      const runner = await getRunner();
+      const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await runner.listRunningDockerNames?.().catch(onError) : null;
+      const live = names && new Set(names);
+      for (const [name, info] of entries) visit(name, info, live, runner).catch(onError);
+    } finally {
+      scanning = false;
+    }
+  };
+}

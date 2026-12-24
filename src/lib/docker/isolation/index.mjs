@@ -15,6 +15,7 @@ import crypto from 'crypto';
 import { routerHostingGrant, routerHostingEnv } from '../../router/hosting.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
 import { taskCredentials } from '../../git-hosting/transport.mjs';
+import { stopGraceSeconds } from '../../sessions/stop-request.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -79,7 +80,7 @@ export { resolveHostGitIdentityPaths };
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
 // daemon fails them (each is already handled as a failed query) instead of
 // leaving the awaiting monitor or command waiting forever.
-const DOCKER_CLI_TIMEOUT_MS = 120_000;
+const DOCKER_CLI_TIMEOUT_MS = 5_000;
 const FORMAL_AI_COMPOSE_HOSTNAME = 'link-assistant-formal-ai';
 // Default path where the host Docker socket is bind-mounted inside a DinD container so box's host-image passthrough can copy host images into the nested daemon. Matches box's own DIND_HOST_DOCKER_SOCK default. The deploy must mount it (`-v /var/run/docker.sock:/var/run/host-docker.sock:ro`) or the nested daemon starts empty and the first isolated task pulls the full, multi-gigabyte image. See issue #1914.
 const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
@@ -98,13 +99,13 @@ function normalizeTool(tool) {
 function buildDockerStartGatePath(sessionId) {
   return sessionId ? `/tmp/hive-mind-disk-baseline-${sessionId}` : null;
 }
-function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, globalGitConfig = null } = {}) {
+export function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, globalGitConfig = null } = {}) {
   const gitStartup = globalGitConfig ? `rm -f -- ${shellQuote(CONTAINER_LEGACY_GIT_CONFIG)} && (test -e ${shellQuote(globalGitConfig)} || (umask 077 && touch ${shellQuote(globalGitConfig)})) && ` : '';
   const launch = `${gitStartup}exec ${taskCommand}`;
   const gatePath = buildDockerStartGatePath(sessionId);
   if (!gatePath) return launch;
-  if (failClosed) return `gate=${shellQuote(gatePath)}; while [ ! -e "$gate" ]; do sleep 0.1; done; rm -f "$gate"; ${launch}`;
-  return `gate=${shellQuote(gatePath)}; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; rm -f "$gate"; ${launch}`;
+  const requireGate = failClosed ? '[ -e "$gate" ] || exit 124; ' : '';
+  return `gate=${shellQuote(gatePath)}; trap 'exit 143' TERM HUP; trap 'exit 130' INT; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; ${requireGate}rm -f "$gate"; ${launch}`;
 }
 const isDindImageName = image => /(?:^|\/|-)dind(?:[:_-]|$)/i.test(String(image || ''));
 export function shouldRunPrivilegedDockerIsolation(image, env = process.env) {
@@ -205,7 +206,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const image = getDockerIsolationImage({ env });
   // The monitor owns the container's end-of-task cleanup policy. An explicit
   // stop must retain the container even if the child exits gracefully.
-  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container', '--stop-timeout', '60'];
+  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container', '--stop-timeout', String(stopGraceSeconds())];
   if (shouldRunPrivilegedDockerIsolation(image, env)) {
     startArgs.push('--privileged');
   }
@@ -322,6 +323,8 @@ export async function buildStartCommandArgs(command, args = [], options = {}) {
 async function runStartCommand(binPath, startCommandArgs, env = process.env) {
   return await new Promise(resolve => {
     const child = spawn(binPath, startCommandArgs, {
+      timeout: 120_000,
+      killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'pipe'],
       env,
     });
@@ -704,7 +707,7 @@ export async function querySessionStatus(sessionId, verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`${binPath} --status ${sessionId} --output-format json`;
+    const result = await $({ mirror: false, signal: AbortSignal.timeout(4000) })`${binPath} --status ${sessionId} --output-format json`;
     const stdout = result.stdout?.toString().trim() || '';
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: Status query result: ${stdout.substring(0, 300)}`);
@@ -738,7 +741,7 @@ export async function listIsolationSessions(verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`${binPath} --list --output-format json`;
+    const result = await $({ mirror: false, signal: AbortSignal.timeout(8000) })`${binPath} --list --output-format json`;
     const stdout = result.stdout?.toString().trim() || '';
     const sessions = parseSessionListOutput(stdout);
     if (verbose) console.log(`[VERBOSE] isolation-runner: $ --list returned ${sessions.length} session(s)`);
@@ -759,7 +762,7 @@ export async function listIsolationSessions(verbose = false) {
  * @param {boolean} [verbose] - Enable verbose logging
  * @returns {Promise<{success: boolean, output: string, error: string|null}>}
  */
-export async function stopIsolatedSession(sessionId, verbose = false) {
+export async function stopIsolatedSession(sessionId, verbose = false, { force = false, signal, backend } = {}) {
   const binPath = await findStartCommandBinary();
   if (!binPath) {
     if (verbose) {
@@ -773,7 +776,12 @@ export async function stopIsolatedSession(sessionId, verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`${binPath} --stop ${sessionId} --stop-timeout 60`;
+    const grace = force ? 0 : stopGraceSeconds();
+    const deadline = AbortSignal.timeout((grace + 4) * 1000);
+    const run = $({ mirror: false, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
+    const plainStop = () => (force ? run`${binPath} --terminate ${sessionId}` : run`${binPath} --stop ${sessionId}`);
+    let result = backend && backend !== 'docker' ? await plainStop() : await run`${binPath} --stop ${sessionId} --stop-timeout ${grace}`;
+    if (!backend && result.code && /--stop-timeout is only supported/.test(String(result.stderr))) result = await plainStop();
     const stdout = result.stdout?.toString() || '';
     const stderr = result.stderr?.toString() || '';
     if (verbose) {
@@ -824,7 +832,7 @@ export async function stopIsolatedSession(sessionId, verbose = false) {
 export async function checkScreenSessionRunning(sessionName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`screen -ls`;
+    const result = await $({ mirror: false, signal: AbortSignal.timeout(3000) })`screen -ls`;
     const output = result.stdout?.toString() || '';
     const exists = output.includes(sessionName);
     if (verbose) {
@@ -953,7 +961,8 @@ export async function releaseDockerContainerStartGate(containerName, verbose = f
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const $ = await getCommandStreamDollar();
-      await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker exec ${containerName} sh -c ${releaseCommand}`;
+      const result = await $({ mirror: false, signal: AbortSignal.timeout(1500) })`docker exec ${containerName} sh -c ${releaseCommand}`;
+      if (result.code) throw new Error('Docker refused to release the start gate');
       if (verbose) {
         console.log(`[VERBOSE] isolation-runner: released docker start gate for '${containerName}'`);
       }
@@ -1037,7 +1046,7 @@ export async function finalizeDockerContainerStartGate(containerName, { resource
 export async function checkTmuxSessionRunning(sessionName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    await $({ mirror: false })`tmux has-session -t ${sessionName}`;
+    await $({ mirror: false, signal: AbortSignal.timeout(3000) })`tmux has-session -t ${sessionName}`;
     if (verbose) console.log(`[VERBOSE] isolation-runner: tmux has-session '${sessionName}': running`);
     return true;
   } catch {

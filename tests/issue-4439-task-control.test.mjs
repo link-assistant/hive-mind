@@ -1,0 +1,122 @@
+/** @hive-mind-test-suite default */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { classifyTaskFailure } from '../src/lib/cli/tasks/failure-signature.mjs';
+import { createSessionStore } from '../src/lib/sessions/store.mjs';
+import { createIsolationAwareQueueCallback } from '../src/lib/telegram/isolation.mjs';
+
+const repo = 'https://github.com/owner/project';
+const id = n => '44390000-0000-4000-8000-00000000000' + n;
+test('live and failed stop intent do not classify a task as operator-stopped', () => {
+  const task = { status: 'executing', stopRequestedByUser: true, options: { stopRequestedAt: 'old' }, exitCode: 137 };
+  assert.equal(classifyTaskFailure(task), undefined);
+  task.status = 'failed';
+  assert.notEqual(classifyTaskFailure(task), 'operator-stop');
+  task.stopDeliveredAt = new Date().toISOString();
+  assert.equal(classifyTaskFailure(task), 'operator-stop');
+  task.exitEvidence = { mainOom: true };
+  assert.equal(classifyTaskFailure(task), 'cgroup-oom');
+});
+
+test('manager status, stop and report find all matching URLs and pending launches', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'task-control-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = { ...process.env, HIVE_MIND_STATE_DIR: dir, PATH: dir + ':' + process.env.PATH };
+  const executions = ['/issues/7', '/pull/8'].map((suffix, i) => ({ uuid: id(i), status: 'executing', command: 'solve ' + repo + suffix, startTime: '2026-01-01T00:00:00Z', stopRequestedByUser: true }));
+  await writeFile(
+    join(dir, '$'),
+    `#!/bin/sh
+case "$1" in
+--list) echo '${JSON.stringify({ executions })}' ;;
+--status) echo '{"status":"executing"}' ;;
+--stop) echo "$*" >> "${dir}/calls" ;;
+*) exit 42;;
+esac\n`,
+    { mode: 0o700 }
+  );
+  const store = createSessionStore({ dir });
+  await store.persist(id(2), { sessionId: id(2), launchPending: true, url: repo, isolationBackend: 'docker', startTime: new Date() }, { confirm: true });
+  const run = async (...args) => JSON.parse((await promisify(execFile)('bash', ['src/hive-manager/cli.sh', 'tasks', ...args, '--output-format', 'json'], { env })).stdout);
+  for (const action of ['status', 'stop']) {
+    assert.deepEqual(
+      (await run(action, repo + '/issues/7')).map(record => record.uuid),
+      [id(0)]
+    );
+    assert.deepEqual(
+      (await run(action, repo + '/pull/8')).map(record => record.uuid),
+      [id(1)]
+    );
+    const records = await run(action, repo);
+    assert.deepEqual(
+      records.map(record => record.uuid),
+      [id(0), id(1), id(2)]
+    );
+    assert.equal(records[2].launchPending, true);
+  }
+  assert.equal((await run('status', id(2))).stopPending, true);
+  assert.match(await readFile(join(dir, 'calls'), 'utf8'), /--stop-timeout 3/);
+  const task = await run('report', '--collect', id(0));
+  assert.equal(task.status, 'executing');
+  assert.notEqual(task.evidence.signature, 'operator-stop');
+  assert.equal((await run('report', '--collect', repo + '/pull/8'))[0].id, id(1));
+  assert.ok(Date.parse((await run('report', '--window', id(0))).finishedAt));
+});
+
+test('queued fix and task retain their binary and publish launch before dispatch', async () => {
+  for (const command of ['fix', 'task']) {
+    const calls = [];
+    const runner = {
+      generateSessionId: () => id(0),
+      executeWithIsolation: async binary => {
+        calls.push(binary);
+        return { success: true, executionUuid: id(1) };
+      },
+    };
+    const execute = createIsolationAwareQueueCallback(
+      'docker',
+      runner,
+      (_, info) => calls.push(info.launchPending || info.executionUuid),
+      null,
+      false,
+      null,
+      () => {}
+    );
+    await execute({ command, url: repo, args: [repo] });
+    assert.deepEqual(calls, [true, command, id(1)]);
+  }
+});
+
+test('one-at-a-time Codex admission holds both repository commands behind live work', async () => {
+  const { SolveQueue } = await import('../src/lib/telegram/solve/queue.mjs');
+  const queue = new SolveQueue({ autoStart: false });
+  queue.checkSystemResources = async () => ({ ok: true });
+  queue.checkApiLimits = async active => ({ ok: !active, reasons: ['busy'] });
+  let active = 1;
+  queue.getExternalProcessingSnapshot = async () => ({ total: active, byTool: { codex: active } });
+  for (const command of ['fix', 'task']) queue.enqueue({ command, tool: 'codex', url: repo + command, args: [repo] });
+  assert.deepEqual(await queue.findStartableItems(), []);
+  active = 0;
+  assert.equal((await queue.findStartableItems())[0].item.command, 'fix');
+  assert.deepEqual(
+    queue.getToolQueue('codex').map(task => task.command),
+    ['fix', 'task']
+  );
+  queue.stop();
+});
+
+test('TERM cancels a closed Docker gate before handoff', { timeout: 5000 }, async t => {
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { buildDockerStartGatedCommand } = await import('../src/lib/docker/isolation/index.mjs');
+  const child = spawn('sh', ['-c', buildDockerStartGatedCommand('exit 42', id(3), { failClosed: true })]);
+  t.after(() => child.kill('SIGKILL'));
+  const exited = once(child, 'exit');
+  await new Promise(resolve => setTimeout(resolve, 150));
+  child.kill('SIGTERM');
+  assert.deepEqual(await exited, [143, null]);
+});

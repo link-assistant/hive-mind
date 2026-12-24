@@ -122,8 +122,8 @@ await test('a resource-limited start gate cannot time out into an unlimited task
     existsSync: target => ['/synthetic/host/.claude/projects', '/synthetic/host/.claude/sessions'].includes(target),
   });
   const gatedCommand = startArgs.at(-1);
-  assert.match(gatedCommand, /while \[ ! -e "\$gate" \]; do/, 'the limited task waits until the parent explicitly releases it');
-  assert.doesNotMatch(gatedCommand, /-lt 300/, 'the limited task has no timeout that could bypass failed enforcement');
+  assert.match(gatedCommand, /-lt 300/, 'the gate wait is bounded');
+  assert.match(gatedCommand, /exit 124; .*exec /, 'a timeout aborts the launch before executing the task');
 });
 
 await test('a failed resource update destroys the gated container without releasing user code', async () => {

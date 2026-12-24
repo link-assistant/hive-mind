@@ -12,7 +12,7 @@ import { findStartCommandBinary, getCommandStreamDollar, START_COMMAND_MISSING_E
 import { TASK_PAUSE_MARKER } from '../cli/tasks/pause-marker.mjs';
 
 const run = promisify(execFile);
-const CONTROL_TIMEOUT_MS = 40_000;
+const CONTROL_TIMEOUT_MS = 4_000;
 
 export async function inspectDockerContainerState(containerName, verbose = false) {
   if (!containerName) return null;
@@ -67,7 +67,7 @@ export const markDockerTaskForStop = containerName => writeDockerTaskStopMarker(
 export const cancelDockerTaskStop = containerName => writeDockerTaskStopMarker(containerName, 'cancelled');
 
 // Issue #3278: a hung daemon fails the kill instead of blocking the caller forever.
-const DOCKER_KILL_TIMEOUT_MS = 120_000;
+const DOCKER_KILL_TIMEOUT_MS = 5_000;
 
 /** Stop a Docker task without removing it, preserving completion diagnostics. */
 export async function killDockerContainer(containerName, verbose = false) {
@@ -75,10 +75,12 @@ export async function killDockerContainer(containerName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
     const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_KILL_TIMEOUT_MS) })`docker kill ${containerName}`;
+    if (result.code !== 0) return { success: false, error: result.stderr?.toString() || 'Docker kill failed' };
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' succeeded`);
     return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };
   } catch (error) {
     const stderr = error?.stderr?.toString?.().trim() || '';
+    if (result.code !== 0) return { success: false, error: result.stderr?.toString() || 'Docker kill failed' };
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' failed: ${stderr || error?.message || error}`);
     return { success: false, output: error?.stdout?.toString?.() || '', error: stderr || error?.message || String(error) };
   }

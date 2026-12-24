@@ -7,7 +7,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
-import { writeManagerJson } from '../lib/terminal.mjs';
+import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
+import { taskLink } from '../../lib/sessions/task-target.mjs';
 import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, selectedAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { withIncidentDeadline } from '../../lib/github/manager/incident.mjs';
 import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from '../../lib/github/manager/incident-publication.mjs';
@@ -21,7 +22,7 @@ export { latestAttempt, taskAttempts } from './lib/inspection.mjs';
 export { listTrackedTasks } from './list.mjs';
 
 const usage = `Usage: hive-manager tasks report [--limit NUMBER] [--group [--by-signature]]
-       hive-manager tasks report [--collect] UUID [--attempt NUMBER]
+       hive-manager tasks report [--collect] UUID_OR_TASK_URL [--attempt NUMBER] [--output-format json|text|links-notation]
        hive-manager tasks report --window UUID [--attempt NUMBER]
        hive-manager tasks report --incident UUID [--attempt NUMBER] [--host-signature NAME] [--destination OWNER/REPO [--follow-up ISSUE | --routes FILE] [--publish SHA256 [--confirm-absent TOKEN]]]
        hive-manager tasks report --incident UUID --destination OWNER/REPO --reconcile [--attempt NUMBER] [--legacy-ledger FILE] [--follow-up ISSUE | --routes FILE] [--installed-version VERSION]
@@ -141,7 +142,7 @@ async function publishIncident({ destination, followUp, title, body, marker, id,
 }
 
 async function report() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, limit: { type: 'string', default: '25' }, group: { type: 'boolean' }, 'by-signature': { type: 'boolean' }, window: { type: 'string' }, collect: { type: 'string' }, incident: { type: 'string' }, attempt: { type: 'string' }, 'host-signature': { type: 'string' }, destination: { type: 'string' }, 'follow-up': { type: 'string' }, routes: { type: 'string' }, publish: { type: 'string' }, 'confirm-absent': { type: 'string' }, reconcile: { type: 'boolean' }, 'legacy-ledger': { type: 'string' }, 'installed-version': { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { 'output-format': { type: 'string' }, help: { type: 'boolean', short: 'h' }, limit: { type: 'string', default: '25' }, group: { type: 'boolean' }, 'by-signature': { type: 'boolean' }, window: { type: 'string' }, collect: { type: 'string' }, incident: { type: 'string' }, attempt: { type: 'string' }, 'host-signature': { type: 'string' }, destination: { type: 'string' }, 'follow-up': { type: 'string' }, routes: { type: 'string' }, publish: { type: 'string' }, 'confirm-absent': { type: 'string' }, reconcile: { type: 'boolean' }, 'legacy-ledger': { type: 'string' }, 'installed-version': { type: 'string' } } });
   if (values.help) {
     process.stdout.write(usage);
     return;
@@ -153,10 +154,14 @@ async function report() {
   const hasPublicationOptions = [values.destination, values.publish, values['follow-up'], values.routes, values['host-signature'], values.reconcile, values['legacy-ledger'], values['installed-version']].some(value => value !== undefined);
   if (collect !== undefined) {
     if (values.group || values.window !== undefined || values.incident !== undefined || hasPublicationOptions) throw new Error('Collect evidence for one task separately from the other report modes.');
-    validateTaskUuid(collect);
-    const tasks = await reportTasks();
-    const result = await collectTaskEvidence(tasks, { uuid: collect, attempt: requestedAttempt(values.attempt) });
-    writeManagerJson(result);
+    const url = taskLink(collect);
+    if (!url) validateTaskUuid(collect);
+    const tasks = await trackedRecords({ report: true });
+    const selected = selectTargets(tasks, collect);
+    if (url && !selected.length) throw new Error('No tracked execution matches that URL.');
+    const results = [];
+    for (const uuid of selected.length ? selected.map(task => task.uuid) : [collect]) results.push(await collectTaskEvidence(tasks, { uuid, attempt: requestedAttempt(values.attempt) }));
+    outputTasks(url ? results : results[0], values['output-format']);
     return;
   }
   if (values.window !== undefined) {
@@ -164,7 +169,9 @@ async function report() {
     const attempt = requestedAttempt(values.attempt);
     validateTaskUuid(values.window);
     const { startedAt, finishedAt } = inspectTaskWindow(await listTrackedTasks(), { uuid: values.window, attempt });
-    process.stdout.write(`${startedAt}\t${finishedAt ?? 'now'}\n`);
+    const end = finishedAt ?? new Date().toISOString();
+    if (values['output-format']) outputTasks({ startedAt, finishedAt: end }, values['output-format']);
+    else process.stdout.write(`${startedAt}\t${end}\n`);
     return;
   }
   if (values.incident !== undefined) {
@@ -203,7 +210,7 @@ async function report() {
   validateReportLimit(limit);
   const tasks = await reportTasks();
   const result = values['by-signature'] ? await groupTaskFailuresBySignature(tasks, { limit }) : values.group ? groupTaskFailures(tasks, { limit }) : inspectTasks(tasks, { limit });
-  writeManagerJson(result);
+  outputTasks(result, values['output-format']);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

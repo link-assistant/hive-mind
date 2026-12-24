@@ -341,6 +341,28 @@ function makeStubQueue({ items = [], processing = [] } = {}) {
   assert(stopCalledWith === UUID, '/stop <url> stops a tracked session even without a solve queue', { stopCalledWith });
 }
 
+{
+  const bot = makeStubBot();
+  const repo = 'https://github.com/owner/project';
+  const ids = [UUID, '00000000-eeee-4444-aaaa-555555555555'];
+  const stopped = [];
+  const active = ids.map((sessionName, i) => ({ sessionName, sessionInfo: { sessionId: sessionName, url: repo + (i ? '/issues/5' : ''), isolationBackend: 'docker' } }));
+  registerStartStopCommands(
+    bot,
+    makeOptions({
+      getActiveSessions: () => active,
+      stopTrackedDockerSession: async (id, options) => {
+        stopped.push([id, options.force]);
+        return { success: true };
+      },
+    })
+  );
+  const ctx = makeCtx({ text: '/stop ' + repo + ' --force' });
+  await bot.handlers.stop(ctx);
+  assert(stopped.length === 2 && stopped.every(([id, force]) => ids.includes(id) && force), 'repo stop reaches every matching session');
+  assert(ctx.edits.length === 2 && ctx.replies.length === 2, 'each matching session receives its own acknowledgement and result');
+}
+
 // -------------------------- summary ------------------------------------------
 console.log('\n' + '='.repeat(80));
 console.log(`Result: ${passed} passed, ${failed} failed`);

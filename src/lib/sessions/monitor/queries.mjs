@@ -26,6 +26,7 @@ import { getNonIsolationSessionProgress } from '../../cli/start-screen-exit-mark
  * @param {(sessionName: string) => Promise<boolean>} deps.checkScreenSessionExists
  * @returns {{hasActiveSessionForUrl: Function, findStoppableSessionByUrl: Function, hasActiveSessionForUrlAsync: Function, getRunningTrackedIsolationSessions: Function, getRunningSessionItems: Function, getSessionStats: Function, findTrackedSessionByIdentifier: Function}}
  */
+import { matchesTaskLink } from '../task-target.mjs';
 export function createSessionRegistryQueries({ activeSessions, normalizeSessionUrl, isNonIsolationSessionActive, getIsolationSessionState, checkScreenSessionExists }) {
   /**
    * Issue #1567: Check if there's an active session for a given URL.
@@ -58,7 +59,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
       if (!sessionInfo.isolationBackend && !isNonIsolationSessionActive(sessionName, sessionInfo, verbose)) {
         continue;
       }
-      if (sessionInfo.url && normalizeSessionUrl(sessionInfo.url) === normalizedUrl) {
+      if ((sessionInfo.url && normalizeSessionUrl(sessionInfo.url) === normalizedUrl) || matchesTaskLink(url, sessionInfo, { includeChildren: false })) {
         if (verbose) {
           const mode = sessionInfo.isolationBackend ? `isolation:${sessionInfo.isolationBackend}` : 'non-isolation (timeout-based)';
           console.log(`[VERBOSE] Found active session for URL ${url}: ${sessionName} (${mode})`);
@@ -151,7 +152,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     const normalizedUrl = normalizeSessionUrl(url);
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
       if (sessionName === options.exceptSessionName) continue;
-      if (!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) {
+      if ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && !matchesTaskLink(url, sessionInfo, { includeChildren: false })) {
         continue;
       }
       if (sessionInfo.explicitResumePending) return { isActive: true, sessionName, status: 'resuming' };

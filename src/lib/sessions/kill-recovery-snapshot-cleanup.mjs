@@ -56,7 +56,7 @@ export function describeDockerTaskLaunch(argv) {
   const index = argv.indexOf(HANDOFF_ARGV0);
   const commandHandoff = index > 0 && String(argv[index - 1]).includes('exec sh "$p"');
   const gate = argv.find(part => typeof part === 'string' && part.startsWith('gate=') && part.includes(GATE_MARKER));
-  return { commandHandoff, startGate: gate ? (gate.includes('"$i" -lt') ? 'timed' : 'fail-closed') : null };
+  return { commandHandoff, startGate: gate ? (gate.includes('"$i" -lt') && !gate.includes('|| exit 124') ? 'timed' : 'fail-closed') : null };
 }
 
 /** `docker inspect` the container's launch command; null when unavailable. */

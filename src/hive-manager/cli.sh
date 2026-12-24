@@ -183,6 +183,7 @@ maintenance_spec() {
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
+    task-control) bin=hive-manager; module=hive-manager/task/control.mjs ;;
     task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;
     task-report) bin=hive-manager; module=hive-manager/task/report.mjs ;;
     task-report-batch) bin=hive-manager; module=hive-manager/task/report-batch.mjs ;;
@@ -2481,7 +2482,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2529,6 +2530,7 @@ main() {
     tasks)
       shift
       case "${1-}" in
+        status|stop) run_maintenance task-control "$@" ;;
         report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
         cleanup|cleanup-dry-run)
           if [[ ${2-} == --help ]]; then

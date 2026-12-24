@@ -49,7 +49,8 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
       }
       if (dockerState === 'running' && runner.isExecutingSessionStatus?.(statusResult?.status)) statusResult = { ...statusResult, dockerState };
       if (dockerState === 'paused' || (isIndeterminateDockerState(dockerState) && isSessionPaused(sessionInfo))) return { running: true, exitCode: null, status: 'paused', statusResult };
-      if ((wasPaused || sessionInfo.stopRequestedByUser) && ['exited', 'dead', 'removed'].includes(dockerState)) {
+      const externalStop = statusResult?.stopRequestedAt || statusResult?.options?.stopRequestedAt;
+      if ((wasPaused || sessionInfo.stopDeliveredAt || externalStop || (sessionInfo.stopRequestedByUser && !sessionInfo.launchPending && !sessionInfo.stopPending)) && ['exited', 'dead', 'removed'].includes(dockerState)) {
         const exitCode = normalizeExitCode(statusResult?.exitCode);
         return { running: false, exitCode, status: 'stopped', statusResult: { ...statusResult, status: 'stopped', containerRemoved: dockerState === 'removed' } };
       }

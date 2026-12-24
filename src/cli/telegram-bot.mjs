@@ -1000,7 +1000,7 @@ const { registerStartStopCommands } = await import('../lib/telegram/commands/tel
 const { registerPauseResumeCommands } = await import('../lib/telegram/commands/telegram-pause-resume-command.mjs');
 const { registerLogCommand } = await import('../lib/telegram/commands/telegram-log-command.mjs');
 registerTopCommand(bot, sharedCommandOpts);
-const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, getSolveQueue, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
+const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, getSolveQueue, getActiveSessions, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
 const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: url => launchingUrls.claim(url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase()) });
 await registerLogCommand(bot, sharedCommandOpts);
 await registerTerminalWatchCommand(bot, sharedCommandOpts);

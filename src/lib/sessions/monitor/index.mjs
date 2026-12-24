@@ -48,6 +48,7 @@ import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
 import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from '../../github/pulls/session-own-pr.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from '../completion-state.mjs';
+import { createStopWatch } from './stop-watch.mjs';
 import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
@@ -161,6 +162,11 @@ export async function checkScreenSessionExists(sessionName) {
  */
 export function trackSession(sessionName, sessionInfo, verbose = false) {
   activeSessions.set(sessionName, sessionInfo);
+  if (sessionInfo.stopPending && !sessionInfo.launchPending) {
+    setImmediate(() => {
+      if (activeSessions.get(sessionName) === sessionInfo && sessionInfo.stopPending) void stopTrackedDockerSession(sessionName, sessionInfo.stopPending);
+    });
+  }
   const mode = sessionInfo.isolationBackend ? `isolation:${sessionInfo.isolationBackend}` : 'screen';
   if (verbose) {
     console.log(`[VERBOSE] Session ${sessionName} tracked in memory (mode: ${mode})`);
@@ -697,6 +703,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // when the status record is unavailable. Terminal $ statuses are
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
+    if (dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;
     exitCode = state.exitCode;
@@ -1211,7 +1218,19 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
       console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
     });
   };
-  const timer = setInterval(runMonitor, intervalMs);
+  const onError = error => console.error('[session-monitor] Fast stop check failed:', error.message);
+  const watch = createStopWatch({ sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, onError });
+  let next = Date.now() + intervalMs;
+  const timer = setInterval(
+    () => {
+      watch().catch(onError);
+      if (Date.now() >= next) {
+        next = Date.now() + intervalMs;
+        runMonitor();
+      }
+    },
+    Math.min(intervalMs, 1500)
+  );
   runMonitor();
   const storage = sessionStore ? `durable+in-memory (${sessionStore.snapshotPath})` : 'in-memory';
   console.log(`📊 Session monitoring started (checking every ${intervalMs / 1000} seconds, storage: ${storage})`);

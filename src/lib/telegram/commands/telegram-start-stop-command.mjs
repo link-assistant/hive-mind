@@ -29,7 +29,8 @@
  */
 
 import { extractSessionIdFromText } from './telegram-log-command.mjs';
-import { parseGitHubUrl } from '../../github/index.mjs';
+import { matchesTaskLink, taskLink } from '../../sessions/task-target.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { getTelegramCommandArgumentsText } from '../messages/telegram-command-text.mjs';
 import { cleanNonPrintableChars, escapeMarkdown } from '../messages/telegram-markdown.mjs';
 // Issue #2166: every reply/edit in this module goes through the one send funnel
@@ -160,13 +161,13 @@ export function extractStopSessionId(text, repliedTo) {
  * @param {string} text
  * @returns {string|null}
  */
-function findFirstIssueOrPullUrl(text) {
+function findFirstTaskUrl(text) {
   if (!text || typeof text !== 'string') return null;
   for (const rawWord of text.split(/\p{White_Space}+/u)) {
     const word = cleanNonPrintableChars(rawWord);
     if (!word) continue;
-    const parsed = parseGitHubUrl(word);
-    if (parsed.valid && (parsed.type === 'issue' || parsed.type === 'pull')) {
+    const parsed = taskLink(word.replace(/^[<(`]+|[>)`,]+$/g, ''));
+    if (parsed) {
       // Issue #2166: match on what the bot interprets, not on the fragment the
       // user happened to copy along with the link.
       return parsed.canonical || parsed.normalized;
@@ -204,10 +205,10 @@ export function extractStopTarget(text, repliedTo) {
   const replyUuid = extractSessionIdFromText(replyText);
   if (replyUuid) return { kind: 'uuid', value: replyUuid, source: 'reply' };
 
-  const argUrl = findFirstIssueOrPullUrl(argText);
+  const argUrl = findFirstTaskUrl(argText);
   if (argUrl) return { kind: 'url', value: argUrl, source: 'argument' };
 
-  const replyUrl = findFirstIssueOrPullUrl(replyText);
+  const replyUrl = findFirstTaskUrl(replyText);
   if (replyUrl) return { kind: 'url', value: replyUrl, source: 'reply' };
 
   return { kind: null, value: null, source: null };
@@ -468,7 +469,7 @@ export function registerStartStopCommands(bot, options) {
    * @param {Object} ctx - Telegraf context
    * @param {string} sessionId - UUID of the session to stop
    */
-  async function runStopIsolatedSessionFlow(ctx, sessionId) {
+  async function runStopIsolatedSessionFlow(ctx, sessionId, known) {
     const message = ctx.message;
     const ack = await safeReply(ctx, `⏹️ Asking session \`${sessionId}\` to stop (sending CTRL+C via \`$ --stop\`)…`, {
       parse_mode: 'Markdown',
@@ -477,25 +478,28 @@ export function registerStartStopCommands(bot, options) {
 
     const requestedBy = ctx.from?.username ? `@${ctx.from.username}` : ctx.from?.first_name || null;
     let result;
+    let track;
+    const force = /(?:^|\s)--force(?:\s|$)/.test(message.text);
     try {
-      const track = options.stopTrackedDockerSession && (await lookupTrackedSessionInfo(sessionId));
-      if (track?.isolationBackend === 'docker') {
-        result = await options.stopTrackedDockerSession(sessionId, { requestedBy, verbose: VERBOSE });
+      track = known === undefined ? await lookupTrackedSessionInfo(sessionId) : known;
+      if (track?.isolationBackend && options.stopTrackedDockerSession) {
+        result = await options.stopTrackedDockerSession(sessionId, { requestedBy, verbose: VERBOSE, force });
       } else {
-        // Mark before the signal so completion can report an intentional stop.
-        await markSessionStopRequestedSafe(sessionId, requestedBy);
-        result = await stopIsolatedSessionImpl(sessionId, VERBOSE);
+        result = await stopIsolatedSessionImpl(sessionId, VERBOSE, { force });
+        if (result.success) await markSessionStopRequestedSafe(sessionId, requestedBy);
       }
     } catch (error) {
-      console.error('[ERROR] /stop: stopIsolatedSession threw:', error);
       result = { success: false, output: '', error: error?.message || String(error) };
     }
 
-    const trimmedOutput = (result.output || '').toString().trim();
-    const trimmedError = (result.error || '').toString().trim();
-    const warning = (result.warning || '').toString().trim();
+    const trimmedOutput = sanitizeCredentialText(result.output || '').trim();
+    const trimmedError = sanitizeCredentialText(result.error || '').trim();
+    if (!result.success) console.error('[telegram-bot] session_stop_failed', { sessionId, executionUuid: track?.executionUuid, url: track?.url || extractStopTarget(message.text, message.reply_to_message).value, tracked: Boolean(track), launchPending: track?.launchPending, error: trimmedError });
+    const warning = sanitizeCredentialText(result.warning || '').trim();
     const lines = [];
-    if (result.success) {
+    if (result.pending) {
+      lines.push(`⏳ Stop pending for session \`${sessionId}\`. It will be sent as soon as the execution is registered.`);
+    } else if (result.success) {
       lines.push(`✅ Stop request sent to session \`${sessionId}\`.`);
       lines.push('');
       lines.push('The session should terminate shortly.');
@@ -603,7 +607,13 @@ export function registerStartStopCommands(bot, options) {
     const message = ctx.message;
     const repliedTo = message?.reply_to_message || null;
     let target = extractStopTarget(message?.text || '', repliedTo);
-    const name = getTelegramCommandArgumentsText(message?.text).trim();
+    const name = getTelegramCommandArgumentsText(message?.text)
+      .replace(/(?:^|\s)--force(?=\s|$)/g, '')
+      .trim();
+    if (!target.kind && (/https?:\/\//i.test(name) || message.text.includes('--force'))) {
+      await safeReply(ctx, 'Invalid stop target. Use a session UUID, execution UUID or task URL.');
+      return;
+    }
     if (target.source !== 'argument' && /^[a-z\d][a-z\d_.-]*$/i.test(name)) {
       const info = await lookupTrackedSessionInfo(name);
       if (info?.isolationBackend === 'docker') target = { kind: 'uuid', value: name, source: 'argument' };
@@ -620,11 +630,11 @@ export function registerStartStopCommands(bot, options) {
       try {
         sessionInfo = await lookupTrackedSessionInfo(sessionId);
       } catch (error) {
-        console.error('[ERROR] /stop: getTrackedSessionInfo failed:', error);
+        console.error('[ERROR] /stop: getTrackedSessionInfo failed:', sessionId, sanitizeCredentialText(error.message));
       }
       const ok = await authorizeTargetedStop(ctx, 'UUID', { sessionInfo });
       if (!ok) return;
-      await runStopIsolatedSessionFlow(ctx, sessionId);
+      await runStopIsolatedSessionFlow(ctx, sessionId, sessionInfo);
       return;
     }
 
@@ -634,6 +644,30 @@ export function registerStartStopCommands(bot, options) {
       const shownUrl = escapeMarkdown(url);
       VERBOSE && console.log(`[VERBOSE] /stop: detected URL ${url} (source=${target.source})`);
 
+      if (options.getActiveSessions) {
+        const queue = getSolveQueue?.();
+        const active = options.getActiveSessions().filter(({ sessionInfo: info }) => !info.retainedForResume && !info.completionNotifiedAt && matchesTaskLink(url, info));
+        const queued = [...(queue?.queue || []), ...(queue?.dependencies?.list() || []), ...(queue?.processing?.values() || [])].filter(item => matchesTaskLink(url, item) && !active.some(entry => entry.sessionName === item.sessionName));
+        if (active.length || queued.length) {
+          await Promise.all(
+            active.map(async ({ sessionName, sessionInfo }) => {
+              if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo }))) return;
+              if (sessionInfo.isolationBackend) await runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
+              else await safeReply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
+            })
+          );
+          for (const queueItem of queued) {
+            if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) continue;
+            if (queue.cancel(queueItem.id)) {
+              await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { safeEditMessageText, verbose: VERBOSE });
+              await safeReply(ctx, `Cancelled \`${queueItem.id}\` for ${escapeMarkdown(queueItem.url)}.`);
+            } else if (UUID_RE.test(queueItem.sessionName)) await runStopIsolatedSessionFlow(ctx, queueItem.sessionName);
+            else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
+          }
+          return;
+        }
+        console.warn('[telegram-bot] session_stop_failed', { url, tracked: false, error: 'No matching tasks' });
+      }
       // Look up the queue item AND any running detached session BEFORE auth so
       // we can allow the original task requester to cancel their own task in a
       // group (#1783), regardless of whether the task is still queued or already

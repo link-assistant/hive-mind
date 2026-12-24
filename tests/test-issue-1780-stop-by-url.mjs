@@ -80,7 +80,7 @@ assertEqual(extractStopTarget('/stop please', null), { kind: null, value: null, 
 
 assertEqual(extractStopTarget('/stop https://example.com/foo/bar', null), { kind: null, value: null, source: null }, 'non-GitHub URL returns null');
 
-assertEqual(extractStopTarget('/stop https://github.com/owner/repo', null), { kind: null, value: null, source: null }, 'GitHub URL that is not an issue/PR returns null');
+assertEqual(extractStopTarget('/stop https://github.com/owner/repo', null), { kind: 'url', value: 'https://github.com/owner/repo', source: 'argument' }, 'GitHub repository URL targets tasks and never pauses chat');
 
 // Multiple URLs in reply — first issue/PR URL wins.
 assertEqual(extractStopTarget('/stop', { text: `${PR_URL} and also ${ISSUE_URL}` }), { kind: 'url', value: PR_URL, source: 'reply' }, 'first issue/PR URL in reply wins');

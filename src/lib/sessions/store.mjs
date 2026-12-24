@@ -99,6 +99,8 @@ const PERSISTABLE_FIELDS = [
   'killRecoveryStartedAt',
   'killRecoveryLogStartBytes',
   'recoveryLifecycle',
+  'stopPending',
+  'stopDeliveredAt',
   'stopRequestedByUser',
   'stopRequestedBy',
   'paused',

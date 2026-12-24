@@ -1,3 +1,4 @@
+import { parseIssueBranchName } from '../issue-branch.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 /**
@@ -9,7 +10,6 @@ import { currentHost } from '../../git-hosting/context.mjs';
  * attachments must use the session's own PR: the one on branch `issue-<n>-*`,
  * never one whose branch belongs to another issue.
  */
-const ISSUE_BRANCH_RE = /^issue-(\d+)-/i;
 const PULL_URL_RE = /https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[\w./-]+\/(?:pull|pull-requests|-\/merge_requests)\/[1-9]\d*\b/g;
 const LABELED_PULL_URL_RE = new RegExp('PR URL:\\s+(' + PULL_URL_RE.source + ')', 'g');
 function ownUrl(url, ctx) {
@@ -24,8 +24,7 @@ function ownUrl(url, ctx) {
 
 /** Issue number encoded in a solve branch name, or null for any other branch. */
 export function branchIssueNumber(branch) {
-  const match = ISSUE_BRANCH_RE.exec(String(branch || ''));
-  return match ? Number(match[1]) : null;
+  return Number(parseIssueBranchName(branch)?.issueNumber) || null;
 }
 
 /**

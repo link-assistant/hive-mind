@@ -1,3 +1,4 @@
+import { guardIssueCreation } from './open-for-issue.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { validPath } from '../../git-hosting/hosts.mjs';
 import { comparisonSource, namespaceOf } from '../repositories/repository-names.mjs';
@@ -738,6 +739,7 @@ Proceed.
           }
         }
 
+        if (argv.autoContinue && issueNumber) await guardIssueCreation({ $, owner, repo, issueNumber });
         // Create draft pull request
         await log(formatAligned('🔀', 'Creating PR:', 'Draft pull request...'));
         if (argv.baseBranch) {

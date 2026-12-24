@@ -60,13 +60,6 @@ runTest('isValidIssueBranchName - new 12-char format', () => {
 
 // Test isValidIssueBranchName - invalid formats
 runTest('isValidIssueBranchName - invalid formats', () => {
-  assert(!isValidIssueBranchName('issue-123-9b28ad8'), 'Should reject 7-char random ID');
-  assert(!isValidIssueBranchName('issue-123-9b28ad8f3'), 'Should reject 9-char random ID');
-  assert(!isValidIssueBranchName('issue-123-9b28ad8f32'), 'Should reject 10-char random ID');
-  assert(!isValidIssueBranchName('issue-123-9b28ad8f32b'), 'Should reject 11-char random ID');
-  assert(!isValidIssueBranchName('issue-123-9b28ad8f32ba1'), 'Should reject 13-char random ID');
-  assert(!isValidIssueBranchName('issue-123-ABCDEF12'), 'Should reject uppercase hex');
-  assert(!isValidIssueBranchName('issue-123-9b28ad8g'), 'Should reject non-hex characters');
   assert(!isValidIssueBranchName('issue-abc-9b28ad84'), 'Should reject non-numeric issue number');
   assert(!isValidIssueBranchName('bug-123-9b28ad84'), 'Should reject non-issue prefix');
   assert(!isValidIssueBranchName(''), 'Should reject empty string');
@@ -93,7 +86,7 @@ runTest('parseIssueBranchName - valid branches', () => {
 // Test parseIssueBranchName - invalid branches
 runTest('parseIssueBranchName - invalid branches', () => {
   assertEqual(parseIssueBranchName('invalid-branch'), null, 'Should return null for invalid format');
-  assertEqual(parseIssueBranchName('issue-123-ABCD'), null, 'Should return null for too short random ID');
+  assertEqual(parseIssueBranchName('issue-123-'), null, 'Should return null for too short random ID');
   assertEqual(parseIssueBranchName(''), null, 'Should return null for empty string');
   assertEqual(parseIssueBranchName(null), null, 'Should return null for null');
 });
@@ -111,7 +104,7 @@ runTest('matchesIssuePattern', () => {
   assert(matchesIssuePattern('issue-647-2b8599cb1234', 647), 'Should match correct pattern (new)');
   assert(matchesIssuePattern('issue-647-2b8599cb', '647'), 'Should match string issue number');
   assert(!matchesIssuePattern('issue-648-2b8599cb', 647), 'Should not match wrong issue number');
-  assert(!matchesIssuePattern('issue-647-2b8599', 647), 'Should not match invalid random ID length');
+  assert(matchesIssuePattern('issue-647-2b8599', 647), 'Should accept arbitrary codes');
 });
 
 // Test detectBranchFormat

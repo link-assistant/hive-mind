@@ -21,7 +21,7 @@ import { parseCloudUrl, cloudItems } from '../../git-hosting/hosts.mjs';
 import path from 'node:path';
 
 import { classifyExitStatus, isExecutingSessionStatus, isFailureSessionStatus, isTerminalSessionStatus, normalizeExitCode } from '../../sessions/status.mjs';
-import { isValidIssueBranchName, parseIssueBranchName } from '../../github/repositories/branch.mjs';
+import { detectBranchFormat, isValidIssueBranchName, parseIssueBranchName } from '../../github/repositories/branch.mjs';
 
 /**
  * Directory names directly under the tmp root that must never be removed by
@@ -203,7 +203,7 @@ export function folderMatchesActiveTask(gitInfo, matchers) {
       return m;
     }
     // 2. issue-{number}-{hex} prefix match scoped to the same repository.
-    if (m.issueNumber != null && gitInfo.branch && isValidIssueBranchName(gitInfo.branch, m.issueNumber)) {
+    if (m.issueNumber != null && gitInfo.branch && detectBranchFormat(gitInfo.branch) && isValidIssueBranchName(gitInfo.branch, m.issueNumber)) {
       const repoMatches = remotes.length === 0 || remotes.some(r => sameRepo(r, m));
       if (repoMatches) return m;
     }
@@ -443,7 +443,7 @@ export function formatEntryContext(item) {
     // derive the issue number from the folder's branch so every hive-mind
     // folder in the listing still shows which issue it belongs to.
     if (!item?.activeTask && !item?.session && gitInfo.branch) {
-      const parsed = parseIssueBranchName(gitInfo.branch);
+      const parsed = detectBranchFormat(gitInfo.branch) && parseIssueBranchName(gitInfo.branch);
       if (parsed) gitParts.push(`issue #${parsed.issueNumber}`);
     }
     if (gitParts.length > 0) details.push(gitParts.join(', '));

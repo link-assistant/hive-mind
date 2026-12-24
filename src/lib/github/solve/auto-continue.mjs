@@ -34,7 +34,7 @@ const { getIssueBranchPrefix, matchesIssuePattern } = branchLib;
 
 // Import GitHub-related functions
 const githubLib = await import('../index.mjs');
-const { checkFileInBranch } = githubLib;
+import { openPullsForIssue } from '../pulls/open-for-issue.mjs';
 
 // Import validation functions for time parsing
 import * as validation from '../../cli/solve/validation.mjs';
@@ -49,7 +49,7 @@ const sentryLib = await import('../../telemetry/sentry.mjs');
 const { reportError } = sentryLib;
 
 // Import configuration
-import { autoContinue, limitReset } from '../../config/config.mjs';
+import { limitReset } from '../../config/config.mjs';
 import { formatAutoIterationLimit, hasReachedAutoIterationLimit, normalizeAutoIterationCounter, normalizeAutoIterationLimit } from '../../automation/auto-iteration-limits.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
@@ -281,166 +281,18 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
   }
 };
 
-/**
- * Collect candidate PRs for an issue from two complementary sources, deduped by
- * PR number.
- *
- * Issue #1895: a pull request that targets a NON-default base branch (for
- * example a stacked sub-issue branch like `issue-47-...`, or any PR created with
- * `--base-branch <not-main>`) never appears in GitHub's `linked:issue` search,
- * because GitHub only registers closing references for PRs merged into the
- * repository's default branch. Relying on the `linked:issue` search alone makes
- * `--auto-continue` blind to those PRs and silently create a duplicate. We
- * therefore ALSO search by the deterministic `issue-{N}-{hash}` head-branch
- * name, which is a reliable signal regardless of which base branch the PR
- * targets. Source 1 (the legacy `linked:issue` search) is preserved so previous
- * linking behavior is unchanged; source 2 only ever adds PRs that source 1
- * would have missed.
- *
- * The two result sets are merged and deduped by PR number; callers still apply
- * `matchesIssuePattern` to reject any unrelated branch the search may surface.
- *
- * @param {Object} options
- * @param {Function} options.$ - command-stream `$` exec helper (injected for testability)
- * @param {string} options.owner
- * @param {string} options.repo
- * @param {string|number} options.issueNumber
- * @returns {Promise<Array<{number:number, createdAt?:string, headRefName?:string, isDraft?:boolean, state?:string}>>}
- */
-export const collectIssuePrCandidates = async ({ $: dollar = $, owner, repo, issueNumber }) => {
-  const candidates = new Map();
-  const collect = result => {
-    if (!result || result.code !== 0) {
-      return;
-    }
-    let parsed;
-    try {
-      parsed = JSON.parse(result.stdout.toString().trim() || '[]');
-    } catch {
-      parsed = [];
-    }
-    for (const pr of parsed) {
-      if (pr && pr.number !== undefined && pr.number !== null) {
-        // Keep the first occurrence; the linked search runs first and both
-        // sources return the same shape, so dedup order is irrelevant.
-        if (!candidates.has(pr.number)) {
-          candidates.set(pr.number, pr);
-        }
-      }
-    }
-  };
+export const collectIssuePrCandidates = options => openPullsForIssue({ $, ...options });
 
-  // Source 1 (legacy behavior, preserved): PRs GitHub reports as linked.
-  collect(await dollar`gh pr list --repo ${owner}/${repo} --search "linked:issue-${issueNumber}" --json number,createdAt,headRefName,isDraft,state --limit 10`);
-
-  // Source 2 (issue #1895): PRs whose head branch matches this issue's naming
-  // convention — reliably surfaces PRs targeting a non-default base branch.
-  collect(await dollar`gh pr list --repo ${owner}/${repo} --search "head:${getIssueBranchPrefix(issueNumber)}" --json number,createdAt,headRefName,isDraft,state --limit 20`);
-
-  return [...candidates.values()];
-};
-
-// Auto-continue logic: check for existing PRs if --auto-continue is enabled
-export const checkExistingPRsForAutoContinue = async (argv, isIssueUrl, owner, repo, urlNumber) => {
-  let isContinueMode = false;
-  let prNumber = null;
-  let prBranch = null;
-  let issueNumber = null;
-
-  if (argv.autoContinue && isIssueUrl) {
-    issueNumber = urlNumber;
-    await log(`🔍 Auto-continue enabled: Checking for existing PRs for issue #${issueNumber}...`);
-
-    try {
-      // Get all candidate PRs for this issue. Issue #1895: this includes PRs
-      // targeting a non-default base branch (found by head-branch name), which
-      // GitHub's `linked:issue` search omits.
-      const prs = await collectIssuePrCandidates({ $, owner, repo, issueNumber });
-
-      {
-        if (prs.length > 0) {
-          await log(`📋 Found ${prs.length} existing PR(s) for issue #${issueNumber}`);
-
-          // Find PRs that are older than 24 hours
-          const now = new Date();
-          const twentyFourHoursAgo = new Date(now.getTime() - autoContinue.ageThresholdHours * 60 * 60 * 1000);
-
-          for (const pr of prs) {
-            const createdAt = new Date(pr.createdAt);
-            const ageHours = Math.floor((now - createdAt) / (1000 * 60 * 60));
-
-            await log(`  PR #${pr.number}: created ${ageHours}h ago (${pr.state}, ${pr.isDraft ? 'draft' : 'ready'})`);
-
-            // Check if PR is open (not closed)
-            if (pr.state === 'OPEN') {
-              // CRITICAL: Validate that branch name matches the expected pattern for this issue
-              // Branch naming convention: issue-{issueNumber}-{randomHash} (supports both 8-char legacy and 12-char new formats)
-              if (!matchesIssuePattern(pr.headRefName, issueNumber)) {
-                const expectedBranchPrefix = getIssueBranchPrefix(issueNumber);
-                await log(`  PR #${pr.number}: Branch '${pr.headRefName}' doesn't match expected pattern '${expectedBranchPrefix}*' - skipping`);
-                continue;
-              }
-
-              // Check if CLAUDE.md or .gitkeep exists in this PR branch
-              // If neither exists, it means work was completed and files were removed
-              const claudeMdExists = await checkFileInBranch(owner, repo, 'CLAUDE.md', pr.headRefName);
-              const gitkeepExists = await checkFileInBranch(owner, repo, '.gitkeep', pr.headRefName);
-
-              if (argv.resume || (!claudeMdExists && !gitkeepExists)) {
-                await log(`✅ Auto-continue: Using PR #${pr.number} (continuing existing branch: ${pr.headRefName})`);
-
-                // Switch to continue mode immediately (don't wait 24 hours if both files are missing)
-                isContinueMode = true;
-                prNumber = pr.number;
-                prBranch = pr.headRefName;
-                if (argv.verbose) {
-                  await log('   Continue mode activated: Auto-continue (initial commit files missing)', { verbose: true });
-                  await log(`   PR Number: ${prNumber}`, { verbose: true });
-                  await log(`   PR Branch: ${prBranch}`, { verbose: true });
-                }
-                break;
-              } else if (createdAt < twentyFourHoursAgo) {
-                await log(`✅ Auto-continue: Using PR #${pr.number} (created ${ageHours}h ago, branch: ${pr.headRefName})`);
-
-                // Switch to continue mode
-                isContinueMode = true;
-                prNumber = pr.number;
-                prBranch = pr.headRefName;
-                if (argv.verbose) {
-                  await log('   Continue mode activated: Auto-continue (24h+ old PR)', { verbose: true });
-                  await log(`   PR Number: ${prNumber}`, { verbose: true });
-                  await log(`   PR Branch: ${prBranch}`, { verbose: true });
-                  await log(`   PR Age: ${ageHours} hours`, { verbose: true });
-                }
-                break;
-              } else {
-                await log(`  PR #${pr.number}: CLAUDE.md exists, age ${ageHours}h < 24h - skipping`);
-              }
-            }
-          }
-
-          if (!isContinueMode) {
-            await log('⏭️  No suitable PRs found (missing CLAUDE.md or older than 24h) - creating new PR as usual');
-          }
-        } else {
-          await log(`📝 No existing PRs found for issue #${issueNumber} - creating new PR`);
-        }
-      }
-    } catch (prSearchError) {
-      reportError(prSearchError, {
-        context: 'check_existing_pr_for_issue',
-        owner,
-        repo,
-        issueNumber,
-        operation: 'search_issue_prs',
-      });
-      await log(`⚠️  Warning: Could not search for existing PRs: ${prSearchError.message}`, { level: 'warning' });
-      await log('   Continuing with normal flow...');
-    }
-  }
-
-  return { isContinueMode, prNumber, prBranch, issueNumber };
-};
+export async function checkExistingPRsForAutoContinue(argv, isIssueUrl, owner, repo, issueNumber) {
+  if (!argv.autoContinue || !isIssueUrl) return { isContinueMode: false };
+  const prs = await collectIssuePrCandidates({ owner, repo, issueNumber });
+  if (!prs.length) return { isContinueMode: false, issueNumber };
+  const [pr] = prs;
+  if (!pr.headRefName) throw new Error(`Cannot determine branch for open PR #${pr.number}`);
+  if (prs.length > 1) await log(`Open PRs for #${issueNumber}: ${prs.map(item => '#' + item.number).join(', ')}. Selecting the lowest PR number.`);
+  await log(`✅ Auto-continue: Using PR #${pr.number} (continuing existing branch: ${pr.headRefName})`);
+  return { isContinueMode: true, prNumber: pr.number, prBranch: pr.headRefName, issueNumber };
+}
 
 // Process PR URL mode and extract issue information
 export const processPRMode = async (isPrUrl, urlNumber, owner, repo, argv) => {
@@ -538,6 +390,9 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
   const issueNumber = urlNumber;
   await log(`🔍 Auto-continue enabled: Checking for existing PRs for issue #${issueNumber}...`);
 
+  const existing = await checkExistingPRsForAutoContinue(argv, isIssueUrl, owner, repo, issueNumber);
+  if (existing.isContinueMode) return existing;
+
   // Check for existing branches in the repository (main repo or fork)
   let existingBranches = [];
 
@@ -632,102 +487,12 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
     }
   }
 
-  // Keep the heads of active PRs out of the existing-branch fallback.
-  const activePrBranches = new Set();
-  try {
-    // Get all candidate PRs for this issue. Issue #1895: this includes PRs
-    // targeting a non-default base branch (found by head-branch name), which
-    // GitHub's `linked:issue` search omits — critical so --auto-continue
-    // detects and resumes the existing PR instead of creating a duplicate.
-    const prs = await collectIssuePrCandidates({ $, owner, repo, issueNumber });
-
-    {
-      if (prs.length > 0) {
-        await log(`📋 Found ${prs.length} existing PR(s) for issue #${issueNumber}`);
-
-        // Find PRs that are older than 24 hours
-        const now = new Date();
-        const twentyFourHoursAgo = new Date(now.getTime() - autoContinue.ageThresholdHours * 60 * 60 * 1000);
-
-        for (const pr of prs) {
-          const createdAt = new Date(pr.createdAt);
-          const ageHours = Math.floor((now - createdAt) / (1000 * 60 * 60));
-
-          await log(`  PR #${pr.number}: created ${ageHours}h ago (${pr.state}, ${pr.isDraft ? 'draft' : 'ready'})`);
-
-          // Check if PR is open (not closed)
-          if (pr.state === 'OPEN') {
-            // CRITICAL: Validate that branch name matches the expected pattern for this issue
-            // Branch naming convention: issue-{issueNumber}-{randomHash} (supports both 8-char legacy and 12-char new formats)
-            if (!matchesIssuePattern(pr.headRefName, issueNumber)) {
-              const expectedBranchPrefix = getIssueBranchPrefix(issueNumber);
-              await log(`  PR #${pr.number}: Branch '${pr.headRefName}' doesn't match expected pattern '${expectedBranchPrefix}*' - skipping`);
-              continue;
-            }
-
-            // Check if CLAUDE.md or .gitkeep exists in this PR branch
-            const claudeMdExists = await checkFileInBranch(owner, repo, 'CLAUDE.md', pr.headRefName);
-            const gitkeepExists = await checkFileInBranch(owner, repo, '.gitkeep', pr.headRefName);
-
-            if (argv.resume || (!claudeMdExists && !gitkeepExists)) {
-              await log(`✅ Auto-continue: Using PR #${pr.number} (continuing existing branch: ${pr.headRefName})`);
-
-              // Switch to continue mode immediately (don't wait 24 hours if CLAUDE.md/.gitkeep is missing)
-              if (argv.verbose) {
-                await log('   Continue mode activated: Auto-continue (CLAUDE.md/.gitkeep missing)', { verbose: true });
-                await log(`   PR Number: ${pr.number}`, { verbose: true });
-                await log(`   PR Branch: ${pr.headRefName}`, { verbose: true });
-              }
-
-              return {
-                isContinueMode: true,
-                prNumber: pr.number,
-                prBranch: pr.headRefName,
-                issueNumber,
-              };
-            } else if (createdAt < twentyFourHoursAgo) {
-              await log(`✅ Auto-continue: Using PR #${pr.number} (created ${ageHours}h ago, branch: ${pr.headRefName})`);
-
-              if (argv.verbose) {
-                await log('   Continue mode activated: Auto-continue (24h+ old PR)', { verbose: true });
-                await log(`   PR Number: ${pr.number}`, { verbose: true });
-                await log(`   PR Branch: ${pr.headRefName}`, { verbose: true });
-                await log(`   PR Age: ${ageHours} hours`, { verbose: true });
-              }
-
-              return {
-                isContinueMode: true,
-                prNumber: pr.number,
-                prBranch: pr.headRefName,
-                issueNumber,
-              };
-            } else {
-              activePrBranches.add(pr.headRefName);
-              await log(`  PR #${pr.number}: CLAUDE.md/.gitkeep exists, age ${ageHours}h < 24h - skipping`);
-            }
-          }
-        }
-      }
-    }
-  } catch (prSearchError) {
-    reportError(prSearchError, {
-      context: 'check_existing_pr_with_claude',
-      owner,
-      repo,
-      issueNumber,
-      operation: 'search_pr_with_claude_md',
-    });
-    await log(`⚠️  Warning: Could not search for existing PRs: ${prSearchError.message}`, { level: 'warning' });
-    await log('   Continuing with normal flow...');
-  }
-
-  const reusableBranches = existingBranches.filter(branch => !activePrBranches.has(branch));
-  if (reusableBranches.length > 0) {
-    const selectedBranch = reusableBranches.sort().at(-1);
+  if (existingBranches.length > 0) {
+    const selectedBranch = existingBranches.sort().at(-1);
 
     const repoType = argv.fork ? 'fork' : 'main repo';
     await log(`✅ Using existing branch from ${repoType}: ${selectedBranch}`);
-    await log(`   Found ${reusableBranches.length} eligible matching branch(es)`);
+    await log(`   Found ${existingBranches.length} eligible matching branch(es)`);
 
     // Check if there's a PR for this branch (including merged/closed PRs)
     try {

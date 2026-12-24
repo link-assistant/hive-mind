@@ -1,3 +1,4 @@
+import { parseIssueBranchName } from '../issue-branch.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { collectAndCommitDevelopmentLogArtifacts } from './development-log.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
@@ -25,7 +26,7 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
     enabled: true,
     repositoryPath,
     logFile,
-    issueNumber: branch.match(/^issue-(\d+)-/)?.[1] || null,
+    issueNumber: parseIssueBranchName(branch)?.issueNumber || null,
     prNumber,
     branchName: branch,
     sessionId,

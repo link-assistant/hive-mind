@@ -43,6 +43,7 @@
  * @module formal-ai-draft
  */
 
+import { matchesIssuePattern } from '../issue-branch.mjs';
 import { resolveCiRunUrl } from '../ci/ci-run-url.mjs';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -377,7 +378,7 @@ export function formatWorkflowAnnotation(level, title, message) {
 
 /** The trailing dash keeps issue 22 distinct from issue 223. */
 export function isIssuePullRequestHead(headRefName, issueNumber) {
-  return typeof headRefName === 'string' && headRefName.startsWith(`issue-${issueNumber}-`);
+  return matchesIssuePattern(headRefName, issueNumber);
 }
 
 /** solve prints these two lines together after verifying its new PR and before launching the agent. */

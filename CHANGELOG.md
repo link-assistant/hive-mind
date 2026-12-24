@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.63.1
+
+### Patch Changes
+
+- c21c7e5: Count a failed Docker launch once, explain post-start persistence errors in task reports and incidents, and reconcile stale launch reservations in the bundled start-command CLI.
+
 ## 2.63.0
 
 ### Minor Changes

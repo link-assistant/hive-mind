@@ -100,7 +100,7 @@ test('the explicit free control uses the current catalogue id without remapping 
   const model = config.provider.kilo.models['nemotron-3.5-lightning-free'];
   assert.equal(model.id, 'nvidia/nemotron-3.5-lightning:free');
   assert.deepEqual(model.cost, { input: 0, output: 0, cache_read: 0, cache_write: 0 });
-  assert.deepEqual(model.limit, { context: 1000000, output: 65536 });
+  assert.deepEqual(model.limit, { context: 1000000, output: 65000 });
   assert.equal(model.tool_call, true);
   assert.equal(AGENT_PROVIDER_MODEL_OVERLAYS['kilo/nemotron-3-super-free'].id, 'nvidia/nemotron-3-super-120b-a12b:free');
   const userConfig = JSON.stringify({ provider: { kilo: { models: { 'nemotron-3.5-lightning-free': { id: 'user-owned' } } } } });

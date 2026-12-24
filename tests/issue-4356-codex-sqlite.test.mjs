@@ -498,3 +498,96 @@ test('a stale terminal report cannot merge a live writer and failed removal defe
   await assert.rejects(fs.stat(work), { code: 'ENOENT' });
   await fs.stat(path.join(sqlite, state));
 });
+
+test('remap colliding local IDs across generations and resume without losing nullable relationships', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    state,
+    `CREATE TABLE "order"(id INTEGER PRIMARY KEY AUTOINCREMENT, "key" TEXT NOT NULL UNIQUE);
+    CREATE TABLE child(id INTEGER PRIMARY KEY AUTOINCREMENT,owner INTEGER REFERENCES "order", label TEXT);
+    CREATE TABLE leaf(name TEXT PRIMARY KEY, ref INTEGER REFERENCES child(id));`
+  );
+  const work = await prepareTaskDatabases(task('graph'));
+  for (const [dir, key] of [
+    [sqlite, 'host'],
+    [work, 'task'],
+  ]) {
+    execute(
+      dir,
+      state,
+      `INSERT INTO "order"("key") VALUES ('${key}');
+      INSERT INTO child(owner,label) VALUES (1,'${key}'),(NULL,'${key} orphan');
+      INSERT INTO leaf VALUES ('${key}',1)`
+    );
+  }
+  await mergeTaskDatabases({ ...task('graph'), retain: true });
+  execute(work, state, "UPDATE child SET label='resumed' WHERE id=1; INSERT INTO leaf VALUES ('after',1)");
+  await mergeTaskDatabases(task('graph'));
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.deepEqual(
+    db
+      .prepare('SELECT name,label,"key" FROM leaf JOIN child ON child.id=ref JOIN "order" ON owner="order".id ORDER BY name')
+      .all()
+      .map(row => Object.values(row)),
+    [
+      ['after', 'resumed', 'task'],
+      ['host', 'host', 'host'],
+      ['task', 'resumed', 'task'],
+    ]
+  );
+  assert.equal(db.prepare('SELECT count(*) n FROM child WHERE owner IS NULL').get().n, 2);
+});
+
+test('nullable child rows, non-autoincrement trigger counters and quoted names survive concurrent inserts', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(
+    sqlite,
+    state,
+    `CREATE TABLE parent(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+    CREATE TABLE "group"(k TEXT PRIMARY KEY, "from" INTEGER REFERENCES parent(id));
+    CREATE TABLE "item ""count"""(k TEXT PRIMARY KEY,n INTEGER);
+    INSERT INTO "item ""count""" VALUES ('all',0);
+    CREATE TRIGGER bump AFTER INSERT ON "group" BEGIN UPDATE "item ""count""" SET n=n+1; END;`
+  );
+  const work = await prepareTaskDatabases(task('count'));
+  execute(work, state, `INSERT INTO "group" VALUES ('task',NULL)`);
+  execute(sqlite, state, `INSERT INTO "group" VALUES ('host',NULL)`);
+  await mergeTaskDatabases(task('count'));
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT count(*) n FROM "group"').get().n, 2);
+  assert.equal(db.prepare('SELECT n FROM "item ""count"""').get().n, 2);
+});
+
+test('refuse incompatible constraints and trigger programs even when columns match', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(sqlite, state, 'CREATE TABLE versions(id INTEGER PRIMARY KEY,n INTEGER CHECK(n>=0)); INSERT INTO versions VALUES(1,1)');
+  for (const [id, sql] of [
+    ['constraint', 'DROP TABLE versions; CREATE TABLE versions(id INTEGER PRIMARY KEY,n INTEGER CHECK(n>=1))'],
+    ['trigger', 'CREATE TRIGGER damage AFTER INSERT ON versions BEGIN DELETE FROM versions; END'],
+    ['version', 'PRAGMA user_version=9'],
+  ]) {
+    const work = await prepareTaskDatabases(task(id));
+    execute(work, state, sql);
+    await assert.rejects(mergeTaskDatabases(task(id)), /Incompatible Codex schemas/);
+    await fs.stat(work);
+  }
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT n FROM versions').get().n, 1);
+});
+
+test('never cascade a fork deletion through a concurrent host child', async t => {
+  const { sqlite, task } = await fixture(t);
+  execute(sqlite, state, "CREATE TABLE roots(id TEXT PRIMARY KEY); CREATE TABLE children(id TEXT PRIMARY KEY,root TEXT REFERENCES roots ON DELETE CASCADE); INSERT INTO roots VALUES('root')");
+  const work = await prepareTaskDatabases(task('cascade'));
+  execute(work, state, 'DELETE FROM roots');
+  execute(sqlite, state, "INSERT INTO children VALUES('late','root')");
+  await assert.rejects(mergeTaskDatabases(task('cascade')), /foreign key/i);
+  await fs.stat(work);
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT id FROM children').get().id, 'late');
+});

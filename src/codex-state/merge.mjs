@@ -4,96 +4,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, snapshot } from './sqlite.mjs';
 
-const quote = name => '"' + name.replaceAll('"', '""') + '"';
-const qualified = (schema, table) => `${schema}.${quote(table)}`;
-const tempRef = table => `temp.${quote(table)}`;
-const match = (fields, left, right) => fields.map(field => `${left}.${quote(field)} IS ${right}.${quote(field)}`).join(' AND ');
-const tables = (db, schema) =>
-  db
-    .prepare(`SELECT name FROM ${schema}.sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name`)
-    .all()
-    .map(row => row.name);
-const columnInfo = (db, schema, table) =>
-  db
-    .prepare(`SELECT name,type,"notnull",dflt_value,pk FROM pragma_table_info(?, '${schema}') ORDER BY cid`)
-    .all(table)
-    .map(row => ({ ...row }));
-const isIntegerColumn = column => /\bINT(?:EGER)?\b/iu.test(column?.type || '');
+import { checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
+import { mapLocalIds } from './local-ids.mjs';
+
+const tempRef = table => qualified('temp', table);
 const timestampField = fields => ['updated_at_ms', 'updated_at', 'created_at'].find(name => fields.includes(name)) || fields.find(name => /(?:^|_)(?:updated|modified|changed)_at(?:_(?:ms|ns))?$/iu.test(name)) || null;
 
-function uniqueIndexes(db, schema, table) {
-  const rows = db.prepare(`SELECT name, "unique", origin, partial FROM pragma_index_list(?, '${schema}') ORDER BY name`).all(table);
-  const result = [];
-  for (const row of rows) {
-    if (!row.unique || row.partial) continue;
-    const columns = db
-      .prepare(`SELECT name FROM pragma_index_info(?, '${schema}') ORDER BY seqno`)
-      .all(row.name)
-      .map(entry => entry.name);
-    if (columns.some(name => name == null)) continue;
-    result.push({ name: row.name, origin: row.origin, columns });
-  }
-  return result;
-}
-
-function foreignKeys(db, schema, table) {
-  const rows = db.prepare(`SELECT id,seq,"table" AS targetTable,"from" AS fromColumn,"to" AS toColumn,on_update AS onUpdate,on_delete AS onDelete,match FROM pragma_foreign_key_list(?, '${schema}') ORDER BY id,seq`).all(table);
-  const grouped = new Map();
-  for (const row of rows) {
-    if (!grouped.has(row.id)) {
-      grouped.set(row.id, { table: row.targetTable, from: [], to: [], onUpdate: row.onUpdate, onDelete: row.onDelete, match: row.match });
-    }
-    const entry = grouped.get(row.id);
-    entry.from.push(row.fromColumn);
-    entry.to.push(row.toColumn);
-  }
-  return [...grouped.values()];
-}
-
-function describeTable(db, schema, table, tableSql, triggers) {
-  const columns = columnInfo(db, schema, table);
-  if (!columns.length) return null;
-  const pk = columns
-    .filter(column => column.pk > 0)
-    .sort((left, right) => left.pk - right.pk)
-    .map(column => column.name);
-  const unique = uniqueIndexes(db, schema, table);
-  const keys = foreignKeys(db, schema, table);
-  const shape = {
-    name: table,
-    sql: tableSql || '',
-    columns,
-    byName: Object.fromEntries(columns.map(column => [column.name, column])),
-    pk,
-    unique,
-    foreignKeys: keys,
-    autoIncrement: pk.length === 1 && /\bAUTOINCREMENT\b/iu.test(tableSql || ''),
-    triggerMaintained: false,
-  };
-  shape.triggerMaintained =
-    shape.autoIncrement &&
-    triggers.some(trigger => {
-      if (trigger.table === table || !trigger.sql) return false;
-      const escaped = table.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-      const writes = new RegExp(`\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|update(?:\\s+or\\s+\\w+)?|delete\\s+from)\\s+(?:main\\.)?["\`\\[]?${escaped}["\`\\]]?(?![\\w$])`, 'iu');
-      return writes.test(trigger.sql);
-    });
-  return shape;
-}
-
-function schemaDifference(host, task) {
-  if (JSON.stringify(host.columns.map(column => [column.name, column.type, Boolean(column.notnull), column.dflt_value, column.pk])) !== JSON.stringify(task.columns.map(column => [column.name, column.type, Boolean(column.notnull), column.dflt_value, column.pk]))) return 'column definitions differ';
-  if (JSON.stringify(host.unique.map(index => [index.origin, index.columns]).sort()) !== JSON.stringify(task.unique.map(index => [index.origin, index.columns]).sort())) return 'unique constraints differ';
-  if (JSON.stringify(host.foreignKeys.map(key => [key.table, key.from, key.to, key.onUpdate, key.onDelete, key.match]).sort()) !== JSON.stringify(task.foreignKeys.map(key => [key.table, key.from, key.to, key.onUpdate, key.onDelete, key.match]).sort())) return 'foreign keys differ';
-  return null;
-}
-
-const changedRows = (table, fields, hasBase) => (hasBase ? `NOT EXISTS (SELECT 1 FROM ${qualified('original', table)} b WHERE ${match(fields, 'b', 'f')})` : '1');
+const changedRows = (fields, hasBase) => (hasBase ? `NOT EXISTS (SELECT 1 FROM ${hasBase} b WHERE ${match(fields, 'b', 'f')})` : '1');
 
 function deleteStaleRows(db, table, fields, keys, hasBase, source) {
   if (!hasBase) return;
   db.exec(`DELETE FROM ${qualified('main', table)} AS h WHERE EXISTS (
-    SELECT 1 FROM ${qualified('original', table)} b
+    SELECT 1 FROM ${hasBase} b
     WHERE ${match(fields, 'h', 'b')}
       AND NOT EXISTS (SELECT 1 FROM ${source} f WHERE ${match(keys, 'b', 'f')})
   )`);
@@ -112,29 +34,19 @@ function mergeRegularTable(db, table, shape, hasBase, source, keys = shape.pk, u
       return keep.length ? `${quote(field)}=CASE WHEN ${keep.join(' OR ')} THEN h.${quote(field)} ELSE f.${quote(field)} END` : `${quote(field)}=f.${quote(field)}`;
     });
     db.exec(`UPDATE ${qualified('main', table)} AS h SET ${assign.join(', ')}
-      FROM ${source} f ${hasBase ? `LEFT JOIN ${qualified('original', table)} b ON ${match(keys, 'b', 'f')}` : ''}
-      WHERE ${match(keys, 'h', 'f')} AND ${changedRows(table, fields, hasBase)}`);
+      FROM ${source} f ${hasBase ? `LEFT JOIN ${hasBase} b ON ${match(keys, 'b', 'f')}` : ''}
+      WHERE ${match(keys, 'h', 'f')} AND ${changedRows(fields, hasBase)}`);
   }
   db.exec(`INSERT INTO ${qualified('main', table)} (${fields.map(quote).join(', ')})
     SELECT ${fields.map(field => `f.${quote(field)}`).join(', ')} FROM ${source} f
     WHERE NOT EXISTS (SELECT 1 FROM ${qualified('main', table)} h WHERE ${match(keys, 'h', 'f')})
-      AND ${changedRows(table, fields, hasBase)}`);
-}
-
-function mergeAppendTable(db, table, shape, hasBase, source) {
-  const fields = shape.columns.map(column => column.name);
-  const insertFields = fields.filter(field => !shape.pk.includes(field));
-  deleteStaleRows(db, table, fields, shape.pk, hasBase, source);
-  const list = insertFields.map(quote).join(', ');
-  db.exec(`INSERT INTO ${qualified('main', table)} (${list})
-    SELECT ${insertFields.map(field => `f.${quote(field)}`).join(', ')} FROM ${source} f
-    WHERE ${changedRows(table, fields, hasBase)}`);
+      AND ${changedRows(fields, hasBase)}`);
 }
 
 function mergeOrderedRows(db, table, shape, hasBase, source, config, alias) {
   const fields = shape.columns.map(column => column.name);
   const { slot, partition, initial } = config;
-  const delta = changedRows(table, fields, hasBase);
+  const delta = changedRows(fields, hasBase);
   const time = timestampField(fields);
   deleteStaleRows(db, table, fields, shape.pk, hasBase, source);
   db.exec(`DELETE FROM ${qualified('main', table)} AS h WHERE EXISTS (
@@ -221,7 +133,7 @@ function mergeProjection(db, plan, shapes, base, tempName) {
     INSERT OR IGNORE INTO ${winners} (thread_id)
     SELECT f.${quote('thread_id')} FROM ${source} f
     LEFT JOIN ${qualified('main', checkpoint)} h ON h.${quote('thread_id')} = f.${quote('thread_id')}
-    WHERE ${changedRows(checkpoint, fields, hasBase)}
+    WHERE ${changedRows(fields, hasBase && qualified('original', checkpoint))}
       AND (h.${quote('thread_id')} IS NULL OR f.${quote(checkpointOffset)} >= h.${quote(checkpointOffset)})`);
   if (hasBase) {
     db.exec(`INSERT OR IGNORE INTO ${winners} (thread_id)
@@ -239,160 +151,8 @@ function mergeProjection(db, plan, shapes, base, tempName) {
   }
 }
 
-function triggerDefinitions(db) {
-  return db
-    .prepare('SELECT tbl_name AS "table", sql FROM main.sqlite_schema WHERE type=\'trigger\'')
-    .all()
-    .map(row => ({ table: row.table, sql: row.sql }));
-}
-
-function attachFkRemap(shape, localParents) {
-  const remaps = [];
-  for (const key of shape.foreignKeys) {
-    if (key.from.length !== 1 || key.to.length !== 1) continue;
-    const parent = localParents.get(key.table);
-    if (!parent) continue;
-    if (key.to[0] != null && key.to[0] !== parent.pk) continue;
-    remaps.push({ column: key.from[0], parent: parent.name });
-  }
-  return remaps;
-}
-
-function createMappedSource(db, shape, fromSource, tempName, remaps, maps, pkMap = null) {
-  const fields = shape.columns.map(column => column.name);
-  const joins = [];
-  const mapped = new Map();
-  if (pkMap) joins.push(`JOIN ${pkMap} p ON f.${quote(shape.pk[0])} = p.source_id`);
-  if (pkMap) mapped.set(shape.pk[0], 'p.target_id');
-  remaps.forEach((remap, index) => {
-    const alias = `m${index}`;
-    joins.push(`JOIN ${remap.map} ${alias} ON f.${quote(remap.column)} = ${alias}.source_id`);
-    mapped.set(remap.column, `${alias}.target_id`);
-  });
-  const select = fields.map(field => {
-    if (mapped.has(field)) return `${mapped.get(field)} AS ${quote(field)}`;
-    return `f.${quote(field)} AS ${quote(field)}`;
-  });
-  db.exec(`CREATE TEMP TABLE ${quote(tempName)} AS SELECT ${select.join(', ')} FROM ${fromSource} f ${joins.join(' ')}`);
-  return tempRef(tempName);
-}
-
-function mergeLocalIdGraphs(db, names, shapes, base, handled, nextTemp) {
-  const remaining = names.filter(name => !handled.has(name));
-  const parents = new Map();
-  for (const name of remaining) {
-    const shape = shapes[name];
-    if (shape.pk.length !== 1 || shape.autoIncrement || !isIntegerColumn(shape.byName[shape.pk[0]])) continue;
-    const natural = naturalIndex(shape);
-    if (!natural) continue;
-    const hasChildren = remaining.some(child => child !== name && shapes[child].foreignKeys.some(key => key.table === name && key.from.length === 1 && key.to.length === 1 && (key.to[0] == null || key.to[0] === shape.pk[0])));
-    if (!hasChildren) continue;
-    parents.set(name, { name, shape, natural, pk: shape.pk[0], remaps: attachFkRemap(shape, parents) });
-  }
-  // Recompute parent references after collecting every local parent.
-  for (const parent of parents.values()) parent.remaps = attachFkRemap(parent.shape, parents);
-  if (!parents.size) return;
-
-  const edges = new Map([...parents.keys()].map(name => [name, new Set()]));
-  const indegree = new Map([...parents.keys()].map(name => [name, 0]));
-  for (const parent of parents.values()) {
-    for (const remap of parent.remaps) {
-      if (remap.parent === parent.name) throw new Error('Unsupported recursive local IDs in Codex SQLite schema.');
-      const children = edges.get(remap.parent);
-      if (children && !children.has(parent.name)) {
-        children.add(parent.name);
-        indegree.set(parent.name, indegree.get(parent.name) + 1);
-      }
-    }
-  }
-  const queue = [...parents.keys()].filter(name => indegree.get(name) === 0).sort();
-  const order = [];
-  while (queue.length) {
-    const name = queue.shift();
-    order.push(name);
-    for (const child of [...(edges.get(name) || [])].sort()) {
-      indegree.set(child, indegree.get(child) - 1);
-      if (indegree.get(child) === 0) {
-        queue.push(child);
-        queue.sort();
-      }
-    }
-  }
-  if (order.length !== parents.size) throw new Error('Unsupported cyclic local IDs in Codex SQLite schema.');
-
-  const mappedSources = new Map();
-  const mapRefs = new Map();
-  for (const name of order) {
-    const parent = parents.get(name);
-    const sourceName = parent.remaps.length ? nextTemp(`source_${name}`) : null;
-    const source = sourceName
-      ? createMappedSource(
-          db,
-          parent.shape,
-          qualified('incoming', name),
-          sourceName,
-          parent.remaps.map(remap => ({ column: remap.column, map: mapRefs.get(remap.parent) })),
-          mapRefs
-        )
-      : qualified('incoming', name);
-    const fields = parent.shape.columns.map(column => column.name);
-    const insertFields = fields.filter(field => field !== parent.pk);
-    db.exec(`INSERT INTO ${qualified('main', name)} (${insertFields.map(quote).join(', ')})
-      SELECT ${insertFields.map(field => `f.${quote(field)}`).join(', ')} FROM ${source} f
-      WHERE NOT EXISTS (SELECT 1 FROM ${qualified('main', name)} h WHERE ${match(parent.natural.columns, 'h', 'f')})`);
-    const mapName = nextTemp(`map_${name}`);
-    db.exec(`CREATE TEMP TABLE ${quote(mapName)} AS
-      SELECT f.${quote(parent.pk)} AS source_id, h.${quote(parent.pk)} AS target_id
-      FROM ${source} f JOIN ${qualified('main', name)} h ON ${match(parent.natural.columns, 'h', 'f')}`);
-    const sourceCount = db.prepare(`SELECT count(*) AS count FROM ${source}`).get().count;
-    const mappedCount = db.prepare(`SELECT count(*) AS count FROM ${tempRef(mapName)}`).get().count;
-    if (sourceCount !== mappedCount) throw new Error(`Unsupported nullable or conflicting natural key in Codex SQLite table ${name}.`);
-    mapRefs.set(name, tempRef(mapName));
-    const mappedName = nextTemp(`mapped_${name}`);
-    mappedSources.set(name, createMappedSource(db, parent.shape, source, mappedName, [], mapRefs, tempRef(mapName)));
-  }
-
-  // Children that are not local-ID parents themselves only need their FK
-  // columns remapped; regular table rules then see stable host IDs.
-  for (const name of remaining) {
-    if (parents.has(name) || handled.has(name)) continue;
-    const shape = shapes[name];
-    const remaps = attachFkRemap(shape, parents);
-    if (!remaps.length) continue;
-    const tempName = nextTemp(`child_${name}`);
-    const source = createMappedSource(
-      db,
-      shape,
-      qualified('incoming', name),
-      tempName,
-      remaps.map(remap => ({ column: remap.column, map: mapRefs.get(remap.parent) })),
-      mapRefs
-    );
-    mergeTable(db, { shapes, nextTemp }, name, source, base.includes(name));
-    handled.add(name);
-  }
-
-  for (const name of order.toReversed()) {
-    mergeRegularTable(
-      db,
-      name,
-      shapes[name],
-      base.includes(name),
-      mappedSources.get(name),
-      shapes[name].pk,
-      shapes[name].columns.map(column => column.name).filter(field => field !== shapes[name].pk[0])
-    );
-  }
-  for (const name of parents.keys()) handled.add(name);
-}
-
-function mergeTable(db, context, name, source, hasBase) {
-  const shape = context.shapes[name];
-  if (shape.triggerMaintained) return;
-  if (shape.autoIncrement) {
-    mergeAppendTable(db, name, shape, hasBase, source);
-    return;
-  }
+function mergeTable(db, shape) {
+  const { name, source, original: hasBase } = shape;
   const ordered = orderedConfig(shape);
   if (ordered) {
     const alias = suffix => {
@@ -403,7 +163,7 @@ function mergeTable(db, context, name, source, hasBase) {
     mergeOrderedRows(db, name, shape, hasBase, source, ordered, alias);
     return;
   }
-  const natural = naturalIndex(shape);
+  const natural = shape.natural;
   if (natural) {
     mergeRegularTable(
       db,
@@ -419,49 +179,30 @@ function mergeTable(db, context, name, source, hasBase) {
   mergeRegularTable(db, name, shape, hasBase, source);
 }
 
-function applyChanges(db, name) {
-  const names = tables(db, 'incoming');
-  const base = tables(db, 'original');
-  if (base.some(table => !names.includes(table))) throw new Error('Incompatible Codex schemas. A baseline table is missing from the task database.');
-  const triggers = triggerDefinitions(db);
-  const tableSql = table => db.prepare("SELECT sql FROM main.sqlite_schema WHERE type='table' AND name = ?").get(table)?.sql || '';
-  const shapes = Object.fromEntries(names.map(table => [table, describeTable(db, 'main', table, tableSql(table), triggers)]));
-  if (names.some(table => !shapes[table])) throw new Error(`Incompatible Codex schemas for ${name}: the host database is missing table ${names.find(table => !shapes[table])}.`);
-  for (const table of names) {
-    const hostSignature = shapes[table];
-    const taskShape = describeTable(db, 'incoming', table, '', []);
-    const difference = schemaDifference(hostSignature, taskShape);
-    if (difference) throw new Error(`Incompatible Codex schemas for ${table} in ${name}: ${difference}. Run the same stock Codex version and migration in both directories before retrying.`);
-    if (base.includes(table)) {
-      const baseShape = describeTable(db, 'original', table, '', []);
-      const baselineDifference = schemaDifference(hostSignature, baseShape);
-      if (baselineDifference) throw new Error(`Incompatible Codex schemas for ${table} in ${name}: the baseline and host schemas differ (${baselineDifference}). Run the same stock Codex version and migration in both directories before retrying.`);
-    }
-  }
-
+function applyChanges(db, name, hasBase) {
+  checkSchemas(db, name, hasBase);
+  const names = tables(db, 'main').filter(table => table !== '_sqlx_migrations');
+  const shapes = describeSchema(db, names);
+  let counter = 0;
+  const nextTemp = prefix => '__hive_merge_' + ++counter + '_' + prefix;
   const handled = new Set();
-  if (names.includes('_sqlx_migrations')) handled.add('_sqlx_migrations');
-  const context = { shapes, nextTemp: null };
-  let tempCounter = 0;
-  const nextTemp = prefix => `__hive_merge_${++tempCounter}_${prefix.replaceAll(/[^a-zA-Z0-9_]/gu, '_')}`;
-  context.nextTemp = nextTemp;
-
-  const projections = projectionPlans(names, shapes);
-  for (const plan of projections) {
-    mergeProjection(db, plan, shapes, base, nextTemp(`winners_${plan.checkpoint}`));
+  for (const plan of projectionPlans(names, shapes)) {
+    if (plan.group.some(table => handled.has(table))) throw new Error('Ambiguous Codex SQLite projection checkpoints.');
+    mergeProjection(db, plan, shapes, hasBase ? names : [], nextTemp('winners'));
     for (const table of plan.group) handled.add(table);
   }
-  mergeLocalIdGraphs(db, names, shapes, base, handled, nextTemp);
-  for (const table of names) {
-    if (handled.has(table)) continue;
-    mergeTable(db, context, table, qualified('incoming', table), base.includes(table));
-  }
+  const remaining = names.filter(table => !handled.has(table) && !shapes[table].triggerMaintained);
+  for (const table of remaining) shapes[table].natural = naturalIndex(shapes[table]);
+  mapLocalIds(db, remaining, shapes, hasBase, nextTemp);
+  for (const table of remaining) mergeTable(db, shapes[table]);
 }
 
 export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   const target = path.join(sqlite, name);
   const file = path.join(staging, name);
   const original = path.join(baseline, name);
+  const previous = await inspectSet(original);
+  if (previous.length && previous[0].suffix !== '') throw new Error('Incomplete Codex SQLite baseline.');
   await snapshot(path.join(work, name), file);
   const incoming = openDatabase(file);
   try {
@@ -484,10 +225,16 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
     const db = openDatabase(target, false);
     try {
       db.prepare('ATTACH DATABASE ? AS incoming').run(file);
-      db.prepare('ATTACH DATABASE ? AS original').run((await inspectSet(original)).length ? original : ':memory:');
-      db.exec('BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON');
+      db.prepare('ATTACH DATABASE ? AS original').run(previous.length ? original : ':memory:');
+      const identities = path.join(baseline, '.' + name + '.ids');
+      await inspectSet(identities);
+      db.prepare('ATTACH DATABASE ? AS identity').run(identities);
+      // A cascade could erase unrelated host rows added after launch. Apply
+      // explicit task deltas only, then validate the entire graph at commit.
+      db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
       try {
-        applyChanges(db, name);
+        applyChanges(db, name, previous.length > 0);
+        if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
         checkDatabase(db);
         db.exec('COMMIT');
       } catch (error) {

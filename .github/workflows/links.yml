@@ -8,6 +8,7 @@ on:
       - '**.md'
       - '**.html'
       - '.lycheeignore'
+      - 'scripts/check-pipeline-status.sh'
       - 'scripts/check-web-archive.mjs'
       - 'scripts/install-lychee.sh'
       - 'scripts/recheck-broken-links.mjs'
@@ -19,6 +20,7 @@ on:
       - '**.md'
       - '**.html'
       - '.lycheeignore'
+      - 'scripts/check-pipeline-status.sh'
       - 'scripts/check-web-archive.mjs'
       - 'scripts/install-lychee.sh'
       - 'scripts/recheck-broken-links.mjs'
@@ -226,6 +228,7 @@ jobs:
           persist-credentials: false
       - name: Fail the run when a job failed or timed out
         env:
+          REQUIRED_SUCCESS_JOBS: ${{ github.event_name != 'pull_request' && 'link-checker' || needs.detect-pr.outputs.run-checks == 'false' && 'detect-pr' || 'detect-pr link-checker' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

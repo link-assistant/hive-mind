@@ -46,6 +46,7 @@ const gate = getJobBlock(workflow, 'pipeline-status');
 assert.ok(jobs.length > 10, 'release workflow jobs were parsed');
 assert.match(gate, / {4}if: always\(\)/, 'terminal status gate must run after failures and cancellations');
 assert.match(gate, /NEEDS_JSON: \$\{\{ toJSON\(needs\) \}\}/, 'terminal gate receives every dependency result');
+assert.match(gate, /REQUIRED_SUCCESS_JOBS: .*'detect-changes' .*'detect-changes release-preflight'/);
 assert.deepEqual(listNeededJobs(gate).sort(), jobs.filter(job => job !== 'pipeline-status').sort(), 'terminal gate observes every other release job');
 
 // Issue #4025: Links, Security and Workflows had no status gate, so a job
@@ -60,7 +61,10 @@ for (const file of ['links.yml', 'security.yml', 'workflows.yml']) {
   assert.match(block, /RUN_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/, `${file} gate compares the PR head`);
   assert.match(block, /HEAD_REF: /, `${file} gate knows which ref to compare`);
   assert.match(block, /run: bash scripts\/check-pipeline-status\.sh/, `${file} gate uses the shared script`);
+  assert.match(block, /REQUIRED_SUCCESS_JOBS: .*needs\.detect-pr\.outputs\.run-checks == 'false' && 'detect-pr'/);
   const others = listWorkflowJobs(source).filter(job => job !== 'pipeline-status');
+  const requiredOnPr = block.match(/REQUIRED_SUCCESS_JOBS: .*\|\| '([^']+)'/)[1].split(' ');
+  assert.deepEqual(requiredOnPr.sort(), [...others].sort(), `${file} checks every selected job on a non-placeholder PR`);
   assert.deepEqual(listNeededJobs(block).sort(), others.sort(), `${file} gate observes every other job`);
 }
 
@@ -97,8 +101,9 @@ const runGate = (needs, isMain = false, extraEnv = {}) => {
   try {
     writeFileSync(stepOutput, '');
     const result = spawnSync('bash', ['scripts/check-pipeline-status.sh'], {
+      timeout: 10_000,
       encoding: 'utf8',
-      env: { ...process.env, NEEDS_JSON: JSON.stringify(needs), IS_MAIN: String(isMain), ALLOW_COMMIT_SUPERSESSION: 'false', RUN_SHA: '', HEAD_REF: '', BRANCH_HEAD_SHA: '', GITHUB_OUTPUT: stepOutput, ...extraEnv },
+      env: { ...process.env, NEEDS_JSON: JSON.stringify(needs), IS_MAIN: String(isMain), REQUIRED_SUCCESS_JOBS: '', ALLOW_COMMIT_SUPERSESSION: 'false', RUN_SHA: '', HEAD_REF: '', BRANCH_HEAD_SHA: '', GITHUB_OUTPUT: stepOutput, ...extraEnv },
     });
     return { ...result, stepOutput: readFileSync(stepOutput, 'utf8') };
   } finally {
@@ -109,6 +114,20 @@ const runGate = (needs, isMain = false, extraEnv = {}) => {
 let result = runGate({ lint: { result: 'success' }, release: { result: 'skipped' } });
 assert.equal(result.status, 0, result.stderr);
 assert.equal(result.stepOutput, '', 'completed pipelines still run the final freshness check');
+
+for (const needs of [{}, [], null, false, 0, '', [{ result: 'success' }], { '': { result: 'failure' } }]) {
+  result = runGate(needs);
+  assert.equal(result.status, 1, `invalid needs passed: ${JSON.stringify(needs)}`);
+  assert.match(result.stderr, /Invalid NEEDS_JSON/);
+}
+const required = { REQUIRED_SUCCESS_JOBS: 'detect-pr lint' };
+for (const needs of [{ 'detect-pr': { result: 'success' } }, { 'detect-pr': { result: 'success' }, lint: { result: 'skipped' } }]) {
+  result = runGate(needs, false, required);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /required jobs.*lint/i);
+}
+result = runGate({ 'detect-pr': { result: 'success' }, lint: { result: 'success' }, deploy: { result: 'skipped' } }, false, required);
+assert.equal(result.status, 0, result.stderr);
 
 result = runGate({ lint: { result: 'failure' } });
 assert.equal(result.status, 1, 'failed jobs fail the terminal gate on every ref');
@@ -135,7 +154,7 @@ assert.equal(result.status, 1, 'a newer commit cannot excuse a cancelled ready o
 assert.match(result.stdout, /this run is in a separate concurrency group/);
 assert.equal(result.stepOutput, '');
 
-result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true' });
+result = runGate({ test: { result: 'cancelled' }, lint: { result: 'skipped' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', REQUIRED_SUCCESS_JOBS: 'test lint' });
 assert.equal(result.status, 0, 'superseded PR cancellations remain non-fatal');
 assert.match(result.stdout, /::notice::Cancelled jobs: test\. A newer commit superseded this run/);
 assert.equal(result.stepOutput, 'superseded=true\n', 'the obsolete commit must not rerun the live freshness check');

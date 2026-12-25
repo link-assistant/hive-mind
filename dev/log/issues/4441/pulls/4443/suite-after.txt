@@ -1,0 +1,12 @@
+⚠️ Partial clone kept for inspection at /tmp/hive-mind-2198-clone-ZkJ2N0/repo.partial-4gX1vt/checkout
+PASS issue #2198 extracted modules
+✔ tests/extracted-modules-2198.test.mjs (1356.216751ms)
+✔ stale cleanup also removes the task head after its pull request was closed (17.688083ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1420.839376

@@ -78,3 +78,13 @@ The [CI/CD checklist](../../../../../../docs/CI-CD-BEST-PRACTICES.md) guides the
 On 09cf977d4 the [PR suite](https://github.com/link-assistant/hive-mind/actions/runs/51807883082) passed. In `ci-logs/job-160166937355.log.gz` lines 2821–2822 the hosted standard build completed both manager checks. Lines 3478–3480 record successful runtime verification with no lifecycle phase skipped.
 
 On 37d267ede the [read-only cleanup dispatch](https://github.com/link-assistant/hive-mind/actions/runs/51810419955) confirmed the inventory in 25 seconds. Lines 310–314 show 2,290 PRs scanned and exactly 1,384 retained branches. The Links, Workflows and Security runs succeeded. The PR and manual checks found a Prettier violation in the new cleanup fixture at lines 17829–17831 of run 51810425216 and lines 4315–4317 of job 160174275709. The PR gate correctly failed at line 31474. Commit 0cb1b1b63 documents the groups of test cases so the formatter keeps them distinct. Prettier 3.10.3 passed on all changed JavaScript files and all ten tests in that file passed again.
+
+The other two image jobs in 51807877120 also passed. DinD job 160166937472 lines 2747–2748 verified status reconciliation and resume, and 3549–3551 completed every lifecycle phase. Coolify job 160166500548 lines 2755–2756 and 3007–3008 verified the same manager behavior and the OCR runtime.
+
+At 16:01 on 57d215fed, [Links](https://github.com/link-assistant/hive-mind/actions/runs/51811018943) restored the same-day cache saved by 51810978997. Lines 4766 and 4837–4844 show the new prefix and zero errors on 2,436 inputs. The full source suite in job 160176848600 exposed two missed interactions. At lines 2026–2040 the release workflow exceeded the 1,350-line warning limit by four. At lines 9451–9456 the older VM fixture reported a closed PR with no SHA and no remaining solver ref, yet expected that ref to be deleted. Commit 8c89d34d6 condenses workflow comments to 1,345 total lines, with a deep equality check of parsed YAML before and after. The VM now returns the same solver SHA on the closed PR and current branch. No threshold, deletion assertion or permission was relaxed. See `suite-before.txt` and `suite-after.txt`. Repeat with
+
+```sh
+node --test --test-concurrency=1 --test-name-pattern='stale cleanup|extracted-modules' tests/extracted-modules-2198.test.mjs tests/optional-automation-2324.test.mjs
+```
+
+The ready and synchronize runs on 57d215fed independently reported these same two failures. Compare 51811019054 lines 44784, 52210 and 71844–71847 with 51810979158 lines 45220, 52646 and 72280–72283. No other test file failed in either run.

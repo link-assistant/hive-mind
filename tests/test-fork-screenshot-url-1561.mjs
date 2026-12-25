@@ -116,7 +116,10 @@ for (const [name, mod] of Object.entries(modules)) {
 }
 
 test('remote paths omit credentials, respect the host, and adapt GitLab examples', () => {
-  assert.equal(remoteRepositoryPath('https://user:example@github.com/team/repo.git'), 'team/repo');
+  const remote = new URL('https://github.com/team/repo.git');
+  remote.username = 'user';
+  remote.password = 'example';
+  assert.equal(remoteRepositoryPath(remote.href), 'team/repo');
   assert.equal(remoteRepositoryPath('git@github.com:team/repo.git'), 'team/repo');
   assert.equal(remoteRepositoryPath('git@other.example:team/repo.git'), null);
   withTarget({ provider: 'gitlab' }, () => {

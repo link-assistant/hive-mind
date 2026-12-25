@@ -112,15 +112,14 @@ const initSecretlint = async () => {
 
     secretlintCore = core;
     secretlintConfig = {
-      rules: [
-        {
-          id: '@secretlint/secretlint-rule-preset-recommend',
-          rule: builtin.presetRecommend,
-          // Keep flagging GitHub-shaped placeholders for redaction and exception counts
-          // even when Secretlint 15 would skip them based on their checksum.
-          rules: [{ id: '@secretlint/secretlint-rule-github', options: { checkChecksum: false } }],
-        },
-      ],
+      // Secretlint 15.2 skips repetitive values in built-in patterns. Publication
+      // must still redact them and count explicit exclusions. Register the same
+      // patterns as custom rules, keeping the original IDs on reported findings.
+      rules: builtin.recommendedRules.map(rule => ({
+        id: rule.meta.id,
+        rule: rule.patterns ? { ...rule, meta: { ...rule.meta, id: `hive-mind/${rule.meta.id}` } } : rule,
+        options: rule.meta.id === '@secretlint/secretlint-rule-github' ? { checkChecksum: false } : {},
+      })),
     };
 
     return true;

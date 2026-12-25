@@ -64,7 +64,7 @@ const makeFakeShell = state => {
   const respond = (command, options) => {
     const ok = stdout => ({ code: 0, stdout, stderr: '' });
     if (state.gitBroken && command.startsWith('git ')) return { code: 128, stdout: '', stderr: 'fatal: not a git repository' };
-    if (command === 'git rev-parse HEAD') return ok(`${state.commits.at(-1).sha}\n`);
+    if (command === 'git rev-parse HEAD') return ok(state.emptyHead ? '' : `${state.commits.at(-1).sha}\n`);
     if (command.startsWith('git rev-parse --verify -q @{u}')) return state.upstream === null ? { code: 1, stdout: '', stderr: '' } : ok(`${state.commits[state.upstream].sha}\n`);
     if (command.startsWith('git status --porcelain')) return ok(state.status);
     if (command.startsWith('git log')) {
@@ -79,6 +79,7 @@ const makeFakeShell = state => {
       posted.push(JSON.parse(options.stdin).body);
       return ok(JSON.stringify({ id: 9000 + posted.length }));
     }
+    if (state.emptyComments && command.startsWith('gh api repos/')) return ok('');
     if (state.commentsBroken && command.startsWith('gh api repos/')) return { code: 1, stdout: '', stderr: 'HTTP 502' };
     if (command.startsWith('gh api') && command.includes('/reviews')) return ok(JSON.stringify(state.reviews || []));
     if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify(command.includes('/pulls/') ? [] : state.comments));
@@ -451,28 +452,35 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
 }
 
 // A fresh module state simulates the child process started after a limit.
-for (const scenario of ['commit', 'commit and ready', 'body', 'title', 'ready', 'child commit', 'unreadable', 'missing field', 'no-op', 'restart']) {
+for (const scenario of ['commit', 'commit and ready', 'body', 'title', 'ready', 'child commit', 'unreadable', 'empty HEAD', 'empty comments', 'missing field', 'unreadable final state', 'initially ready', 'no-op', 'restart']) {
   const state = reproductionRepo();
   const { $ } = await freshRun(state);
   resetSessionChanges();
   const options = { tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log, trackRun: true };
   const env = { HIVE_MIND_SOLVE_LOCKS: tempDir, HIVE_MIND_PARENT_SESSION_ID: 'parent' };
+  if (scenario === 'initially ready') {
+    state.isDraft = false;
+    await ensurePullRequestIsDraft(options);
+  }
   const parent = await captureSessionChangeBaseline({ ...options, env });
   if (scenario.startsWith('commit')) commit(state, '3c0b4666', 'Implement change', ['icon.css']);
   if (scenario === 'unreadable') state.gitBroken = true;
+  state.emptyHead = scenario === 'empty HEAD';
+  state.emptyComments = scenario === 'empty comments';
   if (scenario === 'missing field') delete state.isDraft;
   await finishSessionChanges();
-  state.gitBroken = false;
+  state.emptyHead = state.emptyComments = state.gitBroken = false;
   state.title = 'Solver cleanup';
   state.isDraft = true;
   env.HIVE_MIND_SOLVE_RUN = resumeRunEnvironment().HIVE_MIND_SOLVE_RUN;
   resetSessionChanges();
+  resetWorkingSessionDrafts();
   const child = await captureSessionChangeBaseline({ ...options, env });
   assert.equal(child.head, parent.head);
   if (scenario === 'child commit') commit(state, 'child', 'New work', ['icon.css']);
   if (scenario === 'body' || scenario === 'commit and ready') state.body = 'AI description';
   if (scenario === 'title') state.title = 'AI title';
-  if (scenario.endsWith('ready')) state.isDraft = false;
+  if (scenario === 'ready' || scenario === 'commit and ready') state.isDraft = false;
   await finishSessionChanges();
   state.body = 'Final solver cleanup';
   const outcome = await reportSessionWithoutChanges(options);
@@ -481,13 +489,19 @@ for (const scenario of ['commit', 'commit and ready', 'body', 'title', 'ready', 
     state.title = 'Work by a later iteration';
     await finishSessionChanges();
   }
+  if (scenario === 'unreadable final state') state.prState = 'UNKNOWN';
+  if (scenario === 'initially ready') {
+    assert.equal(outcome.keepsDraft, false);
+    await ensurePullRequestIsReady(options);
+  }
+  const noop = ['no-op', 'initially ready'].includes(scenario);
   const final = await reevaluateRunWithoutChanges({ log });
   await reevaluateRunWithoutChanges({ log });
-  assert.equal(Boolean(final), scenario === 'no-op', scenario);
-  assert.equal(outcome.unmeasured, ['unreadable', 'missing field'].includes(scenario), scenario);
-  assert.equal($.posted.filter(body => body.includes('Finished without changes')).length, scenario === 'no-op' ? 1 : 0, scenario);
+  assert.equal(Boolean(final), noop, scenario);
+  assert.equal(outcome.unmeasured, ['unreadable', 'empty HEAD', 'empty comments', 'missing field'].includes(scenario), scenario);
+  assert.equal($.posted.filter(body => body.includes('Finished without changes')).length, noop ? 1 : 0, scenario);
   if (scenario.endsWith('ready')) assert.equal(state.isDraft, false);
-  if (!['no-op', 'restart'].includes(scenario)) assert.equal(outcome.exitCode, 0, scenario);
+  if (!noop && !['restart', 'unreadable final state'].includes(scenario)) assert.equal(outcome.exitCode, 0, scenario);
 }
 
 rmSync(tempDir, { recursive: true, force: true });

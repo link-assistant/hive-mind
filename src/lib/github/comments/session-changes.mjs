@@ -207,7 +207,7 @@ export const captureSessionChangeBaseline = async ({ tempDir, $, log = noopLog, 
   baseline = null;
   try {
     const repoGit = git(context);
-    const original = run?.state.original ?? { startedAt: now.toISOString(), head: await repoGit.head(), upstream: await repoGit.upstream(), status: fingerprint(await repoGit.status()) };
+    const original = run?.state.original ?? { wasReady: getInitialDraftState(context)?.isDraft === false, startedAt: now.toISOString(), head: await repoGit.head(), upstream: await repoGit.upstream(), status: fingerprint(await repoGit.status()) };
     if (!original.head || !original.status) throw new Error('Missing git baseline');
     baseline = { ...context, ...original, startedAt: new Date(original.startedAt), metadata: await readMetadata(context) };
     await log(`📌 Session change baseline: HEAD ${baseline.head.slice(0, 12)}, upstream ${baseline.upstream ? baseline.upstream.slice(0, 12) : 'none'}`, { verbose: true });
@@ -268,6 +268,7 @@ export const evaluateSessionChanges = async ({ owner, repo, prNumber = null, iss
   try {
     const repoGit = git({ $: run$, tempDir: baseline.tempDir });
     const [head, upstream, status] = [await repoGit.head(), await repoGit.upstream(), await repoGit.status()];
+    if (!head) throw new Error('Empty HEAD');
     if (await rangeHasWork(repoGit, baseline.head, head)) evidence = 'commit';
     else if (upstream && upstream !== baseline.upstream && (await rangeHasWork(repoGit, baseline.upstream || baseline.head, upstream))) evidence = 'push';
     else if (fingerprint(status) !== baseline.status) evidence = 'working_tree';
@@ -298,13 +299,13 @@ export const evaluateSessionChanges = async ({ owner, repo, prNumber = null, iss
     if (commented) evidence = 'comment';
   }
   if (evidence) return { measured: true, progress: true, noChanges: false, evidence, reason: null, terminalState: null };
-  return finishedWithoutChanges(terminalState ? `Formal AI produced no change (terminal state: ${terminalState})` : 'the session produced no change: no new commit, no file change and no comment');
+  return finishedWithoutChanges(terminalState ? `Formal AI produced no change (terminal state: ${terminalState})` : 'the session produced no change across commits, pushes, files, PR edits and comments');
 };
 
 /** #3330: the notice for a run whose effect could not be measured. */
 export const buildSessionEffectUnverifiedComment = ({ reason, keptDraft = true }) => [`⚠️ **${SESSION_EFFECT_UNVERIFIED_MARKER}**`, '', `What this run changed could not be measured: ${reason || 'unknown reason'}.`, '', keptDraft ? 'So it was not marked ready for review: "ready" would claim a verified solution draft.' : 'The pull request was ready for review before this run, so it keeps that state.', 'Check the session log and the branch for what the session did, then mark it ready yourself or rerun the solver.'].join('\n');
 
-export const buildFinishedWithoutChangesComment = ({ reason, keepsDraft = true }) => [`⚠️ **${FINISHED_WITHOUT_CHANGES_MARKER}**`, '', `This run made no commit, changed no file and posted no comment. Reason: ${reason}.`, '', keepsDraft ? 'Nothing new is here to review, so it was not marked ready for review.' : 'The pull request was ready for review before this run, so it keeps that state.', 'Check the session log for what the session did, then rerun the solver or continue manually.'].join('\n');
+export const buildFinishedWithoutChangesComment = ({ reason, keepsDraft = true }) => [`⚠️ **${FINISHED_WITHOUT_CHANGES_MARKER}**`, '', `This run made no commits, pushes, file changes, PR edits or comments. Reason: ${reason}.`, '', keepsDraft ? 'Nothing new is here to review, so it was not marked ready for review.' : 'The pull request was ready for review before this run, so it keeps that state.', 'Check the session log for what the session did, then rerun the solver or continue manually.'].join('\n');
 
 /**
  * Called by verifyResults() before the pull request would be marked ready.
@@ -342,7 +343,7 @@ export const reportSessionWithoutChanges = async ({ owner, repo, prNumber, issue
     return { noChanges: false, unmeasured: false, reason: null, keepsDraft: false, exitCode: 0 };
   }
 
-  const keepsDraft = getInitialDraftState({ owner, repo, prNumber })?.isDraft !== false;
+  const keepsDraft = !(run?.state.original?.wasReady ?? getInitialDraftState({ owner, repo, prNumber })?.isDraft === false);
   if (keepsDraft) markPullRequestLeftInDraft({ owner, repo, prNumber, reason: outcome.reason, kind: NO_SESSION_CHANGES_DRAFT_KIND });
   verdict = { noChanges: true, reason: outcome.reason, owner, repo, prNumber, issueNumber, $, keepsDraft };
   if (!run) {
@@ -368,7 +369,7 @@ async function publishNoChanges({ owner, repo, prNumber, reason, keepsDraft, $ }
 
 const reportSessionEffectUnverified = async ({ owner, repo, prNumber, reason, $, log }) => {
   await log(`\n⚠️  Could not verify the session's effect (${reason || 'unknown reason'}); the pull request keeps its pre-run state instead of being marked ready`, { level: 'warning' });
-  const keptDraft = getInitialDraftState({ owner, repo, prNumber })?.isDraft !== false;
+  const keptDraft = !(run?.state.original?.wasReady ?? getInitialDraftState({ owner, repo, prNumber })?.isDraft === false);
   if (keptDraft) markPullRequestLeftInDraft({ owner, repo, prNumber, reason: `could not verify the session's effect: ${reason || 'unknown reason'}`, kind: SESSION_EFFECT_UNVERIFIED_DRAFT_KIND });
   else await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, reason: 'restoring its pre-run state', force: true });
   try {
@@ -393,20 +394,27 @@ export const reevaluateRunWithoutChanges = async ({ log = noopLog } = {}) => {
   const $ = wrapDollarWithGhRetry(verdict.$);
   try {
     const view = await $(QUIET)`gh pr view ${prNumber} --repo ${owner}/${repo} --json state`;
-    if (view?.code === 0 && JSON.parse((view.stdout ?? '').toString() || '{}').state === 'MERGED') {
+    const state = view?.code === 0 && JSON.parse(view.stdout.toString()).state;
+    if (!['OPEN', 'CLOSED', 'MERGED'].includes(state)) throw new Error('Unknown PR state');
+    if (state === 'MERGED') {
       await log(`  ℹ️  PR #${prNumber} was merged during the run`, { verbose: true });
       verdict = null;
       return null;
     }
   } catch {
-    // An unreadable state is not "merged"; the measurement below decides.
+    await log('Could not verify final PR state. Skipping the no-changes verdict.', { level: 'warning' });
+    verdict = null;
+    return null;
   }
   const outcome = await evaluateSessionChanges({ owner, repo, prNumber, issueNumber, $, log });
   if (!outcome.noChanges) {
     verdict = null;
     return null;
   }
-  if (run) await publishNoChanges(verdict, log);
+  if (run && !run.state.notified) {
+    await log(`\n⚠️  Finished without changes: ${outcome.reason}`, { level: 'warning' });
+    await publishNoChanges(verdict, log);
+  }
   return { noChanges: true, reason: outcome.reason };
 };
 

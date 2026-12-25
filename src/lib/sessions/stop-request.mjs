@@ -11,9 +11,9 @@ function requestFile(id) {
   if (!/^[\w.-]+$/.test(id)) throw new Error('Invalid stop target');
   return join(resolveBotStateDir(), `stop-${id}.json`);
 }
-export async function requestLaunchStop(id, force) {
+export async function requestLaunchStop(id, force, timeoutSeconds) {
   await mkdir(resolveBotStateDir(), { recursive: true, mode: 0o700 });
-  await writeFile(requestFile(id), JSON.stringify({ force }), { mode: 0o600 });
+  await writeFile(requestFile(id), JSON.stringify({ force, timeoutSeconds }), { mode: 0o600 });
 }
 export async function pendingLaunchStop(id) {
   try {

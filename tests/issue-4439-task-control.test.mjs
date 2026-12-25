@@ -134,3 +134,46 @@ test('shutdown cancels concurrent retry and polling delays without starting anot
     resetShutdownStateForTests();
   }
 });
+
+test('the fast monitor delivers a manager stop at registration and detects exit without the slow monitor', async t => {
+  const { createStopWatch } = await import('../src/lib/sessions/monitor/stop-watch.mjs');
+  const { requestLaunchStop, pendingLaunchStop } = await import('../src/lib/sessions/stop-request.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'task-control-'));
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const task = { isolationBackend: 'docker', launchPending: true, sessionId: id(0) };
+  const calls = [];
+  let live = [];
+  const runner = { listRunningDockerNames: async () => live, querySessionStatus: async () => ({ uuid: id(1) }) };
+  const controller = new AbortController();
+  const watch = createStopWatch({
+    sessions: new Map([[id(0), task]]),
+    getRunner: async () => runner,
+    busy: new Set(),
+    signal: controller.signal,
+    stop: async (name, options) => {
+      calls.push([name, task.executionUuid, options.timeoutSeconds]);
+      return { success: true };
+    },
+    check: async name => calls.push(name),
+    onError: assert.fail,
+  });
+  await requestLaunchStop(id(0), false, 2);
+  await watch();
+  assert.deepEqual(calls, []);
+  live = [id(0)];
+  await watch();
+  assert.equal(await pendingLaunchStop(id(0)), null);
+  task.launchPending = false;
+  await watch();
+  live = [];
+  await watch();
+  controller.abort();
+  await watch();
+  assert.deepEqual(calls, [[id(0), id(1), 2], id(0)]);
+});

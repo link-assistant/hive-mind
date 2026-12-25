@@ -15,6 +15,7 @@ import crypto from 'crypto';
 import { routerHostingGrant, routerHostingEnv } from '../../router/hosting.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
 import { taskCredentials } from '../../git-hosting/transport.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { stopGraceSeconds } from '../../sessions/stop-request.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -765,7 +766,7 @@ export async function listIsolationSessions(verbose = false) {
  * @param {boolean} [verbose] - Enable verbose logging
  * @returns {Promise<{success: boolean, output: string, error: string|null}>}
  */
-export async function stopIsolatedSession(sessionId, verbose = false, { force = false, signal, backend } = {}) {
+export async function stopIsolatedSession(sessionId, verbose = false, { force = false, timeoutSeconds, signal, backend } = {}) {
   const binPath = await findStartCommandBinary();
   if (!binPath) {
     if (verbose) {
@@ -779,14 +780,14 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
   }
   try {
     const $ = await getCommandStreamDollar();
-    const grace = force ? 0 : stopGraceSeconds();
+    const grace = force ? 0 : stopGraceSeconds(timeoutSeconds);
     const deadline = AbortSignal.timeout((grace + 4) * 1000);
     const run = $({ mirror: false, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
     const plainStop = () => (force ? run`${binPath} --terminate ${sessionId}` : run`${binPath} --stop ${sessionId}`);
     let result = backend && backend !== 'docker' ? await plainStop() : await run`${binPath} --stop ${sessionId} --stop-timeout ${grace}`;
     if (!backend && result.code && /--stop-timeout is only supported/.test(String(result.stderr))) result = await plainStop();
-    const stdout = result.stdout?.toString() || '';
-    const stderr = result.stderr?.toString() || '';
+    const stdout = sanitizeCredentialText(result.stdout?.toString() || '');
+    const stderr = sanitizeCredentialText(result.stderr?.toString() || '');
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: $ --stop ${sessionId} stdout: ${stdout.substring(0, 300)}`);
       if (stderr) {
@@ -810,15 +811,15 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
     }
     return { success: true, output: stdout || stderr, error: null };
   } catch (error) {
-    const stderr = error?.stderr?.toString?.() || '';
-    const stdout = error?.stdout?.toString?.() || '';
+    const stderr = sanitizeCredentialText(error?.stderr?.toString?.() || '');
+    const stdout = sanitizeCredentialText(error?.stdout?.toString?.() || '');
     if (verbose) {
-      console.log(`[VERBOSE] isolation-runner: $ --stop ${sessionId} failed: ${error.message}`);
+      console.log(`[VERBOSE] isolation-runner: $ --stop ${sessionId} failed: ${sanitizeCredentialText(error.message)}`);
     }
     return {
       success: false,
       output: stdout,
-      error: stderr.trim() || error?.message || String(error),
+      error: stderr.trim() || sanitizeCredentialText(error?.message || String(error)),
     };
   }
 }

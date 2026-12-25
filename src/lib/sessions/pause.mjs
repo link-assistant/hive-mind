@@ -144,7 +144,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
             warnings.add(error.message);
           }
         };
-        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force) };
+        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds };
         info.stopPending = intent;
         delete info.stopRequestedByUser;
         delete info.stopRequestedBy;
@@ -166,7 +166,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         }
         let result;
         try {
-          result = await runner.stopIsolatedSession(info.executionUuid || container, options.verbose, { force: intent.force, signal: options.signal, backend: info.isolationBackend });
+          result = await runner.stopIsolatedSession(info.executionUuid || container, options.verbose, { force: intent.force, timeoutSeconds: intent.timeoutSeconds, signal: options.signal, backend: info.isolationBackend });
         } catch (error) {
           result = fail(error.message);
         }
@@ -200,17 +200,17 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         if (result.success && afterStop) {
           let remaining = 30;
           const check = async () => {
-            if (activeSessions.get(sessionName) !== info || info.completionNotifiedAt || info.retainedForResume) return;
+            if (options.signal?.aborted || activeSessions.get(sessionName) !== info || info.completionNotifiedAt || info.retainedForResume) return;
             try {
               await afterStop(sessionName);
             } catch (error) {
-              console.warn('Post-stop check failed:', error.message);
+              console.warn('Post-stop check failed:', sanitizeCredentialText(error.message));
             }
             if (--remaining > 0 && !info.completionNotifiedAt) setTimeout(check, 500).unref();
           };
           setTimeout(check, 100).unref();
         }
-        return warnings.size ? { ...result, warning: [...warnings].join('\n') } : result;
+        return warnings.size ? { ...result, warning: sanitizeCredentialText([...warnings].join('\n')) } : result;
       },
       { allowDuringMonitor: true }
     );

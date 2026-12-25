@@ -593,7 +593,7 @@ function isNonIsolationSessionActive(sessionName, sessionInfo, verbose = false) 
 }
 async function getIsolationSessionState(sessionName, sessionInfo, options = {}) {
   const persistSnapshot = () => persistSessionSnapshot(sessionName, sessionInfo);
-  const rawState = await getIsolationSessionStateImpl(sessionName, sessionInfo, { ...options, runnerProvider: getIsolationRunner, persistSnapshot });
+  const rawState = await getIsolationSessionStateImpl(sessionName, sessionInfo, { ...options, runnerProvider: options.runnerProvider || getIsolationRunner, persistSnapshot });
   const state = reclassifyUnobservedDockerExit(sessionName, sessionInfo, rawState, { verbose: options.verbose === true });
   return reconcileLaunchObservation(sessionName, sessionInfo, state, { verbose: options.verbose, persistSnapshot });
 }
@@ -680,7 +680,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
     return;
   }
-  const probeOptions = { verbose, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
+  const probeOptions = { verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner(), reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
   if (isCompletionHandled(sessionInfo)) {
     // Issue #3209: a latch without an exit code may predate the execution itself; a session found running is un-latched so its real end gets reported.
     if (hasUnknownExitLatch(sessionInfo) && (await getIsolationSessionState(sessionName, sessionInfo, probeOptions)).running) {

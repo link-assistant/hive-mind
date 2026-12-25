@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
+import { sanitizeCredentialText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
 import { taskLink } from '../../lib/sessions/task-target.mjs';
 import { requestLaunchStop, stopGraceSeconds } from '../../lib/sessions/stop-request.mjs';
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
@@ -38,8 +39,8 @@ async function main() {
           const { stdout } = await run('$', ['--status', uuid, '--output-format', 'json'], options);
           return { ...result, ...JSON.parse(stdout) };
         }
-        if (status === 'launching') {
-          await requestLaunchStop(sessionId, grace === 0);
+        if (status === 'launching' || launchPending) {
+          await requestLaunchStop(sessionId || sessionName || uuid, grace === 0, grace);
           return { ...result, stopPending: true };
         }
         const backend = task.options?.isolated;
@@ -48,7 +49,7 @@ async function main() {
         return { ...result, stopPending: true, delivered: true };
       } catch (error) {
         process.exitCode = 1;
-        return { ...result, error: error.stderr?.trim() || error.message };
+        return { ...result, error: sanitizeCredentialText(error.stderr?.trim() || error.message) };
       }
     })
   );
@@ -57,6 +58,6 @@ async function main() {
 try {
   await main();
 } catch (error) {
-  process.stderr.write('hive-manager: ' + error.message + '\n');
+  process.stderr.write('hive-manager: ' + sanitizeCredentialText(error.message) + '\n');
   process.exitCode = 1;
 }

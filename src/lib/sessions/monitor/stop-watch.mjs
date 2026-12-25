@@ -11,7 +11,7 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
     try {
       const session = info.sessionId || name;
       const request = await pendingLaunchStop(session);
-      if (sessions.get(name) !== info) return;
+      if (signal?.aborted || sessions.get(name) !== info) return;
       const intent = info.stopPending || request;
       const container = info.dockerContainerName || session;
       if (intent && !busy.has(name)) {
@@ -20,7 +20,7 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
         if (info.launchPending && info.isolationBackend === 'docker' && live && !live.has(container)) return;
         if (info.launchPending && !info.executionUuid) {
           const status = await runner.querySessionStatus(session);
-          if (!status?.uuid) return;
+          if (signal?.aborted || !status?.uuid || sessions.get(name) !== info || info.stopDeliveredAt) return;
           info.executionUuid = status.uuid;
         }
         const result = await stop(name, { ...intent, runner, deliver: true, signal });
@@ -41,7 +41,9 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
       const runner = await getRunner();
       const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await Promise.resolve(runner.listRunningDockerNames?.()).catch(onError) : null;
       const live = names && new Set(names);
-      for (const [name, info] of entries) visit(name, info, live, runner).catch(onError);
+      // Release the scan guard after inventory. A slow stop must not delay
+      // checking other tasks on the next tick. visit guards individual tasks.
+      return Promise.all(entries.map(([name, info]) => visit(name, info, live, runner).catch(onError)));
     } finally {
       scanning = false;
     }

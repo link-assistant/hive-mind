@@ -31,7 +31,7 @@ import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
 // Import branch name validation functions
 const branchLib = await import('../repositories/branch.mjs');
-const { getIssueBranchPrefix, matchesIssuePattern } = branchLib;
+const { matchesIssuePattern } = branchLib;
 
 // Import GitHub-related functions
 const githubLib = await import('../index.mjs');
@@ -423,8 +423,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
         if (forkCheckResult.code === 0) {
           await log(`🔍 Fork mode: Checking for existing branches in ${forkRepo}...`);
 
-          // List all branches in the fork that match the pattern issue-{issueNumber}-* (supports both 8-char and 12-char formats)
-          const branchPattern = getIssueBranchPrefix(issueNumber);
+          // List all branches in the fork matching the exact issue branch or a suffixed variant
           // Issue #2135: `mirror: false`. The list grows with the repository -
           // a repository worked on by the solver accumulates one branch per
           // issue - and only the matching ones are reported below.
@@ -439,7 +438,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
             existingBranches = allBranches.filter(branch => matchesIssuePattern(branch, issueNumber));
 
             if (existingBranches.length > 0) {
-              await log(`📋 Found ${existingBranches.length} existing branch(es) in fork matching pattern '${branchPattern}*':`);
+              await log(`📋 Found ${existingBranches.length} existing branch(es) in fork for issue #${issueNumber}:`);
               for (const branch of existingBranches) {
                 await log(`  • ${branch}`);
               }
@@ -464,8 +463,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
     try {
       await log(`🔍 Checking for existing branches in ${owner}/${repo}...`);
 
-      // List all branches in the main repo that match the pattern issue-{issueNumber}-* (supports both 8-char and 12-char formats)
-      const branchPattern = getIssueBranchPrefix(issueNumber);
+      // List all branches in the main repo matching the exact issue branch or a suffixed variant
       // Issue #2135: `mirror: false` - see the fork branch listing above.
       const branchListResult = await $(QUIET_PROBE)`gh api --paginate repos/${owner}/${repo}/branches --jq '.[].name'`;
 
@@ -478,7 +476,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
         existingBranches = allBranches.filter(branch => matchesIssuePattern(branch, issueNumber));
 
         if (existingBranches.length > 0) {
-          await log(`📋 Found ${existingBranches.length} existing branch(es) in main repo matching pattern '${branchPattern}*':`);
+          await log(`📋 Found ${existingBranches.length} existing branch(es) in main repo for issue #${issueNumber}:`);
           for (const branch of existingBranches) {
             await log(`  • ${branch}`);
           }
@@ -511,16 +509,8 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
       if (prForBranchResult.code === 0) {
         const prsForBranch = JSON.parse(prForBranchResult.stdout.toString().trim() || '[]');
         if (prsForBranch.length > 0) {
-          // Check if any PR is MERGED or CLOSED
-          const mergedOrClosedPr = prsForBranch.find(pr => pr.state === 'MERGED' || pr.state === 'CLOSED');
-          if (mergedOrClosedPr) {
-            await log(`   Branch ${selectedBranch} has a ${mergedOrClosedPr.state} PR #${mergedOrClosedPr.number} - cannot reuse`);
-            if (!isPrepareOnly(argv)) await log(`   Will create a new branch for issue #${issueNumber}`);
-            return { isContinueMode: false, issueNumber };
-          }
-
-          // All PRs are OPEN - find the first open PR
-          const openPr = prsForBranch.find(pr => pr.state === 'OPEN');
+          // A PR may have opened since the initial repository-wide lookup.
+          const openPr = prsForBranch.filter(pr => pr.state === 'OPEN').sort((a, b) => a.number - b.number)[0];
           if (openPr) {
             await log(`   Existing open PR found: #${openPr.number}`);
             return {
@@ -529,6 +519,13 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
               prBranch: selectedBranch,
               issueNumber,
             };
+          }
+          // Check if any PR is MERGED or CLOSED
+          const mergedOrClosedPr = prsForBranch.find(pr => pr.state === 'MERGED' || pr.state === 'CLOSED');
+          if (mergedOrClosedPr) {
+            await log(`   Branch ${selectedBranch} has a ${mergedOrClosedPr.state} PR #${mergedOrClosedPr.number} - cannot reuse`);
+            if (!isPrepareOnly(argv)) await log(`   Will create a new branch for issue #${issueNumber}`);
+            return { isContinueMode: false, issueNumber };
           }
         }
       }

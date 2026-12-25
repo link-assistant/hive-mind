@@ -29,5 +29,7 @@ test('all supported heads and closing keywords on arbitrary heads, sorted determ
   assert.equal(matchesIssuePattern('issue-22', 223), false);
 });
 test('failed or malformed discovery never permits creation', async () => {
+  await assert.rejects(guardIssueCreation(options([{ ...draft, body: undefined, headRefName: 'custom' }])), /Incomplete PR lookup/);
+  await assert.rejects(guardIssueCreation(options([{ ...draft, headRefName: undefined }])), /Incomplete PR lookup/);
   for (const result of [{ code: 1 }, { code: 0, stdout: 'no json' }]) await assert.rejects(guardIssueCreation({ ...options([]), $: () => () => result }));
 });

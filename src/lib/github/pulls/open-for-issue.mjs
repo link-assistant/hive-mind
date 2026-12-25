@@ -7,7 +7,12 @@ import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs';
 export async function openPullsForIssue({ $, owner, repo, issueNumber }) {
   const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(30000) })`gh pr list --repo ${owner}/${repo} --state open --json number,headRefName,state,body,url --limit 1000000`;
   const rows = result?.code === 0 && JSON.parse(result.stdout.toString());
-  if (!Array.isArray(rows) || rows.length >= 1000000 || rows.some(pr => !pr?.number || !pr.state)) throw new Error(`Incomplete PR lookup for ${owner}/${repo}#${issueNumber}. Refusing to create a duplicate.`);
+  const incomplete = pr => {
+    const state = pr?.state?.toUpperCase();
+    if (!pr?.number || !['OPEN', 'MERGED', 'CLOSED'].includes(state)) return true;
+    return state === 'OPEN' && (!pr.headRefName || (typeof pr.body !== 'string' && !matchesIssuePattern(pr.headRefName, issueNumber)));
+  };
+  if (!Array.isArray(rows) || rows.length >= 1000000 || rows.some(incomplete)) throw new Error(`Incomplete PR lookup for ${owner}/${repo}#${issueNumber}. Refusing to create a duplicate.`);
   const linked = rows.filter(pr => pr.state.toUpperCase() === 'OPEN' && (matchesIssuePattern(pr.headRefName, issueNumber) || pullRequestClosesIssue(pr, issueNumber, owner, repo)));
   return [...new Map(linked.map(pr => [pr.number, pr])).values()].sort((a, b) => a.number - b.number);
 }

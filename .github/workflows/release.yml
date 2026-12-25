@@ -1333,7 +1333,11 @@ jobs:
       - name: Fail the run when a required job was cancelled or failed
         id: pipeline_status
         env: # The script uses the runner's Node; see its header for the policy (#4025).
-          REQUIRED_SUCCESS_JOBS: ${{ needs.detect-changes.outputs.run-checks == 'false' && 'detect-changes' || 'detect-changes release-preflight' }}
+          REQUIRED_SUCCESS_JOBS: >-
+            ${{ needs.detect-changes.outputs.run-checks == 'false' && 'detect-changes' || 'detect-changes release-preflight' }}
+            ${{ inputs.build_docker && 'docker-pr-check docker-coolify-check' || '' }}
+            ${{ inputs.build_custom_codex && 'custom-codex-build' || '' }}
+            ${{ github.ref == 'refs/heads/main' && (inputs.mode == 'release' || (github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'))) && 'docker-pr-check' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
           ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}

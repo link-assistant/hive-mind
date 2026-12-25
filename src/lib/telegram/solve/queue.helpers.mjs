@@ -667,7 +667,7 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass }) 
   return added;
 }
 
-function linkedIssue(item) {
+export function linkedIssue(item) {
   const resolvedIssueUrl = item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl;
   return resolvedIssueUrl ? { resolvedIssueUrl } : {};
 }

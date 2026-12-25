@@ -112,6 +112,8 @@ test('docker-start keeps the original checkout and probes its real container acr
   assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner: { listRunningDockerNames: async () => ['earlier-resume-2'] } }), /active/);
   assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner: { listRunningDockerNames: async () => ['old-resume-2'] } }), /active/);
   assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: tracked, runner, others: [{ url }] }), /tracking/);
+  const issue = 'https://github.com/o/r/issues/42';
+  assert.match(await recoveryBlocked({ sessionName: 'execution', sessionInfo: { ...tracked, resolvedIssueUrl: issue }, runner, others: [{ url: issue }] }), /tracking/);
 });
 
 test('a missing Docker name only confirms a stale execution after checking the whole container family', async () => {

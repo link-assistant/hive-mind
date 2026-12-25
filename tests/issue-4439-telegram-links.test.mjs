@@ -74,9 +74,11 @@ test('queue shows the linked issue while waiting, running and after completion',
     assert.deepEqual(links, [url, pr], status);
   };
   await check(local);
+  assert.equal(queue.getQueueSummary().pending[0].resolvedIssueUrl, local);
   queue.getToolQueue('claude').shift();
   queue.processing.set(item.id, item);
   item.setStarting();
+  assert.equal(queue.getQueueSummary().processing[0].resolvedIssueUrl, local);
   await check(local);
   await queue.executeItem(item);
   queue.recordSessionCompletion({ sessionName: 'task', command: 'solve', exitCode: 0, status: 'executed', resolvedIssueUrl: foreign });

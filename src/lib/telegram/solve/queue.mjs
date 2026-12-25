@@ -12,7 +12,7 @@
  */
 import { getLimitCache } from '../../limits/index.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './queue.helpers.mjs';
-import { hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
+import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
 import { readLaunchFailedEvents } from '../../sessions/store.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from '../../queue/config.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
@@ -528,6 +528,7 @@ export class SolveQueue {
         pending.push({
           id: item.id,
           url: item.url,
+          ...linkedIssue(item),
           requester: item.requester,
           waitTime: item.getWaitTime(),
           createdAt: item.createdAt,
@@ -539,7 +540,7 @@ export class SolveQueue {
     }
     // Issue #4069: items that wait for other tasks are pending too.
     for (const item of this.dependencies.list()) {
-      pending.push({ id: item.id, url: item.url, requester: item.requester, waitTime: item.getWaitTime(), createdAt: item.createdAt, status: item.status, waitingReason: item.waitingReason, tool: item.tool, waitingForTasks: true });
+      pending.push({ id: item.id, url: item.url, ...linkedIssue(item), requester: item.requester, waitTime: item.getWaitTime(), createdAt: item.createdAt, status: item.status, waitingReason: item.waitingReason, tool: item.tool, waitingForTasks: true });
     }
     // Sort by createdAt to show oldest first (global order)
     pending.sort((a, b) => a.createdAt - b.createdAt);
@@ -548,6 +549,7 @@ export class SolveQueue {
       processing: Array.from(this.processing.values()).map(item => ({
         id: item.id,
         url: item.url,
+        ...linkedIssue(item),
         requester: item.requester,
         startedAt: item.startedAt,
         status: item.status,
@@ -1233,7 +1235,7 @@ export class SolveQueue {
       totals.failed += failed.length;
       // Skip tools with nothing to show in any list.
       if (pending === 0 && executing.length === 0 && paused.length === 0 && completed.length === 0 && failed.length === 0) continue;
-      const pendingItems = toolQueue.map(item => ({ url: item.url, resolvedIssueUrl: item.urlContext?.resolvedIssueUrl || item.resolvedIssueUrl, waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
+      const pendingItems = toolQueue.map(item => ({ url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
       message += formatQueueToolSection({ tool, executing, paused, pendingItems, completed, failed, labels, max, locale });
     }
     message += this.formatWaitingForTasksSection({ locale }); // #4069: tasks that wait for other tasks
@@ -1298,7 +1300,7 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
           args: Array.isArray(item.args) ? [...item.args] : undefined,
           // #1688: propagate URL context and requester to completion.
           urlContext: item.urlContext || null,
-          ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }),
+          ...linkedIssue(item),
           requesterUserId: item.requesterUserId ?? null,
           // #594: carry the start-of-task limits snapshot to completion.
           showLimits: item.showLimits === true,

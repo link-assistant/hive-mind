@@ -174,7 +174,7 @@ test('a task verifies quota recovery without the operator link or an auth-file c
   await fs.writeFile(shared, JSON.stringify({ tokens: { access_token: secret } }));
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     assert.equal(url, 'https://chatgpt.com/backend-api/wham/usage');
-    return Response.json({ rate_limit: { allowed: true, primary_window: { used_percent: 5, limit_window_seconds: 18000 } } });
+    return globalThis.Response.json({ rate_limit: { allowed: true, primary_window: { used_percent: 5, limit_window_seconds: 18000 } } });
   });
   const time = Date.now();
   await registerWait(directory, first, time + days, time);

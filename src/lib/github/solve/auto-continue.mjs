@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomInt } from 'node:crypto';
 import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -112,10 +113,8 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     // wait for the same limit reset time and all resume simultaneously
     // Default: random 0-5 minutes (configurable via HIVE_MIND_LIMIT_RESET_JITTER_MS)
     // See: https://github.com/link-assistant/hive-mind/issues/1236
-    const jitterMs = Math.floor(Math.random() * limitReset.jitterMs);
-    const totalBufferMs = bufferMs + jitterMs;
     const watchAccess = argv.tool === 'codex';
-    const waitMs = watchAccess ? baseWaitMs : baseWaitMs + totalBufferMs;
+    const jitterMs = !watchAccess && limitReset.jitterMs > 0 ? randomInt(Math.min(limitReset.jitterMs, 2 ** 48 - 1)) : 0;
     const bufferMinutes = Math.round(bufferMs / 60000);
     const jitterSeconds = Math.round(jitterMs / 1000);
 
@@ -126,12 +125,13 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     if (watchAccess) {
       await log(`⏰ Waiting for verified Codex access. Reset check scheduled for ${formattedResetTime}.`);
       const { waitForCodexAccess } = await import('../../../codex-state/limit-recovery.mjs');
-      const decision = await waitForCodexAccess({ sessionId, iteration: currentAutoResumeIteration, waitMs, log });
+      const decision = await waitForCodexAccess({ sessionId, iteration: currentAutoResumeIteration, waitMs: baseWaitMs, log });
       if (decision !== 'resume') {
         await parkIfShuttingDown(log, reason => `🛑 ${reason} received — not resuming the session`);
         return await safeExit(decision === 'duplicate' ? 0 : 130, 'Codex wait cancelled or already claimed');
       }
     } else {
+      const waitMs = baseWaitMs + bufferMs + jitterMs;
       await log(`\n⏰ Waiting until ${formattedResetTime} + ${bufferMinutes} min buffer + ${jitterSeconds}s jitter for limit to reset...`);
       await log(`   Wait time: ${formatWaitTime(waitMs)} (includes ${bufferMinutes} min buffer + ${jitterSeconds}s random jitter)`);
       await log(`   Current time: ${new Date().toLocaleTimeString()}`);

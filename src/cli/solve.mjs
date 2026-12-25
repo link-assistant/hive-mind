@@ -566,7 +566,7 @@ try {
   // Execute tool command with all prompts and settings
   let toolResult;
   if (!prepareOnly) {
-    await (await import('../lib/github/comments/session-changes.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
+    await (await import('../lib/github/comments/session-changes.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model, trackRun: true }); // #3211
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
     (await import('../lib/cli/solve/progress.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
   }
@@ -674,6 +674,7 @@ try {
   }
   if (toolResult.preparedOnly) await safeExit(0, 'Command prepared', { skipPreExit: true });
   if (prepareOnly) await safeExit(1, formatToolExecutionFailure({ tool, toolResult }), { skipPreExit: true });
+  await (await import('../lib/github/comments/session-changes.mjs')).finishSessionChanges();
   toolResult = await classifySessionResult({ toolResult, argv, owner, repo, prNumber, $, log, tempDir });
   // Issue #2190: the router auth guard killed the CLI (the task used a credential other than its router token).
   // Not a tool failure to retry — a security stop, with its own exit code so the supervisor can tell it apart.

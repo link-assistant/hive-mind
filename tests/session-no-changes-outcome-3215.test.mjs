@@ -60,6 +60,8 @@ test('/queue lists a no-changes run as done with ⚠️, not as Failed', async (
     queue.recordSessionCompletion({ sessionName: 'ok', command: 'solve', exitCode: 0, status: 'executed' });
     queue.recordSessionCompletion({ sessionName: 'no-changes', command: 'solve', exitCode: 5, status: 'failed' });
     queue.recordSessionCompletion({ sessionName: 'crashed', command: 'solve', exitCode: 1, status: 'failed' });
+    queue.recordSessionCompletion({ sessionName: 'late-child', rootSessionName: 'ok', command: 'solve', exitCode: 5, status: 'failed' });
+    queue.recordSessionCompletion({ sessionName: 'no-changes', command: 'solve', exitCode: 5, status: 'failed' });
     const status = await queue.formatDetailedStatus();
     assert.match(status, /⚠️ \[o\/r#2\]\([^)]*\) — finished without changes/);
     assert.match(status, /✅ \[o\/r#1\]/);

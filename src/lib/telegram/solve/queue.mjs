@@ -972,6 +972,7 @@ export class SolveQueue {
       this.log(`Session completion for ${describe} matches no launched queue item (expected for a session started directly, without queueing)`);
       return null;
     }
+    if (item.sessionOutcome) return item; // One terminal outcome per root, including replayed completion events.
     const outcome = classifySessionOutcome({ exitCode, status, command });
     const { killed, signal, noChanges } = outcome;
     // Issue #3215: a solve that finished without changes (#3211) did not fail.

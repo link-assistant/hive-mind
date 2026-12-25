@@ -254,6 +254,8 @@ const executeToolIterationNow = async params => {
   // iteration can never leak an outstanding draft obligation. Issue #2263:
   // failure is not completion — it must turn that obligation into a deliberate
   // failure draft rather than converting corrupted/unverified work to ready.
+  const changes = await import('../comments/session-changes.mjs');
+  await changes.beginRestartChanges();
   let toolResult = null;
   try {
     if (argv.useAgentCommander && argv.tool !== 'antigravity') {
@@ -551,6 +553,7 @@ const executeToolIterationNow = async params => {
       });
     }
 
+    await changes.finishSessionChanges();
     toolResult = await classifySessionResult({ toolResult, argv, owner, repo, prNumber, $, log, tempDir });
 
     await ensurePullRequestBaseBranch({ owner, repo, prNumber, argv, log, formatAligned, $ });
@@ -584,6 +587,7 @@ const executeToolIterationNow = async params => {
 
     return toolResult;
   } finally {
+    await changes.finishSessionChanges();
     if (prNumber) {
       // Repair links even when the last iteration fails or removes them.
       const { repairRequiredIssueLinks } = await import('../pulls/pr-issue-link-repair.mjs');

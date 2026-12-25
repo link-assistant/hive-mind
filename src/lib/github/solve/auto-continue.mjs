@@ -256,7 +256,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     const child = childProcess.spawn('node', resumeArgs, {
       stdio: 'inherit',
       cwd: process.cwd(),
-      env: process.env,
+      env: (await import('../comments/session-changes.mjs')).resumeRunEnvironment(),
     });
 
     // Issue #1571: Await child process exit to prevent parent from continuing

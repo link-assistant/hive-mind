@@ -189,7 +189,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId = runner.generateSessionId();
       const tool = sessionInfo?.tool || 'claude';
       if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
-      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, killRecovery: true, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
+      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, killRecovery: true, rootSessionName: sessionInfo.rootSessionName || sessionName, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
       if (!result?.success) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: result?.error || 'Automatic recovery could not start a fresh isolated session.' });
         return fail('start-failed');

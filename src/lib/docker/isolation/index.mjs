@@ -293,6 +293,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
     startArgs.push('--volume', `${mount.source}:${mount.target}${mount.readOnly ? ':ro' : ''}`);
   }
   for (const mount of toolDataPrivateMounts({ tool: normalizeTool(tool), useRouter: routerWired })) startArgs.push('--tmpfs', mount);
+  if (options.rootSessionName) startArgs.push('-e', 'HIVE_MIND_SOLVE_RUN=' + options.rootSessionName);
   if (options.killRecovery) startArgs.push('-e', 'HIVE_MIND_KILL_RECOVERY=1');
   const taskCommand = buildShellCommand(command, args);
   const failClosedStartGate = Boolean(options.stopPending) || gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
@@ -564,7 +565,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
-  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : process.env;
+  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : { ...process.env, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
   const result = await runStartCommand(binPath, startCommandArgs, startEnv, options.signal);
   if (verbose) {
     const stream = result.success ? console.log : console.error;

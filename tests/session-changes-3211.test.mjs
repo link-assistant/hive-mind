@@ -38,7 +38,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildFinishedWithoutChangesComment, captureSessionChangeBaseline, evaluateSessionChanges, EXIT_CODE_SOLVE_NO_CHANGES, extractFormalAiTerminalState, isSolverCommit, NO_SESSION_CHANGES_DRAFT_KIND, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/lib/github/comments/session-changes.mjs';
+import { beginRestartChanges, finishSessionChanges, resumeRunEnvironment, buildFinishedWithoutChangesComment, captureSessionChangeBaseline, evaluateSessionChanges, EXIT_CODE_SOLVE_NO_CHANGES, extractFormalAiTerminalState, isSolverCommit, NO_SESSION_CHANGES_DRAFT_KIND, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/lib/github/comments/session-changes.mjs';
 import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/lib/github/pulls/pr-draft-state.mjs';
 import { createRepeatedToolCallBreaker, resetRepeatedToolCallState } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
 import { buildDeliberateDraftFeedback } from '../src/lib/github/merge/auto-merge-guards.mjs';
@@ -82,7 +82,7 @@ const makeFakeShell = state => {
     if (state.commentsBroken && command.startsWith('gh api repos/')) return { code: 1, stdout: '', stderr: 'HTTP 502' };
     if (command.startsWith('gh api') && command.includes('/reviews')) return ok(JSON.stringify(state.reviews || []));
     if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify(command.includes('/pulls/') ? [] : state.comments));
-    if (command.startsWith('gh pr view')) return ok(JSON.stringify({ isDraft: state.isDraft, state: state.prState || 'OPEN' }));
+    if (command.startsWith('gh pr view')) return ok(JSON.stringify({ title: state.title ?? 'Title', body: state.body ?? '', isDraft: state.isDraft, state: state.prState || 'OPEN' }));
     if (command.startsWith('gh pr ready')) {
       state.isDraft = command.includes('--undo');
       return ok('');
@@ -363,6 +363,8 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   const state = { ...reproductionRepo(), isDraft: false };
   const { $ } = await freshRun(state);
   await ensurePullRequestIsDraft({ owner: OWNER, repo: REPO, prNumber: 2, $, log });
+  resetSessionChanges();
+  await captureSessionChangeBaseline({ tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1 });
   const reported = await reportSessionWithoutChanges({ owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, $, log });
   assert.equal(reported.noChanges, true, 'it is still reported');
   assert.equal(reported.keepsDraft, false);
@@ -446,6 +448,46 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
 
   const hive = readSrc('cli/hive.mjs');
   assert.match(hive, /EXIT_CODE_SOLVE_NO_CHANGES/, 'hive does not throw on a worker that finished without changes');
+}
+
+// A fresh module state simulates the child process started after a limit.
+for (const scenario of ['commit', 'commit and ready', 'body', 'title', 'ready', 'child commit', 'unreadable', 'missing field', 'no-op', 'restart']) {
+  const state = reproductionRepo();
+  const { $ } = await freshRun(state);
+  resetSessionChanges();
+  const options = { tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log, trackRun: true };
+  const env = { HIVE_MIND_SOLVE_LOCKS: tempDir, HIVE_MIND_PARENT_SESSION_ID: 'parent' };
+  const parent = await captureSessionChangeBaseline({ ...options, env });
+  if (scenario.startsWith('commit')) commit(state, '3c0b4666', 'Implement change', ['icon.css']);
+  if (scenario === 'unreadable') state.gitBroken = true;
+  if (scenario === 'missing field') delete state.isDraft;
+  await finishSessionChanges();
+  state.gitBroken = false;
+  state.title = 'Solver cleanup';
+  state.isDraft = true;
+  env.HIVE_MIND_SOLVE_RUN = resumeRunEnvironment().HIVE_MIND_SOLVE_RUN;
+  resetSessionChanges();
+  const child = await captureSessionChangeBaseline({ ...options, env });
+  assert.equal(child.head, parent.head);
+  if (scenario === 'child commit') commit(state, 'child', 'New work', ['icon.css']);
+  if (scenario === 'body' || scenario === 'commit and ready') state.body = 'AI description';
+  if (scenario === 'title') state.title = 'AI title';
+  if (scenario.endsWith('ready')) state.isDraft = false;
+  await finishSessionChanges();
+  state.body = 'Final solver cleanup';
+  const outcome = await reportSessionWithoutChanges(options);
+  if (scenario === 'restart') {
+    await beginRestartChanges();
+    state.title = 'Work by a later iteration';
+    await finishSessionChanges();
+  }
+  const final = await reevaluateRunWithoutChanges({ log });
+  await reevaluateRunWithoutChanges({ log });
+  assert.equal(Boolean(final), scenario === 'no-op', scenario);
+  assert.equal(outcome.unmeasured, ['unreadable', 'missing field'].includes(scenario), scenario);
+  assert.equal($.posted.filter(body => body.includes('Finished without changes')).length, scenario === 'no-op' ? 1 : 0, scenario);
+  if (scenario.endsWith('ready')) assert.equal(state.isDraft, false);
+  if (!['no-op', 'restart'].includes(scenario)) assert.equal(outcome.exitCode, 0, scenario);
 }
 
 rmSync(tempDir, { recursive: true, force: true });

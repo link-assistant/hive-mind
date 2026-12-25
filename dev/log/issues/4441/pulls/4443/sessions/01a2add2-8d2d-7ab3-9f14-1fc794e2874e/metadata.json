@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "collectedAt": "2026-12-25T17:42:49.664Z",
+  "collectedAt": "2026-12-25T17:51:38.507Z",
   "issueNumber": 4441,
   "prNumber": 4443,
   "branchName": "issue-4441-54d09a8caf3d",
@@ -13,7 +13,7 @@
     "solveLog": "./dev/log/issues/4441/pulls/4443/sessions/01a2add2-8d2d-7ab3-9f14-1fc794e2874e/solve.log",
     "solveLogRange": {
       "startByte": 0,
-      "endByte": 341299
+      "endByte": 365297
     },
     "sessionFiles": [
       "./dev/log/issues/4441/pulls/4443/sessions/01a2add2-8d2d-7ab3-9f14-1fc794e2874e/codex-01a2add2-8d2d-7ab3-9f14-1fc794e2874e.jsonl"

@@ -45,3 +45,11 @@ export function localizePromptConstant(value) {
   const key = constantKeys.get(value);
   return key ? promptText(key) : value;
 }
+
+/** The PR head can differ from both the base and the fork used for cloning. */
+export function screenshotParameters({ owner, repo, branchName, argv, forkedRepo }) {
+  const base = owner + '/' + repo;
+  const screenshotRepoPath = argv?.pullRequestHeadRepository || argv?.workRepository || (typeof forkedRepo === 'string' && forkedRepo) || base;
+  const mode = screenshotRepoPath.toLowerCase() === base.toLowerCase() ? 'same' : 'fork';
+  return { screenshotRepoPath, branchName, screenshotMode: promptText('prompt.system.visual.' + mode) };
+}

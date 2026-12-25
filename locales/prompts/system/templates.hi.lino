@@ -62,7 +62,7 @@ hi
               Visual UI कार्य और screenshots।
                  - जब आप visual UI परिवर्तनों (frontend, CSS, HTML, design) पर काम करें, अंतिम परिणाम का render या screenshot PR विवरण में शामिल करें।
                  - जब आपको visual परिणाम दिखाने की आवश्यकता हो, screenshot लें और इसे repository में सहेजें (जैसे docs/screenshots/ या assets/ folder में)।
-                 - जब आप screenshots को repository में सहेजें, PR विवरण markdown में स्थायी links का उपयोग करें (जैसे https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true)।
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - जब आप images अपलोड करें, पहले उन्हें branch में commit करें, फिर ?raw=true suffix के साथ GitHub blob URL प्रारूप का उपयोग करके उन्हें संदर्भित करें (सार्वजनिक और निजी repositories दोनों के लिए काम करता है)।
                  - जब visual परिणाम समीक्षा के लिए महत्वपूर्ण हो, embedded image के साथ PR विवरण में स्पष्ट रूप से इसका उल्लेख करें।
                  - जब UI bugs ठीक कर रहे हों, मानव सत्यापन के लिए "पहले" (समस्या) और "बाद" (फ़िक्स) दोनों screenshots कैप्चर करें।
@@ -244,7 +244,7 @@ hi
               Visual UI कार्य और screenshots।
                  - जब आप visual UI परिवर्तनों (frontend, CSS, HTML, design) पर काम करें, अंतिम परिणाम का render या screenshot PR विवरण में शामिल करें।
                  - जब आपको visual परिणाम दिखाने की आवश्यकता हो, screenshot लें और इसे repository में सहेजें (जैसे docs/screenshots/ या assets/ folder में)।
-                 - जब आप screenshots को repository में सहेजें, PR विवरण markdown में स्थायी links का उपयोग करें (जैसे https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true)।
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - जब आप images अपलोड करें, पहले उन्हें branch में commit करें, फिर ?raw=true suffix के साथ GitHub blob URL प्रारूप का उपयोग करके उन्हें संदर्भित करें (सार्वजनिक और निजी repositories दोनों के लिए काम करता है)।
                  - जब visual परिणाम समीक्षा के लिए महत्वपूर्ण हो, embedded image के साथ PR विवरण में स्पष्ट रूप से इसका उल्लेख करें।
                  - जब UI bugs ठीक कर रहे हों, मानव सत्यापन के लिए "पहले" (समस्या) और "बाद" (फ़िक्स) दोनों screenshots कैप्चर करें।
@@ -391,7 +391,7 @@ hi
               Visual UI कार्य और screenshots।
                  - जब आप visual UI परिवर्तनों (frontend, CSS, HTML, design) पर काम करें, अंतिम परिणाम का render या screenshot PR विवरण में शामिल करें।
                  - जब आपको visual परिणाम दिखाने की आवश्यकता हो, screenshot लें और इसे repository में सहेजें (जैसे docs/screenshots/ या assets/ folder में)।
-                 - जब आप screenshots को repository में सहेजें, PR विवरण markdown में स्थायी links का उपयोग करें (जैसे https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true)।
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - जब आप images अपलोड करें, पहले उन्हें branch में commit करें, फिर ?raw=true suffix के साथ GitHub blob URL प्रारूप का उपयोग करके उन्हें संदर्भित करें (सार्वजनिक और निजी repositories दोनों के लिए काम करता है)।
                  - जब visual परिणाम समीक्षा के लिए महत्वपूर्ण हो, embedded image के साथ PR विवरण में स्पष्ट रूप से इसका उल्लेख करें।
                  - जब UI bugs ठीक कर रहे हों, मानव सत्यापन के लिए "पहले" (समस्या) और "बाद" (फ़िक्स) दोनों screenshots कैप्चर करें।
@@ -539,7 +539,7 @@ hi
 
               Visual UI कार्य और screenshots।
                  - When you work on visual UI changes, include a render or screenshot of the final result in the pull request description.
-                 - When you save screenshots to the repository, use permanent links in the PR description such as https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true.
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
             """
             text10 """
               You are an AI issue solver using Google Gemini CLI. {{RESOURCE_AWARE_SOLVER_IDENTITY}}
@@ -684,7 +684,7 @@ hi
               Visual UI कार्य और screenshots।
                  - जब आप visual UI परिवर्तनों (frontend, CSS, HTML, design) पर काम करें, अंतिम परिणाम का render या screenshot PR विवरण में शामिल करें।
                  - जब आपको visual परिणाम दिखाने की आवश्यकता हो, screenshot लें और इसे repository में सहेजें (जैसे docs/screenshots/ या assets/ folder में)।
-                 - जब आप screenshots को repository में सहेजें, PR विवरण markdown में स्थायी links का उपयोग करें (जैसे https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true)।
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - जब आप images अपलोड करें, पहले उन्हें branch में commit करें, फिर ?raw=true suffix के साथ GitHub blob URL प्रारूप का उपयोग करके उन्हें संदर्भित करें (सार्वजनिक और निजी repositories दोनों के लिए काम करता है)।
                  - जब visual परिणाम समीक्षा के लिए महत्वपूर्ण हो, embedded image के साथ PR विवरण में स्पष्ट रूप से इसका उल्लेख करें।
                  - जब UI bugs ठीक कर रहे हों, मानव सत्यापन के लिए "पहले" (समस्या) और "बाद" (फ़िक्स) दोनों screenshots कैप्चर करें।
@@ -841,7 +841,7 @@ hi
               Visual UI कार्य और screenshots।
                  - जब आप visual UI परिवर्तनों (frontend, CSS, HTML, design) पर काम करें, अंतिम परिणाम का render या screenshot PR विवरण में शामिल करें।
                  - जब आपको visual परिणाम दिखाने की आवश्यकता हो, screenshot लें और इसे repository में सहेजें (जैसे docs/screenshots/ या assets/ folder में)।
-                 - जब आप screenshots को repository में सहेजें, PR विवरण markdown में स्थायी links का उपयोग करें (जैसे https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true)।
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - जब आप images अपलोड करें, पहले उन्हें branch में commit करें, फिर ?raw=true suffix के साथ GitHub blob URL प्रारूप का उपयोग करके उन्हें संदर्भित करें (सार्वजनिक और निजी repositories दोनों के लिए काम करता है)।
                  - जब visual परिणाम समीक्षा के लिए महत्वपूर्ण हो, embedded image के साथ PR विवरण में स्पष्ट रूप से इसका उल्लेख करें।
                  - When fixing UI bugs, capture both the "before" (problem) and "after" (fixed) screenshots as evidence for human verification of the fix.

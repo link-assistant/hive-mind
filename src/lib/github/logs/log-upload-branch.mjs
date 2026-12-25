@@ -1,3 +1,4 @@
+import { remoteRepositoryPath } from '../../git-hosting/push-repository.mjs';
 import { parseIssueBranchName } from '../issue-branch.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { collectAndCommitDevelopmentLogArtifacts } from './development-log.mjs';
@@ -17,8 +18,7 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
   const local = await command`git branch --show-current`;
   if (local.code !== 0 || local.stdout.toString().trim() !== branch) return failed('Checkout does not match the pull request head');
   const origin = await command`git remote get-url --push origin`;
-  const remote = /^(?:https:\/\/(?:[^/@]+@)?|(?:ssh:\/\/)?git@)([\w.-]+)[:/]([\w./-]+?)(?:\.git)?$/.exec(origin.stdout.toString().trim());
-  const remoteRepository = remote?.[1] === currentHost().hostname ? remote[2] : null;
+  const remoteRepository = remoteRepositoryPath(origin.stdout.toString());
   if (origin.code !== 0 || remoteRepository?.toLowerCase() !== headRepository.toLowerCase()) return failed('Origin does not match the pull request head repository');
 
   await log?.('  🧾 Preserving the complete sanitized log on the pull request branch');

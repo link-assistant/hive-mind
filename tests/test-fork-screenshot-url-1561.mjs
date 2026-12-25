@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 /**
+ * @hive-mind-test-suite default
  * Unit Tests: Issue #1561 - Broken screenshot attached to pull request in fork mode
  *
  * Tests verify that:
@@ -8,7 +9,7 @@
  * 2. Non-fork mode → screenshot URL uses original owner/repo (unchanged behavior)
  * 3. Each prompt contains one case-specific screenshot-link example
  * 4. Same behavior in all prompt modules
- * 5. Source code uses screenshotRepoPath variable for fork-aware URL generation
+ * 5. PR head metadata wins over CLI flags, including on resumed runs
  *
  * Run with: node tests/test-fork-screenshot-url-1561.mjs
  *
@@ -16,13 +17,10 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { getSupportedLocales, setWorkLocale } from '../src/lib/i18n/i18n.mjs';
+import { withTarget } from '../src/lib/git-hosting/context.mjs';
+import { branchPushRepository, remoteRepositoryPath } from '../src/lib/git-hosting/push-repository.mjs';
 import { test, printSummary, getFailCount } from './test-helpers.mjs';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
 
 // Import all prompt builder functions
 let modules;
@@ -90,23 +88,51 @@ for (const [name, mod] of Object.entries(modules)) {
   });
 }
 
-// Claude-specific: fork flag not set but forkedRepo provided
-test('Fork mode with empty argv → uses original repo', () => {
-  const prompt = modules.claude.buildSystemPrompt({ ...baseParams, argv: {}, forkedRepo: 'fork-user/original-repo' });
-  assert.ok(prompt.includes(originalUrl), 'Should use original repo when fork flag is not set');
-});
-
-// ===== Source code verification =====
-console.log('\n📋 Source code verification\n');
-
-for (const name of Object.keys(modules)) {
-  test(`lib/prompts/${name}.mjs: extracts forkedRepo and computes screenshotRepoPath`, () => {
-    const content = readFileSync(join(__dirname, `../src/lib/prompts/${name}.mjs`), 'utf-8');
-    assert.ok(content.includes('forkedRepo'), 'Should destructure forkedRepo from params');
-    assert.ok(content.includes('screenshotRepoPath'), 'Should compute screenshotRepoPath');
-    assert.ok(content.includes('argv?.fork && forkedRepo ? forkedRepo'), 'Should conditionally use forkedRepo when fork mode is active');
+for (const [name, mod] of Object.entries(modules)) {
+  test(`[${name}] the PR head overrides flags and clone repository in every locale`, () => {
+    try {
+      for (const locale of getSupportedLocales()) {
+        setWorkLocale(locale);
+        const generate = argv => mod.buildSystemPrompt({ ...baseParams, argv, forkedRepo: 'other/clone' });
+        const fork = generate({ pullRequestHeadRepository: 'fork-user/original-repo' });
+        const regular = generate({ fork: true, pullRequestHeadRepository: 'original-owner/original-repo' });
+        assert.equal(occurrences(fork, forkExample), 1, locale);
+        assert.equal(occurrences(regular, originalExample), 1, locale);
+        assert.ok(!fork.includes(originalExample) && !regular.includes(forkExample));
+        assert.ok(!fork.includes('{{screenshot'));
+        if (locale === 'en') {
+          assert.match(fork, /upstream path is wrong/);
+          assert.match(regular, /same-repository PR/);
+        }
+      }
+    } finally {
+      setWorkLocale('en');
+    }
+  });
+  test(`[${name}] resolved work repositories apply without --fork`, () => {
+    assert.ok(mod.buildSystemPrompt({ ...baseParams, argv: {}, forkedRepo: 'fork-user/original-repo' }).includes(forkExample));
+    assert.ok(mod.buildSystemPrompt({ ...baseParams, argv: { workRepository: 'team/renamed' } }).includes('github.com/team/renamed/blob/'));
   });
 }
+
+test('remote paths omit credentials, respect the host, and adapt GitLab examples', () => {
+  assert.equal(remoteRepositoryPath('https://user:example@github.com/team/repo.git'), 'team/repo');
+  assert.equal(remoteRepositoryPath('git@github.com:team/repo.git'), 'team/repo');
+  assert.equal(remoteRepositoryPath('git@other.example:team/repo.git'), null);
+  withTarget({ provider: 'gitlab' }, () => {
+    const prompt = modules.codex.buildSystemPrompt({ ...baseParams, argv: { workRepository: 'team/group/work' } });
+    assert.ok(prompt.includes('https://gitlab.com/team/group/work/-/raw/issue-1790-abc123/docs/screenshots/result.png?raw=true'));
+  });
+});
+
+const shell =
+  () =>
+  async (strings, ...values) => {
+    if (strings[0].includes('for-each-ref')) return { code: 0, stdout: 'workspace' };
+    assert.equal(values[0], 'workspace');
+    return { code: 0, stdout: 'git@github.com:team/renamed.git' };
+  };
+assert.equal(await branchPushRepository({ $: shell, branchName: baseParams.branchName }), 'team/renamed');
 
 // ===== Regression: Vision disabled =====
 console.log('\n📋 Regression: Issue #1349 compatibility\n');

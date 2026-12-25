@@ -1,6 +1,6 @@
 import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { withGeolocationPolicy } from './geolocation-policy.mjs';
-import { promptText, localizePromptConstant } from './prompt-text.mjs';
+import { screenshotParameters, promptText, localizePromptConstant } from './prompt-text.mjs';
 /**
  * Gemini prompts module
  * Handles building prompts for Google Gemini CLI commands
@@ -91,9 +91,7 @@ export const buildUserPrompt = params => {
  * @returns {string} The formatted system prompt
  */
 export const buildSystemPrompt = params => {
-  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision, forkedRepo } = params;
-
-  const screenshotRepoPath = argv?.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
+  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision } = params;
 
   let workspaceInstructions = '';
   if (workspaceTmpDir) {
@@ -119,7 +117,7 @@ export const buildSystemPrompt = params => {
     value27: String(getResourceAwareTestingSubPrompt()),
     value43: String(argv && argv.promptEnsureAllRequirementsAreMet ? promptText('prompt.system.templates.gemini-prompts.buildSystemPrompt.text7') : ''),
     value47: String(argv && argv.promptPlaywrightMcp ? promptText('prompt.system.templates.gemini-prompts.buildSystemPrompt.text8') : ''),
-    value48: String(modelSupportsVision ? promptText('prompt.system.templates.gemini-prompts.buildSystemPrompt.text9', { screenshotRepoPath: String(screenshotRepoPath), branchName: String(branchName) }) : ''),
+    value48: String(modelSupportsVision ? promptText('prompt.system.templates.gemini-prompts.buildSystemPrompt.text9', screenshotParameters(params)) : ''),
     ciExamples: String(ciExamples),
     value50: String(getArchitectureCareSubPrompt(argv)),
     value51: String(getUpdateAllDependenciesSubPrompt(argv)),

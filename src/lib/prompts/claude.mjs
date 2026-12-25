@@ -1,6 +1,6 @@
 import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { withGeolocationPolicy } from './geolocation-policy.mjs';
-import { promptText, localizePromptConstant } from './prompt-text.mjs';
+import { screenshotParameters, promptText, localizePromptConstant } from './prompt-text.mjs';
 /**
  * Claude prompts module
  * Handles building prompts for Claude commands
@@ -115,14 +115,11 @@ export const buildUserPrompt = params => {
  * @returns {string} The formatted system prompt
  */
 export const buildSystemPrompt = params => {
-  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision, forkedRepo } = params;
+  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision } = params;
 
   if (argv?.minimalRestartContext && argv.resume) {
     return '';
   }
-
-  // When in fork mode, screenshots are pushed to the fork, not the original repo
-  const screenshotRepoPath = argv?.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
 
   // Build workspace-specific instructions and examples
   let workspaceInstructions = '';
@@ -156,7 +153,7 @@ export const buildSystemPrompt = params => {
     value40: String(argv && argv.promptPlaywrightMcp ? promptText('prompt.system.templates.claude-prompts.buildSystemPrompt.text13') : ''),
     value41: String(argv && argv.promptPlanSubAgent ? promptText('prompt.system.templates.claude-prompts.buildSystemPrompt.text14') : ''),
     value42: String(argv && argv.promptSubagentsViaAgentCommander && argv.agentCommanderInstalled ? promptText('prompt.system.templates.claude-prompts.buildSystemPrompt.text15', { value1: String([...new Set(Object.values(primaryModelNames).flat())].slice(0, 5).join(', ')) }) : ''),
-    value43: String(modelSupportsVision ? promptText('prompt.system.templates.claude-prompts.buildSystemPrompt.text16', { screenshotRepoPath: String(screenshotRepoPath), branchName: String(branchName) }) : ''),
+    value43: String(modelSupportsVision ? promptText('prompt.system.templates.claude-prompts.buildSystemPrompt.text16', screenshotParameters(params)) : ''),
     ciExamples: String(ciExamples),
     value45: String(getArchitectureCareSubPrompt(argv)),
     value46: String(getUpdateAllDependenciesSubPrompt(argv)),

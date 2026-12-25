@@ -189,5 +189,6 @@ export async function resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl,
     await log(`📝 Issue mode: Working with issue #${issueNumber}`);
   }
   if (!(await guardForkSession({ owner, repo, prNumber, argv, data: head, $, log, safeExit, reportStop }))) return null;
+  if (head?.headRepositoryOwner?.login && head.headRepository?.name) argv.pullRequestHeadRepository = head.headRepositoryOwner.login + '/' + head.headRepository.name;
   return { issueNumber, prNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode };
 }

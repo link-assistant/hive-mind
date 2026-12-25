@@ -501,6 +501,8 @@ try {
     }
   }
   if (prNumber) cleanupContext.prNumber = prNumber;
+  const { branchPushRepository } = await import('../lib/git-hosting/push-repository.mjs');
+  argv.workRepository = argv.pullRequestHeadRepository || (await branchPushRepository({ $, tempDir, branchName })) || forkedRepo;
   // CRITICAL: Validate that we have a PR number when required This prevents continuing without a PR when one was supposed to be created
   if (!prepareOnly && (isContinueMode || argv.autoPullRequestCreation) && !prNumber) {
     await handleNoPrAvailableError({ isContinueMode, tempDir, issueNumber, issueUrl, owner, repo, log, formatAligned });

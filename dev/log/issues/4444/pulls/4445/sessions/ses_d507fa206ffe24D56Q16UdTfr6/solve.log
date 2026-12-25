@@ -13381,3 +13381,56 @@ remote:
 [2026-12-25T23:21:08.792Z] [INFO]    Solve resume mode:   "/home/box/.nvm/versions/node/v26.15.1/bin/node" "/home/box/.bun/bin/solve" "https://github.com/link-assistant/hive-mind/issues/4444" --resume "ses_d507fa206ffe24D56Q16UdTfr6" --tool "agent" --model "formal-ai" --working-directory "/tmp/gh-issue-solver-1798240714439"
 [2026-12-25T23:21:08.792Z] [INFO] 
 [2026-12-25T23:21:08.794Z] [INFO] 🔍 Development log finalize: issue #4444, PR #4445, branch issue-4444-22fe28cb7f15, session ses_d507fa206ffe24D56Q16UdTfr6, log slice from byte 0
+[2026-12-25T23:21:15.288Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4444/pulls/4445/sessions/ses_d507fa206ffe24D56Q16UdTfr6 (log bytes 0-2017529)
+[2026-12-25T23:21:15.288Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4444/pulls/4445
+[2026-12-25T23:21:15.372Z] [STDOUT] [issue-4444-22fe28cb7f15 0a8ffe9a5] Add development log for issue #4444 PR #4445
+ 2 files changed, 13403 insertions(+)
+ create mode 100644 dev/log/issues/4444/pulls/4445/sessions/ses_d507fa206ffe24D56Q16UdTfr6/metadata.json
+ create mode 100644 dev/log/issues/4444/pulls/4445/sessions/ses_d507fa206ffe24D56Q16UdTfr6/solve.log
+[2026-12-25T23:21:15.372Z] [INFO] ✅ Development log committed
+[2026-12-25T23:21:17.630Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   fbf08fd6c..0a8ffe9a5  issue-4444-22fe28cb7f15 -> issue-4444-22fe28cb7f15
+[2026-12-25T23:21:17.634Z] [INFO] ✅ Development log pushed
+[2026-12-25T23:21:17.636Z] [INFO] 🔍 Checking if AI created any comments during session (--auto-attach-solution-summary)...
+[2026-12-25T23:21:18.077Z] [INFO] 🔎 /user is not readable with this token; using its GraphQL identity 'github-actions[bot]'
+[2026-12-25T23:21:18.077Z] [INFO] 🔎 Checking comments by 'github-actions[bot]' after session start 2026-12-25T23:19:10.478Z (PR #4445, issue #4444)
+[2026-12-25T23:21:18.396Z] [INFO]    📨 PR conversation comments after session start by 'github-actions[bot]' (excluding tool-generated): 0
+[2026-12-25T23:21:18.639Z] [INFO]    📝 PR review (inline) comments after session start by 'github-actions[bot]': 0
+[2026-12-25T23:21:18.993Z] [INFO]    📝 PR reviews after session start by 'github-actions[bot]': 0
+[2026-12-25T23:21:19.296Z] [INFO]    📨 Issue comments after session start by 'github-actions[bot]' (excluding tool-generated): 0
+[2026-12-25T23:21:19.297Z] [INFO] 📝 No AI comments detected, attaching working session summary...
+[2026-12-25T23:21:20.065Z] [INFO]   🔒 Sanitized 1 secrets:
+[2026-12-25T23:21:20.066Z] [INFO]       • Known tokens: 0
+[2026-12-25T23:21:20.067Z] [INFO]       • Secretlint: 0 detections
+[2026-12-25T23:21:20.067Z] [INFO]       • @link-foundation/sensitive-data-sanitizer: 0 detections
+[2026-12-25T23:21:20.068Z] [INFO]       • Hex tokens: 1
+[2026-12-25T23:21:20.808Z] [INFO] ✅ Working session summary attached to pr #4445 (id=8078905367)
+[2026-12-25T23:21:20.810Z] [INFO] 
+[2026-12-25T23:21:20.810Z] [INFO] 🔍 Searching for created pull requests or comments...
+[2026-12-25T23:21:21.048Z] [INFO]   ℹ️  Integration token cannot read the authenticated user; matching comments written by the app
+[2026-12-25T23:21:21.049Z] [INFO] 
+[2026-12-25T23:21:21.049Z] [INFO] 🔍 Checking for pull requests from branch issue-4444-22fe28cb7f15...
+[2026-12-25T23:21:21.427Z] [INFO]   ✅ Found pull request #4445: "[WIP] Shared Formal AI draft image and automation imports disappeared after the module move"
+[2026-12-25T23:21:22.651Z] [INFO]   📝 Removing [WIP] prefix from PR title...
+[2026-12-25T23:21:24.022Z] [INFO]   ✅ Updated PR title to: "Shared Formal AI draft image and automation imports disappeared after the module move"
+[2026-12-25T23:21:24.023Z] [INFO]   📝 Updating PR description to remove placeholder text...
+[2026-12-25T23:21:24.775Z] [WARNING]   ⚠️  PR #4445 has an empty diff - the description will say so instead of claiming changes
+[2026-12-25T23:21:25.051Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-25T23:21:26.344Z] [INFO]   ✅ Updated PR description with solution summary
+[2026-12-25T23:21:27.432Z] [INFO] 
+[2026-12-25T23:21:27.432Z] [INFO] 📎 Uploading solution draft log to Pull Request...
+[2026-12-25T23:21:27.438Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"uploading-log","since":"2026-12-25T23:21:27.437Z","at":"2026-12-25T23:21:27.437Z"}
+[2026-12-25T23:21:27.439Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-25T23:21:27.476Z] [INFO] 📈 Resource usage (log upload start, 2MB log):
+[2026-12-25T23:21:27.476Z] [INFO]    CPU load: 0.92 1.48 0.95 (4 CPUs)
+[2026-12-25T23:21:27.476Z] [INFO]    Memory: 14.4 GB available / 15.6 GB total (1.2 GB used)
+[2026-12-25T23:21:27.476Z] [INFO]    Process RSS: 184 MB, V8 heap: 58 MB used of 4.1 GB limit (1.4%)
+[2026-12-25T23:21:27.476Z] [INFO]    Disk (/): 72.3 GB available / 144.3 GB total (49.9% used)
+[2026-12-25T23:21:27.476Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 2 MB
+[2026-12-25T23:21:27.476Z] [INFO]    Container memory (cgroup v2): 2.9 GB used of no limit of its own, peak 3.3 GB; processes killed by the OOM killer so far: 0
+[2026-12-25T23:21:27.476Z] [INFO] 📈 [RESOURCES] phase=log_upload_start ts=2026-12-25T23%3A21%3A27.448Z load1=0.92 load5=1.48 load15=0.95 cpuCount=4 memTotalBytes=16760320000 memAvailableBytes=15456673792 memUsedBytes=1303646208 processRssBytes=193429504 processHeapUsedBytes=61279976 processHeapTotalBytes=68173824 processExternalBytes=8063853 processHeapLimitBytes=4395630592 processHeapUsedPercent=1.394111145543688 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=77644333056 diskUsedBytes=77233078272 diskUsedPercent=49.86183083948356 mem=14.4%20GB%20available%20%2F%2015.6%20GB%20total heap=58%20MB%20used%20of%204.1%20GB%20limit%20(1.4%25) disk=72.3%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1634986 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3062796288 cgroupMemPeakBytes=3499393024 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-25T23:21:27.680Z] [INFO]   🤖 Model info fetched for comment
+[2026-12-25T23:21:27.687Z] [INFO]   ⏭️  Log is 2MB — skipping inline comment construction, the log goes straight to gh-upload-log
+[2026-12-25T23:21:27.688Z] [INFO]   📁 Log file too large for inline comment (2MB), using gh-upload-log
+[2026-12-25T23:21:27.689Z] [INFO]   📎 Uploading log using gh-upload-log...
+[2026-12-25T23:21:28.077Z] [INFO]   🔍 Repository visibility: public, log upload will be public

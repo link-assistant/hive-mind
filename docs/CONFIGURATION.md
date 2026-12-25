@@ -60,8 +60,8 @@ Set `HIVE_MIND_DEADLINE_AT_MS` to an absolute Unix timestamp in milliseconds whe
 
 ### 2. Auto-Continue Settings
 
-| Environment Variable                | Default | Description                                     |
-| ----------------------------------- | ------- | ----------------------------------------------- |
+| Environment Variable                | Default | Description                                          |
+| ----------------------------------- | ------- | ---------------------------------------------------- |
 | `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24      | Legacy setting. Open PRs remain eligible at any age. |
 
 By default, `--auto-continue` reuses the lowest-numbered open PR linked by a closing keyword or a matching branch (`issue-N` or `issue-N-<code>`). Drafts and placeholder files do not change this choice. Incomplete discovery blocks creation. Use `--no-auto-continue` for manual branch selection.

@@ -649,10 +649,7 @@ The helper publishes an atomic snapshot every ten seconds. Add `--once` for one 
 
 The bot acknowledges a targeted stop immediately and reports each matching task you control. A repository URL includes its issues and PRs. Pending launches keep the request. Docker allows 3 seconds to exit by default (`HIVE_MIND_STOP_TIMEOUT_SECONDS`, maximum 10). Add `--force` to skip this wait. Only `/hive` bypasses the shared work queue.
 
-The requester or original chat owner can control the task in its group or in a
-direct message with the bot. Pass a container name, session UUID, execution
-UUID, or URL, or reply to the task message. `/list` and the commands without
-a target show your matching Docker tasks.
+The requester or original chat owner can control the task in its group or in a direct message with the bot. Pass a container name, session UUID, execution UUID, or URL, or reply to the task message. `/list` and the commands without a target show your matching Docker tasks.
 
 `/pause` freezes the container and frees its CPU slot. The process, memory,
 and files stay in place. `/unpause` continues the same process. `/queue` and

@@ -72,3 +72,9 @@ The [CI/CD checklist](../../../../../../docs/CI-CD-BEST-PRACTICES.md) guides the
 - **6–10** Use changesets, the proposed merge checkout, existing hooks, conditional publication and serialized writes. Distinguish replaced commit checks from independent cancellations.
 - **11–15** Preserve secret scanning, docs and links, native architecture builds, workflow linters, SARIF, lock audit and PR dependency review. Keep checks aligned with the artifacts this project actually ships.
 - **16–17** Require preflight on active checks and validate explicit build requests. Separate reproducible code defects from policy restrictions, opted-out jobs, deliberate dependency exceptions and managed container diagnostics.
+
+## Branch verification
+
+On 09cf977d4 the [PR suite](https://github.com/link-assistant/hive-mind/actions/runs/51807883082) passed. In `ci-logs/job-160166937355.log.gz` lines 2821–2822 the hosted standard build completed both manager checks. Lines 3478–3480 record successful runtime verification with no lifecycle phase skipped.
+
+On 37d267ede the [read-only cleanup dispatch](https://github.com/link-assistant/hive-mind/actions/runs/51810419955) confirmed the inventory in 25 seconds. Lines 310–314 show 2,290 PRs scanned and exactly 1,384 retained branches. The Links, Workflows and Security runs succeeded. The PR and manual checks found a Prettier violation in the new cleanup fixture at lines 17829–17831 of run 51810425216 and lines 4315–4317 of job 160174275709. The PR gate correctly failed at line 31474. Commit 0cb1b1b63 documents the groups of test cases so the formatter keeps them distinct. Prettier 3.10.3 passed on all changed JavaScript files and all ten tests in that file passed again.

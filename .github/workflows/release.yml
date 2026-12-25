@@ -6,9 +6,7 @@ on:
   pull_request:
     branches-ignore: ['e2e/**']
     types: [opened, synchronize, reopened, ready_for_review]
-    # Do not use workflow-level path filters here. The detect-changes job must
-    # run for every PR update so non-code-only changes still produce completed
-    # checks while expensive jobs are skipped by job-level conditions.
+    # Always run detect-changes. Skip expensive jobs individually for non-code updates.
   workflow_dispatch:
     inputs:
       mode:
@@ -30,10 +28,7 @@ on:
         type: choice
         default: 'checks'
         options: [checks, instant, changeset-pr]
-      # Issue #2625: a required input without a default makes GitHub refuse
-      # every API dispatch that omits it (HTTP 422 "Required input 'bump_type'
-      # not provided"), including the `mode=checks` dispatch of
-      # scripts/dispatch-checks.mjs. `patch` is what the web form preselects.
+      # Default required inputs so checks-only API dispatches avoid HTTP 422 (#2625).
       bump_type:
         description: 'Manual release type'
         required: true
@@ -50,10 +45,7 @@ on:
 # Grant repository reads by default. Jobs that need to write declare their own permissions.
 permissions:
   contents: read
-# Serialize the main release graph through publication. Its newest pending
-# push checks from the last green head, covering any superseded pending push.
-# Only superseded PR commit checks can be interrupted. Opening, marking ready,
-# and checks-only dispatches keep their own runs.
+# Serialize main releases from the last green head. Only newer PR commits can cancel synchronize checks.
 concurrency:
   group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && 'main-release') || (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
@@ -1290,8 +1282,7 @@ jobs:
             1. Review the changeset in this PR
             2. Merge this PR to main
             3. The automated release workflow commits the version bump to main, publishes to npm and creates a GitHub release
-  # GitHub classifies timeout-minutes as cancellation. Observe every job so a
-  # timed-out run cannot finish without a failing status, including on PRs.
+  # Observe all jobs because GitHub reports timeouts as cancellations.
   pipeline-status:
     name: Pipeline Status
     runs-on: ubuntu-24.04

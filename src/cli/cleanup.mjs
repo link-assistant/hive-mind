@@ -328,7 +328,7 @@ async function main() {
   const gitInfoByPath = new Map();
   for (const entry of entries) {
     if (!entry.isDirectory) continue;
-    const info = readFolderGitInfo(entry.path);
+    const info = await readFolderGitInfo(entry.path);
     if (info) gitInfoByPath.set(entry.path, info);
   }
 
@@ -352,7 +352,7 @@ async function main() {
 
   // 5. Compute sizes (only for what we report, to keep it reasonably fast).
   for (const item of [...classified.keep, ...classified.remove]) {
-    item.size = getPathSize(item.path);
+    item.size = await getPathSize(item.path);
   }
   const totals = summarize(classified);
 
@@ -409,7 +409,7 @@ async function main() {
   } else {
     const agentDataHome = getAgentDataHome();
     agentSnapshotPlan = await classifyAgentSnapshotStores({ dataHome: agentDataHome });
-    for (const item of [...agentSnapshotPlan.keep, ...agentSnapshotPlan.orphaned]) item.size = getPathSize(item.path);
+    for (const item of [...agentSnapshotPlan.keep, ...agentSnapshotPlan.orphaned]) item.size = await getPathSize(item.path);
     const orphanBytes = agentSnapshotPlan.orphaned.reduce((total, item) => total + (item.size || 0), 0);
     await log(`\n🗄️  Agent snapshot stores (${path.join(agentDataHome, 'snapshot')}):`);
     if (agentSnapshotPlan.keep.length === 0 && agentSnapshotPlan.orphaned.length === 0) {
@@ -460,7 +460,7 @@ async function main() {
       let deleted = 0;
       let failed = 0;
       for (const item of classified.remove) {
-        const ok = removePath(item.path);
+        const ok = await removePath(item.path);
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);
@@ -477,7 +477,7 @@ async function main() {
       let deleted = 0;
       let failed = 0;
       for (const item of agentSnapshotPlan.orphaned) {
-        const ok = removePath(item.path);
+        const ok = await removePath(item.path);
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);

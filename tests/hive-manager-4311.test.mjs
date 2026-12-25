@@ -150,7 +150,7 @@ esac
   for (const candidate of ['broken', 'passing']) assert.ok(existsSync(join(home, candidate + '.restored')));
 });
 
-test('matrix ranks only passing candidates and restores after failure', () => {
+test('matrix ranks only passing candidates and restores after failure', async () => {
   let active = null;
   const operations = {
     compare() {
@@ -167,9 +167,9 @@ test('matrix ranks only passing candidates and restores after failure', () => {
     },
   };
   const plans = [{ candidate: 'good' }, { candidate: 'failed' }];
-  assert.equal(evaluateTrials(plans, operations).best, 'good');
+  assert.equal((await evaluateTrials(plans, operations)).best, 'good');
   assert.equal(active, null);
-  assert.throws(
+  await assert.rejects(
     () =>
       evaluateTrials(plans, {
         ...operations,

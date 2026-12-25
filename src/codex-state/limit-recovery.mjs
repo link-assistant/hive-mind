@@ -152,11 +152,24 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   return event?.verified ? checkWait(directory, id, { verify, now, log }) : 'waiting';
 }
 
-export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, restore = false, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
+export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, restore = false, onRestore, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
   const session = [env.HIVE_MIND_PARENT_SESSION_ID?.replace(/(?:-resume-\d+)+$/, ''), sessionId].find(value => uuid.test(value));
   if (restore && !session) return 'none';
-  const id = (session || randomUUID()) + '.' + iteration;
-  if (restore && !(await readState(directory)).tasks[id]) return 'none';
+  let id = (session || randomUUID()) + '.' + iteration;
+  if (restore) {
+    // The container command predates recursive auto-resumes. The latest
+    // iteration supersedes earlier claims for this same logical task.
+    const { tasks } = await readState(directory);
+    let latest = iteration;
+    for (const key of Object.keys(tasks)) {
+      if (!key.startsWith(session + '.')) continue;
+      const attempt = Number(key.slice(session.length + 1));
+      if (Number.isSafeInteger(attempt) && attempt > latest) latest = attempt;
+    }
+    id = session + '.' + latest;
+    if (!tasks[id]) return 'none';
+    onRestore?.(latest);
+  }
   const operator = !env.HIVE_MIND_PARENT_SESSION_ID && !env.CODEX_AUTH_HOME && !isRoutedCodex(env);
   if (operator) await reconcileOperatorAuth({ initialize: true });
   if (isRoutedCodex(env) && !env.HIVE_MIND_PARENT_SESSION_ID) await (await import('../lib/runtime/storage-directory.mjs')).prepareStorageDirectory(directory);
@@ -172,8 +185,16 @@ export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, re
 // A restarted task may reach solve with its original command line. Reattach
 // before tool validation, repository mutation or an iteration increment.
 export async function restoreCodexWait(argv, log, safeExit) {
-  const iteration = Number(argv.autoResumeIteration || 0);
-  const decision = await waitForCodexAccess({ sessionId: argv.resume, iteration, log, restore: true });
+  let iteration = Number(argv.autoResumeIteration || 0);
+  const decision = await waitForCodexAccess({
+    sessionId: argv.resume,
+    iteration,
+    log,
+    restore: true,
+    onRestore: latest => {
+      iteration = latest;
+    },
+  });
   if (decision === 'resume') argv.autoResumeIteration = iteration + 1;
   else if (decision !== 'none') await safeExit(decision === 'duplicate' ? 0 : 130, 'Codex wait cancelled or already claimed');
 }

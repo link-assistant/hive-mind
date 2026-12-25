@@ -122,8 +122,20 @@ test('a task restart reattaches to a shared days-long wait and successful login 
   await fs.unlink(source);
   await fs.writeFile(source, '{"token":"new login"}', { mode: 0o600 });
   await reconcileOperatorAuth({ env: {}, home });
-  assert.equal(await waitForCodexAccess({ ...options, restore: true }), 'resume');
+  let restored;
+  const original = {
+    ...options,
+    iteration: 0,
+    restore: true,
+    onRestore: value => {
+      restored = value;
+    },
+  };
+  assert.equal(await waitForCodexAccess(original), 'resume');
+  assert.equal(restored, 2);
+  assert.equal(await waitForCodexAccess(original), 'duplicate');
   assert.equal(await waitForCodexAccess({ ...options, restore: true }), 'duplicate');
+  assert.equal(await waitForCodexAccess({ ...options, iteration: 3, restore: true }), 'none');
 });
 
 test('stale app-server diagnosis distinguishes fresh storage, strips provider diagnostics and never retries revoked OAuth', async () => {

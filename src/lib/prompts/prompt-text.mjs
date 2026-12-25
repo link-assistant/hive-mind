@@ -50,6 +50,6 @@ export function localizePromptConstant(value) {
 export function screenshotParameters({ owner, repo, branchName, argv, forkedRepo }) {
   const base = owner + '/' + repo;
   const screenshotRepoPath = argv?.pullRequestHeadRepository || argv?.workRepository || (typeof forkedRepo === 'string' && forkedRepo) || base;
-  const mode = screenshotRepoPath.toLowerCase() === base.toLowerCase() ? 'same' : 'fork';
-  return { screenshotRepoPath, branchName, screenshotMode: promptText('prompt.system.visual.' + mode) };
+  const screenshotMode = screenshotRepoPath.toLowerCase() === base.toLowerCase() ? promptText('prompt.system.visual.same') : promptText('prompt.system.visual.fork');
+  return { screenshotRepoPath, branchName, screenshotMode };
 }

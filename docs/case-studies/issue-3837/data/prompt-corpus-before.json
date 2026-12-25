@@ -17,8 +17,8 @@
     "backend": "agent",
     "profile": "all-options",
     "kind": "System",
-    "bytes": 21346,
-    "sha256": "d56780915385a45203b1a2fc6c9c30b3e801ac4cffca4e58c5c9cbd68b7dad25"
+    "bytes": 21417,
+    "sha256": "22a15f2c3bf596dc0b3364d7702d1eedcc62ddfce9310df248ed8bc40f63087f"
   },
   {
     "backend": "agent",
@@ -45,8 +45,8 @@
     "backend": "claude",
     "profile": "all-options",
     "kind": "System",
-    "bytes": 24407,
-    "sha256": "c680927f88e15de20e1e9df64d2666cccd97922cb1be6311fe9d7df288b021b9"
+    "bytes": 24478,
+    "sha256": "4261b752408eab73a012a0e423e3491dcb2e06bf8fe0a178e1ca8a7d6c82c2e9"
   },
   {
     "backend": "claude",
@@ -73,8 +73,8 @@
     "backend": "codex",
     "profile": "all-options",
     "kind": "System",
-    "bytes": 22573,
-    "sha256": "256413c9481bede55882430c2e136ba92de385fe6474ca340436c8b50c5396a1"
+    "bytes": 22644,
+    "sha256": "347fc948ca098b240365c7f8494ae37ace580790b3d2b522485cf599ee9c9bb9"
   },
   {
     "backend": "codex",
@@ -101,8 +101,8 @@
     "backend": "gemini",
     "profile": "all-options",
     "kind": "System",
-    "bytes": 19341,
-    "sha256": "35a86cc11e2f1df6ca9b8bfd97bcca647123c4c6f83bb16c656980a8f7701883"
+    "bytes": 19431,
+    "sha256": "71f61488986502d1ef46216a47346b8500d204d10860498aa3e767116334ba53"
   },
   {
     "backend": "gemini",
@@ -129,8 +129,8 @@
     "backend": "opencode",
     "profile": "all-options",
     "kind": "System",
-    "bytes": 21564,
-    "sha256": "d082a6194d2970585ebd526f4012d8fe8d6899e6de7b52cfbfc783a356e00376"
+    "bytes": 21635,
+    "sha256": "8a084b95f0005c2ea421d015b370812fd61d9f8bff6fd04dd7fa66b3f1f739c5"
   },
   {
     "backend": "opencode",
@@ -157,8 +157,8 @@
     "backend": "qwen",
     "profile": "all-options",
     "kind": "System",
-    "bytes": 21299,
-    "sha256": "2758c198275d4eb4ee8b89c2d90ea5a37f667fc8a0c1b130efd6bbe9be0d0d65"
+    "bytes": 21370,
+    "sha256": "5565d3b424befc434313881b4162f213959acce76ea95c8d6508038008cd9bd2"
   },
   {
     "backend": "qwen",

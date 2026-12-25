@@ -39,6 +39,22 @@ function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 
   return vm.runInNewContext(expression, { vars: prBuilds === null ? {} : { ENABLE_DOCKER_PR_BUILDS: prBuilds }, needs, inputs, results: Object.values(needs).map(item => item.result), github: { ref, event_name: event, event: { inputs } }, contains: (list, item) => list.includes(item), cancelled: () => false }, { timeout: 100 });
 }
 
+test('the terminal gate requires the selected image and source checks', () => {
+  const required = workflow.split('REQUIRED_SUCCESS_JOBS: >-')[1].split('NEEDS_JSON:')[0];
+  const expressions = Array.from(required.matchAll(/\$\{\{ (.+?) \}\}/gu), match => match[1]);
+  conditions.required = `[${expressions.join(', ')}].join(" ")`;
+  const pr = { event: 'pull_request', ref: 'refs/pull/1/merge', codeChanges: 'false' };
+  for (const options of [pr, { ...pr, imageChanges: 'true' }, { ...pr, workflowChanges: 'true' }, { ...pr, imageChanges: 'true', prBuilds: 'false' }, {}, { event: 'workflow_dispatch', buildDocker: true }]) {
+    const jobs = allowed('required', options).split(/\s+/u);
+    for (const job of ['docker-pr-check', 'docker-coolify-check']) {
+      assert.equal(jobs.includes(job), allowed(job, options), `${job} ${JSON.stringify(options)}`);
+    }
+    for (const job of ['test-compilation', 'test-suites', 'test-execution', 'memory-check-linux']) {
+      assert.equal(jobs.includes(job), options.codeChanges !== 'false' || options.workflowChanges === 'true', `${job} ${JSON.stringify(options)}`);
+    }
+  }
+});
+
 test('packaged image checks run for every main push eligible for a release', () => {
   assert.equal(allowed('docker-pr-check'), true, 'test-only releases still require packaged checks');
   for (const changes of [{ imageChanges: 'true' }, { workflowChanges: 'true' }]) {

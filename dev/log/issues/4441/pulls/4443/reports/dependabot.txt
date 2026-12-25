@@ -1,0 +1,13 @@
+Helm updates give the same startup warning. In https://github.com/link-assistant/hive-mind/actions/runs/51800363169 lines 67–70 of the CLI log, the updater adds the certificate successfully, then finishes its Helm check. The managed [action at this run's revision](https://github.com/github/dependabot-action/blob/d2cc5de30c2d9fd70730ccd8e8c7b0d90297a6b6/src/container-service.ts#L51-L54) invokes update-ca-certificates before running the updater.
+
+Minimal local reproduction on a system with two distinct public roots in /etc/ssl/certs:
+
+    work=$(mktemp -d)
+    mkdir "$work/roots"
+    cp /etc/ssl/certs/{ACCVRAIZ1,AC_RAIZ_FNMT-RCM}.pem "$work/roots/"
+    cat "$work"/roots/*.pem > "$work/roots/ca-certificates.crt"
+    openssl rehash "$work/roots"
+    mv "$work/roots/ca-certificates.crt" "$work/"
+    openssl rehash "$work/roots"
+
+The first run warns about the bundle. The second builds the same two hash links without warning. Both exit 0. For now rely on the actual update result and keep certificate verification enabled. The updater image could rehash only the individual PEM directory while keeping the bundle on the configured CA file path. Test both HTTPS trust and genuine malformed-certificate diagnostics so neither gets suppressed.

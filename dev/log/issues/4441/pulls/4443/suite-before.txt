@@ -1,0 +1,61 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: no file exceeds the 1350-line warning threshold (see scripts/check-file-line-limits.sh)
++ actual - expected
+
++ [
++   [
++     '.github/workflows/release.yml',
++     1354
++   ]
++ ]
+- []
+
+    at file:///tmp/gh-issue-solver-1798210674234/tests/extracted-modules-2198.test.mjs:48:10
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [ [ '.github/workflows/release.yml', 1354 ] ],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.15.1
+✖ tests/extracted-modules-2198.test.mjs (2198.115834ms)
+✖ stale cleanup also removes the task head after its pull request was closed (20.699792ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2261.336418
+
+✖ failing tests:
+
+test at tests/extracted-modules-2198.test.mjs:1:1
+✖ tests/extracted-modules-2198.test.mjs (2198.115834ms)
+  'test failed'
+
+test at tests/optional-automation-2324.test.mjs:30:1
+✖ stale cleanup also removes the task head after its pull request was closed (20.699792ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+    assert.ok(operations.some(operation => operation.method === 'DELETE' && operation.endpoint.endsWith('/issue-1-fixture')))
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798210674234/tests/optional-automation-2324.test.mjs:32:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

@@ -1,0 +1,26 @@
+start-command preserves the first Docker removal timestamp in execution listings.
+Docker observations coalesce, skip busy stores and allow a transient launch retry.
+start-command preserves detached tasks and recognizes exhausted memory after exit.
+191 |   }
+192 |   for (const check of checkStatus) {
+193 |     store.save(stale);
+194 |     const result = check();
+195 |     for (const record of [result, store.get(stale.uuid)]) {
+196 |       assert.equal(record.status, 'executed');
+                   ^
+AssertionError: Expected values to be strictly equal:
++ actual - expected
+
++ '[OUTPUT WITHHELD: sanitization failed (ERR_SANITIZATION)]\n'
+- 'executed'
+
+ generatedMessage: true,
+     actual: "[OUTPUT WITHHELD: sanitization failed (ERR_SANITIZATION)]\n",
+   expected: "executed",
+   operator: "strictEqual",
+       diff: "simple",
+       code: "ERR_ASSERTION"
+
+      at /tmp/gh-issue-solver-1798210674234/experiments/issue-4271/start-command-list.mjs:196:14
+
+Bun v1.5.0 (Linux arm64)

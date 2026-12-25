@@ -277,6 +277,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
 # The Box base image includes screen. For tmux/docker isolation, ensure they are
 # available in the base image or install them separately.
+# The source mount excludes node_modules. Probe the installed manager and its sanitizer.
+COPY --chmod=0755 scripts/docker-hive-source.sh /usr/local/bin/hive-source
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
       HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
@@ -289,7 +291,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bash /tmp/hive-mind-source/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
-    bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
+    bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" "$(hive-source)/hive-manager/task/repair-records.mjs" && \
     bun install --backend=copyfile -g gh-setup-git-identity@0.10.5 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
@@ -333,7 +335,6 @@ RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 
     agy --version && agy --help 2>&1 | grep -q -- '--input-format'
 
 # Verify and activate the adapters from the installed Hive Mind package.
-COPY --chmod=0755 scripts/docker-hive-source.sh /usr/local/bin/hive-source
 RUN --network=none node "$(hive-source)/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
 RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
       HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(hive-source)/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \

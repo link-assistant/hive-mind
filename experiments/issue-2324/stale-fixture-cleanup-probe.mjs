@@ -9,8 +9,12 @@ await cleanupStaleFixtures({
   log() {},
   warn() {},
   list: async endpoint => {
-    if (endpoint.includes('/branches?')) return [{ name: base, commit: { sha: 'fixture' } }];
-    if (endpoint.includes('/pulls?')) return endpoint.includes('state=all') ? [{ number: 1, state: 'closed', base: { ref: base }, head: { ref: head, repo: { full_name: repository } } }] : [];
+    if (endpoint.includes('/branches?'))
+      return [
+        { name: base, commit: { sha: 'fixture' } },
+        { name: head, commit: { sha: 'solver' } },
+      ];
+    if (endpoint.includes('/pulls?')) return endpoint.includes('state=all') ? [{ number: 1, state: 'closed', base: { ref: base }, head: { ref: head, sha: 'solver', repo: { full_name: repository } } }] : [];
     return [];
   },
   api: async (endpoint, options) => {

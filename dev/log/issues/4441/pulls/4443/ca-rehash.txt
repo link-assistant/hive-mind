@@ -1,0 +1,9 @@
+Aggregate bundle alongside PEMs
+rehash: warning: skipping ca-certificates.crt, it does not contain exactly one certificate or CRL in PEM format
+exit=0
+Aggregate bundle outside PEM directory
+exit=0
+ACCVRAIZ1.pem
+AC_RAIZ_FNMT-RCM.pem
+a94d09e5.0
+cd8c0d63.0

@@ -1,0 +1,17 @@
+✔ Dockerfile runs all three installed helpers from the resolved source directory (0.482792ms)
+✔ Dockerfile.dind runs all three installed helpers from the resolved source directory (1.707625ms)
+✔ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.543333ms)
+✔ image tools resolve through a global hive symlink to ./src/cli/hive.mjs (4.353166ms)
+✔ image tools resolve through a global hive symlink to src/hive.mjs (2.89475ms)
+✔ the E2E manager has its local dependencies before the status probe (0.078459ms)
+✔ the real detector requires image checks for packaged runtime and gate updates (1598.909793ms)
+Issue #2187 current dependency pin checks passed
+✔ tests/test-issue-2187-current-dependency-pins.mjs (22.877084ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1695.970876

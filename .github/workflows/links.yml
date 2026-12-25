@@ -8,6 +8,7 @@ on:
       - '**.md'
       - '**.html'
       - '.lycheeignore'
+      - 'scripts/check-pipeline-status.sh'
       - 'scripts/check-web-archive.mjs'
       - 'scripts/install-lychee.sh'
       - 'scripts/recheck-broken-links.mjs'
@@ -19,6 +20,7 @@ on:
       - '**.md'
       - '**.html'
       - '.lycheeignore'
+      - 'scripts/check-pipeline-status.sh'
       - 'scripts/check-web-archive.mjs'
       - 'scripts/install-lychee.sh'
       - 'scripts/recheck-broken-links.mjs'
@@ -72,18 +74,18 @@ jobs:
         with:
           persist-credentials: false
 
-      # `--cache` alone writes .lycheecache into a workspace that is thrown
-      # away, so every run re-checked every link (issue #4025). Results stay
-      # valid for a day (`--max-cache-age 1d`); a new key per run saves the
-      # updated cache, and the restore prefix picks up the newest one. Only
-      # successes are cached (`--cache-exclude-status '400..'`), so a broken
-      # link is asked again on every run.
+      # Lychee discards caches older than one day. Limit restoration to
+      # today's UTC prefix and save a fresh key for each successful run.
+      - name: Select the link cache day
+        id: link-cache
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Restore lychee cache
         uses: actions/cache@v6
         with:
           path: .lycheecache
-          key: lychee-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: lychee-
+          key: lychee-${{ steps.link-cache.outputs.day }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lychee-${{ steps.link-cache.outputs.day }}-
 
       - name: Install lychee
         # Not lycheeverse/lychee-action: it downloads lychee with one
@@ -226,6 +228,7 @@ jobs:
           persist-credentials: false
       - name: Fail the run when a job failed or timed out
         env:
+          REQUIRED_SUCCESS_JOBS: ${{ github.event_name != 'pull_request' && 'link-checker' || needs.detect-pr.outputs.run-checks == 'false' && 'detect-pr' || 'detect-pr link-checker' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

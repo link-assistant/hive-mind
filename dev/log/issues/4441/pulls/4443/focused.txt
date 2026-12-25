@@ -1,0 +1,97 @@
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (507.155125ms)
+✔ syntax gate rejects empty inventories and nested errors, ignoring untracked output (107.607792ms)
+✔ size gate checks every workflow, counts an unterminated last line and ignores generated files (70.362292ms)
+✔ workflow helpers load without contacting dependency CDNs (26.705291ms)
+✔ each pipeline status gate covers every other job (50.698125ms)
+✔ health checks distinguish an empty page from missing or malformed GitHub pages (0.752167ms)
+✔ missing Actions pages cannot trigger a successful local fallback (0.078209ms)
+✔ partial GraphQL data cannot be mistaken for an empty fixture inventory (0.195458ms)
+✔ an absent REST timestamp never qualifies a fixture for deletion (0.24675ms)
+✔ mandatory cleanup cannot report success without finishing the inventory (0.15875ms)
+✔ a blanket deletion ruleset retains every owned branch with a constant number of API calls (2.03875ms)
+✔ only stale fixture branches are owned, and GraphQL substring matches are ignored (0.257875ms)
+✔ a ruleset with exclusions is not blanket: branches are checked one by one, the ruleset is read once (1.134417ms)
+✔ a ruleset the token can always bypass is not blanket, and branches are deleted (0.116125ms)
+✔ without rulesets the stale branches are deleted (0.073791ms)
+✔ a failing GraphQL lookup falls back to one REST commit lookup per fixture branch (0.168834ms)
+✔ no GraphQL client falls back to one REST commit lookup per fixture branch (0.061959ms)
+✔ the time budget ends the run cleanly and says so (0.341417ms)
+✔ verbose mode logs every API call; it is off by default (0.230709ms)
+✔ progress is logged so a slow run is never silent (0.413291ms)
+✔ helpers fail safe (0.303416ms)
+✔ the workflow serialises runs and passes the budget and verbose switches (0.236959ms)
+✔ the GitHub answer for a deletion rule is recognised, nothing else is (0.478ms)
+✔ branches protected by a deletion rule are retained without a doomed DELETE and the run succeeds (0.791667ms)
+✔ a rule that cannot be detected beforehand is still classified from the DELETE answer (0.162625ms)
+✔ required branch deletion fails with instructions while a dry run can preview the same ruleset (0.702ms)
+✔ an unreadable rules API falls back to attempting the DELETE (0.136583ms)
+✔ a token that may always bypass the rule deletes the branches (0.094083ms)
+✔ other DELETE failures remain fatal (0.159292ms)
+✔ organization rules count as binding without a readable bypass (0.065083ms)
+✔ the warning stays short when hundreds of branches are retained (0.115416ms)
+✔ fixture ownership does not spread through PR chains, reused branches or matching fork names (0.277333ms)
+✔ the recorded pull request #2285 is reported with both symptoms (0.698375ms)
+✔ a fresh pull request, a single rebase and other authors pass (0.115666ms)
+✔ a young pull request that never finishes rebasing is reported (0.061084ms)
+✔ a daily workflow runs the check with read-only access (0.124417ms)
+✔ an obsolete multi-ecosystem group is visible but cannot block its replacement groups (0.751209ms)
+✔ open active, individual and unrecognized updates remain subject to the deadline (0.081666ms)
+✔ the 14-day deadline uses elapsed time and rejects malformed timestamps (0.175208ms)
+✔ marking a PR ready cannot cancel its in-flight health check (1.562125ms)
+✔ an issue with an open PR at the end of the image pull skips Docker and GitHub mutations (64.168459ms)
+✔ a concurrent PR that the failed attempt did not create gets no finalization or outputs (154.976125ms)
+✔ only the PR created by solve is drafted and labelled, even on failure with another new PR (156.796416ms)
+✔ a successful process with a diagnostics-only PR receives no implementation credit (175.373083ms)
+✔ a draft diff on a moving base remains unverified (152.96025ms)
+✔ a process success with verified implementation paths can proceed to review (146.456459ms)
+✔ a PR reported by solve that predates the attempt is left alone (94.033083ms)
+✔ the attempt fails closed when the open-PR census is unavailable (59.321833ms)
+✔ the creation report must name a new open PR on the issue branch in the current repository (0.524334ms)
+✔ the health check treats occupancy as a policy skip and counts only launched attempts (0.181667ms)
+✔ the event decision and dry run do not check live occupancy (51.332542ms)
+✔ October 30 replay keeps the missing effect, exit 5, external 403 and Actions evidence (0.745875ms)
+✔ health groups the capability gap even when optional upload results differ (0.641167ms)
+✔ task and verification outcomes stay distinct from process and publication (0.237208ms)
+✔ a successful candidate can recover from intermediate compile and runtime errors (0.043916ms)
+✔ Formal AI #1485 deferral stays before effects and does not count as execution (0.173792ms)
+✔ only a same-source continuation with passing independent checks gets no-op acceptance (0.451667ms)
+✔ job lookup binds the numeric job to the current runner and run attempt (0.228542ms)
+✔ the direct Formal AI workflow entry point publishes a consumable draft record (72.069083ms)
+✔ artifact staging only sends recognized logs through the sanitizer (331.934834ms)
+✔ December 17 diagnostics retain the evidence-only stop without crediting implementation (0.507833ms)
+✔ a no-change exit retains the draft planner stop even if GitHub has no stable diff yet (0.357ms)
+✔ Dockerfile runs all three installed helpers from the resolved source directory (0.600167ms)
+✔ Dockerfile.dind runs all three installed helpers from the resolved source directory (0.518208ms)
+✔ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.150791ms)
+✔ image tools resolve through a global hive symlink to ./src/cli/hive.mjs (4.244958ms)
+✔ image tools resolve through a global hive symlink to src/hive.mjs (4.067208ms)
+✔ the E2E manager has its local dependencies before the status probe (0.119167ms)
+✔ the real detector requires image checks for packaged runtime and gate updates (1489.663584ms)
+links.yml lychee step
+  ✅ PASS: no broken links: step passes, exit_code=0, report in the job summary
+  ✅ PASS: broken links: step passes so the Wayback lookup can run, exit_code=2
+  ✅ PASS: bad arguments (exit 2, no report) fail the step instead of passing as "broken links"
+  ✅ PASS: an unexpected lychee error (exit 1) fails the step
+  ✅ PASS: zero links checked fails the step (replaces lychee-action failIfEmpty)
+  ✅ PASS: the lychee cache survives between runs and caches only successes
+  ✅ PASS: the report is kept as an artifact and the checkout holds no credentials
+scripts/install-lychee.sh
+  ✅ PASS: installs a verified archive and adds it to GITHUB_PATH
+  ✅ PASS: refuses an archive whose checksum does not match
+  ✅ PASS: reports a download that keeps failing with a clear error
+  ✅ PASS: rejects an unpinned version
+  ✅ PASS: the installer retries every transient error
+
+links-workflow-lychee-4025.test.mjs: 12 checks passed
+✔ tests/links-workflow-lychee-4025.test.mjs (99.135208ms)
+Issue #2187 current dependency pin checks passed
+✔ tests/test-issue-2187-current-dependency-pins.mjs (20.567417ms)
+ℹ tests 71
+ℹ suites 0
+ℹ pass 71
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4138.219002

@@ -1326,6 +1326,8 @@ jobs:
         env: # The script uses the runner's Node; see its header for the policy (#4025).
           REQUIRED_SUCCESS_JOBS: >-
             ${{ needs.detect-changes.outputs.run-checks == 'false' && 'detect-changes' || 'detect-changes release-preflight' }}
+            ${{ (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'test-compilation test-suites test-execution memory-check-linux' || '' }}
+            ${{ github.event_name == 'pull_request' && vars.ENABLE_DOCKER_PR_BUILDS == 'true' && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'docker-pr-check' || '' }}
             ${{ inputs.build_docker && 'docker-pr-check docker-coolify-check' || '' }}
             ${{ inputs.build_custom_codex && 'custom-codex-build' || '' }}
             ${{ github.ref == 'refs/heads/main' && (inputs.mode == 'release' || (github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'))) && 'docker-pr-check' || '' }}

@@ -58,6 +58,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/nested/tool.cjs', false, { mjs: true, code: true }],
     ['scripts/check-mjs-syntax.sh', false, { workflow: true }],
     ['scripts/check-file-line-limits.sh', false, { workflow: true }],
+    ['scripts/check-pipeline-status.sh', false, { workflow: true }],
     ['dev/log/sample.json', false, { code: false }],
     ['docs/case-studies/issue-3785/README.md', false],
     ['experiments/issue-3785/probe-mount-namespace.mjs', false],

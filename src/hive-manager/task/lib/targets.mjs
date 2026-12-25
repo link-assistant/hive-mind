@@ -31,7 +31,7 @@ export async function trackedRecords({ report = false } = {}) {
     task.launchPending = Boolean(info.launchPending && !info.executionUuid);
     task.stopPending = Boolean(info.stopPending || (await pendingLaunchStop(id)));
     task.url ||= info.url;
-    task.issueUrl ||= info.fixProgress?.issueUrl;
+    task.issueUrl ||= info.resolvedIssueUrl || info.urlContext?.resolvedIssueUrl || info.fixProgress?.issueUrl;
     task.prUrl ||= info.resolvedPullRequestUrl || info.livePullRequest?.url;
   }
   return report ? attributeStops(tasks, sessions) : tasks;

@@ -9,7 +9,7 @@ export function taskLink(value) {
 export function matchesTaskLink(target, info, { includeChildren = true } = {}) {
   const wanted = taskLink(target);
   if (!wanted) return false;
-  const links = [info.url, info.urlContext?.normalized, info.fixProgress?.issueUrl, info.resolvedIssueUrl, info.resolvedPullRequestUrl, info.livePullRequest?.url, info.issueUrl, info.prUrl];
+  const links = [info.url, info.urlContext?.normalized, info.urlContext?.resolvedIssueUrl, info.fixProgress?.issueUrl, info.resolvedIssueUrl, info.resolvedPullRequestUrl, info.livePullRequest?.url, info.issueUrl, info.prUrl];
   // Legacy execution records have only the command. Do not match other URLs
   // in the prompt or options when the submitted target is already known.
   if (!links.some(Boolean)) links.push(String(info.command || '').match(/https?:\/\/[^\s'"`]+/)?.[0]);

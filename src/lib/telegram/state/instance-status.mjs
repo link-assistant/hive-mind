@@ -20,6 +20,7 @@
 import { createBotStateStore } from './state-store.mjs';
 import { parseBotStateVersion } from './state-migrations.mjs';
 import { DEFAULT_STATE_HEARTBEAT_MS, DEFAULT_STATE_PUBLISH_INTERVAL_MS } from './instance-state.mjs';
+import { interruptibleSleep } from '../../runtime/interruptible-sleep.mjs';
 import { currentLockOwner, processIsAlive } from '../../runtime/state-lock.mjs';
 
 const RUNNING_STATUSES = new Set(['running', 'resuming', 'paused', 'started']);
@@ -67,7 +68,7 @@ export function describeInstanceState(state, { now = Date.now(), self = currentL
 }
 
 const taskLine = task => {
-  const what = [task.command && `/${task.commandAlias || task.command}`, task.url].filter(Boolean).join(' ');
+  const what = [task.command && `/${task.commandAlias || task.command}`, task.resolvedIssueUrl || task.urlContext?.resolvedIssueUrl, task.url].filter(Boolean).join(' ');
   const where = task.isolation && task.isolation !== 'none' ? ` [${task.isolation}]` : '';
   const since = task.startedAt || task.createdAt;
   const waits = task.waitsFor?.length ? ` after ${task.waitsFor.map(target => target.label || target.url || target.itemId).join(', ')}` : '';
@@ -90,13 +91,11 @@ export function formatStatusText(description, { paths } = {}) {
   return lines.join('\n');
 }
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
 /**
  * Run --status / --drain / --resume-intake / --wait-for-idle / --state-migrate.
  * @returns {Promise<number>} process exit code
  */
-export async function runInstanceStateCommand(config, { store, env = process.env, now = () => Date.now(), out = text => console.log(text), err = text => console.error(text), pollMs = Number(env.HIVE_MIND_STATE_PUBLISH_INTERVAL_MS) || DEFAULT_STATE_PUBLISH_INTERVAL_MS, sleepImpl = sleep, describe = describeInstanceState } = {}) {
+export async function runInstanceStateCommand(config, { store, env = process.env, now = () => Date.now(), out = text => console.log(text), err = text => console.error(text), pollMs = Number(env.HIVE_MIND_STATE_PUBLISH_INTERVAL_MS) || DEFAULT_STATE_PUBLISH_INTERVAL_MS, sleepImpl = interruptibleSleep, describe = describeInstanceState } = {}) {
   const stateStore = store ?? createBotStateStore({ env, verbose: config.verbose === true, log: text => err(`[bot-state] ${text}`) });
   const print = (description, extra = {}) => out(config.json ? JSON.stringify({ ...description, ...extra, paths: stateStore.paths }, null, 2) : formatStatusText(description, { paths: stateStore.paths }));
   const requestedBy = `${currentLockOwner().hostname}:${process.pid}`;
@@ -173,7 +172,7 @@ export async function runInstanceStateCommand(config, { store, env = process.env
         print(description, { waited: 'timeout' });
         return 1;
       }
-      await sleepImpl(Math.min(pollMs, Math.max(0, deadline - now())));
+      if ((await sleepImpl(Math.min(pollMs, Math.max(0, deadline - now()))))?.interrupted) return 130;
     }
   }
 

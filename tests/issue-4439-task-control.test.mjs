@@ -40,6 +40,7 @@ esac\n`,
     { mode: 0o700 }
   );
   const store = createSessionStore({ dir });
+  await store.persist(id(1), { sessionId: id(1), executionUuid: id(1), url: repo + '/pull/8', resolvedIssueUrl: repo + '/issues/9', isolationBackend: 'docker', startTime: new Date() }, { confirm: true });
   await store.persist(id(2), { sessionId: id(2), launchPending: true, url: repo, isolationBackend: 'docker', startTime: new Date() }, { confirm: true });
   const run = async (...args) => JSON.parse((await promisify(execFile)('bash', ['src/hive-manager/cli.sh', 'tasks', ...args, '--output-format', 'json'], { env })).stdout);
   for (const action of ['status', 'stop']) {
@@ -49,6 +50,10 @@ esac\n`,
     );
     assert.deepEqual(
       (await run(action, repo + '/pull/8')).map(record => record.uuid),
+      [id(1)]
+    );
+    assert.deepEqual(
+      (await run(action, repo + '/issues/9')).map(record => record.uuid),
       [id(1)]
     );
     const records = await run(action, repo);

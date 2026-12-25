@@ -256,7 +256,7 @@ export async function validateGitHubEntityExistence({ provider = currentHost().n
   if (number) {
     if (type === 'pull') {
       try {
-        const prResult = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,state,body' });
+        const prResult = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,state,body,closingIssuesReferences' });
         if (prResult.code === 0 && prResult.data) return { valid: true, resolvedIssueUrl: await (await import('./issues/pull-request-issue-url.mjs')).pullRequestIssueUrl({ provider, owner, repo }, prResult.data) };
         if (prResult.code !== 0 || !prResult.data) {
           const errorOutput = prResult.output || '';

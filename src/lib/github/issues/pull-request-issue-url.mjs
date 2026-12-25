@@ -1,3 +1,4 @@
+import { issueParts } from '../../git-hosting/urls.mjs';
 import { issueUrlFor, withTarget } from '../../git-hosting/context.mjs';
 import { extractClosingIssueReferences } from '../linking.mjs';
 import { resolvePullRequestPrimaryIssue } from './issue-link-verification.mjs';
@@ -12,7 +13,11 @@ export async function pullRequestIssueUrl(context, data) {
     const number = await resolvePullRequestPrimaryIssue({ owner, repo, body: data.body });
     if (number) return issueUrlFor(owner, repo, number);
     const foreign = extractClosingIssueReferences(data.body).find(ref => ref.owner && ref.repo);
-    return foreign ? issueUrlFor(foreign.owner, foreign.repo, foreign.number) : null;
+    if (foreign) return issueUrlFor(foreign.owner, foreign.repo, foreign.number);
+    // GitHub also exposes issues linked through the Development sidebar.
+    if (!data.closingIssuesReferences?.length) return null;
+    const linked = issueParts(data.closingIssuesReferences[0]?.url);
+    return linked?.normalized;
   });
 }
 
@@ -20,7 +25,7 @@ export async function lookupPullRequestIssue(context) {
   try {
     const { ghPrView } = await import('../index.mjs');
     const { owner, repo, number } = context;
-    const result = await withTarget(context, () => ghPrView({ owner, repo, prNumber: number, jsonFields: 'body', signal: AbortSignal.timeout(2500) }));
+    const result = await withTarget(context, () => ghPrView({ owner, repo, prNumber: number, jsonFields: !context.provider || context.provider === 'github' ? 'body,closingIssuesReferences' : 'body', signal: AbortSignal.timeout(2500) }));
     if (result.code === 0) return await pullRequestIssueUrl(context, result.data);
   } catch {
     // Preserve the last confirmed link during a transient outage.

@@ -102,7 +102,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     const normalizedUrl = normalizeSessionUrl(url);
     let retained = null;
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
-      if ((sessionInfo.retainedForResume && !includeRetained) || !sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) {
+      if ((sessionInfo.retainedForResume && !includeRetained) || ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && !matchesTaskLink(url, sessionInfo, { includeChildren: false }))) {
         continue;
       }
       // Issue #1586: skip expired non-isolation sessions — they are no longer running.

@@ -21,6 +21,7 @@ test('PR-origin links require positive evidence and never guess from a branch', 
   assert.equal(await pullRequestIssueUrl(context, { body: 'Resolves ' + foreign }), foreign);
   assert.equal(await pullRequestIssueUrl(context, { body: 'See #7', headRefName: 'issue-7' }), null);
   assert.equal(await pullRequestIssueUrl(context, {}), undefined);
+  assert.equal(await pullRequestIssueUrl(context, { body: '', closingIssuesReferences: [{ url: foreign }] }), foreign);
   for (const value of [undefined, null]) assert.doesNotMatch(block(value), /Issue:|no linked/i);
 });
 
@@ -69,7 +70,8 @@ test('queue shows the linked issue while waiting, running and after completion',
   const item = queue.enqueue({ url: pr, args: [pr], tool: 'claude', urlContext: { ...context, resolvedIssueUrl: local } });
   const check = async url => {
     const status = await queue.formatDetailedStatus();
-    assert.ok(status.includes(url) && status.includes(pr), status);
+    const links = Array.from(status.matchAll(/\]\(([^)]+)\)/g), match => match[1]);
+    assert.deepEqual(links, [url, pr], status);
   };
   await check(local);
   queue.getToolQueue('claude').shift();
@@ -79,4 +81,25 @@ test('queue shows the linked issue while waiting, running and after completion',
   await queue.executeItem(item);
   queue.recordSessionCompletion({ sessionName: 'task', command: 'solve', exitCode: 0, status: 'executed', resolvedIssueUrl: foreign });
   await check(foreign);
+});
+
+test('task list and status show both URLs to the requester', async () => {
+  const { registerPauseResumeCommands } = await import('../src/lib/telegram/commands/telegram-pause-resume-command.mjs');
+  const entry = { sessionName: 'task', sessionInfo: { url: pr, isolationBackend: 'docker', requesterUserId: 1, urlContext: { ...context, resolvedIssueUrl: local } } };
+  const replies = [];
+  const handlers = registerPauseResumeCommands(
+    { command() {} },
+    {
+      monitor: {
+        getActiveSessions: () => [entry],
+        findTrackedSessionByIdentifier: () => entry,
+        getDockerTaskControlState: async () => ({ success: true, state: 'running' }),
+      },
+      safeReply: async (_, text) => replies.push(text),
+    }
+  );
+  for (const command of ['list', 'status']) {
+    await handlers[command]({ chat: { type: 'private' }, from: { id: 1 }, message: { text: '/' + command + ' task' } });
+    assert.deepEqual(replies.at(-1).split('\n').slice(-2), ['Issue: ' + local, 'Pull request: ' + pr]);
+  }
 });

@@ -33,6 +33,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, appendFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -66,7 +67,7 @@ const makeFakeShell = state => {
     if (state.gitBroken && command.startsWith('git ')) return { code: 128, stdout: '', stderr: 'fatal: not a git repository' };
     if (command === 'git rev-parse HEAD') return ok(state.emptyHead ? '' : `${state.commits.at(-1).sha}\n`);
     if (command.startsWith('git rev-parse --verify -q @{u}')) return state.upstream === null ? { code: 1, stdout: '', stderr: '' } : ok(`${state.commits[state.upstream].sha}\n`);
-    if (command.startsWith('git status --porcelain')) return ok(state.status);
+    if (command.startsWith('git status --porcelain')) return ok(state.realStatus ? execFileSync('git', command.split(' ').slice(1), { cwd: options.cwd, encoding: 'utf8' }) : state.status);
     if (command.startsWith('git log')) {
       const [from, to] = command.split(' ').at(-1).split('..');
       const toIndex = state.commits.findIndex(commit => commit.sha === to);
@@ -290,7 +291,8 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   // An uncommitted edit (solve auto-commits or restarts on it later).
   const state = reproductionRepo();
   const { $ } = await freshRun(state);
-  state.status = ' M Main.kt\n';
+  writeFileSync(join(tempDir, 'Main.kt'), 'new work');
+  state.status = '1 .M N... 100644 100644 100644 a a Main.kt\0';
   const outcome = await evaluateSessionChanges({ $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log });
   assert.equal(outcome.progress, true);
 }
@@ -299,7 +301,7 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   // Tool scratch and the dev log in the working tree are not progress.
   const state = reproductionRepo();
   const { $ } = await freshRun(state);
-  state.status = '?? .formal-ai/\n?? dev/log/issues/1/pulls/2/\n';
+  state.status = '? .formal-ai/cache\0? dev/log/issues/1/pulls/2/solve.log\0';
   const outcome = await evaluateSessionChanges({ $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log });
   assert.equal(outcome.noChanges, true);
 }
@@ -449,6 +451,36 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
 
   const hive = readSrc('cli/hive.mjs');
   assert.match(hive, /EXIT_CODE_SOLVE_NO_CHANGES/, 'hive does not throw on a worker that finished without changes');
+}
+
+{
+  const state = reproductionRepo();
+  const { $ } = await freshRun(state);
+  state.status = '? private-missing-path\0';
+  const outcome = await evaluateSessionChanges({ $, log });
+  assert.equal(outcome.measured, false);
+  assert.equal(outcome.noChanges, false);
+  assert.doesNotMatch(logs.join('\n'), /private-missing-path/);
+}
+
+// Porcelain paths and status codes stay identical after an in-place edit.
+for (const staged of [false, true]) {
+  const state = reproductionRepo();
+  const { $ } = await freshRun(state);
+  resetSessionChanges();
+  const git = (...args) => execFileSync('git', args, { cwd: tempDir });
+  git('init', '-q');
+  state.realStatus = true;
+  const name = 'unfinished work.txt';
+  writeFileSync(join(tempDir, name), 'first draft');
+  if (staged) git('add', name);
+  const options = { tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, log };
+  const initial = await captureSessionChangeBaseline(options);
+  assert.equal((await evaluateSessionChanges(options)).noChanges, true);
+  writeFileSync(join(tempDir, name), 'other draft');
+  if (staged) git('add', name);
+  assert.equal((await evaluateSessionChanges(options)).evidence, 'working_tree', 'edits to a previously dirty file count');
+  assert.match(initial.status, /^[a-f0-9]{64}$/, 'only the working tree digest is retained');
 }
 
 // A fresh module state simulates the child process started after a limit.

@@ -47,9 +47,12 @@ import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
  */
 
 import { fingerprint, openRunChanges, saveRunChanges } from '../../../recovery/run-changes.mjs';
-import { open, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { constants, createReadStream } from 'node:fs';
+import { join } from 'node:path';
+import { lstat, open, readlink, stat } from 'node:fs/promises';
 
-import { isAiToolScratchPath, isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
+import { isAiToolScratchFile, isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
 import { draftPlannerStop, writeDraftSessionReceipt } from '../../formal-ai/draft-session.mjs';
 import { isFormalAiModel } from '../../formal-ai/model.mjs';
 import { ensurePullRequestIsReady, getInitialDraftState, markPullRequestLeftInDraft } from '../pulls/pr-draft-state.mjs';
@@ -123,6 +126,39 @@ const readText = async (run, command) => {
   return (result.stdout ?? '').toString();
 };
 
+// Porcelain v2 includes staged blob IDs. An unstaged or untracked file can
+// change without its status changing, so also stream those bytes into a digest.
+// Never follow symlinks, open a FIFO or include a filename in an error.
+async function workingTreeSnapshot(directory, text) {
+  if (!text) return '';
+  const snapshot = [];
+  const signal = AbortSignal.timeout(15000);
+  try {
+    for (const row of text.split('\0').filter(Boolean).sort()) {
+      signal.throwIfAborted();
+      const tracked = !row.startsWith('? ');
+      const entry = tracked && /^1 (\S{2}) (?:\S+ ){6}(.+)$/s.exec(row);
+      const path = tracked ? entry?.[2] : row.slice(2);
+      if (!path || path.includes('\ufffd') || path.split('/').includes('..')) throw new Error();
+      if (isAiToolScratchFile(path, { tracked }) || isBookkeepingPath(path)) continue;
+      snapshot.push(row);
+      if (tracked && ['.', 'D'].includes(entry[1][1])) continue;
+      const file = join(directory, path);
+      const info = await lstat(file);
+      if (info.isSymbolicLink()) snapshot.push(fingerprint(await readlink(file, { encoding: 'buffer' })));
+      else if (info.isFile()) {
+        const hash = createHash('sha256');
+        const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+        for await (const bytes of createReadStream(file, { flags, signal })) hash.update(bytes);
+        snapshot.push(hash.digest('hex'));
+      } else throw new Error();
+    }
+  } catch {
+    throw new Error('Working tree contents could not be measured');
+  }
+  return snapshot.length ? JSON.stringify(snapshot) : '';
+}
+
 const git = ({ $, tempDir }) => {
   const run = $({ cwd: tempDir, ...QUIET });
   return {
@@ -135,14 +171,10 @@ const git = ({ $, tempDir }) => {
       if (!sha) throw new Error('Empty upstream');
       return sha;
     },
-    status: () =>
-      readText(run`git status --porcelain`, 'git status').then(text =>
-        text
-          .split('\n')
-          .filter(line => line.trim() && !isAiToolScratchPath(line) && !isBookkeepingPath(line.slice(3).trim()))
-          .sort()
-          .join('\n')
-      ),
+    status: async () => {
+      const text = await readText(run`git status --porcelain=v2 --no-renames --untracked-files=all -z`, 'git status');
+      return workingTreeSnapshot(tempDir, text);
+    },
     commits: async (from, to) => {
       const text = await readText(run`git log --format=%x1e%s --name-only ${`${from}..${to}`}`, 'git log');
       return text
@@ -267,11 +299,11 @@ export const evaluateSessionChanges = async ({ owner, repo, prNumber = null, iss
   let evidence = null;
   try {
     const repoGit = git({ $: run$, tempDir: baseline.tempDir });
-    const [head, upstream, status] = [await repoGit.head(), await repoGit.upstream(), await repoGit.status()];
+    const [head, upstream] = [await repoGit.head(), await repoGit.upstream()];
     if (!head) throw new Error('Empty HEAD');
     if (await rangeHasWork(repoGit, baseline.head, head)) evidence = 'commit';
     else if (upstream && upstream !== baseline.upstream && (await rangeHasWork(repoGit, baseline.upstream || baseline.head, upstream))) evidence = 'push';
-    else if (fingerprint(status) !== baseline.status) evidence = 'working_tree';
+    else if (fingerprint(await repoGit.status()) !== baseline.status) evidence = 'working_tree';
     if (!evidence && baseline.prNumber && !baseline.closed) {
       const current = await readMetadata(baseline);
       if (!current || !baseline.metadata) return { ...unmeasured, reason: 'pull request metadata could not be read' };

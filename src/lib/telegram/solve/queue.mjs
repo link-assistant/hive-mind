@@ -19,6 +19,7 @@ import { QUEUE_CONFIG } from '../../queue/config.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { reserveStartSlotForQueue } from '../../queue/start-reservation.mjs';
 import { getQueueWorkSnapshot, readToolProcessSnapshot } from '../../queue/work.mjs';
+import { formatLaunchedFixMessage } from '../../cli/fix/progress.mjs';
 import { classifySessionOutcome, formatExecutingWorkSessionMessage, formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
 import { t } from '../../i18n/i18n.mjs';
@@ -1040,12 +1041,8 @@ export class SolveQueue {
               if (result.warning) {
                 await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, `⚠️ ${escapeMarkdown(result.warning)}\n\n${item.infoBlock}`, buildQueueItemTelegramOptions(item, this.verbose));
               } else if (result.success) {
-                const response = formatExecutingWorkSessionMessage({
-                  sessionName,
-                  isolationBackend: result.isolationBackend,
-                  infoBlock: item.infoBlock,
-                  locale: item.locale,
-                });
+                const sessionInfo = { executionUuid: result.executionUuid || null, isolationBackend: result.isolationBackend || null, infoBlock: item.infoBlock };
+                const response = item.command === 'fix' ? formatLaunchedFixMessage({ sessionName, sessionInfo, locale: item.locale }) : formatExecutingWorkSessionMessage({ sessionName, ...sessionInfo, locale: item.locale });
                 await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, response, buildQueueItemTelegramOptions(item, this.verbose));
               } else {
                 // Issue #2154: a queued /solve that fails to launch reports the

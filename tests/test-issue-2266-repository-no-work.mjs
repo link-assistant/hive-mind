@@ -112,8 +112,8 @@ test('Telegram preflight failures fall through to the normal solve path', async 
 test('Telegram answers no-work before reserving queue capacity or starting a session', async () => {
   const source = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   const preflight = source.indexOf('const repositoryPreflight = await preflightRepositoryTarget');
-  const reserveSlot = source.indexOf('solveQueue.reserveStartSlot');
-  const launch = source.indexOf("executeAndUpdateMessage(ctx, startingMessage, 'solve'");
+  const reserveSlot = source.indexOf('solveQueue.canStartCommand');
+  const launch = source.indexOf('solveQueue.enqueue(itemOptions)');
 
   assert.ok(preflight > 0, 'repository no-work preflight must be wired into /solve');
   assert.ok(reserveSlot > preflight, 'the no-work response must happen before queue capacity is reserved');

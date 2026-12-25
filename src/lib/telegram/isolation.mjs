@@ -76,7 +76,7 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
  * Create a queue execute callback that supports per-command isolation.
  * Falls back to the provided fallback callback when no isolation is active.
  */
-export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null) {
+export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { onLaunching, onLaunched } = {}) {
   return async item => {
     const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
     if (iso) {
@@ -106,6 +106,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       if (untrackSession) trackSession(sid, info, verbose);
       let r;
       try {
+        await onLaunching?.(item, sid, info);
         r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
       } finally {
         if (!r?.success) untrackSession?.(sid, verbose, { reason: r?.error || 'Launch failed' });
@@ -117,6 +118,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         info.containerFilesystemStartBytes = Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null;
         info.containerResourceLimits = r.containerResourceLimits || null;
         trackSession(sid, info, verbose);
+        await onLaunched?.(item, sid, info);
       }
       return { ...r, sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }

@@ -126,7 +126,7 @@ function injectLanguageIfMissing(args, locale) {
 }
 
 export function registerFixCommand(bot, options) {
-  const { VERBOSE, fixEnabled, addBreadcrumb, isOldMessage, isForwardedOrReply, isGroupChat, isTopicAuthorized, buildAuthErrorMessage, isChatStopped, getStoppedChatRejectMessage, safeReply = defaultSafeReply, submitWork = options.executeAndUpdateMessage, resolveLocale = null, solveOverrides = [], detachHandler = handler => handler } = options;
+  const { VERBOSE, fixEnabled, addBreadcrumb, isOldMessage, isForwardedOrReply, isGroupChat, isTopicAuthorized, buildAuthErrorMessage, isChatStopped, getStoppedChatRejectMessage, safeReply = defaultSafeReply, submitWork, resolveLocale = null, solveOverrides = [], detachHandler = handler => handler } = options;
 
   async function handleFixCommand(ctx) {
     const commandDisplay = '/fix';

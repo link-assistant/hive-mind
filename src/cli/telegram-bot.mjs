@@ -346,7 +346,6 @@ async function executeAndUpdateMessage(ctx, startingMessage, command, ...args) {
     await safeEditMessageText(ctx.telegram, startingMessage.chat.id, startingMessage.message_id, undefined, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
     return;
   }
-  if (command === 'solve') return executeWorkSession(ctx, startingMessage, command, ...args); // counted by the URL claim
   otherDirectLaunches++;
   try {
     return await executeWorkSession(ctx, startingMessage, command, ...args);
@@ -505,7 +504,18 @@ const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, a
 function ensureQueueExecuteCallback(queue) {
   if (queue.executeCallback) return queue;
   const _t = (s, i) => trackSession(s, i, VERBOSE);
-  queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession);
+  queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession, {
+    onLaunching: (item, sessionName, info) => queue.updateItemMessage(item, formatStartingWorkSessionMessage({ sessionName, isolationBackend: info.isolationBackend, infoBlock: item.infoBlock, locale: item.locale })),
+    onLaunched: async (item, sessionId, sessionInfo) => {
+      if (AUTO_WATCH_MESSAGE && sessionInfo.command === 'solve' && item.ctx) {
+        try {
+          await startAutoTerminalWatchForSession({ bot, ctx: item.ctx, sessionId, sessionInfo, verbose: VERBOSE });
+        } catch {
+          console.warn('[telegram-bot] Unable to start terminal watch for ' + sessionId);
+        }
+      }
+    },
+  });
   return queue;
 }
 // /hive coordinates work and is the only direct admission exception.
@@ -523,6 +533,7 @@ async function submitWork(ctx, message, command, args, infoBlock, perCommandIsol
     if (check.rejected) return edit(escapeMarkdown(check.rejectReason || 'Rejected'));
     const position = (queue.getStats().queuedByTool[tool] || 0) + 1;
     await edit(buildSolveQueuedMessage({ locale, tool, position, infoBlock, reason: escapeMarkdown(check.reason || '') }));
+    if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
     const item = queue.enqueue({ command, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
     item.messageInfo = { chatId: message.chat.id, messageId: message.message_id, messageThreadId: message.message_thread_id ?? ctx.message?.message_thread_id ?? null };
     await instanceState?.tick();
@@ -782,7 +793,6 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   if (!releaseLaunchClaim) {
     return fail(t('telegram.url_status_active', { statusText: 'being processed', url: escapeMarkdown(normalizedUrl), status: 'starting' }, { locale: solveLocale }));
   }
-  let releaseStartReservation;
   try {
     // Issue #1567: Prevent concurrent sessions on the same PR/issue
     const activeSession = await hasActiveSessionForUrlAsync(normalizedUrl, VERBOSE);
@@ -794,9 +804,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
     if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
-    const hasPendingQueueItems = queueStats.queued > 0;
-    const check = waitTargets.length > 0 ? {} : hasPendingQueueItems ? await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl }) : await solveQueue.reserveStartSlot({ tool: solveTool, locale: solveLocale, url: normalizedUrl }); // Skip Claude limits for agent (#1159)
-    releaseStartReservation = check.releaseStartReservation;
+    const check = waitTargets.length ? {} : await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl });
     // Handle rejection: threshold strategy is 'reject' — fail immediately (issue #1267)
     if (check.rejected) {
       return fail(t('telegram.solve_rejected', { infoBlock, reason: escapeMarkdown(check.rejectReason || 'Unknown') }, { locale: solveLocale }), SOLVE_REJECT_SCOPE.TARGET, `🚫 ${escapeMarkdown(check.rejectReason || 'Unknown')}`);
@@ -812,27 +820,21 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     let solveLimitsAtStart = null;
     if (solveShowLimits) ({ infoBlock, limitsAtStart: solveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: solveTool, verbose: VERBOSE, limitsLib, commandLabel: '/solve', locale: solveLocale }));
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
-    if (waitTargets.length === 0 && check.canStart && check.startReserved) {
-      const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: solveLocale }), { reply_to_message_id: ctx.message.message_id });
-      solveQueue.log(`Starting directly: ${normalizedUrl}`);
-      await executeAndUpdateMessage(ctx, startingMessage, 'solve', argsWithLocale, infoBlock, effectiveSolveIsolation, solveTool, solveUrlContext, { showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale, commandAlias: solveCommandName });
-    } else {
-      ensureQueueExecuteCallback(solveQueue);
-      const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
-      const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
-      const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
-      const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
-      const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
-      queueItem.messageInfo = {
-        chatId: queuedMessage.chat.id,
-        messageId: queuedMessage.message_id,
-        messageThreadId: queuedMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null,
-      };
-      await instanceState?.tick();
-    }
+    ensureQueueExecuteCallback(solveQueue);
+    const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
+    const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
+    const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
+    const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
+    if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
+    const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
+    queueItem.messageInfo = {
+      chatId: queuedMessage.chat.id,
+      messageId: queuedMessage.message_id,
+      messageThreadId: queuedMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null,
+    };
+    await instanceState?.tick();
     return { started: true };
   } finally {
-    releaseStartReservation?.();
     releaseLaunchClaim();
   }
 }

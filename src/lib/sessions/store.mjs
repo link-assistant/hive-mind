@@ -122,6 +122,7 @@ const PERSISTABLE_FIELDS = [
   'pauseWorkingDirectory',
   'pauseRequestedBy',
   'onSessionKill',
+  'resolvedIssueUrl',
   'resolvedPullRequestUrl',
   'fixProgress',
   'livePullRequest',

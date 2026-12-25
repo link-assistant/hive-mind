@@ -773,6 +773,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     requester,
     urlKind: validation.parsed?.type === 'pull' ? 'pullRequest' : validation.parsed?.type === 'repo' ? 'url' : 'issue', // #2212: a repository URL is neither an issue nor a pull request
     url: escapeMarkdown(normalizedUrl),
+    resolvedIssueUrl: entityCheck.resolvedIssueUrl,
     optionsRaw: userOptionsRaw ? escapeMarkdown(userOptionsRaw) : '',
     lockedOptions: solveOverrides.length > 0 ? escapeMarkdown(solveOverrides.join(' ')) : '',
   });
@@ -803,7 +804,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
       return fail(t(messageKey, { url: escapeMarkdown(normalizedUrl), session: activeSession.sessionName }, { locale: solveLocale })); // telegram-markdown-ok: telegram.url_session_running shows the session name in a code span
     }
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
-    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
+    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text + '\n\n' + infoBlock, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
     if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
     const check = waitTargets.length ? {} : await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl });
@@ -813,7 +814,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     }
 
     // Issue #1688: parsed URL context lets the completion message look up linked PRs.
-    const solveUrlContext = validation.parsed ? { owner: validation.parsed.owner, repo: validation.parsed.repo, number: validation.parsed.number, type: validation.parsed.type, normalized: normalizedUrl } : null;
+    const solveUrlContext = validation.parsed ? { owner: validation.parsed.owner, repo: validation.parsed.repo, number: validation.parsed.number, type: validation.parsed.type, normalized: normalizedUrl, provider: validation.parsed.provider, resolvedIssueUrl: entityCheck.resolvedIssueUrl } : null;
     const toolQueuedCount = queueStats.queuedByTool[solveTool] || 0; // tool-specific queue count (#1551)
     // Issue #378: propagate user's effective Telegram locale to the spawned solve session.
     const argsWithLocale = injectLanguageIfMissing(args, solveLocale);

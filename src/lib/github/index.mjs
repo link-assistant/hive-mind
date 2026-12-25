@@ -1137,9 +1137,9 @@ export const batchCheckPullRequestsForIssues = batchCheckPRs;
  * @param {string} [options.jsonFields='headRefName,body,number,mergeStateStatus,state,headRepositoryOwner'] - JSON fields to return
  * @returns {Promise<{code: number, stdout: string, stderr: string, data: Object|null}>}
  */
-export async function ghPrView({ prNumber, owner, repo, jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
+export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const prResult = await $({ ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = prResult.stdout.toString();
     const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
     const code = prResult.code || 0;

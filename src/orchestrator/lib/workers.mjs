@@ -1,3 +1,4 @@
+import { EXIT_CODE_SOLVE_NO_CHANGES } from '../../lib/cli/solve/exit-codes.mjs';
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +20,8 @@ export async function runSolve(item, signal) {
     child.once('error', reject);
     child.once('exit', code => resolve(code ?? 1));
   });
-  item.sessionOutcome = { exitCode: item.exitCode, noChanges: item.exitCode === 2 };
-  return { success: item.exitCode === 0 || item.exitCode === 2, sessionId: item.id, error: `${item.command || 'solve'} exited with code ${item.exitCode}` };
+  item.sessionOutcome = { exitCode: item.exitCode, noChanges: item.exitCode === EXIT_CODE_SOLVE_NO_CHANGES };
+  return { success: item.exitCode === 0 || item.exitCode === EXIT_CODE_SOLVE_NO_CHANGES, sessionId: item.id, error: `${item.command || 'solve'} exited with code ${item.exitCode}` };
 }
 
 export function launchOperation({ command, args, url, mode, address, token }) {

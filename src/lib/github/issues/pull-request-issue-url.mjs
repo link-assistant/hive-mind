@@ -1,0 +1,29 @@
+import { issueUrlFor, withTarget } from '../../git-hosting/context.mjs';
+import { extractClosingIssueReferences } from '../linking.mjs';
+import { resolvePullRequestPrimaryIssue } from './issue-link-verification.mjs';
+
+// A branch can help solve recover a deleted link, but it does not prove a
+// relationship to display. Prefer a local closing reference, then a foreign one.
+// undefined means lookup failed; null means a readable PR had no closing link.
+export async function pullRequestIssueUrl(context, data) {
+  const { owner, repo } = context;
+  if (typeof data?.body !== 'string') return undefined;
+  return withTarget(context, async () => {
+    const number = await resolvePullRequestPrimaryIssue({ owner, repo, body: data.body });
+    if (number) return issueUrlFor(owner, repo, number);
+    const foreign = extractClosingIssueReferences(data.body).find(ref => ref.owner && ref.repo);
+    return foreign ? issueUrlFor(foreign.owner, foreign.repo, foreign.number) : null;
+  });
+}
+
+export async function lookupPullRequestIssue(context) {
+  try {
+    const { ghPrView } = await import('../index.mjs');
+    const { owner, repo, number } = context;
+    const result = await withTarget(context, () => ghPrView({ owner, repo, prNumber: number, jsonFields: 'body', signal: AbortSignal.timeout(2500) }));
+    if (result.code === 0) return await pullRequestIssueUrl(context, result.data);
+  } catch {
+    // Preserve the last confirmed link during a transient outage.
+  }
+  return undefined;
+}

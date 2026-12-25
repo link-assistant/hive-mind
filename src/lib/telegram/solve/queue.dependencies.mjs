@@ -78,7 +78,7 @@ export const solveQueueDependencyMethods = {
     let section = `*${t('telegram.solve_after_queue_title', { count: entries.length }, { locale })}*\n`;
     for (const entry of entries.slice(0, QUEUE_CONFIG.MAX_DISPLAY_ITEMS_PER_QUEUE)) {
       const tasks = escapeMarkdown(entry.targets.map(target => target.label).join(', '));
-      section += `  • ${formatQueueItemLink(entry.item.url)} (${entry.item.tool || 'claude'}) ⏳ ${tasks}\n`; // telegram-markdown-ok: formatQueueItemLink returns safe Markdown; labels are escaped
+      section += `  • ${formatQueueItemLink(entry.item.url, entry.item.urlContext?.resolvedIssueUrl)} (${entry.item.tool || 'claude'}) ⏳ ${tasks}\n`; // telegram-markdown-ok: formatQueueItemLink returns safe Markdown; labels are escaped
     }
     if (entries.length > QUEUE_CONFIG.MAX_DISPLAY_ITEMS_PER_QUEUE) section += `  …\n`;
     return `${section}\n`;

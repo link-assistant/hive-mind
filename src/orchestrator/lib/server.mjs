@@ -9,6 +9,7 @@ import { parseUrl as parseGitHubUrl } from '../../lib/git-hosting/urls.mjs';
 import { canonicalizeGitHubUrl } from '../../lib/github/urls/url-parser.mjs';
 import { getAllCachedLimits } from '../../lib/limits/index.mjs';
 import { formatTelegramLimitsMessage } from '../../lib/telegram/commands/telegram-limits-command.mjs';
+import { lookupPullRequestIssue } from '../../lib/github/issues/pull-request-issue-url.mjs';
 import { queueView } from './telegram.mjs';
 import { getLinoYargsFactory } from '../../lib/cli/arguments.mjs';
 import { createYargsConfig as solveConfig } from '../../lib/cli/solve/config.mjs';
@@ -55,7 +56,7 @@ function parseJob(command, body) {
 
 function describe(item) {
   const status = { starting: 'running', started: 'completed' }[item.status] || item.status;
-  return { id: item.id, url: item.url, tool: item.tool, createdAt: item.createdAt.toISOString(), startedAt: item.startedAt?.toISOString() ?? null, status, waitingReason: item.waitingReason, exitCode: item.exitCode ?? null };
+  return { id: item.id, url: item.url, ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }), tool: item.tool, createdAt: item.createdAt.toISOString(), startedAt: item.startedAt?.toISOString() ?? null, status, waitingReason: item.waitingReason, exitCode: item.exitCode ?? null };
 }
 
 function snapshot(queue, operations) {
@@ -156,6 +157,8 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
       app.post(`${prefix}/${command}/enqueue`, async req => {
         const job = parseJob(command, req.body);
         if (command === 'hive') return accepted(startOperation(command, job));
+        const target = parseGitHubUrl(job.url);
+        if (target.type === 'pull') job.urlContext = { ...target, resolvedIssueUrl: await lookupPullRequestIssue(target) };
         // Serialize load measurement and submission so simultaneous calls see
         // earlier admissions. Never replay a POST with an ambiguous outcome.
         const result = serial.then(async () => {

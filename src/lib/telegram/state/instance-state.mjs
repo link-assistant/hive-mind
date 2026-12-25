@@ -80,6 +80,7 @@ export function sessionToTask(sessionName, info = {}) {
     source: 'session',
     status: info.explicitResumePending ? 'resuming' : info.pausedAt ? 'paused' : 'running',
     url: info.url || undefined,
+    resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
     command: info.command || undefined,
     commandAlias: info.commandAlias || undefined,

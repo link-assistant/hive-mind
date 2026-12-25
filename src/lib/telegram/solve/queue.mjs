@@ -106,10 +106,6 @@ class SolveQueueItem {
     this.lastRenderedPosition = null;
     this.lastRenderedReason = null;
   }
-  /**
-   * Update status to waiting with reason
-   * @param {string} reason - Waiting reason
-   */
   setWaiting(reason) {
     this.status = QueueItemStatus.WAITING;
     this.waitingReason = reason;
@@ -947,7 +943,7 @@ export class SolveQueue {
    * @param {string|null} [event.supersededBy] - Recovery session that continues this work.
    * @returns {SolveQueueItem|null} The updated item, or null when none matched.
    */
-  recordSessionCompletion({ sessionName = null, rootSessionName = null, url = null, tool = null, command = null, exitCode = null, status = null, supersededBy = null, killRecoveryOfSession = null } = {}) {
+  recordSessionCompletion({ resolvedIssueUrl, sessionName = null, rootSessionName = null, url = null, tool = null, command = null, exitCode = null, status = null, supersededBy = null, killRecoveryOfSession = null } = {}) {
     const describe = `session ${sessionName}${rootSessionName && rootSessionName !== sessionName ? ` (root ${rootSessionName})` : ''} exit=${exitCode ?? 'null'} status=${status || 'null'}`;
     // Issue #4069: tasks waiting for this one move on once the outcome is recorded below.
     this.dependencies.handleSessionCompletion({ sessionName, rootSessionName, killRecoveryOfSession, exitCode, status, command, supersededBy });
@@ -972,6 +968,7 @@ export class SolveQueue {
       this.log(`Session completion for ${describe} matches no launched queue item (expected for a session started directly, without queueing)`);
       return null;
     }
+    if (item.urlContext && resolvedIssueUrl !== undefined) item.urlContext.resolvedIssueUrl = resolvedIssueUrl;
     if (item.sessionOutcome) return item; // One terminal outcome per root, including replayed completion events.
     const outcome = classifySessionOutcome({ exitCode, status, command });
     const { killed, signal, noChanges } = outcome;
@@ -1236,7 +1233,7 @@ export class SolveQueue {
       totals.failed += failed.length;
       // Skip tools with nothing to show in any list.
       if (pending === 0 && executing.length === 0 && paused.length === 0 && completed.length === 0 && failed.length === 0) continue;
-      const pendingItems = toolQueue.map(item => ({ url: item.url, waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
+      const pendingItems = toolQueue.map(item => ({ url: item.url, resolvedIssueUrl: item.urlContext?.resolvedIssueUrl || item.resolvedIssueUrl, waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
       message += formatQueueToolSection({ tool, executing, paused, pendingItems, completed, failed, labels, max, locale });
     }
     message += this.formatWaitingForTasksSection({ locale }); // #4069: tasks that wait for other tasks
@@ -1301,6 +1298,7 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
           args: Array.isArray(item.args) ? [...item.args] : undefined,
           // #1688: propagate URL context and requester to completion.
           urlContext: item.urlContext || null,
+          ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }),
           requesterUserId: item.requesterUserId ?? null,
           // #594: carry the start-of-task limits snapshot to completion.
           showLimits: item.showLimits === true,

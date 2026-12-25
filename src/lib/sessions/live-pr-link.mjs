@@ -19,7 +19,8 @@ import { escapeMarkdown } from '../telegram/messages/telegram-markdown.mjs';
 import fsPromises from 'fs/promises';
 import { findLabeledSessionPullRequestUrl } from '../github/pulls/session-own-pr.mjs';
 import { safeEditMessageText } from '../telegram/messages/telegram-safe-reply.mjs';
-import { appendPullRequestLine, formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
+import { lookupPullRequestIssue } from '../github/issues/pull-request-issue-url.mjs';
+import { appendIssueLine, appendPullRequestLine, formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
 import { formatLaunchedFixMessage } from '../cli/fix/progress.mjs';
 
 /** Bytes of new log text inspected per monitor tick. */
@@ -47,6 +48,7 @@ export function parseIssueUrlContext(url) {
 export function getSessionIssueContext(sessionInfo) {
   const ctx = sessionInfo?.urlContext;
   if (ctx?.type === 'issue' && ctx.owner && ctx.repo && ctx.number) return ctx;
+  if (ctx?.type === 'pull') return parseIssueUrlContext(sessionInfo.resolvedIssueUrl);
   if (sessionInfo?.command !== 'fix') return null;
   const fromProgress = parseIssueUrlContext(sessionInfo.fixProgress?.issueUrl);
   if (fromProgress) return fromProgress;
@@ -90,17 +92,32 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
 /**
  * Add the session's PR link to its running Telegram reply once solve printed it.
  *
- * Best effort: never throws. Skipped for sessions started on a pull request
- * (their reply already links it), for sessions with no issue, once the link was
- * shown, and while a kill recovery owns the reply. The URL is also remembered as
+ * Best effort. PR-origin sessions refresh their linked issue periodically and
+ * on completion. Issue-origin sessions scan until the PR is found and
+ * shown, unless a kill recovery owns the reply. The URL is remembered as
  * `resolvedPullRequestUrl`, so the completion message reuses it without another
  * GitHub lookup.
  *
  * @returns {Promise<string|null>} The PR URL when the reply was updated.
  */
-export async function reportLivePullRequestLink({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText } = {}) {
+export async function reportLivePullRequestLink({ lookupIssue = lookupPullRequestIssue, completed = false, bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText } = {}) {
   try {
-    if (!sessionInfo || sessionInfo.urlContext?.type === 'pull' || (sessionInfo.recoveryLifecycle && !sessionInfo.killRecoveryResumed)) return null;
+    if (!sessionInfo || (sessionInfo.recoveryLifecycle && !sessionInfo.killRecoveryResumed)) return null;
+    if (sessionInfo.urlContext?.type === 'pull') {
+      const ctx = sessionInfo.urlContext;
+      if (!ctx.normalized || sessionInfo.stopDeliveredAt || (!completed && Date.now() - sessionInfo.issueCheckedAt < 60000)) return null;
+      sessionInfo.issueCheckedAt = Date.now();
+      const url = await lookupIssue(ctx);
+      if (url === undefined) return null;
+      const locale = sessionInfo.locale || null;
+      const block = appendIssueLine(sessionInfo.infoBlock, url, { locale });
+      if (url === sessionInfo.resolvedIssueUrl && block === sessionInfo.infoBlock) return null;
+      sessionInfo.resolvedIssueUrl = ctx.resolvedIssueUrl = url;
+      sessionInfo.infoBlock = block;
+      persist();
+      if (!completed && bot?.telegram && sessionInfo.messageId && !sessionInfo.recoveryLifecycle) await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale, verbose });
+      return url;
+    }
     const state = sessionInfo.livePullRequest || {};
     if (state.shownUrl) return null;
     const ctx = getSessionIssueContext(sessionInfo);

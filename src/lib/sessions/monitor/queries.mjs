@@ -289,6 +289,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
         processIds,
         screenSessionName,
         url: sessionInfo.url || null,
+        ...(sessionInfo.resolvedIssueUrl && { resolvedIssueUrl: sessionInfo.resolvedIssueUrl }),
         tool: sessionInfo.tool || 'claude',
         status,
         ...(status === 'paused' ? { pausedAt } : {}),

@@ -241,8 +241,8 @@ test('a remote dependency releases on foreground completion, including a no-chan
   const started = Promise.withResolvers();
   const { client, queue } = await fixture(t, {
     execute: async item => {
-      item.exitCode = 2;
-      item.sessionOutcome = { exitCode: 2, noChanges: true };
+      item.exitCode = 5;
+      item.sessionOutcome = { exitCode: 5, noChanges: true };
       started.resolve();
       return { success: true, sessionId: item.id };
     },
@@ -258,7 +258,7 @@ test('a remote dependency releases on foreground completion, including a no-chan
   await tick();
   assert.equal(queue.dependencies.size, 0);
   assert.equal(queue.queues.agent[0].id, dependent.id);
-  assert.equal((await client.task(first.id)).exitCode, 2);
+  assert.equal((await client.task(first.id)).exitCode, 5);
 });
 
 test('a secondary bot reads rendered limits from its API and does not expose raw provider fields', async t => {

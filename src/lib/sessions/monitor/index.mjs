@@ -362,7 +362,6 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
   }
-  // Issue #1927: drop from the durable snapshot (and append a `complete` audit event recording how it ended) so a later restart does not try to resume it.
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
       if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
@@ -382,6 +381,7 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
     command: sessionInfo?.command || null,
     rootSessionName: sessionInfo?.rootSessionName || null,
     killRecoveryOfSession: sessionInfo?.killRecoveryOfSession || null,
+    resolvedIssueUrl: sessionInfo?.resolvedIssueUrl,
     supersededBy: sessionInfo?.killRecoverySessionId || null,
   });
 }
@@ -770,7 +770,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo?.command === 'solve' && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
-  if (stillRunning || sessionInfo.killRecoveryResumed) await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
+  if (stillRunning || sessionInfo.killRecoveryResumed || sessionInfo.urlContext?.type === 'pull') await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ completed: !stillRunning, lookupIssue: options.lookupIssue, bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo.isolationBackend) {
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
@@ -1169,7 +1169,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
  * @see https://github.com/link-assistant/hive-mind/issues/1905
  */
 async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, lookupLinkedPullRequest = null, statusResult = null, readFile = fs.readFile } = {}) {
-  // Issue #3469: `/fix` starts on a repository URL; its issue is the one it created.
+  if (sessionInfo.urlContext?.type === 'pull') return sessionInfo.urlContext.normalized || sessionInfo.url || null;
   const ctx = getSessionIssueContext(sessionInfo);
   if (!ctx) return null;
   // Issue #2189: a completion that has to be retried must not re-run the linked-PR

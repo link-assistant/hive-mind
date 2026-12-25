@@ -98,6 +98,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         infoBlock: item.infoBlock,
         args: item.args?.slice(),
         urlContext: item.urlContext || null,
+        ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }),
         requesterUserId: item.requesterUserId ?? null,
         locale: item.locale,
         showLimits: item.showLimits,

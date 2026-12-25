@@ -61,7 +61,9 @@ Hive Mind एप्लिकेशन environment variables और command-line 
 
 | Environment Variable                | डिफ़ॉल्ट | विवरण                                       |
 | ----------------------------------- | ------ | ------------------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24     | auto-continue से पहले PRs की न्यूनतम आयु (घंटों में) |
+| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24     | पुरानी सेटिंग। खुले PR की उम्र चयन को प्रभावित नहीं करती। |
+
+डिफ़ॉल्ट रूप से `--auto-continue` समापन कीवर्ड या शाखा नाम (`issue-N` या `issue-N-<code>`) से जुड़े खुले PR में सबसे छोटी संख्या वाला PR चुनता है। इसमें प्लेसहोल्डर वाले ड्राफ़्ट भी शामिल हैं। अधूरी खोज नया PR बनाने से रोकती है। शाखा खुद चुनने के लिए `--no-auto-continue` का उपयोग करें।
 
 ### 2.2. Limit Reset सेटिंग्स
 
@@ -516,7 +518,9 @@ Issue #2192: git क्रेडेंशियल हेल्पर तभी 
 
 ### 19. solve निकास कोड
 
-Issue #3211: जब कोई रन बिना बदलाव के समाप्त होता है (इस रन ने कोई commit, फ़ाइल बदलाव या टिप्पणी नहीं की), तो `solve` 5 के साथ निकलता है। पहले ऐसा रन 0 के साथ निकलता था।
+`solve` सभी फिर से शुरू किए गए सत्रों का काम जोड़ता है और केवल बदलाव न होने की पुष्टि पर 5 लौटाता है (#3211, #4439)। कमिट, पुश, फ़ाइल बदलाव, AI की टिप्पणी और AI द्वारा PR के शीर्षक, विवरण या ड्राफ़्ट स्थिति में बदलाव गिने जाते हैं। सॉल्वर की अपनी सफ़ाई और स्थिति परिवर्तन इसमें शामिल नहीं हैं। अधूरे प्रमाण पर परिणाम असत्यापित रहता है।
+
+Telegram विकल्पों के ऊपर संबंधित इश्यू और PR दिखाता है। स्क्रीनशॉट लिंक स्रोत शाखा की रिपॉज़िटरी में जाते हैं। लिंक अपने आप तभी सुधरता है जब पुराने पते पर 404 मिले और नई फ़ाइल की पुष्टि हो।
 
 | Environment Variable                   | डिफ़ॉल्ट | विवरण                                                                                                                                                   |
 | -------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -820,9 +824,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # तेज़ operations के लिए GitHub API delay कम करें
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# auto-continue threshold 48 घंटे तक बढ़ाएं
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # custom temporary directory उपयोग करें
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -841,9 +842,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # बढ़ी हुई सीमाओं के साथ चलाएं
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# custom auto-continue सेटिंग्स के साथ चलाएं (--auto-continue डिफ़ॉल्ट रूप से सक्षम है)
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### कॉन्फ़िगरेशन फ़ाइल (वैकल्पिक)
@@ -854,7 +852,6 @@ HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/
 # .env file
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

@@ -272,7 +272,7 @@ solve <issue-url> [options]
 
 > **📦 Repository mode**: pass a repository URL instead of an issue URL and solve collects every open issue of that repository (oldest first), creates one combined issue that attaches up to 100 of them as GitHub native sub-issues (GitHub's limit per parent) and lists every one of them, including the rest, as a required closing reference, and solves that issue — so a single pull request can close all of them at once. It also turns on `--deep-analysis` and `--ensure-all-sub-issues-addressed`. Issues still attached to an earlier, closed combined issue are moved to the new one, and with `--auto-merge` the pull request is merged only once its description closes every listed issue. When no issues are open, the CLI exits successfully without creating anything; Telegram reports the no-work result directly without starting a work session. When exactly one issue is open, no combined issue is created: that issue is solved directly, as if its URL had been passed (Telegram also shows and launches the issue URL). See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#solve-options).
 
-> **Exit codes**: `solve` exits 0 when the run made progress (a commit, a file change or a comment) or its pull request was merged, and 5 when it finished without changes: it explains why in a pull request comment, keeps a draft pull request in draft and never reports 🎉 success ([#3211](https://github.com/link-assistant/hive-mind/issues/3211)). Any other nonzero code is a failure. `hive` and the Telegram bot report exit 5 as ⚠️ finished without changes, not as a failure; scripts that call `solve` directly and treat every nonzero exit as an error should accept 5 when an unchanged run is expected, or set `HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE=0` to keep the old exit code.
+> **Exit codes**: `solve` exits 0 when the run made progress (a commit, push, file change, comment or PR edit across any resumed session) or its pull request was merged, and 5 when it finished without changes: it explains why in a pull request comment, keeps a draft pull request in draft and never reports 🎉 success ([#3211](https://github.com/link-assistant/hive-mind/issues/3211)). Any other nonzero code is a failure. `hive` and the Telegram bot report exit 5 as ⚠️ finished without changes, not as a failure; scripts that call `solve` directly and treat every nonzero exit as an error should accept 5 when an unchanged run is expected, or set `HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE=0` to keep the old exit code.
 
 **Most frequently used options:**
 
@@ -641,11 +641,13 @@ The helper publishes an atomic snapshot every ten seconds. Add `--once` for one 
 ```text
 /pause <session ID or GitHub issue/PR URL> [--reason <text>]
 /unpause <session ID or GitHub issue/PR URL>
-/stop <session ID or GitHub issue/PR URL>
+/stop <session or execution UUID, repository, issue or PR URL> [--force]
 /resume <session ID or GitHub issue/PR URL>
 /status <session ID or GitHub issue/PR URL>
 /list
 ```
+
+The bot acknowledges a targeted stop immediately and reports each matching task you control. A repository URL includes its issues and PRs. Pending launches keep the request. Docker allows 3 seconds to exit by default (`HIVE_MIND_STOP_TIMEOUT_SECONDS`, maximum 10). Add `--force` to skip this wait. Only `/hive` bypasses the shared work queue.
 
 The requester or original chat owner can control the task in its group or in a
 direct message with the bot. Pass a container name, session UUID, execution

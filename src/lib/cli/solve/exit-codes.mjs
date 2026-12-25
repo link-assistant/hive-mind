@@ -3,7 +3,7 @@
  * imports so the Telegram bot and hive can read them without loading solve.
  *
  *   0 - finished, and this run made progress (or its pull request was merged);
- *   5 - finished without changes: no new commit, no file change and no comment
+ *   5 - finished without changes: no commit, push, file change, PR edit or comment
  *       by this run (issue #3211, see lib/github/comments/session-changes.mjs);
  *   any other non-zero code - failed.
  *

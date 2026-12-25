@@ -71,7 +71,7 @@ export const timeouts = {
   streamActivityMs: parseIntWithDefault('HIVE_MIND_STREAM_ACTIVITY_MS', 3600000),
 };
 
-// Auto-continue configurations
+// Legacy configuration retained for callers. Open PR reuse no longer has an age cutoff.
 export const autoContinue = {
   ageThresholdHours: parseIntWithDefault('HIVE_MIND_AUTO_CONTINUE_AGE_HOURS', 24),
 };

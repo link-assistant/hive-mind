@@ -61,7 +61,9 @@ Hive Mind 应用程序支持通过环境变量和命令行选项进行广泛配�
 
 | 环境变量                            | 默认值 | 描述                             |
 | ----------------------------------- | ------ | -------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24     | 自动继续前 PR 的最小时间（小时） |
+| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24     | 兼容旧配置。任何时间创建的开放 PR 均可继续。 |
+
+默认启用的 `--auto-continue` 会复用编号最小的开放 PR。通过关闭关键词或匹配的分支名（`issue-N` 或 `issue-N-<code>`）关联的 PR 都符合条件，包括带占位文件的草稿。查询不完整时会禁止创建。使用 `--no-auto-continue` 可手动选择分支。
 
 ### 2.2. 限额重置设置
 
@@ -510,7 +512,9 @@ Issue #2192：git 只有在服务器返回 `401` 之后才会询问凭据助手�
 
 ### 19. solve 退出码
 
-Issue #3211：当一次运行没有产生任何更改（本次运行没有提交、文件修改或评论）时，`solve` 以 5 退出。此前这样的运行以 0 退出。
+`solve` 汇总所有恢复和重启的会话，只有确认整次运行无更改时才返回 5（#3211、#4439）。提交、推送、工作区更改、AI 评论以及 AI 对 PR 标题、描述或草稿状态的修改都算进展。求解器自身的清理和状态切换不计入。证据不足时结果为未验证。
+
+Telegram 在选项上方列出关联的议题与 PR。截图链接指向源分支所在的仓库。只有原链接返回 404 且确认替代文件存在时才自动修复。
 
 | 环境变量                               | 默认值 | 描述                                                                                                        |
 | -------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
@@ -814,9 +818,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # 减少 GitHub API 延迟以加快操作速度
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# 将自动继续阈值增加到 48 小时
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # 使用自定义临时目录
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -835,9 +836,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # 使用增加的限制运行
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# 使用自定义自动继续设置运行（--auto-continue 默认已启用）
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### 配置文件（可选）
@@ -848,7 +846,6 @@ HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/
 # .env 文件
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

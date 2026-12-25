@@ -161,11 +161,8 @@ if (!issueUrl) {
   await log('Run "solve.mjs --help" for more information', { level: 'error' });
   await safeExit(1, 'Missing required repository, issue or review URL');
 }
-// Issue #2212: repository mode. When a repository URL is given instead of an
-// issue/pull request URL, collect every open issue of that repository, create a
-// single combined issue that lists them as GitHub native sub-issues, and solve
-// that issue instead — so one pull request can close all of them at once.
-// Issue #3108: with exactly one open issue, that issue is solved directly.
+// Repository mode solves one open issue directly (#3108) or groups several
+// as native sub-issues of a combined issue for a single PR (#2212).
 // Never select or create an issue on the administrative merge path.
 if (argv.unsafeForcedAutoMerge !== true) {
   const { resolveRepositoryModeTarget } = await import('../lib/github/repositories/repository-mode.run.mjs');
@@ -263,12 +260,8 @@ try {
   const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('../lib/agents/config/audit.mjs');
   await runAgentConfigAudit({ tool, env: process.env, autoRepair: !prepareOnly && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !prepareOnly, log, verbose: argv.verbose });
 }
-// Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the
-// version the task needs — a stale binary is the usual reason a brand-new model
-// name is rejected. Best effort by design: `ensureAgenticCliFreshness` never
-// throws, and the updater underneath refuses to swap a binary while other tasks
-// are running. This run's own issue is excluded, because the idle gate detects
-// tasks by scanning process command lines and would otherwise find us.
+// Check CLI freshness before resolving newer model names (#2202). The
+// updater skips busy tools and excludes this issue from its process scan.
 if (!prepareOnly && argv.toolUpdate !== false) {
   const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('../lib/agents/cli/agentic-cli-freshness.mjs');
   const freshness = await ensureAgenticCliFreshness({ tools: [tool], verbose: argv.verbose, log: message => log(message, { verbose: true }), ignoreTasks: [issueUrl] });

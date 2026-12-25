@@ -5,13 +5,8 @@ import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
-// Codex CLI-related utility functions
-
-// Check if use is already defined (when imported from solve.mjs)
-// If not, fetch it (when running standalone)
-if (typeof globalThis.use === 'undefined') {
-  await ensureUseM();
-}
+// Standalone imports also need the launcher bootstrap.
+if (typeof globalThis.use === 'undefined') await ensureUseM();
 const { $: __rawDollar$ } = await use('command-stream');
 // Issue #2168: retry transient git network failures (push/fetch/pull) the same
 // way `gh` calls are retried, for every command run through this module's `$`.

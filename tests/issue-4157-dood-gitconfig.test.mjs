@@ -131,7 +131,7 @@ test('only Git config can fall back when a Docker backing check fails', async ()
   assert.ok(args.includes(`/daemon/gh:${ghDirectory}`));
   assert.ok(args.includes(`GIT_CONFIG_GLOBAL=${gitDirectory}/config`));
   assert.ok(!args.includes(`${gitDirectory}:${gitDirectory}`));
-  assert.match(args.at(-1), /while \[ ! -e "\$gate" \]; do/u);
+  assert.match(args.at(-1), /while \[ ! -e "\$gate" \] && \[ "\$i" -lt 300 \]; do/u);
   await assert.rejects(launch(false), error => error instanceof DockerMountBackingError && error.message.includes(ghDirectory));
 });
 

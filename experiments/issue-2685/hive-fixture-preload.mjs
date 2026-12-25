@@ -93,7 +93,7 @@ registerHooks({
     }
     if (moduleUrl === url('cli/hive.mjs')) {
       // Speed up polling without changing queue or outcome behavior.
-      const source = readFileSync(new URL(moduleUrl), 'utf8').replaceAll('setTimeout(resolve, 5000)', 'setTimeout(resolve, 10)');
+      const source = readFileSync(new URL(moduleUrl), 'utf8').replaceAll('interruptibleDelay(5000)', 'interruptibleDelay(10)');
       return { format: 'module', source, shortCircuit: true };
     }
     return nextLoad(moduleUrl, context);

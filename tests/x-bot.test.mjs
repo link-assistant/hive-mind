@@ -180,9 +180,10 @@ test('manager supervisor isolates credentials and restarts the X process indepen
   const dir = await temp(t);
   const manager = await readFile('src/hive-manager/cli.sh', 'utf8');
   const supervisor = manager.match(/^run_with_x_bot\(\) \{[\s\S]*?^\}/m)[0];
-  // Replace the restart delay and stop the supervisor after two launches.
-  const script = `${supervisor}
-    sleep() { if [[ $attempt == 1 ]]; then exit 0; fi; attempt=1; }
+  // Fail the second delay. Cap the fixture at three launches even if the
+  // supervisor regresses and ignores the failure.
+  const script = `${supervisor.replace('while true; do', 'for attempt in 1 2 3; do')}
+    sleep() { [[ $attempt == 1 ]]; }
     hive-x-bot() { echo "X $X_ACCESS_TOKEN \${TELEGRAM_BOT_TOKEN:-none}"; }
     run_with_x_bot bash -c 'echo "Primary $TELEGRAM_BOT_TOKEN \${X_ACCESS_TOKEN:-none}"'`;
   const { stdout } = await exec('bash', ['-c', script], { cwd: dir, env: { ...process.env, X_ACCESS_TOKEN: 'client', TELEGRAM_BOT_TOKEN: 'primary' } });

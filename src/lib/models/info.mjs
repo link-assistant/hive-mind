@@ -54,16 +54,16 @@ export const MODELS_DEV_TIMEOUT_MS = parsedModelsDevTimeout > 0 ? parsedModelsDe
  * @param {number} [options.timeoutMs] Deadline for the whole request, body included
  * @returns {Promise<Object>} Parsed catalogue; rejects on network, HTTP, parse or deadline failure
  */
-export const fetchModelsDevApi = ({ get = https.get, timeoutMs = MODELS_DEV_TIMEOUT_MS, url = MODELS_DEV_API_URL } = {}) => retryNetwork(remaining => fetchOnce(get, url, remaining), { timeoutMs });
+export const fetchModelsDevApi = ({ get = https.get, timeoutMs = MODELS_DEV_TIMEOUT_MS, url = MODELS_DEV_API_URL } = {}) => retryNetwork(remaining => fetchOnce(get, url, remaining, timeoutMs), { timeoutMs });
 
-const fetchOnce = (get, url, timeoutMs) =>
+const fetchOnce = (get, url, remainingMs, timeoutMs) =>
   new Promise((resolve, reject) => {
     let request;
     const timer = setTimeout(() => {
       const error = new Error(`models.dev did not answer within ${timeoutMs} ms`);
       request?.destroy(error);
       reject(error);
-    }, timeoutMs);
+    }, remainingMs);
     const settle = (fn, value) => {
       clearTimeout(timer);
       fn(value);

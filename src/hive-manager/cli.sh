@@ -1076,7 +1076,7 @@ run_with_x_bot() {
       wait "$child" || true
       echo '[x-bot] Exited, restarting in 30 seconds' >&2
       sleep 30 & child=$!
-      wait "$child" || true
+      wait "$child" || exit 1
     done
   ) &
   unset X_ACCESS_TOKEN X_BOT_ENABLED

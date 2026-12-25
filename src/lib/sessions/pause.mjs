@@ -53,7 +53,10 @@ export function reconcileDockerPause(info, state, metadata = {}, now = () => new
   if (!isSessionPaused(info)) return false;
   // A frozen task that exits cannot do more work. Preserve its files and
   // require an explicit resume rather than automatically launching a solve.
-  if (state !== 'running') info.stopRequestedByUser = true;
+  if (['removed', 'exited', 'dead'].includes(state)) {
+    info.pausedTaskExited = true;
+    info.stopRequestedByUser = true;
+  }
   for (const key of ['paused', 'pausedAt', 'pausedBy', 'pauseReason', 'pauseAlertedAt']) delete info[key];
   return true;
 }
@@ -217,7 +220,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;

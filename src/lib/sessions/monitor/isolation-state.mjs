@@ -48,6 +48,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
         if (changed) persistSnapshot();
       }
       if (dockerState === 'running' && sessionInfo.stopRequestedByUser && !sessionInfo.stopDeliveredAt && !sessionInfo.stopPending && options.reconcilePause) {
+        delete sessionInfo.pausedTaskExited;
         delete sessionInfo.stopRequestedByUser;
         delete sessionInfo.stopRequestedBy;
         persistSnapshot();
@@ -55,7 +56,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
       if (dockerState === 'running' && runner.isExecutingSessionStatus?.(statusResult?.status)) statusResult = { ...statusResult, dockerState };
       if (dockerState === 'paused' || (isIndeterminateDockerState(dockerState) && isSessionPaused(sessionInfo))) return { running: true, exitCode: null, status: 'paused', statusResult };
       const externalStop = (statusResult?.stopRequestedAt || statusResult?.options?.stopRequestedAt) && [130, 137, 143].includes(normalizeExitCode(statusResult?.exitCode)) && !hasCgroupOom(statusResult);
-      if ((wasPaused || sessionInfo.stopDeliveredAt || externalStop) && ['exited', 'dead', 'removed'].includes(dockerState)) {
+      if ((wasPaused || sessionInfo.pausedTaskExited || sessionInfo.stopDeliveredAt || externalStop) && ['exited', 'dead', 'removed'].includes(dockerState)) {
         const exitCode = normalizeExitCode(statusResult?.exitCode);
         return { running: false, exitCode, status: 'stopped', statusResult: { ...statusResult, status: 'stopped', containerRemoved: dockerState === 'removed' } };
       }

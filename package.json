@@ -1,6 +1,6 @@
 {
   "name": "@link-assistant/hive-mind",
-  "version": "2.63.2",
+  "version": "2.63.3",
   "description": "AI-powered issue solver and hive mind for collaborative problem solving",
   "main": "src/cli/hive.mjs",
   "type": "module",

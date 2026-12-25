@@ -1,5 +1,12 @@
 # @link-assistant/hive-mind
 
+## 2.63.3
+
+### Patch Changes
+
+- 09cf977: Verify Docker task status and repair using Hive Manager with its runtime dependencies in standard, DinD, Coolify and E2E builds.
+- 6aade1c: Queue Telegram work consistently, make targeted stops prompt and observable, reuse open issue pull requests, and recover Codex waits on verified access changes. Count work across resumed sessions, show linked issues in Telegram, and use the PR head repository for screenshot links.
+
 ## 2.63.2
 
 ### Patch Changes

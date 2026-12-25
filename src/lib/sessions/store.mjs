@@ -296,13 +296,19 @@ export function createSessionStore(options = {}) {
   const applyUpdates = (sessions, updates) => updates.reduce((changed, { update }) => update(sessions) || changed, false);
 
   async function writeSnapshots() {
-    while (pendingUpdates.length > 0 && !exiting) {
-      const count = pendingUpdates.length;
-      const sessions = await readSnapshotMap();
-      const batch = pendingUpdates.slice(0, count);
-      const written = !applyUpdates(sessions, batch) || (await writeSnapshotMap(sessions));
-      if (exiting) return;
-      for (const { resolve } of pendingUpdates.splice(0, count)) resolve?.(written);
+    try {
+      while (pendingUpdates.length > 0 && !exiting) {
+        const count = pendingUpdates.length;
+        const sessions = await readSnapshotMap();
+        const batch = pendingUpdates.slice(0, count);
+        const written = !applyUpdates(sessions, batch) || (await writeSnapshotMap(sessions));
+        if (exiting) return;
+        for (const { resolve } of pendingUpdates.splice(0, count)) resolve?.(written);
+      }
+    } finally {
+      // Clear before a confirmed caller can enqueue its next write. A
+      // Promise.finally handler would run one microtask too late.
+      updating = null;
     }
   }
 
@@ -346,11 +352,7 @@ export function createSessionStore(options = {}) {
       flushSnapshotSync(); // hive-sync-ok: only after the exit handler ran
       return written;
     }
-    if (!updating) {
-      updating = writeSnapshots().finally(() => {
-        updating = null;
-      });
-    }
+    if (!updating) updating = writeSnapshots();
     return written;
   }
 

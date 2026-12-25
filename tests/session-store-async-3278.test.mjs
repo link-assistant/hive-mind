@@ -64,3 +64,17 @@ test('flushSync() writes a pending snapshot update before the process exits', as
     await store.flush();
   });
 });
+
+test('a second confirmed launch is persisted immediately after the first', { timeout: 3000 }, async () => {
+  await withDir(async dir => {
+    const store = createSessionStore({ dir });
+    for (const sessionId of ['first', 'second']) {
+      assert.equal(await store.persist(sessionId, { startTime, sessionId, launchPending: true }, { confirm: true }), true);
+    }
+    await store.flush();
+    assert.deepEqual(
+      (await store.load()).map(entry => entry.sessionName),
+      ['first', 'second']
+    );
+  });
+});

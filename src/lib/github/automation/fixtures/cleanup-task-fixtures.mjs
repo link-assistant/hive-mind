@@ -195,13 +195,15 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
       log(`GraphQL commit-date lookup failed, reading each branch over REST instead: ${error.message}`);
     }
   }
+  let branches;
   const owned = [];
   let incomplete = false;
   if (dates) {
     for (const [name, date] of dates) if (stale(date)) owned.push(name);
     log(`Fixture branches: ${dates.size}, stale: ${owned.length} (${elapsed()})`);
   } else {
-    const fixtures = (await list(`repos/${repository}/branches?per_page=100`)).filter(branch => FIXTURE_BRANCH_PATTERN.test(branch.name));
+    branches = await list(`repos/${repository}/branches?per_page=100`);
+    const fixtures = branches.filter(branch => FIXTURE_BRANCH_PATTERN.test(branch.name));
     for (const [index, branch] of fixtures.entries()) {
       if (outOfTime()) {
         incomplete = true;
@@ -214,20 +216,37 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
     log(`Fixture branches: ${fixtures.length}, stale: ${owned.length} (${elapsed()})`);
   }
 
-  const ownedSet = new Set(owned);
+  const staleFixtures = new Set(owned);
   const staleFixtureCount = owned.length;
   if (!outOfTime()) {
     const pulls = await list(`repos/${repository}/pulls?state=all&per_page=100`);
     log(`Pull requests scanned: ${pulls.length} (${elapsed()})`);
+    // Match only the original fixture set. Adding PR heads to that set
+    // would turn unrelated PRs into fixtures depending on pagination order.
+    const inUse = new Set();
+    const heads = new Set();
+    let tips;
     for (const pr of pulls) {
-      if (ownedSet.has(pr.base.ref) || ownedSet.has(pr.head.ref)) {
-        if (pr.state === 'open') await mutate(`repos/${repository}/pulls/${pr.number}`, { method: 'PATCH', body: { state: 'closed' } });
-        if (pr.head.repo?.full_name === repository && !ownedSet.has(pr.head.ref)) {
-          ownedSet.add(pr.head.ref);
-          owned.push(pr.head.ref);
+      const local = pr.head.repo?.full_name === repository;
+      const head = pr.head.ref;
+      if (!staleFixtures.has(pr.base.ref) && !(local && staleFixtures.has(head))) {
+        if (pr.state === 'open') {
+          inUse.add(pr.base.ref);
+          if (local) inUse.add(head);
         }
+        continue;
       }
+      if (pr.state === 'open') await mutate(`repos/${repository}/pulls/${pr.number}`, { method: 'PATCH', body: { state: 'closed' } });
+      if (!local || !/^issue-\d+-[a-zA-Z0-9-]+$/.test(head)) continue;
+      // A closed PR can refer to a deleted or subsequently reused name.
+      if (pr.state === 'closed') {
+        branches ??= await list(`repos/${repository}/branches?per_page=100`);
+        tips ??= new Map(branches.map(branch => [branch.name, branch.commit.sha]));
+        if (!pr.head.sha || tips.get(head) !== pr.head.sha) continue;
+      }
+      heads.add(head);
     }
+    for (const head of heads) if (!inUse.has(head)) owned.push(head);
   } else incomplete = true;
   if (!outOfTime()) {
     for (const issue of await list(`repos/${repository}/issues?state=open&labels=e2e-task&per_page=100`)) {

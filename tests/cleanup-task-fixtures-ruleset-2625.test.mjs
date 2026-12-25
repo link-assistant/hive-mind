@@ -120,3 +120,38 @@ test('the warning stays short when hundreds of branches are retained', () => {
   assert.match(message, /and 175 more/);
   assert.ok(message.length < 400);
 });
+
+test('fixture ownership does not spread through PR chains, reused branches or matching fork names', async () => {
+  const fixture = 'e2e/hello-world/1/agent';
+  const pull = (number, base, ref, repo = repository, state = 'open') => ({ number, state, base: { ref: base }, head: { ref, sha: ref, repo: { full_name: repo } } });
+  const pulls = [
+    pull(1, fixture, 'issue-1-shared'),
+    pull(2, 'issue-1-shared', 'issue-1-unrelated'),
+    pull(3, 'main', fixture, 'other/fork'),
+    pull(4, fixture, 'issue-1-reused', repository, 'closed'),
+    pull(5, fixture, 'issue-1-gone', repository, 'closed'),
+    pull(6, fixture, 'issue-1-solver', repository, 'closed'),
+    pull(7, fixture, 'issue-1-active'),
+    pull(8, 'main', 'issue-1-active'),
+    pull(9, fixture, 'main', repository, 'closed'),
+  ];
+  for (const order of [pulls, pulls.slice().reverse()]) {
+    const changes = [];
+    const result = await cleanupStaleFixtures({
+      repository,
+      log() {},
+      list: async endpoint => {
+        if (endpoint.includes('/branches?')) return [fixture, 'issue-1-shared', 'issue-1-active', 'issue-1-solver', 'issue-1-reused'].map(name => ({ name, commit: { sha: name === 'issue-1-reused' ? 'new' : name } }));
+        if (endpoint.includes('/pulls?')) return order;
+        return [];
+      },
+      api: async (endpoint, options) => {
+        if (endpoint.includes('/commits/')) return { commit: { committer: { date: '2000-01-01T00:00:00Z' } } };
+        if (options?.method === 'PATCH') changes.push(endpoint);
+        return [];
+      },
+    });
+    assert.deepEqual(changes.sort(), ['repos/o/r/pulls/1', 'repos/o/r/pulls/7']);
+    assert.deepEqual(result.owned, [fixture, 'issue-1-solver']);
+  }
+});

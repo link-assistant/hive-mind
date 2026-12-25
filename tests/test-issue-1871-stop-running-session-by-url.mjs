@@ -351,6 +351,7 @@ function makeStubQueue({ items = [], processing = [] } = {}) {
     bot,
     makeOptions({
       getActiveSessions: () => active,
+      getTrackedSessionInfo: id => (id === 'named-task' || id === UUID + '-resume-1' ? active[0].sessionInfo : null),
       stopTrackedDockerSession: async (id, options) => {
         stopped.push([id, options.force]);
         return { success: true };
@@ -361,6 +362,10 @@ function makeStubQueue({ items = [], processing = [] } = {}) {
   await bot.handlers.stop(ctx);
   assert(stopped.length === 2 && stopped.every(([id, force]) => ids.includes(id) && force), 'repo stop reaches every matching session');
   assert(ctx.edits.length === 2 && ctx.replies.length === 2, 'each matching session receives its own acknowledgement and result');
+  for (const name of ['named-task', UUID + '-resume-1']) {
+    await bot.handlers.stop(makeCtx({ text: '/stop ' + name + ' --force' }));
+    assert(stopped.at(-1)?.[0] === name && stopped.at(-1)[1], 'force stop preserves tracked name ' + name);
+  }
 }
 
 // -------------------------- summary ------------------------------------------

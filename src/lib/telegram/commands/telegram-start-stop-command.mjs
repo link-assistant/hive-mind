@@ -130,7 +130,7 @@ export function getStoppedChatRejectMessage(chatId, commandName = 'Command') {
 
 /**
  * Extract a session UUID for `/stop`. Priority:
- *   1. UUID literal anywhere in the `/stop` message text.
+ *   1. UUID outside a URL in the `/stop` message text.
  *   2. UUID in the text/caption of the message being replied to.
  *
  * The `text` argument is the raw `/stop ...` command text. `repliedTo`, when
@@ -144,17 +144,19 @@ export function extractStopSessionId(text, repliedTo) {
   // Strip the leading `/stop` (or `/stop@botname`) before looking for a UUID,
   // so we don't accidentally match digits inside the command name itself.
   const argText = getTelegramCommandArgumentsText(String(text || ''));
-  const direct = extractSessionIdFromText(argText);
+  // Generated repository names can themselves contain UUIDs.
+  const sessionIdIn = value => extractSessionIdFromText(value.replace(/https?:\/\/\S+/gi, ''));
+  const direct = sessionIdIn(argText);
   if (direct) return { sessionId: direct, source: 'argument' };
   const replyText = repliedTo ? `${repliedTo.text || ''}\n${repliedTo.caption || ''}` : '';
-  const fromReply = extractSessionIdFromText(replyText);
+  const fromReply = sessionIdIn(replyText);
   if (fromReply) return { sessionId: fromReply, source: 'reply' };
   return { sessionId: null, source: null };
 }
 
 /**
- * Walk arbitrary text and return the first GitHub issue or pull-request URL
- * found, or null. Tolerates multiple URLs (returns the first issue/pull URL
+ * Walk arbitrary text and return the first repository, issue or pull-request URL
+ * found, or null. Tolerates multiple URLs (returns the first task URL
  * in source order). Uses the same `parseGitHubUrl` validator as the rest of
  * the bot so the result is always a normalized URL string.
  *
@@ -182,8 +184,8 @@ function findFirstTaskUrl(text) {
  *
  *   1. UUID in the `/stop` argument        (kind='uuid', source='argument')
  *   2. UUID in the replied-to message      (kind='uuid', source='reply')
- *   3. Issue/PR URL in the `/stop` argument (kind='url',  source='argument')
- *   4. Issue/PR URL in the replied-to text  (kind='url',  source='reply')
+ *   3. Task URL in the `/stop` argument (kind='url',  source='argument')
+ *   4. Task URL in the replied-to text  (kind='url',  source='reply')
  *
  * UUIDs win over URLs because UUIDs are globally unique whereas a single
  * issue URL can map to several in-flight requests if the user enqueued the
@@ -196,14 +198,10 @@ function findFirstTaskUrl(text) {
  * @see https://github.com/link-assistant/hive-mind/issues/1780
  */
 export function extractStopTarget(text, repliedTo) {
+  const { sessionId, source } = extractStopSessionId(text, repliedTo);
+  if (sessionId) return { kind: 'uuid', value: sessionId, source };
   const argText = getTelegramCommandArgumentsText(String(text || ''));
   const replyText = repliedTo ? `${repliedTo.text || ''}\n${repliedTo.caption || ''}` : '';
-
-  const argUuid = extractSessionIdFromText(argText);
-  if (argUuid) return { kind: 'uuid', value: argUuid, source: 'argument' };
-
-  const replyUuid = extractSessionIdFromText(replyText);
-  if (replyUuid) return { kind: 'uuid', value: replyUuid, source: 'reply' };
 
   const argUrl = findFirstTaskUrl(argText);
   if (argUrl) return { kind: 'url', value: argUrl, source: 'argument' };
@@ -612,15 +610,16 @@ export function registerStartStopCommands(bot, options) {
     const name = getTelegramCommandArgumentsText(message?.text)
       .replace(/(?:^|\s)--force(?=\s|$)/g, '')
       .trim();
+    // A resumed container name may include its root session UUID.
+    let namedSession;
+    if (name !== target.value && /^[a-z\d][a-z\d_.-]*$/i.test(name)) {
+      namedSession = await lookupTrackedSessionInfo(name);
+      if (namedSession?.isolationBackend) target = { kind: 'uuid', value: name, source: 'argument' };
+    }
     if (!target.kind && (/https?:\/\//i.test(name) || message.text.includes('--force'))) {
       await safeReply(ctx, 'Invalid stop target. Use a session UUID, execution UUID or task URL.');
       return;
     }
-    if (target.source !== 'argument' && /^[a-z\d][a-z\d_.-]*$/i.test(name)) {
-      const info = await lookupTrackedSessionInfo(name);
-      if (info?.isolationBackend) target = { kind: 'uuid', value: name, source: 'argument' };
-    }
-
     if (target.kind === 'uuid') {
       const sessionId = target.value;
       VERBOSE && console.log(`[VERBOSE] /stop: detected UUID ${sessionId} (source=${target.source})`);
@@ -630,7 +629,7 @@ export function registerStartStopCommands(bot, options) {
       // chat-owner-only check.
       let sessionInfo = null;
       try {
-        sessionInfo = await lookupTrackedSessionInfo(sessionId);
+        sessionInfo = target.value === name && namedSession ? namedSession : await lookupTrackedSessionInfo(sessionId);
       } catch (error) {
         console.error('[ERROR] /stop: getTrackedSessionInfo failed:', sessionId, sanitizeCredentialText(error.message));
       }

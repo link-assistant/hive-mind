@@ -60,6 +60,10 @@ const OTHER_UUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 // ---------- extractStopTarget ----------------------------------------------
 console.log('\n--- extractStopTarget() ---');
 
+const generatedUrl = `https://github.com/owner/test-hello-world-${UUID}/issues/1`;
+assertEqual(extractStopTarget(`/stop ${generatedUrl}`, null), { kind: 'url', value: generatedUrl, source: 'argument' }, 'a UUID inside a repository name is part of the task URL');
+assertEqual(extractStopTarget('/stop', { text: generatedUrl }), { kind: 'url', value: generatedUrl, source: 'reply' }, 'a reply preserves the entire URL including a UUID');
+
 assertEqual(extractStopTarget(`/stop ${ISSUE_URL}`, null), { kind: 'url', value: ISSUE_URL, source: 'argument' }, 'detects issue URL passed as argument');
 
 assertEqual(extractStopTarget(`/stop ${PR_URL}`, null), { kind: 'url', value: PR_URL, source: 'argument' }, 'detects PR URL passed as argument');

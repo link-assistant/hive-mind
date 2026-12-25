@@ -48,7 +48,7 @@ import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
 import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from '../../github/pulls/session-own-pr.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from '../completion-state.mjs';
-import { createStopWatch } from './stop-watch.mjs';
+import { scheduleMonitor } from './stop-watch.mjs';
 import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
@@ -680,7 +680,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
     return;
   }
-  const probeOptions = { verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner(), reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
+  const probeOptions = { verbose, runnerProvider: options.isolationRunner?.isExecutingSessionStatus ? () => options.isolationRunner : getIsolationRunner, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
   if (isCompletionHandled(sessionInfo)) {
     // Issue #3209: a latch without an exit code may predate the execution itself; a session found running is un-latched so its real end gets reported.
     if (hasUnknownExitLatch(sessionInfo) && (await getIsolationSessionState(sessionName, sessionInfo, probeOptions)).running) {
@@ -1219,19 +1219,7 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
       console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
     });
   };
-  const onError = error => console.error('[session-monitor] Fast stop check failed:', error.message);
-  const watch = createStopWatch({ sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, signal: options.signal, onError });
-  let next = Date.now() + intervalMs;
-  const timer = setInterval(
-    () => {
-      watch().catch(onError);
-      if (Date.now() >= next) {
-        next = Date.now() + intervalMs;
-        runMonitor();
-      }
-    },
-    Math.min(intervalMs, 1500)
-  );
+  const timer = scheduleMonitor(runMonitor, intervalMs, { sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, signal: options.signal });
   runMonitor();
   const storage = sessionStore ? `durable+in-memory (${sessionStore.snapshotPath})` : 'in-memory';
   console.log(`📊 Session monitoring started (checking every ${intervalMs / 1000} seconds, storage: ${storage})`);

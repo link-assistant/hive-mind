@@ -49,3 +49,19 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
     }
   };
 }
+
+export function scheduleMonitor(runMonitor, intervalMs, options) {
+  const onError = error => console.error('[session-monitor] Fast stop check failed:', error.message);
+  const watch = createStopWatch({ ...options, onError });
+  let next = Date.now() + intervalMs;
+  return setInterval(
+    () => {
+      watch().catch(onError);
+      if (Date.now() >= next) {
+        next = Date.now() + intervalMs;
+        runMonitor();
+      }
+    },
+    Math.min(intervalMs, 1500)
+  );
+}

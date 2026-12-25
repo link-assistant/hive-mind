@@ -88,3 +88,11 @@ node --test --test-concurrency=1 --test-name-pattern='stale cleanup|extracted-mo
 ```
 
 The ready and synchronize runs on 57d215fed independently reported these same two failures. Compare 51811019054 lines 44784, 52210 and 71844–71847 with 51810979158 lines 45220, 52646 and 72280–72283. No other test file failed in either run.
+
+On 3af3196d7 the [Docker dispatch](https://github.com/link-assistant/hive-mind/actions/runs/51814433651) passed standard, DinD, Coolify and the source suite. The [PR run](https://github.com/link-assistant/hive-mind/actions/runs/51814438217) had zero stale lock entries at 16:27:54 (line 4564). The registry published synckit 0.12.5 at 16:40:45 UTC (`npm view synckit time --json`). The final recheck correctly failed at 16:46:31, lines 77687–77696. See also `ci-logs/job-160193956264.log.gz` lines 418–427. Updating this development dependency removed its obsolete @dual-bundle/import-meta-resolve entry. A separate full npm lock refresh yielded a byte-identical lockfile. The [repeat on 334dfc73a](https://github.com/link-assistant/hive-mind/actions/runs/51817641022) passed with the freshness checks unchanged.
+
+A standalone change to the shared status script previously yielded both workflow=false and code=false. A PR opting into Docker verification could also skip the selected job without the terminal gate noticing. The detector now reports a workflow change for that script. The release gate checks the selected source jobs and opted-in images. See `selection-before.txt` and `selection-after.txt`. Reproduce the 16 checks with
+
+```sh
+node --test --test-concurrency=1 tests/issue-3785-{release-image-gate,image-gate-selection}.test.mjs tests/ci-integrity-2150.test.mjs tests/test-docker-release-order.mjs
+```

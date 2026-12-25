@@ -1,0 +1,55 @@
+160155539939	report-checks	success	0
+160150934583	health	skipped	0
+160150932605	Formal AI draft	failure	5
+160141919286	Dependabot	success	0
+160141919255	Dependabot	success	0
+160141919145	Dependabot	success	0
+160141919037	Dependabot	success	0
+160136558448	${{ matrix.tool }} / ${{ matrix.model }}	skipped	0
+160136557691	prepare	skipped	0
+160136556349	Report that automatic real GitHub E2E is disabled	success	1
+160136237844	Helm Release	skipped	0
+160136237451	Helm Release (Instant)	skipped	0
+160136237097	Docker Publish DinD (Merge)	skipped	0
+160136236861	Docker Publish DinD Instant (Merge)	skipped	0
+160136236772	Docker Publish Instant (Merge)	skipped	0
+160136236598	Docker Publish DinD (${{ matrix.platform }})	skipped	0
+160136236449	Docker Publish (Merge)	skipped	0
+160136236346	sentry-source-maps	skipped	0
+160136236159	Docker Publish Instant (${{ matrix.platform }})	skipped	0
+160136236082	Pipeline Status	failure	2
+160136236071	Instant Release	skipped	0
+160136235846	Docker Publish (${{ matrix.platform }})	skipped	0
+160136235627	Docker Publish DinD Instant (${{ matrix.platform }})	skipped	0
+160136235526	Release	skipped	0
+160130814808	Security Status	success	0
+160129944927	docker-pr-check / verify (standard)	failure	1
+160129944911	docker-pr-check / verify (dind)	failure	1
+160129944896	memory-check-linux	success	0
+160129944847	test-suites	success	0
+160129944829	test-execution	success	0
+160129238511	docker-coolify-check	skipped	0
+160129237927	Verified custom Codex fallback	skipped	0
+160129005613	helm-pr-check	skipped	0
+160129005463	Check for Manual Version Changes	skipped	0
+160129005206	Check for Changesets	skipped	0
+160129003233	validate-docs	success	0
+160129003193	check-file-line-limits	success	0
+160129003146	test-compilation	success	0
+160129002631	Release Preflight / Probe publishing credentials	success	0
+160129002458	lint	success	0
+160128925247	Links Status	success	0
+160128912281	Workflows Status	success	0
+160128665195	Dependency Review	skipped	0
+160128608989	detect-pr	skipped	0
+160128608979	Create Changeset PR	skipped	0
+160128608801	detect-pr	skipped	0
+160128608692	detect-pr	skipped	0
+160128607901	Audit npm lock	success	0
+160128607882	actionlint	success	0
+160128607805	CodeQL (javascript-typescript)	success	0
+160128607764	ShellCheck	success	0
+160128607634	CodeQL (actions)	success	0
+160128607632	Check Links	success	0
+160128607486	detect-changes	success	0
+160128607467	zizmor	success	0

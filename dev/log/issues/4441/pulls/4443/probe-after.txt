@@ -1,0 +1,5 @@
+start-command preserves the first Docker removal timestamp in execution listings.
+Docker observations coalesce, skip busy stores and allow a transient launch retry.
+start-command preserves detached tasks and recognizes exhausted memory after exit.
+Status and list reconcile only abandoned, matching Docker launch reservations.
+Hive Manager recognizes an eligible detached resume in the bundled start-command store.

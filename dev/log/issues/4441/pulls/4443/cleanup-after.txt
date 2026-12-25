@@ -1,0 +1,30 @@
+✔ a blanket deletion ruleset retains every owned branch with a constant number of API calls (2.85675ms)
+✔ only stale fixture branches are owned, and GraphQL substring matches are ignored (0.489209ms)
+✔ a ruleset with exclusions is not blanket: branches are checked one by one, the ruleset is read once (1.541292ms)
+✔ a ruleset the token can always bypass is not blanket, and branches are deleted (0.158583ms)
+✔ without rulesets the stale branches are deleted (0.106334ms)
+✔ a failing GraphQL lookup falls back to one REST commit lookup per fixture branch (0.213958ms)
+✔ no GraphQL client falls back to one REST commit lookup per fixture branch (0.082875ms)
+✔ the time budget ends the run cleanly and says so (0.465958ms)
+✔ verbose mode logs every API call; it is off by default (0.340958ms)
+✔ progress is logged so a slow run is never silent (0.701375ms)
+✔ helpers fail safe (0.43225ms)
+✔ the workflow serialises runs and passes the budget and verbose switches (0.474292ms)
+✔ the GitHub answer for a deletion rule is recognised, nothing else is (0.560541ms)
+✔ branches protected by a deletion rule are retained without a doomed DELETE and the run succeeds (0.996334ms)
+✔ a rule that cannot be detected beforehand is still classified from the DELETE answer (0.225ms)
+✔ required branch deletion fails with instructions while a dry run can preview the same ruleset (1.088083ms)
+✔ an unreadable rules API falls back to attempting the DELETE (0.217208ms)
+✔ a token that may always bypass the rule deletes the branches (0.195875ms)
+✔ other DELETE failures remain fatal (0.237375ms)
+✔ organization rules count as binding without a readable bypass (0.072917ms)
+✔ the warning stays short when hundreds of branches are retained (0.223042ms)
+✔ fixture ownership does not spread through PR chains, reused branches or matching fork names (0.402834ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 98.407709

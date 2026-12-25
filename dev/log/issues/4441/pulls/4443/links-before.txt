@@ -1,0 +1,15 @@
+links.yml lychee step
+  ✅ PASS: no broken links: step passes, exit_code=0, report in the job summary
+  ✅ PASS: broken links: step passes so the Wayback lookup can run, exit_code=2
+  ✅ PASS: bad arguments (exit 2, no report) fail the step instead of passing as "broken links"
+  ✅ PASS: an unexpected lychee error (exit 1) fails the step
+  ✅ PASS: zero links checked fails the step (replaces lychee-action failIfEmpty)
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /id: link-cache\n +run: echo "day=\$\(date -u \+%F\)" >> "\$GITHUB_OUTPUT"/. Input:
+
+'name: Broken Link Checker\n' +
+  '\n' +
+  'on:\n' +

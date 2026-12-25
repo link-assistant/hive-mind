@@ -321,9 +321,10 @@ export async function buildStartCommandArgs(command, args = [], options = {}) {
   }
   return ['--isolated', backend, '--detached', '--session', sessionId, '--', (options.killRecovery ? 'export HIVE_MIND_KILL_RECOVERY=1; ' : '') + buildShellCommand(command, args)];
 }
-async function runStartCommand(binPath, startCommandArgs, env = process.env) {
+async function runStartCommand(binPath, startCommandArgs, env = process.env, signal) {
   return await new Promise(resolve => {
     const child = spawn(binPath, startCommandArgs, {
+      signal,
       timeout: 120_000,
       killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -561,7 +562,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     return failLaunch(`Task mount preparation failed. ${detail}`);
   }
   if (verbose) {
-    console.log(`[VERBOSE] isolation-runner: ${[binPath, ...startCommandArgs].map(shellQuote).join(' ')}`);
+    console.log(`[VERBOSE] isolation-runner: launching ${backend} session ${sessionId}`);
     if (backend === 'docker') {
       const env = effectiveOptions.env || process.env;
       const image = getDockerIsolationImage({ env });
@@ -575,7 +576,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     }
   }
   const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : process.env;
-  const result = await runStartCommand(binPath, startCommandArgs, startEnv);
+  const result = await runStartCommand(binPath, startCommandArgs, startEnv, options.signal);
   if (verbose) {
     const stream = result.success ? console.log : console.error;
     stream(`[VERBOSE] isolation-runner: Output: ${result.output.substring(0, 500)}`);

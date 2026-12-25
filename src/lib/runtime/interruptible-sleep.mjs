@@ -16,10 +16,11 @@ function cancelDelays() {
   for (const cancel of delays) cancel();
 }
 
-export function interruptibleDelay(ms) {
+export function interruptibleDelay(ms, { signal } = {}) {
   return new Promise((resolve, reject) => {
     const finish = () => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
       delays.delete(cancel);
       if (!delays.size) {
         process.off('SIGINT', cancelDelays);
@@ -34,7 +35,8 @@ export function interruptibleDelay(ms) {
       finish();
       resolve();
     }, ms);
-    if (shutdownState) return cancel();
+    if (shutdownState || signal?.aborted) return cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
     if (!delays.size) {
       for (const signal of ['SIGINT', 'SIGTERM']) if (process.listenerCount(signal)) process.on(signal, cancelDelays);
     }
